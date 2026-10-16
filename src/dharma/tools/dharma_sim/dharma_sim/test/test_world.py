@@ -1,7 +1,7 @@
 import math
 
+from molly_sim.world import Body, cast_rays, lio_pose, scan_points, World
 import numpy as np
-from robot_sim.world import Body, cast_rays, lio_pose, scan_points, World
 
 BOX = World(
     segments=np.array([[-2, -2, 2, -2], [2, -2, 2, 2], [2, 2, -2, 2], [-2, 2, -2, -2]], float),

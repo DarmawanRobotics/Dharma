@@ -3,7 +3,7 @@ import os
 
 from setuptools import find_packages, setup
 
-package_name = 'robot_sim'
+package_name = 'molly_sim'
 
 setup(
     name=package_name,
@@ -21,7 +21,7 @@ setup(
     zip_safe=True,
     maintainer='Agus Darmawan',
     maintainer_email='darmawandeveloper@gmail.com',
-    description='Software-in-the-loop quadruped simulator for the whole Pashupati stack',
+    description='Software-in-the-loop quadruped simulator for the whole Molly stack',
     license='Apache-2.0',
     extras_require={
         'test': [
@@ -30,7 +30,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            'sim_robot_node = robot_sim.sim_robot_node:main',
+            'sim_robot_node = molly_sim.sim_robot_node:main',
         ],
     },
 )

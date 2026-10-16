@@ -1,4 +1,4 @@
-# robot_sim
+# molly_sim
 
 Software-in-the-loop quadruped. The production stack runs unchanged against a simulated robot:
 localization, perception, navigation, the control mux with its protective field and e-stop, the
@@ -6,7 +6,7 @@ teleop gateway, the NETRA uplink and the health monitor. It needs no Gazebo and 
 node holds a 2D world, a kinematic body and a ray-cast LiDAR.
 
 ```bash
-ros2 launch robot_sim sim.launch.py autostart:=true rviz:=true
+ros2 launch molly_sim sim.launch.py autostart:=true rviz:=true
 ```
 
 The robot localizes itself and patrols a loop around a block of shops with one inspection stop.
@@ -23,18 +23,18 @@ The robot localizes itself and patrols a loop around a block of shops with one i
 | VLM inspection | `sim/inspect` (`std_srvs/Trigger`) answers `clear` |
 | People and boxes | `sim/obstacles` (`geometry_msgs/PoseArray`, map frame): circles of `obstacle_radius` |
 
-Everything else is `pashupati/robot.launch.py`, started with `odometry:=external` and no
+Everything else is `molly/robot.launch.py`, started with `odometry:=external` and no
 robot package (`robot_bringup:=''`). `sim_robot_node` implements the same interface a real robot
 package must provide ([src/xtras/README.md](../xtras/README.md)). Person detection and the VLM are off. The site file
 [config/sim_site.yaml](config/sim_site.yaml) switches the LiDAR input to the point cloud and sends
-routes, the spool and the route state to `/tmp/pashupati_sim`.
+routes, the spool and the route state to `/tmp/molly_sim`.
 
 | Argument | Default | |
 |---|---|---|
 | `world` | `config/worlds/mall_loop.yaml` | walls, pillars, start pose |
 | `route` | `config/routes/mall_loop.csv` | route CSV, as on the robot |
 | `autostart` | `false` | start the patrol once localized; otherwise `navigation/start_nav` |
-| `rviz` | `false` | RViz with the `robot_rviz` panels |
+| `rviz` | `false` | RViz with the `molly_rviz` panels |
 | `cc_url`, `cc_token` | empty | report to NETRA as `sim-01` |
 | `robot_ns` | `robot` | driver namespace |
 
@@ -57,7 +57,7 @@ ros2 topic echo /health/status
 
 The handheld connects to the sim as it would to a robot (UDP 9870, token `sim`). From there you
 can drive in REMOTE, record routes and mark stops. Recorded routes are saved under
-`/tmp/pashupati_sim/routes`.
+`/tmp/molly_sim/routes`.
 
 ## Worlds
 
@@ -86,5 +86,5 @@ write one by hand or record it by driving the sim.
      the loop there, so only the protective field can stop the robot short of them.
   4. It fails if any node died or printed a traceback, including during shutdown.
 
-The end-to-end test takes about a minute. Set `PASHUPATI_SKIP_SIM=1` to skip it. Its launch log is
-kept in `/tmp/pashupati_sim_*.log`.
+The end-to-end test takes about a minute. Set `MOLLY_SKIP_SIM=1` to skip it. Its launch log is
+kept in `/tmp/molly_sim_*.log`.
