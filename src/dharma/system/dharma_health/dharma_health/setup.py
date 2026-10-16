@@ -3,7 +3,7 @@ import os
 
 from setuptools import find_packages, setup
 
-package_name = 'robot_health'
+package_name = 'molly_health'
 
 setup(
     name=package_name,
@@ -24,7 +24,7 @@ setup(
     license='Apache-2.0',
     entry_points={
         'console_scripts': [
-            'health_monitor_node = robot_health.health_monitor_node:main',
+            'health_monitor_node = molly_health.health_monitor_node:main',
         ],
     },
 )
