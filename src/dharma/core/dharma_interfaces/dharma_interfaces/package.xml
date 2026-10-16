@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
-  <name>robot_interfaces</name>
+  <name>molly_interfaces</name>
   <version>0.6.0</version>
   <description>Custom interfaces for the patrol stack: SectorScan, AvoidanceCommand, Waypoint, WaypointPath, NavigationStatus, MissionStatus, StopPointEvent, LoadPath, MarkStopPoint.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
