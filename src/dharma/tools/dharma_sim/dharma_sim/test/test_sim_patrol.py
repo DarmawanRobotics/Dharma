@@ -1,12 +1,12 @@
 """
 End to end: the whole stack patrols the simulated mall.
 
-Starts `ros2 launch robot_sim sim.launch.py autostart:=true` (needs the workspace installed, as in
+Starts `ros2 launch molly_sim sim.launch.py autostart:=true` (needs the workspace installed, as in
 `colcon test`). A person steps onto the route: the robot slides around them without touching them
 or straying far, and completes the inspection stop. A crowd blocks the corridor: it stops short
 and drives on once they are gone. Then the handheld drives straight at a person, where only the
 protective field stands in the way. Finally no node may have died or printed a traceback. Set
-PASHUPATI_SKIP_SIM=1 to skip it.
+MOLLY_SKIP_SIM=1 to skip it.
 """
 
 import math
@@ -22,11 +22,11 @@ rclpy = pytest.importorskip('rclpy')
 qos = pytest.importorskip('rclpy.qos')
 geometry_msgs = pytest.importorskip('geometry_msgs.msg')
 std_msgs = pytest.importorskip('std_msgs.msg')
-StopPointEvent = pytest.importorskip('robot_interfaces.msg').StopPointEvent
-SetMode = pytest.importorskip('robot_interfaces.srv').SetMode
+StopPointEvent = pytest.importorskip('molly_interfaces.msg').StopPointEvent
+SetMode = pytest.importorskip('molly_interfaces.srv').SetMode
 
 pytestmark = pytest.mark.skipif(
-    os.environ.get('PASHUPATI_SKIP_SIM') == '1', reason='PASHUPATI_SKIP_SIM=1'
+    os.environ.get('MOLLY_SKIP_SIM') == '1', reason='MOLLY_SKIP_SIM=1'
 )
 DOMAIN = 70 + os.getpid() % 30
 PERSON_RADIUS = 0.25
@@ -129,10 +129,10 @@ def session_processes(sid: int) -> str:
 @pytest.fixture(scope='module')
 def sim():
     """Run the simulation for the module; yields the recorder and checks the logs at the end."""
-    log = tempfile.NamedTemporaryFile('w+', prefix='pashupati_sim_', suffix='.log', delete=False)
+    log = tempfile.NamedTemporaryFile('w+', prefix='molly_sim_', suffix='.log', delete=False)
     env = dict(os.environ, ROS_DOMAIN_ID=str(DOMAIN))
     proc = subprocess.Popen(
-        ['ros2', 'launch', 'robot_sim', 'sim.launch.py', 'autostart:=true'],
+        ['ros2', 'launch', 'molly_sim', 'sim.launch.py', 'autostart:=true'],
         env=env,
         stdin=subprocess.DEVNULL,  # non-interactive: launch itself stops every node, like systemd
         stdout=log,

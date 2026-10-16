@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-The whole Pashupati stack on a simulated quadruped, no robot needed.
+The whole Molly stack on a simulated quadruped, no robot needed.
 
-    ros2 launch robot_sim sim.launch.py                    # localizes itself, waits for start_nav
-    ros2 launch robot_sim sim.launch.py autostart:=true    # patrols right away
-    ros2 launch robot_sim sim.launch.py rviz:=true         # with the RViz panels
+    ros2 launch molly_sim sim.launch.py                    # localizes itself, waits for start_nav
+    ros2 launch molly_sim sim.launch.py autostart:=true    # patrols right away
+    ros2 launch molly_sim sim.launch.py rviz:=true         # with the RViz panels
 
 Drop an obstacle on the route:
     ros2 topic pub --once /sim/obstacles geometry_msgs/msg/PoseArray \
@@ -24,10 +24,10 @@ from launch_ros.actions import Node
 def launch_setup(context):
     """Start the simulator, the robot stack in simulation mode and optionally RViz."""
     arg = lambda name: LaunchConfiguration(name).perform(context)  # noqa: E731
-    share = get_package_share_directory('robot_sim')
+    share = get_package_share_directory('molly_sim')
     actions = [
         Node(
-            package='robot_sim',
+            package='molly_sim',
             executable='sim_robot_node',
             name='sim_robot_node',
             output='screen',
@@ -41,21 +41,17 @@ def launch_setup(context):
         ),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
-                os.path.join(get_package_share_directory('pashupati'), 'launch', 'robot.launch.py')
+                os.path.join(get_package_share_directory('molly'), 'launch', 'robot.launch.py')
             ),
             launch_arguments={
-                'robot_id': 'sim-01',
                 'robot_ns': arg('robot_ns'),
                 'mode': 'patrol',
                 'odometry': 'external',
                 'route': arg('route'),
                 'tags': '',
-                'cc_url': arg('cc_url'),
-                'cc_token': arg('cc_token'),
                 'site_config': os.path.join(share, 'config', 'sim_site.yaml'),
                 'robot_bringup': '',
                 'people': 'false',
-                'inspection': 'false',
                 'health': 'true',
                 'webrtc': 'false',  # no simulated camera to stream
             }.items(),
@@ -64,7 +60,7 @@ def launch_setup(context):
     if arg('rviz').lower() == 'true':
         try:
             config = os.path.join(
-                get_package_share_directory('robot_rviz'), 'rviz', 'robot.rviz'
+                get_package_share_directory('molly_rviz'), 'rviz', 'robot.rviz'
             )
         except PackageNotFoundError:
             config = ''
@@ -85,7 +81,7 @@ def launch_setup(context):
 
 def generate_launch_description():
     """Declare the simulation arguments."""
-    share = get_package_share_directory('robot_sim')
+    share = get_package_share_directory('molly_sim')
     return LaunchDescription(
         [
             DeclareLaunchArgument(
@@ -99,10 +95,6 @@ def generate_launch_description():
                 'autostart', default_value='false', description='start the patrol when localized'
             ),
             DeclareLaunchArgument('rviz', default_value='false'),
-            DeclareLaunchArgument(
-                'cc_url', default_value='', description='NETRA url: the sim reports like a robot'
-            ),
-            DeclareLaunchArgument('cc_token', default_value=''),
             OpaqueFunction(function=launch_setup),
         ]
     )
