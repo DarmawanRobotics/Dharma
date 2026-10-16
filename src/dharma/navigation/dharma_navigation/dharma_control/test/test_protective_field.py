@@ -1,6 +1,6 @@
 import math
 
-from robot_bridge.protective_field import (
+from molly_bridge.protective_field import (
     FieldConfig,
     footprint_extent,
     limit,

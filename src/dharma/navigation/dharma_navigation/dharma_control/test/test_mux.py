@@ -1,5 +1,5 @@
+from molly_bridge.mux import ControlMux, envelope
 import pytest
-from robot_bridge.mux import ControlMux, envelope
 
 
 def test_auto_forwards_navigation_only():

@@ -1,6 +1,6 @@
-from robot_navigation.utils.controllers.base_controller import ControllerOutput, PathController
-from robot_navigation.utils.pose2d import Pose2D
-from robot_navigation.utils.pure_pursuit import PurePursuit
+from molly_navigation.utils.controllers.base_controller import ControllerOutput, PathController
+from molly_navigation.utils.pose2d import Pose2D
+from molly_navigation.utils.pure_pursuit import PurePursuit
 
 
 class PurePursuitController(PathController):

@@ -4,14 +4,14 @@ import math
 import os
 
 from geometry_msgs.msg import PoseStamped
+from molly_interfaces.msg import Waypoint, WaypointPath
+from molly_interfaces.srv import LoadPath
+from molly_navigation.utils.path_processing import parse_route_rows, process_route
 from nav_msgs.msg import Path
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile, QoSReliabilityPolicy
-from robot_interfaces.msg import Waypoint, WaypointPath
-from robot_interfaces.srv import LoadPath
-from robot_navigation.utils.path_processing import parse_route_rows, process_route
 
 
 class PathLoaderNode(Node):
@@ -21,7 +21,7 @@ class PathLoaderNode(Node):
         """Declare params, load and process the route, and publish it."""
         super().__init__('path_loader_node')
         self.declare_parameter('waypoints_file', '')
-        self.declare_parameter('route_state_file', '~/.pashupati/last_route')
+        self.declare_parameter('route_state_file', '~/.molly/last_route')
         self.declare_parameter('republish_period', 2.0)
         self.declare_parameter('smoothing_enabled', True)
         self.declare_parameter('resample_spacing', 0.1)

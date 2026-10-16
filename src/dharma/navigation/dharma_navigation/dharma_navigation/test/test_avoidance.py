@@ -1,7 +1,7 @@
 import math
 
+from molly_navigation.utils.avoidance.registry import AVOIDANCE_ALGORITHMS, create_avoidance
 import pytest
-from robot_navigation.utils.avoidance.registry import AVOIDANCE_ALGORITHMS, create_avoidance
 
 N, ANGLE_MIN = 32, -math.pi / 2
 INC = math.pi / N

@@ -1,6 +1,6 @@
 import math
 
-from robot_navigation.utils.avoidance.base_avoidance import (
+from molly_navigation.utils.avoidance.base_avoidance import (
     AvoidanceAlgorithm,
     AvoidanceResult,
     clean_ranges,

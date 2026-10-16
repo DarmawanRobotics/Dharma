@@ -1,4 +1,4 @@
-# robot_navigation
+# molly_navigation
 
 Route following for patrols.
 
@@ -65,14 +65,14 @@ holonomic robot then turns its direction of travel, not its heading.
 | Interface | Type | |
 |---|---|---|
 | `navigation/start_nav`, `navigation/pause` | `std_srvs/SetBool` | run / hold |
-| `navigation/load_path` | `robot_interfaces/LoadPath` | load a route |
+| `navigation/load_path` | `molly_interfaces/LoadPath` | load a route |
 | `navigation/status`, `navigation/mission_status` | status messages | state, lap, next stop, path offset |
-| `navigation/stop_point_event` | `robot_interfaces/StopPointEvent` | arrived / inspected / departed / skipped |
+| `navigation/stop_point_event` | `molly_interfaces/StopPointEvent` | arrived / inspected / departed / skipped |
 | `navigation/markers`, `navigation/route_markers`, `navigation/avoidance_markers` | `MarkerArray` | debug drawing |
-| `perception/safety_scan` | `robot_interfaces/SectorScan` | input of path shift |
-| `cmd_vel` | `geometry_msgs/Twist` | output: `linear.x`, `linear.y`, `angular.z` (route it through `robot_bridge`) |
+| `perception/safety_scan` | `molly_interfaces/SectorScan` | input of path shift |
+| `cmd_vel` | `geometry_msgs/Twist` | output: `linear.x`, `linear.y`, `angular.z` (route it through `molly_bridge`) |
 
 Parameters: [config/navigation_params.yaml](config/navigation_params.yaml).
-`colcon test --packages-select robot_navigation` runs the controller, route and path-shift
-simulations. The simulator's end-to-end test ([robot_sim](../robot_sim)) drives the whole
+`colcon test --packages-select molly_navigation` runs the controller, route and path-shift
+simulations. The simulator's end-to-end test ([molly_sim](../molly_sim)) drives the whole
 stack past a person on the route and stops it for a crowd.

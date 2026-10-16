@@ -1,6 +1,6 @@
 import math
 
-from robot_navigation.utils.path_processing import (
+from molly_navigation.utils.path_processing import (
     curvatures,
     parse_route_rows,
     process_route,

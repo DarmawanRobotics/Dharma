@@ -2,8 +2,8 @@ from bisect import bisect_right
 from dataclasses import dataclass
 import math
 
-from robot_navigation.utils.geometry import wrap_angle
-from robot_navigation.utils.pose2d import Pose2D
+from molly_navigation.utils.geometry import wrap_angle
+from molly_navigation.utils.pose2d import Pose2D
 
 
 @dataclass

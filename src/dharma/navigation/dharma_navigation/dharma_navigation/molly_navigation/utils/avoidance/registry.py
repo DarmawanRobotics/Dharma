@@ -1,7 +1,7 @@
-from robot_navigation.utils.avoidance.braitenberg_avoidance import BraitenbergAvoidance
-from robot_navigation.utils.avoidance.follow_gap_avoidance import FollowGapAvoidance
-from robot_navigation.utils.avoidance.potential_field_avoidance import PotentialFieldAvoidance
-from robot_navigation.utils.avoidance.vfh_avoidance import VfhAvoidance
+from molly_navigation.utils.avoidance.braitenberg_avoidance import BraitenbergAvoidance
+from molly_navigation.utils.avoidance.follow_gap_avoidance import FollowGapAvoidance
+from molly_navigation.utils.avoidance.potential_field_avoidance import PotentialFieldAvoidance
+from molly_navigation.utils.avoidance.vfh_avoidance import VfhAvoidance
 
 AVOIDANCE_ALGORITHMS = {
     'braitenberg': BraitenbergAvoidance,

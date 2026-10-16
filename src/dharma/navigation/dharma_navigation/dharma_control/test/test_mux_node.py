@@ -9,11 +9,11 @@ rclpy = pytest.importorskip('rclpy')
 Twist = pytest.importorskip('geometry_msgs.msg').Twist
 std_msgs = pytest.importorskip('std_msgs.msg')
 SetBool = pytest.importorskip('std_srvs.srv').SetBool
-SectorScan = pytest.importorskip('robot_interfaces.msg').SectorScan
-SetMode = pytest.importorskip('robot_interfaces.srv').SetMode
+SectorScan = pytest.importorskip('molly_interfaces.msg').SectorScan
+SetMode = pytest.importorskip('molly_interfaces.srv').SetMode
 qos = pytest.importorskip('rclpy.qos')
 SingleThreadedExecutor = pytest.importorskip('rclpy.executors').SingleThreadedExecutor
-ControlMuxNode = pytest.importorskip('robot_bridge.control_mux_node').ControlMuxNode
+ControlMuxNode = pytest.importorskip('molly_bridge.control_mux_node').ControlMuxNode
 
 
 class Rig:

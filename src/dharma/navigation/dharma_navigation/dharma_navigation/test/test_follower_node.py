@@ -6,7 +6,7 @@ rclpy = pytest.importorskip('rclpy')
 BatteryState = pytest.importorskip('sensor_msgs.msg').BatteryState
 Trigger = pytest.importorskip('std_srvs.srv').Trigger
 PathFollowerNode = pytest.importorskip(
-    'robot_navigation.path_follower_node'
+    'molly_navigation.path_follower_node'
 ).PathFollowerNode
 
 
@@ -69,7 +69,7 @@ def straight_route(follower, stop_at=30):
 
 def test_start_finds_the_robot_again_after_the_route_end(follower):
     """A finished or far-away progress is replaced by the robot's place on the route at start."""
-    from robot_navigation.utils.pose2d import Pose2D
+    from molly_navigation.utils.pose2d import Pose2D
 
     straight_route(follower)
     follower._controller.set_path([(w[0], w[1]) for w in follower._waypoints], 59)
@@ -87,7 +87,7 @@ def test_start_finds_the_robot_again_after_the_route_end(follower):
 
 def test_start_off_the_route_joins_it_or_is_refused(follower):
     """A robot beside the route walks onto it first; one too far away does not start."""
-    from robot_navigation.utils.pose2d import Pose2D
+    from molly_navigation.utils.pose2d import Pose2D
 
     straight_route(follower)
     follower._controller.set_path([(w[0], w[1]) for w in follower._waypoints], 0)
@@ -104,7 +104,7 @@ def test_start_off_the_route_joins_it_or_is_refused(follower):
 
 def test_loading_the_same_route_again_starts_it_over(follower):
     """A redelivered route keeps the progress, the same file loaded again restarts it."""
-    from robot_interfaces.msg import Waypoint, WaypointPath
+    from molly_interfaces.msg import Waypoint, WaypointPath
 
     msg = WaypointPath()
     msg.header.stamp.sec = 10

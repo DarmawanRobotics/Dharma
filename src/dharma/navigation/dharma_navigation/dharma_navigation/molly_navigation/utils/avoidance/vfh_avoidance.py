@@ -1,6 +1,6 @@
 import math
 
-from robot_navigation.utils.avoidance.base_avoidance import AvoidanceAlgorithm, AvoidanceResult
+from molly_navigation.utils.avoidance.base_avoidance import AvoidanceAlgorithm, AvoidanceResult
 
 
 class VfhAvoidance(AvoidanceAlgorithm):

@@ -1,8 +1,8 @@
 from dataclasses import dataclass
 import math
 
-from robot_navigation.utils.geometry import angle_diff, clamp, to_local
-from robot_navigation.utils.pose2d import Pose2D
+from molly_navigation.utils.geometry import angle_diff, clamp, to_local
+from molly_navigation.utils.pose2d import Pose2D
 
 
 @dataclass

@@ -1,7 +1,7 @@
 import math
 
-from robot_navigation.utils.path_progress import PathProgress
-from robot_navigation.utils.pose2d import Pose2D
+from molly_navigation.utils.path_progress import PathProgress
+from molly_navigation.utils.pose2d import Pose2D
 
 
 class PurePursuit:

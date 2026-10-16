@@ -1,8 +1,8 @@
 import math
 
+from molly_navigation.utils.final_approach import FinalApproach
+from molly_navigation.utils.pose2d import Pose2D
 import pytest
-from robot_navigation.utils.final_approach import FinalApproach
-from robot_navigation.utils.pose2d import Pose2D
 
 
 @pytest.mark.parametrize('holonomic', [True, False])

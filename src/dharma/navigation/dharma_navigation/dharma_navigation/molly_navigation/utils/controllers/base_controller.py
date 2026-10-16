@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from robot_navigation.utils.pose2d import Pose2D
+from molly_navigation.utils.pose2d import Pose2D
 
 
 @dataclass

@@ -1,7 +1,7 @@
+from molly_navigation.utils.controllers.base_controller import ControllerOutput, PathController
+from molly_navigation.utils.path_progress import PathProgress
+from molly_navigation.utils.pose2d import Pose2D
 import numpy as np
-from robot_navigation.utils.controllers.base_controller import ControllerOutput, PathController
-from robot_navigation.utils.path_progress import PathProgress
-from robot_navigation.utils.pose2d import Pose2D
 
 
 class LqrController(PathController):

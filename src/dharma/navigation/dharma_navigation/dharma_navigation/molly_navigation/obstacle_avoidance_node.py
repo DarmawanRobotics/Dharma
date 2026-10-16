@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 import math
 
+from molly_interfaces.msg import AvoidanceCommand, SectorScan
+from molly_navigation.utils import visualization as viz
+from molly_navigation.utils.avoidance.registry import create_avoidance
 from rcl_interfaces.msg import SetParametersResult
 import rclpy
 from rclpy.duration import Duration
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
-from robot_interfaces.msg import AvoidanceCommand, SectorScan
-from robot_navigation.utils import visualization as viz
-from robot_navigation.utils.avoidance.registry import create_avoidance
 from visualization_msgs.msg import MarkerArray
 
 ALGORITHM_PARAMS = {
