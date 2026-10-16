@@ -1,4 +1,4 @@
-# robot_perception
+# molly_perception
 
 | Node | Output |
 |---|---|
@@ -25,7 +25,7 @@ through Ultralytics. Set `floor_z` to minus the height of `base_link`.
 People are counted in every inspected frame and placed on the map (`perception/people`, for the
 crowd heatmap) while the robot is localized. `enabled`, `rate_hz` and `confidence` change live
 (handheld, `ros2 param set /person_detector_node enabled false`); the on/off choice is kept in
-`~/.pashupati/people.json`. `PEOPLE=false` in the env file does not start the node at all.
+`~/.molly/people.json`. `PEOPLE=false` in the env file does not start the node at all.
 
 | Topic | Type | |
 |---|---|---|
@@ -33,7 +33,7 @@ crowd heatmap) while the robot is localized. `enabled`, `rate_hz` and `confidenc
 | `perception/people_status` | `std_msgs/String` (JSON, latched, every 2 s and per detection) | `{enabled, state (loading, running, off, error), error, backend, model, count, boxes ([x1, y1, x2, y2, score] as fractions of the image), placed, latency_ms, at, rate_hz}` |
 
 ```bash
-ros2 launch robot_perception perception.launch.py people:=true draw_tags:=false
+ros2 launch molly_perception perception.launch.py people:=true draw_tags:=false
 ```
 
 Parameters: [config/perception_params.yaml](config/perception_params.yaml).

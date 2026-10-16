@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
-  <name>robot_perception</name>
+  <name>molly_perception</name>
   <version>0.2.0</version>
   <description>FAST-LIO2 perception bringup and apriltag detection (perception/apriltag_detection).</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
@@ -17,7 +17,7 @@
   <exec_depend>tf2_ros</exec_depend>
   <exec_depend>python3-transforms3d</exec_depend>
   <exec_depend>tf_transformations</exec_depend>
-  <exec_depend>robot_interfaces</exec_depend>
+  <exec_depend>molly_interfaces</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-opencv</exec_depend>
 

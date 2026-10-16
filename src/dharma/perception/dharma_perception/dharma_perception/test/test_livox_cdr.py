@@ -2,9 +2,9 @@
 
 import struct
 
+from molly_perception.livox_cdr import parse_custom_msg
 import numpy as np
 import pytest
-from robot_perception.livox_cdr import parse_custom_msg
 
 POINTS = np.array(
     [[1.0, 2.0, 3.0], [0.0, 0.0, 0.0], [-4.5, 0.25, -0.5], [np.nan, 1.0, 1.0], [7.0, -8.0, 0.1]],

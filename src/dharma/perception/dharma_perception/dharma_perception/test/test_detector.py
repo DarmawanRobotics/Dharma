@@ -1,8 +1,8 @@
 """Person detector pre- and post-processing for Ultralytics YOLO ONNX exports (no model needed)."""
 
+from molly_perception.detector import letterbox, nms, OnnxPersonDetector, person_boxes
 import numpy as np
 import pytest
-from robot_perception.detector import letterbox, nms, OnnxPersonDetector, person_boxes
 
 
 def head(rows) -> np.ndarray:

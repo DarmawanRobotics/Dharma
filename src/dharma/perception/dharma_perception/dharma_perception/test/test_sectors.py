@@ -1,7 +1,7 @@
 import math
 
+from molly_perception.sectors import bin_ranges, obstacle_points
 import numpy as np
-from robot_perception.sectors import bin_ranges, obstacle_points
 
 BOX = (-0.4, 0.4, -0.28, 0.28)
 

@@ -3,7 +3,7 @@ import os
 
 from setuptools import find_packages, setup
 
-package_name = 'robot_perception'
+package_name = 'molly_perception'
 
 setup(
     name=package_name,
@@ -24,9 +24,9 @@ setup(
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
-            'lidar_sector_node = robot_perception.lidar_sector_node:main',
-            'image_throttle_node = robot_perception.image_throttle_node:main',
-            'person_detector_node = robot_perception.person_detector_node:main',
+            'lidar_sector_node = molly_perception.lidar_sector_node:main',
+            'image_throttle_node = molly_perception.image_throttle_node:main',
+            'person_detector_node = molly_perception.person_detector_node:main',
         ],
     },
 )
