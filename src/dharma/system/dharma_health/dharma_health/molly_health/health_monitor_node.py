@@ -4,11 +4,7 @@ import os
 import time
 
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
-import rclpy
-from rclpy.executors import ExternalShutdownException
-from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data, QoSDurabilityPolicy, QoSProfile
-from robot_health.checks import (
+from molly_health.checks import (
     cpu_temperature,
     CpuUsage,
     disk_free_gb,
@@ -21,6 +17,10 @@ from robot_health.checks import (
     RateTracker,
     state_issues,
 )
+import rclpy
+from rclpy.executors import ExternalShutdownException
+from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data, QoSDurabilityPolicy, QoSProfile
 from rosidl_runtime_py.utilities import get_message
 from std_msgs.msg import Bool, String
 
@@ -66,7 +66,7 @@ class HealthMonitorNode(Node):
         self._gpu_path = gpu_load_path()
 
         latched = QoSProfile(depth=1, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL)
-        self._diag_pub = self.create_publisher(DiagnosticArray, 'pashupati/diagnostics', 10)
+        self._diag_pub = self.create_publisher(DiagnosticArray, 'molly/diagnostics', 10)
         self._status_pub = self.create_publisher(String, 'health/status', latched)
         for topic, key in (
             ('odometry/status', 'odometry'),
@@ -173,7 +173,7 @@ class HealthMonitorNode(Node):
     ) -> DiagnosticStatus:
         """Return a DiagnosticStatus (WARN when not ok, ERROR for critical issues)."""
         s = DiagnosticStatus()
-        s.name = f'pashupati: {name}'
+        s.name = f'molly: {name}'
         if ok:
             s.level = DiagnosticStatus.OK
         else:

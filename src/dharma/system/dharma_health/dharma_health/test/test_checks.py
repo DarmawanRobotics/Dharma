@@ -1,4 +1,4 @@
-from robot_health.checks import (
+from molly_health.checks import (
     CpuUsage,
     disk_free_gb,
     gpu_load_path,
