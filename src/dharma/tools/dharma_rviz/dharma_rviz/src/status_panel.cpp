@@ -1,4 +1,4 @@
-#include "robot_rviz/status_panel.hpp"
+#include "molly_rviz/status_panel.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -9,7 +9,7 @@
 
 #include <pluginlib/class_list_macros.hpp>
 
-namespace robot_rviz
+namespace molly_rviz
 {
 
 namespace
@@ -138,6 +138,6 @@ void StatusPanel::cmdVelCallback(const geometry_msgs::msg::Twist::SharedPtr msg)
     .arg(msg->angular.z, 0, 'f', 2));
 }
 
-}  // namespace robot_rviz
+}  // namespace molly_rviz
 
-PLUGINLIB_EXPORT_CLASS(robot_rviz::StatusPanel, rviz_common::Panel)
+PLUGINLIB_EXPORT_CLASS(molly_rviz::StatusPanel, rviz_common::Panel)

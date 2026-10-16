@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
-  <name>robot_rviz</name>
+  <name>molly_rviz</name>
   <version>0.1.0</version>
   <description>Native RViz2 panel (C++/Qt) for battery monitoring, one-click localization trigger, path recording/stop-point marking, path loading, and navigate_route control.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
@@ -17,7 +17,7 @@
   <depend>diagnostic_msgs</depend>
   <depend>sensor_msgs</depend>
   <depend>std_msgs</depend>
-  <depend>robot_interfaces</depend>
+  <depend>molly_interfaces</depend>
   <depend>qtbase5-dev</depend>
 
   <export>

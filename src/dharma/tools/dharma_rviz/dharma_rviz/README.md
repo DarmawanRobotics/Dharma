@@ -1,4 +1,4 @@
-# robot_rviz
+# molly_rviz
 
 RViz panels, each addable from **Panels → Add New Panel**:
 
