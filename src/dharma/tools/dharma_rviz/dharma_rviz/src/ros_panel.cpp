@@ -1,6 +1,6 @@
-#include "robot_rviz/ros_panel.hpp"
+#include "molly_rviz/ros_panel.hpp"
 
-namespace robot_rviz
+namespace molly_rviz
 {
 
 RosPanel::RosPanel(const std::string & node_name, int max_width, QWidget * parent)
@@ -47,4 +47,4 @@ QGroupBox * RosPanel::makeGroup(const QString & title, QLayout * layout)
   return group;
 }
 
-}  // namespace robot_rviz
+}  // namespace molly_rviz

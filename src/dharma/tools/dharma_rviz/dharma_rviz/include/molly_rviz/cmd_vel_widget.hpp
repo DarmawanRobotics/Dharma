@@ -2,7 +2,7 @@
 
 #include <QWidget>
 
-namespace robot_rviz
+namespace molly_rviz
 {
 // Compact radar-style readout for a Twist: linear.x/y as a dot position,
 // angular.z as an arc. Purely a dumb display widget -- feed it values via
@@ -30,5 +30,5 @@ private:
   double max_angular_ = 2.0;  // rad/s
 };
 
-}  // namespace robot_rviz
+}  // namespace molly_rviz
 

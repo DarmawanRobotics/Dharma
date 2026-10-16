@@ -17,21 +17,21 @@ Panels:
       - /Current View1
     Name: Views
     Splitter Ratio: 0.5
-  - Class: robot_rviz/ControlPanel
+  - Class: molly_rviz/ControlPanel
     Name: Mission
-  - Class: robot_rviz/StatusPanel
+  - Class: molly_rviz/StatusPanel
     Name: Status
-  - Class: robot_rviz/TuningPanel
+  - Class: molly_rviz/TuningPanel
     Name: Tuning
-  - Class: robot_rviz/ControlPanel
+  - Class: molly_rviz/ControlPanel
     Name: ControlPanel
-  - Class: robot_rviz/StatusPanel
+  - Class: molly_rviz/StatusPanel
     Name: StatusPanel
-  - Class: robot_rviz/TuningPanel
+  - Class: molly_rviz/TuningPanel
     Name: TuningPanel
-  - Class: robot_rviz/TagPanel
+  - Class: molly_rviz/TagPanel
     Name: TagPanel
-  - Class: robot_rviz/StatusPanel
+  - Class: molly_rviz/StatusPanel
     Name: StatusPanel
 Visualization Manager:
   Class: ""

@@ -1,4 +1,4 @@
-#include "robot_rviz/tuning_panel.hpp"
+#include "molly_rviz/tuning_panel.hpp"
 
 #include <chrono>
 #include <cmath>
@@ -17,7 +17,7 @@
 
 #include <pluginlib/class_list_macros.hpp>
 
-namespace robot_rviz
+namespace molly_rviz
 {
 
 namespace
@@ -443,6 +443,6 @@ void TuningPanel::onSaveYaml()
     out.good() ? "#88ff88" : "#ff8888");
 }
 
-}  // namespace robot_rviz
+}  // namespace molly_rviz
 
-PLUGINLIB_EXPORT_CLASS(robot_rviz::TuningPanel, rviz_common::Panel)
+PLUGINLIB_EXPORT_CLASS(molly_rviz::TuningPanel, rviz_common::Panel)

@@ -10,7 +10,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <rviz_common/panel.hpp>
 
-namespace robot_rviz
+namespace molly_rviz
 {
 
 /// Base panel: owns a small rclcpp node pumped from the Qt event loop and shared styling.
@@ -46,4 +46,4 @@ private:
   QTimer * spin_timer_{nullptr};
 };
 
-}  // namespace robot_rviz
+}  // namespace molly_rviz
