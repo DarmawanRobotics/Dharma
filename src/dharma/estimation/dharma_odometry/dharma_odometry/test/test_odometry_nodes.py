@@ -15,12 +15,12 @@ std_msgs = pytest.importorskip('std_msgs.msg')
 std_srvs = pytest.importorskip('std_srvs.srv')
 TransformStamped = pytest.importorskip('geometry_msgs.msg').TransformStamped
 tf2_ros = pytest.importorskip('tf2_ros')
-MarkStopPoint = pytest.importorskip('robot_interfaces.srv').MarkStopPoint
-StillGate = pytest.importorskip('robot_odometry.wait_still').StillGate
+MarkStopPoint = pytest.importorskip('molly_interfaces.srv').MarkStopPoint
+StillGate = pytest.importorskip('molly_odometry.wait_still').StillGate
 OdometryMonitorNode = pytest.importorskip(
-    'robot_odometry.odometry_monitor_node'
+    'molly_odometry.odometry_monitor_node'
 ).OdometryMonitorNode
-RouteRecorderNode = pytest.importorskip('robot_odometry.route_recorder_node').RouteRecorderNode
+RouteRecorderNode = pytest.importorskip('molly_odometry.route_recorder_node').RouteRecorderNode
 
 
 @pytest.fixture

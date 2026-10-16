@@ -1,9 +1,9 @@
-# robot_odometry
+# molly_odometry
 
 LiDAR-inertial odometry on the Livox Mid-360 and teach-and-repeat route recording.
 
 The odometry publishes `camera_init → body` and `/Odometry`. It starts at the robot's pose on every
-launch and drifts slowly. `map → odom` is set by [robot_localization](../robot_localization).
+launch and drifts slowly. `map → odom` is set by [molly_localization](../molly_localization).
 
 `odometry.launch.py` starts four things.
 
@@ -13,7 +13,7 @@ launch and drifts slowly. `map → odom` is set by [robot_localization](../robot
 |---|---|---|
 | `fast_lio` | `src/xtras/slam/fast_lio2` | [config/fast_lio.yaml](config/fast_lio.yaml) is tuned indoors: 0.3 m voxels, 4 iterations, 50 m range, no ever-growing `/path` |
 | `leg_kilo` | `src/xtras/slam/leg_kilo` (optional) | [config/leg_kilo.yaml](config/leg_kilo.yaml): Gaussian voxel map (plane + NDT), two-stage ESKF built for legged-robot dynamics, headless |
-| `external` | started elsewhere | no estimator, the monitor and recorder still run; used by [robot_sim](../robot_sim), which publishes `/Odometry` itself |
+| `external` | started elsewhere | no estimator, the monitor and recorder still run; used by [molly_sim](../molly_sim), which publishes `/Odometry` itself |
 
 **`wait_still`**, the launch prefix of the estimator. Both estimators estimate gravity and the IMU
 biases from their first IMU samples and assume the robot is not moving. `wait_still` holds the
@@ -41,19 +41,19 @@ With `localization:=true tags_config_file:=…`, the launch also starts `localiz
 | `odometry/status` | `std_msgs/String`, latched | `initializing`, `ok`, `degraded: …`, `lost: …` |
 | `odometry/restarted` | `std_msgs/Empty` | odom frame reset |
 | `route/record` | `std_srvs/SetBool` | start / stop recording |
-| `route/mark_stop_point` | `robot_interfaces/MarkStopPoint` | stop point at the current pose |
+| `route/mark_stop_point` | `molly_interfaces/MarkStopPoint` | stop point at the current pose |
 | `route/saved` | `std_msgs/String` | path of the CSV just written (uploaded to NETRA) |
 
 ```bash
-ros2 launch robot_odometry odometry.launch.py                          # FAST-LIO, patrol
-ros2 launch robot_odometry odometry.launch.py method:=leg_kilo save_map:=true
-ros2 launch robot_odometry odometry.launch.py method:=leg_kilo leg_kilo_viewer:=true  # with a display
+ros2 launch molly_odometry odometry.launch.py                          # FAST-LIO, patrol
+ros2 launch molly_odometry odometry.launch.py method:=leg_kilo save_map:=true
+ros2 launch molly_odometry odometry.launch.py method:=leg_kilo leg_kilo_viewer:=true  # with a display
 ros2 topic echo /odometry/status
 ```
 
 ## Leg-KILO
 
-Leg-KILO is a submodule from the DarmawanRobotics fork, branch `pashupati`, which adds options for
+Leg-KILO is a submodule from the DarmawanRobotics fork, branch `molly`, which adds options for
 running on the robot:
 
 - `--viewer=false`

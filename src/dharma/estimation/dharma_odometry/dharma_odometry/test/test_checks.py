@@ -1,8 +1,8 @@
 import math
 
+from molly_odometry.checks import looks_like_restart, stillness, yaw_from_quaternion
+from molly_odometry.wait_still import split_args
 import numpy as np
-from robot_odometry.checks import looks_like_restart, stillness, yaw_from_quaternion
-from robot_odometry.wait_still import split_args
 
 
 def still_samples(n=200, tilt_deg=0.0, noise=0.0, gyro=0.0):

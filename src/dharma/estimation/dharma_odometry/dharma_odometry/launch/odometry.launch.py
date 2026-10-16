@@ -26,7 +26,7 @@ def leg_kilo_config(path: str, backend: bool) -> str:
     text, n = re.subn(r'(?m)^backend_enable:.*$', line, text)
     if n == 0:
         text += f'\n{line}\n'
-    fd, out = tempfile.mkstemp(prefix='pashupati_leg_kilo_', suffix='.yaml')
+    fd, out = tempfile.mkstemp(prefix='molly_leg_kilo_', suffix='.yaml')
     with os.fdopen(fd, 'w') as f:
         f.write(text)
     return out
@@ -42,14 +42,14 @@ def launch_setup(context):
     respawn = truthy(arg('respawn'))
     params = arg('params_file')
     site = [arg('site_config')] if os.path.isfile(arg('site_config')) else []
-    lib = os.path.join(get_package_prefix('robot_odometry'), 'lib', 'robot_odometry')
+    lib = os.path.join(get_package_prefix('molly_odometry'), 'lib', 'molly_odometry')
     gate = os.path.join(lib, 'wait_still')
     # FAST-LIO and Leg-KILO both estimate gravity/biases at start: hold them until still.
     gate_params = ''.join(f'--params-file {p} ' for p in (params, *site))
     prefix = f'{gate} {gate_params}--' if truthy(arg('wait_still')) else None
     common = {'output': 'screen', 'respawn': respawn, 'respawn_delay': 3.0}
 
-    estimators = []  # external: /Odometry and camera_init -> body come from elsewhere (robot_sim)
+    estimators = []  # external: /Odometry and camera_init -> body come from elsewhere (molly_sim)
     if method == 'fast_lio':
         estimators.append(
             Node(
@@ -81,7 +81,7 @@ def launch_setup(context):
     actions = [
         *estimators,
         Node(
-            package='robot_odometry',
+            package='molly_odometry',
             executable='odometry_monitor_node',
             name='odometry_monitor_node',
             parameters=[params, *site, {'leg_odom_topic': arg('leg_odom_topic')}],
@@ -91,7 +91,7 @@ def launch_setup(context):
     if truthy(arg('record')):
         actions.append(
             Node(
-                package='robot_odometry',
+                package='molly_odometry',
                 executable='route_recorder_node',
                 name='route_recorder_node',
                 parameters=[params, *site],
@@ -103,7 +103,7 @@ def launch_setup(context):
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(
                     os.path.join(
-                        get_package_share_directory('robot_localization'),
+                        get_package_share_directory('molly_localization'),
                         'launch',
                         'localization.launch.py',
                     )
@@ -116,7 +116,7 @@ def launch_setup(context):
 
 def generate_launch_description():
     """Launch LiDAR-inertial odometry, its monitor and the route recorder."""
-    share = get_package_share_directory('robot_odometry')
+    share = get_package_share_directory('molly_odometry')
     config = lambda name: os.path.join(share, 'config', name)  # noqa: E731
     return LaunchDescription(
         [

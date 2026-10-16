@@ -1,9 +1,9 @@
-# Leg-KILO (DarmawanRobotics fork, branch pashupati) for a Livox Mid-360 on a quadruped.
+# Leg-KILO (DarmawanRobotics fork, branch molly) for a Livox Mid-360 on a quadruped.
 # Based on upstream config/m3dgr_mid360.yaml. KILO mode (leg kinematics) needs per-foot contact
 # forces in a unitree HighState message, which most robot drivers do not publish, so this runs LIO.
 # odometry.launch.py overrides backend_enable with save_map.
 
-# Pashupati outputs (fork options)
+# Molly outputs (fork options)
 odom_frame: camera_init          ## same frames as FAST-LIO, so localization_node needs no change
 body_frame: body
 publish_path: false              ## upstream /path grows forever
@@ -18,7 +18,7 @@ sensor_type: LIO                 ## LO: lidar only, LIO: lidar + imu, KILO: lida
 
 # Initialization (Require stationary state at the beginning)
 gravity: 9.81
-init_type: 1                     ## Pashupati: 1, camera_init = IMU frame at start, like FAST-LIO. 1: Identity (R=I, g from mean acc); 2: GravityAlignment (R aligns acc to world gravity, g=[0,0,-G])
+init_type: 1                     ## Molly: 1, camera_init = IMU frame at start, like FAST-LIO. 1: Identity (R=I, g from mean acc); 2: GravityAlignment (R aligns acc to world gravity, g=[0,0,-G])
 
 # Extrinsic: rigid body transform from LiDAR frame to IMU frame (T_I_L)
 # meaning: LiDAR coordinate system expressed in IMU coordinate system

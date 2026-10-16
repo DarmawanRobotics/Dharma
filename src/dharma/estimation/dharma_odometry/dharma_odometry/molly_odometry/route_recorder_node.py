@@ -4,10 +4,10 @@ from datetime import datetime
 import math
 import os
 
+from molly_interfaces.srv import MarkStopPoint
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
-from robot_interfaces.srv import MarkStopPoint
 from std_msgs.msg import String
 from std_srvs.srv import SetBool
 from tf2_ros import Buffer, TransformListener
@@ -24,7 +24,7 @@ class RouteRecorderNode(Node):
         self.declare_parameter('base_frame', 'base_link')
         self.declare_parameter('min_waypoint_spacing_m', 0.2)
         self.declare_parameter('record_rate_hz', 10.0)
-        self.declare_parameter('output_path', '/home/robot/dev/Pashupati/map')
+        self.declare_parameter('output_path', '/home/robot/dev/Molly/map')
 
         self._map_frame = self.get_parameter('map_frame').value
         self._base_frame = self.get_parameter('base_frame').value

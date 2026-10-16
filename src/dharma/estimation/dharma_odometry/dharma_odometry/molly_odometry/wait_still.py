@@ -14,12 +14,12 @@ import os
 import sys
 import time
 
+from molly_odometry.checks import stillness
 import numpy as np
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
-from robot_odometry.checks import stillness
 from sensor_msgs.msg import Imu
 
 

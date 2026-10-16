@@ -3,7 +3,7 @@ import os
 
 from setuptools import find_packages, setup
 
-package_name = 'robot_odometry'
+package_name = 'molly_odometry'
 
 setup(
     name=package_name,
@@ -28,9 +28,9 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            'wait_still = robot_odometry.wait_still:main',
-            'odometry_monitor_node = robot_odometry.odometry_monitor_node:main',
-            'route_recorder_node = robot_odometry.route_recorder_node:main',
+            'wait_still = molly_odometry.wait_still:main',
+            'odometry_monitor_node = molly_odometry.odometry_monitor_node:main',
+            'route_recorder_node = molly_odometry.route_recorder_node:main',
         ],
     },
 )
