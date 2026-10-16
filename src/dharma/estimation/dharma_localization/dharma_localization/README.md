@@ -1,4 +1,4 @@
-# robot_localization
+# molly_localization
 
 `localization_node` bridges FAST-LIO into the standard tree and keeps `map → odom` correct.
 

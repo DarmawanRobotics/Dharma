@@ -3,7 +3,7 @@ import os
 
 from setuptools import find_packages, setup
 
-package_name = 'robot_localization'
+package_name = 'molly_localization'
 
 setup(
     name=package_name,
@@ -28,7 +28,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            'localization_node = robot_localization.localization_node:main',
+            'localization_node = molly_localization.localization_node:main',
         ],
     },
 )
