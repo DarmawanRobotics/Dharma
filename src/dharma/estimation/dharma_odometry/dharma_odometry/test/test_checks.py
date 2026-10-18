@@ -1,7 +1,7 @@
 import math
 
-from molly_odometry.checks import looks_like_restart, stillness, yaw_from_quaternion
-from molly_odometry.wait_still import split_args
+from dharma_odometry.checks import looks_like_restart, stillness, yaw_from_quaternion
+from dharma_odometry.wait_still import split_args
 import numpy as np
 
 

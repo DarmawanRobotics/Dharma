@@ -4,8 +4,8 @@ from datetime import datetime
 import math
 import os
 
-from molly_interfaces.msg import SiteStatus
-from molly_interfaces.srv import MarkStopPoint
+from dharma_interfaces.msg import SiteStatus
+from dharma_interfaces.srv import MarkStopPoint
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node

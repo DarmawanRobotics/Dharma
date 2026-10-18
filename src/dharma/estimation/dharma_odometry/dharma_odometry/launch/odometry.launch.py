@@ -42,7 +42,7 @@ def launch_setup(context):
     respawn = truthy(arg('respawn'))
     params = arg('params_file')
     site = [arg('site_config')] if os.path.isfile(arg('site_config')) else []
-    lib = os.path.join(get_package_prefix('molly_odometry'), 'lib', 'molly_odometry')
+    lib = os.path.join(get_package_prefix('dharma_odometry'), 'lib', 'dharma_odometry')
     gate = os.path.join(lib, 'wait_still')
     # FAST-LIO and Leg-KILO both estimate gravity/biases at start: hold them until still.
     gate_params = ''.join(f'--params-file {p} ' for p in (params, *site))
@@ -82,7 +82,7 @@ def launch_setup(context):
     actions = [
         *estimators,
         Node(
-            package='molly_odometry',
+            package='dharma_odometry',
             executable='odometry_monitor_node',
             name='odometry_monitor_node',
             parameters=[params, *site, {'leg_odom_topic': arg('leg_odom_topic')}],
@@ -92,7 +92,7 @@ def launch_setup(context):
     if truthy(arg('record')):
         actions.append(
             Node(
-                package='molly_odometry',
+                package='dharma_odometry',
                 executable='route_recorder_node',
                 name='route_recorder_node',
                 parameters=[params, *site, *sites_dir],
@@ -104,7 +104,7 @@ def launch_setup(context):
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(
                     os.path.join(
-                        get_package_share_directory('molly_localization'),
+                        get_package_share_directory('dharma_localization'),
                         'launch',
                         'localization.launch.py',
                     )
@@ -117,7 +117,7 @@ def launch_setup(context):
 
 def generate_launch_description():
     """Launch LiDAR-inertial odometry, its monitor and the route recorder."""
-    share = get_package_share_directory('molly_odometry')
+    share = get_package_share_directory('dharma_odometry')
     config = lambda name: os.path.join(share, 'config', name)  # noqa: E731
     return LaunchDescription(
         [
