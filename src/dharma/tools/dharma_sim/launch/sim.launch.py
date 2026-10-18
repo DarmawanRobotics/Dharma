@@ -3,7 +3,7 @@
 The simulated robot: a kinematic quadruped with a ray-cast LiDAR in a 2D world.
 
 It stands in for the robot driver, the LiDAR and the odometry. A product starts it next to its
-own bringup with odometry:=external, e.g. `ros2 launch pashupati sim.launch.py`.
+own bringup with odometry:=external, from the product's own sim.launch.py.
 
     ros2 launch dharma_sim sim.launch.py                    # the simulated robot alone
     ros2 launch dharma_sim sim.launch.py site:=mall_loop    # and draw the demo site from the world
