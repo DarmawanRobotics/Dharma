@@ -3,9 +3,10 @@
 <package format="3">
   <name>dharma_localization</name>
   <version>0.1.0</version>
-  <description>Bridges FAST-LIO frames (camera_init/body) into map->odom->base_link and sets map->odom from AprilTags or RViz.</description>
+  <description>Dharma localization: map to odom from AprilTags, initial pose, tag recording.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
+  <url type="repository">https://github.com/DarmawanRobotics/dharma_localization</url>
 
 
   <exec_depend>rclpy</exec_depend>
