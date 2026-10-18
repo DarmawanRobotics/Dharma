@@ -39,7 +39,7 @@ ControlPanel::ControlPanel(QWidget * parent)
   recording_layout->addWidget(recording_status_label_);
 
   // Route loading
-  waypoints_file_edit_ = new QLineEdit("/home/robot/dev/Molly/map/example/example_waypoint.csv");
+  waypoints_file_edit_ = new QLineEdit("~/dharma/mapexample/example_waypoint.csv");
   browse_button_ = new QPushButton("...");
   load_button_ = new QPushButton("Load Route");
   load_status_label_ = new QLabel("no route loaded");
