@@ -5,11 +5,22 @@
 Dharma RViz panels: control, status, tags, tuning and teleop. Part of **Dharma**, the robot-agnostic ROS autonomy stack behind
 [Pashupati](https://github.com/DarmawanRobotics/Pashupati) and [Molly](https://github.com/DarmawanRobotics/Molly).
 
-## Packages
+RViz panels for operating and tuning the robot, each addable from **Panels → Add New Panel**.
 
-| Package | Purpose |
+## Panels
+
+| Panel | |
 |---|---|
-| [`dharma_rviz`](dharma_rviz/README.md) | Dharma RViz panels: control, status, tags, tuning and teleop |
+| Mission (`ControlPanel`) | localize, record route and stop points, load route, start / stop / pause |
+| Status (`StatusPanel`) | battery, motor temperature, driver diagnostics, cmd_vel |
+| Tuning (`TuningPanel`) | live parameter editing with controller / algorithm selection and YAML export |
+| AprilTags (`TagPanel`) | record tag poses, localize from a tag |
+
+## Usage
+
+`rviz/robot.rviz` loads Mission, Status and Tuning with the navigation, avoidance, route and tag
+markers. Robot topics are relative; remap them on the command line, e.g.
+`rviz2 -d robot.rviz --ros-args -r battery:=/robot/battery -r cmd_vel:=/robot/cmd_vel`.
 
 ## Build
 
