@@ -1,4 +1,4 @@
-# molly_mapping
+# dharma_mapping
 
 Occupancy maps recorded from the LiDAR-inertial odometry, and **sites**: one directory per mapped
 place with its map, the AprilTags that anchor it, its POIs, tours and routes.
@@ -7,8 +7,8 @@ place with its map, the AprilTags that anchor it, its POIs, tours and routes.
 map/<site>/
 ├── map.yaml, map.pgm   occupancy map (map_server format: 0 occupied, 254 free, 205 unknown)
 ├── tags.json           AprilTag map poses (localization/record_tags)
-├── pois.json           {"pois": [...]}   molly_interfaces/Poi fields
-├── tours.json          {"tours": [...]}  molly_interfaces/Tour fields
+├── pois.json           {"pois": [...]}   dharma_interfaces/Poi fields
+├── tours.json          {"tours": [...]}  dharma_interfaces/Tour fields
 └── routes/             recorded routes
 ```
 
@@ -32,11 +32,11 @@ mapping.
 |---|---|---|
 | sub | `cloud_topic` (`/cloud_registered_body`) | `sensor_msgs/PointCloud2`, while mapping |
 | pub | `mapping/grid` | `nav_msgs/OccupancyGrid`, latched, `publish_hz` while mapping |
-| pub | `mapping/status` | `molly_interfaces/MappingStatus`, latched |
+| pub | `mapping/status` | `dharma_interfaces/MappingStatus`, latched |
 | srv | `grid_mapper/start` | `std_srvs/SetBool`: `data` = start from an empty grid |
 | srv | `grid_mapper/stop` | `std_srvs/Trigger` |
-| srv | `grid_mapper/save` | `molly_interfaces/LoadFile`: `path` = site directory, writes map.pgm + map.yaml |
-| srv | `grid_mapper/load` | `molly_interfaces/LoadFile`: `path` = site directory or map.yaml, the map to continue |
+| srv | `grid_mapper/save` | `dharma_interfaces/LoadFile`: `path` = site directory, writes map.pgm + map.yaml |
+| srv | `grid_mapper/load` | `dharma_interfaces/LoadFile`: `path` = site directory or map.yaml, the map to continue |
 
 ### site_manager_node
 
@@ -45,8 +45,8 @@ Owns the active site and its files; the only publisher of `/map`.
 | | Name | Type |
 |---|---|---|
 | pub | `/map` | `nav_msgs/OccupancyGrid`, latched: the site map, the live grid while mapping, empty when the site has none |
-| pub | `site/status` | `molly_interfaces/SiteStatus`, latched |
-| pub | `site/pois`, `site/tours` | `molly_interfaces/PoiArray`, `TourArray`, latched |
+| pub | `site/status` | `dharma_interfaces/SiteStatus`, latched |
+| pub | `site/pois`, `site/tours` | `dharma_interfaces/PoiArray`, `TourArray`, latched |
 | srv | `site/list`, `site/load` | `ListSites`, `LoadSite` (another site resets localization) |
 | srv | `site/save_poi`, `site/delete_poi` | `SavePoi` (`at_robot_pose`), `DeleteById` (also from the tours) |
 | srv | `site/save_tour`, `site/delete_tour` | `SaveTour` (known POIs only), `DeleteById` |
@@ -72,15 +72,15 @@ ids are made from the names when empty. JSON files are written atomically with a
 | `grid_mapper_node.max_range` | `15.0` | m |
 | `grid_mapper_node.log_odds_hit`, `log_odds_miss` | `0.85`, `-0.4` | per scan |
 | `grid_mapper_node.occupied_threshold`, `free_threshold` | `0.65`, `0.35` | probabilities |
-| `site_manager_node.sites_dir` | `~/dev/Molly/map` | |
+| `site_manager_node.sites_dir` | `~/dharma/map` | |
 | `site_manager_node.site` | `""` | site loaded at start; empty: the one of the last run (`state_file`) |
 | `site_manager_node.start_mapping` | `false` | map `site` right after start when it is a new site (`mode:=mapping`) |
 
 ## Launch
 
 ```bash
-ros2 launch molly_mapping mapping.launch.py
-ros2 service call /mapping/start molly_interfaces/srv/StartMapping "{site: lobby, reset: true}"
+ros2 launch dharma_mapping mapping.launch.py
+ros2 service call /mapping/start dharma_interfaces/srv/StartMapping "{site: lobby, reset: true}"
 ros2 service call /mapping/save std_srvs/srv/Trigger
-ros2 service call /site/save_poi molly_interfaces/srv/SavePoi "{poi: {name: Fountain}, at_robot_pose: true}"
+ros2 service call /site/save_poi dharma_interfaces/srv/SavePoi "{poi: {name: Fountain}, at_robot_pose: true}"
 ```

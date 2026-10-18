@@ -9,7 +9,7 @@ whole cells when hits land outside it, so its cells never move.
 
 import math
 
-from molly_mapping.map_io import FREE, GridMap, OCCUPIED, UNKNOWN
+from dharma_mapping.map_io import FREE, GridMap, OCCUPIED, UNKNOWN
 import numpy as np
 
 
