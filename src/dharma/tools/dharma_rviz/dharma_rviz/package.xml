@@ -3,9 +3,10 @@
 <package format="3">
   <name>dharma_rviz</name>
   <version>0.1.0</version>
-  <description>Native RViz2 panel (C++/Qt) for battery monitoring, one-click localization trigger, path recording/stop-point marking, path loading, and navigate_route control.</description>
+  <description>Dharma RViz panels: control, status, tags, tuning and teleop.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
+  <url type="repository">https://github.com/DarmawanRobotics/dharma_rviz</url>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
