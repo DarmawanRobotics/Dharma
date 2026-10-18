@@ -3,8 +3,7 @@ import json
 import os
 import time
 
-from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
-from molly_health.checks import (
+from dharma_health.checks import (
     cpu_temperature,
     CpuUsage,
     disk_free_gb,
@@ -17,6 +16,7 @@ from molly_health.checks import (
     RateTracker,
     state_issues,
 )
+from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node

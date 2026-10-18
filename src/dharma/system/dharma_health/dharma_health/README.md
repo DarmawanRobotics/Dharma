@@ -1,4 +1,4 @@
-# molly_health
+# dharma_health
 
 Health monitoring: sensor rates, the computer, node liveness and the robot's safety state.
 
@@ -44,6 +44,6 @@ All parameters: [config/health_params.yaml](config/health_params.yaml).
 ## Launch
 
 ```bash
-ros2 launch molly_health health.launch.py
+ros2 launch dharma_health health.launch.py
 ros2 topic echo /health/status
 ```

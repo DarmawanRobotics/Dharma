@@ -10,13 +10,13 @@ from launch_ros.actions import Node
 
 def generate_launch_description():
     """Launch the health monitor."""
-    share = get_package_share_directory('molly_health')
+    share = get_package_share_directory('dharma_health')
     params = os.path.join(share, 'config', 'health_params.yaml')
     return LaunchDescription(
         [
             DeclareLaunchArgument('params_file', default_value=params),
             Node(
-                package='molly_health',
+                package='dharma_health',
                 executable='health_monitor_node',
                 name='health_monitor_node',
                 output='screen',
