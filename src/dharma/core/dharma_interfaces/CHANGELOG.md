@@ -5,6 +5,15 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-10-18
+
+### Added
+- CI builds and tests on ROS 2 Humble and Jazzy.
+- `docs/` with a short overview.
+
+### Changed
+- README without product leftovers.
+
 ## [0.1.0] - 2026-10-18
 
 ### Added

@@ -5,8 +5,8 @@
 Dharma shared ROS messages and services: navigation, planner, sites, POIs, mapping, visitors. Part of **Dharma**, the robot-agnostic ROS autonomy stack behind
 [Pashupati](https://github.com/DarmawanRobotics/Pashupati) and [Molly](https://github.com/DarmawanRobotics/Molly).
 
-Messages and services shared by the Molly stack, the handheld gateway and the dashboard
-(rosbridge). Definitions: [msg/](msg) and [srv/](srv).
+Messages and services shared by the Dharma packages and the products on top of them (their
+handheld gateways and dashboards included). Definitions: [msg/](msg) and [srv/](srv).
 
 ## Navigation (from Pashupati)
 
