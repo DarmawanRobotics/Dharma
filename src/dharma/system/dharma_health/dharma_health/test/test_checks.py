@@ -1,4 +1,4 @@
-from molly_health.checks import (
+from dharma_health.checks import (
     CpuUsage,
     disk_free_gb,
     gpu_load_path,
