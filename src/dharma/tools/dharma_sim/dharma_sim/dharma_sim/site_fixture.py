@@ -8,8 +8,8 @@ import json
 import math
 import os
 
-from molly_mapping.map_io import GridMap, save_map
-from molly_sim.world import World
+from dharma_mapping.map_io import GridMap, save_map
+from dharma_sim.world import World
 import numpy as np
 
 WALL_THICKNESS = 0.10   # m, drawn around every wall segment

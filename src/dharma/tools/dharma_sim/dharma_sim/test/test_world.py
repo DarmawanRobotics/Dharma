@@ -1,6 +1,6 @@
 import math
 
-from molly_sim.world import Body, cast_rays, lio_pose, scan_points, World
+from dharma_sim.world import Body, cast_rays, lio_pose, scan_points, World
 import numpy as np
 
 BOX = World(

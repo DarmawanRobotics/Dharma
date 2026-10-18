@@ -1,4 +1,4 @@
-# molly_sim
+# dharma_sim
 
 Software-in-the-loop quadruped for the whole stack, with end-to-end tests.
 
@@ -11,13 +11,13 @@ the teleop gateway and the health monitor. It needs no Gazebo and no GPU. One Py
 ## Launch
 
 ```bash
-ros2 launch molly_sim sim.launch.py rviz:=true
+ros2 launch dharma_sim sim.launch.py rviz:=true
 # a tour through the demo site
-ros2 service call /tour/control molly_interfaces/srv/TourControl "{command: {kind: 0, tour_id: demo}}"
+ros2 service call /tour/control dharma_interfaces/srv/TourControl "{command: {kind: 0, tour_id: demo}}"
 ros2 topic echo /tour/state
 ```
 
-The site `mall_loop` (under `/tmp/molly_sim/sites`) is drawn from the world the first time:
+The site `mall_loop` (under `/tmp/dharma_sim/sites`) is drawn from the world the first time:
 its occupancy map, two POIs (`east_gate`, `fountain`) and the tour `demo`. The robot localizes
 itself, so a tour or `planner/go_to` runs right away. `autostart:=true` walks the taught route
 of `config/routes/mall_loop.csv` instead (teach and repeat, one stop point).
@@ -26,11 +26,11 @@ of `config/routes/mall_loop.csv` instead (teach and repeat, one stop point).
 |---|---|---|
 | `world` | `config/worlds/mall_loop.yaml` | walls, pillars, start pose |
 | `site` | `mall_loop` | site, drawn from the world when it has no map yet |
-| `sites_dir` | `/tmp/molly_sim/sites` | |
+| `sites_dir` | `/tmp/dharma_sim/sites` | |
 | `route` | `config/routes/mall_loop.csv` | route CSV, as on the robot |
 | `autostart` | `false` | walk the route once localized; otherwise `navigation/start_nav` |
 | `web` | `false` | rosbridge + web_video_server, for the dashboard |
-| `rviz` | `false` | RViz with the `molly_rviz` panels |
+| `rviz` | `false` | RViz with the `dharma_rviz` panels |
 | `robot_ns` | `robot` | driver namespace |
 
 ## What is simulated
@@ -48,20 +48,20 @@ Everything else is `molly/robot.launch.py`, started with `odometry:=external` an
 package (`robot_bringup:=''`). `sim_robot_node` implements the same interface a real robot
 package must provide ([src/xtras/README.md](../xtras/README.md)). The site file
 [config/sim_site.yaml](config/sim_site.yaml) switches the LiDAR input to the point cloud, makes
-speech silent and fast, does not wait for followers, and keeps every file under `/tmp/molly_sim`.
+speech silent and fast, does not wait for followers, and keeps every file under `/tmp/dharma_sim`.
 
 ## Usage
 
 ```bash
 # walk to a POI with the path finder
-ros2 service call /planner/go_to molly_interfaces/srv/GoTo "{poi_id: fountain}"
+ros2 service call /planner/go_to dharma_interfaces/srv/GoTo "{poi_id: fountain}"
 ros2 topic echo /planner/status
 
 # map a new site from where the robot stands, save it
-ros2 service call /mapping/start molly_interfaces/srv/StartMapping "{site: scratch, reset: true}"
+ros2 service call /mapping/start dharma_interfaces/srv/StartMapping "{site: scratch, reset: true}"
 ros2 service call /mapping/save std_srvs/srv/Trigger
 ros2 service call /mapping/stop std_srvs/srv/Trigger
-ros2 service call /site/load molly_interfaces/srv/LoadSite "{site: mall_loop}"
+ros2 service call /site/load dharma_interfaces/srv/LoadSite "{site: mall_loop}"
 
 # a person steps into the corridor: the protective field slows, then stops the robot
 ros2 topic pub --once /sim/obstacles geometry_msgs/msg/PoseArray "{poses: [{position: {x: 2.0, y: -3.0}}]}"
@@ -87,7 +87,7 @@ pillars:                   # [x, y, radius]
 start: [-4.5, -3.0, 0.0]   # x, y, yaw_deg: where the robot starts
 ```
 
-Walls and pillars are infinitely tall for the LiDAR. `molly_sim/site_fixture.py` draws them into
+Walls and pillars are infinitely tall for the LiDAR. `dharma_sim/site_fixture.py` draws them into
 the site map (walls 10 cm thick, pillars as disks) with the demo POIs and tour.
 
 ## Tests

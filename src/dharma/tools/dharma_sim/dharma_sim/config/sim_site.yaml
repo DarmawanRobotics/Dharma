@@ -1,4 +1,4 @@
-# Site configuration for the simulator (molly_sim/sim.launch.py): the stack reads the simulated
+# Site configuration for the simulator (dharma_sim/sim.launch.py): the stack reads the simulated
 # body-frame cloud, speaks silently and writes nothing into the real map/ or ~/.molly.
 control_mux_node:
   ros__parameters:
@@ -11,11 +11,11 @@ lidar_sector_node:
 
 localization_node:
   ros__parameters:
-    auto_localize_on_start: false     # no AprilTags in the sim: molly_sim sends /initialpose
+    auto_localize_on_start: false     # no AprilTags in the sim: dharma_sim sends /initialpose
 
 path_loader_node:
   ros__parameters:
-    route_state_file: /tmp/molly_sim/last_route
+    route_state_file: /tmp/dharma_sim/last_route
 
 path_follower_node:
   ros__parameters:
@@ -24,7 +24,7 @@ path_follower_node:
 
 route_recorder_node:
   ros__parameters:
-    output_path: /tmp/molly_sim/routes/
+    output_path: /tmp/dharma_sim/routes/
 
 teleop_udp_node:
   ros__parameters:
@@ -32,7 +32,7 @@ teleop_udp_node:
 
 site_manager_node:
   ros__parameters:
-    state_file: /tmp/molly_sim/site
+    state_file: /tmp/dharma_sim/site
 
 visitor_tracker_node:
   ros__parameters:
@@ -50,7 +50,7 @@ speech_node:
 
 interaction_node:
   ros__parameters:
-    state_file: /tmp/molly_sim/greeter.json
+    state_file: /tmp/dharma_sim/greeter.json
 
 health_monitor_node:
   ros__parameters:

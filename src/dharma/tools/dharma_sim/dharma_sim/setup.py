@@ -3,7 +3,7 @@ import os
 
 from setuptools import find_packages, setup
 
-package_name = 'molly_sim'
+package_name = 'dharma_sim'
 
 setup(
     name=package_name,
@@ -30,7 +30,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            'sim_robot_node = molly_sim.sim_robot_node:main',
+            'sim_robot_node = dharma_sim.sim_robot_node:main',
         ],
     },
 )

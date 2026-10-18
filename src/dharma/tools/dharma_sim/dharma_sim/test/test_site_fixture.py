@@ -4,10 +4,10 @@ import json
 import math
 import os
 
-from molly_mapping.map_io import load_map
-from molly_mapping.site_store import clean_poi, clean_tour
-from molly_sim.site_fixture import DEMO_POIS, DEMO_TOUR, rasterize, write_site
-from molly_sim.world import World
+from dharma_mapping.map_io import load_map
+from dharma_mapping.site_store import clean_poi, clean_tour
+from dharma_sim.site_fixture import DEMO_POIS, DEMO_TOUR, rasterize, write_site
+from dharma_sim.world import World
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORLD = os.path.join(os.path.dirname(HERE), 'config', 'worlds', 'mall_loop.yaml')
