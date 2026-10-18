@@ -26,7 +26,7 @@ def leg_kilo_config(path: str, backend: bool) -> str:
     text, n = re.subn(r'(?m)^backend_enable:.*$', line, text)
     if n == 0:
         text += f'\n{line}\n'
-    fd, out = tempfile.mkstemp(prefix='molly_leg_kilo_', suffix='.yaml')
+    fd, out = tempfile.mkstemp(prefix='dharma_leg_kilo_', suffix='.yaml')
     with os.fdopen(fd, 'w') as f:
         f.write(text)
     return out
@@ -50,7 +50,7 @@ def launch_setup(context):
     common = {'output': 'screen', 'respawn': respawn, 'respawn_delay': 3.0}
     sites_dir = [{'sites_dir': arg('sites_dir')}] if arg('sites_dir').strip() else []
 
-    estimators = []  # external: /Odometry and camera_init -> body come from elsewhere (molly_sim)
+    estimators = []  # external: /Odometry and camera_init -> body come from elsewhere (sim)
     if method == 'fast_lio':
         estimators.append(
             Node(
