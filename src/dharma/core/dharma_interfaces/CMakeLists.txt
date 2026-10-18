@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.8)
-project(molly_interfaces)
+project(dharma_interfaces)
 
 find_package(ament_cmake REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
@@ -36,16 +36,8 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "srv/SetPath.srv"
   "srv/PlanPath.srv"
   "srv/GoTo.srv"
-  # guide and interaction
-  "msg/TourCommand.msg"
-  "msg/TourState.msg"
-  "msg/SpeechStatus.msg"
+  # perception
   "msg/Visitors.msg"
-  "srv/TourControl.srv"
-  "srv/GetTourState.srv"
-  "srv/Say.srv"
-  "srv/Ask.srv"
-  "srv/Gesture.srv"
   DEPENDENCIES std_msgs geometry_msgs
 )
 

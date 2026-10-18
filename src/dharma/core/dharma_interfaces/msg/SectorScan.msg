@@ -1,4 +1,4 @@
-# Output of lidar_sector_node (molly_perception).
+# Output of lidar_sector_node (dharma_perception).
 # Fixed-count angular sectors, each holding the nearest obstacle distance.
 # Sector i center angle = angle_min + (i + 0.5) * angle_increment (rad, REP-103: +left/CCW).
 
