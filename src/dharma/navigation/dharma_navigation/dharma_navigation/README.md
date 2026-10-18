@@ -106,9 +106,10 @@ holonomic robot then turns its direction of travel, not its heading.
 
 ## Parameters
 
-All parameters: [config/navigation_params.yaml](config/navigation_params.yaml). Molly's defaults
-differ from Pashupati's: `loop_route: false` (paths end at their goal), `target_linear_velocity:
-0.35` (visitors follow the robot) and `blocked_timeout_sec: 10` (the planner replans after that).
+All parameters: [config/navigation_params.yaml](config/navigation_params.yaml). The defaults suit a
+guide walking with people: `loop_route: false` (paths end at their goal), `target_linear_velocity:
+0.35` and `blocked_timeout_sec: 10` (the planner replans after that). A patrol sets
+`loop_route: true` in its own params file.
 
 | `planner_node` parameter | Default | |
 |---|---|---|
@@ -135,5 +136,6 @@ ros2 topic echo /planner/status
 
 `colcon test --packages-select dharma_navigation` runs the planner (costmap, A*, shortcuts, a room
 with a door, the node against a fake follower), the controller, route and path-shift
-simulations. The simulator's end-to-end test ([molly_sim](../molly_sim)) drives the whole
-stack past a person on the route and stops it for a crowd.
+simulations. The products' end-to-end tests on
+[dharma_sim](https://github.com/DarmawanRobotics/dharma_sim) drive the whole stack past a person on
+the route and stop it for a crowd.

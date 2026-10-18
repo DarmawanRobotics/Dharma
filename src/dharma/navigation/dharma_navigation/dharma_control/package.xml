@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>dharma_control</name>
-  <version>0.1.0</version>
+  <version>0.1.1</version>
   <description>Dharma control mux: auto/remote arbitration, speed envelope, protective field and latched software e-stop.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
