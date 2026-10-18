@@ -11,8 +11,8 @@ SingleThreadedExecutor = pytest.importorskip('rclpy.executors').SingleThreadedEx
 sensor_msgs = pytest.importorskip('sensor_msgs.msg')
 TransformStamped = pytest.importorskip('geometry_msgs.msg').TransformStamped
 tf2_ros = pytest.importorskip('tf2_ros')
-SectorScan = pytest.importorskip('molly_interfaces.msg').SectorScan
-LidarSectorNode = pytest.importorskip('molly_perception.lidar_sector_node').LidarSectorNode
+SectorScan = pytest.importorskip('dharma_interfaces.msg').SectorScan
+LidarSectorNode = pytest.importorskip('dharma_perception.lidar_sector_node').LidarSectorNode
 
 
 def cloud(points: np.ndarray) -> 'sensor_msgs.PointCloud2':

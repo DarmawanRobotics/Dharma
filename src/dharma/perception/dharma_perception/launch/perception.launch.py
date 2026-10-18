@@ -10,9 +10,9 @@ from launch_ros.actions import Node
 
 
 def generate_launch_description():
-    """Launch lidar sectors, AprilTag detection, visitors and, optionally, people detection."""
+    """Launch lidar sectors, AprilTag detection, and visitors."""
     default_params = os.path.join(
-        get_package_share_directory('molly_perception'), 'config', 'perception_params.yaml'
+        get_package_share_directory('dharma_perception'), 'config', 'perception_params.yaml'
     )
     params_file = LaunchConfiguration('params_file')
     image = '/camera/camera/color/image_raw'
@@ -20,14 +20,12 @@ def generate_launch_description():
     return LaunchDescription(
         [
             DeclareLaunchArgument('params_file', default_value=default_params),
-            DeclareLaunchArgument('people', default_value='true',
-                                  description='Run the person detector (camera people).'),
             DeclareLaunchArgument('draw_tags', default_value='false',
                                   description='Run apriltag_draw (needs that package).'),
             DeclareLaunchArgument('visitors', default_value='true',
                                   description='Run the LiDAR visitor tracker.'),
             Node(
-                package='molly_perception',
+                package='dharma_perception',
                 executable='lidar_sector_node',
                 name='lidar_sector_node',
                 output='screen',
@@ -35,7 +33,7 @@ def generate_launch_description():
             ),
             # the tag detector sees the camera at rate_hz only (localization needs a few poses/s)
             Node(
-                package='molly_perception',
+                package='dharma_perception',
                 executable='image_throttle_node',
                 name='apriltag_throttle',
                 output='screen',
@@ -60,20 +58,12 @@ def generate_launch_description():
                 ],
             ),
             Node(
-                package='molly_perception',
+                package='dharma_perception',
                 executable='visitor_tracker_node',
                 name='visitor_tracker_node',
                 output='screen',
                 parameters=[params_file],
                 condition=IfCondition(LaunchConfiguration('visitors')),
-            ),
-            Node(
-                package='molly_perception',
-                executable='person_detector_node',
-                name='person_detector_node',
-                output='screen',
-                parameters=[params_file],
-                condition=IfCondition(LaunchConfiguration('people')),
             ),
             Node(
                 package='apriltag_draw',
