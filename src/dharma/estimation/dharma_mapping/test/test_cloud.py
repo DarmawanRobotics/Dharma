@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-cloud = pytest.importorskip('molly_mapping.cloud')
+cloud = pytest.importorskip('dharma_mapping.cloud')
 
 
 def fake_cloud(points, extra=4, bigendian=False):

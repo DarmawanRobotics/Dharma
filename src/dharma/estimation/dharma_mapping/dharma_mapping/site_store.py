@@ -3,8 +3,8 @@ Sites on disk: one directory per mapped place with its map, AprilTags, POIs, tou
 
     <root>/<site>/map.yaml + map.pgm   occupancy map (map_server format)
     <root>/<site>/tags.json            {tag_frame: {x, y, z, qx, qy, qz, qw}} (localization)
-    <root>/<site>/pois.json            {"pois": [...]}   fields of molly_interfaces/Poi
-    <root>/<site>/tours.json           {"tours": [...]}  fields of molly_interfaces/Tour
+    <root>/<site>/pois.json            {"pois": [...]}   fields of dharma_interfaces/Poi
+    <root>/<site>/tours.json           {"tours": [...]}  fields of dharma_interfaces/Tour
     <root>/<site>/routes/              recorded routes
 
 Everything that comes from the network is validated here; JSON is written atomically with a
@@ -85,7 +85,7 @@ def clean_number(value, field: str, low=-MAX_COORDINATE, high=MAX_COORDINATE) ->
 
 
 def clean_poi(raw: dict) -> dict:
-    """Validate a POI (fields of molly_interfaces/Poi) and return it normalized."""
+    """Validate a POI (fields of dharma_interfaces/Poi) and return it normalized."""
     if not isinstance(raw, dict):
         raise SiteError('a POI must be an object')
     poi = {
@@ -112,7 +112,7 @@ def clean_poi(raw: dict) -> dict:
 
 
 def clean_tour(raw: dict, poi_ids) -> dict:
-    """Validate a tour (fields of molly_interfaces/Tour) against the site's POI ids."""
+    """Validate a tour (fields of dharma_interfaces/Tour) against the site's POI ids."""
     if not isinstance(raw, dict):
         raise SiteError('a tour must be an object')
     ids = raw.get('poi_ids') or []

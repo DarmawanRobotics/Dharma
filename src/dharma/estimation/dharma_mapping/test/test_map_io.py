@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-map_io = pytest.importorskip('molly_mapping.map_io')
+map_io = pytest.importorskip('dharma_mapping.map_io')
 
 
 def test_save_load_round_trip(tmp_path):
