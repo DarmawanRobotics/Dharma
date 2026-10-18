@@ -5,7 +5,7 @@
 Dharma odometry: LiDAR-inertial odometry wrappers (FAST-LIO2, Leg-KILO), odometry monitor and route recorder. Part of **Dharma**, the robot-agnostic ROS autonomy stack behind
 [Pashupati](https://github.com/DarmawanRobotics/Pashupati) and [Molly](https://github.com/DarmawanRobotics/Molly).
 
-LiDAR-inertial odometry on the Livox Mid-360 and teach-and-repeat route recording.
+LiDAR-inertial odometry on the Livox Mid-360 and route recording for teach and repeat.
 
 The odometry publishes `camera_init → body` and `/Odometry`. It starts at the robot's pose on every
 launch and drifts slowly. `map → odom` is set by [dharma_localization](https://github.com/DarmawanRobotics/dharma_localization).
@@ -18,9 +18,9 @@ launch and drifts slowly. `map → odom` is set by [dharma_localization](https:/
 
 | Method | Source | Notes |
 |---|---|---|
-| `fast_lio` | `src/xtras/slam/fast_lio2` | [config/fast_lio.yaml](config/fast_lio.yaml) is tuned indoors: 0.3 m voxels, 4 iterations, 50 m range, no ever-growing `/path` |
-| `leg_kilo` | `src/xtras/slam/leg_kilo` (optional) | [config/leg_kilo.yaml](config/leg_kilo.yaml): Gaussian voxel map (plane + NDT), two-stage ESKF built for legged-robot dynamics, headless |
-| `external` | started elsewhere | no estimator, the monitor and recorder still run; used by molly_sim, which publishes `/Odometry` itself |
+| `fast_lio` | `fast_lio` package in the workspace (a product keeps it under `src/xtras/slam/`) | [config/fast_lio.yaml](config/fast_lio.yaml) is tuned indoors: 0.3 m voxels, 4 iterations, 50 m range, no ever-growing `/path` |
+| `leg_kilo` | `legkilo` package (optional) | [config/leg_kilo.yaml](config/leg_kilo.yaml): Gaussian voxel map (plane + NDT), two-stage ESKF built for legged-robot dynamics, headless |
+| `external` | started elsewhere | no estimator, the monitor and recorder still run; used with [dharma_sim](https://github.com/DarmawanRobotics/dharma_sim), which publishes `/Odometry` itself |
 
 **`wait_still`**, the launch prefix of the estimator. Both estimators estimate gravity and the IMU
 biases from their first IMU samples and assume the robot is not moving. `wait_still` holds the
@@ -71,9 +71,8 @@ ros2 topic echo /odometry/status
 
 ## Leg-KILO
 
-Leg-KILO is optional and not a submodule of this repository: clone the `molly` branch of the
-DarmawanRobotics fork into `src/xtras/slam/leg_kilo` (`script/setup.sh check` reports an upstream
-checkout). That branch adds options for running on the robot:
+Leg-KILO is optional: clone the `molly` branch of the DarmawanRobotics fork into the workspace
+(a product keeps it under `src/xtras/slam/leg_kilo`). That branch adds options for running on the robot:
 
 - `--viewer=false`
 - `odom_frame` / `body_frame`
