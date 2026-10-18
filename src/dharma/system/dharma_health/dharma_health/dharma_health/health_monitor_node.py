@@ -46,6 +46,8 @@ class HealthMonitorNode(Node):
             'publish_hz': 1.0,
             'expected_nodes': [''],
             'startup_grace_sec': 30.0,
+            'diagnostics_topic': 'health/diagnostics',
+            'status_prefix': 'dharma',
         }
         for name, value in defaults.items():
             self.declare_parameter(name, value)
@@ -61,12 +63,13 @@ class HealthMonitorNode(Node):
         self._disk_path = p('disk_path')
         self._expected_nodes = [n for n in p('expected_nodes') if n]
         self._grace_until = time.monotonic() + float(p('startup_grace_sec'))
+        self._prefix = str(p('status_prefix'))
         self._states = {'odometry': '', 'localization': '', 'field': '', 'estop': False}
         self._cpu = CpuUsage()
         self._gpu_path = gpu_load_path()
 
         latched = QoSProfile(depth=1, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL)
-        self._diag_pub = self.create_publisher(DiagnosticArray, 'molly/diagnostics', 10)
+        self._diag_pub = self.create_publisher(DiagnosticArray, p('diagnostics_topic'), 10)
         self._status_pub = self.create_publisher(String, 'health/status', latched)
         for topic, key in (
             ('odometry/status', 'odometry'),
@@ -167,13 +170,12 @@ class HealthMonitorNode(Node):
         }
         self._status_pub.publish(String(data=json.dumps(summary)))
 
-    @staticmethod
     def status(
-        name: str, ok: bool, message: str, values: dict, error: bool = False
+        self, name: str, ok: bool, message: str, values: dict, error: bool = False
     ) -> DiagnosticStatus:
         """Return a DiagnosticStatus (WARN when not ok, ERROR for critical issues)."""
         s = DiagnosticStatus()
-        s.name = f'molly: {name}'
+        s.name = f'{self._prefix}: {name}'
         if ok:
             s.level = DiagnosticStatus.OK
         else:
