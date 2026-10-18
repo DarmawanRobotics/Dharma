@@ -3,9 +3,10 @@
 <package format="3">
   <name>dharma_interfaces</name>
   <version>0.1.0</version>
-  <description>Messages and services of the Molly tour guide stack: navigation, sites, mapping, the path finder, tours and interaction with visitors.</description>
+  <description>Dharma shared ROS messages and services: navigation, planner, sites, POIs, mapping, visitors.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
+  <url type="repository">https://github.com/DarmawanRobotics/dharma_interfaces</url>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
   <buildtool_depend>rosidl_default_generators</buildtool_depend>
