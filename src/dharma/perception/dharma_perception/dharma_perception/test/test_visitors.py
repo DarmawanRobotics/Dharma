@@ -1,6 +1,6 @@
 import math
 
-from molly_perception.visitors import (
+from dharma_perception.visitors import (
     band_points,
     Cluster,
     cluster_labels,

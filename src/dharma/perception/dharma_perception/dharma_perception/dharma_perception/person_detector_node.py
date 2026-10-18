@@ -4,8 +4,8 @@ import math
 import os
 import time
 
+from dharma_perception.person_projection import feet_pixel, ground_point, pixel_ray
 from geometry_msgs.msg import Pose, PoseArray
-from molly_perception.person_projection import feet_pixel, ground_point, pixel_ray
 import numpy as np
 from rcl_interfaces.msg import SetParametersResult
 import rclpy
@@ -44,7 +44,7 @@ class PersonDetectorNode(Node):
         super().__init__('person_detector_node')
         defaults = {
             'enabled': True,
-            'state_file': '~/.molly/people.json',
+            'state_file': '~/.dharma/people.json',
             'image_topic': '/camera/camera/color/image_raw',
             'compressed': False,
             'camera_info_topic': '/camera/camera/color/camera_info',
@@ -216,7 +216,7 @@ class PersonDetectorNode(Node):
             return False
         self._load_tried = now
         try:
-            from molly_perception.detector import create_detector
+            from dharma_perception.detector import create_detector
 
             self._detector = create_detector(
                 self._model_path, self._confidence, self._image_size, self._threads, self._backend

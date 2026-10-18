@@ -1,6 +1,6 @@
 import math
 
-from molly_perception.person_projection import ground_point, pixel_ray
+from dharma_perception.person_projection import ground_point, pixel_ray
 import numpy as np
 
 K = np.array([[600.0, 0.0, 320.0], [0.0, 600.0, 240.0], [0.0, 0.0, 1.0]])
