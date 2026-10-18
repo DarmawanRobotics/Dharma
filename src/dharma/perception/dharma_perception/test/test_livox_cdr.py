@@ -2,7 +2,7 @@
 
 import struct
 
-from molly_perception.livox_cdr import parse_custom_msg
+from dharma_perception.livox_cdr import parse_custom_msg
 import numpy as np
 import pytest
 

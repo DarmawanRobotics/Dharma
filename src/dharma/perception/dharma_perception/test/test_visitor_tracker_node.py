@@ -12,9 +12,9 @@ TransformStamped = pytest.importorskip('geometry_msgs.msg').TransformStamped
 OccupancyGrid = pytest.importorskip('nav_msgs.msg').OccupancyGrid
 QoS = pytest.importorskip('rclpy.qos')
 tf2_ros = pytest.importorskip('tf2_ros')
-Visitors = pytest.importorskip('molly_interfaces.msg').Visitors
+Visitors = pytest.importorskip('dharma_interfaces.msg').Visitors
 VisitorTrackerNode = pytest.importorskip(
-    'molly_perception.visitor_tracker_node'
+    'dharma_perception.visitor_tracker_node'
 ).VisitorTrackerNode
 
 

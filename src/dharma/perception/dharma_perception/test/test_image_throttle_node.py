@@ -9,7 +9,7 @@ SingleThreadedExecutor = pytest.importorskip('rclpy.executors').SingleThreadedEx
 qos_profile_sensor_data = pytest.importorskip('rclpy.qos').qos_profile_sensor_data
 sensor_msgs = pytest.importorskip('sensor_msgs.msg')
 ImageThrottleNode = pytest.importorskip(
-    'molly_perception.image_throttle_node'
+    'dharma_perception.image_throttle_node'
 ).ImageThrottleNode
 
 

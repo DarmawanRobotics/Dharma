@@ -1,4 +1,9 @@
-# molly_perception
+# dharma_perception
+
+[![ci](https://github.com/DarmawanRobotics/dharma_perception/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/DarmawanRobotics/dharma_perception/actions/workflows/ci.yml)
+
+Dharma perception: LiDAR sectors and safety scan, AprilTag detection, 360-degree visitor tracking. Part of **Dharma**, the robot-agnostic ROS autonomy stack behind
+[Pashupati](https://github.com/DarmawanRobotics/Pashupati) and [Molly](https://github.com/DarmawanRobotics/Molly).
 
 What the robot sees: LiDAR obstacle sectors, AprilTags, camera people and the visitors around it.
 
@@ -24,8 +29,8 @@ All parameters: [config/perception_params.yaml](config/perception_params.yaml).
 ## Launch
 
 ```bash
-ros2 launch molly_perception perception.launch.py                       # sectors, tags, visitors, people
-ros2 launch molly_perception perception.launch.py people:=false draw_tags:=true
+ros2 launch dharma_perception perception.launch.py                       # sectors, tags, visitors, people
+ros2 launch dharma_perception perception.launch.py people:=false draw_tags:=true
 ```
 
 | Argument | Default | |
@@ -48,7 +53,7 @@ through Ultralytics. Set `floor_z` to minus the height of `base_link`.
 People are counted in every inspected frame and placed on the map (`perception/people`, for the
 visitor tracker with `use_camera_people`) while the robot is localized. `enabled`, `rate_hz` and `confidence` change live
 (handheld, `ros2 param set /person_detector_node enabled false`); the on/off choice is kept in
-`~/.molly/people.json`. `PEOPLE=false` in the env file does not start the node at all.
+`~/.dharma/people.json`. `PEOPLE=false` in the env file does not start the node at all.
 
 | Topic | Type | |
 |---|---|---|
@@ -56,7 +61,7 @@ visitor tracker with `use_camera_people`) while the robot is localized. `enabled
 | `perception/people_status` | `std_msgs/String` (JSON, latched, every 2 s and per detection) | `{enabled, state (loading, running, off, error), error, backend, model, count, boxes ([x1, y1, x2, y2, score] as fractions of the image), placed, latency_ms, at, rate_hz}` |
 
 ```bash
-ros2 launch molly_perception perception.launch.py people:=true draw_tags:=false
+ros2 launch dharma_perception perception.launch.py people:=true draw_tags:=false
 ```
 
 ## Visitors
@@ -80,11 +85,29 @@ wide straight back; people beside the robot only count in `count`.
 
 | Topic | Type | |
 |---|---|---|
-| `perception/visitors` | `molly_interfaces/Visitors` | positions on the floor in `base_link`, confidences, `count`, `front`, `behind`, nearest distances (-1: nobody), at most `rate_hz` |
+| `perception/visitors` | `dharma_interfaces/Visitors` | positions on the floor in `base_link`, confidences, `count`, `front`, `behind`, nearest distances (-1: nobody), at most `rate_hz` |
 | `perception/visitor_markers` | `visualization_msgs/MarkerArray` | cylinders: blue in front, green behind, yellow beside |
 
 ```bash
-ros2 launch molly_perception perception.launch.py visitors:=true people:=false
+ros2 launch dharma_perception perception.launch.py visitors:=true people:=false
 ros2 topic echo /perception/visitors
 ```
 
+## Build
+
+Needs [`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces) (`vcs import src < deps.repos`).
+
+```bash
+cd ~/ws/src
+git clone git@github.com:DarmawanRobotics/dharma_perception.git
+vcs import . < dharma_perception/deps.repos
+cd ~/ws && rosdep install --from-paths src --ignore-src -y
+colcon build && colcon test
+```
+
+Robot and site values do not belong here: products pass them through their own config
+(`site.yaml`) on top of the defaults in each package's `config/`.
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE).
