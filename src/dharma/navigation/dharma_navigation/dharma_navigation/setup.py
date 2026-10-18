@@ -3,7 +3,7 @@ import os
 
 from setuptools import find_packages, setup
 
-package_name = 'molly_navigation'
+package_name = 'dharma_navigation'
 
 setup(
     name=package_name,
@@ -24,10 +24,10 @@ setup(
     license='Apache-2.0',
     entry_points={
         'console_scripts': [
-            'path_follower_node = molly_navigation.path_follower_node:main',
-            'obstacle_avoidance_node = molly_navigation.obstacle_avoidance_node:main',
-            'path_loader_node = molly_navigation.path_loader_node:main',
-            'planner_node = molly_navigation.planner_node:main',
+            'path_follower_node = dharma_navigation.path_follower_node:main',
+            'obstacle_avoidance_node = dharma_navigation.obstacle_avoidance_node:main',
+            'path_loader_node = dharma_navigation.path_loader_node:main',
+            'planner_node = dharma_navigation.planner_node:main',
         ],
     },
 )

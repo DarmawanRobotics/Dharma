@@ -5,8 +5,8 @@ import math
 import numpy as np
 import pytest
 
-costmap = pytest.importorskip('molly_navigation.utils.costmap')
-planning = pytest.importorskip('molly_navigation.utils.planning')
+costmap = pytest.importorskip('dharma_navigation.utils.costmap')
+planning = pytest.importorskip('dharma_navigation.utils.planning')
 
 
 def room():

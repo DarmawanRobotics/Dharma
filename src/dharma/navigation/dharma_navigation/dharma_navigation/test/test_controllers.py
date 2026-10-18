@@ -1,5 +1,5 @@
-from molly_navigation.utils.controllers.registry import CONTROLLERS, create_controller
-from molly_navigation.utils.path_processing import process_route
+from dharma_navigation.utils.controllers.registry import CONTROLLERS, create_controller
+from dharma_navigation.utils.path_processing import process_route
 import numpy as np
 import pytest
 from sim_utils import drive, LOOP, noisy_route, OUT_AND_BACK
@@ -37,6 +37,6 @@ def test_closed_loop_not_finished_at_start():
     controller = create_controller('pure_pursuit', {'lookahead_distance': 1.0})
     path = smoothed(LOOP)
     controller.set_path(path)
-    from molly_navigation.utils.pose2d import Pose2D
+    from dharma_navigation.utils.pose2d import Pose2D
 
     assert not controller.is_finished(Pose2D(0.0, 0.1, 0.0))

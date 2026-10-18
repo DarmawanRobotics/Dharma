@@ -1,6 +1,6 @@
 import math
 
-from molly_bridge.protective_field import (
+from dharma_control.protective_field import (
     FieldConfig,
     footprint_extent,
     limit,

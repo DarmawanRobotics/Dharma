@@ -1,7 +1,7 @@
 import math
 
-from molly_navigation.utils.final_approach import FinalApproach
-from molly_navigation.utils.pose2d import Pose2D
+from dharma_navigation.utils.final_approach import FinalApproach
+from dharma_navigation.utils.pose2d import Pose2D
 import pytest
 
 

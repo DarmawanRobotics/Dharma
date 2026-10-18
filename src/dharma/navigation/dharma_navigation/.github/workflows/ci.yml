@@ -1,0 +1,56 @@
+name: ci
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [humble]
+    container: ros:${{ matrix.distro }}-ros-base
+    env:
+      ROS_LOCALHOST_ONLY: '1'
+      PYTHONUNBUFFERED: '1'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src/dharma_navigation
+      - name: Dharma dependencies
+        env:
+          # the dharma repos are private: a fine-grained token with read access to them
+          DHARMA_TOKEN: ${{ secrets.DHARMA_TOKEN }}
+        run: |
+          apt-get update && apt-get install -y python3-vcstool git
+          git config --global url."https://x-access-token:${DHARMA_TOKEN}@github.com/".insteadOf \
+            "https://github.com/"
+          vcs import src < src/dharma_navigation/deps.repos
+      - name: Dependencies
+        run: |
+          apt-get update
+          rosdep update --rosdistro ${{ matrix.distro }}
+          rosdep install --from-paths src --ignore-src -y --rosdistro ${{ matrix.distro }} \
+            --skip-keys "livox_ros_driver2 fast_lio legkilo apriltag_draw"
+      - name: Build
+        run: |
+          source /opt/ros/${{ matrix.distro }}/setup.bash
+          colcon build --event-handlers console_cohesion+
+      - name: Test
+        run: |
+          source /opt/ros/${{ matrix.distro }}/setup.bash
+          source install/setup.bash
+          colcon test --packages-select dharma_control dharma_navigation --executor sequential \
+            --event-handlers console_cohesion+
+          colcon test-result --verbose

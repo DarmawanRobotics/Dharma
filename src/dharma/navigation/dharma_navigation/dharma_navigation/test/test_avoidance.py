@@ -1,6 +1,6 @@
 import math
 
-from molly_navigation.utils.avoidance.registry import AVOIDANCE_ALGORITHMS, create_avoidance
+from dharma_navigation.utils.avoidance.registry import AVOIDANCE_ALGORITHMS, create_avoidance
 import pytest
 
 N, ANGLE_MIN = 32, -math.pi / 2
