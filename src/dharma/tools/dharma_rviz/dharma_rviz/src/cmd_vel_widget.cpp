@@ -1,4 +1,4 @@
-#include "molly_rviz/cmd_vel_widget.hpp"
+#include "dharma_rviz/cmd_vel_widget.hpp"
 
 #include <QPainter>
 #include <QPaintEvent>
@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace molly_rviz
+namespace dharma_rviz
 {
 
 CmdVelWidget::CmdVelWidget(QWidget * parent)

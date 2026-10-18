@@ -12,9 +12,9 @@
 #include <QPushButton>
 #include <QScrollArea>
 
-#include "molly_rviz/ros_panel.hpp"
+#include "dharma_rviz/ros_panel.hpp"
 
-namespace molly_rviz
+namespace dharma_rviz
 {
 
 /// Live parameter editor for navigation nodes with controller/algorithm selection and YAML export.
@@ -67,4 +67,4 @@ private:
   bool rendering_{false};
 };
 
-}  // namespace molly_rviz
+}  // namespace dharma_rviz

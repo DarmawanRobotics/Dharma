@@ -6,9 +6,9 @@
 #include <std_msgs/msg/string.hpp>
 #include <std_srvs/srv/trigger.hpp>
 
-#include "molly_rviz/ros_panel.hpp"
+#include "dharma_rviz/ros_panel.hpp"
 
-namespace molly_rviz
+namespace dharma_rviz
 {
 
 /// AprilTag tools: record tag poses in the map frame and localize from a visible tag.
@@ -40,4 +40,4 @@ private:
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr localization_status_sub_;
 };
 
-}  // namespace molly_rviz
+}  // namespace dharma_rviz
