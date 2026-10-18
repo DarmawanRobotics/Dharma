@@ -6,7 +6,7 @@ Health monitoring: sensor rates, the computer, node liveness and the robot's saf
 
 | Node | Role |
 |---|---|
-| `health_monitor_node` | watches what a tour depends on and says when something is off |
+| `health_monitor_node` | watches what the robot depends on and says when something is off |
 
 Checks:
 
