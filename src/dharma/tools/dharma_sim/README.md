@@ -42,7 +42,7 @@ ros2 launch dharma_sim sim.launch.py site:=mall_loop    # also draw the demo sit
 
 `config/routes/mall_loop.csv` is a taught route around the demo world (one stop point).
 
-Products bring the rest: `pashupati sim.launch.py` and `molly sim.launch.py` start this launch,
+Products bring the rest: their `sim.launch.py` (e.g. `ros2 launch pashupati sim.launch.py`) starts this launch,
 their own bringup with a sim site file, and their end-to-end tests.
 
 ## Test
