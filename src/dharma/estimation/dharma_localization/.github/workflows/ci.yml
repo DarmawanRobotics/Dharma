@@ -16,10 +16,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        distro: [humble]
+        distro: [humble, jazzy]
     container: ros:${{ matrix.distro }}-ros-base
     env:
-      ROS_LOCALHOST_ONLY: '1'
+      ROS_LOCALHOST_ONLY: '1'                     # humble
+      ROS_AUTOMATIC_DISCOVERY_RANGE: LOCALHOST    # jazzy
       PYTHONUNBUFFERED: '1'
     defaults:
       run:
