@@ -3,9 +3,10 @@
 <package format="3">
   <name>dharma_mapping</name>
   <version>0.1.0</version>
-  <description>2D occupancy map recording from the LiDAR-inertial odometry, and sites: the map, the AprilTags that anchor it, POIs and tours, with the services to edit them.</description>
+  <description>Dharma mapping: live occupancy grid from LiDAR and site manager (maps, tags, POIs, tours, routes per site).</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
+  <url type="repository">https://github.com/DarmawanRobotics/dharma_mapping</url>
 
   <exec_depend>rclpy</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
