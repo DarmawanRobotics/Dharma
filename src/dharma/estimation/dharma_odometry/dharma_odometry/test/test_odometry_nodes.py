@@ -16,12 +16,12 @@ std_msgs = pytest.importorskip('std_msgs.msg')
 std_srvs = pytest.importorskip('std_srvs.srv')
 TransformStamped = pytest.importorskip('geometry_msgs.msg').TransformStamped
 tf2_ros = pytest.importorskip('tf2_ros')
-MarkStopPoint = pytest.importorskip('molly_interfaces.srv').MarkStopPoint
-StillGate = pytest.importorskip('molly_odometry.wait_still').StillGate
+MarkStopPoint = pytest.importorskip('dharma_interfaces.srv').MarkStopPoint
+StillGate = pytest.importorskip('dharma_odometry.wait_still').StillGate
 OdometryMonitorNode = pytest.importorskip(
-    'molly_odometry.odometry_monitor_node'
+    'dharma_odometry.odometry_monitor_node'
 ).OdometryMonitorNode
-RouteRecorderNode = pytest.importorskip('molly_odometry.route_recorder_node').RouteRecorderNode
+RouteRecorderNode = pytest.importorskip('dharma_odometry.route_recorder_node').RouteRecorderNode
 
 
 @pytest.fixture
@@ -185,7 +185,7 @@ def test_recorder_writes_route_with_stop_point(tmp_path):
 
 def test_recorder_writes_into_the_active_site(tmp_path):
     """With a site active the route lands in <sites_dir>/<site>/routes/."""
-    SiteStatus = pytest.importorskip('molly_interfaces.msg').SiteStatus
+    SiteStatus = pytest.importorskip('dharma_interfaces.msg').SiteStatus
     rclpy.init(args=['--ros-args', '-p', f'sites_dir:={tmp_path}', '-p',
                      f'output_path:={tmp_path / "loose"}', '-p', 'record_rate_hz:=20.0'])
     try:

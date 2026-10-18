@@ -1,9 +1,9 @@
-# molly_odometry
+# dharma_odometry
 
 LiDAR-inertial odometry on the Livox Mid-360 and teach-and-repeat route recording.
 
 The odometry publishes `camera_init → body` and `/Odometry`. It starts at the robot's pose on every
-launch and drifts slowly. `map → odom` is set by [molly_localization](../molly_localization).
+launch and drifts slowly. `map → odom` is set by [dharma_localization](../dharma_localization).
 
 ## Nodes
 
@@ -46,7 +46,7 @@ With `localization:=true tags_config_file:=…`, the launch also starts `localiz
 | `odometry/status` | `std_msgs/String`, latched | `initializing`, `ok`, `degraded: …`, `lost: …` |
 | `odometry/restarted` | `std_msgs/Empty` | odom frame reset |
 | `route/record` | `std_srvs/SetBool` | start / stop recording |
-| `route/mark_stop_point` | `molly_interfaces/MarkStopPoint` | stop point at the current pose |
+| `route/mark_stop_point` | `dharma_interfaces/MarkStopPoint` | stop point at the current pose |
 | `route/saved` | `std_msgs/String` | path of the CSV just written |
 
 ## Parameters
@@ -58,9 +58,9 @@ Gate and monitor thresholds and recorder settings:
 ## Launch
 
 ```bash
-ros2 launch molly_odometry odometry.launch.py                          # FAST-LIO, guide
-ros2 launch molly_odometry odometry.launch.py method:=leg_kilo save_map:=true
-ros2 launch molly_odometry odometry.launch.py method:=leg_kilo leg_kilo_viewer:=true  # with a display
+ros2 launch dharma_odometry odometry.launch.py                          # FAST-LIO, guide
+ros2 launch dharma_odometry odometry.launch.py method:=leg_kilo save_map:=true
+ros2 launch dharma_odometry odometry.launch.py method:=leg_kilo leg_kilo_viewer:=true  # with a display
 ros2 topic echo /odometry/status
 ```
 

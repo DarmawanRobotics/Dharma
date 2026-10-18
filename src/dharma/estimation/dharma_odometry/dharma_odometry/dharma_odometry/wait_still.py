@@ -14,7 +14,7 @@ import os
 import sys
 import time
 
-from molly_odometry.checks import stillness
+from dharma_odometry.checks import stillness
 import numpy as np
 import rclpy
 from rclpy.executors import ExternalShutdownException
