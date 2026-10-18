@@ -3,9 +3,10 @@
 <package format="3">
   <name>dharma_perception</name>
   <version>0.1.0</version>
-  <description>LiDAR obstacle sectors, AprilTag detection, camera person detection and LiDAR visitor tracking.</description>
+  <description>Dharma perception: LiDAR sectors and safety scan, AprilTag detection, 360-degree visitor tracking.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
+  <url type="repository">https://github.com/DarmawanRobotics/dharma_perception</url>
 
   <exec_depend>rclpy</exec_depend>
   <exec_depend>rcl_interfaces</exec_depend>
