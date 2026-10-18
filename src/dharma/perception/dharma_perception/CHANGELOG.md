@@ -5,6 +5,8 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-10-18
+
 ### Added
 - Split out of Molly (with the Pashupati history it grew from) as part of the Dharma stack.
 
