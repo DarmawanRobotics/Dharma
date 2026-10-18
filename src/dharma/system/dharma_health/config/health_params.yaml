@@ -14,5 +14,5 @@ health_monitor_node:
     publish_hz: 1.0
     expected_nodes: [""]              # node names that must be running (robot.launch.py fills it)
     startup_grace_sec: 30.0           # no missing-node issues during start-up
-    diagnostics_topic: health/diagnostics   # products set their own, e.g. pashupati/diagnostics
+    diagnostics_topic: health/diagnostics   # products may set their own
     status_prefix: dharma             # "<prefix>: <check>" in rqt_robot_monitor
