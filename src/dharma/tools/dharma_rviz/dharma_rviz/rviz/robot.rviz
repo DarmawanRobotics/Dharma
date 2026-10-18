@@ -17,21 +17,21 @@ Panels:
       - /Current View1
     Name: Views
     Splitter Ratio: 0.5
-  - Class: molly_rviz/ControlPanel
+  - Class: dharma_rviz/ControlPanel
     Name: Mission
-  - Class: molly_rviz/StatusPanel
+  - Class: dharma_rviz/StatusPanel
     Name: Status
-  - Class: molly_rviz/TuningPanel
+  - Class: dharma_rviz/TuningPanel
     Name: Tuning
-  - Class: molly_rviz/ControlPanel
+  - Class: dharma_rviz/ControlPanel
     Name: ControlPanel
-  - Class: molly_rviz/StatusPanel
+  - Class: dharma_rviz/StatusPanel
     Name: StatusPanel
-  - Class: molly_rviz/TuningPanel
+  - Class: dharma_rviz/TuningPanel
     Name: TuningPanel
-  - Class: molly_rviz/TagPanel
+  - Class: dharma_rviz/TagPanel
     Name: TagPanel
-  - Class: molly_rviz/StatusPanel
+  - Class: dharma_rviz/StatusPanel
     Name: StatusPanel
 Visualization Manager:
   Class: ""

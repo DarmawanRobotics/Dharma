@@ -8,10 +8,10 @@
 #include <sensor_msgs/msg/battery_state.hpp>
 #include <std_msgs/msg/float32_multi_array.hpp>
 
-#include "molly_rviz/cmd_vel_widget.hpp"
-#include "molly_rviz/ros_panel.hpp"
+#include "dharma_rviz/cmd_vel_widget.hpp"
+#include "dharma_rviz/ros_panel.hpp"
 
-namespace molly_rviz
+namespace dharma_rviz
 {
 
 /// Robot status panel: battery, temperatures, driver diagnostics and the commanded velocity.
@@ -45,4 +45,4 @@ private:
   rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr cmd_vel_sub_;
 };
 
-}  // namespace molly_rviz
+}  // namespace dharma_rviz

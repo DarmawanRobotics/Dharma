@@ -1,4 +1,4 @@
-# molly_rviz
+# dharma_rviz
 
 RViz panels for operating and tuning the robot, each addable from **Panels → Add New Panel**.
 

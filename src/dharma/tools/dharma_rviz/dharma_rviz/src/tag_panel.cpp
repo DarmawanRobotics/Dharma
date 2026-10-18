@@ -1,10 +1,10 @@
-#include "molly_rviz/tag_panel.hpp"
+#include "dharma_rviz/tag_panel.hpp"
 
 #include <QVBoxLayout>
 
 #include <pluginlib/class_list_macros.hpp>
 
-namespace molly_rviz
+namespace dharma_rviz
 {
 
 TagPanel::TagPanel(QWidget * parent)
@@ -81,6 +81,6 @@ void TagPanel::callTrigger(
     });
 }
 
-}  // namespace molly_rviz
+}  // namespace dharma_rviz
 
-PLUGINLIB_EXPORT_CLASS(molly_rviz::TagPanel, rviz_common::Panel)
+PLUGINLIB_EXPORT_CLASS(dharma_rviz::TagPanel, rviz_common::Panel)

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.8)
-project(molly_rviz)
+project(dharma_rviz)
 
 if(NOT CMAKE_CXX_STANDARD)
   set(CMAKE_CXX_STANDARD 17)
@@ -15,7 +15,7 @@ find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(diagnostic_msgs REQUIRED)
-find_package(molly_interfaces REQUIRED)
+find_package(dharma_interfaces REQUIRED)
 find_package(Qt5 REQUIRED COMPONENTS Widgets)
 
 set(CMAKE_AUTOMOC ON)
@@ -29,12 +29,12 @@ add_library(${PROJECT_NAME} SHARED
   src/tuning_panel.cpp
   src/tag_panel.cpp
   src/cmd_vel_widget.cpp
-  include/molly_rviz/ros_panel.hpp
-  include/molly_rviz/control_panel.hpp
-  include/molly_rviz/status_panel.hpp
-  include/molly_rviz/tuning_panel.hpp
-  include/molly_rviz/tag_panel.hpp
-  include/molly_rviz/cmd_vel_widget.hpp
+  include/dharma_rviz/ros_panel.hpp
+  include/dharma_rviz/control_panel.hpp
+  include/dharma_rviz/status_panel.hpp
+  include/dharma_rviz/tuning_panel.hpp
+  include/dharma_rviz/tag_panel.hpp
+  include/dharma_rviz/cmd_vel_widget.hpp
 )
 
 target_include_directories(${PROJECT_NAME} PUBLIC
@@ -51,7 +51,7 @@ ament_target_dependencies(${PROJECT_NAME}
   std_msgs
   geometry_msgs
   diagnostic_msgs
-  molly_interfaces
+  dharma_interfaces
 )
 
 target_link_libraries(${PROJECT_NAME}
@@ -81,6 +81,6 @@ ament_export_include_directories(include)
 ament_export_libraries(${PROJECT_NAME})
 ament_export_dependencies(
   rclcpp rviz_common pluginlib std_srvs sensor_msgs std_msgs geometry_msgs diagnostic_msgs
-  molly_interfaces)
+  dharma_interfaces)
 
 ament_package()
