@@ -2,10 +2,10 @@
 
 import math
 
-from molly_navigation.utils.controllers.holonomic_controller import HolonomicController
-from molly_navigation.utils.path_progress import PathProgress
-from molly_navigation.utils.path_shift import PathShift, PathShiftConfig
-from molly_navigation.utils.pose2d import Pose2D
+from dharma_navigation.utils.controllers.holonomic_controller import HolonomicController
+from dharma_navigation.utils.path_progress import PathProgress
+from dharma_navigation.utils.path_shift import PathShift, PathShiftConfig
+from dharma_navigation.utils.pose2d import Pose2D
 import numpy as np
 import pytest
 from sim_utils import drive, LOOP, noisy_route, step, straight

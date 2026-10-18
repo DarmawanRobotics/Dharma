@@ -5,7 +5,7 @@ import math
 import numpy as np
 import pytest
 
-astar = pytest.importorskip('molly_navigation.utils.astar')
+astar = pytest.importorskip('dharma_navigation.utils.astar')
 
 
 def grid(rows=20, cols=20):

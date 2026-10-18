@@ -13,9 +13,9 @@ geometry_msgs = pytest.importorskip('geometry_msgs.msg')
 nav_msgs = pytest.importorskip('nav_msgs.msg')
 std_srvs = pytest.importorskip('std_srvs.srv')
 tf2_ros = pytest.importorskip('tf2_ros')
-msgs = pytest.importorskip('molly_interfaces.msg')
-srvs = pytest.importorskip('molly_interfaces.srv')
-PlannerNode = pytest.importorskip('molly_navigation.planner_node').PlannerNode
+msgs = pytest.importorskip('dharma_interfaces.msg')
+srvs = pytest.importorskip('dharma_interfaces.srv')
+PlannerNode = pytest.importorskip('dharma_navigation.planner_node').PlannerNode
 Spinner = pytest.importorskip('ros_harness').Spinner
 
 

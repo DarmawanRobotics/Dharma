@@ -1,4 +1,4 @@
-# molly_navigation
+# dharma_navigation
 
 The path finder and path following: walk to a POI on the site map, or repeat a taught route.
 
@@ -89,20 +89,20 @@ holonomic robot then turns its direction of travel, not its heading.
 
 | Interface | Type | |
 |---|---|---|
-| `planner/go_to` | `molly_interfaces/GoTo` | plan to a POI or pose, load it and walk |
-| `planner/plan` | `molly_interfaces/PlanPath` | plan only |
+| `planner/go_to` | `dharma_interfaces/GoTo` | plan to a POI or pose, load it and walk |
+| `planner/plan` | `dharma_interfaces/PlanPath` | plan only |
 | `planner/cancel` | `std_srvs/Trigger` | stop walking |
-| `planner/status` | `molly_interfaces/PlannerStatus`, latched | `idle`, `planning`, `following`, `replanning`, `arrived`, `failed`, `cancelled`; remaining distance |
+| `planner/status` | `dharma_interfaces/PlannerStatus`, latched | `idle`, `planning`, `following`, `replanning`, `arrived`, `failed`, `cancelled`; remaining distance |
 | `planner/path` | `nav_msgs/Path`, latched | the current plan |
 | `planner/costmap` | `nav_msgs/OccupancyGrid`, latched | with `publish_costmap` (debug) |
 | `navigation/start_nav`, `navigation/pause` | `std_srvs/SetBool` | run / hold |
-| `navigation/load_path` | `molly_interfaces/LoadPath` | load a route |
-| `navigation/set_path` | `molly_interfaces/SetPath` | take a planned path (not remembered as the route) |
+| `navigation/load_path` | `dharma_interfaces/LoadPath` | load a route |
+| `navigation/set_path` | `dharma_interfaces/SetPath` | take a planned path (not remembered as the route) |
 | `navigation/status`, `navigation/mission_status` | status messages | state, lap, next stop, path offset |
-| `navigation/stop_point_event` | `molly_interfaces/StopPointEvent` | arrived / inspected / departed / skipped |
+| `navigation/stop_point_event` | `dharma_interfaces/StopPointEvent` | arrived / inspected / departed / skipped |
 | `navigation/markers`, `navigation/route_markers`, `navigation/avoidance_markers` | `MarkerArray` | debug drawing |
-| `perception/safety_scan` | `molly_interfaces/SectorScan` | input of path shift |
-| `cmd_vel` | `geometry_msgs/Twist` | output: `linear.x`, `linear.y`, `angular.z` (route it through `molly_bridge`) |
+| `perception/safety_scan` | `dharma_interfaces/SectorScan` | input of path shift |
+| `cmd_vel` | `geometry_msgs/Twist` | output: `linear.x`, `linear.y`, `angular.z` (route it through `dharma_control`) |
 
 ## Parameters
 
@@ -123,8 +123,8 @@ differ from Pashupati's: `loop_route: false` (paths end at their goal), `target_
 ## Launch
 
 ```bash
-ros2 launch molly_navigation navigation.launch.py cmd_vel_topic:=/bridge/nav_cmd_vel
-ros2 service call /planner/go_to molly_interfaces/srv/GoTo "{poi_id: fountain}"
+ros2 launch dharma_navigation navigation.launch.py cmd_vel_topic:=/bridge/nav_cmd_vel
+ros2 service call /planner/go_to dharma_interfaces/srv/GoTo "{poi_id: fountain}"
 ros2 topic echo /planner/status
 ```
 
@@ -133,7 +133,7 @@ ros2 topic echo /planner/status
 
 ## Test
 
-`colcon test --packages-select molly_navigation` runs the planner (costmap, A*, shortcuts, a room
+`colcon test --packages-select dharma_navigation` runs the planner (costmap, A*, shortcuts, a room
 with a door, the node against a fake follower), the controller, route and path-shift
 simulations. The simulator's end-to-end test ([molly_sim](../molly_sim)) drives the whole
 stack past a person on the route and stops it for a crowd.
