@@ -1,9 +1,14 @@
-# molly_odometry
+# dharma_odometry
+
+[![ci](https://github.com/DarmawanRobotics/dharma_odometry/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/DarmawanRobotics/dharma_odometry/actions/workflows/ci.yml)
+
+Dharma odometry: LiDAR-inertial odometry wrappers (FAST-LIO2, Leg-KILO), odometry monitor and route recorder. Part of **Dharma**, the robot-agnostic ROS autonomy stack behind
+[Pashupati](https://github.com/DarmawanRobotics/Pashupati) and [Molly](https://github.com/DarmawanRobotics/Molly).
 
 LiDAR-inertial odometry on the Livox Mid-360 and teach-and-repeat route recording.
 
 The odometry publishes `camera_init → body` and `/Odometry`. It starts at the robot's pose on every
-launch and drifts slowly. `map → odom` is set by [molly_localization](../molly_localization).
+launch and drifts slowly. `map → odom` is set by [dharma_localization](https://github.com/DarmawanRobotics/dharma_localization).
 
 ## Nodes
 
@@ -15,7 +20,7 @@ launch and drifts slowly. `map → odom` is set by [molly_localization](../molly
 |---|---|---|
 | `fast_lio` | `src/xtras/slam/fast_lio2` | [config/fast_lio.yaml](config/fast_lio.yaml) is tuned indoors: 0.3 m voxels, 4 iterations, 50 m range, no ever-growing `/path` |
 | `leg_kilo` | `src/xtras/slam/leg_kilo` (optional) | [config/leg_kilo.yaml](config/leg_kilo.yaml): Gaussian voxel map (plane + NDT), two-stage ESKF built for legged-robot dynamics, headless |
-| `external` | started elsewhere | no estimator, the monitor and recorder still run; used by [molly_sim](../molly_sim), which publishes `/Odometry` itself |
+| `external` | started elsewhere | no estimator, the monitor and recorder still run; used by molly_sim, which publishes `/Odometry` itself |
 
 **`wait_still`**, the launch prefix of the estimator. Both estimators estimate gravity and the IMU
 biases from their first IMU samples and assume the robot is not moving. `wait_still` holds the
@@ -46,7 +51,7 @@ With `localization:=true tags_config_file:=…`, the launch also starts `localiz
 | `odometry/status` | `std_msgs/String`, latched | `initializing`, `ok`, `degraded: …`, `lost: …` |
 | `odometry/restarted` | `std_msgs/Empty` | odom frame reset |
 | `route/record` | `std_srvs/SetBool` | start / stop recording |
-| `route/mark_stop_point` | `molly_interfaces/MarkStopPoint` | stop point at the current pose |
+| `route/mark_stop_point` | `dharma_interfaces/MarkStopPoint` | stop point at the current pose |
 | `route/saved` | `std_msgs/String` | path of the CSV just written |
 
 ## Parameters
@@ -58,9 +63,9 @@ Gate and monitor thresholds and recorder settings:
 ## Launch
 
 ```bash
-ros2 launch molly_odometry odometry.launch.py                          # FAST-LIO, guide
-ros2 launch molly_odometry odometry.launch.py method:=leg_kilo save_map:=true
-ros2 launch molly_odometry odometry.launch.py method:=leg_kilo leg_kilo_viewer:=true  # with a display
+ros2 launch dharma_odometry odometry.launch.py                          # FAST-LIO, guide
+ros2 launch dharma_odometry odometry.launch.py method:=leg_kilo save_map:=true
+ros2 launch dharma_odometry odometry.launch.py method:=leg_kilo leg_kilo_viewer:=true  # with a display
 ros2 topic echo /odometry/status
 ```
 
@@ -86,3 +91,22 @@ wheel-legged robot, the wheels also break its static-foot assumption.
 
 While mapping (`save_map:=true`) its backend runs: submaps, loop closure, and recording under
 `leg_kilo/legkilo/result/temp/`. While guiding the backend is off.
+
+## Build
+
+Needs [`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces), [`dharma_localization`](https://github.com/DarmawanRobotics/dharma_localization) (`vcs import src < deps.repos`).
+
+```bash
+cd ~/ws/src
+git clone git@github.com:DarmawanRobotics/dharma_odometry.git
+vcs import . < dharma_odometry/deps.repos
+cd ~/ws && rosdep install --from-paths src --ignore-src -y
+colcon build && colcon test
+```
+
+Robot and site values do not belong here: products pass them through their own config
+(`site.yaml`) on top of the defaults in each package's `config/`.
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE).
