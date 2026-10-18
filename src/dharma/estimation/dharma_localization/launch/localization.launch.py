@@ -11,7 +11,7 @@ from launch_ros.actions import Node
 def generate_launch_description():
     """Launch the localization node (frame bridge + AprilTag map->odom)."""
     default_params = os.path.join(
-        get_package_share_directory('molly_localization'), 'config', 'localization_params.yaml'
+        get_package_share_directory('dharma_localization'), 'config', 'localization_params.yaml'
     )
 
     return LaunchDescription(
@@ -23,7 +23,7 @@ def generate_launch_description():
                 description='JSON file with tag poses in the map frame',
             ),
             Node(
-                package='molly_localization',
+                package='dharma_localization',
                 executable='localization_node',
                 name='localization_node',
                 output='screen',

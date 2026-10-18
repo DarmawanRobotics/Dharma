@@ -1,4 +1,9 @@
-# molly_localization
+# dharma_localization
+
+[![ci](https://github.com/DarmawanRobotics/dharma_localization/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/DarmawanRobotics/dharma_localization/actions/workflows/ci.yml)
+
+Dharma localization: map to odom from AprilTags, initial pose, tag recording. Part of **Dharma**, the robot-agnostic ROS autonomy stack behind
+[Pashupati](https://github.com/DarmawanRobotics/Pashupati) and [Molly](https://github.com/DarmawanRobotics/Molly).
 
 Tag-based localization: `map → odom` from AprilTags, per-site tags files and the robot pose.
 
@@ -19,7 +24,7 @@ are static. `map → odom` is a planar (x, y, yaw) correction set from an AprilT
 Estimate or the current pose taken as the map origin (a new map); it is published on `/tf` at
 `map_odom_hz` (REP-105), so every correction reaches the other nodes at once.
 
-The tags file is per site: the site manager (`molly_mapping`) switches it with
+The tags file is per site: the site manager (`dharma_mapping`) switches it with
 `localization/load_tags` when a site is loaded or mapped, and `localization/record_tags` writes
 the visible tags into it.
 
@@ -29,7 +34,7 @@ the visible tags into it.
 |---|---|---|
 | `localization/start` | `std_srvs/Trigger` | localize from a visible tag |
 | `localization/record_tags` | `std_srvs/Trigger` | average and save the map pose of visible tags into the active tags file |
-| `localization/load_tags` | `molly_interfaces/LoadFile` | switch the tags file; `create`: start an empty one when it does not exist |
+| `localization/load_tags` | `dharma_interfaces/LoadFile` | switch the tags file; `create`: start an empty one when it does not exist |
 | `localization/assume_origin` | `std_srvs/Trigger` | `map → odom` = identity: the current pose becomes the map origin |
 | `localization/reset` | `std_srvs/Trigger` | forget `map → odom` (another site), localize from its tags again |
 | `localization/status` | `std_msgs/String`, latched | `none`, `tag:<frame>`, `pose_estimate`, `origin` |
@@ -55,7 +60,26 @@ All parameters: [config/localization_params.yaml](config/localization_params.yam
 ## Launch
 
 ```bash
-ros2 launch molly_localization localization.launch.py
+ros2 launch dharma_localization localization.launch.py
 ros2 service call /localization/start std_srvs/srv/Trigger
 ros2 topic echo /localization/status
 ```
+
+## Build
+
+Needs [`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces) (`vcs import src < deps.repos`).
+
+```bash
+cd ~/ws/src
+git clone git@github.com:DarmawanRobotics/dharma_localization.git
+vcs import . < dharma_localization/deps.repos
+cd ~/ws && rosdep install --from-paths src --ignore-src -y
+colcon build && colcon test
+```
+
+Robot and site values do not belong here: products pass them through their own config
+(`site.yaml`) on top of the defaults in each package's `config/`.
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE).
