@@ -2,13 +2,13 @@
 """
 The whole Molly stack on a simulated quadruped, no robot needed.
 
-    ros2 launch molly_sim sim.launch.py                    # localizes itself, site mall_loop
-    ros2 launch molly_sim sim.launch.py autostart:=true    # walks the taught route right away
-    ros2 launch molly_sim sim.launch.py rviz:=true         # with the RViz panels
+    ros2 launch dharma_sim sim.launch.py                    # localizes itself, site mall_loop
+    ros2 launch dharma_sim sim.launch.py autostart:=true    # walks the taught route right away
+    ros2 launch dharma_sim sim.launch.py rviz:=true         # with the RViz panels
 
-The site (default mall_loop under /tmp/molly_sim/sites) is drawn from the world when it has no
+The site (default mall_loop under /tmp/dharma_sim/sites) is drawn from the world when it has no
 map yet, with two POIs and a tour, so a tour runs right away:
-    ros2 service call /tour/control molly_interfaces/srv/TourControl \
+    ros2 service call /tour/control dharma_interfaces/srv/TourControl \
         "{command: {kind: 0, tour_id: demo}}"
 
 Drop an obstacle on the route:
@@ -19,25 +19,25 @@ Drop an obstacle on the route:
 import os
 
 from ament_index_python.packages import get_package_share_directory, PackageNotFoundError
+from dharma_sim.site_fixture import write_site
+from dharma_sim.world import World
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
-from molly_sim.site_fixture import write_site
-from molly_sim.world import World
 
 
 def launch_setup(context):
     """Start the simulator, the robot stack in simulation mode and optionally RViz."""
     arg = lambda name: LaunchConfiguration(name).perform(context)  # noqa: E731
-    share = get_package_share_directory('molly_sim')
+    share = get_package_share_directory('dharma_sim')
     sites_dir = os.path.expanduser(arg('sites_dir'))
     if arg('site'):
         write_site(World.from_yaml(arg('world')), os.path.join(sites_dir, arg('site')))
     actions = [
         Node(
-            package='molly_sim',
+            package='dharma_sim',
             executable='sim_robot_node',
             name='sim_robot_node',
             output='screen',
@@ -76,7 +76,7 @@ def launch_setup(context):
     if arg('rviz').lower() == 'true':
         try:
             config = os.path.join(
-                get_package_share_directory('molly_rviz'), 'rviz', 'robot.rviz'
+                get_package_share_directory('dharma_rviz'), 'rviz', 'robot.rviz'
             )
         except PackageNotFoundError:
             config = ''
@@ -97,7 +97,7 @@ def launch_setup(context):
 
 def generate_launch_description():
     """Declare the simulation arguments."""
-    share = get_package_share_directory('molly_sim')
+    share = get_package_share_directory('dharma_sim')
     return LaunchDescription(
         [
             DeclareLaunchArgument(
@@ -114,7 +114,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 'site', default_value='mall_loop', description='site, drawn from the world if new'
             ),
-            DeclareLaunchArgument('sites_dir', default_value='/tmp/molly_sim/sites'),
+            DeclareLaunchArgument('sites_dir', default_value='/tmp/dharma_sim/sites'),
             DeclareLaunchArgument(
                 'web', default_value='false', description='rosbridge + video for the dashboard'
             ),

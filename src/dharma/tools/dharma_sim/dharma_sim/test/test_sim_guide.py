@@ -1,7 +1,7 @@
 """
 End to end: the simulated robot guides a tour, maps a new site and walks back with the path finder.
 
-Starts `ros2 launch molly_sim sim.launch.py` with a fresh sites directory (the mall_loop site is
+Starts `ros2 launch dharma_sim sim.launch.py` with a fresh sites directory (the mall_loop site is
 drawn from the world, with the demo tour). The tour walks to both POIs and narrates there; then a
 new site is mapped and saved; then the mall_loop site is loaded again and the path finder walks
 the robot back to its start. Finally no node may have died or printed a traceback. Set
@@ -21,15 +21,15 @@ rclpy = pytest.importorskip('rclpy')
 qos = pytest.importorskip('rclpy.qos')
 geometry_msgs = pytest.importorskip('geometry_msgs.msg')
 std_msgs = pytest.importorskip('std_msgs.msg')
-msg = pytest.importorskip('molly_interfaces.msg')
-srv = pytest.importorskip('molly_interfaces.srv')
+msg = pytest.importorskip('dharma_interfaces.msg')
+srv = pytest.importorskip('dharma_interfaces.srv')
 std_srvs = pytest.importorskip('std_srvs.srv')
 
 pytestmark = pytest.mark.skipif(
     os.environ.get('MOLLY_SKIP_SIM') == '1', reason='MOLLY_SKIP_SIM=1'
 )
 DOMAIN = 100 + os.getpid() % 30
-FOUNTAIN = (1.5, 3.0, math.pi)     # the last POI of the demo tour (molly_sim/site_fixture.py)
+FOUNTAIN = (1.5, 3.0, math.pi)     # the last POI of the demo tour (dharma_sim/site_fixture.py)
 START = (-4.5, -3.0, 0.0)          # the world's start pose
 
 
@@ -116,7 +116,7 @@ def guide():
     log = tempfile.NamedTemporaryFile('w+', prefix='molly_guide_', suffix='.log', delete=False)
     env = dict(os.environ, ROS_DOMAIN_ID=str(DOMAIN))
     proc = subprocess.Popen(
-        ['ros2', 'launch', 'molly_sim', 'sim.launch.py', f'sites_dir:={sites}'],
+        ['ros2', 'launch', 'dharma_sim', 'sim.launch.py', f'sites_dir:={sites}'],
         env=env,
         stdin=subprocess.DEVNULL,
         stdout=log,
