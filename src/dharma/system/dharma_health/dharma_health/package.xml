@@ -3,9 +3,10 @@
 <package format="3">
   <name>dharma_health</name>
   <version>0.1.0</version>
-  <description>Sensor topic rates and computer health as diagnostics and a JSON summary.</description>
+  <description>Dharma health monitor: node liveness, odometry, safety inputs, sensor rates and the computer as diagnostics.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
+  <url type="repository">https://github.com/DarmawanRobotics/dharma_health</url>
 
   <exec_depend>rclpy</exec_depend>
   <exec_depend>std_msgs</exec_depend>
