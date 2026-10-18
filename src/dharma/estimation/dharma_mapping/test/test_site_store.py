@@ -6,7 +6,7 @@ import os
 
 import pytest
 
-site_store = pytest.importorskip('molly_mapping.site_store')
+site_store = pytest.importorskip('dharma_mapping.site_store')
 
 
 @pytest.fixture

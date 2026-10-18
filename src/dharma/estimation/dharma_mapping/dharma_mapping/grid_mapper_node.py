@@ -11,11 +11,11 @@ map frame. The cloud is only subscribed while mapping.
 import array
 from collections import deque
 
-from molly_interfaces.msg import MappingStatus, SiteStatus
-from molly_interfaces.srv import LoadFile
-from molly_mapping.cloud import apply, cloud_xyz, transform_matrix, voxel_downsample
-from molly_mapping.grid import LogOddsGrid
-from molly_mapping.map_io import crop_known, load_map, MapError, save_map
+from dharma_interfaces.msg import MappingStatus, SiteStatus
+from dharma_interfaces.srv import LoadFile
+from dharma_mapping.cloud import apply, cloud_xyz, transform_matrix, voxel_downsample
+from dharma_mapping.grid import LogOddsGrid
+from dharma_mapping.map_io import crop_known, load_map, MapError, save_map
 from nav_msgs.msg import OccupancyGrid
 import numpy as np
 import rclpy

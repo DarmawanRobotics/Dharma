@@ -1,11 +1,12 @@
 <?xml version="1.0"?>
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
-  <name>molly_mapping</name>
+  <name>dharma_mapping</name>
   <version>0.1.0</version>
-  <description>2D occupancy map recording from the LiDAR-inertial odometry, and sites: the map, the AprilTags that anchor it, POIs and tours, with the services to edit them.</description>
+  <description>Dharma mapping: live occupancy grid from LiDAR and site manager (maps, tags, POIs, tours, routes per site).</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
+  <url type="repository">https://github.com/DarmawanRobotics/dharma_mapping</url>
 
   <exec_depend>rclpy</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
@@ -14,7 +15,7 @@
   <exec_depend>std_msgs</exec_depend>
   <exec_depend>std_srvs</exec_depend>
   <exec_depend>tf2_ros</exec_depend>
-  <exec_depend>molly_interfaces</exec_depend>
+  <exec_depend>dharma_interfaces</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
 

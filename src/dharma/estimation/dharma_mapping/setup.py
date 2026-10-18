@@ -3,7 +3,7 @@ import os
 
 from setuptools import find_packages, setup
 
-package_name = 'molly_mapping'
+package_name = 'dharma_mapping'
 
 setup(
     name=package_name,
@@ -28,8 +28,8 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            'grid_mapper_node = molly_mapping.grid_mapper_node:main',
-            'site_manager_node = molly_mapping.site_manager_node:main',
+            'grid_mapper_node = dharma_mapping.grid_mapper_node:main',
+            'site_manager_node = dharma_mapping.site_manager_node:main',
         ],
     },
 )
