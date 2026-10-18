@@ -3,9 +3,10 @@
 <package format="3">
   <name>dharma_odometry</name>
   <version>0.1.0</version>
-  <description>LiDAR-inertial odometry for the Livox Mid-360 (FAST-LIO2, or Leg-KILO from src/xtras/slam/leg_kilo), a stillness gate for IMU initialisation, an odometry monitor and the teach-and-repeat route recorder.</description>
+  <description>Dharma odometry: LiDAR-inertial odometry wrappers (FAST-LIO2, Leg-KILO), odometry monitor and route recorder.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
+  <url type="repository">https://github.com/DarmawanRobotics/dharma_odometry</url>
 
   <exec_depend>livox_ros_driver2</exec_depend>
   <exec_depend>fast_lio</exec_depend>
