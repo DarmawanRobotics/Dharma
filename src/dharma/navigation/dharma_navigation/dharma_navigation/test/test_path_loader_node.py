@@ -8,9 +8,9 @@ import pytest
 rclpy = pytest.importorskip('rclpy')
 SingleThreadedExecutor = pytest.importorskip('rclpy.executors').SingleThreadedExecutor
 qos = pytest.importorskip('rclpy.qos')
-msgs = pytest.importorskip('molly_interfaces.msg')
-SetPath = pytest.importorskip('molly_interfaces.srv').SetPath
-PathLoaderNode = pytest.importorskip('molly_navigation.path_loader_node').PathLoaderNode
+msgs = pytest.importorskip('dharma_interfaces.msg')
+SetPath = pytest.importorskip('dharma_interfaces.srv').SetPath
+PathLoaderNode = pytest.importorskip('dharma_navigation.path_loader_node').PathLoaderNode
 
 
 def test_set_path_publishes_new_paths_and_refuses_bad_ones(tmp_path):

@@ -5,7 +5,7 @@ import math
 import numpy as np
 import pytest
 
-costmap = pytest.importorskip('molly_navigation.utils.costmap')
+costmap = pytest.importorskip('dharma_navigation.utils.costmap')
 
 
 def test_mask_pool_and_stamp():

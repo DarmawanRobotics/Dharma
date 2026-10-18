@@ -1,4 +1,4 @@
-from molly_bridge.mux import ControlMux, envelope
+from dharma_control.mux import ControlMux, envelope
 import pytest
 
 

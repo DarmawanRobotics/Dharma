@@ -1,7 +1,7 @@
 import math
 import random
 
-from molly_navigation.utils.pose2d import Pose2D
+from dharma_navigation.utils.pose2d import Pose2D
 
 
 def noisy_route(corners, spacing=0.2, noise=0.03, seed=0):
