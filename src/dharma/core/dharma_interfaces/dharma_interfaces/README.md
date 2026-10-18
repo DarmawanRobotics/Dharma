@@ -1,4 +1,4 @@
-# molly_interfaces
+# dharma_interfaces
 
 Messages and services shared by the Molly stack, the handheld gateway and the dashboard
 (rosbridge). Definitions: [msg/](msg) and [srv/](srv).
