@@ -5,7 +5,7 @@ import json
 import numpy as np
 import pytest
 
-tag_recording = pytest.importorskip('molly_localization.utils.tag_recording')
+tag_recording = pytest.importorskip('dharma_localization.utils.tag_recording')
 
 
 def test_create_empty_file_never_overwrites(tmp_path):

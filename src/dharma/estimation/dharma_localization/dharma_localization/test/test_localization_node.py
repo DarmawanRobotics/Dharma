@@ -14,9 +14,9 @@ geometry_msgs = pytest.importorskip('geometry_msgs.msg')
 std_msgs = pytest.importorskip('std_msgs.msg')
 Trigger = pytest.importorskip('std_srvs.srv').Trigger
 tf2_ros = pytest.importorskip('tf2_ros')
-LoadFile = pytest.importorskip('molly_interfaces.srv').LoadFile
+LoadFile = pytest.importorskip('dharma_interfaces.srv').LoadFile
 LocalizationNode = pytest.importorskip(
-    'molly_localization.localization_node'
+    'dharma_localization.localization_node'
 ).LocalizationNode
 
 IMU_IN_BASE = (0.1, 0.0, 0.2)

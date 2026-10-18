@@ -1,4 +1,4 @@
-# molly_localization
+# dharma_localization
 
 Tag-based localization: `map → odom` from AprilTags, per-site tags files and the robot pose.
 
@@ -19,7 +19,7 @@ are static. `map → odom` is a planar (x, y, yaw) correction set from an AprilT
 Estimate or the current pose taken as the map origin (a new map); it is published on `/tf` at
 `map_odom_hz` (REP-105), so every correction reaches the other nodes at once.
 
-The tags file is per site: the site manager (`molly_mapping`) switches it with
+The tags file is per site: the site manager (`dharma_mapping`) switches it with
 `localization/load_tags` when a site is loaded or mapped, and `localization/record_tags` writes
 the visible tags into it.
 
@@ -29,7 +29,7 @@ the visible tags into it.
 |---|---|---|
 | `localization/start` | `std_srvs/Trigger` | localize from a visible tag |
 | `localization/record_tags` | `std_srvs/Trigger` | average and save the map pose of visible tags into the active tags file |
-| `localization/load_tags` | `molly_interfaces/LoadFile` | switch the tags file; `create`: start an empty one when it does not exist |
+| `localization/load_tags` | `dharma_interfaces/LoadFile` | switch the tags file; `create`: start an empty one when it does not exist |
 | `localization/assume_origin` | `std_srvs/Trigger` | `map → odom` = identity: the current pose becomes the map origin |
 | `localization/reset` | `std_srvs/Trigger` | forget `map → odom` (another site), localize from its tags again |
 | `localization/status` | `std_msgs/String`, latched | `none`, `tag:<frame>`, `pose_estimate`, `origin` |
@@ -55,7 +55,7 @@ All parameters: [config/localization_params.yaml](config/localization_params.yam
 ## Launch
 
 ```bash
-ros2 launch molly_localization localization.launch.py
+ros2 launch dharma_localization localization.launch.py
 ros2 service call /localization/start std_srvs/srv/Trigger
 ros2 topic echo /localization/status
 ```
