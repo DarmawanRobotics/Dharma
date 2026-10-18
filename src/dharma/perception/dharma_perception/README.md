@@ -1,113 +1,88 @@
+<div align="center">
+
 # dharma_perception
 
-[![ci](https://github.com/DarmawanRobotics/dharma_perception/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/DarmawanRobotics/dharma_perception/actions/workflows/ci.yml)
+**What the robot sees around it: LiDAR obstacle sectors with a 360° safety scan, the camera
+throttled for the AprilTag detector, and visitors tracked all the way round.**
 
-Dharma perception: LiDAR sectors and safety scan, AprilTag detection, 360-degree visitor tracking. Part of **Dharma**, the robot-agnostic ROS autonomy stack behind
-[Pashupati](https://github.com/DarmawanRobotics/Pashupati) and [Molly](https://github.com/DarmawanRobotics/Molly).
+[![CI](https://github.com/DarmawanRobotics/dharma_perception/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/dharma_perception/actions/workflows/ci.yml)
+[![ROS 2](https://img.shields.io/badge/ROS%202-Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
+[![Ubuntu](https://img.shields.io/badge/Ubuntu-22.04%20%7C%2024.04-E95420?logo=ubuntu&logoColor=white)](https://ubuntu.com/server)
+![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.12-3776AB?logo=python&logoColor=white)
+[![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-What the robot sees: LiDAR obstacle sectors, AprilTags, camera people and the visitors around it.
+[Nodes](#nodes) · [Visitors](#visitors) · [Launch](#launch) · [Build](#build) · [Docs](docs/README.md)
+
+</div>
+
+---
 
 ## Nodes
 
 | Node | Output |
 |---|---|
-| `lidar_sector_node` | `perception/sector_scan` — nearest obstacle per angular sector in `base_link` (Livox CustomMsg or any PointCloud2), floor and robot-body filtered, front `fov_deg` for avoidance; `perception/safety_scan` — the same over 360° (`safety_num_sectors`) for the protective field, every sector reported blocked (0 m) when a cloud has fewer than `min_raw_points` points (LiDAR covered or failed) |
-| `apriltag_node` (apriltag_ros) | tag TFs used by localization |
-| `image_throttle_node` (`apriltag_throttle`) | the camera for the tag detector at `rate_hz` (5), relayed as serialized bytes |
-| `person_detector_node` | `perception/people` — people on the floor in the `map` frame (YOLO + floor-plane projection, no depth needed) |
-| `visitor_tracker_node` | `perception/visitors` — the people around the robot from the 360° LiDAR, in front and behind, for the guide and the greeter |
+| `lidar_sector_node` | `perception/sector_scan`: the nearest obstacle per angular sector over the front `fov_deg`, floor and robot body filtered out, for avoidance; `perception/safety_scan`: the same over 360° for the protective field, every sector blocked (0 m) when the LiDAR goes blind |
+| `apriltag_throttle` | the camera at `rate_hz` (5) for the tag detector |
+| `apriltag` (`apriltag_ros`) | tag TF frames for [dharma_localization](https://github.com/DarmawanRobotics/dharma_localization) |
+| `visitor_tracker_node` | `perception/visitors`: the people around the robot from the 360° LiDAR, in front, behind and beside |
 
-`input_type: livox` (default) reads the Livox CustomMsg straight from its serialized bytes with
-numpy (`livox_cdr.py`, ~1 ms per scan); `pointcloud2` takes any PointCloud2, e.g. for another
-LiDAR. FAST-LIO's `/cloud_registered_body` misses everything within its `blind` radius, so it is
-not a good input for obstacles next to the robot.
+`input_type: livox` (default) reads the Livox CustomMsg straight from its serialized bytes
+(~1 ms per scan) and works without the odometry; `pointcloud2` takes any LiDAR.
 
-## Parameters
+## Visitors
 
-All parameters: [config/perception_params.yaml](config/perception_params.yaml).
+The camera only looks ahead; a Mid-360 also sees who walks behind the robot. Points in the legs
+and torso band are clustered, clusters on the walls of the site map (`/map`) are dropped, and a
+visitor counts once seen in `confirm_scans` scans in a row. With `use_camera_people`, people from a
+camera detector on `perception/people` raise the confidence of a cluster next to them.
+
+| Topic | Type | |
+|---|---|---|
+| `perception/visitors` | `dharma_interfaces/Visitors` | positions in `base_link`, `count`, `front`, `behind`, nearest distances |
+| `perception/visitor_markers` | `visualization_msgs/MarkerArray` | blue in front, green behind, yellow beside |
 
 ## Launch
 
 ```bash
-ros2 launch dharma_perception perception.launch.py                       # sectors, tags, visitors, people
-ros2 launch dharma_perception perception.launch.py people:=false draw_tags:=true
+ros2 launch dharma_perception perception.launch.py
+ros2 launch dharma_perception perception.launch.py visitors:=false draw_tags:=true
+ros2 topic hz /perception/safety_scan
 ```
 
 | Argument | Default | |
 |---|---|---|
-| `params_file` | `config/perception_params.yaml` | |
-| `people` | `true` | start `person_detector_node` |
+| `params_file` | [config/perception_params.yaml](config/perception_params.yaml) | |
 | `visitors` | `true` | start `visitor_tracker_node` |
-| `draw_tags` | `false` | `apriltag_draw_node`: detections drawn on `perception/apriltag/image_tags` (debug) |
-
-## Person detection
-
-`person_detector_node` runs YOLO11n, the smallest YOLO, exported to ONNX at 416 px
-(`script/setup.sh install people_model` downloads it from the `people-model` release, which CI
-exports and checks). It needs no PyTorch: ONNX Runtime runs it (its CUDA provider when a Jetson
-GPU build is installed, else 2 CPU threads), or OpenCV DNN without ONNX Runtime. `rate_hz: 0`
-(default) detects 5 times a second on the GPU (smooth boxes on the handheld) and 2 times on the
-CPU, a small share of one Orin NX core. `.pt` and TensorRT `.engine` models still work
-through Ultralytics. Set `floor_z` to minus the height of `base_link`.
-
-People are counted in every inspected frame and placed on the map (`perception/people`, for the
-visitor tracker with `use_camera_people`) while the robot is localized. `enabled`, `rate_hz` and `confidence` change live
-(handheld, `ros2 param set /person_detector_node enabled false`); the on/off choice is kept in
-`~/.dharma/people.json`. `PEOPLE=false` in the env file does not start the node at all.
-
-| Topic | Type | |
-|---|---|---|
-| `perception/people` | `geometry_msgs/PoseArray` | people on the floor, `map` frame; `orientation.w` is the score |
-| `perception/people_status` | `std_msgs/String` (JSON, latched, every 2 s and per detection) | `{enabled, state (loading, running, off, error), error, backend, model, count, boxes ([x1, y1, x2, y2, score] as fractions of the image), placed, latency_ms, at, rate_hz}` |
-
-```bash
-ros2 launch dharma_perception perception.launch.py people:=true draw_tags:=false
-```
-
-## Visitors
-
-`visitor_tracker_node` finds the people around the robot in the LiDAR, all the way round, so the
-guide knows whether anybody is following and the greeter whether somebody stands in front. The
-camera only looks ahead; the Mid-360 also sees the visitors walking behind the robot.
-
-1. Points between `z_min` and `z_max` above / below `base_link` (legs and torso), off the robot's
-   body and within `max_range`.
-2. Grid clustering (`cluster_tolerance`), kept when a cluster is `min_width`–`max_width` long
-   (along its main axis) with at least `min_points` points.
-3. Clusters on occupied cells of `/map`, grown by `map_margin`, are walls, pillars or furniture
-   and are dropped. Without a map or while the robot is not localized every cluster is kept.
-4. With `use_camera_people`, people from `person_detector_node` raise the confidence of a cluster
-   next to them, or are added where the LiDAR has nothing.
-5. A visitor counts once seen in `confirm_scans` processed scans in a row.
-
-`front` is the sector `front_angle_deg` wide straight ahead, `behind` the one `behind_angle_deg`
-wide straight back; people beside the robot only count in `count`.
-
-| Topic | Type | |
-|---|---|---|
-| `perception/visitors` | `dharma_interfaces/Visitors` | positions on the floor in `base_link`, confidences, `count`, `front`, `behind`, nearest distances (-1: nobody), at most `rate_hz` |
-| `perception/visitor_markers` | `visualization_msgs/MarkerArray` | cylinders: blue in front, green behind, yellow beside |
-
-```bash
-ros2 launch dharma_perception perception.launch.py visitors:=true people:=false
-ros2 topic echo /perception/visitors
-```
+| `draw_tags` | `false` | `apriltag_draw_node` draws the detections (debug, needs that package) |
 
 ## Build
 
-Needs [`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces) (`vcs import src < deps.repos`).
+Needs [`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces), pulled in by `deps.repos`.
 
 ```bash
-cd ~/ws/src
+mkdir -p ~/ws/src && cd ~/ws/src
 git clone git@github.com:DarmawanRobotics/dharma_perception.git
-vcs import . < dharma_perception/deps.repos
+vcs import . < dharma_perception/deps.repos        # dharma_interfaces
 cd ~/ws && rosdep install --from-paths src --ignore-src -y
 colcon build && colcon test
 ```
 
-Robot and site values do not belong here: products pass them through their own config
-(`site.yaml`) on top of the defaults in each package's `config/`.
+## Dharma
 
-## License
+Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one repository per part:
+[interfaces](https://github.com/DarmawanRobotics/dharma_interfaces) ·
+[odometry](https://github.com/DarmawanRobotics/dharma_odometry) ·
+[localization](https://github.com/DarmawanRobotics/dharma_localization) ·
+**perception** ·
+[mapping](https://github.com/DarmawanRobotics/dharma_mapping) ·
+[navigation](https://github.com/DarmawanRobotics/dharma_navigation) ·
+[health](https://github.com/DarmawanRobotics/dharma_health) ·
+[rviz](https://github.com/DarmawanRobotics/dharma_rviz) ·
+[sim](https://github.com/DarmawanRobotics/dharma_sim).
 
-Apache License 2.0, see [LICENSE](LICENSE).
+A robot product pins released versions in its `.repos` file (vcstool) and passes its robot and
+site values in its own parameter files, on top of the package defaults in `config/`. Releases
+follow SemVer, see [CHANGELOG.md](CHANGELOG.md).
+
+dharma_perception is released under the [Apache License 2.0](LICENSE).
