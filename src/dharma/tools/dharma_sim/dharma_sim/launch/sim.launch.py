@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 """
-The whole Molly stack on a simulated quadruped, no robot needed.
+The simulated robot: a kinematic quadruped with a ray-cast LiDAR in a 2D world.
 
-    ros2 launch dharma_sim sim.launch.py                    # localizes itself, site mall_loop
-    ros2 launch dharma_sim sim.launch.py autostart:=true    # walks the taught route right away
-    ros2 launch dharma_sim sim.launch.py rviz:=true         # with the RViz panels
+It stands in for the robot driver, the LiDAR and the odometry. A product starts it next to its
+own bringup with odometry:=external, e.g. `ros2 launch pashupati sim.launch.py`.
 
-The site (default mall_loop under /tmp/dharma_sim/sites) is drawn from the world when it has no
-map yet, with two POIs and a tour, so a tour runs right away:
-    ros2 service call /tour/control dharma_interfaces/srv/TourControl \
-        "{command: {kind: 0, tour_id: demo}}"
+    ros2 launch dharma_sim sim.launch.py                    # the simulated robot alone
+    ros2 launch dharma_sim sim.launch.py site:=mall_loop    # and draw the demo site from the world
+    ros2 launch dharma_sim sim.launch.py rviz:=true         # with the dharma_rviz panels
 
 Drop an obstacle on the route:
     ros2 topic pub --once /sim/obstacles geometry_msgs/msg/PoseArray \
@@ -22,18 +20,17 @@ from ament_index_python.packages import get_package_share_directory, PackageNotF
 from dharma_sim.site_fixture import write_site
 from dharma_sim.world import World
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
-from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 
 def launch_setup(context):
-    """Start the simulator, the robot stack in simulation mode and optionally RViz."""
+    """Start the simulated robot, draw the site if asked and optionally RViz."""
     arg = lambda name: LaunchConfiguration(name).perform(context)  # noqa: E731
-    share = get_package_share_directory('dharma_sim')
-    sites_dir = os.path.expanduser(arg('sites_dir'))
+    ns = arg('robot_ns')
     if arg('site'):
+        sites_dir = os.path.expanduser(arg('sites_dir'))
         write_site(World.from_yaml(arg('world')), os.path.join(sites_dir, arg('site')))
     actions = [
         Node(
@@ -44,33 +41,10 @@ def launch_setup(context):
             parameters=[
                 {
                     'world_file': arg('world'),
-                    'robot_ns': arg('robot_ns'),
+                    'robot_ns': ns,
                     'autostart_nav': arg('autostart').lower() == 'true',
                 }
             ],
-        ),
-        IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(
-                os.path.join(get_package_share_directory('molly'), 'launch', 'robot.launch.py')
-            ),
-            launch_arguments={
-                'robot_ns': arg('robot_ns'),
-                'mode': 'guide',
-                'site': arg('site'),
-                'sites_dir': sites_dir,
-                'odometry': 'external',
-                'route': arg('route'),
-                'site_config': os.path.join(share, 'config', 'sim_site.yaml'),
-                'robot_bringup': '',
-                'people': 'false',
-                'visitors': 'true',
-                'speech': 'true',          # engine none in sim_site.yaml: timed, silent
-                'greeter': 'true',
-                'conversation': 'false',
-                'web': arg('web'),
-                'health': 'true',
-                'webrtc': 'false',  # no simulated camera to stream
-            }.items(),
         ),
     ]
     if arg('rviz').lower() == 'true':
@@ -85,10 +59,7 @@ def launch_setup(context):
                 package='rviz2',
                 executable='rviz2',
                 arguments=['-d', config] if config else [],
-                remappings=[
-                    ('battery', f'/{arg("robot_ns")}/battery'),
-                    ('cmd_vel', f'/{arg("robot_ns")}/cmd_vel'),
-                ],
+                remappings=[('battery', f'/{ns}/battery'), ('cmd_vel', f'/{ns}/cmd_vel')],
                 output='log',
             )
         )
@@ -103,21 +74,15 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 'world', default_value=os.path.join(share, 'config', 'worlds', 'mall_loop.yaml')
             ),
-            DeclareLaunchArgument(
-                'route', default_value=os.path.join(share, 'config', 'routes', 'mall_loop.csv')
-            ),
             DeclareLaunchArgument('robot_ns', default_value='robot'),
             DeclareLaunchArgument(
-                'autostart', default_value='false', description='start the patrol when localized'
+                'autostart', default_value='false', description='start the route when localized'
             ),
-            DeclareLaunchArgument('rviz', default_value='false'),
             DeclareLaunchArgument(
-                'site', default_value='mall_loop', description='site, drawn from the world if new'
+                'site', default_value='', description='draw this site from the world if new'
             ),
             DeclareLaunchArgument('sites_dir', default_value='/tmp/dharma_sim/sites'),
-            DeclareLaunchArgument(
-                'web', default_value='false', description='rosbridge + video for the dashboard'
-            ),
+            DeclareLaunchArgument('rviz', default_value='false'),
             OpaqueFunction(function=launch_setup),
         ]
     )
