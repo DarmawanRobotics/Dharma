@@ -1,21 +1,31 @@
 <?xml version="1.0"?>
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
-  <name>robot_perception</name>
-  <version>0.2.0</version>
-  <description>Lidar sector perception: converts Livox's native CustomMsg (livox_ros_driver2) into a fixed N-sector SectorScan (default 32 sectors, front 180 deg) with RViz marker visualization. No PointCloud2, no avoidance/navigation logic here.</description>
+  <name>molly_perception</name>
+  <version>0.1.0</version>
+  <description>LiDAR obstacle sectors, AprilTag detection, camera person detection and LiDAR visitor tracking.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
-  <license>MIT</license>
+  <license>Apache-2.0</license>
 
-  <depend>rclpy</depend>
-  <depend>livox_ros_driver2</depend>
-  <depend>visualization_msgs</depend>
-  <depend>std_msgs</depend>
-  <depend>geometry_msgs</depend>
-  <depend>tf2_ros</depend>
-  <depend>tf_transformations</depend>
-  <depend>robot_interface</depend>
-  <depend>python3-numpy</depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>rcl_interfaces</exec_depend>
+  <exec_depend>livox_ros_driver2</exec_depend>
+  <exec_depend>visualization_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>python3-transforms3d</exec_depend>
+  <exec_depend>tf_transformations</exec_depend>
+  <exec_depend>molly_interfaces</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-opencv</exec_depend>
+
+  <test_depend>ament_copyright</test_depend>
+  <test_depend>ament_flake8</test_depend>
+  <test_depend>ament_pep257</test_depend>
+  <test_depend>python3-pytest</test_depend>
 
   <export>
     <build_type>ament_python</build_type>
