@@ -1,0 +1,9 @@
+repositories:
+  dharma_interfaces:
+    type: git
+    url: https://github.com/DarmawanRobotics/dharma_interfaces.git
+    version: dev
+  dharma_mapping:
+    type: git
+    url: https://github.com/DarmawanRobotics/dharma_mapping.git
+    version: dev
