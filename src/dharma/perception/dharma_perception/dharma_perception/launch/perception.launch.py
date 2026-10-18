@@ -10,7 +10,7 @@ from launch_ros.actions import Node
 
 
 def generate_launch_description():
-    """Launch lidar sectors, AprilTag detection, visitors and, optionally, people detection."""
+    """Launch lidar sectors, AprilTag detection, and visitors."""
     default_params = os.path.join(
         get_package_share_directory('dharma_perception'), 'config', 'perception_params.yaml'
     )
@@ -20,8 +20,6 @@ def generate_launch_description():
     return LaunchDescription(
         [
             DeclareLaunchArgument('params_file', default_value=default_params),
-            DeclareLaunchArgument('people', default_value='true',
-                                  description='Run the person detector (camera people).'),
             DeclareLaunchArgument('draw_tags', default_value='false',
                                   description='Run apriltag_draw (needs that package).'),
             DeclareLaunchArgument('visitors', default_value='true',
@@ -66,14 +64,6 @@ def generate_launch_description():
                 output='screen',
                 parameters=[params_file],
                 condition=IfCondition(LaunchConfiguration('visitors')),
-            ),
-            Node(
-                package='dharma_perception',
-                executable='person_detector_node',
-                name='person_detector_node',
-                output='screen',
-                parameters=[params_file],
-                condition=IfCondition(LaunchConfiguration('people')),
             ),
             Node(
                 package='apriltag_draw',
