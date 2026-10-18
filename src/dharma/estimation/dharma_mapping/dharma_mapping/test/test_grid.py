@@ -5,8 +5,8 @@ import math
 import numpy as np
 import pytest
 
-grid_module = pytest.importorskip('molly_mapping.grid')
-map_io = pytest.importorskip('molly_mapping.map_io')
+grid_module = pytest.importorskip('dharma_mapping.grid')
+map_io = pytest.importorskip('dharma_mapping.map_io')
 
 
 def wall_scan(x=3.0, half=2.0, spacing=0.02):

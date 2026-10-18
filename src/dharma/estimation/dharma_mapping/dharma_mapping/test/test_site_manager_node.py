@@ -17,10 +17,10 @@ nav_msgs = pytest.importorskip('nav_msgs.msg')
 std_msgs = pytest.importorskip('std_msgs.msg')
 std_srvs = pytest.importorskip('std_srvs.srv')
 tf2_ros = pytest.importorskip('tf2_ros')
-msgs = pytest.importorskip('molly_interfaces.msg')
-srvs = pytest.importorskip('molly_interfaces.srv')
-SiteManagerNode = pytest.importorskip('molly_mapping.site_manager_node').SiteManagerNode
-map_io = pytest.importorskip('molly_mapping.map_io')
+msgs = pytest.importorskip('dharma_interfaces.msg')
+srvs = pytest.importorskip('dharma_interfaces.srv')
+SiteManagerNode = pytest.importorskip('dharma_mapping.site_manager_node').SiteManagerNode
+map_io = pytest.importorskip('dharma_mapping.map_io')
 Spinner = pytest.importorskip('ros_harness').Spinner
 
 

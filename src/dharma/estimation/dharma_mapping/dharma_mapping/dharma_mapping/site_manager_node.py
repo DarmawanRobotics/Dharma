@@ -15,8 +15,8 @@ import math
 import os
 import threading
 
-from molly_interfaces.msg import Poi, PoiArray, SiteStatus, Tour, TourArray
-from molly_interfaces.srv import (
+from dharma_interfaces.msg import Poi, PoiArray, SiteStatus, Tour, TourArray
+from dharma_interfaces.srv import (
     DeleteById,
     ListSites,
     LoadFile,
@@ -25,9 +25,9 @@ from molly_interfaces.srv import (
     SaveTour,
     StartMapping,
 )
-from molly_mapping.cloud import transform_matrix, yaw_of
-from molly_mapping.map_io import GridMap, load_map, MapError
-from molly_mapping.site_store import check_name, SiteError, SiteStore, TAGS_FILE, valid_name
+from dharma_mapping.cloud import transform_matrix, yaw_of
+from dharma_mapping.map_io import GridMap, load_map, MapError
+from dharma_mapping.site_store import check_name, SiteError, SiteStore, TAGS_FILE, valid_name
 from nav_msgs.msg import OccupancyGrid
 import rclpy
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup

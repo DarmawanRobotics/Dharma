@@ -208,7 +208,7 @@ def save_map(directory: str, grid: GridMap) -> str:
     write_pgm(
         os.path.join(directory, MAP_IMAGE),
         occupancy_to_image(grid.data),
-        f'molly_mapping {grid.resolution:.3f} m/pix',
+        f'dharma_mapping {grid.resolution:.3f} m/pix',
     )
     meta = {
         'image': MAP_IMAGE,

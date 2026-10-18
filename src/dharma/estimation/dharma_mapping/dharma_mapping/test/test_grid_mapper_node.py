@@ -16,11 +16,11 @@ nav_msgs = pytest.importorskip('nav_msgs.msg')
 sensor_msgs = pytest.importorskip('sensor_msgs.msg')
 std_srvs = pytest.importorskip('std_srvs.srv')
 tf2_ros = pytest.importorskip('tf2_ros')
-interfaces = pytest.importorskip('molly_interfaces')
-MappingStatus = pytest.importorskip('molly_interfaces.msg').MappingStatus
-LoadFile = pytest.importorskip('molly_interfaces.srv').LoadFile
-GridMapperNode = pytest.importorskip('molly_mapping.grid_mapper_node').GridMapperNode
-map_io = pytest.importorskip('molly_mapping.map_io')
+interfaces = pytest.importorskip('dharma_interfaces')
+MappingStatus = pytest.importorskip('dharma_interfaces.msg').MappingStatus
+LoadFile = pytest.importorskip('dharma_interfaces.srv').LoadFile
+GridMapperNode = pytest.importorskip('dharma_mapping.grid_mapper_node').GridMapperNode
+map_io = pytest.importorskip('dharma_mapping.map_io')
 Spinner = pytest.importorskip('ros_harness').Spinner
 
 BODY_IN_BASE = (0.1, 0.0, 0.2)
