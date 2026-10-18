@@ -18,7 +18,7 @@ def generate_launch_description():
         [
             DeclareLaunchArgument('params_file', default_value=default_params),
             DeclareLaunchArgument(
-                'sites_dir', default_value='~/dev/Molly/map', description='sites directory'
+                'sites_dir', default_value='~/dharma/map', description='sites directory'
             ),
             DeclareLaunchArgument(
                 'site', default_value='', description='site to load; empty: the last one'

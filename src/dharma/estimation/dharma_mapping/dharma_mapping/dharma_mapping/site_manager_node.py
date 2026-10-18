@@ -40,9 +40,9 @@ from std_srvs.srv import SetBool, Trigger
 from tf2_ros import Buffer, TransformException, TransformListener
 
 DEFAULTS = {
-    'sites_dir': '~/dev/Molly/map',
+    'sites_dir': '~/dharma/map',
     'site': '',
-    'state_file': '~/.molly/site',
+    'state_file': '~/.dharma/site',
     'map_frame': 'map',
     'base_frame': 'base_link',
     'service_timeout_sec': 5.0,
