@@ -1,10 +1,12 @@
-# Output of lidar_sector_node (dharma_perception).
-# Fixed-count angular sectors, each holding the nearest obstacle distance.
-# Sector i center angle = angle_min + (i + 0.5) * angle_increment (rad, REP-103: +left/CCW).
+# Nearest obstacle per angular sector (REP-103: +CCW from x), from lidar_sector_node.
+# Sector i is centred at angle_min + (i + 0.5) * angle_increment.
+# ranges[i] >= range_max: nothing within range_max. ranges[i] <= BLOCKED or NaN: blocked or
+# unknown (blind sensor, no data); consumers must treat it as an obstacle at the robot.
+
+float32 BLOCKED = 0.0
 
 std_msgs/Header header
-uint32 num_sectors
-float32 angle_min
-float32 angle_increment
-float32 range_max
-float32[] ranges
+float32 angle_min         # rad
+float32 angle_increment   # rad
+float32 range_max         # m
+float32[] ranges          # m

@@ -1,6 +1,6 @@
-# Plan from the robot's current pose to a goal on the map, without moving (planner/plan).
+# Plan from the robot's pose to a goal on the map without moving.
 float64 x                 # m, map frame
-float64 y
+float64 y                 # m
 float64 yaw               # rad
 ---
 bool success

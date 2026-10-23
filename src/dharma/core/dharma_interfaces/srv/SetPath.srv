@@ -1,7 +1,7 @@
-# Give path_follower_node a path (map frame), e.g. from the planner; it starts over on it.
+# Give the follower a path (map frame); it starts over on it.
 Waypoint[] waypoints
-bool process              # resample and smooth it like a recorded route
-string source             # who sent it, for the log (e.g. planner)
+bool process              # resample and smooth it like a taught route
+string source             # who sent it, for the log
 ---
 bool success
 string message

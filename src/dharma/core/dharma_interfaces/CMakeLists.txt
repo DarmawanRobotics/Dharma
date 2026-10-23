@@ -4,41 +4,35 @@ project(dharma_interfaces)
 find_package(ament_cmake REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 find_package(std_msgs REQUIRED)
-find_package(geometry_msgs REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
-  # navigation
-  "msg/SectorScan.msg"
+  # status
+  "msg/ControlStatus.msg"
+  "msg/HealthStatus.msg"
+  "msg/LocalizationStatus.msg"
+  "msg/MappingStatus.msg"
+  "msg/NavigationStatus.msg"
+  "msg/OdometryStatus.msg"
+  "msg/PlannerStatus.msg"
+  "msg/SiteStatus.msg"
+  # perception and navigation data
   "msg/AvoidanceCommand.msg"
+  "msg/SectorScan.msg"
+  "msg/StopPointEvent.msg"
   "msg/Waypoint.msg"
   "msg/WaypointPath.msg"
-  "msg/NavigationStatus.msg"
-  "msg/MissionStatus.msg"
-  "msg/StopPointEvent.msg"
-  "srv/MarkStopPoint.srv"
-  "srv/LoadPath.srv"
-  "srv/SetMode.srv"
-  # sites, mapping and the path finder
-  "msg/Poi.msg"
-  "msg/PoiArray.msg"
-  "msg/Tour.msg"
-  "msg/TourArray.msg"
-  "msg/SiteStatus.msg"
-  "msg/MappingStatus.msg"
-  "msg/PlannerStatus.msg"
-  "srv/ListSites.srv"
-  "srv/LoadSite.srv"
-  "srv/StartMapping.srv"
-  "srv/SavePoi.srv"
-  "srv/SaveTour.srv"
-  "srv/DeleteById.srv"
-  "srv/LoadFile.srv"
-  "srv/SetPath.srv"
-  "srv/PlanPath.srv"
+  # services
   "srv/GoTo.srv"
-  # perception
-  "msg/Visitors.msg"
-  DEPENDENCIES std_msgs geometry_msgs
+  "srv/ListSites.srv"
+  "srv/LoadFile.srv"
+  "srv/LoadPath.srv"
+  "srv/LoadSite.srv"
+  "srv/MarkStopPoint.srv"
+  "srv/PlanPath.srv"
+  "srv/SetMode.srv"
+  "srv/SetPath.srv"
+  "srv/StartMapping.srv"
+  DEPENDENCIES std_msgs
 )
 
 ament_export_dependencies(rosidl_default_runtime)
