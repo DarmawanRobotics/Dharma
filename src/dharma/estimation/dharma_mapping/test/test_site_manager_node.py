@@ -130,9 +130,19 @@ class FakeRobot:
 def world(tmp_path):
     """Run the site manager next to the fakes; yield (spinner, helper, fake, recorded, root)."""
     root = tmp_path / 'map'
-    rclpy.init(args=['--ros-args', '-p', f'sites_dir:={root}',
-                     '-p', f'state_file:={tmp_path / "state" / "site"}',
-                     '-p', 'service_timeout_sec:=3.0', '-p', 'refresh_sec:=0.5'])
+    rclpy.init(
+        args=[
+            '--ros-args',
+            '-p',
+            f'sites_dir:={root}',
+            '-p',
+            f'state_file:={tmp_path / "state" / "site"}',
+            '-p',
+            'service_timeout_sec:=3.0',
+            '-p',
+            'refresh_sec:=0.5',
+        ]
+    )
     helper = rclpy.create_node('site_test_helper')
     fake = FakeRobot(helper)
     manager = SiteManagerNode()
@@ -184,17 +194,37 @@ def test_map_a_new_site_add_pois_tours_and_save(world):
     assert saved.poi.id == 'main-entrance'
     assert (saved.poi.x, saved.poi.y) == pytest.approx((2.0, 1.0))
     assert saved.poi.yaw == pytest.approx(np.pi / 2)
-    second = call(spinner, helper, srvs.SavePoi, 'site/save_poi',
-                  poi=msgs.Poi(name='Fountain', x=5.0, y=-2.0))
+    second = call(
+        spinner,
+        helper,
+        srvs.SavePoi,
+        'site/save_poi',
+        poi=msgs.Poi(name='Fountain', x=5.0, y=-2.0),
+    )
     assert second.success
-    bad = call(spinner, helper, srvs.SavePoi, 'site/save_poi',
-               poi=msgs.Poi(name='Nowhere', x=float('nan')))
+    bad = call(
+        spinner,
+        helper,
+        srvs.SavePoi,
+        'site/save_poi',
+        poi=msgs.Poi(name='Nowhere', x=float('nan')),
+    )
     assert not bad.success
-    tour = call(spinner, helper, srvs.SaveTour, 'site/save_tour',
-                tour=msgs.Tour(name='Short', poi_ids=['main-entrance', 'fountain']))
+    tour = call(
+        spinner,
+        helper,
+        srvs.SaveTour,
+        'site/save_tour',
+        tour=msgs.Tour(name='Short', poi_ids=['main-entrance', 'fountain']),
+    )
     assert tour.success and tour.tour.id == 'short'
-    assert not call(spinner, helper, srvs.SaveTour, 'site/save_tour',
-                    tour=msgs.Tour(name='Bad', poi_ids=['nope'])).success
+    assert not call(
+        spinner,
+        helper,
+        srvs.SaveTour,
+        'site/save_tour',
+        tour=msgs.Tour(name='Bad', poi_ids=['nope']),
+    ).success
     assert spinner.wait(lambda: len(recorded['pois'][-1].pois) == 2, 3.0)
     assert spinner.wait(lambda: len(recorded['tours'][-1].tours) == 1, 3.0)
 
@@ -218,14 +248,22 @@ def test_map_a_new_site_add_pois_tours_and_save(world):
 def test_existing_site_needs_its_tags_or_a_reset(world):
     """Continuing another site's map needs a tag of it; reset starts it over in a backup."""
     spinner, helper, fake, recorded, root = world
-    assert call(spinner, helper, srvs.StartMapping, 'mapping/start', site='lobby',
-                reset=True).success
-    assert call(spinner, helper, srvs.SavePoi, 'site/save_poi', poi=msgs.Poi(name='A', x=1.0),
-                at_robot_pose=False).success
+    assert call(
+        spinner, helper, srvs.StartMapping, 'mapping/start', site='lobby', reset=True
+    ).success
+    assert call(
+        spinner,
+        helper,
+        srvs.SavePoi,
+        'site/save_poi',
+        poi=msgs.Poi(name='A', x=1.0),
+        at_robot_pose=False,
+    ).success
     assert call(spinner, helper, std_srvs.Trigger, 'mapping/save').success
     assert call(spinner, helper, std_srvs.Trigger, 'mapping/stop').success
-    assert call(spinner, helper, srvs.StartMapping, 'mapping/start', site='hall',
-                reset=False).success
+    assert call(
+        spinner, helper, srvs.StartMapping, 'mapping/start', site='hall', reset=False
+    ).success
     assert call(spinner, helper, std_srvs.Trigger, 'mapping/stop').success
 
     fake.calls.clear()
@@ -251,7 +289,11 @@ def test_existing_site_needs_its_tags_or_a_reset(world):
     backups = [n for n in os.listdir(root / 'lobby') if n.startswith('backup-')]
     assert len(backups) == 1
     assert sorted(os.listdir(root / 'lobby' / backups[0])) == [
-        'map.pgm', 'map.yaml', 'pois.json', 'routes', 'tags.json'
+        'map.pgm',
+        'map.yaml',
+        'pois.json',
+        'routes',
+        'tags.json',
     ]
     assert ('mapper_start', True) in fake.calls
     assert spinner.wait(lambda: recorded['status'][-1].pois == 0, 3.0)
@@ -262,8 +304,9 @@ def test_load_refuses_unknown_sites_and_mapping_twice(world):
     spinner, helper, fake, recorded, root = world
     assert not call(spinner, helper, srvs.LoadSite, 'site/load', site='nowhere').success
     assert not call(spinner, helper, srvs.StartMapping, 'mapping/start', site='Bad Name').success
-    assert not call(spinner, helper, srvs.SavePoi, 'site/save_poi',
-                    poi=msgs.Poi(name='x')).success  # no site yet
+    assert not call(
+        spinner, helper, srvs.SavePoi, 'site/save_poi', poi=msgs.Poi(name='x')
+    ).success  # no site yet
     assert call(spinner, helper, srvs.StartMapping, 'mapping/start', site='lobby').success
     again = call(spinner, helper, srvs.StartMapping, 'mapping/start', site='hall')
     assert not again.success and 'mapping/stop' in again.message
