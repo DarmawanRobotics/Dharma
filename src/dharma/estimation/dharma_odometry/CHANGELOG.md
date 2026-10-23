@@ -5,19 +5,59 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-10-23
+
+### Added
+
+- Typed `odometry/status` (`dharma_interfaces/OdometryStatus`: state, speed, tilt, message).
+- Speed residual test against the robot odometry: chi^2 from the sensor variances with a CUSUM.
+- Tilt of the body in odom while standing still; DEGRADED when odom is tilted against gravity.
+- Typed, validated parameters (`restart.*`, `jump.*`, `speed.*`, `tilt.*`) and the shared
+  `robot.*` profile (the jump limit follows `robot.limits`).
+- Launch arguments `robot_params`, `use_sim_time`, `log_level`.
+- Unit tests for the core, node tests, launch tests, style test, shared tooling and CI.
+
+### Changed
+
+- Package split into `core/` (pure) and thin `DharmaNode` nodes; wait_still decides in the core.
+- wait_still starts the estimator at most 3 deg tilted (was 8).
+- Leg-KILO starts gravity-aligned (`init_type: 2`).
+- A jump is LOST (was degraded).
+- `leg_odom_topic` defaults to off; the product sets its robot odometry topic.
+- Empty launch arguments never override parameter files; the estimator respawns by default.
+- Depends on dharma_utils; deps.repos at main.
+
+### Fixed
+
+- Estimator allowed to start tilted up to 8 deg (O1).
+- Turning in place near the start pose reported as a restart (#7).
+- `extrinsic_est_en: true` for the factory-calibrated Mid-360 IMU (#8).
+- A mistyped `site_config` silently ignored; missing parameter files now fail the launch (#17).
+
+### Removed
+
+- `route_recorder_node` (moves to dharma_mapping) and its launch arguments (#3, #15).
+- The `localization:=true` include and the dependency on dharma_localization.
+- Status strings on `odometry/status`.
+- ament_flake8 / ament_pep257 / ament_copyright tests and `test_node_members.py`.
+
 ## [0.1.1] - 2026-10-18
 
 ### Added
+
 - CI builds and tests on ROS 2 Humble and Jazzy.
 - `docs/` with a short overview.
 
 ### Changed
+
 - README without product leftovers.
 
 ## [0.1.0] - 2026-10-18
 
 ### Added
+
 - Split out of Molly (with the Pashupati history it grew from) as part of the Dharma stack.
 
 ### Changed
+
 - Packages renamed `molly_*` → `dharma_*`; default paths under `~/dharma` and `~/.dharma`.

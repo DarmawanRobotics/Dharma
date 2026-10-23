@@ -2,8 +2,9 @@
 
 # dharma_odometry
 
-**LiDAR-inertial odometry for legged robots: FAST-LIO2 or Leg-KILO behind one launch, a start gate
-that waits for a still IMU, an odometry monitor, and the route recorder for teach and repeat.**
+**LiDAR-inertial odometry behind one launch: FAST-LIO2, Leg-KILO or an external estimator, a
+start gate that waits for a still and level IMU, and a monitor that says when the odometry can
+no longer be trusted.**
 
 [![CI](https://github.com/DarmawanRobotics/dharma_odometry/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/dharma_odometry/actions/workflows/ci.yml)
 [![ROS 2](https://img.shields.io/badge/ROS%202-Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
@@ -12,39 +13,104 @@ that waits for a still IMU, an odometry monitor, and the route recorder for teac
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-[Nodes](#nodes) · [Launch](#launch) · [Leg-KILO](#leg-kilo) · [Build](#build) · [Docs](docs/README.md)
+[Nodes](#nodes) · [Monitor](#monitor) · [Parameters](#parameters) · [Launch](#launch) ·
+[Leg-KILO](#leg-kilo) · [Build](#build) · [Docs](docs/README.md)
 
 </div>
 
 ---
 
-The odometry publishes `camera_init → body` and `/Odometry`, starting from wherever the robot is
-at launch. It drifts slowly; [dharma_localization](https://github.com/DarmawanRobotics/dharma_localization)
-keeps `map → odom` on top of it. The defaults are tuned for a Livox Mid-360 indoors.
+The estimator publishes `camera_init → body` and `/Odometry`, starting from wherever the robot
+is at launch. It drifts slowly; dharma_localization keeps `map → odom` on top of it (the product
+bringup starts both). The defaults are for a Livox Mid-360 indoors.
 
 ## Nodes
 
 `odometry.launch.py` starts:
 
-| Part | Role |
-|---|---|
-| estimator | `method:=fast_lio` (default), `leg_kilo` ([below](#leg-kilo)), or `external` when a simulator publishes `/Odometry` |
-| `wait_still` | launch prefix of the estimator: holds its start, and every respawn, until the IMU is still and level, since both estimators take gravity and the IMU biases from their first samples |
-| `odometry_monitor_node` | `odometry/status`: stale `/Odometry`, jumps, z drift on a flat floor (a tilted start), LIO speed that disagrees with the robot's own odometry (degenerate corridor, slip), restarts |
-| `route_recorder_node` | records taught routes: `map → base_link` into `<site>/routes/<date>_<time>_path.csv` (`x,y,yaw_deg,dwell_sec`) |
+| Part                    | Role                                                                                                                                                                                                                 |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| estimator               | `method:=fast_lio` (default), `leg_kilo` ([below](#leg-kilo)), or `external` when a simulator or another estimator publishes `/Odometry`                                                                             |
+| `wait_still`            | launch prefix of the estimator: holds its start, and every respawn, until the IMU is still and level (at most `max_tilt_deg`, 3 deg), since both estimators take gravity and the IMU biases from their first samples |
+| `odometry_monitor_node` | `odometry/status` and `odometry/restarted`, see [Monitor](#monitor)                                                                                                                                                  |
+
+| Interface                       | Type                                        |                                                                                        |
+| ------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `/Odometry`                     | `nav_msgs/Odometry`                         | estimator, `camera_init → body` (input)                                                |
+| leg odometry (`leg_odom_topic`) | `nav_msgs/Odometry`                         | the robot's own speed, optional (input)                                                |
+| IMU (`imu_topic`)               | `sensor_msgs/Imu`                           | stillness and tilt (input)                                                             |
+| `odometry/status`               | `dharma_interfaces/OdometryStatus`, latched | `state` (`INITIALIZING`, `OK`, `DEGRADED`, `LOST`), `speed` m/s, `tilt` rad, `message` |
+| `odometry/restarted`            | `std_msgs/Empty`                            | the odom frame was reset: `map → odom` must be re-estimated                            |
+
+## Monitor
+
+| State          | When                                                                                                                                                |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | --- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `INITIALIZING` | no `/Odometry` yet (wait_still is holding the estimator)                                                                                            |
+| `LOST`         | no `/Odometry` for `stale_sec`; a jump (a step faster than `jump.speed_factor` × the robot speed limit `robot.limits`) or a restart, for `hold_sec` |
+| `DEGRADED`     | `                                                                                                                                                   | z   | `above`max_z_drift_m`on a flat floor; odom tilted against gravity by more than`tilt.max_deg` while standing still; the speed test in alarm |
+| `OK`           | otherwise                                                                                                                                           |
+
+- **Restart.** A fresh estimator starts at the identity pose. A restart is a pose back at the
+  origin after a message gap of `restart.gap_sec` (respawn, wait_still) or after a translation
+  jump the robot cannot have made, or a stamp going back. Yaw alone never counts, so turning in
+  place next to the start pose is not a restart.
+- **Speed test.** `r = v_lio − v_leg` (planar speeds), `χ² = r² / (σ_lio² + σ_leg²)`, one-sided
+  CUSUM `s = max(0, s + χ² − κ)`, alarm while `s > h`. σ are the sensor standard deviations
+  (`speed.sigma_*`), κ and h `speed.cusum_drift` / `speed.cusum_threshold`; no per-robot speed
+  thresholds. Off without `leg_odom_topic` or while it is silent.
+- **Tilt.** While the IMU is still, `tilt` is the roll / pitch of the body in odom. The gravity
+  measured by the IMU, rotated into odom, gives the tilt of odom itself: above `tilt.max_deg`
+  the estimator started tilted and z drifts with distance. A robot standing on a ramp tilts its
+  body, not odom, and stays `OK`. Assumes the IMU axes are the `/Odometry` body axes (FAST-LIO,
+  Leg-KILO); set `imu_topic: ""` for an estimator where they are not.
+
+## Parameters
+
+Defaults in the dataclasses (`dharma_odometry/core/config.py`), sensor values in
+[config/odometry_params.yaml](config/odometry_params.yaml). All are validated on start and on
+`ros2 param set`; both nodes also read the shared `robot.*` profile.
 
 <details>
-<summary><b>Topics and services</b></summary>
+<summary><b>wait_still (node <code>odometry_gate</code>)</b></summary>
 
-| Interface | Type | |
-|---|---|---|
-| `/Odometry` | `nav_msgs/Odometry` | estimator, `camera_init → body` |
-| `/cloud_registered_body` | `sensor_msgs/PointCloud2` | deskewed scan in `body` |
-| `odometry/status` | `std_msgs/String`, latched | `initializing`, `ok`, `degraded: …`, `lost: …` |
-| `odometry/restarted` | `std_msgs/Empty` | the odom frame was reset |
-| `route/record` | `std_srvs/SetBool` | start / stop recording |
-| `route/mark_stop_point` | `dharma_interfaces/MarkStopPoint` | stop point at the current pose |
-| `route/saved` | `std_msgs/String` | path of the CSV just written |
+| Parameter         | Default      |                                                      |
+| ----------------- | ------------ | ---------------------------------------------------- |
+| `imu_topic`       | `/livox/imu` | IMU topic                                            |
+| `still_sec`       | `2.0`        | this long without motion before the start [s]        |
+| `max_gyro_rad_s`  | `0.03`       | largest angular rate in the window [rad/s]           |
+| `max_acc_rel_std` | `0.01`       | std of \|acc\| / mean \|acc\| (unit-free: m/s² or g) |
+| `max_tilt_deg`    | `3.0`        | gravity against the IMU z axis; 0: off [deg]         |
+| `min_samples`     | `20`         | IMU samples needed in the window                     |
+| `timeout_sec`     | `60.0`       | start anyway (with an error); 0: wait forever [s]    |
+
+</details>
+
+<details>
+<summary><b>odometry_monitor_node</b></summary>
+
+| Parameter                                                                           | Default                     |                                                              |
+| ----------------------------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------ |
+| `odom_topic`                                                                        | `/Odometry`                 | estimator odometry                                           |
+| `leg_odom_topic`                                                                    | `""`                        | robot leg / wheel odometry for the speed test; empty: off    |
+| `imu_topic`                                                                         | `/livox/imu`                | IMU with the axes of the odometry body; empty: no tilt check |
+| `status_period_sec`                                                                 | `0.2`                       | odometry/status period [s]                                   |
+| `stale_sec`                                                                         | `0.5`                       | no odometry this long: LOST [s]                              |
+| `hold_sec`                                                                          | `5.0`                       | a jump or restart stays LOST this long [s]                   |
+| `max_z_drift_m`                                                                     | `0.5`                       | \|z\| above this is DEGRADED (flat floor); 0: off [m]        |
+| `restart.gap_sec`                                                                   | `2.0`                       | a message gap this long followed by the origin [s]           |
+| `restart.origin_radius_m`                                                           | `0.05`                      | a fresh estimator starts this close to the origin [m]        |
+| `restart.origin_yaw_deg`                                                            | `1.0`                       | and with this little yaw [deg]                               |
+| `jump.speed_factor`                                                                 | `3.0`                       | a step faster than this times the robot speed limit …        |
+| `jump.min_step_m`                                                                   | `0.3`                       | … and longer than this is a jump [m]                         |
+| `speed.window_sec`                                                                  | `0.5`                       | estimator speed from the poses of this window [s]            |
+| `speed.sigma_lio_mps`                                                               | `0.05`                      | std of the estimator speed [m/s]                             |
+| `speed.sigma_leg_mps`                                                               | `0.15`                      | std of the leg / wheel odometry speed [m/s]                  |
+| `speed.cusum_drift`                                                                 | `3.84`                      | κ, subtracted from every χ² (χ²(1) 95 %)                     |
+| `speed.cusum_threshold`                                                             | `20.0`                      | h: the CUSUM above this is a mismatch                        |
+| `speed.leg_timeout_sec`                                                             | `0.3`                       | older leg odometry is not compared [s]                       |
+| `tilt.max_deg`                                                                      | `5.0`                       | odom z against gravity above this; 0: off [deg]              |
+| `tilt.still_sec`, `tilt.max_gyro_rad_s`, `tilt.max_acc_rel_std`, `tilt.min_samples` | `1.0`, `0.03`, `0.01`, `20` | when the IMU counts as still for the tilt                    |
 
 </details>
 
@@ -53,38 +119,53 @@ keeps `map → odom` on top of it. The defaults are tuned for a Livox Mid-360 in
 ```bash
 ros2 launch dharma_odometry odometry.launch.py                  # FAST-LIO2
 ros2 launch dharma_odometry odometry.launch.py method:=leg_kilo save_map:=true
+ros2 launch dharma_odometry odometry.launch.py method:=external  # simulator: monitor only
 ros2 topic echo /odometry/status
 ```
 
-| Argument | Default | |
-|---|---|---|
-| `method` | `$ODOMETRY` or `fast_lio` | `fast_lio`, `leg_kilo` or `external` |
-| `save_map` | `false` | keep the map while teaching (FAST-LIO PCD, Leg-KILO backend); RAM grows |
-| `record` | `true` | route recorder |
-| `wait_still` | `true` | hold the estimator until the IMU is still |
-| `leg_odom_topic` | `/robot/odom` | the robot's own odometry for the cross-check; `""` turns it off |
-| `params_file`, `fast_lio_params_file`, `leg_kilo_config_file` | [config/](config) | a product passes its own tuned files |
+Parameters are applied as `[config/odometry_params.yaml, robot_params, params_file, site_config,
+{non-empty arguments}]`; an empty argument never overrides a file, and a file argument that is set
+but does not exist fails the launch.
+
+| Argument                                       | Default                   |                                                                         |
+| ---------------------------------------------- | ------------------------- | ----------------------------------------------------------------------- |
+| `method`                                       | `$ODOMETRY` or `fast_lio` | `fast_lio`, `leg_kilo` or `external`                                    |
+| `params_file`                                  |                           | parameters on top of the defaults                                       |
+| `robot_params`                                 |                           | robot profile (`robot.*`)                                               |
+| `site_config`                                  |                           | site parameters on top (estimator, gate, monitor)                       |
+| `use_sim_time`, `log_level`                    | , `info`                  |                                                                         |
+| `save_map`                                     | `false`                   | keep the map while teaching (FAST-LIO PCD, Leg-KILO backend); RAM grows |
+| `wait_still`                                   | `true`                    | hold the estimator (and every respawn) until the IMU is still           |
+| `respawn`                                      | `true`                    | respawn a crashed estimator (the monitor always respawns)               |
+| `leg_odom_topic`                               |                           | robot odometry for the speed test; empty: from the params files         |
+| `fast_lio_params_file`, `leg_kilo_config_file` | [config/](config)         | a product passes its own tuned files                                    |
+| `leg_kilo_viewer`                              | `false`                   | Leg-KILO viewer (needs a display)                                       |
+
+FAST-LIO runs with `extrinsic_est_en: false`: the Mid-360 IMU is built in and factory calibrated.
 
 ## Leg-KILO
 
 Optional: put the DarmawanRobotics fork of Leg-KILO (`legkilo`) in the workspace. The fork adds
 what running headless on a robot needs: `--viewer=false`, `odom_frame` / `body_frame` (the same
 frames as FAST-LIO), `publish_path: false`, `backend_enable`, the `/cloud_registered_body` output,
-and `COLCON_IGNORE` on its bundled `livox_ros_driver2`. Without it everything else builds as
-before.
+and `COLCON_IGNORE` on its bundled `livox_ros_driver2`.
 
-It runs in LIO mode. KILO mode adds leg kinematics, but it needs per-foot contact forces that most
-robot drivers do not publish, and the wheels of a wheel-legged robot break its static-foot
-assumption. While mapping (`save_map:=true`) its backend runs: submaps, loop closure, recording.
+It runs in LIO mode with `init_type: 2` (GravityAlignment: the start rotation aligns the mean
+acceleration with gravity, so `camera_init` has z up; `1` is Identity). KILO mode adds leg
+kinematics, but it needs per-foot contact forces that most robot drivers do not publish. While
+mapping (`save_map:=true`) its backend runs: submaps, loop closure, recording.
 
 ## Build
 
-Needs [`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces) and [`dharma_localization`](https://github.com/DarmawanRobotics/dharma_localization), pulled in by `deps.repos`. The estimator itself, `fast_lio` (FAST-LIO2, ROS 2 branch) and the Livox driver, is built from source in the same workspace.
+Needs [`dharma_utils`](https://github.com/DarmawanRobotics/dharma_utils) and
+[`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces), pulled in by
+`deps.repos`. The estimator, `fast_lio` (FAST-LIO2, ROS 2 branch) with the Livox driver, is built
+from source in the same workspace; `method:=external` needs neither.
 
 ```bash
 mkdir -p ~/ws/src && cd ~/ws/src
 git clone git@github.com:DarmawanRobotics/dharma_odometry.git
-vcs import . < dharma_odometry/deps.repos          # dharma_interfaces, dharma_localization
+vcs import . < dharma_odometry/deps.repos          # dharma_utils, dharma_interfaces
 cd ~/ws && rosdep install --from-paths src --ignore-src -y
 colcon build && colcon test
 ```
@@ -92,6 +173,7 @@ colcon build && colcon test
 ## Dharma
 
 Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one repository per part:
+[utils](https://github.com/DarmawanRobotics/dharma_utils) ·
 [interfaces](https://github.com/DarmawanRobotics/dharma_interfaces) ·
 **odometry** ·
 [localization](https://github.com/DarmawanRobotics/dharma_localization) ·
