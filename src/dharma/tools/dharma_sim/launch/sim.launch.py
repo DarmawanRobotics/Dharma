@@ -16,13 +16,14 @@ Drop an obstacle on the route:
 
 import os
 
-from ament_index_python.packages import get_package_share_directory, PackageNotFoundError
-from dharma_sim.site_fixture import write_site
-from dharma_sim.world import World
-from launch import LaunchDescription
+from ament_index_python.packages import PackageNotFoundError, get_package_share_directory
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+
+from dharma_sim.site_fixture import write_site
+from dharma_sim.world import World
+from launch import LaunchDescription
 
 
 def launch_setup(context):
@@ -49,9 +50,7 @@ def launch_setup(context):
     ]
     if arg('rviz').lower() == 'true':
         try:
-            config = os.path.join(
-                get_package_share_directory('dharma_rviz'), 'rviz', 'robot.rviz'
-            )
+            config = os.path.join(get_package_share_directory('dharma_rviz'), 'rviz', 'robot.rviz')
         except PackageNotFoundError:
             config = ''
         actions.append(

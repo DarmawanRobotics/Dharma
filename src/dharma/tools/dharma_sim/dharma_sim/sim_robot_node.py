@@ -13,7 +13,6 @@ the stop-point hook of recorded routes.
 import math
 import time
 
-from dharma_sim.world import Body, lio_pose, scan_points, World
 from geometry_msgs.msg import (
     PoseArray,
     PoseStamped,
@@ -31,6 +30,8 @@ from sensor_msgs.msg import BatteryState, PointCloud2, PointField
 from std_msgs.msg import String
 from std_srvs.srv import SetBool, Trigger
 from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
+
+from dharma_sim.world import Body, World, lio_pose, scan_points
 
 
 def quaternion_z(yaw: float):
@@ -54,8 +55,8 @@ class SimRobotNode(Node):
             'lidar_range': 12.0,
             'lidar_heights': [-0.1, 0.2, 0.6],
             'lidar_noise': 0.01,
-            'lidar_xyz': [0.13011, -0.02329, 0.17598],     # base_link -> livox_frame (URDF)
-            'imu_in_lidar': [-0.011, -0.02329, 0.04412],   # livox_frame -> livox_imu_frame
+            'lidar_xyz': [0.13011, -0.02329, 0.17598],  # base_link -> livox_frame (URDF)
+            'imu_in_lidar': [-0.011, -0.02329, 0.04412],  # livox_frame -> livox_imu_frame
             'cmd_timeout_sec': 0.5,
             'accel': 1.0,
             'yaw_accel': 2.0,
@@ -282,7 +283,7 @@ def main(args=None):
         rclpy.spin(node)
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
-    except Exception:  # noqa: B902
+    except Exception:
         if rclpy.ok():
             raise  # a real error while running
         # else: Ctrl-C shut the context down under spin(), a normal stop
@@ -290,7 +291,7 @@ def main(args=None):
         node.destroy_node()
         try:
             rclpy.shutdown()
-        except Exception:  # noqa: B902  already shut down by the SIGINT handler
+        except Exception:
             pass
 
 
