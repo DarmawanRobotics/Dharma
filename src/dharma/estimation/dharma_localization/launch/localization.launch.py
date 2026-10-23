@@ -1,36 +1,67 @@
-#!/usr/bin/env python3
+"""Launch the localization node with package defaults, robot profile and site overrides."""
+
 import os
 
 from ament_index_python.packages import get_package_share_directory
-from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
+from launch import LaunchDescription
+
+PACKAGE = 'dharma_localization'
+
+
+def parameter_files(defaults: str, robot_params: str, params_file: str) -> list:
+    """Return the parameter list: defaults, then the robot profile and params_file when set."""
+    files = [defaults]
+    files += [path for path in (robot_params.strip(), params_file.strip()) if path]
+    return files
+
+
+def overrides(values: dict) -> list:
+    """Return a dictionary of the non-empty launch overrides (empty ones never override)."""
+    kept = {
+        name: value.strip() if isinstance(value, str) else value
+        for name, value in values.items()
+        if not isinstance(value, str) or value.strip()
+    }
+    return [kept] if kept else []
+
+
+def launch_node(context):
+    """Build the node from the evaluated launch arguments."""
+    arg = lambda name: LaunchConfiguration(name).perform(context)  # noqa: E731
+    defaults = os.path.join(get_package_share_directory(PACKAGE), 'config', 'localization.yaml')
+    params = parameter_files(defaults, arg('robot_params'), arg('params_file'))
+    sim_time = arg('use_sim_time').strip().lower()
+    extra = {'tags_file': arg('tags_file'), 'sites_dir': arg('sites_dir')}
+    if sim_time:
+        extra['use_sim_time'] = sim_time in ('true', '1', 'yes')
+    return [
+        Node(
+            package=PACKAGE,
+            executable='localization_node',
+            name='localization_node',
+            output='screen',
+            respawn=True,
+            respawn_delay=2.0,
+            parameters=params + overrides(extra),
+            arguments=['--ros-args', '--log-level', arg('log_level') or 'info'],
+        )
+    ]
+
 
 def generate_launch_description():
-    """Launch the localization node (frame bridge + AprilTag map->odom)."""
-    default_params = os.path.join(
-        get_package_share_directory('dharma_localization'), 'config', 'localization_params.yaml'
-    )
-
+    args = [
+        ('params_file', '', 'site or product overrides (YAML); empty: package defaults only'),
+        ('robot_params', '', 'robot profile (robot.* parameters) of the product'),
+        ('use_sim_time', '', 'true with the simulator; empty: from the params files'),
+        ('log_level', 'info', 'debug, info, warn, error'),
+        ('tags_file', '', 'tags file at start; empty: from the params files'),
+        ('sites_dir', '', 'sites directory; empty: from the params files'),
+    ]
     return LaunchDescription(
-        [
-            DeclareLaunchArgument('params_file', default_value=default_params),
-            DeclareLaunchArgument(
-                'tags_config_file',
-                default_value='',
-                description='JSON file with tag poses in the map frame',
-            ),
-            Node(
-                package='dharma_localization',
-                executable='localization_node',
-                name='localization_node',
-                output='screen',
-                parameters=[
-                    LaunchConfiguration('params_file'),
-                    {'tags_config_file': LaunchConfiguration('tags_config_file')},
-                ],
-            ),
-        ]
+        [DeclareLaunchArgument(n, default_value=d, description=t) for n, d, t in args]
+        + [OpaqueFunction(function=launch_node)]
     )
