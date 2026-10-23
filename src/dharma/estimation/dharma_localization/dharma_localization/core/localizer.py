@@ -77,8 +77,12 @@ class Localizer:
         """Follow odometry (uncertainty grows with motion); return the periodic TF sample."""
         distance, rotation = self.motion.update(odom_base)
         self.estimator.predict(odom_base, distance, rotation)
+        return self.tick(now)
+
+    def tick(self, now: float) -> Samples:
+        """Return the periodic TF sample of map->odom (identity while not localized)."""
         if self.timeline.current is None:
-            self.timeline.current = Pose2D()  # identity until localized, status says NONE
+            self.timeline.current = Pose2D()
         return self.timeline.tick(now)
 
     def localize(self, measurement: Measurement, odom_base: Pose2D, now: float) -> Samples:
