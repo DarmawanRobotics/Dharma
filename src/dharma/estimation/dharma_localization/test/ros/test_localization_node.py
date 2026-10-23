@@ -147,3 +147,19 @@ def test_load_tags_path_guard_and_corrupt_file(loc, tmp_path):
     assert broken.read_text() == '{"base_map": '
     start = loc.call(Trigger, 'localization/start', Trigger.Request())
     assert not start.success and 'no tags' in start.message
+
+
+def test_tags_file_with_tilde_is_expanded(tmp_path, monkeypatch):
+    """#11: ~ in tags_file is the home directory, not a literal '~' directory."""
+    monkeypatch.setenv('HOME', str(tmp_path))
+    site = tmp_path / 'site'
+    site.mkdir()
+    pose = dict(zip('xyz', TAG_IN_MAP[:3, 3].tolist(), strict=True))
+    (site / 'tags.json').write_text(json.dumps({'base_map': {**pose, 'qx': 0, 'qy': 0, 'qz': 0,
+                                                             'qw': 1}}))  # fmt: skip
+    harness = Harness('tilde', {'sites_dir': str(tmp_path), 'tags_file': '~/site/tags.json'})
+    try:
+        assert harness.node.tag_files.path == str(site / 'tags.json')
+        assert set(harness.node.localizer.tags) == {'base_map'}
+    finally:
+        harness.close()
