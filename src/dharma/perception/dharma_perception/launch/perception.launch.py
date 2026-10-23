@@ -3,18 +3,20 @@
 import os
 
 from ament_index_python.packages import get_package_share_directory
-from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+
+from launch import LaunchDescription
 
 PACKAGE = 'dharma_perception'
 
 
 def _parameters(context) -> list:
     """Return [package defaults, robot_params?, params_file?, {non-empty overrides}]."""
-    default = os.path.join(get_package_share_directory(PACKAGE), 'config', 'perception_params.yaml')
+    share = get_package_share_directory(PACKAGE)
+    default = os.path.join(share, 'config', 'perception_params.yaml')
     files = [default]
     for name in ('robot_params', 'params_file'):
         path = LaunchConfiguration(name).perform(context).strip()
@@ -108,9 +110,7 @@ def generate_launch_description():
                 'fiducials', default_value='true', description='camera throttle + apriltag_ros'
             ),
             DeclareLaunchArgument('camera_image', default_value='/camera/camera/color/image_raw'),
-            DeclareLaunchArgument(
-                'camera_info', default_value='/camera/camera/color/camera_info'
-            ),
+            DeclareLaunchArgument('camera_info', default_value='/camera/camera/color/camera_info'),
             DeclareLaunchArgument(
                 'draw_tags', default_value='false', description='apriltag_draw (debug)'
             ),
