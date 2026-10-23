@@ -133,7 +133,24 @@ class ProtectiveField:
         out = self.capped(cmd, self.config.remote_degraded_speed)
         if state is FieldState.BLIND and self.config.in_remote:
             out = self.apply(out, view.points, self.config.remote_margin)
+            if _toward_blocked(out, view):
+                out = Command(0.0, 0.0, out.wz)
         return FieldResult(out, state, 0.0, speed_ratio(cmd, out))
+
+
+def _toward_blocked(cmd: Command, view: ScanView) -> bool:
+    """
+    Return True when the translation has a component toward a blocked sector.
+
+    A blocked sector is an obstacle at the robot in that direction. When every sector is blocked
+    (a blind sensor) there is no direction to go by and REMOTE only creeps.
+    """
+    angles = view.blocked_angles
+    total = round(2.0 * math.pi / view.sector_width) if view.sector_width > 0.0 else 0
+    if cmd.speed <= EPS or angles.size == 0 or angles.size >= total:
+        return False
+    heading = math.atan2(cmd.vy, cmd.vx)
+    return bool(np.any(np.cos(angles - heading) > -math.sin(0.5 * view.sector_width)))
 
 
 def _state(cmd: Command, out: Command) -> FieldState:

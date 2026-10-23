@@ -14,6 +14,7 @@ from dharma_control.core.config import FieldConfig, MuxConfig
 from dharma_control.core.field import FieldState
 from dharma_control.core.gate import Gate
 from dharma_control.utils.convert import status_msg, to_command, to_scan, to_twist
+from dharma_control.utils.log import node_logger
 from dharma_interfaces.msg import ControlStatus, HealthStatus, SectorScan
 from dharma_interfaces.srv import SetMode
 from dharma_utils.ros import COMMAND, EVENTS, SENSOR, DharmaNode, run
@@ -28,6 +29,7 @@ class ControlMuxNode(DharmaNode):
 
     def __init__(self, **kwargs):
         super().__init__('control_mux_node', **kwargs)
+        self.log = node_logger(self.get_name(), self.get_logger())
         self._robot = self.declare_robot().value
         self._mux = self.declare_config(MuxConfig).value
         self._field_cfg = self.declare_config(FieldConfig, 'field.').value
@@ -141,7 +143,7 @@ class ControlMuxNode(DharmaNode):
         reply = self._arb.release(time.monotonic())
         if reply.changed:
             self._publish_zero()
-            self.log.event('estop_released', message=reply.message)
+            self.log.event('estop_released', detail=reply.message)
             self._publish_status()
         elif not reply.success:
             self.log.warning('e-stop release refused', reason=reply.message)

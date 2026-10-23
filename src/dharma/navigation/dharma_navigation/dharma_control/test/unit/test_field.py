@@ -165,3 +165,21 @@ def test_min_speed_turns_a_crawl_into_a_stop():
     field = ProtectiveField(ROBOT, cfg)
     result = field.limit(Command(0.5, 0.0, 0.0), ok(wall(0.4 + CFG.margin + 0.02)), remote=False)
     assert result.command == ZERO and result.state is FieldState.STOP
+
+
+def test_partly_blind_remote_does_not_translate_toward_blocked_sectors():
+    """A blocked sector is an obstacle at the robot: REMOTE may move away from it, not toward."""
+    width = 2 * math.pi / 72
+    view = ScanView(ScanState.BLIND, np.empty((0, 2)), 1, 'x', np.array([0.0]), width)
+    assert FIELD.limit(Command(0.3, 0.0, 0.0), view, remote=True).command.speed == 0.0
+    assert FIELD.limit(Command(0.3, 0.3, 0.0), view, remote=True).command.speed == 0.0
+    back = FIELD.limit(Command(-0.3, 0.0, 0.0), view, remote=True).command
+    assert back.vx == pytest.approx(-CFG.remote_degraded_speed)
+    side = FIELD.limit(Command(0.0, 0.3, 0.0), view, remote=True).command
+    assert side.speed == 0.0  # the sector spans +-2.5 deg: exactly sideways still approaches it
+    away = FIELD.limit(Command(-0.1, 0.3, 0.0), view, remote=True).command
+    assert away.speed == pytest.approx(CFG.remote_degraded_speed)
+    blind = np.array([-math.pi + (i + 0.5) * width for i in range(72)])
+    fully = ScanView(ScanState.BLIND, np.empty((0, 2)), 72, 'x', blind, width)
+    out = FIELD.limit(Command(0.3, 0.0, 0.0), fully, remote=True).command
+    assert out.vx == pytest.approx(CFG.remote_degraded_speed)  # blind sensor: creep only

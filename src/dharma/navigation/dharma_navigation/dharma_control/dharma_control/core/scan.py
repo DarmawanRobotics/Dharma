@@ -1,6 +1,6 @@
 """Validated safety scan snapshots: frame, full-circle coverage, receive and stamp age, blocked."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 import math
 
@@ -8,6 +8,9 @@ import numpy as np
 
 from dharma_control.core.config import FieldConfig
 from dharma_utils.safety import sector_points
+
+NO_POINTS = np.empty((0, 2))
+NO_ANGLES = np.empty(0)
 
 
 class ScanState(Enum):
@@ -38,9 +41,8 @@ class ScanView:
     points: np.ndarray
     blocked: int = 0
     reason: str = ''
-
-
-NO_POINTS = np.empty((0, 2))
+    blocked_angles: np.ndarray = field(default_factory=lambda: NO_ANGLES)
+    sector_width: float = 0.0
 
 
 class ScanMonitor:
@@ -51,6 +53,8 @@ class ScanMonitor:
         self.config = config
         self._points = NO_POINTS
         self._blocked = 0
+        self._blocked_angles = NO_ANGLES
+        self._width = 0.0
         self._received: float | None = None
         self._stamp = 0.0
         self._problem = 'no safety scan received yet'
@@ -67,6 +71,9 @@ class ScanMonitor:
             return self._problem
         self._points = sectors.points
         self._blocked = int(sectors.blocked.sum())
+        index = np.flatnonzero(sectors.blocked)
+        self._blocked_angles = scan.angle_min + (index + 0.5) * scan.angle_increment
+        self._width = abs(scan.angle_increment)
         self._received = received
         self._stamp = scan.stamp_sec
         self._problem = ''
@@ -87,7 +94,14 @@ class ScanMonitor:
             return ScanView(ScanState.STALE, NO_POINTS, reason=reason)
         if self._blocked:
             reason = f'{self._blocked} blocked or unknown sectors'
-            return ScanView(ScanState.BLIND, self._points, self._blocked, reason)
+            return ScanView(
+                ScanState.BLIND,
+                self._points,
+                self._blocked,
+                reason,
+                self._blocked_angles,
+                self._width,
+            )
         return ScanView(ScanState.OK, self._points)
 
     def _problem_of(self, scan: ScanData) -> str:
