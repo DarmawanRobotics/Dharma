@@ -122,21 +122,39 @@ class JsonlSink(Sink):
 class RosSink(Sink):
     """Forward to an rclpy logger, so records reach /rosout and the ROS console."""
 
-    METHODS = {
-        'debug': 'debug',
-        'info': 'info',
-        'warning': 'warning',
-        'error': 'error',
-        'critical': 'fatal',
-    }
-
     def __init__(self, ros_logger, level: str = 'debug'):
         super().__init__(level)
         self.ros_logger = ros_logger
+        # rclpy rejects changing the severity at one call site: one call site per level.
+        self._writers = {
+            'debug': self._debug,
+            'info': self._info,
+            'warning': self._warning,
+            'error': self._error,
+            'critical': self._fatal,
+        }
 
     def write(self, record: Record):
-        """Log through rclpy."""
-        getattr(self.ros_logger, self.METHODS[record.level])(record.text())
+        """Log through rclpy; a logging failure never propagates into the caller."""
+        try:
+            self._writers[record.level](record.text())
+        except Exception as error:  # a broken sink must not take the node down
+            print(f'dharma log sink failed: {error}: {record.text()}', file=sys.stderr)
+
+    def _debug(self, text: str):
+        self.ros_logger.debug(text)
+
+    def _info(self, text: str):
+        self.ros_logger.info(text)
+
+    def _warning(self, text: str):
+        self.ros_logger.warning(text)
+
+    def _error(self, text: str):
+        self.ros_logger.error(text)
+
+    def _fatal(self, text: str):
+        self.ros_logger.fatal(text)
 
 
 def _jsonable(value):
