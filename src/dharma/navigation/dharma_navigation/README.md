@@ -2,9 +2,9 @@
 
 # dharma_navigation
 
-**Path finding and following for legged robots: A* on the site map with replanning, a holonomic
-follower that slides around people (path shift), and the control mux with its protective field and
-e-stop.**
+**Path finding and following for legged and wheeled robots: an A\* planner with an oriented
+footprint check and replanning, taught routes, a path follower that slides around people, and the
+control mux with its protective field and e-stop.**
 
 [![CI](https://github.com/DarmawanRobotics/dharma_navigation/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/dharma_navigation/actions/workflows/ci.yml)
 [![ROS 2](https://img.shields.io/badge/ROS%202-Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
@@ -21,44 +21,54 @@ e-stop.**
 
 ## Packages
 
-| Package | Nodes | |
-|---|---|---|
-| [`dharma_navigation`](dharma_navigation/README.md) | `planner_node`, `path_loader_node`, `path_follower_node`, `obstacle_avoidance_node` | the path finder (A* on the inflated site map, line-of-sight shortcuts, replanning around blockages), taught routes, and following: six controllers (`holonomic` by default: x, y and yaw), path shift around obstacles within a bounded offset, the final x / y / yaw approach, stop points, safety |
-| [`dharma_control`](dharma_control/README.md) | `control_mux_node` | the only publisher of the robot's `cmd_vel`: AUTO (navigation) or REMOTE (handheld, dashboard), speed envelope, protective field on the 360° safety scan, latched software e-stop |
+| Package                                            | Nodes                                                                               |                                                                                                                                                                                                                                      |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`dharma_navigation`](dharma_navigation/README.md) | `planner_node`, `path_loader_node`, `path_follower_node`, `obstacle_avoidance_node` | A\* on the site map with radii and an oriented footprint check from the robot profile, replanning; taught routes; following with six controllers, path shift, stop points, pause reasons and a safety supervisor; reactive avoidance |
+| [`dharma_control`](dharma_control/README.md)       | `control_mux_node`                                                                  | the only publisher of the robot's `cmd_vel`: AUTO (navigation) or REMOTE (operator sources), speed envelope, protective field on the 360° safety scan, latched e-stop with hardware input                                            |
 
 ```
-planner/go_to ─► planner_node ─► path_follower_node ─► bridge/nav_cmd_vel ──────┐
-                       ▲                ▲                                       ├─► control_mux_node ─► cmd_vel
-                     /map     perception/safety_scan     bridge/remote_cmd_vel ─┘
+planner/go_to ─► planner_node ─► path_follower_node ─► control/nav_cmd_vel ──────────────┐
+                       ▲                ▲   ▲                                            ├─► control_mux_node ─► cmd_vel
+                     /map   perception/safety_scan   control/status ◄─┐   control/remote/<source>/cmd_vel ─┘
+                                                                       └──── (e-stop, mode)
 ```
 
-Every navigation parameter applies live (RViz Tuning panel or `ros2 param set`).
+Geometry, kinematics, limits and frames come from the shared `robot.*` parameters (the product's
+robot params file); nothing robot-specific is in the code. Navigation never publishes the robot's
+`cmd_vel`: the follower writes `control/nav_cmd_vel` and pauses itself while `control/status`
+reports the e-stop (sticky, cleared by `navigation/resume`) or REMOTE mode.
 
 ## Launch
 
 ```bash
-ros2 launch dharma_control control.launch.py
-ros2 launch dharma_navigation navigation.launch.py cmd_vel_topic:=/bridge/nav_cmd_vel
-ros2 service call /bridge/set_mode dharma_interfaces/srv/SetMode "{mode: auto}"
-ros2 service call /planner/go_to dharma_interfaces/srv/GoTo "{poi_id: fountain}"
-ros2 service call /bridge/estop std_srvs/srv/SetBool "{data: true}"   # engage the e-stop
+ros2 launch dharma_control control.launch.py robot_params:=<robot.yaml>
+ros2 launch dharma_navigation navigation.launch.py robot_params:=<robot.yaml>
+ros2 service call /control/set_mode dharma_interfaces/srv/SetMode "{mode: auto}"
+ros2 service call /planner/go_to dharma_interfaces/srv/GoTo "{x: 8.0, y: 4.0, yaw: 1.57}"
+ros2 service call /control/estop/engage std_srvs/srv/Trigger    # engage the e-stop
 ```
 
 ## Build
 
-Needs [`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces), pulled in by `deps.repos`.
+Needs [`dharma_utils`](https://github.com/DarmawanRobotics/dharma_utils) and
+[`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces), pulled in by
+`deps.repos`.
 
 ```bash
 mkdir -p ~/ws/src && cd ~/ws/src
 git clone git@github.com:DarmawanRobotics/dharma_navigation.git
-vcs import . < dharma_navigation/deps.repos        # dharma_interfaces
+vcs import . < dharma_navigation/deps.repos        # dharma_utils, dharma_interfaces
 cd ~/ws && rosdep install --from-paths src --ignore-src -y
-colcon build && colcon test
+colcon build && colcon test && colcon test-result --verbose
 ```
+
+Lint and format run through pre-commit (`ruff`, `prettier`, `clang-format`, shellcheck), the same
+hooks as CI: `pip install pre-commit && pre-commit install`.
 
 ## Dharma
 
 Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one repository per part:
+[utils](https://github.com/DarmawanRobotics/dharma_utils) ·
 [interfaces](https://github.com/DarmawanRobotics/dharma_interfaces) ·
 [odometry](https://github.com/DarmawanRobotics/dharma_odometry) ·
 [localization](https://github.com/DarmawanRobotics/dharma_localization) ·

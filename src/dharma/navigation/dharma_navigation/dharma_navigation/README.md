@@ -1,141 +1,205 @@
 # dharma_navigation
 
-The path finder and path following: walk to a POI on the site map, or repeat a taught route.
+Path finding and path following, robot-agnostic: an A\* planner on the site map with an oriented
+footprint check, a route loader for taught routes, a path follower with six controllers, path
+shift around obstacles, stop points and a safety supervisor, and reactive obstacle avoidance.
+Footprint, kinematics, limits and frames come from the shared `robot.*` parameters
+(`dharma_utils.robot.RobotProfile`); nothing robot-specific is in the code.
 
 ## Nodes
 
-| Node | Role |
-|---|---|
-| `planner_node` | path finder: A* on the site map inflated by the robot, to a POI or a pose; loads the path into the follower and replans around blockages |
-| `path_loader_node` | loads a route CSV or takes a planned path (`navigation/set_path`), resamples and smooths it, publishes it latched |
-| `path_follower_node` | follows the path, speed profile, final x/y/yaw approach, stop points, optional route looping (`loop_route`), safety supervisor |
-| `obstacle_avoidance_node` | reactive avoidance on `SectorScan` (`braitenberg`, `vfh`, `potential_field`, `follow_gap`), and the front-cone emergency stop in every mode |
+| Node                      | Role                                                                                                                                            |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `planner_node`            | `planner/go_to {x, y, yaw}`: plan on `/map`, hand the path to the follower (`navigation/set_path`, `navigation/start`), replan around blockages |
+| `path_loader_node`        | `navigation/load_path`: read a route CSV inside `sites_dir`, resample and smooth it (stop points never move), publish it latched                |
+| `path_follower_node`      | follow the route: join it, follow, final x / y / yaw approach, stop points, pause reasons, publishes `control/nav_cmd_vel`                      |
+| `obstacle_avoidance_node` | a reactive policy on `perception/sector_scan` -> `navigation/avoidance` (heading offset, speed scale, emergency stop)                           |
 
-## Path finder: `planner_node`
+```
+planner/go_to ─► planner_node ─► navigation/set_path ─┐
+navigation/load_path ─► path_loader_node ─► navigation/waypoints ─┤
+                                                      ▼
+perception/safety_scan, navigation/avoidance ─► path_follower_node ─► control/nav_cmd_vel ─► control_mux_node ─► cmd_vel
+control/status, localization/status, battery ─┘
+```
 
-`planner/go_to {poi_id}` (or `{x, y, yaw}` in the map frame):
+## Layout
 
-1. The site map (`/map`) becomes a costmap at `planning_resolution`: occupied cells, and unknown
-   ones (`unknown_is_obstacle`), are max-pooled, then everything closer than `robot_radius` is
-   lethal and cells up to `inflation_radius` cost more the closer they are to a wall.
-2. A* (8-connected, no corner cutting) from the robot to the goal. A robot standing inside the
-   inflation walks out of it first (`start_escape`); a goal inside an obstacle moves to the nearest
-   free cell within `goal_tolerance`.
-3. Line-of-sight shortcuts that never get closer to a wall than the search did, waypoints every
-   `waypoint_spacing`, smoothing when it stays clear, heading along the path and the goal heading
-   at the end.
-4. `navigation/set_path`, then `navigation/start_nav`. The follower walks the path with path shift
-   around people and converges on the goal pose.
+The nodes are thin: parameters, topics, services, conversions. Everything else is pure Python in
+`core/` (no ROS imports, unit-tested without ROS):
 
-The planner watches `navigation/status`: `GOAL_REACHED` within `arrival_tolerance` of the goal is
-`arrived` (and the follower is stopped, `stop_on_arrival`); `BLOCKED` for `replan_after_sec` or
-`OFF_PATH` plans again from where the robot is, with the people of the safety scan in the costmap,
-up to `max_replans`; navigation stopped by someone else is `cancelled`. `planner/plan` returns a
-plan without moving (dashboard preview).
+| Module              | What                                                                                                             |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `core/config/`      | one configuration dataclass per node (`dharma_utils.config.param`: ranges, units, docs, read-only safety values) |
+| `core/planning/`    | costmap (radii from the footprint), oriented footprint check, A\*, line of sight, `Planner`, goal session        |
+| `core/path/`        | `Route`, processing (dedupe, resample, smooth, anchors), progress (windowed, monotonic), speed profile           |
+| `core/controllers/` | `PathController` + registry `dharma.controllers`: holonomic, pure_pursuit, pid, lqr, stanley, mppi               |
+| `core/avoidance/`   | `AvoidancePolicy` + registry `dharma.avoidance`: braitenberg, vfh, potential_field, follow_gap; smoothing        |
+| `core/shift/`       | path shift: Frenet corridor test, offset choice, speed limit                                                     |
+| `core/follower/`    | `Follower.tick(inputs) -> Decision`: states, transitions, tracker, supervisor, guard, command shaper, stops      |
+| `utils/`            | ROS side: conversions, markers, asynchronous service calls, follower hooks and outputs                           |
 
-Every parameter applies at runtime (Tuning panel or `ros2 param set`) except `control_rate` and the
-service names.
+A product adds a controller or an avoidance policy without forking: subclass `PathController`
+or `AvoidancePolicy` (with a `Config` dataclass) and register it under the entry point group
+`dharma.controllers` / `dharma.avoidance` in its `setup.py`; its parameters appear as
+`<name>.*` on the follower.
 
-## Following on a legged robot: `controller: holonomic` (default)
+## Planner
 
-A robot dog can walk sideways and backwards, so the follower uses all three axes, x, y and yaw:
+1. `/map` becomes a costmap at `costmap.resolution` (occupied and, with `unknown_is_obstacle`,
+   unknown cells max-pooled). A cell closer to an obstacle than the **inscribed radius +
+   `costmap.margin`** is lethal for every heading. Up to the **circumscribed radius + margin**
+   the planner checks the **oriented footprint** at the heading the follower will use (along the
+   path, the goal heading at the end); where it does not fit the cell is blocked and the search
+   runs again (`search.footprint_retries`). Up to `costmap.inflation_radius` cells cost more
+   near walls.
+2. A\* (8-connected, no corner cutting). A robot inside the inflation walks out of it
+   (`search.start_escape`); a goal inside an obstacle moves to the nearest cell within
+   `search.goal_tolerance` where the robot fits at the goal heading.
+3. Line-of-sight shortcuts (a line touching a cell corner counts both side cells, so it never
+   slips through a diagonal pinch) that never get closer to a wall than the search, waypoints
+   every `search.spacing`, smoothing when it stays clear.
+4. `navigation/set_path`, then `navigation/start`. Arrival is tested against the goal the plan
+   really ends at. `BLOCKED` for `monitor.replan_after_sec` or `OFF_PATH` plans again with the
+   obstacles of the safety scan, up to `monitor.max_replans`; a blind or stale safety scan is
+   never read as clear (the goal fails). Every failure after `set_path` stops the follower.
+5. `planner/cancel` has its own callback group and is never blocked by a plan in progress; a
+   cancel flag is checked between planning, `set_path` and `start`. `planner/plan` previews a
+   plan without moving. The robot pose is used only when TF is younger than `tf_timeout_sec`;
+   a parameter change rebuilds the costmap.
 
-- **Translation** heads for a carrot `holonomic.lookahead_distance` further along the route, in any
-  direction of the body. A cross-track error closes sideways, smoothly and without overshoot,
-  while the heading stays on the route. The robot cannot weave around the route the way
-  steering-only trackers do, because the heading does not depend on the cross-track error.
-- **Heading** follows the route direction `holonomic.heading_lookahead` ahead, with a proportional,
-  rate-limited yaw command.
-- **When the route is beside or behind the robot**, it moves that way, e.g. after a stop point
-  where it faced a shop, after avoidance, or when navigation starts off the route. It strafes at up
-  to `holonomic.max_lateral_velocity` and backs up at up to `holonomic.max_reverse_velocity`, while
-  it turns to face the route. Translation slows down while the heading is far off
-  (`holonomic.min_alignment_scale`), so it mostly walks forward.
+## Follower
 
-With `holonomic: false` it never strafes: it turns toward the carrot and walks forward. The
-steering-only controllers `pure_pursuit`, `pid`, `mppi`, `lqr` and `stanley` are still available.
+`navigation/set_path` (the planner) or the latched `navigation/waypoints` (the loader; a
+redelivery with the same stamp is ignored) give it a route of at least two points. A running
+follower starts over on a new route from where the robot is.
 
-## Obstacles: `avoidance_mode: path_shift` (default with the holonomic controller)
+- **Start.** `navigation/start` keeps the progress when the robot is still near it, otherwise it
+  locates the robot on the route (the leg it walks along wins over a parallel one). Beside the
+  route it walks onto it first (`JOINING`, from up to `join.max_distance`); further away the
+  start is refused. With `hooks.start` the robot moves only once every start hook succeeded
+  (called asynchronously).
+- **Progress** is searched in a short window ahead, against the line the robot is meant to be on
+  (route + path offset), and its advance per tick is capped: a parallel leg never captures it.
+- **Speed profile**: curvature limit, approach speed at stop points and the end, backward pass
+  `v[i] <= sqrt(v[i+1]² + 2 a_dec ds)`, the braking model of `dharma_utils.safety` (reaction time
+  included) before every stop, forward pass `v[i+1] <= sqrt(v[i]² + 2 a_acc ds)`.
+- **Path shift** (`avoidance_mode: path_shift`, holonomic controller): slide sideways around
+  obstacles of the 360° safety scan along a line parallel to the route, up to
+  `path_shift.max_offset`, keeping its side, back to the route only after
+  `path_shift.return_delay_sec`. The speed limit uses the free distance at the target offset,
+  the commanded offset **and the measured lateral offset**, with the shared braking model. Near a
+  stop point it stays on the route and waits for an obstacle instead of passing it.
+- **Reactive** (`avoidance_mode: reactive`): `navigation/avoidance` bends the command. Every
+  controller applies `heading_offset` (rad) as a turn of the direction of travel and
+  `yaw_rate_bias` (rad/s) on top of its yaw rate.
+- **Stop points** are detected by progress (the stop is within `approach.radius` along the
+  route) and by distance minus the path offset; one is skipped only once the progress passed it
+  by `approach.skip_margin`. At a stop: final x / y / yaw approach, `ARRIVED`, `hooks.inspection`
+  (asynchronous; answers for an earlier stop or route are dropped), dwell, `DEPARTED`.
+- **Motion guard**: every command (following, joining, final approach) is limited along its
+  direction by the 360° safety scan with the footprint and the braking model; turning too.
+- **Command shaper**: robot envelope (x and y scaled together, `vy = 0` for diff robots),
+  smoothing of yaw rate and sideways speed, slew limits from `robot.limits`, non-finite -> 0.
 
-Instead of steering away, the robot slides sideways onto a line parallel to the route and keeps
-its heading. It uses the 360° `perception/safety_scan` and the robot footprint (`footprint.*`).
+| State          | Meaning                                                                                           |
+| -------------- | ------------------------------------------------------------------------------------------------- |
+| `INACTIVE`     | not running; one zero command on entering it                                                      |
+| `JOINING`      | walking onto the route                                                                            |
+| `FOLLOWING`    | following                                                                                         |
+| `APPROACHING`  | final x, y, yaw approach to a stop point or the goal                                              |
+| `DWELLING`     | at a stop point (dwell and inspections; the timer is frozen while paused)                         |
+| `PAUSED`       | `pause_reasons` hold: zero every tick                                                             |
+| `BLOCKED`      | no progress for `safety.blocked_timeout_sec` (obstacle, blind scan, emergency)                    |
+| `OFF_PATH`     | further than `safety.off_path_stop` from the route (beyond the path offset): stopped, start again |
+| `GOAL_REACHED` | at the end of the route                                                                           |
 
-- It takes the offset nearest the route whose corridor is free, from the rear edge to
-  `path_shift.look_ahead` beyond the front edge, with `path_shift.clearance` to spare.
-- It never leaves the route by more than `path_shift.max_offset`. Without a gap, it slows down and
-  stops `path_shift.stop_margin` before the obstacle, and reports `BLOCKED` after
-  `blocked_timeout_sec`.
-- It keeps its side while passing (`path_shift.switch_cost`, `path_shift.switch_margin`). It
-  returns to the route only once the route corridor is free along its whole body for
-  `path_shift.return_delay_sec`.
-- The speed is limited so it can always stop before the first obstacle, both where it is and
-  where it is sliding to.
+**Pause reasons**: `operator` (`navigation/pause`, cleared by `navigation/resume` or start),
+`estop` (from `control/status`, **sticky**: cleared only by `navigation/resume` once released),
+`remote` (while the mux is in REMOTE), `localization` (while `localization/status` is NONE,
+cleared when localized again), `battery` (below `critical_battery`). Below `low_battery` a loop
+route finishes its lap and stops.
 
-The obstacle avoidance node still provides the front-cone emergency stop. With
-`avoidance_mode: reactive`, or any other controller, its steering is blended in instead. A
-holonomic robot then turns its direction of travel, not its heading.
+**Holds with a zero command every tick** (status message prefix): `TF_STARTING` (no pose yet),
+`TF_STALE` (older than `safety.tf_timeout_sec`; between `safety.tf_compensate_sec` and the
+timeout the pose is predicted forward with the odometry twist), `TF_CLOCK` (a pose from the
+future), `SCAN_STALE`, `SCAN_BLIND` (blocked sectors), `AVOIDANCE_STALE`, `EMERGENCY` (held for
+`safety.emergency_release_sec`). Stop, shutdown and a failing control tick publish zero.
 
-## Starting a route
-
-`navigation/start_nav` starts from wherever the robot is on the route, not only at its start:
-
-- A paused walk resumes where it was while the robot is still within `off_path_slow_distance`
-  of its progress; otherwise (route finished, robot moved) the robot is located on the route again.
-- A robot further away than that walks slowly onto the nearest route point (`JOINING`, final
-  approach gains) from up to `join_max_distance`, then follows. Further away the start is refused.
-- Loading a route again, even the same file, starts it over; a redelivered route is ignored.
+All state-changing callbacks and the control loop share one mutually exclusive callback group
+and a lock; service calls to hooks are asynchronous.
 
 ## Topics and services
 
-| Interface | Type | |
-|---|---|---|
-| `planner/go_to` | `dharma_interfaces/GoTo` | plan to a POI or pose, load it and walk |
-| `planner/plan` | `dharma_interfaces/PlanPath` | plan only |
-| `planner/cancel` | `std_srvs/Trigger` | stop walking |
-| `planner/status` | `dharma_interfaces/PlannerStatus`, latched | `idle`, `planning`, `following`, `replanning`, `arrived`, `failed`, `cancelled`; remaining distance |
-| `planner/path` | `nav_msgs/Path`, latched | the current plan |
-| `planner/costmap` | `nav_msgs/OccupancyGrid`, latched | with `publish_costmap` (debug) |
-| `navigation/start_nav`, `navigation/pause` | `std_srvs/SetBool` | run / hold |
-| `navigation/load_path` | `dharma_interfaces/LoadPath` | load a route |
-| `navigation/set_path` | `dharma_interfaces/SetPath` | take a planned path (not remembered as the route) |
-| `navigation/status`, `navigation/mission_status` | status messages | state, lap, next stop, path offset |
-| `navigation/stop_point_event` | `dharma_interfaces/StopPointEvent` | arrived / inspected / departed / skipped |
-| `navigation/markers`, `navigation/route_markers`, `navigation/avoidance_markers` | `MarkerArray` | debug drawing |
-| `perception/safety_scan` | `dharma_interfaces/SectorScan` | input of path shift |
-| `cmd_vel` | `geometry_msgs/Twist` | output: `linear.x`, `linear.y`, `angular.z` (route it through `dharma_control`) |
+| Interface                                                                                                                  | Type                                               |                                                              |
+| -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------ |
+| `planner/go_to`                                                                                                            | `dharma_interfaces/GoTo`                           | plan to x, y, yaw (map frame), load it and walk              |
+| `planner/plan`                                                                                                             | `dharma_interfaces/PlanPath`                       | plan only                                                    |
+| `planner/cancel`                                                                                                           | `std_srvs/Trigger`                                 | stop walking                                                 |
+| `planner/status`, `planner/path`, `planner/costmap`                                                                        | `PlannerStatus`, `Path`, `OccupancyGrid` (latched) | state, remaining, replans; plan; costmap (`publish_costmap`) |
+| `navigation/set_path`                                                                                                      | `dharma_interfaces/SetPath`                        | give the follower a path                                     |
+| `navigation/start`, `stop`, `pause`, `resume`                                                                              | `std_srvs/Trigger`                                 | run, stop (zero), hold, resume                               |
+| `navigation/load_path`                                                                                                     | `dharma_interfaces/LoadPath`                       | load a route CSV inside `sites_dir`                          |
+| `navigation/waypoints`, `navigation/path`                                                                                  | `WaypointPath`, `Path` (latched)                   | the loaded route                                             |
+| `navigation/status`                                                                                                        | `NavigationStatus` (latched)                       | state, pause reasons, index, count, remaining, cross track   |
+| `navigation/stop_point`                                                                                                    | `StopPointEvent`                                   | arrived / inspected / departed / skipped                     |
+| `navigation/avoidance`                                                                                                     | `AvoidanceCommand`                                 | avoidance node -> follower                                   |
+| `control/nav_cmd_vel`                                                                                                      | `geometry_msgs/Twist`                              | the follower's command, to the control mux                   |
+| in: `/map`, `perception/safety_scan`, `perception/sector_scan`, `control/status`, `localization/status`, `battery`, `odom` |                                                    |                                                              |
+| `navigation/markers`, `navigation/route_markers`, `navigation/avoidance_markers`                                           | `MarkerArray`                                      | RViz                                                         |
 
 ## Parameters
 
-All parameters: [config/navigation_params.yaml](config/navigation_params.yaml). The defaults suit a
-guide walking with people: `loop_route: false` (paths end at their goal), `target_linear_velocity:
-0.35` and `blocked_timeout_sec: 10` (the planner replans after that). A patrol sets
-`loop_route: true` in its own params file.
+Defaults live in the configuration dataclasses (`core/config/`); `config/navigation_params.yaml`
+holds only notes and a few values. `ros2 param describe <node> <name>` shows the description,
+unit and range of every parameter. Values are validated at start and on every `ros2 param set`
+(out of range, inconsistent or unknown controller / policy names are rejected with a reason);
+safety values (`safety.stop_margin`, `safety.yaw_margin_deg`, the TF / scan / avoidance
+timeouts, the hook service names, `control_rate`) are read-only at runtime.
 
-| `planner_node` parameter | Default | |
-|---|---|---|
-| `robot_radius` | `0.35` | m, lethal distance to obstacles |
-| `inflation_radius`, `cost_scaling` | `0.7`, `3.0` | wall clearance preferred up to here |
-| `unknown_is_obstacle` | `true` | never plan through unmapped space |
-| `planning_resolution` | `0.1` | m |
-| `goal_tolerance`, `start_escape` | `0.5`, `1.0` | m |
-| `arrival_tolerance`, `stop_on_arrival` | `0.35`, `true` | |
-| `replan_after_sec`, `max_replans`, `use_live_obstacles` | `3.0`, `5`, `true` | |
+| `path_follower_node`                                      | Default         |                                                       |
+| --------------------------------------------------------- | --------------- | ----------------------------------------------------- |
+| `controller`                                              | `holonomic`     | any registered controller; its parameters: `<name>.*` |
+| `avoidance_mode`                                          | `path_shift`    | `path_shift`, `reactive`, `off`                       |
+| `speed.cruise`, `speed.approach_speed`, `speed.min_speed` | 0.4, 0.15, 0.1  | m/s, never above `robot.limits`                       |
+| `speed.accel`, `speed.decel`, `speed.lateral_accel`       | 0.3, 0.3, 0.3   | m/s², capped by `robot.limits`                        |
+| `safety.tf_timeout_sec`, `safety.tf_compensate_sec`       | 0.5, 0.1        | s                                                     |
+| `safety.scan_timeout_sec`, `safety.avoidance_timeout_sec` | 0.5, 0.5        | s                                                     |
+| `safety.stop_margin`, `safety.blocked_timeout_sec`        | 0.3, 10.0       | m, s                                                  |
+| `safety.off_path_slow`, `safety.off_path_stop`            | 0.6, 1.5        | m                                                     |
+| `path_shift.max_offset`, `path_shift.look_ahead`          | 0.8, 2.0        | m                                                     |
+| `approach.radius`, `approach.position_tolerance`          | 0.5, 0.05       | m                                                     |
+| `join.max_distance`                                       | 3.0             | m (0: never join)                                     |
+| `hooks.start`, `hooks.stop`, `hooks.inspection`           | `[]`            | `std_srvs/Trigger` services                           |
+| `loop_route`, `low_battery`, `critical_battery`           | false, 0.2, 0.1 |                                                       |
+
+| `planner_node`                                                                 | Default       |     |
+| ------------------------------------------------------------------------------ | ------------- | --- |
+| `costmap.resolution`, `costmap.margin`, `costmap.inflation_radius`             | 0.1, 0.1, 0.8 | m   |
+| `search.goal_tolerance`, `search.start_escape`                                 | 0.5, 1.0      | m   |
+| `monitor.arrival_tolerance`, `monitor.replan_after_sec`, `monitor.max_replans` | 0.35, 3.0, 5  |     |
+| `use_live_obstacles`, `tf_timeout_sec`                                         | true, 0.5     |     |
+
+`path_loader_node`: `sites_dir` (`~/dharma/map`), `route`, `remember_file`, `process`,
+`processing.*`. `obstacle_avoidance_node`: `policy` (`vfh`), `shared.safe_distance`,
+`shared.emergency_distance`, `shared.emergency_cone_deg`, `shared.smoothing` (filters steering
+and speeding up, never braking), `<policy>.*`.
 
 ## Launch
 
 ```bash
-ros2 launch dharma_navigation navigation.launch.py cmd_vel_topic:=/bridge/nav_cmd_vel
-ros2 service call /planner/go_to dharma_interfaces/srv/GoTo "{poi_id: fountain}"
-ros2 topic echo /planner/status
+ros2 launch dharma_navigation navigation.launch.py robot_params:=<robot.yaml> params_file:=<overrides.yaml>
+ros2 service call /navigation/load_path dharma_interfaces/srv/LoadPath "{path: lab/routes/tour.csv}"
+ros2 service call /navigation/start std_srvs/srv/Trigger
+ros2 service call /planner/go_to dharma_interfaces/srv/GoTo "{x: 8.0, y: 4.0, yaw: 1.57}"
 ```
 
-`navigation.launch.py` starts `path_loader_node`, `obstacle_avoidance_node`, `planner_node` and
-`path_follower_node`; `path_follower.launch.py` and `obstacle_avoidance.launch.py` start one part.
+Arguments: `params_file`, `robot_params`, `use_sim_time`, `log_level`, `battery_topic`,
+`odom_topic`. Parameters are passed as `[package defaults, robot_params, params_file]` (empty
+arguments are skipped); every node respawns.
 
 ## Test
 
-`colcon test --packages-select dharma_navigation` runs the planner (costmap, A*, shortcuts, a room
-with a door, the node against a fake follower), the controller, route and path-shift
-simulations. The products' end-to-end tests on
-[dharma_sim](https://github.com/DarmawanRobotics/dharma_sim) drive the whole stack past a person on
-the route and stop it for a crowd.
+`colcon test --packages-select dharma_navigation`: `test/unit` (core without ROS: planning,
+path, controllers, avoidance, path shift, follower state machine and safety on a kinematic
+robot), `test/ros` (every node in-process), `test/test_style.py` (package conventions).
