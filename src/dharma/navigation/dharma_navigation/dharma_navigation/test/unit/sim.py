@@ -4,7 +4,11 @@ from itertools import pairwise
 import math
 import random
 
+import numpy as np
+
+from dharma_navigation.core.controllers import TrackRequest
 from dharma_navigation.core.path.processing import process_route
+from dharma_navigation.core.path.progress import RouteProgress
 from dharma_navigation.core.path.route import Route
 from dharma_utils.io import RoutePoint
 from dharma_utils.math import Pose2D
@@ -53,3 +57,24 @@ def step(pose: Pose2D, vx: float, vy: float, wz: float, dt: float) -> Pose2D:
     yaw = pose.yaw + wz * dt
     c, s = math.cos(yaw), math.sin(yaw)
     return Pose2D(pose.x + (vx * c - vy * s) * dt, pose.y + (vx * s + vy * c) * dt, yaw)
+
+
+def drive(controller, route: Route, speed=0.4, dt=0.05, max_time=200.0, start=None, offset=0.0):
+    """Follow a route with a controller on a kinematic robot; return (finished, errors)."""
+    pose = start or Pose2D(0.0, 0.1, 0.0)
+    progress = RouteProgress(route)
+    progress.locate(pose)
+    controller.reset()
+    errors, t = [], 0.0
+    end = route.xy[-1]
+    while t < max_time:
+        progress.update(pose, offset, 2.0 * speed * dt + 0.05)
+        if progress.remaining < 0.3 and math.hypot(end[0] - pose.x, end[1] - pose.y) < 0.3:
+            return True, errors
+        command = controller.update(TrackRequest(route, progress.s, pose, speed, dt, offset))
+        pose = step(pose, command.vx, command.vy, command.wz, dt)
+        i = progress.index
+        near = route.xy[max(0, i - 30) : i + 30]
+        errors.append(float(np.min(np.hypot(near[:, 0] - pose.x, near[:, 1] - pose.y))))
+        t += dt
+    return False, errors
