@@ -1,107 +1,85 @@
-#!/usr/bin/env python3
 """
-Launch prefix: wait until the IMU is still and level, then exec the real command.
+Launch prefix: wait until the IMU is still and level, then exec the estimator.
 
-FAST-LIO estimates gravity and the IMU biases from its first ~10 IMU samples and assumes the robot
-is not moving. Starting it while the robot is standing up or being carried bakes a tilted gravity
-into the whole run. Used as a launch prefix, so a respawned FAST-LIO waits again:
+FAST-LIO and Leg-KILO estimate gravity and the IMU biases from their first IMU samples and
+assume the robot does not move. Starting one while the robot stands up or is carried bakes a
+wrong gravity into the whole run. Used as a launch prefix, so every respawn waits again:
 
-    wait_still [--params-file odometry_params.yaml] -- fastlio_mapping --ros-args ...
+    wait_still [--params-file FILE]... -- fastlio_mapping --ros-args ...
 """
 
-from collections import deque
+import math
 import os
 import sys
 import time
 
-from dharma_odometry.checks import stillness
-import numpy as np
 import rclpy
 from rclpy.executors import ExternalShutdownException
-from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Imu
 
+from dharma_odometry.core.config import StillConfig
+from dharma_odometry.core.still import GateDecision, StillGate
+from dharma_utils.ros import SENSOR, DharmaNode
 
-class StillGate(Node):
-    """Collect IMU samples and decide when the robot is still enough to start odometry."""
+LOG_PERIOD_SEC = 5.0
 
-    def __init__(self):
-        """Declare parameters and subscribe to the IMU."""
-        super().__init__('odometry_gate')
-        self.declare_parameter('imu_topic', '/livox/imu')
-        self.declare_parameter('still_sec', 2.0)
-        self.declare_parameter('max_gyro_rad_s', 0.03)
-        self.declare_parameter('max_acc_rel_std', 0.01)
-        self.declare_parameter('max_tilt_deg', 8.0)
-        self.declare_parameter('timeout_sec', 60.0)
 
-        p = self.get_parameter
-        self._still_sec = float(p('still_sec').value)
-        self._max_gyro = float(p('max_gyro_rad_s').value)
-        self._max_acc_std = float(p('max_acc_rel_std').value)
-        self._max_tilt = float(p('max_tilt_deg').value)
-        self._timeout = float(p('timeout_sec').value)
+class StillGateNode(DharmaNode):
+    """Collects IMU samples until the core gate releases the estimator start."""
 
-        self.done = False
-        self._start = time.monotonic()
-        self._last_log = 0.0
-        self._samples = deque()
-        topic = p('imu_topic').value
-        self.create_subscription(Imu, topic, self.on_imu, qos_profile_sensor_data)
-        self.create_timer(0.2, self.evaluate)
-        self.get_logger().info(
-            f'waiting for {self._still_sec:.1f} s of stillness on {topic} before starting odometry'
+    def __init__(self, **kwargs):
+        super().__init__('odometry_gate', **kwargs)
+        self.settings = self.declare_config(StillConfig).value
+        self.declare_robot()  # the shared robot.* file reaches every node: accept it quietly
+        self.gate = StillGate(self.settings, time.monotonic())
+        self.decision: GateDecision | None = None
+        self.last_log = -LOG_PERIOD_SEC
+        topic = self.settings.imu_topic
+        self.create_subscription(Imu, topic, self.on_imu, SENSOR)
+        self.every(0.2, self.evaluate, steady=True)
+        self.log.info(
+            'holding the odometry start until the IMU is still',
+            imu=topic,
+            still_sec=self.settings.still_sec,
+            max_tilt_deg=self.settings.max_tilt_deg,
         )
 
+    @property
+    def done(self) -> bool:
+        """True once the estimator may start."""
+        return self.decision is not None and self.decision.release
+
     def on_imu(self, msg: Imu):
-        """Keep the samples of the last still_sec seconds."""
-        now = time.monotonic()
+        """Add a sample to the window."""
         w, a = msg.angular_velocity, msg.linear_acceleration
-        self._samples.append((now, (w.x, w.y, w.z), (a.x, a.y, a.z)))
-        while self._samples and now - self._samples[0][0] > self._still_sec:
-            self._samples.popleft()
+        self.gate.add(time.monotonic(), (w.x, w.y, w.z), (a.x, a.y, a.z))
 
     def evaluate(self):
-        """Release the gate when the window is still and level, or when the timeout passes."""
+        """Ask the gate; log why the start is held now and then."""
         if self.done:
             return
         now = time.monotonic()
-        elapsed = now - self._start
-        window_full = (
-            len(self._samples) >= 20
-            and now - self._samples[0][0] >= 0.9 * self._still_sec
-        )
-        reason = 'no IMU data yet'
-        if window_full:
-            gyro = np.array([s[1] for s in self._samples])
-            acc = np.array([s[2] for s in self._samples])
-            gyro_max, acc_std, tilt = stillness(gyro, acc)
-            problems = []
-            if gyro_max > self._max_gyro:
-                problems.append(f'rotating {gyro_max:.3f} rad/s')
-            if acc_std > self._max_acc_std:
-                problems.append(f'shaking {acc_std * 100:.1f} %')
-            if self._max_tilt > 0.0 and tilt > self._max_tilt:
-                problems.append(f'tilted {tilt:.1f} deg (sitting?)')
-            if not problems:
-                self.get_logger().info(
-                    f'IMU still (gyro {gyro_max:.3f} rad/s, acc {acc_std * 100:.2f} %, '
-                    f'tilt {tilt:.1f} deg) after {elapsed:.1f} s, starting odometry'
-                )
-                self.done = True
-                return
-            reason = ', '.join(problems)
-        if self._timeout > 0.0 and elapsed > self._timeout:
-            self.get_logger().error(
-                f'not still after {self._timeout:.0f} s ({reason}), starting odometry anyway; '
-                'expect drift, restart it with the robot standing still'
+        decision = self.gate.decide(now)
+        elapsed = now - self.gate.start
+        if decision.release and decision.forced:
+            self.log.error(
+                'not still, starting odometry anyway: expect drift, restart it standing still',
+                reason=decision.reason,
+                waited_sec=round(elapsed, 1),
             )
-            self.done = True
-            return
-        if now - self._last_log > 5.0:
-            self._last_log = now
-            self.get_logger().warn(f'odometry start held: {reason}')
+        elif decision.release:
+            s = decision.stillness
+            self.log.info(
+                'IMU still, starting odometry',
+                gyro_rad_s=round(s.gyro_max, 4),
+                acc_rel_std=round(s.acc_rel_std, 4),
+                tilt_deg=round(math.degrees(s.tilt), 2),
+                waited_sec=round(elapsed, 1),
+            )
+        elif now - self.last_log >= LOG_PERIOD_SEC:
+            self.last_log = now
+            self.log.warning('odometry start held', reason=decision.reason)
+        self.decision = decision
 
 
 def split_args(argv: list[str]) -> tuple[list[str], list[str]]:
@@ -109,38 +87,50 @@ def split_args(argv: list[str]) -> tuple[list[str], list[str]]:
     if '--' not in argv:
         raise SystemExit('usage: wait_still [--params-file FILE]... -- COMMAND [ARGS...]')
     i = argv.index('--')
-    own, command = argv[:i], argv[i + 1:]
+    own, command = argv[:i], argv[i + 1 :]
     if not command:
         raise SystemExit('wait_still: no command after --')
-    files = [own[k + 1] for k in range(0, len(own) - 1, 2) if own[k] == '--params-file']
-    files = [f for f in files if f]
+    files = []
+    for k, arg in enumerate(own):
+        if arg != '--params-file':
+            continue
+        if k + 1 >= len(own) or not own[k + 1]:
+            raise SystemExit('wait_still: --params-file needs a file')
+        if not os.path.isfile(own[k + 1]):
+            raise SystemExit(f'wait_still: {own[k + 1]} does not exist')
+        files.append(own[k + 1])
     if not files:
         return [], command
     return ['--ros-args', *[a for f in files for a in ('--params-file', f)]], command
 
 
+def wait(ros_args: list[str]) -> bool:
+    """Spin the gate until it releases; return False when interrupted."""
+    # only our own arguments: the command's --ros-args (node name, params) are not for the gate
+    rclpy.init(args=['wait_still', *ros_args])
+    node = None
+    try:
+        node = StillGateNode()
+        while rclpy.ok() and not node.done:
+            rclpy.spin_once(node, timeout_sec=0.1)
+        return node.done
+    except (KeyboardInterrupt, ExternalShutdownException):
+        return False
+    finally:
+        if node is not None:
+            node.destroy_node()
+        rclpy.try_shutdown()
+
+
 def main(argv=None):
     """Wait for stillness, then replace this process with the command."""
     ros_args, command = split_args(sys.argv[1:] if argv is None else argv)
-    # Only our own args: the command's --ros-args (node name, params) must not reach the gate.
-    rclpy.init(args=['wait_still', *ros_args])
-    node = StillGate()
-    try:
-        while rclpy.ok() and not node.done:
-            rclpy.spin_once(node, timeout_sec=0.1)
-    except (KeyboardInterrupt, ExternalShutdownException):
+    if not wait(ros_args):
         return 130
-    finally:
-        node.destroy_node()
-        try:
-            rclpy.shutdown()
-        except Exception:  # noqa: B902  already shut down by the SIGINT handler
-            pass
-    if not node.done:
-        return 1
     sys.stdout.flush()
     sys.stderr.flush()
     os.execvp(command[0], command)
+    return 0
 
 
 if __name__ == '__main__':
