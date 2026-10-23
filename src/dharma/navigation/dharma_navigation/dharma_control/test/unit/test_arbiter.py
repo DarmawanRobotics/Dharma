@@ -1,6 +1,6 @@
 import pytest
 
-from dharma_control.core.arbiter import HARDWARE_REASON, NAV, Arbiter, Mode
+from dharma_control.core.arbiter import HARDWARE_REASON, HW_SILENT_REASON, NAV, Arbiter, Mode
 from dharma_control.core.command import ZERO, Command
 from dharma_control.core.config import MuxConfig
 from dharma_utils.config import ConfigError, build
@@ -157,13 +157,27 @@ def test_release_disarms_every_source_not_only_the_active_one():
 def test_hardware_estop_engages_and_blocks_release():
     """Finding C2: the hardware e-stop input latches and cannot be released in software."""
     arb = armed_auto()
-    assert arb.set_hardware(True)
+    assert arb.set_hardware(True, 1.0)
     assert arb.engaged and arb.reasons == [HARDWARE_REASON]
     reply = arb.release(1.0)
     assert not reply.success and arb.engaged
-    assert not arb.set_hardware(True)  # repeated pressed messages change nothing
-    assert arb.set_hardware(False) and arb.engaged  # releasing the button does not release
+    assert not arb.set_hardware(True, 1.0)  # repeated pressed messages change nothing
+    assert arb.set_hardware(False, 1.0) and arb.engaged  # releasing the button does not release
     assert arb.release(1.1).success and not arb.engaged
+
+
+def test_silent_hardware_estop_engages_when_required():
+    cfg = MuxConfig(hw_estop_timeout_sec=0.5)
+    arb = Arbiter(cfg, now=0.0)
+    arb.set_hardware(False, 0.3)
+    assert not arb.tick(0.7) and not arb.engaged
+    assert arb.tick(0.81) and arb.reasons == [HW_SILENT_REASON]
+    assert not arb.tick(0.9)  # once
+    arb.set_hardware(False, 1.0)
+    assert arb.release(1.0).success
+    optional = Arbiter(CFG, now=0.0)
+    optional.tick(100.0)
+    assert not optional.engaged  # 0: the input is optional
 
 
 def test_release_when_not_engaged_is_harmless():

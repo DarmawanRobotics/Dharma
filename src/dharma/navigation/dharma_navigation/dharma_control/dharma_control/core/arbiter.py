@@ -19,6 +19,7 @@ from dharma_control.core.config import MuxConfig
 
 NAV = 'navigation'
 HARDWARE_REASON = 'hardware e-stop'
+HW_SILENT_REASON = 'hardware e-stop signal lost'
 
 
 class Mode(Enum):
@@ -63,6 +64,7 @@ class Arbiter:
         self._last: float | None = None  # last command of the active source
         self._quiet_since = now  # start of the current navigation silence
         self._zero_sent = True  # the watchdog already zeroed the robot for this silence
+        self._hw_heard = now  # last control/hw_estop message (start: grace of one timeout)
 
     @property
     def engaged(self) -> bool:
@@ -125,7 +127,10 @@ class Arbiter:
         return ZERO
 
     def tick(self, now: float) -> bool:
-        """Run the watchdog; return True when one zero must be sent for a silent source."""
+        """Run the watchdogs; return True when one zero must be sent (silence or e-stop)."""
+        timeout = self.config.hw_estop_timeout_sec
+        if timeout > 0.0 and now - self._hw_heard > timeout and self.engage(HW_SILENT_REASON):
+            return True
         silent = self._last is None or now - self._last > self._timeout()
         if self.mode is Mode.AUTO and not self.engaged and NAV in self._disarmed:
             last = self._quiet_since if self._last is None else max(self._quiet_since, self._last)
@@ -157,8 +162,9 @@ class Arbiter:
         self._quiet_since = now
         return Reply(True, f'e-stop released ({released}); waiting for a neutral command', True)
 
-    def set_hardware(self, pressed: bool) -> bool:
+    def set_hardware(self, pressed: bool, now: float) -> bool:
         """Track the hardware e-stop; pressing engages. Return True when the state changed."""
+        self._hw_heard = now
         changed = pressed != self.hw_pressed
         self.hw_pressed = pressed
         if pressed:
