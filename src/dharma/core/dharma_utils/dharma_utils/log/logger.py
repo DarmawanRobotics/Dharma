@@ -43,33 +43,33 @@ class Logger:
         """Return a logger that adds context fields to every record."""
         return Logger(self.name, self.sinks, {**self.context, **context})
 
-    def debug(self, message: str, **kwargs):
+    def debug(self, message: str, /, **kwargs):
         """Log at debug level."""
         self.log('debug', message, **kwargs)
 
-    def info(self, message: str, **kwargs):
+    def info(self, message: str, /, **kwargs):
         """Log at info level."""
         self.log('info', message, **kwargs)
 
-    def warning(self, message: str, **kwargs):
+    def warning(self, message: str, /, **kwargs):
         """Log at warning level."""
         self.log('warning', message, **kwargs)
 
     warn = warning
 
-    def error(self, message: str, **kwargs):
+    def error(self, message: str, /, **kwargs):
         """Log at error level."""
         self.log('error', message, **kwargs)
 
-    def critical(self, message: str, **kwargs):
+    def critical(self, message: str, /, **kwargs):
         """Log at critical level."""
         self.log('critical', message, **kwargs)
 
-    def exception(self, message: str, **kwargs):
+    def exception(self, message: str, /, **kwargs):
         """Log an error with the traceback of the exception being handled."""
         self.log('error', message, exception=traceback.format_exc().strip(), **kwargs)
 
-    def event(self, name: str, **fields):
+    def event(self, name: str, /, **fields):
         """Log a named event (state changes worth auditing)."""
         self.log('info', name, event=name, **fields)
 
@@ -77,6 +77,7 @@ class Logger:
         self,
         level: str,
         message: str,
+        /,
         *,
         throttle: float | None = None,
         once: bool = False,
