@@ -8,9 +8,7 @@ rclpy = pytest.importorskip('rclpy')
 SingleThreadedExecutor = pytest.importorskip('rclpy.executors').SingleThreadedExecutor
 qos_profile_sensor_data = pytest.importorskip('rclpy.qos').qos_profile_sensor_data
 sensor_msgs = pytest.importorskip('sensor_msgs.msg')
-ImageThrottleNode = pytest.importorskip(
-    'dharma_perception.image_throttle_node'
-).ImageThrottleNode
+ImageThrottleNode = pytest.importorskip('dharma_perception.image_throttle_node').ImageThrottleNode
 
 
 def test_images_are_thinned_out_and_infos_are_not():

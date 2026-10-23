@@ -32,8 +32,17 @@ def cloud(points: np.ndarray) -> 'sensor_msgs.PointCloud2':
 @pytest.fixture
 def rig():
     """Run the node (PointCloud2 input) with a static base_link->livox_frame TF and recorders."""
-    rclpy.init(args=['--ros-args', '-p', 'input_type:=pointcloud2', '-p',
-                     'pointcloud_topic:=/test/cloud', '-p', 'publish_markers:=false'])
+    rclpy.init(
+        args=[
+            '--ros-args',
+            '-p',
+            'input_type:=pointcloud2',
+            '-p',
+            'pointcloud_topic:=/test/cloud',
+            '-p',
+            'publish_markers:=false',
+        ]
+    )
     node = LidarSectorNode()
     helper = rclpy.create_node('sector_test_helper')
     tf = tf2_ros.StaticTransformBroadcaster(helper)

@@ -37,7 +37,5 @@ def check_blind(
     worst = int(np.argmin(counts))
     if counts[worst] < min_region_points:
         start = math.degrees(-math.pi + worst * 2.0 * math.pi / regions)
-        return Blindness(
-            True, f'{counts[worst]} points in region {worst} (from {start:.0f} deg)'
-        )
+        return Blindness(True, f'{counts[worst]} points in region {worst} (from {start:.0f} deg)')
     return Blindness(False)

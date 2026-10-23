@@ -168,4 +168,4 @@ class PerceptionConfig:
     filter: FilterConfig = nested(FilterConfig)
     memory: MemoryConfig = nested(MemoryConfig)
     blind: BlindConfig = nested(BlindConfig)
-    publish_markers: bool = param(True, doc='perception/obstacles for RViz')
+    publish_markers: bool = param(True, live=False, doc='perception/obstacles for RViz')
