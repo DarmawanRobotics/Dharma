@@ -122,6 +122,7 @@ class SiteManagerNode(MappingServices, DharmaNode):
                 self.loc = Localization()  # the latched status follows a moment later
             else:
                 notes.append(f'localization not reset: {result.message}')
+        self.message = f'loading {site}'
         ok, message = self.hand_tags(create=False)
         if not ok:
             notes.append(f'tags not loaded yet: {message}')

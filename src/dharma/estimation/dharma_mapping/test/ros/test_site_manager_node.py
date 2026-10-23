@@ -205,7 +205,7 @@ def test_origin_at_boot_does_not_continue_an_existing_site(make_rig):
     write_site(rig.sites, 'lobby')
     rig.close()
     rig = make_rig(site='lobby')
-    assert wait_for(lambda: rig.status.last and rig.status.last.site == 'lobby', 5.0)
+    assert wait_for(lambda: rig.status.last and 'loaded lobby' in rig.status.last.message, 5.0)
     rig.robot.set_status(LocalizationStatus.LOCALIZED, 'origin')
     time.sleep(0.3)
     refused = rig.start('lobby')
@@ -264,7 +264,8 @@ def test_corrupt_site_files_do_not_crash_the_boot(make_rig):
         f.write(b'junk')
     rig.close()
     rig = make_rig(site='lobby')
-    assert wait_for(lambda: rig.status.last and rig.status.last.site == 'lobby', 5.0)
+    loaded = lambda: rig.status.last and 'loaded lobby' in rig.status.last.message  # noqa: E731
+    assert wait_for(loaded, 5.0)
     status = rig.status.last
     assert not status.has_map and status.tags == 0
     assert 'map not loaded' in status.message and 'tags.json' in status.message
