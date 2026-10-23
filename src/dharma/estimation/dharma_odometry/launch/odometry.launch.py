@@ -1,16 +1,20 @@
-#!/usr/bin/env python3
+"""Launch the LiDAR-inertial odometry (held by wait_still until still) and its monitor."""
+
 import os
 import re
+import shlex
 import tempfile
 
 from ament_index_python.packages import get_package_prefix, get_package_share_directory
-from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
-from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
+from launch import LaunchDescription
+
+PACKAGE = 'dharma_odometry'
 METHODS = ('fast_lio', 'leg_kilo', 'external')  # external: simulator or another estimator
+RESPAWN_DELAY_SEC = 3.0
 
 
 def truthy(value: str) -> bool:
@@ -18,8 +22,54 @@ def truthy(value: str) -> bool:
     return value.strip().lower() in ('1', 'true', 'yes', 'on')
 
 
+def config_file(name: str) -> str:
+    """Return a file of the package's config directory."""
+    return os.path.join(get_package_share_directory(PACKAGE), 'config', name)
+
+
+def existing(name: str, path: str) -> list[str]:
+    """Return [path] for a set file argument, [] for an empty one; fail when it is missing."""
+    path = os.path.expanduser(path.strip())
+    if not path:
+        return []
+    if not os.path.isfile(path):
+        raise FileNotFoundError(f'{name}:={path} does not exist')
+    return [path]
+
+
+def parameter_files(arg) -> list[str]:
+    """Return [defaults, robot_params?, params_file?, site_config?]; set files must exist."""
+    files = [config_file('odometry_params.yaml')]
+    for name in ('robot_params', 'params_file', 'site_config'):
+        files += [f for f in existing(name, arg(name)) if f not in files]
+    return files
+
+
+def sim_time(arg) -> dict:
+    """Return {'use_sim_time': ...} when the argument is set."""
+    value = arg('use_sim_time').strip()
+    return {'use_sim_time': truthy(value)} if value else {}
+
+
+def overrides(arg) -> list[dict]:
+    """Return the non-empty launch argument overrides (an empty argument overrides nothing)."""
+    values = sim_time(arg)
+    if arg('leg_odom_topic').strip():
+        values['leg_odom_topic'] = arg('leg_odom_topic').strip()
+    return [values] if values else []
+
+
+def gate_prefix(arg, files: list[str]) -> str | None:
+    """Return the wait_still launch prefix (also holds every respawn), or None when off."""
+    if not truthy(arg('wait_still')):
+        return None
+    gate = os.path.join(get_package_prefix(PACKAGE), 'lib', PACKAGE, 'wait_still')
+    params = ' '.join(f'--params-file {shlex.quote(f)}' for f in files)
+    return f'{shlex.quote(gate)} {params} --'
+
+
 def leg_kilo_config(path: str, backend: bool) -> str:
-    """Copy the Leg-KILO yaml with backend_enable set (it has no parameter overrides)."""
+    """Copy the Leg-KILO yaml with backend_enable set (it takes no parameter overrides)."""
     with open(path) as f:
         text = f.read()
     line = f'backend_enable: {"true" if backend else "false"}'
@@ -32,44 +82,31 @@ def leg_kilo_config(path: str, backend: bool) -> str:
     return out
 
 
-def launch_setup(context):
-    """Build the odometry nodes for the selected method."""
-    arg = lambda name: LaunchConfiguration(name).perform(context)  # noqa: E731
-    method = arg('method')
-    if method not in METHODS:
-        raise RuntimeError(f'method:={method!r}, choose one of {METHODS}')
+def estimator(arg, method: str, files: list[str], common: dict) -> list:
+    """Return the estimator node of the method (none for external)."""
+    prefix = gate_prefix(arg, files)
     save_map = truthy(arg('save_map'))
-    respawn = truthy(arg('respawn'))
-    params = arg('params_file')
-    site = [arg('site_config')] if os.path.isfile(arg('site_config')) else []
-    lib = os.path.join(get_package_prefix('dharma_odometry'), 'lib', 'dharma_odometry')
-    gate = os.path.join(lib, 'wait_still')
-    # FAST-LIO and Leg-KILO both estimate gravity/biases at start: hold them until still.
-    gate_params = ''.join(f'--params-file {p} ' for p in (params, *site))
-    prefix = f'{gate} {gate_params}--' if truthy(arg('wait_still')) else None
-    common = {'output': 'screen', 'respawn': respawn, 'respawn_delay': 3.0}
-    sites_dir = [{'sites_dir': arg('sites_dir')}] if arg('sites_dir').strip() else []
-
-    estimators = []  # external: /Odometry and camera_init -> body come from elsewhere (sim)
     if method == 'fast_lio':
-        estimators.append(
+        params = existing('fast_lio_params_file', arg('fast_lio_params_file')) or [
+            config_file('fast_lio.yaml')
+        ]
+        site = existing('site_config', arg('site_config'))
+        extra = {'pcd_save.pcd_save_en': save_map, **sim_time(arg)}
+        return [
             Node(
                 package='fast_lio',
                 executable='fastlio_mapping',
                 name='fastlio_mapping_node',
-                parameters=[
-                    arg('fast_lio_params_file'),
-                    *site,
-                    {'pcd_save.pcd_save_en': save_map},
-                ],
+                parameters=[*params, *site, extra],
                 prefix=prefix,
                 **common,
             )
-        )
-    elif method == 'leg_kilo':
-        config = leg_kilo_config(arg('leg_kilo_config_file'), backend=save_map)
+        ]
+    if method == 'leg_kilo':
+        path = existing('leg_kilo_config_file', arg('leg_kilo_config_file'))
+        config = leg_kilo_config((path or [config_file('leg_kilo.yaml')])[0], backend=save_map)
         viewer = 'true' if truthy(arg('leg_kilo_viewer')) else 'false'
-        estimators.append(
+        return [
             Node(
                 package='legkilo',
                 executable='legkilo_node',
@@ -77,48 +114,39 @@ def launch_setup(context):
                 prefix=prefix,
                 **common,
             )
-        )
+        ]
+    return []  # external: /Odometry and camera_init -> body come from elsewhere
 
-    actions = [
-        *estimators,
+
+def launch_setup(context):
+    """Build the estimator and the monitor for the selected method."""
+
+    def arg(name: str) -> str:
+        return LaunchConfiguration(name).perform(context)
+
+    method = arg('method').strip()
+    if method not in METHODS:
+        raise ValueError(f'method:={method!r}, choose one of {METHODS}')
+    files = parameter_files(arg)
+    respawn = truthy(arg('respawn'))
+    common = {'output': 'screen', 'respawn': respawn, 'respawn_delay': RESPAWN_DELAY_SEC}
+    return [
+        *estimator(arg, method, files, common),
         Node(
-            package='dharma_odometry',
+            package=PACKAGE,
             executable='odometry_monitor_node',
             name='odometry_monitor_node',
-            parameters=[params, *site, {'leg_odom_topic': arg('leg_odom_topic')}],
-            **common,
+            parameters=[*files, *overrides(arg)],
+            arguments=['--ros-args', '--log-level', arg('log_level')],
+            output='screen',
+            respawn=True,
+            respawn_delay=1.0,
         ),
     ]
-    if truthy(arg('record')):
-        actions.append(
-            Node(
-                package='dharma_odometry',
-                executable='route_recorder_node',
-                name='route_recorder_node',
-                parameters=[params, *site, *sites_dir],
-                **common,
-            )
-        )
-    if truthy(arg('localization')):
-        actions.append(
-            IncludeLaunchDescription(
-                PythonLaunchDescriptionSource(
-                    os.path.join(
-                        get_package_share_directory('dharma_localization'),
-                        'launch',
-                        'localization.launch.py',
-                    )
-                ),
-                launch_arguments={'tags_config_file': arg('tags_config_file')}.items(),
-            )
-        )
-    return actions
 
 
 def generate_launch_description():
-    """Launch LiDAR-inertial odometry, its monitor and the route recorder."""
-    share = get_package_share_directory('dharma_odometry')
-    config = lambda name: os.path.join(share, 'config', name)  # noqa: E731
+    """Declare the arguments; the nodes are built when the launch runs."""
     return LaunchDescription(
         [
             DeclareLaunchArgument(
@@ -127,41 +155,46 @@ def generate_launch_description():
                 description='fast_lio | leg_kilo | external (default: $ODOMETRY or fast_lio)',
             ),
             DeclareLaunchArgument(
+                'params_file', default_value='', description='parameters on top of the defaults'
+            ),
+            DeclareLaunchArgument(
+                'robot_params', default_value='', description='robot profile (robot.* params)'
+            ),
+            DeclareLaunchArgument(
+                'site_config',
+                default_value='',
+                description='site parameters on top (estimator, gate, monitor); must exist if set',
+            ),
+            DeclareLaunchArgument('use_sim_time', default_value=''),
+            DeclareLaunchArgument('log_level', default_value='info'),
+            DeclareLaunchArgument(
                 'save_map',
                 default_value='false',
-                description='Teach: keep the map (FAST-LIO PCD / Leg-KILO backend). RAM grows.',
+                description='teach: keep the map (FAST-LIO PCD / Leg-KILO backend); RAM grows',
             ),
             DeclareLaunchArgument(
                 'wait_still',
                 default_value='true',
-                description='Hold the estimator (also on respawn) until the IMU is still.',
-            ),
-            DeclareLaunchArgument('respawn', default_value='false'),
-            DeclareLaunchArgument('record', default_value='true', description='route recorder'),
-            DeclareLaunchArgument(
-                'sites_dir', default_value='', description='sites root; empty: the params file'
+                description='hold the estimator (also every respawn) until the IMU is still',
             ),
             DeclareLaunchArgument(
-                'localization',
-                default_value='false',
-                description='Also start localization_node (map->odom, frame bridge).',
+                'respawn', default_value='true', description='respawn a crashed estimator'
             ),
-            DeclareLaunchArgument('tags_config_file', default_value=''),
             DeclareLaunchArgument(
-                'site_config',
+                'leg_odom_topic',
                 default_value='',
-                description='Extra parameter file applied on top of the defaults (if it exists).',
+                description='robot odometry for the speed test; empty: from the params files',
             ),
             DeclareLaunchArgument(
-                'leg_odom_topic', default_value='/robot/odom', description='"" disables the check'
+                'fast_lio_params_file', default_value='', description='empty: config/fast_lio.yaml'
             ),
-            DeclareLaunchArgument('params_file', default_value=config('odometry_params.yaml')),
-            DeclareLaunchArgument('fast_lio_params_file', default_value=config('fast_lio.yaml')),
-            DeclareLaunchArgument('leg_kilo_config_file', default_value=config('leg_kilo.yaml')),
+            DeclareLaunchArgument(
+                'leg_kilo_config_file', default_value='', description='empty: config/leg_kilo.yaml'
+            ),
             DeclareLaunchArgument(
                 'leg_kilo_viewer',
                 default_value='false',
-                description='Open the Leg-KILO Iridescence viewer (needs a display).',
+                description='open the Leg-KILO Iridescence viewer (needs a display)',
             ),
             OpaqueFunction(function=launch_setup),
         ]
