@@ -1,10 +1,14 @@
-# A small mall: one block of shops in the middle, a 3 m corridor around it, two pillars.
-# Map frame, metres. walls: polylines (repeat the first point to close), pillars: [x, y, r].
+# A small mall: one block of shops in the middle, a 3 m corridor around it, three pillars.
+# Map frame, metres. walls: polylines (repeat the first point to close) or
+# {points: [...], height: h} (default 2.5 m); pillars: [x, y, radius(, height)] (default 3 m);
+# start: [x, y, yaw_deg]; tags: frame: [x, y, z, facing_deg] (plates written to tags.json).
 walls:
-  - [[-6.0, -4.5], [6.0, -4.5], [6.0, 4.5], [-6.0, 4.5], [-6.0, -4.5]]   # outer walls
-  - [[-3.0, -1.5], [3.0, -1.5], [3.0, 1.5], [-3.0, 1.5], [-3.0, -1.5]]   # shops
+  - [[-6.0, -4.5], [6.0, -4.5], [6.0, 4.5], [-6.0, 4.5], [-6.0, -4.5]] # outer walls
+  - [[-3.0, -1.5], [3.0, -1.5], [3.0, 1.5], [-3.0, 1.5], [-3.0, -1.5]] # shops
 pillars:
   - [5.3, 3.8, 0.25]
   - [-5.3, -3.8, 0.25]
   - [0.0, 3.9, 0.2]
-start: [-4.5, -3.0, 0.0]          # x, y, yaw_deg: on the patrol loop, facing +x
+start: [-4.5, -3.0, 0.0] # on the patrol loop, facing +x
+tags:
+  base_map: [6.0, -3.0, 0.8, 180.0] # on the east wall, facing the start corridor

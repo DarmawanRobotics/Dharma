@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from dharma_sim.core.world import World, WorldError, cast_rays, circle_distances, collides
-from dharma_utils.math import Pose2D
+from dharma_utils.math import Pose2D, quat_from_rpy, quat_to_matrix
 
 BOX = World.from_dict(
     {
@@ -71,8 +71,13 @@ def test_world_file_loads(tmp_path):
     assert world.segments.shape == (3, 5) and world.circles.shape == (2, 4)
     assert world.segments[2, 4] == pytest.approx(0.4) and world.circles[1, 3] == 0.5
     assert world.start.yaw == pytest.approx(math.pi / 2)
-    x, y, z, _, _, qz, _ = world.tags['base_map']
-    assert (x, y, z) == (1.0, 0.5, 1.2) and qz == pytest.approx(1.0)
+    tag = world.tags['base_map']
+    assert tag[:3] == (1.0, 0.5, 1.2)
+    normal = quat_to_matrix(tag[3:])[:, 2]  # the plate faces -x (180 deg)
+    assert normal == pytest.approx([-1.0, 0.0, 0.0], abs=1e-9)
+    assert tag[3:] == pytest.approx(
+        quat_from_rpy(-math.pi / 2, 0.0, math.pi / 2)
+    )  # as localization
 
 
 @pytest.mark.parametrize(

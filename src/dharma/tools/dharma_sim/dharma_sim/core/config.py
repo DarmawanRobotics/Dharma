@@ -31,6 +31,11 @@ class LidarConfig:
     point_dropout: float = param(0.0, min=0.0, max=1.0, doc='fraction of returns lost at random')
     floor_returns: bool = param(True, live=False, doc='rays pointing down hit the floor')
 
+    @property
+    def imu_in_base(self) -> tuple[float, float, float]:
+        """Return the IMU (FAST-LIO body) in base_link: mount + imu_xyz (no rotation)."""
+        return tuple(float(m + i) for m, i in zip(self.mount_xyz, self.imu_xyz, strict=True))
+
     def validate(self) -> list[str]:
         """Return cross-field problems."""
         problems = []

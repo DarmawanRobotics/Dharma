@@ -13,7 +13,7 @@ import math
 import numpy as np
 import yaml
 
-from dharma_utils.math import Pose2D
+from dharma_utils.math import Pose2D, quat_from_rpy
 
 WALL_HEIGHT = 2.5  # m, default for walls without a height
 PILLAR_HEIGHT = 3.0  # m, default for pillars without a height
@@ -92,10 +92,16 @@ def _circle(values, default_height: float) -> tuple:
 
 
 def _tag(values) -> tuple:
-    """Return the tag pose (x, y, z, qx, qy, qz, qw) of [x, y, z, yaw_deg] (a wall plate)."""
-    x, y, z, yaw_deg = (float(v) for v in values)
-    half = math.radians(yaw_deg) / 2.0
-    return (x, y, z, 0.0, 0.0, math.sin(half), math.cos(half))
+    """
+    Return the tag pose (x, y, z, qx, qy, qz, qw) of a wall plate [x, y, z, facing_deg].
+
+    facing_deg is the map direction the plate faces. The tag frame has z along that normal
+    (towards the viewer), x to the viewer's left and y down, the detector convention the
+    dharma_localization tests use.
+    """
+    x, y, z, facing_deg = (float(v) for v in values)
+    q = quat_from_rpy(-math.pi / 2.0, 0.0, math.radians(facing_deg) - math.pi / 2.0)
+    return (x, y, z, *(float(v) for v in q))
 
 
 def segment_distances(segments: np.ndarray, ox: float, oy: float, angles: np.ndarray):
