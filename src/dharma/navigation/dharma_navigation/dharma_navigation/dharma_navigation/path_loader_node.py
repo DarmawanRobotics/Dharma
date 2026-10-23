@@ -34,8 +34,6 @@ class PathLoaderNode(DharmaNode):
         self.create_service(LoadPath, 'navigation/load_path', self.on_load)
         if self.config.republish_sec > 0.0:
             self.every(self.config.republish_sec, self.publish_paths)
-        else:
-            self.every(1.0, lambda: None, steady=True)  # wakes the executor for shutdown
         start = self.config.route or self.remembered()
         if start:
             ok, message = self.load(start)

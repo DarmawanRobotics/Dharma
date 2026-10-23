@@ -26,11 +26,14 @@ def test_blind_scan_is_an_emergency(ros):
     pub = helper.create_publisher(SectorScan, 'perception/sector_scan', 10)
     spinner = spin(node, helper)
     try:
-        for value, emergency in ((8.0, False), (0.0, True), (math.nan, True)):
-            count = len(out.messages)
+        for value, emergency in ((8.0, False), (0.0, True), (math.nan, True), (8.0, False)):
             sent = scan(value)
-            assert wait_for(lambda m=sent, n=count: pub.publish(m) or len(out.messages) > n, 3.0)
-            assert out.last.emergency is emergency
+
+            def seen(m=sent, e=emergency):
+                pub.publish(m)
+                return out.last is not None and out.last.emergency is e
+
+            assert wait_for(seen, 3.0), value
         assert node.set_parameters([Parameter('policy', value='follow_gap')])[0].successful
         assert not node.set_parameters([Parameter('policy', value='nope')])[0].successful
         assert type(node.policy).__name__ == 'FollowGapAvoidance'

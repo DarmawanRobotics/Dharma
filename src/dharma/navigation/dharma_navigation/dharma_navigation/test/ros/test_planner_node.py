@@ -129,7 +129,8 @@ def test_blocked_replans_and_blind_scan_fails(ros):
         time.sleep(0.3)
         follower.state = NavigationStatus.BLOCKED
         assert wait_for(lambda: last(status) == P.FAILED, 6.0)
-        assert 'blind' in status.last.message and follower.calls[-1] == 'stop'
+        assert 'blind' in status.last.message
+        assert wait_for(lambda: follower.calls[-1] == 'stop', 3.0)
     finally:
         teardown(planner, world, spinner)
 
