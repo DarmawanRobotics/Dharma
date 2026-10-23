@@ -1,0 +1,153 @@
+"""odometry.launch.py: argument parsing, params file order, #17, method external; configs."""
+
+import importlib.util
+from pathlib import Path
+import shutil
+import subprocess
+
+from launch_ros.actions import Node
+import pytest
+import yaml
+
+from launch import LaunchContext
+
+ROOT = Path(__file__).resolve().parents[2]
+LAUNCH_FILE = ROOT / 'launch' / 'odometry.launch.py'
+DEFAULTS = {
+    'method': 'external',
+    'params_file': '',
+    'robot_params': '',
+    'site_config': '',
+    'use_sim_time': '',
+    'log_level': 'info',
+    'save_map': 'false',
+    'wait_still': 'true',
+    'respawn': 'true',
+    'leg_odom_topic': '',
+    'fast_lio_params_file': '',
+    'leg_kilo_config_file': '',
+    'leg_kilo_viewer': 'false',
+}
+
+
+@pytest.fixture
+def launch_module(monkeypatch):
+    """The launch file as a module, reading config/ from the source tree."""
+    spec = importlib.util.spec_from_file_location('odometry_launch', LAUNCH_FILE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, 'config_file', lambda name: str(ROOT / 'config' / name))
+    monkeypatch.setattr(module, 'get_package_prefix', lambda _: '/opt/odo')
+    return module
+
+
+def args(**values):
+    merged = {**DEFAULTS, **values}
+    return lambda name: merged[name]
+
+
+def context(**values) -> LaunchContext:
+    ctx = LaunchContext()
+    ctx.launch_configurations.update({**DEFAULTS, **values})
+    return ctx
+
+
+def test_show_args_smoke():
+    ros2 = shutil.which('ros2')
+    if ros2 is None:
+        pytest.skip('ros2 CLI not available')
+    result = subprocess.run(
+        [ros2, 'launch', str(LAUNCH_FILE), '--show-args'],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    for name in DEFAULTS:
+        assert f"'{name}'" in result.stdout
+    for removed in ('localization', 'record', 'sites_dir', 'tags_config_file'):
+        assert f"'{removed}'" not in result.stdout
+
+
+def test_external_starts_only_the_monitor(launch_module):
+    actions = launch_module.launch_setup(context())
+    assert len(actions) == 1 and isinstance(actions[0], Node)
+
+
+def test_unknown_method_fails(launch_module):
+    with pytest.raises(ValueError, match='method'):
+        launch_module.launch_setup(context(method='lio_sam'))
+
+
+def test_missing_site_config_fails_the_launch(launch_module):
+    """#17: a mistyped site_config was silently ignored."""
+    with pytest.raises(FileNotFoundError, match='site_config'):
+        launch_module.launch_setup(context(site_config='/no/such/site.yaml'))
+    with pytest.raises(FileNotFoundError, match='params_file'):
+        launch_module.parameter_files(args(params_file='/no/such/params.yaml'))
+
+
+def test_parameter_files_in_order(launch_module, tmp_path):
+    robot, params, site = (tmp_path / n for n in ('robot.yaml', 'params.yaml', 'site.yaml'))
+    for f in (robot, params, site):
+        f.write_text('{}\n')
+    files = launch_module.parameter_files(
+        args(robot_params=str(robot), params_file=str(params), site_config=str(site))
+    )
+    assert files == [
+        str(ROOT / 'config' / 'odometry_params.yaml'),
+        str(robot),
+        str(params),
+        str(site),
+    ]
+    assert launch_module.parameter_files(args()) == [str(ROOT / 'config' / 'odometry_params.yaml')]
+
+
+def test_empty_arguments_never_override(launch_module):
+    assert launch_module.overrides(args()) == []
+    assert launch_module.overrides(args(use_sim_time='true', leg_odom_topic='/legs')) == [
+        {'use_sim_time': True, 'leg_odom_topic': '/legs'}
+    ]
+    assert launch_module.overrides(args(use_sim_time='false')) == [{'use_sim_time': False}]
+
+
+def test_gate_prefix_carries_every_file(launch_module):
+    files = ['/a/odometry_params.yaml', '/b/site config.yaml']
+    prefix = launch_module.gate_prefix(args(), files)
+    assert prefix.startswith('/opt/odo/lib/dharma_odometry/wait_still --params-file ')
+    assert "'/b/site config.yaml'" in prefix and prefix.endswith(' --')
+    assert launch_module.gate_prefix(args(wait_still='false'), files) is None
+
+
+def test_fast_lio_gets_the_estimator_and_the_monitor(launch_module):
+    actions = launch_module.launch_setup(context(method='fast_lio'))
+    assert len(actions) == 2
+
+
+def test_leg_kilo_config_sets_backend(launch_module):
+    out = Path(launch_module.leg_kilo_config(str(ROOT / 'config' / 'leg_kilo.yaml'), True))
+    try:
+        config = yaml.safe_load(out.read_text())
+        assert config['backend_enable'] is True
+        assert config['init_type'] == 2  # O1: gravity-aligned start
+    finally:
+        out.unlink()
+
+
+def test_fast_lio_does_not_estimate_the_factory_extrinsic():
+    """#8: the Mid-360 IMU is factory calibrated."""
+    config = yaml.safe_load((ROOT / 'config' / 'fast_lio.yaml').read_text())
+    mapping = config['fastlio_mapping_node']['ros__parameters']['mapping']
+    assert mapping['extrinsic_est_en'] is False
+
+
+def test_default_params_are_known_parameters():
+    """Every key of config/odometry_params.yaml is a declared parameter (typo guard)."""
+    from dharma_odometry.core.config import MonitorConfig, StillConfig
+    from dharma_utils.config import entries
+
+    config = yaml.safe_load((ROOT / 'config' / 'odometry_params.yaml').read_text())
+    for section, cls in (('odometry_gate', StillConfig), ('odometry_monitor_node', MonitorConfig)):
+        names = {e.name for e in entries(cls)}
+        assert set(config[section]['ros__parameters']) <= names

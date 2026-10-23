@@ -4,7 +4,7 @@
 # odometry.launch.py overrides backend_enable with save_map.
 
 # Dharma outputs (fork options)
-odom_frame: camera_init          ## same frames as FAST-LIO, so localization_node needs no change
+odom_frame: camera_init          ## same frames as FAST-LIO, so the localization bridge is the same
 body_frame: body
 publish_path: false              ## upstream /path grows forever
 backend_enable: false            ## submaps + loop closure + result/temp recording (teach only)
@@ -18,7 +18,10 @@ sensor_type: LIO                 ## LO: lidar only, LIO: lidar + imu, KILO: lida
 
 # Initialization (Require stationary state at the beginning)
 gravity: 9.81
-init_type: 1                     ## Dharma: 1, camera_init = IMU frame at start, like FAST-LIO. 1: Identity (R=I, g from mean acc); 2: GravityAlignment (R aligns acc to world gravity, g=[0,0,-G])
+## init_type (fork option): 1: Identity (R = I, gravity from the mean acc, camera_init = IMU at
+## start); 2: GravityAlignment (R aligns the mean acc to world gravity, g = [0, 0, -G]).
+## Dharma: 2, so camera_init has z up even when the robot starts slightly tilted (O1).
+init_type: 2
 
 # Extrinsic: rigid body transform from LiDAR frame to IMU frame (T_I_L)
 # meaning: LiDAR coordinate system expressed in IMU coordinate system
