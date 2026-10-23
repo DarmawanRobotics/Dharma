@@ -1,0 +1,37 @@
+"""Entry point boilerplate: init, spin, run shutdown hooks while ROS still works, clean up."""
+
+import signal
+
+import rclpy
+from rclpy.executors import (
+    ExternalShutdownException,
+    MultiThreadedExecutor,
+    SingleThreadedExecutor,
+)
+from rclpy.signals import SignalHandlerOptions
+
+
+def _raise_interrupt(*_):
+    raise KeyboardInterrupt
+
+
+def run(node_factory, *, threads: int = 1, args=None):
+    """Create the node, spin it and stop it cleanly on Ctrl-C or SIGTERM."""
+    rclpy.init(args=args, signal_handler_options=SignalHandlerOptions.NO)
+    signal.signal(signal.SIGTERM, _raise_interrupt)
+    node = None
+    try:
+        node = node_factory()
+        executor = (
+            MultiThreadedExecutor(num_threads=threads) if threads > 1 else SingleThreadedExecutor()
+        )
+        executor.add_node(node)
+        executor.spin()
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    finally:
+        if node is not None:
+            if rclpy.ok():
+                node.run_shutdown_hooks()
+            node.destroy_node()
+        rclpy.try_shutdown()
