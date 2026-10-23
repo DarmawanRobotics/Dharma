@@ -98,3 +98,40 @@ def level_rotation(
 def tilt_angle(rotation: np.ndarray) -> float:
     """Return the angle (rad) between the rotated z axis and z."""
     return math.acos(max(-1.0, min(1.0, float(np.asarray(rotation)[2, 2]))))
+
+
+class Leveler:
+    """Levels a (re)started odometry once still, or gives up after timeout_sec (0: never)."""
+
+    def __init__(self, limits: StillLimits, timeout_sec: float, enabled: bool = True):
+        self.window = StillWindow(limits)
+        self.timeout_sec = timeout_sec
+        self.enabled = enabled
+        self.since: float | None = None
+
+    def restart(self):
+        """Forget the IMU window: the odometry starts over at a new pose."""
+        self.window.samples.clear()
+        self.since = None
+
+    def add(self, stamp: float, accel, gyro):
+        """Add an IMU sample."""
+        if self.enabled:
+            self.window.add(stamp, accel, gyro)
+
+    def level(self, r_base_imu, r_init_body, now: float) -> tuple[np.ndarray | None, bool, str]:
+        """Return (level rotation or None, decided, reason)."""
+        if not self.enabled:
+            return None, True, 'leveling disabled'
+        if self.since is None:
+            self.since = now
+        force, reason = self.window.mean_specific_force()
+        if force is not None:
+            level, reason = level_rotation(
+                force, r_base_imu, r_init_body, self.window.limits.max_tilt
+            )
+            if level is not None:
+                return level, True, ''
+        if self.timeout_sec > 0.0 and now - self.since >= self.timeout_sec:
+            return None, True, f'not leveled after {self.timeout_sec:.0f} s: {reason}'
+        return None, False, reason
