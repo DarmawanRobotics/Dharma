@@ -129,7 +129,7 @@ class RefineConfig:
         0.5, min=0.0, max=1.0, live=False, doc='mean likelihood needed to accept a match'
     )
     max_sigma_m: float = param(
-        0.05, min=0.001, max=1.0, unit='m', live=False, doc='largest accepted position sigma'
+        0.045, min=0.001, max=1.0, unit='m', live=False, doc='largest accepted position sigma'
     )
     min_occupied: int = param(
         200, min=10, max=1000000, live=False, doc='occupied cells near the robot needed to match'
