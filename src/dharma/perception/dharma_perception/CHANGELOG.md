@@ -5,16 +5,58 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-10-23
+
+### Added
+
+- Leveling: points rotated by roll/pitch of the base in odom (TF) before the height band.
+- Height band relative to the floor from `robot.base_height`; optional ground segmentation.
+- k-th nearest point per sector (`front.k`, `safety.k`), sector counts configurable.
+- Obstacle memory in the odom frame for the near-field blind zone, merged into the safety scan.
+- Livox tag-bit noise filter (adhesion, particles, other; configurable confidence).
+- Blindness per azimuth region; watchdog publishing BLOCKED scans when no usable cloud arrives.
+- Typed, validated parameters (`input.*`, `front.*`, `safety.*`, `filter.*`, `memory.*`,
+  `blind.*`) and the shared `robot.*` profile.
+- Launch arguments `robot_params`, `use_sim_time`, `log_level`, `fiducials`, camera topics.
+- Unit tests for core, node tests with raw Livox bytes, style test, shared tooling and CI.
+
+### Changed
+
+- Package split into `core/` (pure), `utils/` and thin `DharmaNode` nodes.
+- Self filter from the robot footprint (`filter.self_margin`), frames from `robot.frames`.
+- Missing sensor TF, missing leveling TF and processing errors publish BLOCKED scans.
+- Livox parser validates every length, reads big endian too, returns tags.
+- Nodes respawn in launch; empty launch arguments never override parameter files.
+- Depends on dharma_utils; deps.repos at main.
+
+### Fixed
+
+- Floor in the band 1.4-2.9 m ahead when the body pitches 2 deg (P1).
+- Low objects near the robot dropping out of the safety scan (B4).
+- A malformed cloud killing the node (#4).
+- Livox noise points blocking sectors (#12).
+- Livox path without a real test (#16).
+
+### Removed
+
+- `visitor_tracker_node`, visitor clustering, camera people fusion and their parameters.
+- Footprint box parameters (`self_filter_*`), corridor marker parameters, `num_sectors` field.
+- ament_flake8 / pep257 / copyright tests, `livox_ros_driver2` and `tf_transformations`
+  dependencies.
+
 ## [0.1.1] - 2026-10-18
 
 ### Added
+
 - CI builds and tests on ROS 2 Humble and Jazzy.
 - `docs/` with a short overview.
 
 ## [0.1.0] - 2026-10-18
 
 ### Added
+
 - Split out of Molly (with the Pashupati history it grew from) as part of the Dharma stack.
 
 ### Changed
+
 - Packages renamed `molly_*` → `dharma_*`; default paths under `~/dharma` and `~/.dharma`.
