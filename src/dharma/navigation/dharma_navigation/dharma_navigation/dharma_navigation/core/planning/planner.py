@@ -148,10 +148,17 @@ class Planner:
 
 
 def remaining_length(path_xy: np.ndarray, x: float, y: float) -> float:
-    """Return the length still to walk from the path point nearest to (x, y)."""
+    """Return the path length after the projection of (x, y), plus the distance to it."""
     path = np.asarray(path_xy, dtype=float).reshape(-1, 2)
     if len(path) == 0:
         return 0.0
-    nearest = int(np.argmin(np.hypot(path[:, 0] - x, path[:, 1] - y)))
-    rest = path[nearest:]
-    return float(math.hypot(rest[0, 0] - x, rest[0, 1] - y) + arc_lengths(rest)[-1])
+    if len(path) == 1:
+        return float(math.hypot(path[0, 0] - x, path[0, 1] - y))
+    s = arc_lengths(path)
+    a, ab = path[:-1], np.diff(path, axis=0)
+    length2 = np.maximum((ab * ab).sum(axis=1), 1e-12)
+    t = np.clip(((np.array([x, y]) - a) * ab).sum(axis=1) / length2, 0.0, 1.0)
+    foot = a + t[:, None] * ab
+    gap = np.hypot(foot[:, 0] - x, foot[:, 1] - y)
+    k = int(np.argmin(gap))
+    return float(gap[k] + s[-1] - (s[k] + t[k] * np.sqrt(length2[k])))

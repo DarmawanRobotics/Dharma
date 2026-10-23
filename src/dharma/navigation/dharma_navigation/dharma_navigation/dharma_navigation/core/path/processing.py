@@ -123,3 +123,10 @@ def process_route(
             ]
         route.append(points[b])
     return route, deviation
+
+
+def process(points: list[RoutePoint], config) -> tuple[list[RoutePoint], float]:
+    """Process a route with a ProcessingConfig (spacing and smoothing weights)."""
+    return process_route(
+        points, config.spacing, config.smooth_weight_data, config.smooth_weight_smooth
+    )

@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from dharma_navigation.core.config.loader import ProcessingConfig
 from dharma_utils.config import nested, param
 
 AVOIDANCE_MODES = ('path_shift', 'reactive', 'off')
@@ -29,9 +30,9 @@ class SpeedConfig:
         """Return cross-field problems."""
         problems = []
         if self.min_speed > self.cruise:
-            problems.append('speed.min_speed must not exceed speed.cruise')
+            problems.append('min_speed must not exceed cruise')
         if self.approach_speed > self.cruise:
-            problems.append('speed.approach_speed must not exceed speed.cruise')
+            problems.append('approach_speed must not exceed cruise')
         return problems
 
 
@@ -77,9 +78,9 @@ class SafetyConfig:
         """Return cross-field problems."""
         problems = []
         if self.tf_compensate_sec > self.tf_timeout_sec:
-            problems.append('safety.tf_compensate_sec must not exceed safety.tf_timeout_sec')
+            problems.append('tf_compensate_sec must not exceed tf_timeout_sec')
         if self.off_path_slow > self.off_path_stop:
-            problems.append('safety.off_path_slow must not exceed safety.off_path_stop')
+            problems.append('off_path_slow must not exceed off_path_stop')
         return problems
 
 
@@ -200,13 +201,14 @@ class FollowerConfig:
     join: JoinConfig = nested(JoinConfig)
     hooks: HookConfig = nested(HookConfig)
     regulator: RegulatorConfig = nested(RegulatorConfig)
+    processing: ProcessingConfig = nested(ProcessingConfig)
     markers: bool = param(True, doc='publish RViz markers')
 
     def validate(self) -> list[str]:
-        """Return cross-field problems (the controller must be registered)."""
+        """Return cross-field problems (nested sections validate themselves)."""
         from dharma_navigation.core.controllers import CONTROLLERS
 
-        problems = self.speed.validate() + self.safety.validate()
+        problems = []
         if self.controller not in CONTROLLERS:
             problems.append(f'controller: unknown {self.controller!r}, use {CONTROLLERS.names()}')
         if self.critical_battery > self.low_battery:
