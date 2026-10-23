@@ -105,3 +105,11 @@ def test_pointcloud_roundtrip_and_errors():
     msg.data = bytes(msg.data)[:20]
     with pytest.raises(CloudError):
         read_xyz(msg)
+
+
+def test_node_logger_changes_level_at_one_call_site(ros):
+    node = DharmaNode('levels')
+    for level in ('info', 'error', 'warning', 'debug', 'info'):
+        getattr(node.log, level)('same message', message='field named message')
+    node.log.event('estop_engaged', message='kept as a field')
+    node.destroy_node()
