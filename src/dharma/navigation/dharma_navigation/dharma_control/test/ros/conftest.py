@@ -101,7 +101,7 @@ class Rig:
         """Wait for discovery, the first scans and navigation re-armed by silence."""
         assert wait_for(lambda: self.scan_pub.get_subscription_count() > 0, timeout)
         assert wait_for(lambda: self.nav.get_subscription_count() > 0, timeout)
-        assert wait_for(lambda: self.out.subscription.get_publisher_count() > 0, timeout)
+        assert wait_for(lambda: self.helper.count_publishers('cmd_vel') > 0, timeout)
         assert self.wait_status(lambda s: s.armed and s.field == ControlStatus.FIELD_CLEAR)
 
     def close(self):

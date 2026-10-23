@@ -244,3 +244,22 @@ def test_shutdown_hook_publishes_zeros(make_rig):
     rig.mux.run_shutdown_hooks()
     assert wait_for(lambda: len(rig.out.messages) - start >= 3, 2.0)
     assert not moving(rig.outputs_since(start))
+
+
+def test_watchdog_and_hold_run_on_steady_time_with_sim_time(make_rig):
+    """Finding #4: use_sim_time with a stopped /clock must not disable the watchdog or hold."""
+    rig = make_rig(ready=False, use_sim_time=True)
+    assert wait_for(lambda: rig.remote['handheld'].get_subscription_count() > 0, 5.0)
+    assert rig.mode('remote', 'handheld').success  # scan stamps are "future" for sim time 0
+    assert rig.wait_status(lambda s: s.field == ControlStatus.FIELD_STALE)
+    rearm(rig, rig.remote['handheld'])
+    out = drive(rig, rig.remote['handheld'], twist(0.5))
+    assert out and out[-1].linear.x == pytest.approx(0.15, abs=1e-3)  # creeps: stale scan
+    start = len(rig.out.messages)
+    time.sleep(0.6)
+    after = rig.outputs_since(start)
+    assert len(after) == 1 and not moving(after)  # one zero after remote_timeout_sec
+    rig.call(rig.engage)
+    start = len(rig.out.messages)
+    time.sleep(0.5)
+    assert len(rig.outputs_since(start)) >= 4  # hold stream at estop_hold_hz
