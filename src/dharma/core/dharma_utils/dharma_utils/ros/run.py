@@ -10,6 +10,8 @@ from rclpy.executors import (
 )
 from rclpy.signals import SignalHandlerOptions
 
+WAKE_UP_SEC = 0.1
+
 
 def _raise_interrupt(*_):
     raise KeyboardInterrupt
@@ -26,7 +28,9 @@ def run(node_factory, *, threads: int = 1, args=None):
             MultiThreadedExecutor(num_threads=threads) if threads > 1 else SingleThreadedExecutor()
         )
         executor.add_node(node)
-        executor.spin()
+        # Wake up regularly so Python signal handlers run even for nodes without timers.
+        while rclpy.ok():
+            executor.spin_once(timeout_sec=WAKE_UP_SEC)
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
