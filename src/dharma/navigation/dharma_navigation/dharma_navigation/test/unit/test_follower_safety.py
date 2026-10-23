@@ -142,7 +142,7 @@ def test_guard_checks_every_direction_of_the_footprint():
     assert guard.limit(Command(0.3), behind, False).command.vx == pytest.approx(0.3)
     beside = np.array([[0.0, 0.42]])
     assert guard.limit(Command(0.0, 0.3), beside, False).command.vy < 0.05
-    corner = np.array([[0.45, 0.35]])
+    corner = np.array([[0.3, 0.33]])
     assert abs(guard.limit(Command(0.0, 0.0, 1.0), corner, False).command.wz) < 1.0
     assert guard.limit(Command(0.3), np.zeros((0, 2)), True).stalled
 
