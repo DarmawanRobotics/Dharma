@@ -1,0 +1,149 @@
+"""In-process node tests: leveled bridge, tags, record_tags while TF flows, path guard."""
+
+import json
+import math
+import time
+
+import numpy as np
+import pytest
+
+rclpy = pytest.importorskip('rclpy')
+
+from geometry_msgs.msg import PoseWithCovarianceStamped  # noqa: E402
+from harness import BASE_HEIGHT, START_TILT, TAG_IN_MAP, Harness  # noqa: E402
+from rclpy.time import Time  # noqa: E402
+from std_srvs.srv import Trigger  # noqa: E402
+from tf2_msgs.msg import TFMessage  # noqa: E402
+
+from dharma_interfaces.msg import LocalizationStatus  # noqa: E402
+from dharma_interfaces.srv import LoadFile  # noqa: E402
+from dharma_utils.math import Pose2D, tilt_of  # noqa: E402
+from dharma_utils.ros.convert import transform_to_matrix  # noqa: E402
+from dharma_utils.testing import Collector, wait_for  # noqa: E402
+
+NONE, LOCALIZED = LocalizationStatus.NONE, LocalizationStatus.LOCALIZED
+
+
+@pytest.fixture
+def loc(request, tmp_path):
+    name = request.node.name.replace('[', '_').replace(']', '')
+    harness = Harness(
+        name,
+        {
+            'sites_dir': str(tmp_path),
+            'tag.record_duration_sec': 1.0,
+            'tag.record_min_samples': 3,
+            'tag.min_interval_sec': 0.0,
+            'leveling.window_sec': 0.3,
+            'tag.frames': ['base_map'],
+        },
+    )
+    yield harness
+    harness.close()
+
+
+def lookup(loc, target, source):
+    try:
+        return transform_to_matrix(loc.buffer.lookup_transform(target, source, Time()).transform)
+    except Exception:
+        return None
+
+
+def test_bridge_levels_odom_and_reset_clears(loc):
+    """O1: odom is gravity-aligned; base_link at start sits at the odom origin."""
+    assert wait_for(lambda: loc.state() == NONE, 5.0)
+    assert loc.bridge_up()
+    assert loc.node.bridge.leveled
+    assert wait_for(lambda: lookup(loc, 'odom', 'base_link') is not None, 5.0)
+    odom_base = lookup(loc, 'odom', 'base_link')
+    assert np.allclose(odom_base[:3, 3], 0.0, atol=1e-3)
+    assert tilt_of(odom_base) == pytest.approx(START_TILT, abs=0.01)
+    assert loc.call(Trigger, 'localization/assume_origin', Trigger.Request()).success
+    assert wait_for(lambda: loc.state() == LOCALIZED, 3.0)
+    assert loc.status.last.source == 'origin'
+    result = loc.call(Trigger, 'localization/reset', Trigger.Request())
+    assert result.success and 'origin' in result.message
+    assert wait_for(lambda: loc.state() == NONE, 3.0)
+
+
+def test_record_tags_keeps_tf_flowing_and_relocalizes(loc, tmp_path):
+    """L2 + #2: record refuses when not localized; while it runs map->odom keeps coming."""
+    path = tmp_path / 'site' / 'tags.json'
+    request = LoadFile.Request(path='site/tags.json', create=True)
+    created = loc.call(LoadFile, 'localization/load_tags', request)
+    assert created.success, created.message
+    assert json.loads(path.read_text()) == {}
+    assert loc.bridge_up()
+    refused = loc.call(Trigger, 'localization/record_tags', Trigger.Request())
+    assert not refused.success and 'not localized' in refused.message
+    with loc.robot.lock:
+        loc.robot.robot = Pose2D(0.3, -0.2, 0.25)
+    assert wait_for(lambda: abs(loc.node.odom_base().yaw - 0.25) < 1e-3, 3.0)  # odometry caught up
+    pose = PoseWithCovarianceStamped()
+    pose.header.frame_id = 'map'
+    pose.pose.pose.position.x, pose.pose.pose.position.y = 0.3, -0.2
+    pose.pose.pose.orientation.z, pose.pose.pose.orientation.w = math.sin(0.125), math.cos(0.125)
+    publisher = loc.probe.create_publisher(PoseWithCovarianceStamped, '/initialpose', 1)
+    assert wait_for(lambda: publisher.get_subscription_count() > 0, 3.0)
+    publisher.publish(pose)
+    assert wait_for(lambda: loc.state() == LOCALIZED, 3.0)
+    assert loc.status.last.source == 'pose_estimate'
+    loc.robot.tag_visible = True
+    stamps = []
+    tf = Collector(loc.probe, TFMessage, '/tf', 100)
+    client = loc.client(Trigger, 'localization/record_tags')
+    assert wait_for(client.service_is_ready, 3.0)
+    future = client.call_async(Trigger.Request())
+    started = time.monotonic()
+    assert wait_for(future.done, 8.0)
+    for msg in list(tf.messages):
+        stamps += [t.header.stamp for t in msg.transforms if t.child_frame_id == 'odom']
+    result = future.result()
+    assert result.success, result.message
+    assert time.monotonic() - started >= 0.9
+    assert len(stamps) >= 10, 'map->odom stopped while recording'
+    saved = json.loads(path.read_text())['base_map']
+    # map z is measured from base_link at start (odom origin), 0.35 m above the floor
+    expected = TAG_IN_MAP[:3, 3] - (0.0, 0.0, BASE_HEIGHT)
+    assert [saved[k] for k in 'xyz'] == pytest.approx(list(expected), abs=0.01)
+    # odometry restarts elsewhere: the tag in view localizes again (auto_localize)
+    loc.robot.tag_visible = False
+    time.sleep(0.6)  # the last detection gets older than tag.max_age_sec
+    loc.node.on_restart(None)
+    assert wait_for(lambda: loc.state() == NONE, 3.0)
+    with loc.robot.lock:
+        loc.robot.robot = Pose2D(0.5, 0.3, -0.2)
+    loc.robot.tag_visible = True
+    assert wait_for(lambda: loc.state() == LOCALIZED, 5.0)
+    assert loc.status.last.source == 'tag:base_map'
+    estimator = loc.node.localizer.estimator
+    target = Pose2D(0.5, 0.3, -0.2)
+    assert wait_for(lambda: estimator.base_pose().distance(target) < 0.02, 3.0)
+    assert estimator.base_pose().yaw == pytest.approx(-0.2, abs=0.01)
+    circular = loc.call(Trigger, 'localization/record_tags', Trigger.Request())
+    assert not circular.success and 'circular' in circular.message
+
+
+def test_load_tags_path_guard_and_corrupt_file(loc, tmp_path):
+    """#12: paths outside sites_dir are refused; #3: a corrupt file never crashes the node."""
+    outside = loc.call(LoadFile, 'localization/load_tags',
+                       LoadFile.Request(path='../evil/tags.json', create=True))  # fmt: skip
+    assert not outside.success and 'outside' in outside.message
+    assert not (tmp_path.parent / 'evil').exists()
+    absolute = loc.call(LoadFile, 'localization/load_tags', LoadFile.Request(path='/tmp/x.json'))
+    assert not absolute.success
+    empty = loc.call(LoadFile, 'localization/load_tags', LoadFile.Request(path=' '))
+    assert not empty.success
+    broken = tmp_path / 'broken' / 'tags.json'
+    broken.parent.mkdir()
+    broken.write_text('{"base_map": ')
+    loaded = loc.call(LoadFile, 'localization/load_tags', LoadFile.Request(path=str(broken)))
+    assert loaded.success and '0 tag(s)' in loaded.message and 'problem' in loaded.message
+    assert loc.bridge_up()
+    assert loc.call(Trigger, 'localization/assume_origin', Trigger.Request()).success
+    loc.robot.tag_visible = True
+    recorded = loc.call(Trigger, 'localization/record_tags', Trigger.Request())
+    assert not recorded.success and 'untouched' in recorded.message
+    assert broken.read_text() == '{"base_map": '
+    start = loc.call(Trigger, 'localization/start', Trigger.Request())
+    assert not start.success and 'no tags' in start.message
