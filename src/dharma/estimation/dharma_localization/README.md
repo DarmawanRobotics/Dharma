@@ -2,8 +2,8 @@
 
 # dharma_localization
 
-**`map → odom` from fiducial markers: AprilTags in view localize the robot on its map and correct
-the drift, with per-site tag files, an RViz pose estimate and new-map origins.**
+**`map → odom` from an EKF: fiducials in view, operator pose estimates and optional scan
+matching correct the LiDAR-inertial odometry, through a gate that grows with the uncertainty.**
 
 [![CI](https://github.com/DarmawanRobotics/dharma_localization/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/dharma_localization/actions/workflows/ci.yml)
 [![ROS 2](https://img.shields.io/badge/ROS%202-Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
@@ -12,15 +12,15 @@ the drift, with per-site tag files, an RViz pose estimate and new-map origins.**
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-[Node](#node) · [Launch](#launch) · [Build](#build) · [Docs](docs/README.md)
+[Node](#node) · [Estimator](#estimator) · [Launch](#launch) · [Build](#build) · [Docs](docs/README.md)
 
 </div>
 
 ---
 
 A map's frame is the frame its tags were recorded in: a tag in view puts the robot back on that
-map wherever it starts. Any marker detector works as long as it puts the marker frames on TF
-(`apriltag_ros` today, ArUco next).
+map wherever it starts. Any marker detector works as long as it puts the marker frames under the
+camera optical frame on TF (`apriltag_ros` today).
 
 ```
 map → odom → camera_init → body → base_link
@@ -28,64 +28,118 @@ map → odom → camera_init → body → base_link
 
 ## Node
 
-`localization_node` bridges the LiDAR-inertial odometry into this tree (`odom → camera_init` and
-`body → base_link`, static, from the URDF's `base_link → livox_imu_frame`) and keeps `map → odom`
-right: a planar (x, y, yaw) correction set from a tag, an RViz *2D Pose Estimate*, or the current
-pose taken as the origin of a new map. It is republished on `/tf` at `map_odom_hz` (REP-105), so
-every correction reaches the other nodes at once.
+`localization_node` bridges the LiDAR-inertial odometry into this tree with two static
+transforms: `odom → camera_init = L · T_base_imu` and `body → base_link = T_base_imu⁻¹`, where
+`T_base_imu` comes from the URDF and `L` is the roll and pitch of the base at the odometry start,
+measured by the IMU while standing still. So `odom` is **gravity-aligned** (z up, x the start
+heading) and starts at `base_link`. After `odometry/restarted` it is leveled again for the new
+start. `map → odom` is broadcast on `/tf` at `publish_hz`.
 
-| Interface | Type | |
-|---|---|---|
-| `localization/start` | `std_srvs/Trigger` | localize from a visible tag |
-| `localization/record_tags` | `std_srvs/Trigger` | average the map pose of the visible tags and save them into the active tags file |
-| `localization/load_tags` | `dharma_interfaces/LoadFile` | switch the tags file (one per site); `create` starts an empty one |
-| `localization/assume_origin` | `std_srvs/Trigger` | the current pose becomes the map origin |
-| `localization/reset` | `std_srvs/Trigger` | forget `map → odom`, localize again |
-| `localization/status` | `std_msgs/String`, latched | `none`, `tag:<frame>`, `pose_estimate`, `origin` |
-| `localization/pose` | `geometry_msgs/PoseStamped` | `map → base_link` at `pose_hz` while localized |
-| `localization/tag_markers` | `visualization_msgs/MarkerArray`, latched | the known tags |
-| `/initialpose` | `geometry_msgs/PoseWithCovarianceStamped` | RViz pose estimate |
+| Interface                        | Type                                            |                                                                               |
+| -------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------- |
+| `localization/start`             | `std_srvs/Trigger`                              | localize from a tag in view, **explicitly** (no gate)                         |
+| `localization/reset`             | `std_srvs/Trigger`                              | forget `map → odom`; tags in view localize again                              |
+| `localization/assume_origin`     | `std_srvs/Trigger`                              | `map → odom` = identity: a new map starts at the odometry origin              |
+| `localization/record_tags`       | `std_srvs/Trigger`                              | average the map pose of the visible `tag.frames` and merge them into the file |
+| `localization/load_tags`         | `dharma_interfaces/LoadFile`                    | switch the tags file (inside `sites_dir`); `create` starts an empty one       |
+| `localization/status`            | `dharma_interfaces/LocalizationStatus`, latched | `NONE` / `LOCALIZED` / `UNCERTAIN`, source, sigma_xy, sigma_yaw               |
+| `localization/pose`              | `geometry_msgs/PoseWithCovarianceStamped`       | `map → base_link` with its planar covariance, while localized                 |
+| `localization/tag_markers`       | `visualization_msgs/MarkerArray`, latched       | the known tags                                                                |
+| `odometry/restarted`             | `std_msgs/Empty`                                | the odometry started over: `map → odom` and the level are void                |
+| `/initialpose`                   | `geometry_msgs/PoseWithCovarianceStamped`       | RViz 2D Pose Estimate (operator, trusted, no gate)                            |
+| `/livox/imu`                     | `sensor_msgs/Imu`                               | leveling (`leveling.imu_topic`)                                               |
+| `/map`, `/cloud_registered_body` | `OccupancyGrid`, `PointCloud2`                  | scan matching, only with `scan_match.enabled`                                 |
+
+`record_tags` writes site anchors, so it refuses unless the state is `LOCALIZED`, and it never
+records a tag the current `map → odom` was derived from (circular). It runs as a session over the
+node's timers: `map → odom` keeps flowing while it records. A corrupt tags file is reported
+(`success: false`) and left untouched; a `.bak` is kept on every write.
 
 <details>
 <summary><b>Parameters</b></summary>
 
-| Parameter | Default | |
-|---|---|---|
-| `tags_config_file` | `""` | tags file at start |
-| `auto_localize_on_start` | `true` | retry tag localization every second until it succeeds, also after `load_tags` and `reset` |
-| `assume_start_origin` | `false` | the start pose is the map origin, no tag needed |
-| `tag_frames` | `[base_map, charging_dock]` | the tag TF frames `record_tags` looks for |
-| `auto_correct_period_sec` | `0.0` | > 0: correct the drift from any visible tag every N s |
-| `max_correction_m`, `max_correction_deg` | `0.5`, `15.0` | larger automatic corrections are rejected |
-| `map_odom_hz`, `pose_hz` | `20.0`, `10.0` | |
+Frames and `base_height` come from the shared `robot.*` parameters of the product. Every
+parameter has a description, a unit and a range: `ros2 param describe /localization_node <name>`.
 
-All of them: [config/localization_params.yaml](config/localization_params.yaml).
+| Parameter                                                | Default                                                   |                                                         |
+| -------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------- |
+| `sites_dir`                                              | `~/dharma/map`                                            | `load_tags` paths must resolve inside                   |
+| `tags_file`                                              | `""`                                                      | tags file at start (`~` and `$VAR` expanded)            |
+| `lio_odom_frame`, `lio_body_frame`, `imu_frame`          | `camera_init`, `body`, `livox_imu_frame`                  | the bridge                                              |
+| `publish_hz`, `pose_hz`                                  | `20`, `10`                                                | `map → odom`, `localization/pose`                       |
+| `assume_start_origin`                                    | `false`                                                   | the odometry origin is the map origin at start          |
+| `estimator.sigma_xy_per_sqrt_m`                          | `0.03`                                                    | drift per metre travelled (not per second)              |
+| `estimator.sigma_yaw_deg_per_sqrt_m`, `..._per_sqrt_rad` | `0.1`, `0.5`                                              | heading drift per metre and per radian turned           |
+| `estimator.gate_confidence`                              | `0.99`                                                    | chi-square gate of automatic corrections (3 dof)        |
+| `estimator.max_sigma_xy`, `max_sigma_yaw_deg`            | `0.5`, `10`                                               | above: `UNCERTAIN`                                      |
+| `tag.camera_frame`, `tag.frames`                         | `camera_color_optical_frame`, `[base_map, charging_dock]` |                                                         |
+| `tag.auto_localize`, `tag.auto_correct`                  | `true`, `true`                                            | tags in view localize / correct through the gate        |
+| `tag.max_distance_m`, `tag.max_view_angle_deg`           | `4.0`, `60`                                               | farther or more oblique detections are ignored          |
+| `tag.sigma_xy_at_1m`, `tag.sigma_yaw_deg_at_1m`          | `0.02`, `1.0`                                             | detection noise, growing with d² (position) and d (yaw) |
+| `tag.record_duration_sec`, `record_min_samples`          | `2.0`, `5`                                                | `record_tags`; noisier recordings are refused           |
+| `leveling.enabled`, `leveling.imu_topic`                 | `true`, `/livox/imu`                                      | gravity alignment of odom                               |
+| `leveling.timeout_sec`                                   | `15`                                                      | then the bridge goes up unleveled (warning)             |
+| `scan_match.enabled`                                     | `false`                                                   | scan-to-map corrections against `/map`                  |
+
+Defaults that differ from the code: [config/localization.yaml](config/localization.yaml).
 
 </details>
+
+## Estimator
+
+An SE(2) Kalman filter over `map → odom` with a 3×3 covariance:
+
+- **predict** adds noise per metre travelled and per radian turned by the odometry (counted in
+  steps, so a robot standing still never grows uncertain);
+- **update** takes a measurement of `map → base_link` with its covariance; the innovation is on
+  `map → base_link`, so a fix far from the odometry origin is judged by how far it moves the
+  robot, and a small rotation that would swing the robot metres away is rejected;
+- automatic sources pass a **chi-square gate** on the innovation (Mahalanobis distance against
+  `H P Hᵀ + R`): the gate opens as the uncertainty grows after a long drive, and stays tight right
+  after a correction; the covariance update is in Joseph form;
+- tag noise grows with distance and view angle, and a heading error moves the robot around the
+  tag (lever arm), so far tags count little.
+
+`auto_correct` uses the gate; `localization/start`, a pose estimate and `assume_origin` are
+explicit and set `map → odom` directly. A far but consistent tag that the gate rejects (after a
+kidnapping, a wrong 2D Pose Estimate) therefore still relocalizes through `localization/start`.
+
+A correction is published as the previous `map → odom` 1 ms before the new one, so tf2 never
+interpolates a ramp across it: lookups before the correction see the old value, after it the new.
 
 ## Launch
 
 ```bash
-ros2 launch dharma_localization localization.launch.py tags_config_file:=<site>/tags.json
+ros2 launch dharma_localization localization.launch.py robot_params:=<robot.yaml>
+ros2 service call /localization/load_tags dharma_interfaces/srv/LoadFile "{path: site/tags.json, create: true}"
 ros2 service call /localization/start std_srvs/srv/Trigger
 ros2 topic echo /localization/status
 ```
 
+Arguments: `params_file`, `robot_params`, `use_sim_time`, `log_level`, `tags_file`, `sites_dir`.
+Parameters are `[package defaults, robot_params, params_file, non-empty arguments]`: an empty
+argument never overrides a params file. The node respawns.
+
 ## Build
 
-Needs [`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces), pulled in by `deps.repos`.
+Needs [`dharma_utils`](https://github.com/DarmawanRobotics/dharma_utils) and
+[`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces), pulled in by
+`deps.repos`.
 
 ```bash
 mkdir -p ~/ws/src && cd ~/ws/src
 git clone git@github.com:DarmawanRobotics/dharma_localization.git
-vcs import . < dharma_localization/deps.repos      # dharma_interfaces
+vcs import . < dharma_localization/deps.repos
 cd ~/ws && rosdep install --from-paths src --ignore-src -y
 colcon build && colcon test
 ```
 
+`test/unit` runs without ROS: `PYTHONPATH=$PWD python -m pytest test/unit`.
+
 ## Dharma
 
 Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one repository per part:
+[utils](https://github.com/DarmawanRobotics/dharma_utils) ·
 [interfaces](https://github.com/DarmawanRobotics/dharma_interfaces) ·
 [odometry](https://github.com/DarmawanRobotics/dharma_odometry) ·
 **localization** ·
