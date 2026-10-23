@@ -1,0 +1,78 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pre-commit
+      - run: pre-commit run --all-files --show-diff-on-failure
+
+  build-test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [humble, jazzy]
+    container: ros:${{ matrix.distro }}-ros-base
+    env:
+      REPO: ${{ github.event.repository.name }}
+      BRANCH: ${{ github.head_ref || github.ref_name }}
+      ROS_LOCALHOST_ONLY: "1" # humble
+      ROS_AUTOMATIC_DISCOVERY_RANGE: LOCALHOST # jazzy
+      PYTHONUNBUFFERED: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src/${{ env.REPO }}
+      - name: Dharma dependencies (same branch when it exists)
+        env:
+          DHARMA_TOKEN: ${{ secrets.DHARMA_TOKEN }}
+        run: |
+          apt-get update && apt-get install -y python3-vcstool git
+          auth="https://x-access-token:${DHARMA_TOKEN}@github.com/"
+          git config --global url."$auth".insteadOf "https://github.com/"
+          git config --global --add url."$auth".insteadOf "git@github.com:"
+          if [ -f "src/$REPO/deps.repos" ]; then vcs import src < "src/$REPO/deps.repos"; fi
+          for dep in src/*/; do
+            [ "$dep" = "src/$REPO/" ] && continue
+            if git -C "$dep" ls-remote --exit-code --heads origin "$BRANCH" > /dev/null; then
+              git -C "$dep" fetch -q origin "$BRANCH" && git -C "$dep" checkout -q FETCH_HEAD
+              echo "$dep -> $BRANCH"
+            fi
+          done
+      - name: ROS dependencies
+        run: |
+          apt-get update
+          rosdep update --rosdistro "$ROS_DISTRO"
+          rosdep install --from-paths src --ignore-src -y --rosdistro "$ROS_DISTRO" \
+            --skip-keys "livox_ros_driver2 fast_lio legkilo"
+          apt-get install -y python3-loguru || true
+      - name: Build
+        run: |
+          source "/opt/ros/$ROS_DISTRO/setup.bash"
+          colcon build --event-handlers console_cohesion+
+      - name: Test
+        run: |
+          source "/opt/ros/$ROS_DISTRO/setup.bash"
+          source install/setup.bash
+          packages=$(colcon list --base-paths "src/$REPO" --names-only | xargs)
+          colcon test --packages-select $packages --executor sequential \
+            --event-handlers console_cohesion+
+          colcon test-result --verbose
