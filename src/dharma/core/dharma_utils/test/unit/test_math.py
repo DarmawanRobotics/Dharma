@@ -1,0 +1,129 @@
+import math
+
+import numpy as np
+import pytest
+
+from dharma_utils.math import (
+    Cusum,
+    Ema,
+    Hold,
+    Pose2D,
+    RateMeter,
+    SlewLimiter,
+    angle_diff,
+    arc_lengths,
+    chi2_threshold,
+    clamp,
+    compose,
+    flatten,
+    inverse,
+    kth_smallest,
+    make_transform,
+    mean_angle,
+    quat_from_matrix,
+    quat_from_rpy,
+    quat_to_matrix,
+    rotation_aligning,
+    rpy_from_quat,
+    tilt_of,
+    transform_points,
+    wrap_angle,
+    yaw_of,
+)
+
+
+def test_wrap_angle():
+    assert wrap_angle(math.pi + 0.1) == pytest.approx(-math.pi + 0.1)
+    assert wrap_angle(-3 * math.pi) == pytest.approx(-math.pi)
+    assert angle_diff(0.1, -0.1) == pytest.approx(0.2)
+    assert angle_diff(-math.pi + 0.05, math.pi - 0.05) == pytest.approx(0.1)
+
+
+def test_mean_angle_across_pi():
+    assert abs(wrap_angle(mean_angle([math.pi - 0.1, -math.pi + 0.1]) - math.pi)) < 1e-9
+
+
+def test_quaternion_roundtrip():
+    for rpy in [(0.1, -0.2, 0.3), (0.0, 0.0, -2.9), (-1.0, 0.5, 3.0)]:
+        q = quat_from_rpy(*rpy)
+        assert rpy_from_quat(*q) == pytest.approx(rpy, abs=1e-9)
+        assert quat_from_matrix(quat_to_matrix(q)) == pytest.approx(
+            q if q[3] >= 0 else tuple(-c for c in q), abs=1e-9
+        )
+
+
+def test_transform_inverse_and_compose():
+    a = make_transform((1.0, 2.0, 0.5), quat_from_rpy(0.1, 0.2, 0.3))
+    b = make_transform((-0.4, 0.0, 1.0), quat_from_rpy(-0.3, 0.0, 1.2))
+    assert np.allclose(compose(a, inverse(a)), np.eye(4))
+    p = np.array([[1.0, 0.0, 0.0], [0.0, 2.0, -1.0]])
+    assert np.allclose(
+        transform_points(compose(a, b), p), transform_points(a, transform_points(b, p))
+    )
+
+
+def test_flatten_keeps_xy_yaw():
+    m = make_transform((1.0, 2.0, 3.0), quat_from_rpy(0.2, -0.1, 0.7))
+    f = flatten(m)
+    assert f[2, 3] == 0.0
+    assert yaw_of(f) == pytest.approx(yaw_of(m))
+    assert tilt_of(f) == pytest.approx((0.0, 0.0), abs=1e-12)
+
+
+def test_rotation_aligning_levels_gravity():
+    tilted = np.array([0.1, -0.05, 0.99])
+    r = rotation_aligning(tilted, [0.0, 0.0, 1.0])
+    assert np.allclose(r @ (tilted / np.linalg.norm(tilted)), [0, 0, 1])
+    assert np.allclose(rotation_aligning([0, 0, 1], [0, 0, -1]) @ [0, 0, 1], [0, 0, -1])
+
+
+def test_pose2d_algebra():
+    a, b = Pose2D(1.0, 2.0, 0.5), Pose2D(-0.3, 0.4, -1.2)
+    assert (a @ a.inverse()).to_array() == pytest.approx([0, 0, 0], abs=1e-12)
+    assert np.allclose((a @ b).to_matrix(), a.to_matrix() @ b.to_matrix())
+    assert a.between(a @ b).to_array() == pytest.approx(b.to_array())
+    assert a.apply([[1.0, 0.0]])[0] == pytest.approx([1 + math.cos(0.5), 2 + math.sin(0.5)])
+
+
+def test_clamp_rejects_nan():
+    assert clamp(float('nan'), -1.0, 1.0) == 0.0
+    assert clamp(5.0, -1.0, 1.0) == 1.0
+
+
+def test_arc_lengths():
+    assert arc_lengths([[0, 0], [3, 4], [3, 5]]) == pytest.approx([0, 5, 6])
+
+
+def test_slew_limiter():
+    slew = SlewLimiter(rise=1.0, fall=2.0)
+    assert slew.step(1.0, 0.1) == pytest.approx(0.1)
+    slew.reset(1.0)
+    assert slew.step(0.0, 0.1) == pytest.approx(0.8)
+    assert slew.step(float('nan'), 0.1) == pytest.approx(0.6)
+    with pytest.raises(ValueError):
+        SlewLimiter(-1.0)
+
+
+def test_ema_rate_cusum_hold():
+    ema = Ema(0.5)
+    ema.update(0.0)
+    assert ema.update(2.0) == 1.0
+    meter = RateMeter(5.0)
+    for i in range(11):
+        meter.tick(i * 0.1)
+    assert meter.rate(1.0) == pytest.approx(10.0)
+    assert meter.rate(5.0) == 0.0
+    cusum = Cusum(drift=1.0, threshold=3.0)
+    assert not any(cusum.update(1.5) for _ in range(6))
+    assert cusum.update(1.5)
+    hold = Hold(on_sec=1.0, off_sec=0.5)
+    assert not hold.update(True, 0.0)
+    assert hold.update(True, 1.0)
+    assert hold.update(False, 1.2)
+    assert not hold.update(False, 1.7)
+
+
+def test_stats():
+    assert chi2_threshold(3) == pytest.approx(11.345)
+    assert kth_smallest([5, 1, 3, 2], 2) == 2
+    assert math.isinf(kth_smallest([1.0], 3))
