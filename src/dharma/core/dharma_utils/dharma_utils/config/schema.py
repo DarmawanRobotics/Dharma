@@ -113,12 +113,23 @@ def build(cls: type, values: dict[str, Any] | None = None, prefix: str = ''):
     if problems:
         raise ConfigError(problems)
     config = _assemble(cls, flat)
+    problems = _validate(config, prefix)
+    if problems:
+        raise ConfigError(problems)
+    return config
+
+
+def _validate(config, prefix: str) -> list[str]:
+    """Run validate() of a section and of every nested section, with dotted prefixes."""
+    problems = []
     validator = getattr(config, 'validate', None)
     if callable(validator):
-        problems = validator()
-        if problems:
-            raise ConfigError([f'{prefix}{p}' if prefix else p for p in problems])
-    return config
+        problems += [f'{prefix}{p}' for p in validator() or []]
+    for f in fields(config):
+        value = getattr(config, f.name)
+        if is_dataclass(value):
+            problems += _validate(value, f'{prefix}{f.name}.')
+    return problems
 
 
 def _assemble(cls: type, flat: dict[tuple, Any], path: tuple = ()):
