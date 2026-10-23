@@ -1,0 +1,227 @@
+"""In-process tests of lidar_sector_node: raw Livox bytes, PointCloud2, fail-safe BLOCKED paths."""
+
+import itertools
+import math
+
+from livox_pack import pack
+import numpy as np
+import pytest
+import rclpy
+from rclpy.executors import SingleThreadedExecutor
+from rclpy.parameter import Parameter
+from sensor_msgs.msg import PointCloud2
+from std_msgs.msg import Header
+
+from dharma_interfaces.msg import SectorScan
+from dharma_perception.lidar_sector_node import LidarSectorNode
+from dharma_utils.math import make_transform, quat_from_rpy
+from dharma_utils.ros import DharmaNode
+from dharma_utils.ros.pointcloud import xyz_cloud
+from dharma_utils.testing import Collector, Spinner, wait_for
+
+MOUNT_Z = 0.2  # base_link -> livox_frame
+BASE_HEIGHT = 0.35
+NAMES = itertools.count()
+
+
+def room(n: int = 720, radius: float = 3.0, height: float = 0.3) -> np.ndarray:
+    """A round room in livox_frame, height m above the floor."""
+    a = np.linspace(-math.pi, math.pi, n, endpoint=False)
+    z = height - BASE_HEIGHT - MOUNT_Z
+    return np.column_stack((radius * np.cos(a), radius * np.sin(a), np.full(n, z)))
+
+
+def box(x: float, height: float = 0.6) -> np.ndarray:
+    """Points of a box face x m ahead of the sensor."""
+    z = height - BASE_HEIGHT - MOUNT_Z
+    return np.array([[x, y, z] for y in np.linspace(-0.1, 0.1, 5)])
+
+
+class Rig:
+    """The node under test, a helper node with TF and collectors, spun in the background."""
+
+    def __init__(self, odom_pitch: float = 0.0, **params):
+        rclpy.init()
+        n = next(NAMES)
+        defaults = {'input.timeout_sec': 3.0, 'robot.base_height': BASE_HEIGHT}
+        overrides = [Parameter(k, value=v) for k, v in {**defaults, **params}.items()]
+        self.node = LidarSectorNode(parameter_overrides=overrides)
+        self.helper = DharmaNode(f'sector_test_helper_{n}')
+        self.helper.tf_out.send_static(
+            [
+                (make_transform((0.0, 0.0, MOUNT_Z)), 'base_link', 'livox_frame'),
+                (
+                    make_transform((1.0, 2.0, BASE_HEIGHT), quat_from_rpy(0.0, odom_pitch, 0.5)),
+                    'odom',
+                    'base_link',
+                ),
+            ]
+        )
+        self.front = Collector(self.helper, SectorScan, 'perception/sector_scan')
+        self.safety = Collector(self.helper, SectorScan, 'perception/safety_scan')
+        self.cloud_pub = self.helper.create_publisher(PointCloud2, '/test/cloud', 10)
+        executor = SingleThreadedExecutor()
+        executor.add_node(self.node)
+        executor.add_node(self.helper)
+        self.spinner = Spinner(executor)
+        assert wait_for(
+            lambda: (
+                self.node.tf.static('base_link', 'livox_frame') is not None
+                and self.node.tf.lookup('odom', 'base_link') is not None
+            ),
+            5.0,
+        )
+
+    def livox(self, points, **kw) -> tuple[SectorScan, SectorScan]:
+        """Feed serialized CustomMsg bytes to the node's raw callback; return the next scans."""
+        return self._next(lambda: self.node.on_livox(pack(points, **kw)))
+
+    def raw(self, data: bytes) -> tuple[SectorScan, SectorScan]:
+        """Feed arbitrary bytes to the raw callback."""
+        return self._next(lambda: self.node.on_livox(data))
+
+    def cloud(self, msg: PointCloud2) -> tuple[SectorScan, SectorScan]:
+        """Publish a PointCloud2 on the input topic; return the next scans."""
+        return self._next(lambda: self.cloud_pub.publish(msg))
+
+    def _next(self, send) -> tuple[SectorScan, SectorScan]:
+        before = len(self.safety.messages), len(self.front.messages)
+        for _ in range(20):  # PointCloud2 discovery may drop the first messages
+            send()
+            if wait_for(
+                lambda: (
+                    len(self.safety.messages) > before[0] and len(self.front.messages) > before[1]
+                ),
+                0.5,
+            ):
+                break
+        return self.front.last, self.safety.last
+
+    def close(self):
+        """Stop spinning and shut down."""
+        self.spinner.stop()
+        self.helper.destroy_node()
+        self.node.destroy_node()
+        rclpy.try_shutdown()
+
+
+@pytest.fixture
+def rig():
+    """A rig with the default (livox) input."""
+    r = Rig()
+    yield r
+    r.close()
+
+
+def blocked(scan: SectorScan) -> bool:
+    """True when every sector is BLOCKED."""
+    return len(scan.ranges) > 0 and all(r <= SectorScan.BLOCKED for r in scan.ranges)
+
+
+def test_livox_raw_bytes_give_front_and_safety_scans(rig):
+    """A box 1 m ahead in raw Livox bytes reaches both scans, in the robot base frame."""
+    front, safety = rig.livox(np.vstack((room(), box(1.0))), sec=5, nanosec=7)
+    assert front.header.frame_id == safety.header.frame_id == 'base_link'
+    assert (front.header.stamp.sec, front.header.stamp.nanosec) == (5, 7)
+    assert min(front.ranges) == pytest.approx(1.0, abs=0.01)
+    assert len(safety.ranges) == 72 and safety.angle_min == pytest.approx(-math.pi)
+    assert min(safety.ranges) == pytest.approx(1.0, abs=0.01)
+    assert sorted(safety.ranges)[-1] == pytest.approx(3.0, abs=0.01)
+
+
+def test_livox_noise_tags_are_dropped(rig):
+    """Points tagged low confidence (dust) do not block; the same points untagged do."""
+    points = np.vstack((room(), box(1.0)))
+    tags = np.zeros(len(points), np.uint8)
+    tags[-5:] = 0b1000
+    front, _ = rig.livox(points, tags=tags)
+    assert min(front.ranges) == pytest.approx(3.0, abs=0.01)
+
+
+def test_blind_livox_blocks_every_sector(rig):
+    """A nearly empty cloud (covered LiDAR) publishes every sector BLOCKED."""
+    front, safety = rig.livox(box(2.0))
+    assert blocked(safety) and blocked(front)
+
+
+def test_malformed_livox_bytes_keep_the_node_alive(rig):
+    """Garbage and truncated buffers are dropped with an error; the next good scan works."""
+    good = pack(np.vstack((room(), box(1.5))))
+    for data in (b'', b'\x00\x01\x00\x00garbage', good[:50], good[:-7], b'\x07' * 300):
+        rig.node.on_livox(data)
+    _, safety = rig.livox(np.vstack((room(), box(1.5))))
+    assert min(safety.ranges) == pytest.approx(1.5, abs=0.01)
+
+
+def test_unknown_sensor_frame_blocks():
+    """A cloud in a frame without TF to the base is BLOCKED, not read as free."""
+    r = Rig()
+    try:
+        _, safety = r.livox(room(), frame_id='unknown_lidar')
+        assert blocked(safety)
+    finally:
+        r.close()
+
+
+def test_pitched_body_does_not_block_on_the_floor():
+    """Body pitched 3 deg down in odom: the floor seen by the LiDAR is not an obstacle."""
+    pitch = math.radians(3.0)
+    r = Rig(odom_pitch=pitch)
+    try:
+        xs, ys = np.meshgrid(np.linspace(-6, 6, 61), np.linspace(-6, 6, 61))
+        floor = np.column_stack((xs.ravel(), ys.ravel(), np.full(xs.size, -BASE_HEIGHT)))
+        floor = floor[np.hypot(floor[:, 0], floor[:, 1]) > 1.0]
+        tilt = make_transform(quat=quat_from_rpy(0.0, pitch, 0.0))[:3, :3]
+        sensor = floor @ tilt - [0.0, 0.0, MOUNT_Z]
+        front, safety = r.livox(sensor)
+        assert not blocked(safety)
+        assert all(v == pytest.approx(8.0) for v in front.ranges)
+        assert all(v == pytest.approx(4.0) for v in safety.ranges)
+    finally:
+        r.close()
+
+
+def test_pointcloud_input_and_malformed_clouds():
+    """PointCloud2 input works; a malformed cloud is dropped and the node keeps running."""
+    r = Rig(**{'input.type': 'pointcloud2', 'input.pointcloud_topic': '/test/cloud'})
+    try:
+        header = Header(frame_id='livox_frame')
+        front, safety = r.cloud(xyz_cloud(header, np.vstack((room(), box(1.2)))))
+        assert min(front.ranges) == pytest.approx(1.2, abs=0.01)
+        bad = xyz_cloud(header, room())
+        bad.data = bytes(bad.data)[:100]
+        count = len(r.safety.messages)
+        r.cloud_pub.publish(bad)
+        no_fields = PointCloud2(header=header, height=1, width=3, point_step=12, row_step=36)
+        r.cloud_pub.publish(no_fields)
+        wait_for(lambda: False, 0.3)
+        assert len(r.safety.messages) == count  # dropped, nothing published
+        _, safety = r.cloud(xyz_cloud(header, np.vstack((room(), box(2.2)))))
+        assert min(safety.ranges) == pytest.approx(2.2, abs=0.01)
+    finally:
+        r.close()
+
+
+def test_silent_input_publishes_blocked_scans():
+    """No livox driver / no data: the watchdog publishes BLOCKED scans after timeout_sec."""
+    r = Rig(**{'input.timeout_sec': 0.3})
+    try:
+        assert r.safety.wait(count=2, timeout=3.0)
+        assert blocked(r.safety.last) and blocked(r.front.last)
+    finally:
+        r.close()
+
+
+def test_invalid_configuration_refuses_to_start():
+    """A bad safety value (inverted range limits) is rejected at start."""
+    rclpy.init()
+    try:
+        with pytest.raises(Exception, match='range_min'):
+            LidarSectorNode(
+                parameter_overrides=[
+                    Parameter('safety.range_min', value=5.0),
+                    Parameter('safety.range_max', value=4.0),
+                ]
+            )
+    finally:
+        rclpy.try_shutdown()

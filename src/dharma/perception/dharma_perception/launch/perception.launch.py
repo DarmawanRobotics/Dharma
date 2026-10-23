@@ -1,81 +1,119 @@
-#!/usr/bin/env python3
+"""Launch lidar_sector_node and, optionally, the throttled fiducial detector."""
+
 import os
 
 from ament_index_python.packages import get_package_share_directory
-from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
+from launch import LaunchDescription
+
+PACKAGE = 'dharma_perception'
+
+
+def _parameters(context) -> list:
+    """Return [package defaults, robot_params?, params_file?, {non-empty overrides}]."""
+    share = get_package_share_directory(PACKAGE)
+    default = os.path.join(share, 'config', 'perception_params.yaml')
+    files = [default]
+    for name in ('robot_params', 'params_file'):
+        path = LaunchConfiguration(name).perform(context).strip()
+        if path and path != default:
+            if not os.path.isfile(path):
+                raise FileNotFoundError(f'{name}: {path} does not exist')
+            files.append(path)
+    sim_time = LaunchConfiguration('use_sim_time').perform(context).strip().lower()
+    overrides = {'use_sim_time': sim_time == 'true'} if sim_time else {}
+    return files + ([overrides] if overrides else [])
+
+
+def _nodes(context):
+    params = _parameters(context)
+    log = ['--ros-args', '--log-level', LaunchConfiguration('log_level').perform(context)]
+    image = LaunchConfiguration('camera_image').perform(context)
+    info = LaunchConfiguration('camera_info').perform(context)
+    fiducials = IfCondition(LaunchConfiguration('fiducials'))
+    return [
+        Node(
+            package=PACKAGE,
+            executable='lidar_sector_node',
+            name='lidar_sector_node',
+            output='screen',
+            parameters=params,
+            arguments=log,
+            respawn=True,
+            respawn_delay=1.0,
+        ),
+        # the tag detector sees the camera at rate_hz only (localization needs a few poses/s)
+        Node(
+            package=PACKAGE,
+            executable='image_throttle_node',
+            name='apriltag_throttle',
+            output='screen',
+            parameters=params,
+            arguments=log,
+            respawn=True,
+            respawn_delay=1.0,
+            remappings=[
+                ('in/image', image),
+                ('in/camera_info', info),
+                ('out/image', 'perception/apriltag/image_rect'),
+                ('out/camera_info', 'perception/apriltag/camera_info'),
+            ],
+            condition=fiducials,
+        ),
+        Node(
+            package='apriltag_ros',
+            executable='apriltag_node',
+            name='apriltag',
+            output='screen',
+            parameters=params,
+            arguments=log,
+            respawn=True,
+            respawn_delay=1.0,
+            remappings=[
+                ('image_rect', 'perception/apriltag/image_rect'),
+                ('camera_info', 'perception/apriltag/camera_info'),
+                ('detections', 'perception/apriltag/detections'),
+            ],
+            condition=fiducials,
+        ),
+        Node(
+            package='apriltag_draw',
+            executable='apriltag_draw_node',
+            name='apriltag_draw_node',
+            output='screen',
+            remappings=[
+                ('tags', 'perception/apriltag/detections'),
+                ('image', image),
+                ('image_tags', 'perception/apriltag/image_tags'),
+            ],
+            condition=IfCondition(LaunchConfiguration('draw_tags')),
+        ),
+    ]
+
 
 def generate_launch_description():
-    """Launch lidar sectors, AprilTag detection, and visitors."""
-    default_params = os.path.join(
-        get_package_share_directory('dharma_perception'), 'config', 'perception_params.yaml'
-    )
-    params_file = LaunchConfiguration('params_file')
-    image = '/camera/camera/color/image_raw'
-
     return LaunchDescription(
         [
-            DeclareLaunchArgument('params_file', default_value=default_params),
-            DeclareLaunchArgument('draw_tags', default_value='false',
-                                  description='Run apriltag_draw (needs that package).'),
-            DeclareLaunchArgument('visitors', default_value='true',
-                                  description='Run the LiDAR visitor tracker.'),
-            Node(
-                package='dharma_perception',
-                executable='lidar_sector_node',
-                name='lidar_sector_node',
-                output='screen',
-                parameters=[params_file],
+            DeclareLaunchArgument(
+                'params_file', default_value='', description='parameters on top of the defaults'
             ),
-            # the tag detector sees the camera at rate_hz only (localization needs a few poses/s)
-            Node(
-                package='dharma_perception',
-                executable='image_throttle_node',
-                name='apriltag_throttle',
-                output='screen',
-                parameters=[params_file],
-                remappings=[
-                    ('in/image', image),
-                    ('in/camera_info', '/camera/camera/color/camera_info'),
-                    ('out/image', '/perception/apriltag/image_rect'),
-                    ('out/camera_info', '/perception/apriltag/camera_info'),
-                ],
+            DeclareLaunchArgument(
+                'robot_params', default_value='', description='robot profile (robot.* params)'
             ),
-            Node(
-                package='apriltag_ros',
-                executable='apriltag_node',
-                name='apriltag',
-                output='screen',
-                parameters=[params_file],
-                remappings=[
-                    ('image_rect', '/perception/apriltag/image_rect'),
-                    ('camera_info', '/perception/apriltag/camera_info'),
-                    ('detections', '/perception/apriltag/detections'),
-                ],
+            DeclareLaunchArgument('use_sim_time', default_value=''),
+            DeclareLaunchArgument('log_level', default_value='info'),
+            DeclareLaunchArgument(
+                'fiducials', default_value='true', description='camera throttle + apriltag_ros'
             ),
-            Node(
-                package='dharma_perception',
-                executable='visitor_tracker_node',
-                name='visitor_tracker_node',
-                output='screen',
-                parameters=[params_file],
-                condition=IfCondition(LaunchConfiguration('visitors')),
+            DeclareLaunchArgument('camera_image', default_value='/camera/camera/color/image_raw'),
+            DeclareLaunchArgument('camera_info', default_value='/camera/camera/color/camera_info'),
+            DeclareLaunchArgument(
+                'draw_tags', default_value='false', description='apriltag_draw (debug)'
             ),
-            Node(
-                package='apriltag_draw',
-                executable='apriltag_draw_node',
-                name='apriltag_draw_node',
-                output='screen',
-                remappings=[
-                    ('tags', '/perception/apriltag/detections'),
-                    ('image', image),
-                    ('image_tags', '/perception/apriltag/image_tags'),
-                ],
-                condition=IfCondition(LaunchConfiguration('draw_tags')),
-            ),
+            OpaqueFunction(function=_nodes),
         ]
     )
