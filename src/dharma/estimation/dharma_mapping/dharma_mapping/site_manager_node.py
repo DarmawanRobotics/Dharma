@@ -123,11 +123,11 @@ class SiteManagerNode(Node):
         self._auto_mapping = None
 
         self._site = ''
-        self._map = None              # GridMap of the active site, None when it has none
+        self._map = None  # GridMap of the active site, None when it has none
         self._pois, self._tours = [], []
         self._mapping = False
         self._loc_status = 'none'
-        self._tags_pending = ''       # tags file still to hand to localization
+        self._tags_pending = ''  # tags file still to hand to localization
         self._message = 'no site loaded'
         self._last_status = None
 
