@@ -8,6 +8,7 @@ from rclpy.parameter import Parameter
 
 from dharma_interfaces.msg import WaypointPath
 from dharma_interfaces.srv import LoadPath
+from dharma_navigation.path_follower_node import PathFollowerNode
 from dharma_navigation.path_loader_node import PathLoaderNode
 from dharma_utils.io import RoutePoint, write_route
 from dharma_utils.ros import LATCHED
@@ -29,7 +30,8 @@ def test_load_route_inside_the_sites_dir(ros, tmp_path):
     loader = PathLoaderNode(parameter_overrides=params)
     helper = rclpy.create_node('loader_helper')
     paths = Collector(helper, WaypointPath, 'navigation/waypoints', LATCHED)
-    spinner = spin(loader, helper)
+    follower = PathFollowerNode()
+    spinner = spin(loader, helper, follower)
     try:
         result = call(spinner, helper, LoadPath, 'navigation/load_path', path='lab/routes/a.csv')
         assert result.success, result.message
@@ -37,6 +39,8 @@ def test_load_route_inside_the_sites_dir(ros, tmp_path):
         stops = [w for w in paths.last.waypoints if w.dwell_sec > 0.0]
         assert [(w.x, w.dwell_sec) for w in stops] == [(1.6, 3.0), (1.62, 2.0)]
         assert stops[0].yaw == math.pi / 2
+        assert wait_for(lambda: follower.follower.tracker is not None, 3.0)
+        assert len(follower.follower.tracker.route) == len(paths.last.waypoints)
         assert (tmp_path / 'last').read_text().strip().endswith('a.csv')
         outside = call(spinner, helper, LoadPath, 'navigation/load_path', path='../outside.csv')
         assert not outside.success and 'outside' in outside.message
@@ -45,4 +49,5 @@ def test_load_route_inside_the_sites_dir(ros, tmp_path):
     finally:
         spinner.stop()
         loader.destroy_node()
+        follower.destroy_node()
         helper.destroy_node()

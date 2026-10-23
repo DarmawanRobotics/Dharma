@@ -8,6 +8,7 @@ from dharma_navigation.core.config.avoidance import AvoidanceConfig
 from dharma_navigation.utils.conversions import avoidance_msg, scan_data
 from dharma_navigation.utils.markers import avoidance_markers
 from dharma_utils.ros import COMMAND, SENSOR, DharmaNode, run
+from dharma_utils.ros.time import monotonic
 
 
 class ObstacleAvoidanceNode(DharmaNode):
@@ -23,6 +24,14 @@ class ObstacleAvoidanceNode(DharmaNode):
         )
         self.markers_pub = self.create_publisher(MarkerArray, 'navigation/avoidance_markers', 1)
         self.create_subscription(SectorScan, 'perception/sector_scan', self.on_scan, SENSOR)
+        self.last_scan = monotonic()
+        self.every(1.0, self.watchdog, steady=True)
+
+    def watchdog(self):
+        """Warn while no sector scan arrives (the follower stops on stale avoidance)."""
+        silent = monotonic() - self.last_scan
+        if silent > 1.0:
+            self.log.warning('no perception/sector_scan', silent_sec=silent, throttle=10.0)
 
     def build(self):
         """Return the configured policy."""
@@ -36,6 +45,7 @@ class ObstacleAvoidanceNode(DharmaNode):
 
     def on_scan(self, msg: SectorScan):
         """Run one avoidance update and publish it."""
+        self.last_scan = monotonic()
         out = self.policy.update(scan_data(msg))
         self.avoidance_pub.publish(avoidance_msg(out, msg.header))
         if self.config.markers:
