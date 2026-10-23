@@ -121,7 +121,7 @@ def test_scans_become_a_grid_saved_into_its_own_site(rig, tmp_path):
     assert rig.status.wait(1)
     assert wait_for(lambda: rig.status.last.scans >= 4, 10.0), rig.status.last.message
     wall = lambda: rig.grids.last and cell(msg_grid(rig.grids.last), 3.02, 0.02) == 100  # noqa: E731
-    assert wait_for(wall, 5.0), 'wall not in the published grid'
+    assert wait_for(wall, 5.0), debug(rig)
     grid = msg_grid(rig.grids.last)
     assert rig.grids.last.header.frame_id == 'map'
     assert cell(grid, 1.52, 0.02) == pgm.FREE  # floor below the band
@@ -156,3 +156,13 @@ def test_continue_needs_the_site_loaded(rig, tmp_path):
     resaved = rig.save('hall')
     assert resaved.success
     assert (tmp_path / 'hall' / 'map.yaml.bak').exists()  # the previous map is kept
+
+
+def debug(rig) -> str:
+    """Describe the last grid around the wall (assertion message)."""
+    if rig.grids.last is None:
+        return 'no grid published'
+    grid = msg_grid(rig.grids.last)
+    near = [cell(grid, 2.9 + 0.05 * i, 0.02) for i in range(5)]
+    s = rig.status.last
+    return f'wall cells {near}, scans {s.scans}, rejected {s.rejected}: {s.message}'
