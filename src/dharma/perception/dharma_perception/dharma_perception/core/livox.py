@@ -88,7 +88,8 @@ def parse_custom_msg(data: bytes) -> LivoxScan:
     if count and offset + (count - 1) * POINT_STRIDE + POINT_SIZE > len(body):
         raise LivoxError(f'{count} points do not fit in {len(buf)} bytes')
     if count == 0:
-        return LivoxScan(sec, nanosec, frame_id, np.empty((0, 3), np.float32), np.empty(0, np.uint8))
+        empty = np.empty((0, 3), np.float32)
+        return LivoxScan(sec, nanosec, frame_id, empty, np.empty(0, np.uint8))
     xyz = np.ndarray(
         (count, 3), dtype=f'{order}f4', buffer=body, offset=offset + 4, strides=(POINT_STRIDE, 4)
     )

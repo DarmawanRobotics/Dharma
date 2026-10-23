@@ -1,52 +1,81 @@
-"""Pure helpers that turn LiDAR points into nearest-range sectors (unit-tested without ROS)."""
+"""Robust angular binning: the k-th nearest point per sector (REP-103, +CCW from x)."""
 
+from dataclasses import dataclass
 import math
 
 import numpy as np
 
+BLOCKED = 0.0
+FULL_CIRCLE = 2.0 * math.pi
 
-def obstacle_points(points: np.ndarray, z_min: float, z_max: float, self_box) -> np.ndarray:
+
+@dataclass(frozen=True)
+class SectorLayout:
+    """Angular sectors: angle_min, fov (rad), count, and the range limits (m)."""
+
+    angle_min: float
+    fov: float
+    num_sectors: int
+    range_min: float
+    range_max: float
+
+    @staticmethod
+    def front(fov: float, num_sectors: int, range_min: float, range_max: float):
+        """Sectors centred ahead over fov."""
+        return SectorLayout(-fov / 2.0, fov, num_sectors, range_min, range_max)
+
+    @staticmethod
+    def circle(num_sectors: int, range_min: float, range_max: float):
+        """Sectors over the full circle, starting behind the robot (-pi)."""
+        return SectorLayout(-math.pi, FULL_CIRCLE, num_sectors, range_min, range_max)
+
+    @property
+    def increment(self) -> float:
+        """Width of one sector (rad)."""
+        return self.fov / self.num_sectors
+
+    @property
+    def full_circle(self) -> bool:
+        """True when the sectors cover 360 deg."""
+        return self.fov >= FULL_CIRCLE - 1e-6
+
+    def free(self) -> np.ndarray:
+        """Ranges of an empty scan (every sector free)."""
+        return np.full(self.num_sectors, self.range_max, dtype=np.float32)
+
+    def blocked(self) -> np.ndarray:
+        """Ranges of a blind scan (every sector BLOCKED)."""
+        return np.full(self.num_sectors, BLOCKED, dtype=np.float32)
+
+    def locate(self, xy: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Return (input rows, sector index, range) of the points inside sectors and limits."""
+        xy = np.asarray(xy, dtype=float).reshape(-1, 2)
+        r = np.hypot(xy[:, 0], xy[:, 1])
+        rel = np.arctan2(xy[:, 1], xy[:, 0]) - self.angle_min
+        if self.full_circle:
+            rel = np.mod(rel, FULL_CIRCLE)
+        else:
+            rel = np.mod(rel + math.pi, FULL_CIRCLE) - math.pi  # angle_min may be any angle
+        valid = (rel >= 0.0) & (rel < self.fov) & (r >= self.range_min) & (r <= self.range_max)
+        idx = np.minimum((rel[valid] / self.increment).astype(np.int64), self.num_sectors - 1)
+        return np.flatnonzero(valid), idx, r[valid]
+
+
+def kth_ranges(layout: SectorLayout, xy: np.ndarray, k: int = 1) -> np.ndarray:
     """
-    Return the (x, y) of points that can block the robot, all in base_link.
+    Return the k-th nearest range per sector; range_max where a sector has fewer than k points.
 
-    Keeps the points between z_min and z_max (obstacles, not floor or ceiling) and drops the
-    points inside self_box = (x_min, x_max, y_min, y_max), the robot's own body and legs.
+    k > 1 ignores single spurious returns (dust, a stray reflection) at the cost of needing k
+    points on an obstacle; k = 1 is the plain nearest point.
     """
-    if points.shape[0] == 0:
-        return np.empty((0, 2), dtype=np.float32)
-    x, y, z = points[:, 0], points[:, 1], points[:, 2]
-    sx0, sx1, sy0, sy1 = self_box
-    on_body = (x > sx0) & (x < sx1) & (y > sy0) & (y < sy1)
-    keep = (z >= z_min) & (z <= z_max) & ~on_body
-    return np.stack([x[keep], y[keep]], axis=1)
-
-
-def bin_ranges(
-    xy: np.ndarray,
-    angle_min: float,
-    fov: float,
-    num_sectors: int,
-    range_min: float,
-    range_max: float,
-) -> np.ndarray:
-    """
-    Return the nearest range per angular sector; range_max where a sector saw nothing.
-
-    Sector i spans [angle_min + i * fov / n, angle_min + (i + 1) * fov / n) (REP-103, +left).
-    """
-    ranges = np.full(num_sectors, range_max, dtype=np.float32)
-    if xy.shape[0] == 0:
+    ranges = layout.free()
+    _, idx, r = layout.locate(xy)
+    if r.size < k:
         return ranges
-    r = np.hypot(xy[:, 0], xy[:, 1])
-    theta = np.arctan2(xy[:, 1], xy[:, 0])
-    if fov < 2.0 * math.pi - 1e-6:
-        inside = (theta >= angle_min) & (theta < angle_min + fov)
-    else:  # full circle: wrap every angle into [angle_min, angle_min + 2 pi)
-        theta = np.mod(theta - angle_min, 2.0 * math.pi) + angle_min
-        inside = np.ones(theta.shape, dtype=bool)
-    valid = inside & (r >= range_min) & (r <= range_max)
-    r, theta = r[valid], theta[valid]
-    if r.size:
-        idx = np.clip(((theta - angle_min) / (fov / num_sectors)).astype(int), 0, num_sectors - 1)
-        np.minimum.at(ranges, idx, r.astype(np.float32))
+    order = np.lexsort((r, idx))
+    idx, r = idx[order], r[order]
+    counts = np.bincount(idx, minlength=layout.num_sectors)
+    starts = np.concatenate(([0], np.cumsum(counts)[:-1]))
+    hit = counts >= k
+    ranges[hit] = r[starts[hit] + k - 1].astype(np.float32)
     return ranges
