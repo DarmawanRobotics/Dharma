@@ -60,6 +60,9 @@ class SafetyConfig:
     clock_tolerance_sec: float = param(
         0.1, min=0.0, max=5.0, unit='s', live=False, doc='a pose from further in the future: clock'
     )
+    emergency_release_sec: float = param(
+        1.0, min=0.0, max=30.0, unit='s', doc='an emergency stop holds this long after it clears'
+    )
     blocked_timeout_sec: float = param(
         10.0, min=0.5, max=600.0, unit='s', doc='no progress this long: BLOCKED'
     )

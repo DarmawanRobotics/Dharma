@@ -80,18 +80,23 @@ class PathShift:
         blind: bool,
         now: float,
         dt: float,
+        hold: bool = False,
     ) -> ShiftOutput:
         """
         Advance one tick.
 
         s_robot: progress (m); lateral: measured signed distance of the robot from the route;
-        points: obstacle points in the map frame; blind: the scan has blocked sectors.
+        points: obstacle points in the map frame; blind: the scan has blocked sectors; hold:
+        go back onto the route and wait for obstacles there (near a stop point).
         """
         if blind:
             return ShiftOutput(self.offset, self.target, 0.0, 0.0, False, True)
         s_pts, d_pts = self.corridor.coordinates(s_robot, points)
-        proposal, _, clear = self.choose(s_pts, d_pts, s_robot)
-        self._accept(proposal, now)
+        if hold:
+            self.target, self.return_since, clear = 0.0, None, True
+        else:
+            proposal, _, clear = self.choose(s_pts, d_pts, s_robot)
+            self._accept(proposal, now)
         step = self.config.offset_rate * max(dt, 0.0)
         self.offset += max(-step, min(step, self.target - self.offset))
         offsets = [self.target, self.offset, lateral]
