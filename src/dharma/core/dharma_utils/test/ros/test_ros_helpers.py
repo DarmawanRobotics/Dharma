@@ -1,0 +1,107 @@
+from dataclasses import dataclass
+
+import numpy as np
+import pytest
+import rclpy
+from rclpy.executors import SingleThreadedExecutor
+from rclpy.parameter import Parameter
+from std_msgs.msg import Header
+
+from dharma_utils.config import ConfigError, param
+from dharma_utils.math import Pose2D, make_transform, quat_from_rpy
+from dharma_utils.ros import DharmaNode
+from dharma_utils.ros.convert import (
+    matrix_to_pose,
+    matrix_to_transform,
+    pose2d_to_pose,
+    pose_to_matrix,
+    pose_to_pose2d,
+    transform_to_matrix,
+)
+from dharma_utils.ros.pointcloud import CloudError, read_xyz, xyz_cloud
+from dharma_utils.testing import Spinner, wait_for
+
+
+@dataclass(frozen=True)
+class Cfg:
+    gain: float = param(1.0, min=0.0, max=5.0)
+    rate: float = param(10.0, min=1.0, max=50.0, live=False)
+    names: tuple[str, ...] = param(())
+
+
+@pytest.fixture
+def ros():
+    rclpy.init()
+    yield
+    rclpy.try_shutdown()
+
+
+def test_config_binding(ros):
+    node = DharmaNode('binding', parameter_overrides=[Parameter('gain', value=2)])
+    cfg = node.declare_config(Cfg)
+    robot = node.declare_robot()
+    seen = []
+    cfg.on_change(lambda old, new: seen.append((old.gain, new.gain)))
+    assert cfg.gain == 2.0 and cfg.names == ()
+    assert robot.footprint.front == pytest.approx(0.4)
+    assert node.set_parameters([Parameter('gain', value=3.5)])[0].successful
+    assert cfg.gain == 3.5 and seen == [(2.0, 3.5)]
+    assert not node.set_parameters([Parameter('gain', value=9.0)])[0].successful
+    assert not node.set_parameters([Parameter('rate', value=20.0)])[0].successful
+    assert node.set_parameters([Parameter('names', value=['a', 'b'])])[0].successful
+    assert cfg.names == ('a', 'b') and cfg.gain == 3.5
+    node.destroy_node()
+
+
+def test_invalid_override_fails_at_start(ros):
+    node = None
+    with pytest.raises((ConfigError, Exception)):
+        node = DharmaNode('bad', parameter_overrides=[Parameter('gain', value=-1.0)])
+        node.declare_config(Cfg)
+
+
+def test_guarded_timer_keeps_running(ros):
+    node = DharmaNode('timer')
+    calls = []
+
+    def boom():
+        calls.append(1)
+        raise RuntimeError('boom')
+
+    node.every(0.01, boom)
+    executor = SingleThreadedExecutor()
+    executor.add_node(node)
+    spinner = Spinner(executor)
+    assert wait_for(lambda: len(calls) >= 3, 2.0)
+    spinner.stop()
+    node.destroy_node()
+
+
+def test_tf_static_roundtrip(ros):
+    node = DharmaNode('tf')
+    m = make_transform((0.1, 0.0, 0.3), quat_from_rpy(0.0, 0.1, 0.2))
+    node.tf_out.send_static([(m, 'base_link', 'lidar')])
+    executor = SingleThreadedExecutor()
+    executor.add_node(node)
+    spinner = Spinner(executor)
+    assert wait_for(lambda: node.tf.static('base_link', 'lidar') is not None, 3.0)
+    assert np.allclose(node.tf.static('base_link', 'lidar'), m)
+    spinner.stop()
+    node.destroy_node()
+
+
+def test_convert_roundtrip():
+    m = make_transform((1.0, -2.0, 0.5), quat_from_rpy(0.3, -0.2, 2.0))
+    assert np.allclose(pose_to_matrix(matrix_to_pose(m)), m)
+    assert np.allclose(transform_to_matrix(matrix_to_transform(m)), m)
+    p = Pose2D(1.0, 2.0, -2.5)
+    assert pose_to_pose2d(pose2d_to_pose(p)).to_array() == pytest.approx(p.to_array())
+
+
+def test_pointcloud_roundtrip_and_errors():
+    pts = np.array([[1, 2, 3], [4, 5, 6], [np.nan, 0, 0]], dtype=np.float32)
+    msg = xyz_cloud(Header(frame_id='x'), pts)
+    assert read_xyz(msg).tolist() == [[1, 2, 3], [4, 5, 6]]
+    msg.data = bytes(msg.data)[:20]
+    with pytest.raises(CloudError):
+        read_xyz(msg)

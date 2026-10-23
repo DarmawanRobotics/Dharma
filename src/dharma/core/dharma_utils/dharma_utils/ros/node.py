@@ -1,0 +1,88 @@
+"""DharmaNode: an rclpy Node with typed configuration, structured logging, TF and safe timers."""
+
+from typing import TypeVar
+
+from rclpy.node import Node
+
+from dharma_utils.log import Logger, ros_logger
+from dharma_utils.robot import RobotProfile
+from dharma_utils.ros.params import LiveConfig, ParamBinder
+from dharma_utils.ros.qos import LATCHED
+from dharma_utils.ros.tf import TfCache, TfPublisher
+from dharma_utils.ros.time import steady_clock
+
+T = TypeVar('T')
+
+
+class DharmaNode(Node):
+    """Base class of every Dharma node."""
+
+    def __init__(self, name: str, **kwargs):
+        super().__init__(name, **kwargs)
+        self.log: Logger = ros_logger(self.get_name(), self.get_logger())
+        self._binder = ParamBinder(self)
+        self._tf_cache: TfCache | None = None
+        self._tf_publisher: TfPublisher | None = None
+        self._shutdown_hooks: list = []
+        self._param_check = self.create_timer(0.5, self._warn_unknown_params)
+
+    def declare_config(self, cls: type[T], prefix: str = '') -> LiveConfig[T]:
+        """Declare a configuration dataclass as parameters and return its live value."""
+        return self._binder.declare(cls, prefix)
+
+    def declare_robot(self) -> LiveConfig[RobotProfile]:
+        """Declare the shared robot.* parameters."""
+        return self.declare_config(RobotProfile, 'robot.')
+
+    @property
+    def tf(self) -> TfCache:
+        """TF lookups (listener created on first use)."""
+        if self._tf_cache is None:
+            self._tf_cache = TfCache(self)
+        return self._tf_cache
+
+    @property
+    def tf_out(self) -> TfPublisher:
+        """TF broadcasting (created on first use)."""
+        if self._tf_publisher is None:
+            self._tf_publisher = TfPublisher(self)
+        return self._tf_publisher
+
+    def latched(self, msg_type, topic: str):
+        """Create a publisher whose last message reaches late subscribers."""
+        return self.create_publisher(msg_type, topic, LATCHED)
+
+    def every(self, period: float, callback, *, group=None, steady: bool = False, on_error=None):
+        """Create a timer whose exceptions are logged (or passed to on_error), never fatal."""
+
+        def guarded():
+            try:
+                callback()
+            except Exception as error:
+                if on_error is not None:
+                    on_error(error)
+                else:
+                    self.log.exception(f'{callback.__name__} failed', throttle=5.0)
+
+        clock = steady_clock() if steady else None
+        return self.create_timer(period, guarded, callback_group=group, clock=clock)
+
+    def add_shutdown_hook(self, hook):
+        """Run hook() when the node stops (e.g. publish a zero command)."""
+        self._shutdown_hooks.append(hook)
+
+    def run_shutdown_hooks(self):
+        """Run every shutdown hook, ignoring their failures."""
+        for hook in self._shutdown_hooks:
+            try:
+                hook()
+            except Exception:
+                self.log.exception('shutdown hook failed')
+
+    def _warn_unknown_params(self):
+        self._param_check.cancel()
+        overrides = getattr(self, '_parameter_overrides', {}) or {}
+        declared = set(self._parameters)
+        unknown = sorted(n for n in overrides if n not in declared and not n.startswith('qos_'))
+        if unknown:
+            self.log.warning('unknown parameters ignored (typo?)', names=','.join(unknown))
