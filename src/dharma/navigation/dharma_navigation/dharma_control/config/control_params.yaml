@@ -1,27 +1,31 @@
+# dharma_control defaults. Every value here is read-only at runtime (safety parameters) and
+# validated at start: the node refuses to start on a bad value. Robot geometry, limits
+# (max_vx, max_vy, max_wz, max_decel, max_yaw_accel, reaction_time), kinematics and frames come
+# from the product's robot params file (robot.*), never from here.
 control_mux_node:
   ros__parameters:
-    mode: auto                        # auto (navigation drives) | remote (teleop drives)
-    remote_timeout_sec: 0.3           # zero the robot when teleop goes silent
-    nav_timeout_sec: 0.5              # zero the robot when navigation goes silent in auto mode
-    pause_nav_on_remote: true         # pause navigation while the remote drives
-    estop_hold_hz: 10.0               # zero commands per second while the e-stop is engaged
-    # Speed envelope: no source may command more (x and y are scaled together, keeping the
-    # direction); non-finite commands are dropped as zero.
-    max_vx: 1.0                       # m/s
-    max_vy: 0.5                       # m/s
-    max_wz: 1.5                       # rad/s
+    mode: auto # auto (navigation drives) | remote (an operator source drives)
+    remote_sources: [handheld, dashboard] # control/remote/<source>/cmd_vel; the first is the default
+    nav_timeout_sec: 0.5 # s, one zero when navigation is silent
+    remote_timeout_sec: 0.3 # s, one zero when the operator is silent
+    estop_hold_hz: 10.0 # zero commands per second while the e-stop is engaged
+    rearm_neutral_count: 3 # neutral commands before a source drives after a release
+    neutral_eps: 0.01 # m/s, rad/s: neutral = every axis below
+    hw_estop_timeout_sec: 0.0 # s, > 0: engage when control/hw_estop goes silent
+    use_health_limit: false # scale commands by health/status speed_scale
+    health_timeout_sec: 3.0 # s, older health is ignored (no change)
+    status_hz: 2.0 # control/status period (also published on every change)
 
-    # Protective field: limit every command to a speed that still stops `margin` before the
-    # nearest obstacle in the swept path (perception/safety_scan, 360 deg).
-    field_in_auto: true
-    field_in_remote: false            # REMOTE: the operator watches the robot, nothing limits it
-    safety_scan_timeout_sec: 0.5      # older scan: auto mode stops, remote mode creeps
-    stale_remote_speed: 0.15          # m/s cap for the handheld while the scan is stale
-    field.front: 0.40                 # m, base_link to the front edge
-    field.rear: 0.40                  # m, base_link to the rear edge
-    field.half_width: 0.28            # m, base_link to the side edges
-    field.max_decel: 0.6              # m/s^2, braking the robot reliably achieves
-    field.reaction_time: 0.25         # s, sensing + command latency
-    field.margin: 0.15                # m, gap kept to the obstacle
-    field.lateral_margin: 0.10        # m, extra width of the swept path
-    field.min_speed: 0.02             # m/s, slower commands are not limited
+    # Protective field on perception/safety_scan (360 deg, in robot.frames.base). AUTO always;
+    # REMOTE when field.in_remote. Stale or blind scan: AUTO stops, REMOTE creeps.
+    field.in_remote: true
+    field.margin: 0.15 # m, gap kept to an obstacle in AUTO
+    field.remote_margin: 0.10 # m, gap kept in REMOTE
+    field.lateral_margin: 0.10 # m, extra width of the swept path
+    field.yaw_margin: 0.10 # rad, turning kept short of a contact
+    field.min_speed: 0.02 # m/s, a lower allowed speed stops instead
+    field.min_yaw_rate: 0.05 # rad/s, a lower allowed yaw rate stops instead
+    field.remote_degraded_speed: 0.15 # m/s, REMOTE with a stale or blind scan
+    field.scan_timeout_sec: 0.5 # s since the last scan arrived (monotonic)
+    field.scan_max_age_sec: 0.5 # s, header stamp age
+    field.scan_clock_tolerance_sec: 0.1 # s, accepted stamps from the future (clock offset)
