@@ -26,7 +26,6 @@ setup(
         'console_scripts': [
             'lidar_sector_node = dharma_perception.lidar_sector_node:main',
             'image_throttle_node = dharma_perception.image_throttle_node:main',
-            'visitor_tracker_node = dharma_perception.visitor_tracker_node:main',
         ],
     },
 )

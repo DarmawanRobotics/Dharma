@@ -22,8 +22,6 @@ def generate_launch_description():
             DeclareLaunchArgument('params_file', default_value=default_params),
             DeclareLaunchArgument('draw_tags', default_value='false',
                                   description='Run apriltag_draw (needs that package).'),
-            DeclareLaunchArgument('visitors', default_value='true',
-                                  description='Run the LiDAR visitor tracker.'),
             Node(
                 package='dharma_perception',
                 executable='lidar_sector_node',
@@ -56,14 +54,6 @@ def generate_launch_description():
                     ('camera_info', '/perception/apriltag/camera_info'),
                     ('detections', '/perception/apriltag/detections'),
                 ],
-            ),
-            Node(
-                package='dharma_perception',
-                executable='visitor_tracker_node',
-                name='visitor_tracker_node',
-                output='screen',
-                parameters=[params_file],
-                condition=IfCondition(LaunchConfiguration('visitors')),
             ),
             Node(
                 package='apriltag_draw',
