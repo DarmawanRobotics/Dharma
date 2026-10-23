@@ -19,7 +19,14 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pre-commit
-      - run: pre-commit run --all-files --show-diff-on-failure
+      - run: |
+          pre-commit run --all-files --show-diff-on-failure > lint.log 2>&1 || {
+            cat lint.log
+            msg=$(tail -c 20000 lint.log | sed -e ':a' -e 'N' -e '$!ba' -e 's/%/%25/g' -e 's/\r/%0D/g' -e 's/\n/%0A/g')
+            echo "::error title=Lint failed::$msg"
+            exit 1
+          }
+          cat lint.log
 
   build-test:
     runs-on: ubuntu-24.04
@@ -38,6 +45,15 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Annotation helper
+        run: |
+          cat > /usr/local/bin/report <<'SH'
+          #!/usr/bin/env bash
+          # report <title> <log>: the end of a log as one error annotation
+          msg=$(tail -c 20000 "$2" | sed -e ':a' -e 'N' -e '$!ba' -e 's/%/%25/g' -e 's/\r/%0D/g' -e 's/\n/%0A/g')
+          echo "::error title=$1::$msg"
+          SH
+          chmod +x /usr/local/bin/report
       - uses: actions/checkout@v4
         with:
           path: src/${{ env.REPO }}
@@ -67,12 +83,23 @@ jobs:
       - name: Build
         run: |
           source "/opt/ros/$ROS_DISTRO/setup.bash"
-          colcon build --event-handlers console_cohesion+
+          colcon build --event-handlers console_cohesion+ > build.log 2>&1 || {
+            cat build.log
+            report "Build failed ($ROS_DISTRO)" build.log
+            exit 1
+          }
+          cat build.log
       - name: Test
         run: |
           source "/opt/ros/$ROS_DISTRO/setup.bash"
           source install/setup.bash
           packages=$(colcon list --base-paths "src/$REPO" --names-only | xargs)
+          status=0
           colcon test --packages-select $packages --executor sequential \
-            --event-handlers console_cohesion+
-          colcon test-result --verbose
+            --event-handlers console_cohesion+ > test.log 2>&1 || status=1
+          colcon test-result --verbose >> test.log 2>&1 || status=1
+          cat test.log
+          if [ "$status" -ne 0 ]; then
+            report "Tests failed ($ROS_DISTRO)" test.log
+            exit 1
+          fi
