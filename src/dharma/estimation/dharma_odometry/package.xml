@@ -2,31 +2,28 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>dharma_odometry</name>
-  <version>0.1.1</version>
-  <description>Dharma odometry: LiDAR-inertial odometry wrappers (FAST-LIO2, Leg-KILO), odometry monitor and route recorder.</description>
+  <version>0.2.0</version>
+  <description>Dharma odometry: LiDAR-inertial odometry (FAST-LIO2, Leg-KILO or external) held until the IMU is still, and the odometry monitor.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
   <url type="repository">https://github.com/DarmawanRobotics/dharma_odometry</url>
 
-  <exec_depend>livox_ros_driver2</exec_depend>
-  <exec_depend>fast_lio</exec_depend>
-  <!-- legkilo is optional (method:=leg_kilo), so it is not a dependency -->
-  <exec_depend>rclpy</exec_depend>
-  <exec_depend>tf2_ros</exec_depend>
-  <exec_depend>tf_transformations</exec_depend>
-  <exec_depend>python3-transforms3d</exec_depend>
-  <exec_depend>std_srvs</exec_depend>
+  <exec_depend>dharma_utils</exec_depend>
   <exec_depend>dharma_interfaces</exec_depend>
-  <exec_depend>dharma_localization</exec_depend>
+  <exec_depend>rclpy</exec_depend>
   <exec_depend>nav_msgs</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>std_msgs</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
+  <!-- method:=fast_lio (default); it brings livox_ros_driver2. legkilo (method:=leg_kilo) is optional -->
+  <exec_depend>fast_lio</exec_depend>
 
-  <test_depend>ament_copyright</test_depend>
-  <test_depend>ament_flake8</test_depend>
-  <test_depend>ament_pep257</test_depend>
   <test_depend>python3-pytest</test_depend>
+  <test_depend>python3-yaml</test_depend>
+  <test_depend>ros2launch</test_depend>
 
   <export>
     <build_type>ament_python</build_type>
