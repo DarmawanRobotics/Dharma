@@ -19,14 +19,25 @@ class ScanBand:
     max_range: float = 15.0
 
 
-def planar_points(points_body: np.ndarray, m_base_body: np.ndarray, base_height: float,
-                  band: ScanBand) -> np.ndarray:  # fmt: skip
-    """Return the (N, 2) base-frame points of a body cloud inside the height band."""
-    points = transform_points(m_base_body, np.asarray(points_body, dtype=float).reshape(-1, 3))
-    height = points[:, 2] + base_height
-    reach = np.hypot(points[:, 0], points[:, 1])
+def planar_points(
+    points_body: np.ndarray, m_odom_body: np.ndarray, m_odom_base: np.ndarray,
+    base_height: float, band: ScanBand,
+) -> np.ndarray:  # fmt: skip
+    """Return (N, 2) points in the planar base frame, height band taken in the level odom.
+
+    The cloud is put into odom (gravity-aligned) with the full 3D pose, so a pitching body
+    never brings the floor into the band; the points are then expressed in (x, y, yaw) of base.
+    """
+    points = transform_points(m_odom_body, np.asarray(points_body, dtype=float).reshape(-1, 3))
+    floor = m_odom_base[2, 3] - base_height
+    base = Pose2D.from_matrix(m_odom_base)
+    xy = (points[:, :2] - (base.x, base.y)) @ np.array(
+        [[np.cos(base.yaw), -np.sin(base.yaw)], [np.sin(base.yaw), np.cos(base.yaw)]]
+    )
+    height = points[:, 2] - floor
+    reach = np.hypot(xy[:, 0], xy[:, 1])
     keep = (height >= band.min_height) & (height <= band.max_height) & (reach <= band.max_range)
-    return points[keep, :2]
+    return xy[keep]
 
 
 class ScanMatchSource(Source):
