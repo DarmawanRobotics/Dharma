@@ -101,3 +101,15 @@ def test_ground_segmentation_follows_a_ramp_but_not_an_obstacle():
 def test_config_rejects_an_inverted_band():
     """height_min must be below height_max."""
     assert FilterConfig(height_min=0.5, height_max=0.2).validate()
+
+
+def test_nested_validation_runs_through_build():
+    """build() of the whole configuration reports problems of nested sections."""
+    from dharma_perception.core.config import PerceptionConfig
+    from dharma_utils.config import ConfigError, build
+
+    with pytest.raises(ConfigError, match=r'filter\.height_min'):
+        build(PerceptionConfig, {'filter.height_min': 2.0, 'filter.height_max': 1.0})
+    with pytest.raises(ConfigError, match=r'safety\.range_min'):
+        build(PerceptionConfig, {'safety.range_min': 5.0})
+    assert build(PerceptionConfig).safety.num_sectors == 72

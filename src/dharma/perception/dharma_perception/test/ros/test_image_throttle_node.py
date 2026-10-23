@@ -2,20 +2,20 @@
 
 import time
 
-import pytest
+import rclpy
+from rclpy.executors import SingleThreadedExecutor
+from rclpy.parameter import Parameter
+from rclpy.qos import qos_profile_sensor_data
+import sensor_msgs.msg as sensor_msgs
 
-rclpy = pytest.importorskip('rclpy')
-SingleThreadedExecutor = pytest.importorskip('rclpy.executors').SingleThreadedExecutor
-qos_profile_sensor_data = pytest.importorskip('rclpy.qos').qos_profile_sensor_data
-sensor_msgs = pytest.importorskip('sensor_msgs.msg')
-ImageThrottleNode = pytest.importorskip('dharma_perception.image_throttle_node').ImageThrottleNode
+from dharma_perception.image_throttle_node import ImageThrottleNode
 
 
 def test_images_are_thinned_out_and_infos_are_not():
     """One second of a 30 fps camera gives about rate_hz images and every camera info."""
-    rclpy.init(args=['--ros-args', '-p', 'rate_hz:=5.0'])
-    node = ImageThrottleNode()
-    helper = rclpy.create_node('throttle_test_helper')
+    rclpy.init()
+    node = ImageThrottleNode(parameter_overrides=[Parameter('rate_hz', value=5.0)])
+    helper = rclpy.create_node('throttle_test_helper_node')
     images, infos = [], []
     # as apriltag_ros reads them: images best effort, camera_info reliable
     helper.create_subscription(
@@ -52,4 +52,4 @@ def test_images_are_thinned_out_and_infos_are_not():
         executor.shutdown()
         helper.destroy_node()
         node.destroy_node()
-        rclpy.shutdown()
+        rclpy.try_shutdown()

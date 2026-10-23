@@ -169,3 +169,10 @@ class PerceptionConfig:
     memory: MemoryConfig = nested(MemoryConfig)
     blind: BlindConfig = nested(BlindConfig)
     publish_markers: bool = param(True, live=False, doc='perception/obstacles for RViz')
+
+    def validate(self) -> list[str]:
+        """Return cross-field problems of every section (build() only calls the top level)."""
+        problems = []
+        for name in ('front', 'safety', 'filter'):
+            problems += [f'{name}.{p}' for p in getattr(self, name).validate()]
+        return problems
