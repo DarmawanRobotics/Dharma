@@ -5,6 +5,49 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-10-23
+
+### Added
+
+- SE(2) EKF over `map → odom`: drift per metre / radian of odometry, updates on `map → base_link`
+  with a chi-square gate that grows with the uncertainty, Joseph-form covariance.
+- Continuous correction from every known tag in view (`tag.auto_correct`), tag noise from
+  distance and view angle with the lever arm of a heading error.
+- Optional scan-to-map source (`scan_match.enabled`, `dharma_utils.grid.ScanMatcher`).
+- Gravity-aligned `odom`: roll and pitch of the base at the odometry start removed with the IMU
+  (`leveling.*`), leveled again after `odometry/restarted`.
+- `localization/status` as `LocalizationStatus` (NONE / LOCALIZED / UNCERTAIN, sigmas) and
+  `localization/pose` as `PoseWithCovarianceStamped`.
+- Shared tooling (ruff, pre-commit, CI with annotations), `test/unit`, `test/ros`, style test.
+
+### Changed
+
+- Node on `DharmaNode`: typed parameters (`estimator.*`, `tag.*`, `scan_match.*`,
+  `leveling.*`), frames and base height from `robot.*`; algorithms in pure `core/`.
+- `record_tags` is a session driven by the node's timers (no sleep in callbacks); the service
+  waits in its own callback group, TF keeps flowing.
+- Corrections are stamped as the old `map → odom` 1 ms before the new one (no tf2 ramp).
+- Launch: `params_file`, `robot_params`, `use_sim_time`, `log_level`; empty arguments never
+  override a params file; the node respawns. Defaults in `config/localization.yaml`.
+- Depends on `dharma_utils`; `deps.repos` at `main`.
+
+### Fixed
+
+- One tag detection replaced `map → odom` without covariance, ad-hoc 0.5 m / 15° rejection.
+- The auto-correct gate compared `map → odom` (rejected good fixes far from the odometry
+  origin, accepted rotations that moved the robot metres).
+- `record_tags` blocked the `map → odom` timer for 2 s.
+- `record_tags` ran while not localized and from the tag that localized the robot (circular).
+- A corrupt tags file crashed `record_tags`; reads are tolerant and the service fails instead.
+- `~` in the tags file path was not expanded.
+- `load_tags` accepted any path; it must resolve inside `sites_dir`.
+
+### Removed
+
+- `std_msgs/String` status, `max_correction_m` / `max_correction_deg`,
+  `auto_correct_period_sec`, `map_frame` / `odom_frame` / `base_frame` (now `robot.frames.*`),
+  `tags_record_file`, `tf_transformations` and the ament lint tests.
+
 ## [0.1.1] - 2026-10-18
 
 ### Added
