@@ -1,15 +1,29 @@
 """Tag detections of the node: fresh camera->tag TFs turned into measurements and samples."""
 
+from dataclasses import dataclass
+
+import numpy as np
 from rclpy.time import Time
+from tf2_ros import TransformException
 
 from dharma_localization.core.sources.base import Measurement
 from dharma_utils.math import Pose2D
-from dharma_utils.ros import TfResult
+from dharma_utils.ros.convert import transform_to_matrix
+from dharma_utils.ros.time import to_sec
 
 
-def at(stamp: float) -> Time:
-    """Return a TF lookup time of seconds."""
-    return Time(nanoseconds=round(stamp * 1e9))
+@dataclass(frozen=True)
+class Detection:
+    """A fresh camera->tag transform; stamp kept as the message (exact TF lookups)."""
+
+    frame: str
+    matrix: np.ndarray
+    stamp_msg: object
+
+    @property
+    def stamp(self) -> float:
+        """Detection time in seconds."""
+        return to_sec(self.stamp_msg)
 
 
 class TagInput:
@@ -19,14 +33,18 @@ class TagInput:
         self.node = node
         self.camera = camera_frame
 
-    def detections(self, frames) -> list[tuple[str, TfResult]]:
-        """Return (frame, camera->tag) of every fresh detection among frames."""
+    def detections(self, frames) -> list[Detection]:
+        """Return every fresh detection among frames."""
         max_age = self.node.config.tag.max_age_sec
+        now = self.node.now()
         out = []
         for frame in sorted(frames):
-            seen = self.node.tf.fresh(self.camera, frame, max_age)
-            if seen is not None:
-                out.append((frame, seen))
+            try:
+                t = self.node.tf.buffer.lookup_transform(self.camera, frame, Time())
+            except TransformException:
+                continue
+            if now - to_sec(t.header.stamp) <= max_age:
+                out.append(Detection(frame, transform_to_matrix(t.transform), t.header.stamp))
         return out
 
     def _context(self):
@@ -43,8 +61,9 @@ class TagInput:
             return
         session = loc.session
         frames = set(loc.tags) | (set(session.frames) if session is not None else set())
-        for frame, seen in self.detections(frames):
-            m_odom_base = node.odom_base_matrix(at(seen.stamp))
+        for seen in self.detections(frames):
+            frame = seen.frame
+            m_odom_base = node.odom_base_matrix(Time.from_msg(seen.stamp_msg))
             if m_odom_base is None:
                 continue  # odometry not there yet for this stamp: retried at the next poll
             with node.lock:
@@ -73,8 +92,9 @@ class TagInput:
         if not loc.tags:
             return False, 'no tags loaded'
         best, reasons = None, []
-        for frame, seen in self.detections(loc.tags):
-            m_odom_base = node.odom_base_matrix(at(seen.stamp))
+        for seen in self.detections(loc.tags):
+            frame = seen.frame
+            m_odom_base = node.odom_base_matrix(Time.from_msg(seen.stamp_msg))
             if m_odom_base is None:
                 reasons.append(f'{frame}: no odometry at the detection time')
                 continue

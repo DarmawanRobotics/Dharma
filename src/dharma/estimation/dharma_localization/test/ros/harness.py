@@ -1,0 +1,107 @@
+"""A fake robot for in-process tests: URDF, FAST-LIO, a tilted IMU and a tag detector."""
+
+import math
+import threading
+
+import numpy as np
+import rclpy
+from rclpy.executors import MultiThreadedExecutor
+from rclpy.node import Node
+from rclpy.parameter import Parameter
+from sensor_msgs.msg import Imu
+import tf2_ros
+
+from dharma_interfaces.msg import LocalizationStatus
+from dharma_localization.localization_node import LocalizationNode
+from dharma_utils.math import Pose2D, compose, inverse, make_transform, quat_from_rpy
+from dharma_utils.ros import LATCHED
+from dharma_utils.ros.convert import transform_stamped
+from dharma_utils.testing import Collector, Spinner, wait_for
+
+BASE_IMU = make_transform((0.14, -0.02, 0.13), quat_from_rpy(0.0, math.radians(3.0), 0.0))
+BASE_CAM = make_transform((0.25, 0.0, 0.1), quat_from_rpy(-math.pi / 2, 0.0, -math.pi / 2))
+START_TILT = (math.radians(2.0), math.radians(-1.5))  # base roll, pitch at start
+BASE_HEIGHT = 0.35
+TAG_IN_MAP = make_transform((2.5, 0.4, 0.5), quat_from_rpy(-math.pi / 2, 0.0, math.pi / 2))
+
+
+class FakeRobot(Node):
+    """Publishes what the robot, FAST-LIO and the detector would; the robot moves in the map."""
+
+    def __init__(self, name: str):
+        super().__init__(name)
+        self.static = tf2_ros.StaticTransformBroadcaster(self)
+        self.dynamic = tf2_ros.TransformBroadcaster(self)
+        stamp = self.get_clock().now().to_msg()
+        self.static.sendTransform(
+            [
+                transform_stamped(BASE_IMU, 'base_link', 'livox_imu_frame', stamp),
+                transform_stamped(BASE_CAM, 'base_link', 'camera_color_optical_frame', stamp),
+            ]
+        )
+        self.imu = self.create_publisher(Imu, '/livox/imu', 50)
+        self.lock = threading.Lock()
+        tilt = make_transform(quat=quat_from_rpy(*START_TILT, 0.0))
+        self.world_start = compose(make_transform((0.0, 0.0, BASE_HEIGHT)), tilt)  # base at start
+        self.robot = Pose2D()  # true planar pose of base in the (level) world = map
+        self.tag_visible = False
+        self.create_timer(0.02, self.publish)
+
+    def world_base(self) -> np.ndarray:
+        """Return the true 3D base pose: planar motion on the floor, the start tilt kept."""
+        with self.lock:
+            return compose(self.robot.to_matrix(), self.world_start)
+
+    def publish(self):
+        stamp = self.get_clock().now().to_msg()
+        world_base = self.world_base()
+        init_body = inverse(self.world_start @ BASE_IMU) @ world_base @ BASE_IMU
+        out = [transform_stamped(init_body, 'camera_init', 'body', stamp)]
+        if self.tag_visible:
+            cam_tag = inverse(world_base @ BASE_CAM) @ TAG_IN_MAP
+            out.append(transform_stamped(cam_tag, 'camera_color_optical_frame', 'base_map', stamp))
+        self.dynamic.sendTransform(out)
+        imu = Imu()
+        imu.header.stamp, imu.header.frame_id = stamp, 'livox_imu_frame'
+        up = (world_base @ BASE_IMU)[:3, :3].T @ np.array([0.0, 0.0, 1.0])  # in g, like Livox
+        imu.linear_acceleration.x, imu.linear_acceleration.y, imu.linear_acceleration.z = (
+            float(v) for v in up
+        )
+        self.imu.publish(imu)
+
+
+class Harness:
+    """The node under test, the fake robot and a probe node, spinning in the background."""
+
+    def __init__(self, name: str, overrides: dict):
+        rclpy.init()
+        params = [Parameter(k, value=v) for k, v in overrides.items()]
+        self.node = LocalizationNode(parameter_overrides=params)
+        self.robot = FakeRobot(f'{name}_robot')
+        self.probe = Node(f'{name}_probe')
+        self.status = Collector(self.probe, LocalizationStatus, 'localization/status', LATCHED)
+        self.buffer = tf2_ros.Buffer()
+        self.listener = tf2_ros.TransformListener(self.buffer, self.probe)
+        self.executor = MultiThreadedExecutor(num_threads=6)
+        for node in (self.node, self.robot, self.probe):
+            self.executor.add_node(node)
+        self.spinner = Spinner(self.executor)
+
+    def client(self, srv_type, name: str):
+        return self.probe.create_client(srv_type, name)
+
+    def call(self, srv_type, name: str, request, timeout: float = 10.0):
+        return self.spinner.call(self.client(srv_type, name), request, timeout)
+
+    def bridge_up(self, timeout: float = 10.0) -> bool:
+        return wait_for(lambda: self.node.bridge is not None, timeout)
+
+    def state(self) -> int:
+        last = self.status.last
+        return -1 if last is None else last.state
+
+    def close(self):
+        self.spinner.stop()
+        for node in (self.node, self.robot, self.probe):
+            node.destroy_node()
+        rclpy.try_shutdown()

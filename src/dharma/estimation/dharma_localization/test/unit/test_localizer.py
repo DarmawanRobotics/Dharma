@@ -9,6 +9,7 @@ import pytest
 from dharma_localization.core.config import EstimatorConfig, TagConfig
 from dharma_localization.core.estimator import MapOdomEstimator, State
 from dharma_localization.core.localizer import Localizer
+from dharma_localization.core.sources import PoseEstimateSource
 from dharma_localization.core.sources.base import Measurement
 from dharma_utils.math import Pose2D, inverse, make_transform, quat_from_rpy
 
@@ -159,3 +160,13 @@ def test_unknown_tag_and_missing_file():
     loc.start_record(('dock',), 0.0)
     ok, message = loc.finish_record('')
     assert not ok and 'no tag recorded' in message
+
+
+def test_pose_estimate_is_trusted_over_the_rviz_ui_covariance():
+    source = PoseEstimateSource()
+    rviz = np.diag([0.25, 0.25, 0.0685])
+    m = source.measure(Pose2D(1.0, 2.0, 0.5), rviz, 3.0)
+    assert np.sqrt(m.covariance[0, 0]) == pytest.approx(0.05)
+    tight = np.diag([1e-4, 1e-4, 1e-5])
+    assert np.allclose(source.measure(Pose2D(), tight).covariance, tight)
+    assert isinstance(source.measure(Pose2D(math.nan, 0.0, 0.0)), str)
