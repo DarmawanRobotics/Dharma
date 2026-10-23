@@ -192,7 +192,7 @@ class ControlMuxNode(DharmaNode):
         )
         if self._field_time is None or mono - self._field_time > timeout:
             idle = self._gate.idle_state(self._arb.mode is Mode.REMOTE, mono, self._now())
-            self._set_field(idle.state, idle.clearance, 1.0, mono)
+            self._set_field(idle.state, idle.clearance, idle.scale, mono)
             self._field_time = None
         return self._field
 
