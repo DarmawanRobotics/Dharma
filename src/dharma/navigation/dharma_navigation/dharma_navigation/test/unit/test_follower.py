@@ -149,3 +149,16 @@ def test_stop_point_with_an_obstacle_waits_instead_of_passing():
     rig.obstacles = np.zeros((0, 2))
     rig.run(20.0, until=lambda d: d.inspect is not None)
     assert rig.events()[0] == ('ARRIVED', 40)
+
+
+def test_mode_change_drops_the_path_shift():
+    """F15: switching avoidance_mode away from path_shift puts the robot back on the route."""
+    rig = Rig(route_of(straight_route(0.0, 10.0)))
+    rig.follower.start(rig.pose)
+    rig.obstacles = person(3.0, 0.0)
+    rig.run(8.0, until=lambda d: abs(rig.follower.tracker.offset) > 0.3)
+    assert abs(rig.follower.tracker.offset) > 0.3
+    s = rig.follower.tracker.progress.s
+    rig.follower.configure(FollowerConfig(require_localization=False, avoidance_mode='reactive'))
+    assert rig.follower.tracker.offset == 0.0 and rig.follower.tracker.shift.target == 0.0
+    assert rig.follower.tracker.progress.s == pytest.approx(s)

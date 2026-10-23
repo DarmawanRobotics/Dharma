@@ -7,6 +7,7 @@ from conftest import World, call, spin
 from nav_msgs.msg import OccupancyGrid
 import numpy as np
 from rclpy.callback_groups import ReentrantCallbackGroup
+from rclpy.parameter import Parameter
 from std_srvs.srv import Trigger
 
 from dharma_interfaces.msg import NavigationStatus, PlannerStatus
@@ -105,6 +106,10 @@ def test_go_to_arrives_on_the_plan_goal_and_stops(ros):
         assert wait_for(lambda: follower.calls[-1] == 'stop', 2.0)
         preview = call(spinner, node, PlanPath, 'planner/plan', x=2.0, y=4.0, yaw=0.0)
         assert preview.success and len(follower.paths) == 1
+        assert planner.costmap is not None
+        margin = Parameter('costmap.margin', value=0.2)
+        assert planner.set_parameters([margin])[0].successful
+        assert planner.costmap is None  # F15: rebuilt with the new parameters
         off = call(spinner, node, GoTo, 'planner/go_to', x=20.0, y=4.0, yaw=0.0)
         assert not off.success and 'outside the map' in off.message
         assert not call(spinner, node, GoTo, 'planner/go_to', x=math.nan).success
