@@ -163,3 +163,19 @@ def test_tags_file_with_tilde_is_expanded(tmp_path, monkeypatch):
         assert set(harness.node.localizer.tags) == {'base_map'}
     finally:
         harness.close()
+
+
+def test_assume_start_origin_only_at_the_first_start(tmp_path):
+    """After an odometry restart the old origin is no map frame: stay NONE (safer)."""
+    harness = Harness('origin_once', {'sites_dir': str(tmp_path), 'assume_start_origin': True,
+                                      'leveling.window_sec': 0.3})  # fmt: skip
+    try:
+        assert wait_for(lambda: harness.state() == LOCALIZED, 10.0)
+        assert harness.status.last.source == 'origin'
+        harness.node.on_restart(None)
+        assert wait_for(lambda: harness.state() == NONE, 3.0)
+        assert wait_for(lambda: not harness.node.relevel, 5.0)  # bridge leveled again
+        time.sleep(0.3)
+        assert harness.state() == NONE
+    finally:
+        harness.close()

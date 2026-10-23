@@ -138,13 +138,14 @@ class LocalizationNode(DharmaNode):
             return
         if reason and self.leveler.enabled:
             self.log.warning('odom not gravity-aligned', reason=reason)
+        first = self.bridge is None
         self.bridge, self.relevel = make_bridge(base_imu, level), False
         self.static.send([(self.bridge.odom_init, self.odom, cfg.lio_odom_frame),
                           (self.bridge.body_base, cfg.lio_body_frame, self.base)])  # fmt: skip
         self.log.event(
             'bridge_up', leveled=self.bridge.leveled, tilt=describe(self.bridge.odom_init)
         )
-        if cfg.assume_start_origin:
+        if cfg.assume_start_origin and first:  # never after an odometry restart
             with self.lock:
                 self.send(self.localizer.assume_origin(self.now()))
             self.publish_status()
