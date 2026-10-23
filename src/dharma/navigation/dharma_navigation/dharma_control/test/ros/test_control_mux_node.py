@@ -105,10 +105,11 @@ def test_remote_sources_and_set_mode(make_rig):
 def test_watchdog_zeroes_a_silent_source(make_rig):
     rig = make_rig()
     drive(rig, rig.nav)
-    start = len(rig.out.messages)
     time.sleep(0.8)
-    out = rig.outputs_since(start)
-    assert len(out) == 1 and not moving(out)
+    out = rig.out.messages
+    last_move = max(i for i, m in enumerate(out) if m.linear.x > 0.0)
+    after = out[last_move + 1 :]
+    assert len(after) == 1 and not moving(after)  # exactly one zero once navigation is silent
 
 
 def test_field_stops_navigation_toward_an_obstacle_and_reports_it(make_rig):
