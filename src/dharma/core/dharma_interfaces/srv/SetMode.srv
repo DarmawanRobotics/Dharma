@@ -1,5 +1,6 @@
-# Switch who drives the robot: "auto" (navigation) or "remote" (teleop).
+# Choose who drives: "auto" (navigation) or "remote" (an operator source).
 string mode
+string source             # remote source, e.g. handheld; empty: the first configured one
 ---
 bool success
 string message

@@ -5,19 +5,45 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-10-23
+
+### Added
+
+- Typed status messages: `ControlStatus`, `HealthStatus`, `LocalizationStatus`,
+  `OdometryStatus` (enum constants instead of strings and JSON).
+- `SectorScan.BLOCKED`: blocked or unknown sectors are obstacles at the robot.
+- `NavigationStatus` pause reasons and progress, `MappingStatus.rejected`, `SiteStatus.routes`,
+  `SetMode.source` for several operator sources.
+
+### Changed
+
+- `AvoidanceCommand`: `steering_bias` split into `heading_offset` (rad) and `yaw_rate_bias`
+  (rad/s).
+- `Waypoint`: float64, yaw in radians (was degrees); `StopPointEvent` yaw in radians, event enum.
+- `NavigationStatus`, `PlannerStatus`: state enums; `GoTo` takes a pose only; `LoadPath.path`.
+
+### Removed
+
+- Product types: `Poi`, `PoiArray`, `Tour`, `TourArray`, `Visitors`, `MissionStatus`,
+  `SavePoi`, `SaveTour`, `DeleteById`; `SectorScan.num_sectors`.
+
 ## [0.1.1] - 2026-10-18
 
 ### Added
+
 - CI builds and tests on ROS 2 Humble and Jazzy.
 - `docs/` with a short overview.
 
 ### Changed
+
 - README without product leftovers.
 
 ## [0.1.0] - 2026-10-18
 
 ### Added
+
 - Split out of Molly (with the Pashupati history it grew from) as part of the Dharma stack.
 
 ### Changed
+
 - Packages renamed `molly_*` → `dharma_*`; default paths under `~/dharma` and `~/.dharma`.

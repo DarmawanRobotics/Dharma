@@ -2,8 +2,8 @@
 
 # dharma_interfaces
 
-**Messages and services of the Dharma stack: routes and navigation status, sector scans, control
-modes, sites with their POIs and tours, mapping, the path finder and visitors.**
+**Messages and services of the Dharma stack: typed status of every subsystem, sector scans,
+paths and stop points, sites and mapping.**
 
 [![CI](https://github.com/DarmawanRobotics/dharma_interfaces/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/dharma_interfaces/actions/workflows/ci.yml)
 [![ROS 2](https://img.shields.io/badge/ROS%202-Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
@@ -12,77 +12,76 @@ modes, sites with their POIs and tours, mapping, the path finder and visitors.**
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-[Interfaces](#interfaces) · [Build](#build) · [Docs](docs/README.md)
+[Interfaces](#interfaces) · [Conventions](#conventions) · [Build](#build)
 
 </div>
 
 ---
 
-Every Dharma package, and the products built on them, talk through these types. Definitions are
-in [msg/](msg) and [srv/](srv). Fields are only ever added, never changed or removed, so a product
-can stay on an older release.
+Every Dharma package talks through these types; products add their own in their own package.
+Definitions: [msg/](msg), [srv/](srv).
 
 ```bash
-ros2 interface show dharma_interfaces/srv/GoTo
+ros2 interface show dharma_interfaces/msg/ControlStatus
 ```
 
 ## Interfaces
 
-**Navigation**
+**Status** (latched, enum constants in the message)
 
-| Kind | Name | Used for |
-|---|---|---|
-| msg | `SectorScan` | nearest obstacle per angular sector: avoidance, path shift, protective field |
-| msg | `AvoidanceCommand` | reactive avoidance steering for the path follower |
-| msg | `Waypoint`, `WaypointPath` | a taught route or a planned path |
-| msg | `NavigationStatus`, `MissionStatus`, `StopPointEvent` | the path follower's state, lap and stop points |
-| srv | `LoadPath`, `SetPath` | `navigation/load_path` (route CSV), `navigation/set_path` (planned path) |
-| srv | `MarkStopPoint` | `route/mark_stop_point` while a route is recorded |
-| srv | `SetMode` | `bridge/set_mode`: `auto` or `remote` |
+| Message              | Topic                 |                                                                                               |
+| -------------------- | --------------------- | --------------------------------------------------------------------------------------------- |
+| `OdometryStatus`     | `odometry/status`     | INITIALIZING, OK, DEGRADED, LOST; estimator speed, tilt while still                           |
+| `LocalizationStatus` | `localization/status` | NONE, LOCALIZED, UNCERTAIN; source of the last correction, 1-sigma uncertainty                |
+| `MappingStatus`      | `mapping/status`      | integrated and rejected scans, grid size, known area                                          |
+| `SiteStatus`         | `site/status`         | active site, sites on the robot, map, fiducials, routes                                       |
+| `PlannerStatus`      | `planner/status`      | IDLE ... ARRIVED / FAILED / CANCELLED, goal, path length, remaining, replans                  |
+| `NavigationStatus`   | `navigation/status`   | INACTIVE ... GOAL_REACHED / FAILED, pause reasons, progress, cross-track error                |
+| `ControlStatus`      | `control/status`      | AUTO / REMOTE, e-stop and its reasons, re-arm, protective field state, clearance, speed scale |
+| `HealthStatus`       | `health/status`       | OK / WARN / ERROR, issues, speed scale requested from the control mux                         |
 
-**Sites, mapping and the path finder**
+**Data**
 
-| Kind | Name | Used for |
-|---|---|---|
-| msg | `Poi`, `PoiArray`, `Tour`, `TourArray` | `site/pois`, `site/tours` (latched) |
-| msg | `SiteStatus`, `MappingStatus`, `PlannerStatus` | `site/status`, `mapping/status`, `planner/status` (latched) |
-| srv | `ListSites`, `LoadSite`, `StartMapping` | `site/list`, `site/load`, `mapping/start` |
-| srv | `SavePoi`, `SaveTour`, `DeleteById` | `site/save_poi`, `site/save_tour`, `site/delete_poi`, `site/delete_tour` |
-| srv | `LoadFile` | `localization/load_tags`, `grid_mapper/save`, `grid_mapper/load` |
-| srv | `PlanPath`, `GoTo` | `planner/plan`, `planner/go_to` |
+| Message                    |                                                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `SectorScan`               | nearest obstacle per angular sector; `ranges <= BLOCKED` or NaN means blocked or unknown and is an obstacle at the robot |
+| `AvoidanceCommand`         | reactive avoidance: heading offset (rad), yaw-rate bias (rad/s), lateral bias, speed scale, emergency                    |
+| `Waypoint`, `WaypointPath` | a path in the map frame (yaw in rad, `dwell_sec > 0`: stop point)                                                        |
+| `StopPointEvent`           | ARRIVED, INSPECTED, DEPARTED, SKIPPED at a stop point                                                                    |
 
-**Perception**
+**Services**
 
-| Kind | Name | Used for |
-|---|---|---|
-| msg | `Visitors` | `perception/visitors`: the people around the robot, in front and behind |
+| Service                                 | Server                                        |                                                       |
+| --------------------------------------- | --------------------------------------------- | ----------------------------------------------------- |
+| `GoTo`, `PlanPath`                      | `planner/go_to`, `planner/plan`               | plan to a pose in the map frame (and drive there)     |
+| `SetPath`, `LoadPath`                   | `navigation/set_path`, `navigation/load_path` | give the follower a path or a taught route            |
+| `MarkStopPoint`                         | `route/mark_stop_point`                       | stop point at the current pose while teaching a route |
+| `SetMode`                               | `control/set_mode`                            | `auto` or `remote` with the operator source           |
+| `ListSites`, `LoadSite`, `StartMapping` | `site/list`, `site/load`, `mapping/start`     | sites and mapping sessions                            |
+| `LoadFile`                              | `localization/load_tags`                      | switch to a file inside the sites directory           |
+
+## Conventions
+
+- SI units, radians, REP-103 / REP-105 frames; units are written next to every field.
+- States are `uint8` constants, never free strings; `message` fields are for humans only.
+- No `std_srvs/SetBool` for safety actions: a default request must never release or stop
+  something, so these are separate `std_srvs/Trigger` services.
+- Releases follow SemVer; a breaking change bumps the minor version before 1.0 and every Dharma
+  package moves with it.
 
 ## Build
-
-No other Dharma repository needed.
 
 ```bash
 mkdir -p ~/ws/src && cd ~/ws/src
 git clone git@github.com:DarmawanRobotics/dharma_interfaces.git
 cd ~/ws && rosdep install --from-paths src --ignore-src -y
-colcon build && colcon test
+colcon build
 ```
 
 ## Dharma
 
-Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one repository per part:
-**interfaces** ·
-[odometry](https://github.com/DarmawanRobotics/dharma_odometry) ·
-[localization](https://github.com/DarmawanRobotics/dharma_localization) ·
-[perception](https://github.com/DarmawanRobotics/dharma_perception) ·
-[mapping](https://github.com/DarmawanRobotics/dharma_mapping) ·
-[navigation](https://github.com/DarmawanRobotics/dharma_navigation) ·
-[health](https://github.com/DarmawanRobotics/dharma_health) ·
-[rviz](https://github.com/DarmawanRobotics/dharma_rviz) ·
-[sim](https://github.com/DarmawanRobotics/dharma_sim).
-
-A robot product pins released versions in its `.repos` file (vcstool) and passes its robot and
-site values in its own parameter files, on top of the package defaults in `config/`. Releases
-follow SemVer, see [CHANGELOG.md](CHANGELOG.md).
+Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack, see
+[DarmawanRobotics/Dharma](https://github.com/DarmawanRobotics/Dharma) for the architecture,
+the workspace template and the documentation.
 
 dharma_interfaces is released under the [Apache License 2.0](LICENSE).
