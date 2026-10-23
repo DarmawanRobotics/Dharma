@@ -61,3 +61,22 @@ def test_robot_profile_derived_values():
         build(RobotProfile, {'kinematics': 'diff'})
     diff = build(RobotProfile, {'kinematics': 'diff', 'limits.max_vy': 0.0})
     assert not diff.can_strafe
+
+
+@dataclass(frozen=True)
+class Checked:
+    low: float = param(1.0)
+    high: float = param(2.0)
+
+    def validate(self) -> list[str]:
+        return ['low must be below high'] if self.low >= self.high else []
+
+
+@dataclass(frozen=True)
+class Parent:
+    band: Checked = nested(Checked)
+
+
+def test_nested_validate_runs_with_prefix():
+    with pytest.raises(ConfigError, match=r'p\.band\.low must be below high'):
+        build(Parent, {'p.band.low': 3.0}, 'p.')
