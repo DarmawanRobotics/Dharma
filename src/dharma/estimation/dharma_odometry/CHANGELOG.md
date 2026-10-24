@@ -20,6 +20,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 - Test: SIGINT / SIGTERM while `wait_still` holds the start exit 130 without running the command.
 
+### Fixed
+
+- Foxy: `save_map:=` (FAST-LIO `pcd_save.pcd_save_en`), `leg_odom_topic:=` and `use_sim_time:=`
+  lost against the node sections of the defaults files; the launch passes them with
+  `dharma_utils.ros.launch.node_overrides`.
+
 ## [0.2.0] - 2026-10-23
 
 ### Added
