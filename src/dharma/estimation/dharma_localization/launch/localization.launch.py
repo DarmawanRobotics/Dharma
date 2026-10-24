@@ -1,12 +1,14 @@
 """Launch the localization node with package defaults, robot profile and site overrides."""
 
+from __future__ import annotations
+
 import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
-from launch_ros.actions import Node
 
+import dharma_utils.ros.launch as dl
 from launch import LaunchDescription
 
 PACKAGE = 'dharma_localization'
@@ -39,7 +41,7 @@ def launch_node(context):
     if sim_time:
         extra['use_sim_time'] = sim_time in ('true', '1', 'yes')
     return [
-        Node(
+        dl.node(
             package=PACKAGE,
             executable='localization_node',
             name='localization_node',
@@ -47,7 +49,7 @@ def launch_node(context):
             respawn=True,
             respawn_delay=2.0,
             parameters=params + overrides(extra),
-            arguments=['--ros-args', '--log-level', arg('log_level') or 'info'],
+            ros_arguments=['--log-level', arg('log_level') or 'info'],
         )
     ]
 

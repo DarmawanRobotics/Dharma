@@ -1,5 +1,7 @@
 """Scan-to-map input of the node: /map and the registered cloud, throttled to rate_hz."""
 
+from __future__ import annotations
+
 from nav_msgs.msg import OccupancyGrid
 from rclpy.time import Time
 from sensor_msgs.msg import PointCloud2

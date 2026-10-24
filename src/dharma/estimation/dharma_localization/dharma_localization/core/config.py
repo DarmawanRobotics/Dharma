@@ -1,5 +1,7 @@
 """Configuration of the localization node (parameters, with units and ranges)."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 from dharma_utils.config import nested, param

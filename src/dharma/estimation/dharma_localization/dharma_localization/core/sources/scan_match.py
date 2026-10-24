@@ -1,5 +1,7 @@
 """Scan-to-map source: the registered body cloud projected to 2D and matched against /map."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 

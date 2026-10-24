@@ -1,5 +1,7 @@
 """RViz markers of the known tags: a plate, its axes, a label and a drop line to the floor."""
 
+from __future__ import annotations
+
 import math
 
 from geometry_msgs.msg import Point, Vector3

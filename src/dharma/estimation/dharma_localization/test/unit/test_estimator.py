@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import math
 
 import numpy as np
@@ -7,7 +9,7 @@ from dharma_localization.core.config import EstimatorConfig
 from dharma_localization.core.estimator import MapOdomEstimator, State, jacobian
 from dharma_localization.core.motion import MotionCounter
 from dharma_localization.core.sources.base import Measurement
-from dharma_utils.math import Pose2D
+from dharma_utils.math import Pose2D, default_rng
 
 FIX = np.diag([0.05**2, 0.05**2, math.radians(2.0) ** 2])
 
@@ -113,7 +115,7 @@ def test_gate_grows_with_uncertainty():
 
 def test_joseph_update_keeps_covariance_symmetric_positive():
     est = localized(Pose2D(1.0, 2.0, 0.7), Pose2D(-3.0, 5.0, -2.0))
-    rng = np.random.default_rng(1)
+    rng = default_rng(1)
     odom = Pose2D(-3.0, 5.0, -2.0)
     for _ in range(50):
         odom = odom @ Pose2D(0.3, 0.0, 0.1)
