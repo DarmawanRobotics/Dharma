@@ -9,6 +9,8 @@ those poses with the oriented footprint (footprint.py). Up to the inflation radi
 more the closer they are to an obstacle.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 
@@ -39,7 +41,7 @@ class Radii:
     margin: float
 
     @staticmethod
-    def of(footprint: Footprint, config: CostmapConfig) -> 'Radii':
+    def of(footprint: Footprint, config: CostmapConfig) -> Radii:
         """Return the radii for a footprint."""
         lethal = footprint.inscribed_radius + config.margin
         circumscribed = footprint.circumscribed_radius + config.margin
@@ -90,7 +92,7 @@ class Costmap:
         row, col = self.cell(x, y)
         return float(self.cost[row, col]) if self.inside(row, col) else math.inf
 
-    def with_lethal(self, cells) -> 'Costmap':
+    def with_lethal(self, cells) -> Costmap:
         """Return a copy with the given (row, col) cells made lethal."""
         cost = self.cost.copy()
         for row, col in cells:

@@ -1,5 +1,7 @@
 """control_mux_node: the only publisher of cmd_vel (arbitration, envelope, field, e-stop)."""
 
+from __future__ import annotations
+
 import functools
 import time
 
@@ -22,6 +24,7 @@ from dharma_utils.ros import COMMAND, EVENTS, SENSOR, DharmaNode, run
 INTERNAL_ERROR = 'internal error'
 WATCHDOG_PERIOD_SEC = 0.02
 SHUTDOWN_ZEROS = 3
+SHUTDOWN_GAP_SEC = 0.01  # each zero leaves (Foxy's DDS publishes asynchronously, depth 1)
 
 
 class ControlMuxNode(DharmaNode):
@@ -251,7 +254,9 @@ class ControlMuxNode(DharmaNode):
         return SetParametersResult(successful=True)
 
     def _stop_on_shutdown(self):
-        for _ in range(SHUTDOWN_ZEROS):
+        for i in range(SHUTDOWN_ZEROS):
+            if i:
+                time.sleep(SHUTDOWN_GAP_SEC)
             self._publish_zero()
 
 

@@ -15,6 +15,8 @@ translation check) must stay outside it; a point already inside that band, besid
 be passed but not approached closer than allowance_m (it would be hit by the body itself).
 """
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

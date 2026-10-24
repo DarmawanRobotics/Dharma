@@ -1,5 +1,7 @@
 """Braitenberg-style avoidance: danger left and right steers, danger ahead slows."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 

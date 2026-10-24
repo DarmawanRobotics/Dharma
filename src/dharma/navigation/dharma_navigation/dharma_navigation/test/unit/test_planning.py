@@ -1,6 +1,7 @@
 """Costmap, A*, line of sight, footprint checks and planning on a room with a door."""
 
-from itertools import pairwise
+from __future__ import annotations
+
 import math
 
 import numpy as np
@@ -84,7 +85,7 @@ def test_astar_door_and_no_corner_cutting():
     cost[14, 10] = 1.0
     path = astar.astar(cost, (2, 2), (2, 18))
     assert (14, 10) in path
-    for (r0, c0), (r1, c1) in pairwise(path):
+    for (r0, c0), (r1, c1) in zip(path, path[1:]):
         if r0 != r1 and c0 != c1:
             assert math.isfinite(cost[r0, c1]) and math.isfinite(cost[r1, c0])
     cost[14, 10] = np.inf
@@ -109,7 +110,8 @@ def test_line_of_sight_blocks_diagonal_pinches():
     assert not line_ok(cost, (1, 1), (2, 2), 10.0)
     assert line_ok(np.ones((5, 5)), (1, 1), (2, 2), 10.0)
     rows, cols = line_cells((1, 1), (4, 9))
-    assert (rows[0], cols[0]) == (1, 1) and (4, 9) in set(zip(rows, cols, strict=True))
+    assert (rows[0], cols[0]) == (1, 1) and len(rows) == len(cols)
+    assert (4, 9) in set(zip(rows, cols))
 
 
 def test_shortcut_never_crosses_costlier_cells():
@@ -120,7 +122,7 @@ def test_shortcut_never_crosses_costlier_cells():
     short = shortcut(cost, path)
     assert short[0] == path[0] and short[-1] == path[-1] and len(short) < len(path)
     worst = max(cost[c] for c in path)
-    for a, b in pairwise(short):
+    for a, b in zip(short, short[1:]):
         if max(abs(b[0] - a[0]), abs(b[1] - a[1])) <= 1:
             continue  # a step of the search itself
         rows, cols = line_cells(a, b)

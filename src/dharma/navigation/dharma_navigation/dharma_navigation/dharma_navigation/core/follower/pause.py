@@ -1,5 +1,7 @@
 """Why navigation is paused: a set of reasons, each with its own way of clearing."""
 
+from __future__ import annotations
+
 from enum import Enum
 
 

@@ -1,5 +1,7 @@
 """Pure pursuit: drive on the arc through a carrot on the route."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 from dharma_navigation.core.controllers.base import (

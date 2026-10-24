@@ -1,5 +1,7 @@
 """Avoidance policies, blind sectors, asymmetric smoothing and the sector scan helpers."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

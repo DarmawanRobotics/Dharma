@@ -8,6 +8,8 @@ way: heading_offset (rad, +left) rotates the commanded direction of travel, yaw_
 (rad/s, +left) is added to the commanded yaw rate.
 """
 
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, replace
 import math
@@ -36,7 +38,7 @@ class Command:
     vy: float = 0.0
     wz: float = 0.0
 
-    def scaled(self, factor: float) -> 'Command':
+    def scaled(self, factor: float) -> Command:
         """Return the command with the translation scaled (the yaw rate kept)."""
         return Command(self.vx * factor, self.vy * factor, self.wz)
 

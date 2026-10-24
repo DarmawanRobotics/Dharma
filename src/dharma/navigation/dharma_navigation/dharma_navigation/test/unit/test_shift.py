@@ -1,5 +1,7 @@
 """Path shift: corridor in route coordinates, offset choice, return delay, speed limits."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

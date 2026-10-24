@@ -7,6 +7,8 @@ path through it can be tested without ROS. Zero commands: once on entering INACT
 state, every tick while paused, held by a stale input or an emergency.
 """
 
+from __future__ import annotations
+
 import math
 
 from dharma_navigation.core.config.follower import FollowerConfig

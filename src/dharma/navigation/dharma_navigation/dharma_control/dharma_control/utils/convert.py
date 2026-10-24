@@ -1,5 +1,7 @@
 """Messages <-> core types of the control mux."""
 
+from __future__ import annotations
+
 import math
 
 from geometry_msgs.msg import Twist

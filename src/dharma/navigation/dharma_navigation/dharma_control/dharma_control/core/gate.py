@@ -1,5 +1,7 @@
 """The last checks before the robot: speed envelope, health speed scale, protective field."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 

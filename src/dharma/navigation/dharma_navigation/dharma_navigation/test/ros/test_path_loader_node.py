@@ -1,10 +1,12 @@
 """path_loader_node in-process: routes inside sites_dir only, latched waypoints."""
 
+from __future__ import annotations
+
 import math
 
-from conftest import call, spin
 import rclpy
 from rclpy.parameter import Parameter
+from ros_rig import call, spin
 
 from dharma_interfaces.msg import WaypointPath
 from dharma_interfaces.srv import LoadPath

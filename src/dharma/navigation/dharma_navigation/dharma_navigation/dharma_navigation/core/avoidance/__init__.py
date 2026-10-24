@@ -1,5 +1,7 @@
 """Reactive avoidance policies, registered in POLICIES (entry point group 'dharma.avoidance')."""
 
+from __future__ import annotations
+
 from dharma_navigation.core.avoidance.base import (
     POLICIES,
     AvoidanceOut,

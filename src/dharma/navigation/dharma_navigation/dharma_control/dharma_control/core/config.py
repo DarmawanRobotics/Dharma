@@ -1,5 +1,7 @@
 """Configuration of the control mux: arbitration and protective field (read-only at runtime)."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import re
 

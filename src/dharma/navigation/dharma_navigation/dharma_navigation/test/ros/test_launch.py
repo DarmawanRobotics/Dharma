@@ -1,0 +1,116 @@
+"""Launch file: set arguments win over the package defaults on every distro (Foxy too)."""
+
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+
+from launch import LaunchContext
+from launch.substitutions import TextSubstitution
+import rclpy
+import yaml
+
+from dharma_utils.ros import compat
+
+ROOT = Path(__file__).resolve().parents[2]
+NODES = ('planner_node', 'path_loader_node', 'path_follower_node', 'obstacle_avoidance_node')
+
+
+def load_launch():
+    """Import launch/navigation.launch.py as a module."""
+    path = ROOT / 'launch' / 'navigation.launch.py'
+    spec = importlib.util.spec_from_file_location('navigation_launch', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def share_with_defaults(tmp_path: Path, extra: dict) -> str:
+    """Return a share directory whose defaults are the package's plus extra in every node."""
+    defaults = yaml.safe_load((ROOT / 'config' / 'navigation_params.yaml').read_text())
+    for section in defaults.values():
+        section['ros__parameters'].update(extra)
+    config = tmp_path / 'share' / 'config'
+    config.mkdir(parents=True)
+    (config / 'navigation_params.yaml').write_text(yaml.safe_dump(defaults))
+    return str(config.parent)
+
+
+def launched(launch, arguments: dict) -> dict:
+    """Run the launch file's node setup; return {node name: --params-file paths}."""
+    context = LaunchContext()
+    for argument in launch.generate_launch_description().get_launch_arguments():
+        value = arguments.get(argument.name, argument.default_value[0].text)
+        context.launch_configurations[argument.name] = value
+    actions = launch._nodes(context)
+    assert len(actions) == len(NODES)  # in the order of NODES
+    files = {}
+    for name, action in zip(NODES, actions):
+        action._perform_substitutions(context)  # writes the dicts as launch_ros does
+        texts = [s.text for part in action.cmd for s in part if isinstance(s, TextSubstitution)]
+        files[name] = [texts[i + 1] for i, t in enumerate(texts) if t == '--params-file']
+    return files
+
+
+def effective(name: str, files: list, names: tuple) -> dict:
+    """Return the values rcl gives a node started with these parameter files."""
+    args = ['--ros-args'] + [x for f in files for x in ('--params-file', f)]
+    compat.init()
+    try:
+        probe = rclpy.create_node(
+            name, cli_args=args, automatically_declare_parameters_from_overrides=True
+        )
+        values = {n: probe.get_parameter(n).value for n in names}
+        probe.destroy_node()
+        return values
+    finally:
+        compat.try_shutdown()
+
+
+def test_overrides_and_parameter_order():
+    launch = load_launch()
+    assert launch.overrides('') == {} and launch.overrides(' ') == {}
+    assert launch.overrides('True') == {'use_sim_time': True}
+    assert launch.overrides('false') == {'use_sim_time': False}
+    assert launch.parameters('d.yaml', ('', ' p.yaml'), {}, 'planner_node') == ['d.yaml', 'p.yaml']
+    entries = launch.parameters('d.yaml', ('r.yaml',), {'use_sim_time': True}, 'planner_node')
+    assert entries[:2] == ['d.yaml', 'r.yaml'] and entries[-1] == {'use_sim_time': True}
+    assert yaml.safe_load(Path(entries[2]).read_text()) == {
+        'planner_node': {'ros__parameters': {'use_sim_time': True}}
+    }
+
+
+def test_set_argument_wins_over_the_defaults_file(tmp_path, monkeypatch):
+    """use_sim_time:=true beats use_sim_time: false in each node's section of the defaults."""
+    launch = load_launch()
+    share = share_with_defaults(tmp_path, {'use_sim_time': False})
+    monkeypatch.setattr(launch, 'get_package_share_directory', lambda package: share)
+    files = launched(launch, {'use_sim_time': 'true'})
+    assert sorted(files) == sorted(NODES)
+    for name in NODES:
+        assert effective(name, files[name], ('use_sim_time',)) == {'use_sim_time': True}
+    kept = effective('planner_node', files['planner_node'], ('monitor.max_replans',))
+    assert kept == {'monitor.max_replans': 5}  # the rest of the defaults stays
+
+
+def test_empty_argument_keeps_the_files(tmp_path, monkeypatch):
+    """No use_sim_time:= leaves the defaults; a params_file section beats the defaults."""
+    launch = load_launch()
+    share = share_with_defaults(tmp_path, {'use_sim_time': True})
+    params = tmp_path / 'params.yaml'
+    section = {'ros__parameters': {'costmap.margin': 0.3}}
+    params.write_text(yaml.safe_dump({'planner_node': section}))
+    monkeypatch.setattr(launch, 'get_package_share_directory', lambda package: share)
+    files = launched(launch, {'params_file': str(params)})
+    names = ('use_sim_time', 'costmap.margin')
+    assert effective('planner_node', files['planner_node'], names) == {
+        'use_sim_time': True,
+        'costmap.margin': 0.3,
+    }
+
+
+def test_arguments_of_the_launch_contract():
+    """params_file, robot_params, use_sim_time and log_level, like every Dharma package."""
+    names = {a.name for a in load_launch().generate_launch_description().get_launch_arguments()}
+    assert {'params_file', 'robot_params', 'use_sim_time', 'log_level'} <= names
+    assert {'battery_topic', 'odom_topic'} <= names

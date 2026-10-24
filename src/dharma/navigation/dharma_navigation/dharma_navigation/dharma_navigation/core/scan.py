@@ -5,6 +5,8 @@ A sector whose range is NaN, non-finite or <= SectorScan.BLOCKED is blocked or u
 blind sensor): it is an obstacle at the robot, never free space (dharma_utils.safety).
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 
@@ -24,7 +26,7 @@ class SectorScanData:
     ranges: np.ndarray
 
     @staticmethod
-    def of(angle_min: float, angle_increment: float, range_max: float, ranges) -> 'SectorScanData':
+    def of(angle_min: float, angle_increment: float, range_max: float, ranges) -> SectorScanData:
         """Build from message fields."""
         return SectorScanData(
             float(angle_min), float(angle_increment), float(range_max), np.asarray(ranges, float)
@@ -56,7 +58,8 @@ class SectorScanData:
     def cleaned(self) -> np.ndarray:
         """Return the ranges with blocked or unknown sectors at 0 and the rest <= range_max."""
         r = self.ranges
-        blocked = ~np.isfinite(r) | (r <= BLOCKED_RANGE)
+        with np.errstate(invalid='ignore'):  # NaN is blocked (numpy 1.14 warns)
+            blocked = ~np.isfinite(r) | (r <= BLOCKED_RANGE)
         return np.where(blocked, 0.0, np.minimum(np.nan_to_num(r), self.range_max))
 
 

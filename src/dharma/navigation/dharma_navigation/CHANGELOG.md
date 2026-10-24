@@ -5,6 +5,8 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
+
 ### Added
 
 - Back up after a stop point's inspection: `inspection.reverse_distance_m` (0 = off) and
@@ -17,8 +19,24 @@ follow [SemVer](https://semver.org).
 - `safety.lateral_margin` (0.10 m, the mux's), `safety.stall_distance`, `safety.stall_yaw_deg`,
   `path_shift.max_lead`, `shared.body_margin`, `control_node` (field margins checked once).
 
+### Changed
+
+- Every module starts with `from __future__ import annotations`; ruff targets Python 3.8.
+- Launch uses `dharma_utils.ros.launch.node` (respawn where the distro has it, `--log-level`
+  as ROS arguments on every distro) and `node_overrides` for set arguments.
+- MPPI samples from `dharma_utils.math.default_rng` (numpy 1.14 to 2.x; other streams on numpy
+  < 1.17, same seeding guarantees).
+- `tf2_ros_py` test dependency becomes `tf2_ros` on Foxy.
+- CI matrix Foxy, Humble and Jazzy.
+
 ### Fixed
 
+- Foxy: `use_sim_time:=` wins over a node's section of the defaults or robot files (Foxy's rcl
+  applies entries under the node's name over the `/**` dict of the launch file).
+- Python 3.8: no `itertools.pairwise`, no `zip(strict=)` (explicit length checks).
+- numpy 1.14: avoidance sorts sectors with `kind='mergesort'` (no `'stable'` before 1.15); NaN
+  ranges are masked without a RuntimeWarning.
+- Node test fixtures use `compat.init` / `compat.try_shutdown`.
 - Path shift deadlock: a robot held within `stop_margin` of a person before its offset still
   slides sideways toward the offset (E4 seeds 3, 7).
 - Path shift: the committed offset never runs more than `max_lead` ahead of the robot, so a

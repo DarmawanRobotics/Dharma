@@ -1,5 +1,7 @@
 """The last stage before publishing: envelope, smoothing, slew limits, non-finite to zero."""
 
+from __future__ import annotations
+
 import math
 
 from dharma_navigation.core.controllers.base import Command

@@ -1,5 +1,7 @@
 """Follower safety: zero on every hold, pause reasons, TF age, blind scans, guard, shaper."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

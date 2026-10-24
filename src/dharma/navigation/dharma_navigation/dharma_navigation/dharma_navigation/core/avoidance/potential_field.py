@@ -1,5 +1,7 @@
 """Artificial potential field: every obstacle inside safe_distance pushes the robot away."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 

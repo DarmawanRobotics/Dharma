@@ -1,5 +1,7 @@
 """Planar velocity commands as the core sees them (the node converts Twist at the edge)."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 
@@ -25,7 +27,7 @@ class Command:
         """Return True when every axis is below eps in magnitude (a released stick)."""
         return abs(self.vx) < eps and abs(self.vy) < eps and abs(self.wz) < eps
 
-    def scaled(self, linear: float, angular: float | None = None) -> 'Command':
+    def scaled(self, linear: float, angular: float | None = None) -> Command:
         """Return the command with vx, vy scaled by linear and wz by angular (default: linear)."""
         angular = linear if angular is None else angular
         return Command(self.vx * linear, self.vy * linear, self.wz * angular)

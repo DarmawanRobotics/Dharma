@@ -1,5 +1,7 @@
 """Path controllers on kinematic simulations, avoidance biases, PID and MPPI details."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

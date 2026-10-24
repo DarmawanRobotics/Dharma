@@ -1,5 +1,7 @@
 """Validated safety scan snapshots: frame, full-circle coverage, receive and stamp age, blocked."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 from enum import Enum
 import math

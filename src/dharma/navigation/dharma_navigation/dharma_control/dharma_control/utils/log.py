@@ -7,6 +7,8 @@ level from one line, so mixing info and error raises inside the callback that lo
 level has its own call site; a failing sink is swallowed, logging must never stop the mux.
 """
 
+from __future__ import annotations
+
 from dharma_utils.log import Logger, Record, Sink, file_sinks
 
 

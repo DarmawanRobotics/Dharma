@@ -1,38 +1,46 @@
+from __future__ import annotations
+
 import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
-from launch_ros.actions import Node
+
+import dharma_utils.ros.launch as dl
+
+NODE = 'control_mux_node'
+
+
+def overrides(use_sim_time: str) -> dict:
+    """Return the parameters set by launch arguments (an empty argument never overrides)."""
+    sim_time = use_sim_time.strip().lower()
+    return {'use_sim_time': sim_time in ('true', '1', 'yes')} if sim_time else {}
+
+
+def parameters(defaults: str, files, values: dict) -> list:
+    """Return the parameters: defaults, the set files, then the launch arguments (they win)."""
+    return [defaults, *(f.strip() for f in files if f.strip()), *dl.node_overrides(NODE, values)]
 
 
 def _nodes(context):
-    params = [
-        os.path.join(
-            get_package_share_directory('dharma_control'), 'config', 'control_params.yaml'
-        )
-    ]
-    for name in ('robot_params', 'params_file'):
-        path = LaunchConfiguration(name).perform(context)
-        if path:
-            params.append(path)
-    sim_time = LaunchConfiguration('use_sim_time').perform(context)
-    if sim_time:
-        params.append({'use_sim_time': sim_time.lower() in ('true', '1', 'yes')})
-    cmd_vel = LaunchConfiguration('cmd_vel_topic').perform(context)
-    remappings = [('cmd_vel', cmd_vel)] if cmd_vel else []
+    arg = lambda name: LaunchConfiguration(name).perform(context)  # noqa: E731
+    defaults = os.path.join(
+        get_package_share_directory('dharma_control'), 'config', 'control_params.yaml'
+    )
+    files = (arg('robot_params'), arg('params_file'))
+    cmd_vel = arg('cmd_vel_topic').strip()
     return [
-        Node(
+        dl.node(
             package='dharma_control',
-            executable='control_mux_node',
-            name='control_mux_node',
+            executable=NODE,
+            name=NODE,
             output='screen',
             respawn=True,
             respawn_delay=1.0,
-            parameters=params,
-            remappings=remappings,
-            arguments=['--ros-args', '--log-level', LaunchConfiguration('log_level')],
+            parameters=parameters(defaults, files, overrides(arg('use_sim_time'))),
+            remappings=[('cmd_vel', cmd_vel)] if cmd_vel else [],
+            ros_arguments=['--log-level', arg('log_level') or 'info'],
         )
     ]
 

@@ -1,5 +1,7 @@
 """The follower's Trigger hooks: start (waited for, asynchronously), stop and inspections."""
 
+from __future__ import annotations
+
 from std_srvs.srv import Trigger
 
 from dharma_navigation.utils.clients import AsyncCall, TriggerHooks

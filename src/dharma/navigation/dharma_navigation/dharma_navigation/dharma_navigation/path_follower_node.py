@@ -1,5 +1,7 @@
 """path_follower_node: the ROS side of core.follower.Follower."""
 
+from __future__ import annotations
+
 import threading
 
 from nav_msgs.msg import Odometry

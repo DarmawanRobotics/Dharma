@@ -1,5 +1,7 @@
 """Final approach onto an exact x, y, yaw (stop points, the goal, joining the route)."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 

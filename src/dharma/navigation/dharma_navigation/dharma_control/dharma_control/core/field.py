@@ -10,6 +10,8 @@ it stops (core.arc), with the margin grown by the person's distance, and the com
 down until that arc is clear. Commands are clamped to the envelope before they get here.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from enum import Enum
 import math

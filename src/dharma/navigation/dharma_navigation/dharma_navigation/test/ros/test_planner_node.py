@@ -1,13 +1,15 @@
 """planner_node in-process against a fake follower on a room with a door."""
 
+from __future__ import annotations
+
 import math
 import time
 
-from conftest import World, call, spin
 from nav_msgs.msg import OccupancyGrid
 import numpy as np
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.parameter import Parameter
+from ros_rig import World, call, spin
 from std_srvs.srv import Trigger
 
 from dharma_interfaces.msg import NavigationStatus, PlannerStatus

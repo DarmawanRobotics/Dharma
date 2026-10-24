@@ -1,5 +1,7 @@
 """Model predictive path integral control of the yaw rate, with obstacle cost."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 import numpy as np
@@ -12,6 +14,7 @@ from dharma_navigation.core.controllers.base import (
     carrot,
 )
 from dharma_utils.config import param
+from dharma_utils.math import default_rng
 
 
 @dataclass(frozen=True)
@@ -48,7 +51,7 @@ class MppiController(PathController):
 
     def __init__(self, config=None, limits=None):
         super().__init__(config, limits)
-        self.rng = np.random.default_rng(self.config.seed)
+        self.rng = default_rng(self.config.seed)
         self.plan = np.zeros(self.config.horizon_steps)
 
     def reset(self):

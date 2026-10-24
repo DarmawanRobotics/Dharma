@@ -1,5 +1,7 @@
 """Configuration of path_follower_node (robot geometry and limits come from robot.*)."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 from dharma_navigation.core.config.loader import ProcessingConfig

@@ -134,7 +134,7 @@ class AvoidancePolicy(ABC):
             return np.empty(0), np.empty(0)
         rel = wrap_angles(scan.angles - direction)
         keep = np.flatnonzero(np.abs(rel) <= math.radians(self.shared.window_deg) / 2.0 + 1e-9)
-        order = keep[np.argsort(rel[keep], kind='stable')]
+        order = keep[np.argsort(rel[keep], kind='mergesort')]
         return rel[order], scan.cleaned()[order]
 
     def emergency(self, angles: np.ndarray, ranges: np.ndarray) -> bool:

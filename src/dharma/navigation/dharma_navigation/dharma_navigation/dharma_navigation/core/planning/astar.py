@@ -6,6 +6,8 @@ cost is per cell length, inf is lethal. Diagonal steps never cut a corner: both 
 neighbours must be passable.
 """
 
+from __future__ import annotations
+
 import heapq
 import math
 import time

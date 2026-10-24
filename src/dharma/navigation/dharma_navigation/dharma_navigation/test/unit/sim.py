@@ -1,6 +1,7 @@
 """Shared helpers of the unit tests: routes and a kinematic robot."""
 
-from itertools import pairwise
+from __future__ import annotations
+
 import math
 import random
 
@@ -27,7 +28,7 @@ def noisy_route(corners, spacing=0.2, noise=0.03, seed=0) -> list[RoutePoint]:
     """Return recorded-route-like points along a corner polyline."""
     rng = random.Random(seed)
     out = []
-    for (ax, ay), (bx, by) in pairwise(corners):
+    for (ax, ay), (bx, by) in zip(corners, corners[1:]):
         n = int(math.hypot(bx - ax, by - ay) / spacing)
         for i in range(n):
             t = i / n

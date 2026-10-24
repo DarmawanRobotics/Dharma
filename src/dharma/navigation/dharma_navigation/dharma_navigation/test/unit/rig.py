@@ -1,5 +1,7 @@
 """A pure Follower on a kinematic robot with a simulated 360 deg scan, for the unit tests."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

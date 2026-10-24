@@ -1,12 +1,14 @@
 """obstacle_avoidance_node in-process: blind scans are an emergency, policies switch live."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 
-from conftest import spin
 from geometry_msgs.msg import Twist, Vector3
 import rclpy
 from rclpy.parameter import Parameter
+from ros_rig import spin
 
 from dharma_interfaces.msg import AvoidanceCommand, SectorScan
 from dharma_navigation.core.avoidance import POLICIES, AvoidanceOut, AvoidancePolicy

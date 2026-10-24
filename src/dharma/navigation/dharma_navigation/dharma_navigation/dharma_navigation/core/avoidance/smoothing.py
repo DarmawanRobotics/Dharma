@@ -1,5 +1,7 @@
 """Asymmetric smoothing of avoidance outputs: slow to relax, instant to brake."""
 
+from __future__ import annotations
+
 from dataclasses import replace
 
 

@@ -8,6 +8,8 @@ robot therefore never captures the progress. Locating the robot on the whole rou
 join) weighs the heading so the leg it is walking along wins over one beside it.
 """
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

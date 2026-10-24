@@ -1,5 +1,7 @@
 """Discrete LQR on the path error [lateral, heading] with curvature feedforward."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 import numpy as np
