@@ -14,6 +14,7 @@ find_package(diagnostic_msgs REQUIRED)
 find_package(dharma_interfaces REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(pluginlib REQUIRED)
+find_package(rcl_interfaces REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rviz_common REQUIRED)
 find_package(sensor_msgs REQUIRED)
@@ -67,6 +68,7 @@ ament_target_dependencies(${PROJECT_NAME}
   diagnostic_msgs
   geometry_msgs
   pluginlib
+  rcl_interfaces
   rclcpp
   rviz_common
   sensor_msgs
