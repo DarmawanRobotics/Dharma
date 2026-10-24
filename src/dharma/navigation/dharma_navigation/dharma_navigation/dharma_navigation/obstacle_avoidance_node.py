@@ -2,15 +2,19 @@
 
 from dataclasses import fields
 
+from geometry_msgs.msg import Twist
 from visualization_msgs.msg import MarkerArray
 
 from dharma_interfaces.msg import AvoidanceCommand, SectorScan
 from dharma_navigation.core.avoidance import POLICIES
+from dharma_navigation.core.avoidance.base import travel_direction
 from dharma_navigation.core.config.avoidance import AvoidanceConfig
 from dharma_navigation.utils.conversions import avoidance_msg, scan_data
 from dharma_navigation.utils.markers import avoidance_markers
 from dharma_utils.ros import COMMAND, SENSOR, DharmaNode, run
 from dharma_utils.ros.time import monotonic
+
+COMMAND_TIMEOUT_SEC = 0.5  # an older control/nav_cmd_vel: forward travel
 
 
 class ObstacleAvoidanceNode(DharmaNode):
@@ -36,7 +40,9 @@ class ObstacleAvoidanceNode(DharmaNode):
         )
         self.markers_pub = self.create_publisher(MarkerArray, 'navigation/avoidance_markers', 1)
         self.create_subscription(SectorScan, 'perception/sector_scan', self.on_scan, SENSOR)
+        self.create_subscription(Twist, 'control/nav_cmd_vel', self.on_command, COMMAND)
         self.last_scan = monotonic()
+        self.command = (0.0, -float('inf'))  # (vx of navigation's command, monotonic time)
         self.every(1.0, self.watchdog, steady=True)
 
     def watchdog(self):
@@ -58,10 +64,22 @@ class ObstacleAvoidanceNode(DharmaNode):
         self.policy = self.build()
         self.log.info('avoidance configured', policy=self.config.policy)
 
+    def on_command(self, msg: Twist):
+        """Keep navigation's forward speed: backward means the robot reverses."""
+        self.command = (float(msg.linear.x), monotonic())
+
+    def direction(self, full_circle: bool) -> float:
+        """Return the direction of travel: pi while navigation reverses (360 deg scan only)."""
+        vx, at = self.command
+        if monotonic() - at > COMMAND_TIMEOUT_SEC:
+            vx = 0.0
+        return travel_direction(vx, full_circle)
+
     def on_scan(self, msg: SectorScan):
-        """Run one avoidance update and publish it."""
+        """Run one avoidance update around the direction of travel and publish it."""
         self.last_scan = monotonic()
-        out = self.policy.update(scan_data(msg))
+        scan = scan_data(msg)
+        out = self.policy.update(scan, self.direction(scan.points(edges=False).full_circle))
         self.avoidance_pub.publish(avoidance_msg(out, msg.header))
         if self.config.markers:
             shared = self.config.shared
