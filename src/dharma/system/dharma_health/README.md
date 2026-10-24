@@ -137,7 +137,9 @@ ros2 topic echo /health/status
 Parameters are applied as `[config/health_params.yaml, robot_params, params_file,
 {non-empty arguments}]`; an empty argument never overrides a file, and a file argument that is set
 but does not exist fails the launch. Arguments: `params_file`, `robot_params`, `use_sim_time`,
-`log_level` (`info`). The node respawns (Humble and Jazzy; Foxy's launch cannot respawn).
+`log_level` (`info`). The node respawns (Humble and Jazzy; Foxy's launch cannot respawn). On
+Foxy, entries under a node's name win over `/**` entries whatever the file order: to change a
+value of `config/health_params.yaml` in `params_file`, write it under `health_monitor_node`.
 
 ## Build
 

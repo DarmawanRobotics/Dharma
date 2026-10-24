@@ -17,6 +17,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- Foxy: launch arguments win over entries under the node's name in params files (Foxy's rcl
+  applies those over the `/**` dict of the launch file); `utils.launch_params.node_overrides`.
 - Foxy: watched topics resolve without `Node.resolve_topic_name` (`utils.names.topic_resolver`).
 - Foxy: a namespaced monitor hears `/tf` and `/tf_static` (Foxy's listener used `<ns>/tf`).
 - No numpy 1.14 `invalid value` warnings for NaN sectors of the safety scan.

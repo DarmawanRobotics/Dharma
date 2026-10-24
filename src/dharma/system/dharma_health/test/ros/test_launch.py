@@ -7,10 +7,12 @@ from pathlib import Path
 
 from launch_ros.actions import Node
 import pytest
+import rclpy
 import yaml
 
 from dharma_health.core.config import HealthConfig
 from dharma_utils.config import build, entries
+from dharma_utils.ros import compat
 from launch import LaunchContext
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -48,7 +50,40 @@ def test_order_and_sim_time(launch_module, tmp_path):
     extra.write_text('{}')
     ctx = context(robot_params=str(robot), params_file=str(extra), use_sim_time='true')
     params = launch_module.parameters(ctx)
-    assert params[1:] == [str(robot), str(extra), {'use_sim_time': True}]
+    assert params[1:3] == [str(robot), str(extra)] and params[-1] == {'use_sim_time': True}
+    named = yaml.safe_load(Path(params[3]).read_text())  # Foxy: node-name entries win over /**
+    assert named == {'health_monitor_node': {'ros__parameters': {'use_sim_time': True}}}
+
+
+def effective(parameters: list, node: str, names: tuple, tmp_path) -> dict:
+    """Return the parameters rcl gives node for a launch `parameters` list (dicts as /**)."""
+    args = ['--ros-args']
+    for i, entry in enumerate(parameters):
+        path = entry
+        if isinstance(entry, dict):  # what launch_ros does with a dict
+            path = tmp_path / f'dict_{i}.yaml'
+            path.write_text(yaml.safe_dump({'/**': {'ros__parameters': entry}}))
+        args += ['--params-file', str(path)]
+    compat.init()
+    try:
+        probe = rclpy.create_node(
+            node, cli_args=args, automatically_declare_parameters_from_overrides=True
+        )
+        values = {name: probe.get_parameter(name).value for name in names}
+        probe.destroy_node()
+        return values
+    finally:
+        compat.try_shutdown()
+
+
+def test_set_arguments_win_over_node_entries_of_params_files(launch_module, tmp_path):
+    """Foxy: use_sim_time:=true beats `health_monitor_node: use_sim_time: false` of a file."""
+    extra = tmp_path / 'extra.yaml'
+    extra.write_text('health_monitor_node:\n  ros__parameters:\n    use_sim_time: false\n')
+    params = launch_module.parameters(context(params_file=str(extra), use_sim_time='true'))
+    assert effective(params, 'health_monitor_node', ('use_sim_time',), tmp_path) == {
+        'use_sim_time': True
+    }
 
 
 def test_missing_file_fails(launch_module, tmp_path):
