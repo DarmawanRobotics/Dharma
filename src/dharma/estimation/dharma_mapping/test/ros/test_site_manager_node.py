@@ -9,7 +9,6 @@ import time
 from nav_msgs.msg import OccupancyGrid
 import numpy as np
 import pytest
-import rclpy
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.parameter import Parameter
@@ -19,7 +18,7 @@ from dharma_interfaces.msg import LocalizationStatus, SiteStatus
 from dharma_interfaces.srv import ListSites, LoadFile, LoadSite, StartMapping
 from dharma_mapping.core import map_io
 from dharma_mapping.site_manager_node import SiteManagerNode
-from dharma_utils.ros import LATCHED, DharmaNode
+from dharma_utils.ros import LATCHED, DharmaNode, compat
 from dharma_utils.testing import Collector, Spinner, wait_for
 
 NAMES = itertools.count()
@@ -125,7 +124,8 @@ def write_site(
 
 class Rig:
     def __init__(self, tmp_path, **params):
-        rclpy.init()
+        compat.init()
+        self.closed = False
         self.sites = str(tmp_path / 'sites')
         os.makedirs(self.sites, exist_ok=True)
         defaults = {
@@ -157,10 +157,13 @@ class Rig:
         return self.call(Trigger, name, Trigger.Request())
 
     def close(self):
+        if self.closed:  # Foxy raises on a second destroy_node
+            return
+        self.closed = True
         self.spinner.stop()
         self.node.destroy_node()
         self.helper.destroy_node()
-        rclpy.try_shutdown()
+        compat.try_shutdown()
 
 
 @pytest.fixture

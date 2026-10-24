@@ -4,7 +4,7 @@
 
 - Nodes, topics, services and the mapping rules: [README](../README.md).
 - Defaults live in `config/`. Products choose `sites_dir` (shared with localization) and pass the robot profile.
-- Runs on ROS 2 Humble and Jazzy (CI builds and tests both).
+- Runs on ROS 2 Foxy, Humble and Jazzy (CI builds and tests all three).
 - Versions follow SemVer; products pin a release tag in their `.repos` file.
 
 Future work: a pose graph over scan matches (loop closure) instead of integrating at the TF pose.

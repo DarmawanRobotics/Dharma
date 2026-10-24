@@ -7,7 +7,6 @@ import itertools
 from nav_msgs.msg import OccupancyGrid
 import numpy as np
 import pytest
-import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
 from sensor_msgs.msg import PointCloud2
@@ -20,7 +19,7 @@ from dharma_mapping.core import map_io, pgm
 from dharma_mapping.grid_mapper_node import GridMapperNode
 from dharma_mapping.utils.conversions import msg_grid
 from dharma_utils.math import make_transform
-from dharma_utils.ros import LATCHED, DharmaNode
+from dharma_utils.ros import LATCHED, DharmaNode, compat
 from dharma_utils.ros.pointcloud import xyz_cloud
 from dharma_utils.testing import Collector, Spinner, wait_for
 
@@ -50,7 +49,7 @@ class Rig:
     """The mapper, a helper with TF and a scan source, spun in the background."""
 
     def __init__(self, sites_dir):
-        rclpy.init()
+        compat.init()
         params = {
             'sites_dir': str(sites_dir),
             'rate_hz': 10.0,
@@ -104,7 +103,7 @@ class Rig:
         self.spinner.stop()
         self.node.destroy_node()
         self.helper.destroy_node()
-        rclpy.try_shutdown()
+        compat.try_shutdown()
 
 
 @pytest.fixture
