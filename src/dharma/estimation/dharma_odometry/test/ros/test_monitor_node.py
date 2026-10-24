@@ -1,5 +1,7 @@
 """In-process test of odometry_monitor_node: typed status, restart event, turn in place."""
 
+from __future__ import annotations
+
 import math
 import time
 
@@ -11,7 +13,7 @@ from std_msgs.msg import Empty
 
 from dharma_interfaces.msg import OdometryStatus
 from dharma_odometry.odometry_monitor_node import OdometryMonitorNode
-from dharma_utils.ros import LATCHED
+from dharma_utils.ros import LATCHED, compat
 from dharma_utils.testing import Collector
 
 
@@ -65,7 +67,7 @@ class Rig:
 
 
 def test_status_is_typed_and_restart_needs_gap_and_origin():
-    rclpy.init()
+    compat.init()
     rig = Rig('monitor_restart')
     try:
         rig.wait_matched()
@@ -84,12 +86,12 @@ def test_status_is_typed_and_restart_needs_gap_and_origin():
         assert rig.status.last.message.startswith('restarted')
     finally:
         rig.close()
-        rclpy.try_shutdown()
+        compat.try_shutdown()
 
 
 def test_turn_in_place_at_the_start_is_no_restart():
     """#7 through the node: yaw 90 -> 0 deg at 2 cm from the start."""
-    rclpy.init()
+    compat.init()
     rig = Rig('monitor_turn')
     try:
         rig.wait_matched()
@@ -100,11 +102,11 @@ def test_turn_in_place_at_the_start_is_no_restart():
         assert rig.status.last.state == OdometryStatus.OK
     finally:
         rig.close()
-        rclpy.try_shutdown()
+        compat.try_shutdown()
 
 
 def test_invalid_parameter_set_is_rejected():
-    rclpy.init()
+    compat.init()
     node = OdometryMonitorNode(parameter_overrides=[Parameter('imu_topic', value='')])
     try:
         result = node.set_parameters([Parameter('restart.gap_sec', value=0.2)])[0]
@@ -113,4 +115,4 @@ def test_invalid_parameter_set_is_rejected():
         assert node.monitor.config.hold_sec == 1.0
     finally:
         node.destroy_node()
-        rclpy.try_shutdown()
+        compat.try_shutdown()

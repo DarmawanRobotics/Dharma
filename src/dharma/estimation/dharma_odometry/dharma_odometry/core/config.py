@@ -1,5 +1,7 @@
 """Configuration of wait_still (StillConfig) and odometry_monitor_node (MonitorConfig)."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 from dharma_utils.config import nested, param

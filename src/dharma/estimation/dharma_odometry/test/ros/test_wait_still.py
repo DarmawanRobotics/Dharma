@@ -1,7 +1,10 @@
 """wait_still: argument parsing, the gate node on a fake IMU, the exec of the command."""
 
+from __future__ import annotations
+
 import math
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -13,6 +16,7 @@ from rclpy.parameter import Parameter
 from sensor_msgs.msg import Imu
 
 from dharma_odometry.wait_still import StillGateNode, split_args
+from dharma_utils.ros import compat
 
 
 def test_split_args(tmp_path):
@@ -56,7 +60,7 @@ def drive(executor, pub, seconds: float, sample: Imu):
 @pytest.mark.parametrize(('tilt_deg', 'gyro', 'released'), [(0.0, 0.0, True), (5.0, 0.0, False)])
 def test_gate_node(tilt_deg, gyro, released):
     """Level and still: released; 5 deg tilted (above the 3 deg default): held."""
-    rclpy.init()
+    compat.init()
     topic = f'/gate_test_{int(tilt_deg)}/imu'
     gate = StillGateNode(
         parameter_overrides=[
@@ -79,7 +83,7 @@ def test_gate_node(tilt_deg, gyro, released):
         executor.shutdown()
         helper.destroy_node()
         gate.destroy_node()
-        rclpy.try_shutdown()
+        compat.try_shutdown()
 
 
 def test_timeout_execs_the_command(tmp_path):
@@ -102,3 +106,33 @@ def test_timeout_execs_the_command(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     assert marker.read_text() == 'ok'
+
+
+@pytest.mark.parametrize('sig', [signal.SIGINT, signal.SIGTERM])
+def test_signal_while_held_exits_without_the_command(tmp_path, sig):
+    """Ctrl-C or SIGTERM while the start is held: exit 130, the command never runs (any distro)."""
+    params = tmp_path / 'gate.yaml'
+    params.write_text(
+        'odometry_gate:\n  ros__parameters:\n'
+        f'    imu_topic: /wait_still_signal_test_{int(sig)}/imu\n    timeout_sec: 60.0\n'
+    )
+    marker = tmp_path / 'started'
+    command = [sys.executable, '-c', f'open({str(marker)!r}, "w").write("ok")']
+    code = 'import sys; from dharma_odometry.wait_still import main; sys.exit(main(sys.argv[1:]))'
+    proc = subprocess.Popen(
+        [sys.executable, '-c', code, '--params-file', str(params), '--', *command],
+        env=os.environ.copy(),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    try:
+        for line in proc.stdout:  # the gate logs once it is spinning
+            if 'holding the odometry start' in line:
+                break
+        proc.send_signal(sig)
+        assert proc.wait(timeout=20) == 130
+    finally:
+        proc.kill()
+        proc.stdout.close()
+    assert not marker.exists()
