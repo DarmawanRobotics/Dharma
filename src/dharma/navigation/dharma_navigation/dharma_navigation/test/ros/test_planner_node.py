@@ -67,7 +67,7 @@ class FakeFollower:
         return handle
 
 
-def setup(name, delay=0.0):
+def start_rig(name, delay=0.0):
     planner = PlannerNode()
     world = World(name, pose=(2.0, 4.0, 0.0))
     follower = FakeFollower(world.node, delay)
@@ -78,7 +78,7 @@ def setup(name, delay=0.0):
     return planner, world, follower, status, spinner
 
 
-def teardown(planner, world, spinner):
+def stop_rig(planner, world, spinner):
     spinner.stop()
     planner.destroy_node()
     world.node.destroy_node()
@@ -90,7 +90,7 @@ def last(status):
 
 def test_go_to_arrives_on_the_plan_goal_and_stops(ros):
     """F8/F9: arrival against the plan goal stops the follower."""
-    planner, world, follower, status, spinner = setup('planner_world_a')
+    planner, world, follower, status, spinner = start_rig('planner_world_a')
     try:
         node = world.node
         result = call(spinner, node, GoTo, 'planner/go_to', x=8.0, y=4.0, yaw=math.pi / 2)
@@ -114,12 +114,12 @@ def test_go_to_arrives_on_the_plan_goal_and_stops(ros):
         assert not off.success and 'outside the map' in off.message
         assert not call(spinner, node, GoTo, 'planner/go_to', x=math.nan).success
     finally:
-        teardown(planner, world, spinner)
+        stop_rig(planner, world, spinner)
 
 
 def test_blocked_replans_and_blind_scan_fails(ros):
     """F1: a blind safety scan is never read as clear when replanning: the goal fails."""
-    planner, world, follower, status, spinner = setup('planner_world_b')
+    planner, world, follower, status, spinner = start_rig('planner_world_b')
     try:
         assert call(spinner, world.node, GoTo, 'planner/go_to', x=8.0, y=2.0, yaw=0.0).success
         follower.state = NavigationStatus.BLOCKED
@@ -132,12 +132,12 @@ def test_blocked_replans_and_blind_scan_fails(ros):
         assert 'blind' in status.last.message
         assert wait_for(lambda: follower.calls[-1] == 'stop', 3.0)
     finally:
-        teardown(planner, world, spinner)
+        stop_rig(planner, world, spinner)
 
 
 def test_cancel_is_not_blocked_by_a_slow_send(ros):
     """F10: cancel answers at once while go_to waits for the follower, and nothing starts."""
-    planner, world, follower, status, spinner = setup('planner_world_c', delay=2.0)
+    planner, world, follower, status, spinner = start_rig('planner_world_c', delay=2.0)
     try:
         client = world.node.create_client(GoTo, 'planner/go_to')
         assert client.wait_for_service(timeout_sec=3.0)
@@ -150,4 +150,4 @@ def test_cancel_is_not_blocked_by_a_slow_send(ros):
         assert wait_for(future.done, 5.0) and not future.result().success
         assert 'start' not in follower.calls and last(status) == P.CANCELLED
     finally:
-        teardown(planner, world, spinner)
+        stop_rig(planner, world, spinner)

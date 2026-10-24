@@ -29,7 +29,7 @@ def zero(cmds) -> bool:
     return last is not None and last.linear.x == last.linear.y == last.angular.z == 0.0
 
 
-def setup(world_name):
+def start_rig(world_name):
     params = [Parameter('require_localization', value=False)]
     follower = PathFollowerNode(parameter_overrides=params)
     world = World(world_name)
@@ -40,7 +40,7 @@ def setup(world_name):
 
 def test_follow_pause_estop_resume_and_shutdown(ros):
     """F2/F14/F16/F18: commands go to control/nav_cmd_vel; every hold publishes zero."""
-    follower, world, cmds, status, spinner = setup('follower_world_a')
+    follower, world, cmds, status, spinner = start_rig('follower_world_a')
     try:
         node = world.node
         assert call(spinner, node, SetPath, 'navigation/set_path', waypoints=line()).success
@@ -77,7 +77,7 @@ def test_follow_pause_estop_resume_and_shutdown(ros):
 
 def test_invalid_parameters_are_rejected(ros):
     """F11: out-of-range or inconsistent values are refused, the old value is kept."""
-    follower, world, _, _, spinner = setup('follower_world_b')
+    follower, world, _, _, spinner = start_rig('follower_world_b')
     try:
         bad = follower.set_parameters([Parameter('speed.min_speed', value=5.0)])
         assert not bad[0].successful
