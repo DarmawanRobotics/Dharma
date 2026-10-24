@@ -68,8 +68,11 @@ TEST_F(PanelTest, PanelsGetUniqueNodeNames)
 // Finding #16: a call that never returns fails after the timeout, exactly once.
 TEST_F(PanelTest, ServiceCallTimesOut)
 {
-  auto service = server_->create_service<Trigger>(
-    "test/never", [](std::shared_ptr<rmw_request_id_t>, std::shared_ptr<Trigger::Request>) {});
+  // The server node is never spun, so the request is never answered (works on every distro;
+  // Foxy has no deferred service callbacks).
+  auto held = std::make_shared<rclcpp::Node>("test_held_never");
+  auto service = held->create_service<Trigger>(
+    "test/never", [](std::shared_ptr<Trigger::Request>, std::shared_ptr<Trigger::Response>) {});
   auto client_node = std::make_shared<rclcpp::Node>("test_caller_timeout");
   executor_->add_node(client_node);
   auto client = client_node->create_client<Trigger>("test/never");
@@ -197,11 +200,15 @@ TEST_F(PanelTest, SafetyEstopAlwaysEnabled)
 // Finding #16: the tag buttons are disabled while a call runs and come back with the answer.
 TEST_F(PanelTest, TagButtonsComeBackAfterTheReply)
 {
-  std::shared_ptr<rmw_request_id_t> pending;
-  auto service = server_->create_service<Trigger>(
+  // The server node is spun only when the test answers (Foxy has no deferred responses).
+  auto held = std::make_shared<rclcpp::Node>("test_held_tags");
+  int answered = 0;
+  auto service = held->create_service<Trigger>(
     "localization/record_tags",
-    [&pending](std::shared_ptr<rmw_request_id_t> header, std::shared_ptr<Trigger::Request>) {
-      pending = header;  // answered later by the test
+    [&answered](std::shared_ptr<Trigger::Request>, std::shared_ptr<Trigger::Response> response) {
+      ++answered;
+      response->success = true;
+      response->message = "recorded 2 tags";
     });
   auto panel = std::make_unique<TagPanel>();
   panel->onInitialize();
@@ -218,14 +225,16 @@ TEST_F(PanelTest, TagButtonsComeBackAfterTheReply)
   ASSERT_TRUE(waitFor([this]() { return countNodes(server_, "/dharma_rviz_tags_") > 0; }));
   settle(1.0);  // the panel's client discovers the service
   record->click();
-  EXPECT_TRUE(waitFor([&pending]() { return pending != nullptr; }));
+  EXPECT_FALSE(record->isEnabled());
+  EXPECT_FALSE(localize->isEnabled());
+  settle(0.5);  // no answer yet: the buttons stay disabled
   EXPECT_FALSE(record->isEnabled());
   EXPECT_FALSE(localize->isEnabled());
 
-  Trigger::Response response;
-  response.success = true;
-  response.message = "recorded 2 tags";
-  service->send_response(*pending, response);
+  EXPECT_TRUE(waitFor([&]() {
+    rclcpp::spin_some(held);
+    return answered > 0;
+  }));
   EXPECT_TRUE(waitFor([record]() { return record->isEnabled(); }));
   EXPECT_TRUE(localize->isEnabled());
 }
