@@ -27,8 +27,12 @@ class LidarConfig:
     fov_max_deg: float = param(52.0, min=-90.0, max=90.0, unit='deg', live=False, doc='highest')
     range_min: float = param(0.1, min=0.0, max=10.0, unit='m', live=False, doc='closer: no return')
     range_max: float = param(40.0, min=0.5, max=500.0, unit='m', live=False, doc='no return')
-    noise_m: float = param(0.01, min=0.0, max=1.0, unit='m', doc='range noise, 1 sigma')
-    point_dropout: float = param(0.0, min=0.0, max=1.0, doc='fraction of returns lost at random')
+    noise_m: float = param(
+        0.01, min=0.0, max=1.0, unit='m', live=False, doc='range noise, 1 sigma'
+    )
+    point_dropout: float = param(
+        0.0, min=0.0, max=1.0, live=False, doc='fraction of returns lost at random'
+    )
     floor_returns: bool = param(True, live=False, doc='rays pointing down hit the floor')
 
     @property
@@ -102,9 +106,16 @@ class SimConfig:
     obstacle_radius: float = param(0.25, min=0.01, max=5.0, unit='m', doc='sim/obstacles size')
     obstacle_height: float = param(1.7, min=0.01, max=5.0, unit='m', doc='sim/obstacles height')
     battery_start: float = param(0.9, min=0.0, max=1.0, live=False, doc='charge at start')
-    battery_drain_per_hour: float = param(0.2, min=0.0, max=10.0, doc='charge lost per hour')
+    battery_drain_per_hour: float = param(
+        0.2, min=0.0, max=10.0, live=False, doc='charge lost per hour'
+    )
     initial_pose_hz: float = param(
-        1.0, min=0.0, max=10.0, unit='Hz', doc='/initialpose while localization is NONE; 0: off'
+        1.0,
+        min=0.0,
+        max=10.0,
+        unit='Hz',
+        live=False,
+        doc='/initialpose at the true pose while localization is NONE; 0: off',
     )
     lio_odom_frame: str = param('camera_init', live=False, doc='FAST-LIO world frame')
     lio_body_frame: str = param('body', live=False, doc='FAST-LIO body frame (the IMU)')

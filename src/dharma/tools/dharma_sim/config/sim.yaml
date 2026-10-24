@@ -1,0 +1,28 @@
+# dharma_sim defaults. Every parameter with its unit and range:
+# `ros2 param describe /sim_robot_node <name>`. The robot (kinematics, footprint, base_height,
+# limits, frames) comes from the product's robot.* parameters (robot_params:=robot.yaml).
+sim_robot_node:
+  ros__parameters:
+    world_file: "" # path or name in config/worlds ("": mall_loop)
+    scenario_file: "" # path or name in config/scenarios ("": none)
+    robot_ns: robot # driver topics /<ns>/cmd_vel, /<ns>/odom, /<ns>/battery
+    seed: 0 # a scenario's seed replaces it
+    rate_hz: 100.0 # physics; the body integrates the measured time (max_dt clamps stalls)
+    cmd_timeout_sec: 0.5 # older command: the body brakes to a stop, like the driver
+    lidar: # Livox Mid-360: vertical fov -7..52 deg, 0.1..40 m (mount from the URDF)
+      rate_hz: 10.0
+      mount_xyz: [0.13011, -0.02329, 0.17598] # livox_frame in base_link
+      imu_xyz: [0.011, 0.02329, -0.04412] # IMU in livox_frame (Livox manual)
+      rings: 16
+      azimuth_rays: 360
+      noise_m: 0.01
+    odometry: # FAST-LIO drift per metre travelled (random walk); scenarios raise it
+      sigma_x: 0.005
+      sigma_y: 0.005
+      sigma_yaw_deg: 0.1
+      scale_error: 0.0
+      yaw_bias_deg_per_m: 0.0
+    latency: # stamps are t - latency; commands act latency after they arrive
+      lidar_sec: 0.05
+      odometry_sec: 0.01
+      command_sec: 0.02

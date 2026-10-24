@@ -15,6 +15,7 @@ import math
 
 import numpy as np
 
+from dharma_sim.core.body import Twist
 from dharma_sim.core.config import OdometryNoiseConfig
 from dharma_utils.math import Pose2D, compose, inverse
 
@@ -70,3 +71,8 @@ def lio_transform(odom_base: np.ndarray, base_imu: np.ndarray) -> np.ndarray:
     the chain odom -> camera_init -> body -> base_link gives odom_base back.
     """
     return compose(inverse(base_imu), odom_base, base_imu)
+
+
+def point_velocity(twist: Twist, xy: tuple[float, float]) -> tuple[float, float]:
+    """Return the body-frame velocity (m/s) of a point at xy on the body (v + w x r)."""
+    return twist.vx - twist.wz * xy[1], twist.vy + twist.wz * xy[0]
