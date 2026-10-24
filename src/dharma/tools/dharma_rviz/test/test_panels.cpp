@@ -184,11 +184,10 @@ TEST_F(PanelTest, SafetyEstopAlwaysEnabled)
   EXPECT_TRUE(estop->isEnabled());
 
   // Wait until the panel sees the service and the subscription, then press twice.
-  ASSERT_TRUE(waitFor([this]() {
-    return server_->count_publishers("control/estop_request") > 0 &&
-           server_->count_clients("control/estop/engage") > 0;
-  }));
-  settle(0.5);
+  // Wait until the panel's node is discovered, then give its client time to see the service.
+  ASSERT_TRUE(waitFor([this]() { return countNodes(server_, "/dharma_rviz_safety_") > 0; }));
+  ASSERT_TRUE(waitFor([this]() { return server_->count_publishers("control/estop_request") > 0; }));
+  settle(1.0);
   estop->click();
   estop->click();
   EXPECT_TRUE(waitFor([&]() { return engaged == 2 && requests == 2; }));
@@ -216,8 +215,8 @@ TEST_F(PanelTest, TagButtonsComeBackAfterTheReply)
   EXPECT_TRUE(record->isEnabled());
   EXPECT_TRUE(localize->isEnabled());
 
-  ASSERT_TRUE(waitFor([this]() { return server_->count_clients("localization/record_tags") > 0; }));
-  settle(0.5);
+  ASSERT_TRUE(waitFor([this]() { return countNodes(server_, "/dharma_rviz_tags_") > 0; }));
+  settle(1.0);  // the panel's client discovers the service
   record->click();
   EXPECT_TRUE(waitFor([&pending]() { return pending != nullptr; }));
   EXPECT_FALSE(record->isEnabled());
