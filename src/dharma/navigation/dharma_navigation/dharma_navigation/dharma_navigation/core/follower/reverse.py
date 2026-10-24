@@ -5,9 +5,11 @@ The robot reverses straight along its heading at inspection.reverse_speed. The m
 checks every command on the 360 deg safety scan (rear sectors, footprint), and the reverse
 ends early once the rear is blocked. Reactive avoidance is not applied while reversing (its
 emergency cone looks ahead, the way the robot leaves). Then the robot walks back onto the
-route (JOINING) at the first waypoint reverse_distance_m past the stop; when the straight way
-there is blocked it reports BLOCKED with the reason, so the planner replans a goal from
-planner/go_to (any other route waits until the way clears).
+route (JOINING) at the first route point from reverse_distance_m past the stop on whose
+straight approach is clear from where it stands (core.follower.rejoin), turning in place onto
+the route heading first when it is far off (omni). When no way is clear it stands and reports
+BLOCKED with the reason, so the planner replans a goal from planner/go_to; any other route
+waits, planning again every tick, until a way clears.
 """
 
 from __future__ import annotations
@@ -18,9 +20,9 @@ import math
 import numpy as np
 
 from dharma_navigation.core.controllers.base import Command
+from dharma_navigation.core.follower.rejoin import JoinPlan, JoinPlanner
 from dharma_navigation.core.follower.state import FollowerState, Inputs
-from dharma_utils.math import Pose2D
-from dharma_utils.safety import translation_clearance
+from dharma_utils.math import Pose2D, angle_diff
 
 S = FollowerState
 DONE_TOLERANCE_M = 0.01
@@ -35,15 +37,20 @@ class Reverse:
     start: Pose2D | None = None
     distance: float = 0.0
     seconds: float = 0.0
+    stop: int = 0
+    first: int = 0  # first route point the rejoin may aim at
+    turn_first: bool = False  # turning onto the route heading before walking on
+    waiting: bool = False  # no clear way to the route yet: standing, planning again
 
     @property
     def active(self) -> bool:
         """True while backing up."""
         return self.start is not None
 
-    def begin(self, pose: Pose2D, distance: float):
-        """Start backing up from pose."""
-        self.start, self.distance, self.seconds = pose, distance, 0.0
+    def begin(self, pose: Pose2D, distance: float, stop: int):
+        """Start backing up from pose after stop point stop."""
+        self.end()
+        self.start, self.distance, self.seconds, self.stop = pose, distance, 0.0, stop
 
     def travelled(self, pose: Pose2D) -> float:
         """Return how far the robot moved backward along its starting heading (m)."""
@@ -53,8 +60,9 @@ class Reverse:
         return -(dx * math.cos(self.start.yaw) + dy * math.sin(self.start.yaw))
 
     def end(self):
-        """Stop backing up."""
+        """Stop backing up and forget the rejoin."""
         self.start = None
+        self.turn_first = self.waiting = False
 
 
 class ReverseSteps:
@@ -65,7 +73,7 @@ class ReverseSteps:
         distance = self.config.inspection.reverse_distance_m
         if distance <= 0.0:
             return False
-        self.reverse.begin(pose, distance)
+        self.reverse.begin(pose, distance, self.target)
         self._set_phase(S.JOINING)
         return True
 
@@ -76,7 +84,7 @@ class ReverseSteps:
         rev.seconds += inputs.dt
         travelled = rev.travelled(pose)
         command = Command(-cfg.reverse_speed, 0.0, 0.0)
-        rear = self.guard.limit(command, inputs.scan.points, inputs.scan.blocked)
+        rear = self.guard.limit(command, inputs.scan.guard_points, inputs.scan.blocked)
         timeout = TIMEOUT_FACTOR * rev.distance / cfg.reverse_speed + TIMEOUT_EXTRA_SEC
         note = ''
         if travelled >= rev.distance - DONE_TOLERANCE_M:
@@ -91,28 +99,49 @@ class ReverseSteps:
         return command, f'backing up from stop {self.target}: {travelled:.2f} / {rev.distance} m'
 
     def _rejoin(self, inputs: Inputs, pose: Pose2D, note: str):
-        """Walk back onto the route past the stop; BLOCKED with the reason when the way is."""
-        route = self.tracker.route
-        stop = self.target
-        ahead = float(route.s[stop]) + self.config.inspection.reverse_distance_m
-        self.target = min(int(np.searchsorted(route.s, ahead - 1e-9)), len(route) - 1)
+        """Aim at the first route point past the stop with a clear way; BLOCKED without one."""
+        route, rev = self.tracker.route, self.reverse
+        ahead = float(route.s[rev.stop]) + rev.distance
+        rev.first = min(int(np.searchsorted(route.s, ahead - 1e-9)), len(route) - 1)
         self.timer = 0.0
-        self.approach.reset()
-        free, distance = self._way_to(route.pose(self.target), pose, inputs.scan.points)
-        if free < distance:
-            self.block_note = (
-                f'after backing up from stop {stop} the way to waypoint {self.target} is'
-                f' blocked ({free:.2f} of {distance:.2f} m free)'
-            )
+        points = inputs.scan.guard_points
+        self._take_plan(self._join_planner().plan(route, rev.first, pose, points))
+        if rev.waiting:
             self.supervisor.force_blocked(pose)
         return Command(), f'{note}: joining the route at point {self.target}'
 
-    def _way_to(self, target: Pose2D, pose: Pose2D, points) -> tuple[float, float]:
-        """Return (free distance along the straight way, its length) from pose to target."""
-        local = pose.between(target)
-        distance = math.hypot(local.x, local.y)
-        if distance < 1e-6:
-            return math.inf, 0.0
-        fp, margin = self.robot.footprint, self.config.safety.lateral_margin
-        free = translation_clearance(fp, local.x / distance, local.y / distance, points, margin)
-        return free, distance
+    def _rejoining(self, inputs: Inputs, pose: Pose2D):
+        """Wait for a clear way, then turn onto the route heading; None: walk on (joining)."""
+        rev = self.reverse
+        if rev.waiting:
+            route, points = self.tracker.route, inputs.scan.guard_points
+            self._take_plan(self._join_planner().plan(route, rev.first, pose, points))
+            if rev.waiting:
+                return Command(), f'waiting for a clear way to point {self.target}'
+        if rev.turn_first:
+            error = angle_diff(self.tracker.route.yaw[self.target], pose.yaw)
+            if abs(error) > math.radians(self.config.approach.yaw_tolerance_deg):
+                self.timer += inputs.dt
+                rate = self.approach.yaw_rate(error)
+                return Command(0.0, 0.0, rate), f'turning onto the route at point {self.target}'
+            rev.turn_first = False
+        return None
+
+    def _take_plan(self, plan: JoinPlan):
+        """Aim at the planned point (the first point, standing, when no way is clear)."""
+        rev = self.reverse
+        self.target, rev.turn_first, rev.waiting = plan.target, plan.turn_first, not plan.reachable
+        self.approach.reset()
+        if rev.waiting:
+            self.block_note = (
+                f'after backing up from stop {rev.stop} the way to waypoint {plan.target} is'
+                f' blocked ({plan.free:.2f} of {plan.distance:.2f} m free)'
+            )
+        else:
+            self.block_note = ''
+
+    def _join_planner(self) -> JoinPlanner:
+        cfg = self.config
+        reach = max(cfg.join.max_distance, 2.0 * cfg.inspection.reverse_distance_m)
+        yaw_margin = math.radians(cfg.safety.yaw_margin_deg)
+        return JoinPlanner(self.guard, cfg.approach.min_speed, yaw_margin, reach)

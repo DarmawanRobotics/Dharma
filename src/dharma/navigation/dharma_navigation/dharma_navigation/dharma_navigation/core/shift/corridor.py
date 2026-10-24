@@ -2,7 +2,9 @@
 The free corridor along a route, in route (Frenet) coordinates.
 
 Obstacle points (map frame) become (s, d): arc length along the route and signed distance to
-its left. A lateral offset o is clear when no point lies in the robot's corridor
+its left; a point whose nearest route point is a corner gets its distance to that corner (the
+offset lines wrap around an outer corner), not its offset from the extension of one segment.
+A lateral offset o is clear when no point lies in the robot's corridor
 (|d - o| < half_width + clearance) from its rear edge to look_ahead beyond its front edge.
 Points beside the body block an offset outright (the robot would slide into them); points
 ahead limit how far it can drive.
@@ -53,14 +55,36 @@ class Corridor:
         rows = np.arange(len(points))
         d = tangent[k, 0] * rel[rows, k, 1] - tangent[k, 1] * rel[rows, k, 0]
         along = t[rows, k]
-        before = (k == 0) & (t_raw[rows, k] < 0.0)
-        after = (k == len(idx) - 1) & (t_raw[rows, k] > length[k])
-        along = np.where(before | after, t_raw[rows, k], along)
+        raw = t_raw[rows, k]
+        before = (k == 0) & (raw < 0.0)
+        after = (k == len(idx) - 1) & (raw > length[k])
+        corner = ~before & ~after & ((raw < 0.0) | (raw > length[k]))
+        if corner.any():
+            vertex = idx[k[corner]] + (raw[corner] > 0.0)
+            d[corner] = self._corner_offsets(points[corner], vertex)
+        along = np.where(before | after, raw, along)
         s = route.s[idx][k] + along
         near = np.abs(d) < self.reach
         if hi == len(route) - 2:
             near &= ~after
         return s[near], d[near]
+
+    def _corner_offsets(self, points: np.ndarray, vertex: np.ndarray) -> np.ndarray:
+        """
+        Return the signed distance of points whose nearest route point is a corner (vertex).
+
+        Beyond a corner on its outer side the offset lines of the route wrap around the corner,
+        so the lateral distance is the distance to the corner, on the side of the point (the
+        larger cross product with the two segments: one of them is 0 on a segment's extension).
+        """
+        route = self.route
+        rel = points - route.xy[vertex]
+        side = np.zeros(len(points))
+        for segment in (vertex - 1, vertex):
+            yaw = route.segment_yaw[segment]
+            cross = np.cos(yaw) * rel[:, 1] - np.sin(yaw) * rel[:, 0]
+            side = np.where(np.abs(cross) > np.abs(side), cross, side)
+        return np.copysign(np.hypot(rel[:, 0], rel[:, 1]), side)
 
     def free_distances(self, s_pts, d_pts, s_robot: float, offsets, extra=0.0) -> np.ndarray:
         """Return the free distance ahead of the front edge per offset; 0 when blocked beside."""

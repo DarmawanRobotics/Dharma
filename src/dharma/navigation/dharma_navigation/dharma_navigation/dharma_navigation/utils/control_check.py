@@ -5,7 +5,7 @@ from __future__ import annotations
 from rcl_interfaces.msg import ParameterType
 from rcl_interfaces.srv import GetParameters
 
-FIELD_PARAMETERS = ('field.lateral_margin', 'field.human_speed')
+FIELD_PARAMETERS = ('field.lateral_margin', 'field.human_speed', 'field.margin')
 POLL_SEC = 5.0
 
 
@@ -45,7 +45,7 @@ class ControlFieldCheck:
         if values[0] is None:
             return
         self.timer.cancel()
-        problems = self.check(values[0], values[1] or 0.0)
+        problems = self.check(values[0], values[1] or 0.0, values[2] or 0.0)
         for problem in problems:
             self.node.log.error('guard less cautious than the control field', detail=problem)
         if not problems:

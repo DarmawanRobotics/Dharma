@@ -16,6 +16,7 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   direction of travel (backward while reversing, from `control/nav_cmd_vel`).
 - ISO/TS 15066 separation term in the motion guard: `safety.human_speed` (0.5 m/s).
 - Pause reason `disarmed`: the follower sends neutral commands until the mux arms it.
+- `safety.pass_margin` (0.15 m, the mux's `field.margin`).
 - `safety.lateral_margin` (0.10 m, the mux's), `safety.stall_distance`, `safety.stall_yaw_deg`,
   `path_shift.max_lead`, `shared.body_margin`, `control_node` (field margins checked once).
 
@@ -48,6 +49,23 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - VFH and follow-the-gap choose headings with the swept body width plus `body_margin`
   (angular inflation `asin((w + m) / d)`), never a clipped collision course.
 - Reactive avoidance does not hold a dwelling robot.
+- Guard geometry: the footprint at its own orientation swept along the command, widened by
+  `safety.lateral_margin` once (`core/sweep.py`, shared with the mux field), on the sector
+  centres the mux sees; no more rotated bounding box on sector-edge points (diagonal passes
+  and people ~0.1 m beside the body were held).
+- Rejoin after a back-up aims at the first route point whose straight approach is clear
+  (`core/follower/rejoin.py`), turning in place onto the route heading first; with no clear
+  way it stands BLOCKED and plans again every tick (E5 free: 43.7 s BLOCKED).
+- Path shift: a point beyond an outer route corner keeps its distance to the corner (it was
+  projected onto it with its offset from one segment's extension: a stop at a corner facing
+  a wall held the robot `stop_margin` short).
+- The guard holds a point the body passes within `lateral_margin` only `safety.pass_margin`
+  (0.15 m, the field's `margin`, checked against the mux) short, not `stop_margin`: people
+  ~0.12 m beside the route are passed again (E4 `beside_route` off 3, 8).
+- Reactive avoidance on a strafing robot drives the chosen heading (the carrot pulled the
+  course back toward the route, into the person); a held pull back goes on parallel to the
+  route; `shared.safe_distance` 1.0 -> 1.5 m (beyond the guard's stopping reach) and
+  `shared.body_margin` 0.10 -> 0.15 m (above the guard's lateral margin).
 
 ## [0.2.0] - 2026-10-23
 

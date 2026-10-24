@@ -12,6 +12,7 @@ from dharma_navigation.core.config.follower import FollowerConfig
 from dharma_navigation.core.controllers import CONTROLLERS, ControllerLimits
 from dharma_navigation.core.follower.fsm import Follower
 from dharma_navigation.core.follower.state import FollowerState, Inputs, PoseInput, ScanInput
+from dharma_navigation.core.scan import SectorScanData
 from dharma_utils.math import Pose2D
 from dharma_utils.robot import Footprint, Limits, RobotProfile
 
@@ -51,12 +52,17 @@ class Rig:
         self.dt = 0.05
         self.decisions = []
         self.commands = []
+        self.sectors = 0  # > 0: the scan is a sector scan of that many sectors, as on the robot
 
     def scan(self) -> ScanInput:
         local = (
             self.pose.inverse().apply(self.obstacles) if len(self.obstacles) else np.zeros((0, 2))
         )
-        return ScanInput(local, self.blind, self.scan_age)
+        if not self.sectors:
+            return ScanInput(local, self.blind, self.scan_age)
+        data = sector_scan(local, self.sectors)
+        edges, centres = data.points(), data.points(edges=False)
+        return ScanInput(edges.points, self.blind, self.scan_age, centres.points)
 
     def inputs(self) -> Inputs:
         pose = PoseInput(self.pose, self.pose_age) if self.have_pose else None
@@ -87,6 +93,27 @@ class Rig:
 
     def events(self):
         return [(e.kind.name, e.index) for d in self.decisions for e in d.events]
+
+
+def sector_scan(points: np.ndarray, sectors: int, range_max: float = 8.0) -> SectorScanData:
+    """Nearest range per sector of points (robot frame), 360 deg from -pi."""
+    inc = 2.0 * math.pi / sectors
+    ranges = np.full(sectors, range_max)
+    if len(points):
+        i = np.floor((np.arctan2(points[:, 1], points[:, 0]) + math.pi) / inc).astype(int)
+        np.minimum.at(ranges, i % sectors, np.hypot(points[:, 0], points[:, 1]))
+    return SectorScanData.of(-math.pi, inc, range_max, ranges)
+
+
+def front_scan(points: np.ndarray, sectors: int = 32, range_max: float = 8.0) -> SectorScanData:
+    """Nearest range per sector of points (robot frame) over 180 deg ahead (perception front)."""
+    inc = math.pi / sectors
+    ranges = np.full(sectors, range_max)
+    if len(points):
+        i = np.floor((np.arctan2(points[:, 1], points[:, 0]) + math.pi / 2.0) / inc).astype(int)
+        ok = (i >= 0) & (i < sectors)
+        np.minimum.at(ranges, i[ok], np.hypot(points[ok, 0], points[ok, 1]))
+    return SectorScanData.of(-math.pi / 2.0, inc, range_max, ranges)
 
 
 def person(x, y, r=0.25, n=16):

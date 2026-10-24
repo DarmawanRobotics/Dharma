@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
 import pytest
 from rig import Rig, S, person
 from sim import route_of, straight_route
@@ -109,3 +110,61 @@ def test_frontal_emergency_does_not_hold_the_back_up():
     rig.avoidance = AvoidanceOut(velocity_scale=0.0, emergency=True)
     run_tracking_x(rig, 8.0)
     assert rig.x0 - min(rig.xs) == pytest.approx(0.5, abs=0.03)
+
+
+def wall_stop_rig(sectors: int = 72) -> Rig:
+    """E5: a route north 0.9 m from an east wall, its stop point facing the wall (yaw 0)."""
+    north = math.pi / 2.0
+    points = [RoutePoint(4.7, float(y), north) for y in np.arange(-2.5, 3.01, 0.25)]
+    stop = int(np.argmin([abs(p.y) for p in points]))
+    points[stop] = RoutePoint(4.7, 0.0, 0.0, 1.0)
+    config = FollowerConfig(
+        require_localization=False, inspection=InspectionConfig(reverse_distance_m=1.0)
+    )
+    rig = Rig(route_of(points), config)
+    rig.sectors = sectors
+    rig.obstacles = np.array([(5.6, y) for y in np.arange(-3.5, 4.0, 0.05)])
+    assert rig.follower.start(rig.pose)[0]
+    return rig
+
+
+def test_rejoin_after_backing_up_from_a_wall_is_not_held():
+    """E5 free: the rejoin walked diagonally toward the wall and the guard held it 0.23 m short
+    until join.timeout_sec; it turns in place onto the route heading first, then walks on."""
+    rig = wall_stop_rig()
+    rig.run(120.0, until=lambda d: d.report.state is S.GOAL_REACHED)
+    assert rig.state is S.GOAL_REACHED
+    assert not any(d.report.state is S.BLOCKED for d in rig.decisions)
+    assert rig.t < 60.0
+    turning = [d for d in rig.decisions if 'turning onto the route' in d.report.message]
+    assert len(turning) > 10  # the first ticks still brake from backing up (slew limit)
+    assert all(d.command.vx == d.command.vy == 0.0 for d in turning[5:])
+    assert all(abs(d.command.wz) > 0.0 for d in turning[5:])
+
+
+def test_rejoin_aims_past_something_on_the_way():
+    """The way to the point 1 m past the stop is blocked, a later point's is clear: no BLOCKED
+    (before: BLOCKED at once, a loaded route waited for the way to clear)."""
+    rig = wall_stop_rig()
+    rig.run(60.0, until=lambda d: d.report.state is S.DWELLING)
+    rig.obstacles = np.vstack((rig.obstacles, person(4.7, 0.5, r=0.1, n=12)))
+    rig.run(120.0, until=lambda d: d.report.state is S.GOAL_REACHED)
+    assert rig.state is S.GOAL_REACHED
+    assert not any(d.report.state is S.BLOCKED for d in rig.decisions)
+
+
+def test_rejoin_waits_standing_until_a_way_clears():
+    rig = wall_stop_rig()
+    across = np.array([(x, 0.7) for x in np.arange(2.5, 5.6, 0.05)])
+    full = np.vstack((rig.obstacles, across))
+    rig.run(60.0, until=lambda d: d.report.state is S.DWELLING)
+    rig.obstacles = full
+    rig.run(30.0, until=lambda d: d.report.state is S.BLOCKED)
+    assert 'the way to waypoint' in rig.decisions[-1].report.message
+    standing = rig.pose
+    rig.run(3.0)
+    assert rig.state is S.BLOCKED
+    assert math.hypot(rig.pose.x - standing.x, rig.pose.y - standing.y) < 0.01
+    rig.obstacles = full[: -len(across)]
+    rig.run(60.0, until=lambda d: d.report.state is S.GOAL_REACHED)
+    assert rig.state is S.GOAL_REACHED

@@ -57,7 +57,11 @@ class AvoidanceShared:
     """Distances and limits every policy uses."""
 
     safe_distance: float = param(
-        1.0, min=0.1, max=20.0, unit='m', doc='obstacles closer than this shape the command'
+        1.5,
+        min=0.1,
+        max=20.0,
+        unit='m',
+        doc='obstacles closer than this shape the command (beyond the guard stopping reach)',
     )
     emergency_distance: float = param(
         0.75, min=0.0, max=10.0, unit='m', doc='obstacle in the cone closer than this: stop'
@@ -75,7 +79,11 @@ class AvoidanceShared:
         180.0, min=10.0, max=360.0, unit='deg', doc='sectors evaluated around the travel direction'
     )
     body_margin: float = param(
-        0.10, min=0.0, max=2.0, unit='m', doc='gap kept beside the body on a chosen heading'
+        0.15,
+        min=0.0,
+        max=2.0,
+        unit='m',
+        doc='gap kept beside the body on a chosen heading (> the guard lateral_margin)',
     )
 
     def validate(self) -> list[str]:

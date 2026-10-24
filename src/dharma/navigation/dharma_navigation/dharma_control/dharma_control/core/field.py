@@ -1,7 +1,8 @@
 """
 Protective field: limit a command to what the robot can still stop within.
 
-Translation: the free distance of the footprint along the commanded direction bounds the speed
+Translation: the free distance of the footprint swept along the commanded direction (at its own
+orientation, widened across the motion by lateral_margin, core.sweep) bounds the speed
 (d = v t_r + v^2 / 2a, dharma_utils.safety) plus the distance a person walking toward the robot
 at human_speed covers until it stands (ISO/TS 15066 speed and separation, core.separation).
 Rotation: the free angle of the footprint turning in place bounds the yaw rate (same model with
@@ -23,8 +24,9 @@ from dharma_control.core.command import ZERO, Command, speed_ratio
 from dharma_control.core.config import FieldConfig
 from dharma_control.core.scan import ScanState, ScanView
 from dharma_control.core.separation import separation_speed
+from dharma_control.core.sweep import swept_clearance
 from dharma_utils.robot import RobotProfile
-from dharma_utils.safety import rotation_room, stopping_yaw_rate, translation_clearance
+from dharma_utils.safety import rotation_room, stopping_yaw_rate
 
 EPS = 1e-6
 
@@ -76,7 +78,7 @@ class ProtectiveField:
         if speed <= EPS:
             return math.inf
         ux, uy = cmd.vx / speed, cmd.vy / speed
-        return translation_clearance(self.footprint, ux, uy, points, self.config.lateral_margin)
+        return swept_clearance(self.footprint, ux, uy, points, self.config.lateral_margin)
 
     def apply(self, cmd: Command, points: np.ndarray, margin: float) -> Command:
         """Limit translation, rotation and their combination for obstacle points (robot frame)."""

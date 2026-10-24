@@ -19,6 +19,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- Translation check with the swept footprint (`core/sweep.py`): the footprint at its own
+  orientation slides along the command, widened across it by `field.lateral_margin`; a
+  diagonal motion was checked with the bounding box rotated to it and refused passes the body
+  makes. Along a body axis nothing changes.
 - Shutdown: the three zero commands are 10 ms apart, so each one leaves the process (Foxy's DDS
   publishes asynchronously and the depth-1 command QoS kept only the last of a burst).
 - Foxy: `use_sim_time:=` wins over the mux section of the defaults or robot files.

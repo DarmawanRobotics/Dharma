@@ -111,8 +111,8 @@ class PathFollowerNode(DharmaNode):
         self.last_tick = now
         scan, avoidance, age = None, None, float('inf')
         if self.scan is not None:
-            points, blocked, at = self.scan
-            scan = ScanInput(points, blocked, now - at)
+            points, centres, blocked, at = self.scan
+            scan = ScanInput(points, blocked, now - at, centres)
         if self.avoidance is not None:
             avoidance, at = self.avoidance
             age = now - at
@@ -208,9 +208,10 @@ class PathFollowerNode(DharmaNode):
 
     def on_scan(self, msg: SectorScan):
         """Keep the safety scan as points with blocked sectors (in robot.frames.base)."""
-        sectors = conv.scan_data(msg).points()
+        data = conv.scan_data(msg)
+        sectors, centres = data.points(), data.points(edges=False)
         blocked = sectors.any_blocked or msg.header.frame_id not in ('', self.robot.frames.base)
-        self.scan = (sectors.points, blocked, monotonic())
+        self.scan = (sectors.points, centres.points, blocked, monotonic())
 
     def on_avoidance(self, msg: AvoidanceCommand):
         """Keep the latest avoidance output."""

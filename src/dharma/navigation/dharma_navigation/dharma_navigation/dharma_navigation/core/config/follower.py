@@ -82,6 +82,14 @@ class SafetyConfig:
         live=False,
         doc='assumed speed of a person walking toward the robot, >= the control field.human_speed',
     )
+    pass_margin: float = param(
+        0.15,
+        min=0.0,
+        max=5.0,
+        unit='m',
+        live=False,
+        doc='gap kept to a point passed within lateral_margin, >= the control field.margin',
+    )
     blocked_timeout_sec: float = param(
         10.0, min=0.5, max=600.0, unit='s', doc='standing still this long: BLOCKED'
     )
@@ -107,9 +115,16 @@ class SafetyConfig:
             problems.append('off_path_slow must not exceed off_path_stop')
         return problems
 
-    def check_control(self, lateral_margin: float, human_speed: float = 0.0) -> list[str]:
+    def check_control(
+        self, lateral_margin: float, human_speed: float = 0.0, margin: float = 0.0
+    ) -> list[str]:
         """Return why the guard would plan motions the control field refuses (its values)."""
         problems = []
+        if self.pass_margin < margin - 1e-9:
+            problems.append(
+                f'safety.pass_margin {self.pass_margin:.2f} m is below the control field margin'
+                f' {margin:.2f} m: the mux stops passes the guard plans'
+            )
         if self.lateral_margin < lateral_margin - 1e-9:
             problems.append(
                 f'safety.lateral_margin {self.lateral_margin:.2f} m is below the control field'

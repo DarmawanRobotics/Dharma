@@ -157,3 +157,31 @@ def test_no_return_through_a_person_beside():
     s_pts, d_pts = shift.corridor.coordinates(6.62, near_side)
     offset, _, clear = shift.choose(s_pts, d_pts, 6.62, lateral=-0.77)
     assert clear and offset <= -0.6
+
+
+def corner_route():
+    """East along y = 0 to a corner at (4.7, 0), then north."""
+    east = straight_route(0.0, 4.7)
+    north = [(4.7, y) for y in np.arange(0.1, 3.0, 0.1)]
+    return route_of(east + north)
+
+
+def test_points_beyond_an_outer_corner_keep_their_distance():
+    """Open item: a wall 0.8 m beyond a corner was projected onto it (d = -0.3 m at s = 4.7)."""
+    shift = shifter(route=corner_route())
+    wall = np.array([(5.5, y) for y in np.arange(-1.5, 1.51, 0.05)])
+    s_pts, d_pts = shift.corridor.coordinates(3.9, wall)
+    corner = np.abs(s_pts - 4.7) < 1e-6
+    assert corner.any()
+    assert np.all(np.abs(d_pts[corner]) >= 0.8 - 1e-6)
+    assert np.all(d_pts[corner] < 0.0)  # the outer side of a left turn is on the right
+    out = shift.update(3.9, 0.0, wall, False, 0.0, 0.05, hold=True)
+    assert math.isinf(out.free_distance)
+
+
+def test_a_point_at_the_outer_corner_still_blocks():
+    shift = shifter(route=corner_route())
+    s_pts, d_pts = shift.corridor.coordinates(3.9, np.array([[4.9, -0.1]]))
+    assert s_pts == pytest.approx([4.7]) and d_pts == pytest.approx([-math.hypot(0.2, 0.1)])
+    out = shift.update(3.9, 0.0, np.array([[4.9, -0.1]]), False, 0.0, 0.05, hold=True)
+    assert out.free_distance == pytest.approx(4.7 - 3.9 - 0.4)
