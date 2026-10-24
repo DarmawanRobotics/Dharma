@@ -42,7 +42,7 @@ class HealthMonitorNode(DharmaNode):
         self.robot = self.declare_robot()
         c = self.config.value
         grace_until = time.monotonic() + c.startup_grace_sec
-        self.sensor_check = SensorCheck(c.sensors)
+        self.sensor_check = SensorCheck(c.sensors, self.resolve_topic_name)
         self.system_check = SystemCheck(c.system)
         self.node_check = NodesCheck(c.nodes, grace_until)
         self.state_check = StateCheck(c.state)
@@ -121,10 +121,9 @@ class HealthMonitorNode(DharmaNode):
         for topic in self.sensor_check.topics:
             if topic in self.raw_subscriptions:
                 continue
-            resolved = self.resolve_topic_name(topic)
-            if resolved not in types:
+            if topic not in types:
                 continue
-            type_name = types[resolved][0]
+            type_name = types[topic][0]
             try:
                 msg_type = get_message(type_name)
             except (AttributeError, ModuleNotFoundError, ValueError):
@@ -134,7 +133,7 @@ class HealthMonitorNode(DharmaNode):
             header = starts_with_header(msg_type.get_fields_and_field_types())
             self.raw_subscriptions[topic] = self.create_subscription(
                 msg_type,
-                resolved,
+                topic,
                 lambda data, t=topic, h=header: self._on_raw(t, data, h),
                 SENSOR,
                 raw=True,

@@ -115,3 +115,9 @@ def test_published_topic_without_its_type_installed():
     assert issue.message == (
         '/livox/lidar not subscribed: type livox_ros_driver2/msg/CustomMsg not installed'
     )
+
+
+def test_topics_are_resolved():
+    sensors = SensorCheck(SensorsConfig(topics=('cloud:5',)), lambda t: f'/ns/{t}')
+    assert list(sensors.topics) == ['/ns/cloud']
+    assert sensors.run(0.0)[0].name == 'sensor:/ns/cloud'
