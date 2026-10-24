@@ -2,8 +2,8 @@
 
 # dharma_rviz
 
-**RViz panels to operate and tune a Dharma robot: mission control, status, live parameter tuning
-and AprilTags.**
+**RViz panels to operate and tune a Dharma robot: mission, safety (e-stop and mode), status,
+live parameter tuning and fiducial tags.**
 
 [![CI](https://github.com/DarmawanRobotics/dharma_rviz/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/dharma_rviz/actions/workflows/ci.yml)
 [![ROS 2](https://img.shields.io/badge/ROS%202-Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
@@ -21,41 +21,63 @@ and AprilTags.**
 
 ## Panels
 
-Each one is added from **Panels → Add New Panel**.
+Each one is added from **Panels → Add New Panel**. Every panel instance has its own node
+(`dharma_rviz_<panel>_<pid>_<n>`), pumped from the Qt event loop; service calls never block RViz
+and fail with a message after a timeout instead of leaving buttons disabled.
 
-| Panel | |
-|---|---|
-| Mission (`ControlPanel`) | localize, record a route and its stop points, load a route, start / pause / stop |
-| Status (`StatusPanel`) | battery, motor temperature, driver diagnostics, `cmd_vel` |
-| Tuning (`TuningPanel`) | live parameter editing with controller and algorithm selection, YAML export |
-| AprilTags (`TagPanel`) | record tag poses, localize from a tag |
+| Panel                    | Calls                                                                                                                                                       | Shows                                                                                                  |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Mission (`ControlPanel`) | `localization/start`, `route/start`, `route/stop`, `route/mark_stop_point`, `navigation/load_path`, `navigation/start\|stop\|pause\|resume`, `planner/go_to`, `planner/cancel` | `localization/status`, `navigation/status` (state, progress, pause reasons), `planner/status`, `route/saved`, the e-stop |
+| Safety (`SafetyPanel`)   | `control/estop/engage` (+ `control/estop_request`), `control/estop/release`, `control/set_mode`                                                                | `control/status`: mode, remote source, e-stop reasons, armed, protective field, clearance, speed scale |
+| Status (`StatusPanel`)   | —                                                                                                                                                           | `battery`, `motor_temperature`, `diagnostics` (worst of all), `health/status`, `cmd_vel`             |
+| Tuning (`TuningPanel`)   | parameter services of any node                                                                                                                              | its parameters, ranges and read-only flags from the node's descriptors                                |
+| Tags (`TagPanel`)        | `localization/record_tags`, `localization/start`                                                                                                            | `localization/status`                                                                                  |
+
+- **Mission**: Start, Resume and Go are disabled while `control/status` reports the e-stop
+  (navigation refuses them anyway); Stop is always available. RViz's _2D Goal Pose_ tool only
+  fills in the Go To pose, Go sends it.
+- **Safety**: the E-STOP button is never disabled and sends both the Trigger service and the
+  `control/estop_request` topic on every press.
+- **Status**: values that stop arriving for 3 s are greyed out with their age.
+- **Tuning**: edits wait for **Apply** (_Apply on change_ is off by default); spin boxes take the
+  mouse wheel only once focused; ranges come from `describe_parameters` and read-only
+  parameters are disabled; choices listed in a description (`(a | b)`) become a combo box;
+  arrays are edited one item per line; `controller` / `policy` select which implementation
+  section is shown. **Save YAML** writes every shown value at full precision.
 
 ## Usage
 
-[rviz/robot.rviz](rviz/robot.rviz) loads Mission, Status and Tuning with the navigation,
-avoidance, route and tag markers. The robot's topics are relative; remap them to its namespace:
+[rviz/robot.rviz](rviz/robot.rviz) loads one of each panel with the map, planner path and costmap,
+the navigation, route, avoidance, perception and tag markers. The panels use relative names;
+remap the robot's own topics to its namespace:
 
 ```bash
 rviz2 -d $(ros2 pkg prefix dharma_rviz)/share/dharma_rviz/rviz/robot.rviz \
-  --ros-args -r battery:=/robot/battery -r cmd_vel:=/robot/cmd_vel
+  --ros-args -r battery:=/robot/battery -r cmd_vel:=/robot/cmd_vel \
+  -r motor_temperature:=/robot/motor_temperature
 ```
 
 ## Build
 
-Needs [`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces), pulled in by `deps.repos`.
+Needs [`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces), pulled in by
+`deps.repos`.
 
 ```bash
 mkdir -p ~/ws/src && cd ~/ws/src
 git clone git@github.com:DarmawanRobotics/dharma_rviz.git
 vcs import . < dharma_rviz/deps.repos              # dharma_interfaces
 cd ~/ws && rosdep install --from-paths src --ignore-src -y
-colcon build && colcon test
+colcon build && colcon test && colcon test-result --verbose
 ```
+
+The tests are gtests: pure helpers (`src/common`), the panels in-process with an offscreen Qt
+and a fake server node, and every panel loaded through pluginlib.
 
 ## Dharma
 
 Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one repository per part:
 [interfaces](https://github.com/DarmawanRobotics/dharma_interfaces) ·
+[utils](https://github.com/DarmawanRobotics/dharma_utils) ·
 [odometry](https://github.com/DarmawanRobotics/dharma_odometry) ·
 [localization](https://github.com/DarmawanRobotics/dharma_localization) ·
 [perception](https://github.com/DarmawanRobotics/dharma_perception) ·

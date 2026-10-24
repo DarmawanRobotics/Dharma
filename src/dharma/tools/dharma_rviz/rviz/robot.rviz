@@ -9,7 +9,6 @@ Panels:
         - /TF1
         - /Path1
         - /NavigationMarkers1
-        - /PerceptionMarkers1
       Splitter Ratio: 0.5
     Tree Height: 281
   - Class: rviz_common/Views
@@ -19,20 +18,14 @@ Panels:
     Splitter Ratio: 0.5
   - Class: dharma_rviz/ControlPanel
     Name: Mission
+  - Class: dharma_rviz/SafetyPanel
+    Name: Safety
   - Class: dharma_rviz/StatusPanel
     Name: Status
   - Class: dharma_rviz/TuningPanel
     Name: Tuning
-  - Class: dharma_rviz/ControlPanel
-    Name: ControlPanel
-  - Class: dharma_rviz/StatusPanel
-    Name: StatusPanel
-  - Class: dharma_rviz/TuningPanel
-    Name: TuningPanel
   - Class: dharma_rviz/TagPanel
-    Name: TagPanel
-  - Class: dharma_rviz/StatusPanel
-    Name: StatusPanel
+    Name: Tags
 Visualization Manager:
   Class: ""
   Displays:
@@ -54,6 +47,46 @@ Visualization Manager:
       Plane Cell Count: 20
       Reference Frame: map
       Value: true
+    - Alpha: 0.7
+      Class: rviz_default_plugins/Map
+      Color Scheme: map
+      Draw Behind: true
+      Enabled: true
+      Name: Map
+      Topic:
+        Depth: 1
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /map
+      Update Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /map_updates
+      Use Timestamp: false
+      Value: true
+    - Alpha: 0.5
+      Class: rviz_default_plugins/Map
+      Color Scheme: costmap
+      Draw Behind: false
+      Enabled: false
+      Name: PlannerCostmap
+      Topic:
+        Depth: 1
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /planner/costmap
+      Update Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /planner/costmap_updates
+      Use Timestamp: false
+      Value: false
     - Alpha: 1
       Class: rviz_default_plugins/RobotModel
       Collision Enabled: false
@@ -133,6 +166,57 @@ Visualization Manager:
         History Policy: Keep Last
         Reliability Policy: Reliable
         Value: /navigation/markers
+      Value: true
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: RouteMarkers
+      Namespaces:
+        {}
+      Topic:
+        Depth: 1
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /navigation/route_markers
+      Value: true
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: AvoidanceMarkers
+      Namespaces:
+        {}
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /navigation/avoidance_markers
+      Value: true
+    - Alpha: 1
+      Buffer Length: 1
+      Class: rviz_default_plugins/Path
+      Color: 0; 170; 255
+      Enabled: true
+      Head Diameter: 0.30000001192092896
+      Head Length: 0.20000000298023224
+      Length: 0.30000001192092896
+      Line Style: Lines
+      Line Width: 0.029999999329447746
+      Name: PlannerPath
+      Offset:
+        X: 0
+        Y: 0
+        Z: 0
+      Pose Color: 255; 85; 255
+      Pose Style: None
+      Radius: 0.029999999329447746
+      Shaft Diameter: 0.10000000149011612
+      Shaft Length: 0.10000000149011612
+      Topic:
+        Depth: 1
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /planner/path
       Value: true
     - Class: rviz_default_plugins/MarkerArray
       Enabled: true
@@ -267,10 +351,6 @@ Visualization Manager:
       Yaw: 0.7850000262260437
     Saved: ~
 Window Geometry:
-  CameraColor:
-    collapsed: false
-  ControlPanel:
-    collapsed: false
   Displays:
     collapsed: false
   Height: 849
@@ -278,16 +358,13 @@ Window Geometry:
   Hide Right Dock: false
   Mission:
     collapsed: false
-  QMainWindow State: 000000ff00000000fd000000040000000000000156000002fbfc020000000efb0000001200530065006c0065006300740069006f006e00000001e10000009b0000000000000000fb0000001e0054006f006f006c002000500072006f007000650072007400690065007302000001ed000001df00000185000000a3fb000000120056006900650077007300200054006f006f02000001df000002110000018500000122fb000000200054006f006f006c002000500072006f0070006500720074006900650073003203000002880000011d000002210000017afb0000002000730065006c0065006300740069006f006e00200062007500660066006500720200000138000000aa0000023a00000294fb00000014005700690064006500530074006500720065006f02000000e6000000d2000003ee0000030bfb0000000c004b0069006e0065006300740200000186000001060000030c00000261fb0000001600430061006d0065007200610043006f006c006f00720000000000ffffffff0000002800fffffffb0000001600540075006e0069006e006700500061006e0065006c010000003b000001a1000001a100fffffffb000000100044006900730070006c00610079007301000001e200000154000000c700fffffffb0000000a0056006900650077007300000001e500000151000000a000fffffffb0000000e004d0069007300730069006f006e00000001ae000001690000016900fffffffb0000000c005300740061007400750073000000023000000144000000ee00fffffffb0000000c00540075006e0069006e006700000002c9000002e9000001a100ffffff0000000100000104000002fbfc0200000005fb0000001000540061006700500061006e0065006c010000003b000000870000008700fffffffb0000001600530074006100740075007300500061006e0065006c01000000c8000000ee000000ee00fffffffc000001bc0000017a0000016900fffffffa000000010100000002fb0000001600530074006100740075007300500061006e0065006c0000000000ffffffff000000a700000104fb000000180043006f006e00740072006f006c00500061006e0065006c010000053c000001040000010300000104fb0000001e0054006f006f006c002000500072006f00700065007200740069006500730100000041000000780000000000000000fb0000001200530065006c0065006300740069006f006e010000025a000000b200000000000000000000000200000490000000a9fc0100000001fb0000000a00560069006500770073030000004e00000080000002e10000019700000003000004b00000003efc0100000002fb0000000800540069006d00650100000000000004b00000000000000000fb0000000800540069006d00650100000000000004500000000000000000000003da000002fb00000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
+  Safety:
+    collapsed: false
   Status:
     collapsed: false
-  StatusPanel:
-    collapsed: false
-  TagPanel:
+  Tags:
     collapsed: false
   Tuning:
-    collapsed: false
-  TuningPanel:
     collapsed: false
   Views:
     collapsed: false
