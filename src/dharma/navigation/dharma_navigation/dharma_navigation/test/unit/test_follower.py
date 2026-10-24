@@ -7,7 +7,7 @@ import pytest
 from rig import Rig, S, is_zero, person
 from sim import LOOP, OUT_AND_BACK, route_of, straight_route
 
-from dharma_navigation.core.config.follower import FollowerConfig
+from dharma_navigation.core.config.follower import FollowerConfig, SafetyConfig
 from dharma_navigation.core.follower.state import ALLOWED, TransitionError, check_transition
 from dharma_utils.math import Pose2D
 
@@ -171,4 +171,17 @@ def test_robot_stopped_close_to_a_person_slides_past_it():
     assert rig.follower.start(rig.pose)[0]
     rig.run(25.0)
     assert rig.pose.x > 7.0
+    assert all(d.report.state is not S.BLOCKED for d in rig.decisions)
+
+
+def test_guard_held_shift_still_slides_past():
+    """The guard (separation term) holds the diagonal command before path shift does: the
+    robot slides sideways toward its offset instead of standing BLOCKED in front of a person."""
+    safety = SafetyConfig(human_speed=1.0, blocked_timeout_sec=5.0)
+    config = FollowerConfig(require_localization=False, safety=safety)
+    rig = Rig(route_of(straight_route(0.0, 12.0)), config, pose=Pose2D(4.5, 0.0, 0.0))
+    rig.obstacles = person(6.2, 0.0)
+    assert rig.follower.start(rig.pose)[0]
+    rig.run(30.0)
+    assert rig.pose.x > 7.5
     assert all(d.report.state is not S.BLOCKED for d in rig.decisions)

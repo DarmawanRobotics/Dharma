@@ -183,7 +183,7 @@ class Follower(Phases, ReverseSteps):
         if not self.active:
             self.zero_pending = False
             return self._decision(self.shaper.stop(), self.phase, message, pose)
-        guarded = self.guard.limit(target or Command(), inputs.scan.points, inputs.scan.blocked)
+        guarded = self._guard(target or Command(), inputs, pose)
         smooth = self.phase is S.FOLLOWING
         command = self.shaper.shape(guarded.command, inputs.dt, smooth)
         if guarded.stalled:
@@ -196,6 +196,18 @@ class Follower(Phases, ReverseSteps):
             self.block_note = ''
         self.debug['pose'] = pose
         return self._decision(command, S.BLOCKED if blocked else self.phase, message, pose)
+
+    def _guard(self, target: Command, inputs: Inputs, pose: Pose2D):
+        """Guard the target; a held path-shift command still slides toward its offset."""
+        scan = inputs.scan
+        guarded = self.guard.limit(target, scan.points, scan.blocked)
+        if not guarded.stalled or self.phase is not S.FOLLOWING:
+            return guarded
+        slide = self.tracker.held_slide(pose, inputs.dt, scan)
+        if slide is None:
+            return guarded
+        sliding = self.guard.limit(slide, scan.points, scan.blocked)
+        return guarded if sliding.stalled else sliding
 
     def _hold(self, state, message: str, counts: bool, dt: float = 0.0, pose=None) -> Decision:
         """Publish zero this tick; held by a problem the standing time counts (BLOCKED)."""

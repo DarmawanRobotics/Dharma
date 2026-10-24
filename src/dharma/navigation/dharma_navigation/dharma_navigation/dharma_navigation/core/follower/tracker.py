@@ -1,5 +1,7 @@
 """Tracking one route: progress, speed profile, path shift and the path controller."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 import math
 
@@ -148,8 +150,20 @@ class Tracker:
 
     def _slide(self, pose: Pose2D, s: float, dt: float, shift: ShiftOutput, scan: ScanInput):
         """Forward held by path shift: slide sideways toward the offset, keep the heading."""
+        command = self.slide_command(pose, shift.slide, dt, scan)
+        return TrackOut(command, abs(shift.slide), shift, dict(self.controller.debug))
+
+    def slide_command(self, pose: Pose2D, slide: float, dt: float, scan: ScanInput) -> Command:
+        """Return a pure sideways slide (m/s, +left of the route) with the heading control."""
+        s = self.progress.s
         request = TrackRequest(self.route, s, pose, 0.0, dt, self.offset, Bias(), scan.points)
         wz = self.controller.update(request).wz
         normal = self.route.segment_yaw[self.route.segment_at(s)] + math.pi / 2.0 - pose.yaw
-        vx, vy = shift.slide * math.cos(normal), shift.slide * math.sin(normal)
-        return TrackOut(Command(vx, vy, wz), abs(shift.slide), shift, dict(self.controller.debug))
+        return Command(slide * math.cos(normal), slide * math.sin(normal), wz)
+
+    def held_slide(self, pose: Pose2D, dt: float, scan: ScanInput) -> Command | None:
+        """Return the slide toward the committed offset for a command the guard held (or None)."""
+        if not self.shifting:
+            return None
+        slide = self.shift.slide(self.lateral(pose))
+        return self.slide_command(pose, slide, dt, scan) if slide else None
