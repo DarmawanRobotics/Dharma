@@ -1,9 +1,13 @@
 """Where records go: the console (loguru), JSON lines files (rotated) and the ROS logger."""
 
+from __future__ import annotations
+
+import contextlib
 from datetime import datetime, timezone
 import json
 import logging
 from logging.handlers import RotatingFileHandler
+import math
 import os
 import sys
 
@@ -45,10 +49,8 @@ class ConsoleSink(Sink):
     def __init__(self, level: str = 'info'):
         super().__init__(level)
         if _loguru is not None and not ConsoleSink._installed:
-            try:
+            with contextlib.suppress(ValueError):
                 _loguru.remove(0)
-            except ValueError:
-                pass
             _loguru.add(
                 sys.stderr,
                 format=LOGURU_FORMAT,
@@ -64,8 +66,10 @@ class ConsoleSink(Sink):
             _loguru.bind(dharma=True, logger=record.logger).log(level, record.text())
         else:
             stamp = datetime.fromtimestamp(record.wall_time).strftime('%H:%M:%S.%f')[:-3]
-            print(f'{stamp} | {record.level.upper():<8} | {record.logger} | {record.text()}',
-                  file=sys.stderr)
+            print(
+                f'{stamp} | {record.level.upper():<8} | {record.logger} | {record.text()}',
+                file=sys.stderr,
+            )
 
 
 class JsonlSink(Sink):
@@ -161,5 +165,5 @@ def _jsonable(value):
     if isinstance(value, (str, int, bool)) or value is None:
         return value
     if isinstance(value, float):
-        return value if value == value and abs(value) != float('inf') else str(value)
+        return value if math.isfinite(value) else str(value)
     return str(value)

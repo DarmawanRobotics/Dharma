@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import math
 
 import numpy as np
@@ -7,6 +9,7 @@ from dharma_utils.math import (
     Cusum,
     Ema,
     Hold,
+    LegacyGenerator,
     Pose2D,
     RateMeter,
     SlewLimiter,
@@ -15,6 +18,7 @@ from dharma_utils.math import (
     chi2_threshold,
     clamp,
     compose,
+    default_rng,
     flatten,
     inverse,
     kth_smallest,
@@ -144,3 +148,19 @@ def test_cusum_cap_bounds_the_recovery():
     assert cusum.value == 10.0
     alarms = [cusum.update(0.0) for _ in range(5)]
     assert alarms[0] and not alarms[-1]
+
+
+@pytest.mark.parametrize('make', [default_rng, LegacyGenerator])
+def test_random_generators_share_the_api(make):
+    a, b = make(7), make(7)
+    assert np.array_equal(a.normal(0.0, 1.0, 5), b.normal(0.0, 1.0, 5))
+    values = a.integers(3, size=200)
+    assert values.min() >= 0 and values.max() <= 2
+    assert set(a.integers(1, 2, size=50, endpoint=True).tolist()) <= {1, 2}
+    assert 0.0 <= float(a.random()) < 1.0 and a.uniform(2.0, 3.0, (2, 2)).shape == (2, 2)
+    assert a.standard_normal(4).shape == (4,) and len(a.choice([1, 2, 3], 2, replace=False)) == 2
+    assert sorted(a.permutation(5).tolist()) == [0, 1, 2, 3, 4]
+    x = np.arange(6)
+    a.shuffle(x)
+    assert sorted(x.tolist()) == list(range(6))
+    assert a.exponential(1.0, 3).shape == (3,)

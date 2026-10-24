@@ -1,5 +1,7 @@
 """Typed configuration: dataclass fields carry their parameter spec (doc, unit, range, live)."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 from typing import Any
 

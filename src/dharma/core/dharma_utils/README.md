@@ -6,8 +6,8 @@
 safety model, logging, TF and node helpers.**
 
 [![CI](https://github.com/DarmawanRobotics/dharma_utils/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/dharma_utils/actions/workflows/ci.yml)
-[![ROS 2](https://img.shields.io/badge/ROS%202-Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
-![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.12-3776AB?logo=python&logoColor=white)
+[![ROS 2](https://img.shields.io/badge/ROS%202-Foxy%20%7C%20Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
+![Python](https://img.shields.io/badge/Python-3.8%20%7C%203.10%20%7C%203.12-3776AB?logo=python&logoColor=white)
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
@@ -16,26 +16,32 @@ safety model, logging, TF and node helpers.**
 ---
 
 Everything outside `dharma_utils.ros` and `dharma_utils.testing` is plain Python and numpy, so
-the algorithms of every package are unit-tested without ROS.
+the algorithms of every package are unit-tested without ROS. It runs on ROS 2 Foxy (Python 3.8),
+Humble and Jazzy: modules start with `from __future__ import annotations` (configuration hints
+such as `tuple[str, ...]` and `float | None` are resolved on 3.8 too), and rclpy / launch
+differences go through `dharma_utils.ros.compat` and `dharma_utils.ros.launch`, never through
+checks of `ROS_DISTRO`.
 
 ## Modules
 
-| Module    |                                                                                                                                                                                                |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `math`    | angles, quaternions (x, y, z, w), SE(3) 4x4 transforms, `Pose2D` (SE(2), compose with `@`), filters (`Ema`, `SlewLimiter`, `RateMeter`, `Cusum`, `Hold`), `clamp` (NaN-safe), chi-square gates |
-| `config`  | configuration as frozen dataclasses: `param(default, doc=, unit=, min=, max=, choices=, live=)`, `nested(...)`, `build()` validates and raises `ConfigError`                                   |
-| `robot`   | `RobotProfile`: kinematics, base height, footprint, motion limits, frames, shared by every node as the `robot.*` parameters                                                                    |
-| `safety`  | one braking model `d = v t_r + v^2 / 2a`, swept clearance of the footprint along a translation and around a rotation, `SectorScan` semantics (blocked sectors are obstacles)                   |
-| `io`      | atomic writes with `.bak`, tolerant JSON reads, path guards against traversal, route CSV, site layout and fiducial files                                                                       |
-| `grid`    | grid geometry, distance and likelihood fields, correlative scan-to-map matching with covariance                                                                                                |
-| `plugins` | `Registry`: named implementations of an interface, extensible through entry points                                                                                                             |
-| `log`     | structured logging (`log.info('scan', points=n)`, `throttle=`, `once=`, `event()`), colored console through loguru, rotated JSON lines files with `DHARMA_LOG_DIR`                             |
-| `ros`     | `DharmaNode` (typed parameters with live validation, logger, TF, guarded timers, shutdown hooks), `run()`, QoS profiles, message conversions, validated PointCloud2, markers, diagnostics      |
-| `testing` | in-process node tests (`Spinner`, `Collector`, `wait_for`) and `check_package` (module size, pure `core/`, no shadowed Node members)                                                           |
+| Module    |                                                                                                                                                                                                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `math`    | angles, quaternions (x, y, z, w), SE(3) 4x4 transforms, `Pose2D` (SE(2), compose with `@`), filters (`Ema`, `SlewLimiter`, `RateMeter`, `Cusum`, `Hold`), `clamp` (NaN-safe), chi-square gates, `default_rng` (numpy 1.14+)                                         |
+| `config`  | configuration as frozen dataclasses: `param(default, doc=, unit=, min=, max=, choices=, live=)`, `nested(...)`, `build()` validates and raises `ConfigError`                                                                                                        |
+| `robot`   | `RobotProfile`: kinematics, base height, footprint, motion limits, frames, shared by every node as the `robot.*` parameters                                                                                                                                         |
+| `safety`  | one braking model `d = v t_r + v^2 / 2a`, swept clearance of the footprint along a translation and around a rotation, `SectorScan` semantics (blocked sectors are obstacles)                                                                                        |
+| `io`      | atomic writes with `.bak`, tolerant JSON reads, path guards against traversal, route CSV, site layout and fiducial files                                                                                                                                            |
+| `grid`    | grid geometry, distance and likelihood fields, correlative scan-to-map matching with covariance                                                                                                                                                                     |
+| `plugins` | `Registry`: named implementations of an interface, extensible through entry points                                                                                                                                                                                  |
+| `log`     | structured logging (`log.info('scan', points=n)`, `throttle=`, `once=`, `event()`), colored console through loguru, rotated JSON lines files with `DHARMA_LOG_DIR`                                                                                                  |
+| `ros`     | `DharmaNode` (typed parameters with live validation, logger, TF, guarded timers, shutdown hooks), `run()`, QoS profiles, message conversions, validated PointCloud2, markers, diagnostics; `ros.compat` and `ros.launch` hide the Foxy / Humble / Jazzy differences |
+| `testing` | in-process node tests (`Spinner`, `Collector`, `wait_for`) and `check_package` (module size, pure `core/`, no shadowed Node members)                                                                                                                                |
 
 ## Example
 
 ```python
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 from dharma_utils.config import param
@@ -73,6 +79,7 @@ mkdir -p ~/ws/src && cd ~/ws/src
 git clone git@github.com:DarmawanRobotics/dharma_utils.git
 cd ~/ws && rosdep install --from-paths src --ignore-src -y
 sudo apt install python3-loguru      # optional: colored console and compressed log rotation
+                                     # (Foxy / Ubuntu 20.04: pip3 install loguru)
 colcon build && colcon test
 ```
 

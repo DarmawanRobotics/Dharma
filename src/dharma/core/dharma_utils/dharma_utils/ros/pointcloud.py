@@ -1,5 +1,7 @@
 """PointCloud2 <-> numpy, validated: a malformed cloud raises CloudError instead of crashing."""
 
+from __future__ import annotations
+
 import numpy as np
 from sensor_msgs.msg import PointCloud2, PointField
 

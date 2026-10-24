@@ -1,5 +1,7 @@
 """One braking model for every speed limit: d = v t_r + v^2 / 2a."""
 
+from __future__ import annotations
+
 import math
 
 

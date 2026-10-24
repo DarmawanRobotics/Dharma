@@ -1,5 +1,7 @@
 """Small builders for RViz markers."""
 
+from __future__ import annotations
+
 from builtin_interfaces.msg import Duration as DurationMsg
 from geometry_msgs.msg import Point, Vector3
 from std_msgs.msg import ColorRGBA

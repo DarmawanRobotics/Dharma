@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from dharma_utils.io.files import (
     backup_file,
     read_json,

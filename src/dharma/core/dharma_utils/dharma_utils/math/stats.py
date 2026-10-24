@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import numpy as np
 
 # Chi-square quantiles for gating innovations (degrees of freedom -> threshold).

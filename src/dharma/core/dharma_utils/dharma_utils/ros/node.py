@@ -1,11 +1,14 @@
 """DharmaNode: an rclpy Node with typed configuration, structured logging, TF and safe timers."""
 
+from __future__ import annotations
+
 from typing import TypeVar
 
 from rclpy.node import Node
 
 from dharma_utils.log import Logger, ros_logger
 from dharma_utils.robot import RobotProfile
+from dharma_utils.ros import compat
 from dharma_utils.ros.params import LiveConfig, ParamBinder
 from dharma_utils.ros.qos import LATCHED
 from dharma_utils.ros.tf import TfCache, TfPublisher
@@ -65,7 +68,7 @@ class DharmaNode(Node):
                     self.log.exception(f'{callback.__name__} failed', throttle=5.0)
 
         clock = steady_clock() if steady else None
-        return self.create_timer(period, guarded, callback_group=group, clock=clock)
+        return compat.create_timer(self, period, guarded, group=group, clock=clock)
 
     def add_shutdown_hook(self, hook):
         """Run hook() when the node stops (e.g. publish a zero command)."""
