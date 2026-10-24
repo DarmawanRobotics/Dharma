@@ -15,6 +15,7 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - `ros.launch`: `node()` (respawn, `ros_arguments`) and `group()` (`forwarding`) where supported.
 - `config.resolve_annotation` / `config.type_hints`: PEP 604 / 585 hints on Python 3.8.
 - `plugins.entry_points(group)` for Python 3.8 to 3.12.
+- `math.default_rng`: `numpy.random.default_rng`, or `LegacyGenerator` on numpy < 1.17.
 - `testing.check_package` reports what breaks on Python 3.8 / Foxy at runtime (3.9+ builtins and
   keywords, runtime `list[int]`, distro-specific rclpy / launch arguments); `# foxy: ok` skips a
   line.

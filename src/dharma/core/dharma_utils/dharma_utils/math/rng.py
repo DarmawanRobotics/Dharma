@@ -1,0 +1,57 @@
+"""Random generators on every supported numpy (1.14 in the RoboStack Foxy env, 1.17+ elsewhere)."""
+
+from __future__ import annotations
+
+import numpy as np
+
+
+class LegacyGenerator:
+    """The numpy.random.Generator methods Dharma uses, on top of RandomState (numpy < 1.17)."""
+
+    def __init__(self, seed=None):
+        self._state = np.random.RandomState(seed)
+
+    def random(self, size=None):
+        """Return floats in [0, 1)."""
+        return self._state.random_sample(size)
+
+    def integers(self, low, high=None, size=None, endpoint: bool = False):
+        """Return integers in [low, high) ([low, high] with endpoint)."""
+        if high is None:
+            low, high = 0, low
+        return self._state.randint(low, high + 1 if endpoint else high, size)
+
+    def normal(self, loc=0.0, scale=1.0, size=None):
+        """Return normal samples."""
+        return self._state.normal(loc, scale, size)
+
+    def standard_normal(self, size=None):
+        """Return standard normal samples."""
+        return self._state.standard_normal(size)
+
+    def uniform(self, low=0.0, high=1.0, size=None):
+        """Return uniform samples in [low, high)."""
+        return self._state.uniform(low, high, size)
+
+    def choice(self, a, size=None, replace: bool = True, p=None):
+        """Return a random sample of a."""
+        return self._state.choice(a, size, replace, p)
+
+    def permutation(self, x):
+        """Return a shuffled copy (or a permuted range)."""
+        return self._state.permutation(x)
+
+    def shuffle(self, x):
+        """Shuffle x in place."""
+        self._state.shuffle(x)
+
+    def __getattr__(self, name: str):
+        if name.startswith('_'):
+            raise AttributeError(name)
+        return getattr(self._state, name)  # other distributions share their names
+
+
+def default_rng(seed=None):
+    """Return numpy.random.default_rng(seed), or a LegacyGenerator on numpy < 1.17."""
+    make = getattr(np.random, 'default_rng', None)
+    return make(seed) if make is not None else LegacyGenerator(seed)
