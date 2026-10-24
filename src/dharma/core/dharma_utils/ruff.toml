@@ -1,6 +1,6 @@
 line-length = 99
 target-version = "py38"  # Foxy (Python 3.8); annotations stay modern via __future__
-extend-exclude = ["build", "install", "log"]
+extend-exclude = ["./build", "./install", "./log"]  # anchored: a package may have a log/ module
 
 [format]
 quote-style = "single"

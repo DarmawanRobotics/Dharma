@@ -7,6 +7,7 @@ import math
 import typing
 from typing import Any
 
+from dharma_utils.config.hints import type_hints
 from dharma_utils.config.spec import NESTED_KEY, SPEC_KEY, Spec
 
 SCALARS = (bool, int, float, str)
@@ -44,7 +45,7 @@ def _kind(hint) -> tuple[type, type | None]:
 
 def entries(cls: type, prefix: str = '') -> list[Entry]:
     """Return the leaves of a configuration dataclass, depth first."""
-    hints = typing.get_type_hints(cls)
+    hints = type_hints(cls)
     out = []
     for f in fields(cls):
         name = f'{prefix}{f.name}'
@@ -135,7 +136,7 @@ def _validate(config, prefix: str) -> list[str]:
 
 
 def _assemble(cls: type, flat: dict[tuple, Any], path: tuple = ()):
-    hints = typing.get_type_hints(cls)
+    hints = type_hints(cls)
     kwargs = {}
     for f in fields(cls):
         here = (*path, f.name)

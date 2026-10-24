@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import math
+from typing import Tuple
 
 import numpy as np
 
-Quaternion = tuple[float, float, float, float]
+# typing.Tuple: a runtime alias, subscripting tuple needs Python 3.9.
+Quaternion = Tuple[float, float, float, float]
 
 IDENTITY: Quaternion = (0.0, 0.0, 0.0, 1.0)
 
