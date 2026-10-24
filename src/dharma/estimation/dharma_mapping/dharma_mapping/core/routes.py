@@ -8,6 +8,8 @@ the site changes or its routes/ directory disappears (archived by a reset): it i
 written into another site or a re-created directory.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 from datetime import datetime
 import os

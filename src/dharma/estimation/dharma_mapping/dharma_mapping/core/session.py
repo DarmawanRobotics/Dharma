@@ -8,6 +8,8 @@ not count; localization/start must find one of the site's tags first. A new site
 one, takes the current map frame (or the current pose as origin when not localized).
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from enum import Enum
 

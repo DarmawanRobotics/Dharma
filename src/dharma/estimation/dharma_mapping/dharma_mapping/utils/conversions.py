@@ -1,5 +1,7 @@
 """Message <-> core conversions: OccupancyGrid <-> grids, LocalizationStatus, MappingStatus."""
 
+from __future__ import annotations
+
 import array
 import math
 

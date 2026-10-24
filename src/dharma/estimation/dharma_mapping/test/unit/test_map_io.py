@@ -1,5 +1,7 @@
 """map_server files: PGM reading, trinary conversion, crash-safe pair with backup, cropping."""
 
+from __future__ import annotations
+
 import os
 
 import numpy as np

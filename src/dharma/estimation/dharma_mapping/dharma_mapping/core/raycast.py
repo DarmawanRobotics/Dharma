@@ -5,6 +5,8 @@ Bins without a hit carve nothing: an open doorway or glass gives no evidence tha
 behind it is free.
 """
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

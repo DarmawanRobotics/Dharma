@@ -1,11 +1,18 @@
 """#10: empty launch arguments never override a value from a params file."""
 
+from __future__ import annotations
+
 import importlib.util
 from pathlib import Path
 
 import pytest
+import rclpy
+import yaml
 
-LAUNCH = Path(__file__).resolve().parents[2] / 'launch' / 'mapping.launch.py'
+from dharma_utils.ros import compat
+
+ROOT = Path(__file__).resolve().parents[2]
+LAUNCH = ROOT / 'launch' / 'mapping.launch.py'
 
 
 @pytest.fixture(scope='module')
@@ -39,3 +46,36 @@ def test_set_arguments_override_their_nodes_only(launch):
 def test_missing_params_file_fails_the_launch(launch, tmp_path):
     with pytest.raises(FileNotFoundError):
         launch.compose('d.yaml', [str(tmp_path / 'typo.yaml')], {}, 'grid_mapper_node')
+
+
+def effective(parameters: list, node: str, names: tuple, tmp_path) -> dict:
+    """Return the parameters rcl gives node for a launch `parameters` list (dicts as /**)."""
+    args = ['--ros-args']
+    for i, entry in enumerate(parameters):
+        path = entry
+        if isinstance(entry, dict):  # what launch_ros does with a dict
+            path = tmp_path / f'dict_{i}.yaml'
+            path.write_text(yaml.safe_dump({'/**': {'ros__parameters': entry}}))
+        args += ['--params-file', str(path)]
+    compat.init()
+    try:
+        probe = rclpy.create_node(
+            node, cli_args=args, automatically_declare_parameters_from_overrides=True
+        )
+        values = {name: probe.get_parameter(name).value for name in names}
+        probe.destroy_node()
+        return values
+    finally:
+        compat.try_shutdown()
+
+
+def test_set_arguments_win_over_the_defaults_file(launch, tmp_path):
+    """Foxy: site:= beats site_manager_node's entry of the defaults file (rcl precedence)."""
+    default = str(ROOT / 'config' / 'mapping_params.yaml')
+    values = {'site': 'hall', 'start_mapping': 'true', 'sites_dir': ''}
+    params = launch.compose(default, [], values, 'site_manager_node')
+    names = ('site', 'start_mapping')
+    assert effective(params, 'site_manager_node', names, tmp_path) == {
+        'site': 'hall',
+        'start_mapping': True,
+    }

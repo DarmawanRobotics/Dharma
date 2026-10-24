@@ -7,6 +7,8 @@ archives the old map, tags and routes into a new backup-<time>/, and continuing 
 the robot localized in that site's frame.
 """
 
+from __future__ import annotations
+
 from std_srvs.srv import Trigger
 
 from dharma_interfaces.srv import LoadSite, StartMapping

@@ -10,6 +10,8 @@ image and the YAML are renamed into place. The YAML records the image size and C
 torn by a crash between the two renames is detected on load instead of being used.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 import os

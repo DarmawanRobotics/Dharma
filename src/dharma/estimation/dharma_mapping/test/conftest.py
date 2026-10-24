@@ -1,5 +1,7 @@
 """pytest puts this directory on sys.path; node tests get a DDS domain of their own."""
 
+from __future__ import annotations
+
 import os
 import random
 

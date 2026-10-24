@@ -1,5 +1,7 @@
 """Mapping sessions: the grid's site (#4) and the frame rules of mapping/start (#9, #13)."""
 
+from __future__ import annotations
+
 from dharma_mapping.core.session import (
     Localization,
     LocState,
