@@ -23,7 +23,8 @@
   <exec_depend>dharma_utils</exec_depend>
 
   <test_depend>python3-pytest</test_depend>
-  <test_depend>tf2_ros_py</test_depend>
+  <test_depend condition="$ROS_DISTRO != foxy">tf2_ros_py</test_depend>
+  <test_depend condition="$ROS_DISTRO == foxy">tf2_ros</test_depend>
 
   <export>
     <build_type>ament_python</build_type>

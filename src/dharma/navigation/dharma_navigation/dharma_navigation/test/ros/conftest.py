@@ -11,15 +11,16 @@ from rclpy.executors import MultiThreadedExecutor
 from tf2_ros import TransformBroadcaster
 
 from dharma_interfaces.msg import AvoidanceCommand, SectorScan
+from dharma_utils.ros import compat
 from dharma_utils.testing import Spinner
 
 
 @pytest.fixture
 def ros():
     """Initialise rclpy for one test."""
-    rclpy.init()
+    compat.init()
     yield
-    rclpy.try_shutdown()
+    compat.try_shutdown()
 
 
 class World:

@@ -17,7 +17,7 @@ from std_srvs.srv import Trigger
 from dharma_control.control_mux_node import ControlMuxNode
 from dharma_interfaces.msg import ControlStatus, HealthStatus, SectorScan
 from dharma_interfaces.srv import SetMode
-from dharma_utils.ros import LATCHED
+from dharma_utils.ros import LATCHED, compat
 from dharma_utils.testing import Collector, Spinner, wait_for
 
 N = 72
@@ -115,7 +115,7 @@ class Rig:
 @pytest.fixture
 def make_rig():
     """Return a factory for started rigs (parameters as keyword arguments); tear down after."""
-    rclpy.init()
+    compat.init()
     rigs = []
 
     def factory(ready: bool = True, **params) -> Rig:
@@ -128,4 +128,4 @@ def make_rig():
     yield factory
     for rig in rigs:
         rig.close()
-    rclpy.try_shutdown()
+    compat.try_shutdown()

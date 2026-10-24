@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from itertools import pairwise
 import math
 
 import numpy as np
@@ -112,17 +111,16 @@ def process_route(
     anchors = anchor_indices(points)
     route = [points[0]]
     deviation = 0.0
-    for a, b in pairwise(anchors):
+    for a, b in zip(anchors, anchors[1:]):
         raw = np.array([(p.x, p.y) for p in points[a : b + 1]])
         dense = smooth(resample(dedupe(raw, 0.5 * spacing), spacing), weight_data, weight_smooth)
         inner = dense[1:-1]
         if len(inner):
             deviation = max(deviation, float(polyline_distance(inner, raw).max()))
             yaws = headings(dense)[1:-1]
-            route += [
-                RoutePoint(float(x), float(y), float(t))
-                for (x, y), t in zip(inner, yaws, strict=True)
-            ]
+            if len(yaws) != len(inner):
+                raise ValueError(f'{len(yaws)} headings for {len(inner)} points')
+            route += [RoutePoint(float(x), float(y), float(t)) for (x, y), t in zip(inner, yaws)]
         route.append(points[b])
     return route, deviation
 

@@ -136,9 +136,9 @@ class Planner:
         if len(dense) > 2 and all(math.isfinite(cm.cost_at(x, y)) for x, y in smoothed[skip:]):
             dense = smoothed
         yaws = headings(dense) if len(dense) > 1 else np.array([goal.yaw])
-        route = [
-            RoutePoint(float(x), float(y), float(t)) for (x, y), t in zip(dense, yaws, strict=True)
-        ]
+        if len(yaws) != len(dense):
+            raise ValueError(f'{len(yaws)} headings for {len(dense)} points')
+        route = [RoutePoint(float(x), float(y), float(t)) for (x, y), t in zip(dense, yaws)]
         last = route[-1]
         route[-1] = RoutePoint(last.x, last.y, goal.yaw)
         return route
