@@ -1,0 +1,92 @@
+"""perception.launch.py: a set launch argument wins over every params file, on Foxy too."""
+
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+
+from launch.substitutions import TextSubstitution
+import pytest
+import rclpy
+import yaml
+
+from dharma_utils.ros import compat
+from launch import LaunchContext
+
+ROOT = Path(__file__).resolve().parents[2]
+LAUNCH_FILE = ROOT / 'launch' / 'perception.launch.py'
+ARGS = {
+    'params_file': '',
+    'robot_params': '',
+    'use_sim_time': '',
+    'log_level': 'info',
+    'fiducials': 'true',
+    'camera_image': '/camera/image',
+    'camera_info': '/camera/info',
+    'draw_tags': 'false',
+}
+NODES = ('lidar_sector_node', 'apriltag_throttle', 'apriltag')
+
+
+@pytest.fixture
+def launch(monkeypatch):
+    """The launch file as a module, reading config/ from the source tree."""
+    spec = importlib.util.spec_from_file_location('perception_launch', LAUNCH_FILE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, 'get_package_share_directory', lambda _: str(ROOT))
+    return module
+
+
+def nodes(launch, **values) -> dict:
+    """Return name -> Node action for the launch arguments, substitutions performed."""
+    context = LaunchContext()
+    context.launch_configurations.update({**ARGS, **values})
+    actions = launch._nodes(context)
+    for action in actions:
+        action._perform_substitutions(context)  # writes the dicts as launch_ros does
+    return {a.node_name.split('/')[-1]: a for a in actions}
+
+
+def effective(action, name: str, names: tuple) -> dict:
+    """Return the values rcl gives the node for the --params-file arguments of action."""
+    texts = [s.text for part in action.cmd for s in part if isinstance(s, TextSubstitution)]
+    files = [texts[i + 1] for i, text in enumerate(texts) if text == '--params-file']
+    args = ['--ros-args'] + [x for f in files for x in ('--params-file', f)]
+    compat.init()
+    try:
+        probe = rclpy.create_node(
+            name, cli_args=args, automatically_declare_parameters_from_overrides=True
+        )
+        values = {n: probe.get_parameter(n).value for n in names if probe.has_parameter(n)}
+        probe.destroy_node()
+        return values
+    finally:
+        compat.try_shutdown()
+
+
+def node_sections(path: Path, values: dict, names=NODES) -> str:
+    """Write a params file with values in the section of every node; return its path."""
+    path.write_text(yaml.safe_dump({n: {'ros__parameters': dict(values)} for n in names}))
+    return str(path)
+
+
+def test_use_sim_time_wins_over_a_node_section_of_params_file(launch, tmp_path):
+    """Foxy applies a node's section over /** whatever the order: the argument is in both."""
+    params = node_sections(tmp_path / 'site.yaml', {'use_sim_time': False})
+    actions = nodes(launch, use_sim_time='true', params_file=params)
+    for name in NODES:
+        assert effective(actions[name], name, ('use_sim_time',)) == {'use_sim_time': True}, name
+    kept = effective(actions['apriltag_throttle'], 'apriltag_throttle', ('rate_hz',))
+    assert kept == {'rate_hz': 5.0}  # the defaults file still applies
+
+
+def test_empty_arguments_never_override(launch, tmp_path):
+    params = node_sections(tmp_path / 'site.yaml', {'use_sim_time': True}, ('lidar_sector_node',))
+    action = nodes(launch, params_file=params)['lidar_sector_node']
+    assert effective(action, 'lidar_sector_node', ('use_sim_time',)) == {'use_sim_time': True}
+
+
+def test_arguments_of_the_launch_contract(launch):
+    names = {a.name for a in launch.generate_launch_description().get_launch_arguments()}
+    assert {'params_file', 'robot_params', 'use_sim_time', 'log_level'} <= names
