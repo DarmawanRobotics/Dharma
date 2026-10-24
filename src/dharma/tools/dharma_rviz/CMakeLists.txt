@@ -41,6 +41,7 @@ ament_target_dependencies(${PROJECT_NAME}_common diagnostic_msgs dharma_interfac
 set(CMAKE_AUTOMOC ON)
 set(PANEL_SOURCES
   src/cmd_vel_widget.cpp
+  src/compat.cpp
   src/control_panel.cpp
   src/mission/goal_box.cpp
   src/mission/navigation_box.cpp

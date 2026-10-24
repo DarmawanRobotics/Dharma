@@ -6,8 +6,8 @@
 live parameter tuning and fiducial tags.**
 
 [![CI](https://github.com/DarmawanRobotics/dharma_rviz/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/dharma_rviz/actions/workflows/ci.yml)
-[![ROS 2](https://img.shields.io/badge/ROS%202-Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
-[![Ubuntu](https://img.shields.io/badge/Ubuntu-22.04%20%7C%2024.04-E95420?logo=ubuntu&logoColor=white)](https://ubuntu.com/server)
+[![ROS 2](https://img.shields.io/badge/ROS%202-Foxy%20%7C%20Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
+[![Ubuntu](https://img.shields.io/badge/Ubuntu-20.04%20%7C%2022.04%20%7C%2024.04-E95420?logo=ubuntu&logoColor=white)](https://ubuntu.com/server)
 ![C++](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white)
 ![Qt](https://img.shields.io/badge/Qt-5-41CD52?logo=qt&logoColor=white)
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
@@ -71,7 +71,10 @@ colcon build && colcon test && colcon test-result --verbose
 ```
 
 The tests are gtests: pure helpers (`src/common`), the panels in-process with an offscreen Qt
-and a fake server node, and every panel loaded through pluginlib.
+and a fake server node, and every panel loaded through pluginlib. The package builds on Foxy,
+Humble and Jazzy; the rclcpp differences (Foxy has no `describe_parameters` on the parameter
+client and no request ids to drop a timed-out call) are kept in
+[`compat.hpp`](include/dharma_rviz/compat.hpp).
 
 ## Dharma
 

@@ -65,7 +65,7 @@ private:
   ParamForm * form_{nullptr};
   ParamLoader * loader_{nullptr};
 
-  std::shared_ptr<rclcpp::AsyncParametersClient> client_;
+  std::shared_ptr<compat::ParametersClient> client_;
   int generation_{0};
   std::string target_;
   std::map<std::string, ParamInfo> params_;
