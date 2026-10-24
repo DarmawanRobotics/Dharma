@@ -6,8 +6,11 @@ from ament_index_python.packages import get_package_share_directory
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 
+from dharma_health.utils.launch_params import node_overrides
 import dharma_utils.ros.launch as dl
 from launch import LaunchDescription
+
+NODE = 'health_monitor_node'
 
 
 def config_file(name: str) -> str:
@@ -16,7 +19,7 @@ def config_file(name: str) -> str:
 
 
 def parameters(context) -> list:
-    """Return [defaults, robot_params?, params_file?, {non-empty overrides}]; missing: fail."""
+    """Return [defaults, robot_params?, params_file?, non-empty overrides]; missing: fail."""
     params = [config_file('health_params.yaml')]
     for name in ('robot_params', 'params_file'):
         path = LaunchConfiguration(name).perform(context)
@@ -25,18 +28,19 @@ def parameters(context) -> list:
         if not os.path.isfile(path):
             raise FileNotFoundError(f'{name}:={path} does not exist')
         params.append(path)
+    overrides = {}
     sim_time = LaunchConfiguration('use_sim_time').perform(context)
     if sim_time:
-        params.append({'use_sim_time': sim_time.lower() in ('true', '1', 'yes')})
-    return params
+        overrides['use_sim_time'] = sim_time.lower() in ('true', '1', 'yes')
+    return params + node_overrides(NODE, overrides)
 
 
 def launch_setup(context):
     return [
         dl.node(
             package='dharma_health',
-            executable='health_monitor_node',
-            name='health_monitor_node',
+            executable=NODE,
+            name=NODE,
             output='screen',
             respawn=True,
             respawn_delay=2.0,
