@@ -2,4 +2,4 @@ repositories:
   dharma_interfaces:
     type: git
     url: https://github.com/DarmawanRobotics/dharma_interfaces.git
-    version: dev
+    version: main

@@ -1,0 +1,18 @@
+#pragma once
+
+#include <string>
+#include <vector>
+
+#include <rclcpp/parameter.hpp>
+
+namespace dharma_rviz
+{
+
+/// One parameter value for a ROS 2 parameter file (doubles at full precision).
+std::string yamlValue(const rclcpp::Parameter & param);
+
+/// A parameter file for one node: "<node>:\n  ros__parameters:\n    <name>: <value>".
+std::string parametersYaml(
+  const std::string & node_name, const std::vector<rclcpp::Parameter> & params);
+
+}  // namespace dharma_rviz
