@@ -1,12 +1,12 @@
 """TF lookups as numpy transforms, with the age of the data and per-edge diagnostics."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 import numpy as np
-from rclpy.duration import Duration
 from rclpy.time import Time
 from tf2_ros import (
-    Buffer,
     StaticTransformBroadcaster,
     TransformBroadcaster,
     TransformException,
@@ -15,6 +15,7 @@ from tf2_ros import (
 import yaml
 
 from dharma_utils.math import Pose2D
+from dharma_utils.ros import compat
 from dharma_utils.ros.convert import transform_stamped, transform_to_matrix
 from dharma_utils.ros.time import to_sec
 
@@ -38,7 +39,7 @@ class TfCache:
 
     def __init__(self, node, cache_sec: float = 10.0):
         self.node = node
-        self.buffer = Buffer(cache_time=Duration(seconds=cache_sec))
+        self.buffer = compat.tf_buffer(cache_sec)
         self.listener = TransformListener(self.buffer, node)
         self._static: dict[tuple[str, str], np.ndarray] = {}
         self.error = ''

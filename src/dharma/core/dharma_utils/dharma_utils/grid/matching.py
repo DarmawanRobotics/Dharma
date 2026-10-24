@@ -1,5 +1,7 @@
 """Correlative scan-to-map matching on a likelihood field (Olson 2009), coarse to fine."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 

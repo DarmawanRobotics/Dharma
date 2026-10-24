@@ -8,6 +8,8 @@ Logging for Dharma nodes and tools.
 DHARMA_LOG_LEVEL sets the console level, DHARMA_LOG_DIR adds rotated <name>.jsonl files.
 """
 
+from __future__ import annotations
+
 import os
 
 from dharma_utils.log.logger import LEVELS, Logger, Record
@@ -26,7 +28,8 @@ def file_sinks(name: str) -> list[Sink]:
     directory = os.environ.get('DHARMA_LOG_DIR', '')
     if not directory:
         return []
-    path = os.path.join(os.path.expanduser(directory), f'{name.strip("/").replace("/", ".")}.jsonl')
+    stem = name.strip('/').replace('/', '.')
+    path = os.path.join(os.path.expanduser(directory), f'{stem}.jsonl')
     if path not in _files:
         _files[path] = JsonlSink(path)
     return [_files[path]]

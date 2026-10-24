@@ -1,5 +1,7 @@
 """Planar poses in SE(2)."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 
@@ -17,7 +19,7 @@ class Pose2D:
     y: float = 0.0
     yaw: float = 0.0
 
-    def __matmul__(self, other: 'Pose2D') -> 'Pose2D':
+    def __matmul__(self, other: Pose2D) -> Pose2D:
         """Compose: self then other expressed in self."""
         c, s = math.cos(self.yaw), math.sin(self.yaw)
         return Pose2D(
@@ -26,12 +28,12 @@ class Pose2D:
             wrap_angle(self.yaw + other.yaw),
         )
 
-    def inverse(self) -> 'Pose2D':
+    def inverse(self) -> Pose2D:
         """Return the inverse transform."""
         c, s = math.cos(self.yaw), math.sin(self.yaw)
         return Pose2D(-c * self.x - s * self.y, s * self.x - c * self.y, wrap_angle(-self.yaw))
 
-    def between(self, other: 'Pose2D') -> 'Pose2D':
+    def between(self, other: Pose2D) -> Pose2D:
         """Return other expressed in the frame of self."""
         return self.inverse() @ other
 
@@ -41,7 +43,7 @@ class Pose2D:
         c, s = math.cos(self.yaw), math.sin(self.yaw)
         return points @ np.array([[c, s], [-s, c]]) + (self.x, self.y)
 
-    def distance(self, other: 'Pose2D') -> float:
+    def distance(self, other: Pose2D) -> float:
         """Return the Euclidean distance between the positions."""
         return math.hypot(other.x - self.x, other.y - self.y)
 
@@ -54,12 +56,12 @@ class Pose2D:
         return planar_transform(self.x, self.y, self.yaw)
 
     @staticmethod
-    def from_array(values) -> 'Pose2D':
+    def from_array(values) -> Pose2D:
         """Build from [x, y, yaw]."""
         return Pose2D(float(values[0]), float(values[1]), wrap_angle(float(values[2])))
 
     @staticmethod
-    def from_matrix(m: np.ndarray) -> 'Pose2D':
+    def from_matrix(m: np.ndarray) -> Pose2D:
         """Build from the planar part of a 4x4 transform."""
         return Pose2D(float(m[0, 3]), float(m[1, 3]), yaw_of(m))
 

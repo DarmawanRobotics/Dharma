@@ -1,5 +1,7 @@
 """Paths from parameters and services: expanded, and kept inside an allowed root."""
 
+from __future__ import annotations
+
 import os
 import re
 

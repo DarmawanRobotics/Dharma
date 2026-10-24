@@ -6,6 +6,8 @@ Where a site lives on disk and its fiducial file.
     <sites_dir>/<site>/routes/*.csv        taught routes
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 import os
@@ -86,8 +88,9 @@ def read_tags(path: str) -> tuple[dict[str, tuple], list[str]]:
 
 def write_tags(path: str, tags: dict[str, tuple]):
     """Write fiducial poses atomically, keeping the previous file as .bak."""
-    data = {
-        frame: {k: round(float(v), 6) for k, v in zip(TAG_KEYS, pose, strict=True)}
-        for frame, pose in tags.items()
-    }
+    data = {}
+    for frame, pose in tags.items():
+        if len(pose) != len(TAG_KEYS):
+            raise ValueError(f'tag {frame!r}: expected {len(TAG_KEYS)} values, got {len(pose)}')
+        data[frame] = {k: round(float(v), 6) for k, v in zip(TAG_KEYS, pose)}
     write_json_atomic(path, data)

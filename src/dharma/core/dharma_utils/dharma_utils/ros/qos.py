@@ -1,5 +1,7 @@
 """QoS profiles used across Dharma."""
 
+from __future__ import annotations
+
 from rclpy.qos import (
     QoSDurabilityPolicy,
     QoSHistoryPolicy,

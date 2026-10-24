@@ -1,5 +1,7 @@
 """Named implementations of an interface, built in or added by other packages (entry points)."""
 
+from __future__ import annotations
+
 from importlib import metadata
 from typing import Generic, TypeVar
 
@@ -50,7 +52,7 @@ class Registry(Generic[T]):
         if self._loaded:
             return
         self._loaded = True
-        for entry in metadata.entry_points(group=self.group):
+        for entry in entry_points(self.group):
             if entry.name not in self._classes:
                 cls = entry.load()
                 self._check(entry.name, cls)
@@ -59,3 +61,12 @@ class Registry(Generic[T]):
     def _check(self, name: str, cls):
         if self.base is not None and not (isinstance(cls, type) and issubclass(cls, self.base)):
             raise TypeError(f'{self.group} "{name}": {cls!r} is not a {self.base.__name__}')
+
+
+def entry_points(group: str) -> list:
+    """Return the installed entry points of a group (Python 3.8 to 3.12+)."""
+    try:
+        found = metadata.entry_points(group=group)  # foxy: ok
+    except TypeError:  # Python < 3.10: no selection, a dict of group -> entry points
+        return list(metadata.entry_points().get(group, ()))
+    return list(found)
