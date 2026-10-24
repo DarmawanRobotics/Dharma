@@ -5,16 +5,70 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-10-23
+
+### Added
+
+- `route_recorder_node` (moved from dharma*odometry): `route/start`, `route/stop`,
+  `route/mark_stop_point`, `route/saved`; routes in `<site>/routes/<date>*<time>.csv`.
+- Jump gate: a pose jump holds integration until a scan agrees with the map again.
+- Correction gate: scans while map->odom changes around them are skipped.
+- Optional scan-to-map refinement of the TF pose (`refine.*`, off by default).
+- Grid size cap `grid.max_size_m`; `MappingStatus.rejected`.
+- Map pair kept as `map.pgm.bak` + `map.yaml.bak`; image size and CRC in the YAML.
+- Typed, validated parameters (`grid.*`, `scan.*`, `gate.*`, `refine.*`) and the shared
+  `robot.*` profile; launch arguments `robot_params`, `use_sim_time`, `log_level`.
+- Unit tests for core, node tests for every service, style test, shared tooling and CI.
+
+### Changed
+
+- Package split into `core/` (pure), `utils/` and thin `DharmaNode` nodes.
+- Height band above the floor from `robot.base_height`, self filter from the footprint.
+- The grid belongs to one site: `grid_mapper/save|load` take site names, not paths.
+- Continuing a site needs localization on its tags or a pose estimate (not `origin`).
+- mapping/start checks every service before touching files; reset always archives.
+- Site files are read tolerantly; problems are notes in `site/status`.
+- `localization/status` is `LocalizationStatus`; `SiteStatus` reports routes.
+- Nodes respawn in launch; empty launch arguments never override parameter files.
+- Depends on dharma_utils; deps.repos at main.
+
+### Fixed
+
+- Scans integrated at the TF pose without any check (M1).
+- Height band assumed a level map frame without saying so (O1).
+- `mapping/save` writing another site's grid; a timed-out mapper stop counted as stopped (#4).
+- Map pair not atomic, no backup, reset of the active site skipped the archive (#5).
+- Corrupt site files crashing the site manager at every boot (#7).
+- Unbounded grid growth on odometry jumps (#8).
+- An `origin` localization at boot trusted as the frame of an existing site (#9).
+- Launch defaults overriding the params file (#10).
+- `~` not expanded in paths (#11).
+- `grid_mapper/save|load` accepting any path (#12).
+- Archives colliding within a second, nesting routes, made before preconditions (#13).
+- Scans integrated during a map->odom correction (#14).
+- Routes recorded while not localized; a non-atomic CSV kept in memory; file errors killing
+  the recorder.
+
+### Removed
+
+- POIs and tours: `site/pois`, `site/tours`, `site/save_poi`, `site/delete_poi`,
+  `site/save_tour`, `site/delete_tour`, `pois.json`, `tours.json`.
+- `map_frame` / `base_frame` / `self_filter_*` parameters (from `robot.*`).
+- ament_flake8 / pep257 / copyright tests and test_node_members.py.
+
 ## [0.1.1] - 2026-10-18
 
 ### Added
+
 - CI builds and tests on ROS 2 Humble and Jazzy.
 - `docs/` with a short overview.
 
 ## [0.1.0] - 2026-10-18
 
 ### Added
+
 - Split out of Molly (with the Pashupati history it grew from) as part of the Dharma stack.
 
 ### Changed
+
 - Packages renamed `molly_*` → `dharma_*`; default paths under `~/dharma` and `~/.dharma`.
