@@ -1,6 +1,6 @@
 """Configuration of obstacle_avoidance_node."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, is_dataclass
 
 from dharma_navigation.core.avoidance.base import AvoidanceShared
 from dharma_navigation.core.avoidance.braitenberg import BraitenbergConfig
@@ -33,4 +33,5 @@ class AvoidanceConfig:
 
     def policy_config(self):
         """Return the section of the selected built-in policy (None for a plugin)."""
-        return getattr(self, self.policy, None)
+        section = getattr(self, self.policy, None)
+        return section if is_dataclass(section) else None

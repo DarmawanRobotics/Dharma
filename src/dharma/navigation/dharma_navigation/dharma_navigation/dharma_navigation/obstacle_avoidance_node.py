@@ -1,5 +1,7 @@
 """obstacle_avoidance_node: a reactive avoidance policy on perception/sector_scan."""
 
+from dataclasses import fields
+
 from visualization_msgs.msg import MarkerArray
 
 from dharma_interfaces.msg import AvoidanceCommand, SectorScan
@@ -18,8 +20,16 @@ class ObstacleAvoidanceNode(DharmaNode):
         super().__init__('obstacle_avoidance_node', **kwargs)
         self.config = self.declare_config(AvoidanceConfig)
         self.robot = self.declare_robot()  # declares the shared robot.* parameters
+        builtin = {f.name for f in fields(AvoidanceConfig)}
+        self.plugin_configs = {
+            name: self.declare_config(POLICIES.get(name).Config, f'{name}.')
+            for name in POLICIES.names()
+            if name not in builtin
+        }
         self.policy = self.build()
         self.config.on_change(lambda old, new: self.rebuild())
+        for cfg in self.plugin_configs.values():
+            cfg.on_change(lambda old, new: self.rebuild())
         self.avoidance_pub = self.create_publisher(
             AvoidanceCommand, 'navigation/avoidance', COMMAND
         )
@@ -37,7 +47,10 @@ class ObstacleAvoidanceNode(DharmaNode):
     def build(self):
         """Return the configured policy."""
         cfg = self.config.value
-        return POLICIES.create(cfg.policy, cfg.shared, cfg.policy_config())
+        section = cfg.policy_config()
+        if cfg.policy in self.plugin_configs:
+            section = self.plugin_configs[cfg.policy].value
+        return POLICIES.create(cfg.policy, cfg.shared, section)
 
     def rebuild(self):
         """Apply new parameters."""
