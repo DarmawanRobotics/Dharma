@@ -6,9 +6,9 @@
 scan for the protective field, and the camera throttled for the fiducial detector.**
 
 [![CI](https://github.com/DarmawanRobotics/dharma_perception/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/dharma_perception/actions/workflows/ci.yml)
-[![ROS 2](https://img.shields.io/badge/ROS%202-Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
-[![Ubuntu](https://img.shields.io/badge/Ubuntu-22.04%20%7C%2024.04-E95420?logo=ubuntu&logoColor=white)](https://ubuntu.com/server)
-![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.12-3776AB?logo=python&logoColor=white)
+[![ROS 2](https://img.shields.io/badge/ROS%202-Foxy%20%7C%20Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
+[![Ubuntu](https://img.shields.io/badge/Ubuntu-20.04%20%7C%2022.04%20%7C%2024.04-E95420?logo=ubuntu&logoColor=white)](https://ubuntu.com/server)
+![Python](https://img.shields.io/badge/Python-3.8%20%7C%203.10%20%7C%203.12-3776AB?logo=python&logoColor=white)
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
@@ -38,7 +38,8 @@ unknown and consumers treat it as an obstacle at the robot. **Every sector is BL
   (driver down, `livox_ros_driver2` missing, only malformed messages).
 
 A malformed message (truncated CDR, wrong encapsulation, bad PointCloud2 layout) is dropped
-with a throttled error; the node keeps running, and launch sets `respawn: true` anyway.
+with a throttled error; the node keeps running, and launch sets `respawn: true` anyway (Humble
+and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
 
 ## Pipeline
 
@@ -124,7 +125,9 @@ ros2 topic hz /perception/safety_scan
 
 Needs [`dharma_utils`](https://github.com/DarmawanRobotics/dharma_utils) and
 [`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces) (`deps.repos`);
-`livox_ros_driver2` and `apriltag_ros` at runtime for the Livox input and fiducials.
+`livox_ros_driver2` and `apriltag_ros` at runtime for the Livox input and fiducials. Runs on ROS 2
+Foxy (Python 3.8), Humble and Jazzy; on Foxy (Ubuntu 20.04) install loguru with `pip3 install
+loguru`.
 
 ```bash
 mkdir -p ~/ws/src && cd ~/ws/src
