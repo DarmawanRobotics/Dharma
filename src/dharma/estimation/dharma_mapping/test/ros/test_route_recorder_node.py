@@ -1,5 +1,7 @@
 """In-process test of route_recorder_node: localized only, site routes, stop points, OSError."""
 
+from __future__ import annotations
+
 import itertools
 import math
 

@@ -1,5 +1,7 @@
 """PGM images (P5 binary, P2 ASCII) and their map_server occupancy interpretation."""
 
+from __future__ import annotations
+
 import numpy as np
 
 UNKNOWN, FREE, OCCUPIED = -1, 0, 100

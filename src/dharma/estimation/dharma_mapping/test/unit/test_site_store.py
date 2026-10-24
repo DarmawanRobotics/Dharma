@@ -1,5 +1,7 @@
 """Sites on disk: tolerant loads (#7), map backup fallback, archive uniqueness (#13)."""
 
+from __future__ import annotations
+
 import os
 
 import numpy as np

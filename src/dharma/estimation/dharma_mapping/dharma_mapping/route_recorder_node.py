@@ -7,6 +7,8 @@ localized, route/mark_stop_point adds a stop point, route/stop writes it and ann
 path on route/saved. The file is rewritten atomically while recording (core.routes).
 """
 
+from __future__ import annotations
+
 from datetime import datetime
 
 from std_msgs.msg import String

@@ -8,6 +8,8 @@ sites_dir). Site files are read tolerantly: a broken file is a note in the statu
 crash. The active site is remembered across restarts in state_file.
 """
 
+from __future__ import annotations
+
 from nav_msgs.msg import OccupancyGrid
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from std_srvs.srv import Trigger

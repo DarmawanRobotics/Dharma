@@ -10,6 +10,8 @@ Loads are tolerant: a broken file is reported in the returned problems, never ra
 corrupt site cannot crash a node at every boot. A broken map falls back to its .bak pair.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 import os
 import shutil

@@ -1,5 +1,7 @@
 """Launch grid_mapper_node, site_manager_node and route_recorder_node."""
 
+from __future__ import annotations
+
 import os
 
 from ament_index_python.packages import get_package_share_directory

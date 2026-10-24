@@ -1,5 +1,7 @@
 """#10: empty launch arguments never override a value from a params file."""
 
+from __future__ import annotations
+
 import importlib.util
 from pathlib import Path
 
