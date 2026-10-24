@@ -1,10 +1,13 @@
 # dharma_health docs
 
-`health_monitor_node` checks topic rates, expected nodes, odometry and localization, the protective field, the e-stop and the computer, and publishes `health/status` (JSON) and diagnostics.
+`health_monitor_node` checks sensor rates and stamp ages, TF edge ages, the odometry,
+localization, control and safety-scan states, expected nodes and the computer, and publishes
+`health/status` (`HealthStatus` with a speed scale) and `diagnostics`.
 
-- Nodes, topics, services and parameters: [README](../README.md).
-- Defaults live in `config/`. Products set `expected_nodes`, `topics`, `diagnostics_topic` and `status_prefix`.
+- Nodes, topics, checks and parameters: [README](../README.md).
+- Defaults live in `config/`. Products set `sensors.topics`, `nodes.expected` and
+  `degradation.rules` for their robot, and pass `robot_params`.
+- Code: `dharma_health/core/` is pure Python (one `Check` per family in `core/checks/`, the
+  report in `core/report.py`), the node is a thin `DharmaNode` wrapper.
 - Runs on ROS 2 Humble and Jazzy (CI builds and tests both).
 - Versions follow SemVer; products pin a release tag in their `.repos` file.
-
-Longer guides (architecture, tuning, troubleshooting) will be added here.

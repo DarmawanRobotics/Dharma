@@ -2,8 +2,9 @@
 
 # dharma_health
 
-**One health signal for the whole robot: node liveness, odometry and safety state, sensor rates and
-the computer (temperature, CPU, GPU, RAM, disk), as JSON and diagnostics.**
+**One typed health signal for the whole robot: sensor rates and stamp ages, TF edge ages, the
+odometry, localization, control and safety-scan states, expected nodes and the computer, as a
+`HealthStatus` with a speed scale and as diagnostics.**
 
 [![CI](https://github.com/DarmawanRobotics/dharma_health/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/dharma_health/actions/workflows/ci.yml)
 [![ROS 2](https://img.shields.io/badge/ROS%202-Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
@@ -12,7 +13,8 @@ the computer (temperature, CPU, GPU, RAM, disk), as JSON and diagnostics.**
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-[Node](#node) · [Launch](#launch) · [Build](#build) · [Docs](docs/README.md)
+[Node](#node) · [Checks](#checks) · [Speed scale](#speed-scale) · [Parameters](#parameters) ·
+[Launch](#launch) · [Build](#build) · [Docs](docs/README.md)
 
 </div>
 
@@ -20,49 +22,133 @@ the computer (temperature, CPU, GPU, RAM, disk), as JSON and diagnostics.**
 
 ## Node
 
-`health_monitor_node` watches what the robot depends on and says when something is off:
+`health_monitor_node` runs every check each `period_sec` (1 s) and publishes:
 
-- **Sensor rates**: every `topic:min_hz` in `topics` is subscribed raw, cheap even for point
-  clouds; below 80 % of the minimum is an issue.
-- **Computer**: the hottest thermal zone, memory, free disk, load, CPU and the Jetson GPU.
-- **Nodes**: every name in `expected_nodes` must run once `startup_grace_sec` has passed.
-- **Robot state**: lost or degraded odometry, a stale protective-field scan and an engaged e-stop
-  are errors: the robot cannot work like this.
+| Interface                | Type                                      |                                                                                                      |
+| ------------------------ | ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `health/status`          | `dharma_interfaces/HealthStatus`, latched | `level` (`OK`, `WARN`, `ERROR`), `issues` (one line per problem, errors first), `speed_scale` (0..1) |
+| `diagnostics`            | `diagnostic_msgs/DiagnosticArray`         | one status per checked item, `health: <item>`, with its values (`rqt_robot_monitor`)                 |
+| `sensors.topics`         | any type, raw                             | rate and header stamp age (input)                                                                    |
+| `odometry/status`        | `dharma_interfaces/OdometryStatus`        | input                                                                                                |
+| `localization/status`    | `dharma_interfaces/LocalizationStatus`    | input                                                                                                |
+| `control/status`         | `dharma_interfaces/ControlStatus`         | input                                                                                                |
+| `perception/safety_scan` | `dharma_interfaces/SectorScan`            | input                                                                                                |
+| TF                       |                                           | age of every dynamic edge, `robot.frames` odom → base (input)                                        |
 
-| Topic | Type | |
-|---|---|---|
-| `health/status` | `std_msgs/String` (JSON, latched) | `level` (`ok`, `warn`, `error`), `issues`, sensor rates, odometry, localization, field, e-stop, temperature, CPU, GPU, RAM, disk |
-| `health/diagnostics` | `diagnostic_msgs/DiagnosticArray` | one status per check (`rqt_robot_monitor`) |
+The control mux scales every command by `speed_scale` with `use_health_limit: true`
+(dharma_control).
+
+## Checks
+
+| Item (diagnostic name)                                       | WARN                                                                                                                          | ERROR                                    |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `sensor:<topic>`                                             | not published; below `rate_tolerance` × `min_hz`; header stamps older than `max_age_sec` or ahead of the clock (clock offset) |                                          |
+| `state:odometry`                                             | `INITIALIZING`, `DEGRADED`; no or stale status                                                                                | `LOST`                                   |
+| `state:localization`                                         | `NONE` (not localized), `UNCERTAIN`; no or stale status                                                                       |                                          |
+| `state:control`                                              | no or stale status                                                                                                            | e-stop engaged; field `STALE` or `BLIND` |
+| `state:safety_scan`                                          | some sectors blocked; none received during the start-up grace                                                                 | stale, blind (every sector blocked)      |
+| `node:<fully qualified name>`                                | not running yet (start-up grace); running twice                                                                               | not running                              |
+| `tf:<parent>-><child>`                                       | late (cause: `clock`, `load`, `stopped`), ahead of the clock, gone; a required edge missing                                   |                                          |
+| `tf:chain <odom>-><base>`                                    | no transform                                                                                                                  |                                          |
+| `system:temperature`, `memory`, `disk`, `load`, `cpu`, `gpu` | above (disk: below) the limit; **unreadable** (never silently OK)                                                             |                                          |
+| `clock:ntp` (optional)                                       | `chronyc tracking` offset above `max_offset_sec`, not synchronised, command failed                                            |                                          |
+
+- **Stamps, not only rates.** Topics are subscribed raw: the header stamp is read from the
+  serialized bytes, so a point cloud is never deserialised. A 10 Hz topic with 2 s old stamps
+  is late; negative ages mean the source clock is ahead (clock offset).
+- **TF diagnosis.** Each dynamic edge keeps its ages over `tf.window_sec`. Late but steady ages
+  with fresh updates are a clock offset of the source, e.g. a LiDAR on its own clock:
+  `camera_init->body 1.8 s old, steady (source clock offset?)`. Ages that vary or grow are
+  late delivery (`system load?`); a stamp that stops advancing is a stopped publisher.
+- **Thermal zones** are read only when their type matches `system.thermal_zones` (CPU, GPU, Tj,
+  x86 package): some Jetson zones report bogus values (PMIC-Die at 100 °C). Readings outside
+  −40..150 °C are ignored.
+- A limit of 0 turns a system reading off. An empty state topic turns that check off.
+- Products add checks without forking: a `Check` subclass registered as an entry point in the
+  group `dharma_health.checks`, named in `extra_checks`.
+
+## Speed scale
+
+`speed_scale` is the lowest scale any finding asks for: an error asks for 0, a warning for the
+lowest matching `degradation.rules` entry (`<issue name pattern>=<scale>`, fnmatch on the item
+name) or `degradation.warn_scale` (1). The defaults halve the speed while the LiDAR or the
+estimator is slow or late, or a TF edge is late:
+
+```yaml
+degradation:
+  rules: ["sensor:/livox/lidar=0.5", "sensor:/Odometry=0.5", "tf:*=0.5"]
+```
+
+## Parameters
+
+Defaults in the dataclasses (`dharma_health/core/config.py`), the stack's values in
+[config/health_params.yaml](config/health_params.yaml). All are validated on start and on
+`ros2 param set`; the node also reads the shared `robot.*` profile (frames).
 
 <details>
-<summary><b>Parameters</b></summary>
+<summary><b>health_monitor_node</b></summary>
 
-| Parameter | Default | |
-|---|---|---|
-| `robot_ns` | `robot` | fills `{robot_ns}` in `topics` |
-| `topics` | see the file | `topic:min_hz` entries |
-| `expected_nodes` | `[""]` | nodes that must run, set by the product's bringup |
-| `max_cpu_temp_c`, `max_memory_percent`, `min_disk_free_gb` | `85.0`, `92.0`, `5.0` | issue thresholds |
-| `startup_grace_sec`, `publish_hz` | `30.0`, `1.0` | |
-
-All of them: [config/health_params.yaml](config/health_params.yaml).
+| Parameter                               | Default                                                                              |                                                                    |
+| --------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| `period_sec`                            | `1.0`                                                                                | health/status and diagnostics period [s]                           |
+| `startup_grace_sec`                     | `30.0`                                                                               | missing nodes and inputs only warn this long [s]                   |
+| `diagnostics_prefix`                    | `health`                                                                             | `<prefix>: <item>` in rqt_robot_monitor                            |
+| `extra_checks`                          | `[]`                                                                                 | registered checks to add (entry points `dharma_health.checks`)     |
+| `sensors.topics`                        | `/livox/lidar:5.0`, `/Odometry:8.0`                                                  | `topic:min_hz[:max_age_sec]` (max_age_sec 0: no stamp check)       |
+| `sensors.rate_tolerance`                | `0.8`                                                                                | a rate below this share of min_hz is an issue                      |
+| `sensors.window_sec`                    | `5.0`                                                                                | rate window [s]                                                    |
+| `sensors.max_age_sec`                   | `0.5`                                                                                | stamp age limit of entries without one; 0: off [s]                 |
+| `sensors.max_future_sec`                | `0.1`                                                                                | stamps further ahead of the clock: clock offset [s]                |
+| `sensors.discover_period_sec`           | `2.0`                                                                                | look for unsubscribed topics [s]                                   |
+| `system.thermal_zones`                  | `cpu*`, `gpu*`, `tj*`, `x86_pkg_temp`                                                | thermal zone types read (fnmatch, any case)                        |
+| `system.max_temp_c`                     | `85.0`                                                                               | hottest zone [°C]                                                  |
+| `system.max_memory_percent`             | `92.0`                                                                               | memory in use [%]                                                  |
+| `system.min_disk_free_gb`               | `5.0`                                                                                | free at `disk_path` [GB]                                           |
+| `system.disk_path`                      | `~`                                                                                  | file system to watch (`~` and `$VAR` expanded)                     |
+| `system.max_load_per_cpu`               | `2.0`                                                                                | 1 min load average / CPUs                                          |
+| `system.max_cpu_percent`                | `0.0`                                                                                | CPU busy share [%]                                                 |
+| `system.max_gpu_percent`                | `0.0`                                                                                | Jetson GPU load [%]                                                |
+| `nodes.expected`                        | `[]`                                                                                 | `/namespace/name` of every node that must run                      |
+| `state.*_topic`                         | `odometry/status`, `localization/status`, `control/status`, `perception/safety_scan` | status inputs; empty: off                                          |
+| `state.timeout_sec`                     | `3.0`                                                                                | a status older than this is stale [s]                              |
+| `state.scan_timeout_sec`                | `1.0`                                                                                | a safety scan older than this is stale [s]                         |
+| `tf.enabled`                            | `true`                                                                               | listen to TF                                                       |
+| `tf.edges`                              | `[]`                                                                                 | `parent->child` dynamic edges that must exist (all are watched)    |
+| `tf.max_age_sec`                        | `0.5`                                                                                | newest transform age [s]                                           |
+| `tf.max_future_sec`                     | `0.1`                                                                                | stamps further ahead of the clock: clock offset [s]                |
+| `tf.window_sec`                         | `5.0`                                                                                | age history per edge [s]                                           |
+| `tf.offset_jitter_sec`                  | `0.2`                                                                                | late ages steadier than this: a clock offset [s]                   |
+| `clock.enabled`                         | `false`                                                                              | run `clock.command` (chrony)                                       |
+| `clock.command`                         | `chronyc tracking`                                                                   | prints `System time : x seconds fast/slow`                         |
+| `clock.period_sec`, `clock.timeout_sec` | `10.0`, `1.0`                                                                        | [s]                                                                |
+| `clock.max_offset_sec`                  | `0.05`                                                                               | \|offset\| limit [s]                                               |
+| `degradation.rules`                     | see [above](#speed-scale)                                                            | `<issue name pattern>=<scale>` for warnings; the lowest match wins |
+| `degradation.warn_scale`                | `1.0`                                                                                | scale of warnings without a rule                                   |
 
 </details>
 
 ## Launch
 
 ```bash
-ros2 launch dharma_health health.launch.py
+ros2 launch dharma_health health.launch.py robot_params:=<robot.yaml> params_file:=<health.yaml>
 ros2 topic echo /health/status
 ```
 
+Parameters are applied as `[config/health_params.yaml, robot_params, params_file,
+{non-empty arguments}]`; an empty argument never overrides a file, and a file argument that is set
+but does not exist fails the launch. Arguments: `params_file`, `robot_params`, `use_sim_time`,
+`log_level` (`info`). The node respawns.
+
 ## Build
 
-No other Dharma repository needed.
+Needs [`dharma_utils`](https://github.com/DarmawanRobotics/dharma_utils) and
+[`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces), pulled in by
+`deps.repos`.
 
 ```bash
 mkdir -p ~/ws/src && cd ~/ws/src
 git clone git@github.com:DarmawanRobotics/dharma_health.git
+vcs import . < dharma_health/deps.repos          # dharma_utils, dharma_interfaces
 cd ~/ws && rosdep install --from-paths src --ignore-src -y
 colcon build && colcon test
 ```
@@ -70,6 +156,7 @@ colcon build && colcon test
 ## Dharma
 
 Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one repository per part:
+[utils](https://github.com/DarmawanRobotics/dharma_utils) ·
 [interfaces](https://github.com/DarmawanRobotics/dharma_interfaces) ·
 [odometry](https://github.com/DarmawanRobotics/dharma_odometry) ·
 [localization](https://github.com/DarmawanRobotics/dharma_localization) ·
