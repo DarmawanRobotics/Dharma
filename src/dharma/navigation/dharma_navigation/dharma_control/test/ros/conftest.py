@@ -1,5 +1,7 @@
 """Test rig: the control mux plus a helper node with publishers, clients and collectors."""
 
+from __future__ import annotations
+
 import math
 import threading
 import time

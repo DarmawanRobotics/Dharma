@@ -1,5 +1,7 @@
 """Line of sight on the planning grid and line-of-sight shortcuts of a cell path."""
 
+from __future__ import annotations
+
 import numpy as np
 
 

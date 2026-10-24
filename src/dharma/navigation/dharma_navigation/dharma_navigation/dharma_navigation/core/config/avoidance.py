@@ -1,5 +1,7 @@
 """Configuration of obstacle_avoidance_node."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass, is_dataclass
 
 from dharma_navigation.core.avoidance.base import AvoidanceShared

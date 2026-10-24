@@ -1,5 +1,7 @@
 """Follower states, the transitions between them and the data the follower exchanges."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 from enum import Enum
 

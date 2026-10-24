@@ -1,5 +1,7 @@
 """Shared fixtures of the in-process node tests."""
 
+from __future__ import annotations
+
 import math
 
 from geometry_msgs.msg import TransformStamped

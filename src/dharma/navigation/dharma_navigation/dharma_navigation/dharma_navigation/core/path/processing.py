@@ -1,5 +1,7 @@
 """Route processing: dedupe, resample and smooth between anchors that never move."""
 
+from __future__ import annotations
+
 from itertools import pairwise
 import math
 

@@ -1,5 +1,7 @@
 """obstacle_avoidance_node in-process: blind scans are an emergency, policies switch live."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 

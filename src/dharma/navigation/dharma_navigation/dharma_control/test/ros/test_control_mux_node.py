@@ -1,5 +1,7 @@
 """In-process tests of control_mux_node: forwarding, e-stop, re-arm, field, fail-safe."""
 
+from __future__ import annotations
+
 import time
 
 from conftest import N, twist

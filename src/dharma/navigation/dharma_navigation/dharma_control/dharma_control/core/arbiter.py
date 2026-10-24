@@ -11,6 +11,8 @@ silent for nav_timeout_sec while AUTO is active (the follower stays paused after
 an explicit navigation/resume, and a resumed follower starts from standstill).
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from enum import Enum
 

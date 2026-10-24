@@ -1,5 +1,7 @@
 """Speed envelope: robot limits and kinematics, non-finite filtering, the health speed scale."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 from dharma_control.core.command import ZERO, Command

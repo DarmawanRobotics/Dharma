@@ -1,5 +1,7 @@
 """planner_node: plan on the site map to a pose, hand the path to the follower, replan."""
 
+from __future__ import annotations
+
 import math
 
 from nav_msgs.msg import OccupancyGrid, Path

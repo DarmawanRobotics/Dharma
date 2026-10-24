@@ -1,5 +1,7 @@
 """Everything path_follower_node publishes."""
 
+from __future__ import annotations
+
 from geometry_msgs.msg import Twist
 from std_msgs.msg import Header
 from visualization_msgs.msg import MarkerArray

@@ -1,5 +1,7 @@
 """control_mux_node: the only publisher of cmd_vel (arbitration, envelope, field, e-stop)."""
 
+from __future__ import annotations
+
 import functools
 import time
 

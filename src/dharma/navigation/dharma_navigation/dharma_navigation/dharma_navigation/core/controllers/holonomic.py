@@ -1,5 +1,7 @@
 """Holonomic path following: x, y and yaw for legged and omnidirectional robots."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 

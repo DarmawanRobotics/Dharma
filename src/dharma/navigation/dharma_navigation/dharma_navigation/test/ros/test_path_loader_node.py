@@ -1,5 +1,7 @@
 """path_loader_node in-process: routes inside sites_dir only, latched waypoints."""
 
+from __future__ import annotations
+
 import math
 
 from conftest import call, spin

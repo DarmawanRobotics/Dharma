@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import pytest
 
 from dharma_control.core.arbiter import HARDWARE_REASON, HW_SILENT_REASON, NAV, Arbiter, Mode

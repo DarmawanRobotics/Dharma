@@ -1,5 +1,7 @@
 """planner_node in-process against a fake follower on a room with a door."""
 
+from __future__ import annotations
+
 import math
 import time
 

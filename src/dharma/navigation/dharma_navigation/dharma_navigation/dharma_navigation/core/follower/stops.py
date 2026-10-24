@@ -7,6 +7,8 @@ stop counts minus its offset from the route, so a robot sliding around an obstac
 reaches the stop. A stop is skipped only once the progress passed it by skip_margin.
 """
 
+from __future__ import annotations
+
 from enum import Enum
 import math
 

@@ -6,6 +6,8 @@ moves). The follower BLOCKED for replan_after_sec or OFF_PATH asks for a new pla
 max_replans; a follower that failed or was stopped by someone else ends the goal.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from enum import Enum
 import math

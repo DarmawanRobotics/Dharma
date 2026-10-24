@@ -1,5 +1,7 @@
 """Oriented footprint collision checks on the planning grid."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

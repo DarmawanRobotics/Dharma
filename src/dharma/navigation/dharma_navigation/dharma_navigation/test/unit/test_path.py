@@ -1,5 +1,7 @@
 """Route geometry, processing, speed profile and progress."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

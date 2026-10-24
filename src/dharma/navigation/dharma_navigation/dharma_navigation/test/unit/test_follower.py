@@ -1,5 +1,7 @@
 """The follower state machine: routes, stop points, joining, transitions and zero commands."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

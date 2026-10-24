@@ -1,5 +1,7 @@
 """Service calls that never block a callback: asynchronous with a timeout and a result callback."""
 
+from __future__ import annotations
+
 from collections.abc import Callable
 import threading
 

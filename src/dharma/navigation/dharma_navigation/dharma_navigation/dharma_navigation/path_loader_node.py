@@ -1,5 +1,7 @@
 """path_loader_node: load taught routes (CSV inside the sites directory) into the follower."""
 
+from __future__ import annotations
+
 import os
 
 from nav_msgs.msg import Path

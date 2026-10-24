@@ -1,5 +1,7 @@
 """Model predictive path integral control of the yaw rate, with obstacle cost."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 import numpy as np

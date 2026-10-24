@@ -8,6 +8,8 @@ Points beside the body block an offset outright (the robot would slide into them
 ahead limit how far it can drive.
 """
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

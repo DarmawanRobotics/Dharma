@@ -1,5 +1,7 @@
 """path_follower_node in-process: commands on control/nav_cmd_vel, pause reasons, zeros."""
 
+from __future__ import annotations
+
 from conftest import World, call, spin
 from geometry_msgs.msg import Twist
 from rclpy.parameter import Parameter

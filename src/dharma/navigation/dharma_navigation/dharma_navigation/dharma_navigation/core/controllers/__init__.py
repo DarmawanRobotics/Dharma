@@ -1,5 +1,7 @@
 """Path controllers, registered in CONTROLLERS (entry point group 'dharma.controllers')."""
 
+from __future__ import annotations
+
 from dharma_navigation.core.controllers.base import (
     CONTROLLERS,
     Bias,

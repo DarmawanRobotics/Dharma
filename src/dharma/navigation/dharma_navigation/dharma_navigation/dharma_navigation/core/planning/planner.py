@@ -9,6 +9,8 @@ the oriented footprint at the heading the follower will use (along the path, the
 at the end); where it does not fit, the cells there are blocked and the search runs again.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 import math
 

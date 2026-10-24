@@ -1,5 +1,7 @@
 """obstacle_avoidance_node: a reactive avoidance policy on perception/sector_scan."""
 
+from __future__ import annotations
+
 from dataclasses import fields
 
 from geometry_msgs.msg import Twist

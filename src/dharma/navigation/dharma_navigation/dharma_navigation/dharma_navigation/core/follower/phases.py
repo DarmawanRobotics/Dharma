@@ -1,5 +1,7 @@
 """The moving phases of the follower: following, joining, final approach and dwelling."""
 
+from __future__ import annotations
+
 import math
 
 from dharma_navigation.core.controllers.base import Command

@@ -1,5 +1,7 @@
 """RViz markers of the navigation nodes: route, carrot, corridor, shift and status text."""
 
+from __future__ import annotations
+
 import math
 
 from std_msgs.msg import Header

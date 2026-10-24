@@ -1,5 +1,7 @@
 """Costmap, A*, line of sight, footprint checks and planning on a room with a door."""
 
+from __future__ import annotations
+
 from itertools import pairwise
 import math
 

@@ -9,6 +9,8 @@ yaw_margin before the footprint would sweep into one. Blocked sectors are obstac
 robot: a blind scan stops everything.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 

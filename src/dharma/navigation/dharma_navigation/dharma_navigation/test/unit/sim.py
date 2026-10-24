@@ -1,5 +1,7 @@
 """Shared helpers of the unit tests: routes and a kinematic robot."""
 
+from __future__ import annotations
+
 from itertools import pairwise
 import math
 import random

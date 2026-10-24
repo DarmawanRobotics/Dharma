@@ -1,5 +1,7 @@
 """A route to follow: points, headings, stop points and arc length, with interpolation."""
 
+from __future__ import annotations
+
 from collections.abc import Sequence
 from dataclasses import dataclass
 import math
@@ -24,7 +26,7 @@ class Route:
     curvature: np.ndarray
 
     @staticmethod
-    def from_points(points: Sequence[RoutePoint]) -> 'Route':
+    def from_points(points: Sequence[RoutePoint]) -> Route:
         """Build a route; raise ValueError for fewer than two points or no length."""
         if len(points) < 2:
             raise ValueError(f'a route needs at least 2 points, got {len(points)}')

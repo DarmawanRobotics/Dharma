@@ -1,5 +1,7 @@
 """Planner goal session: arrival on the snapped goal, replans, failures, cancel."""
 
+from __future__ import annotations
+
 import pytest
 
 from dharma_navigation.core.config.planner import MonitorConfig
