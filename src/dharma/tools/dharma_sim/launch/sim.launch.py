@@ -21,7 +21,6 @@ from launch_ros.actions import Node
 from dharma_sim.core.site_fixture import write_site
 from dharma_sim.core.world import World
 from dharma_sim.utils.files import DEFAULT_WORLD, resolve
-from dharma_sim.utils.launch_params import node_overrides
 from dharma_utils.io import SiteLayout, read_route
 import dharma_utils.ros.launch as dl
 from launch import LaunchDescription
@@ -84,7 +83,7 @@ def launch_setup(context):
             executable=NODE,
             name=NODE,
             output='screen',
-            parameters=params + node_overrides(NODE, overrides(extra)),
+            parameters=params + dl.node_overrides(NODE, overrides(extra)),
             ros_arguments=['--log-level', arg('log_level') or 'info'],
         )
     ]
