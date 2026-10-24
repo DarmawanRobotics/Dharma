@@ -114,7 +114,7 @@ def test_fuzz_never_raises_anything_else():
             for i in rng.integers(0, len(data), rng.integers(1, 8)):
                 data[i] = rng.integers(256)
         else:
-            data = bytearray(rng.integers(0, 256, rng.integers(0, 200), dtype=np.uint8).tobytes())
+            data = bytearray(rng.integers(0, 256, rng.integers(0, 200)).astype(np.uint8).tobytes())
             data[:2] = b'\x00\x01'
         try:
             scan = parse_custom_msg(bytes(data))
