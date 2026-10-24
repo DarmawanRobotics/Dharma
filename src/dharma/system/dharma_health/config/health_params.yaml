@@ -1,18 +1,17 @@
+# dharma_health defaults. Every parameter, its unit and range: README.md (or
+# `ros2 param describe`). Products set the topics and nodes of their robot.
+
 health_monitor_node:
   ros__parameters:
-    robot_ns: robot                   # fills {robot_ns} in topics (robot.launch.py sets it)
-    topics:                           # "topic:minimum Hz"; below 80 % of it is an issue
-      - /livox/lidar:5.0
-      - /Odometry:8.0
-      - /perception/sector_scan:5.0
-      - /camera/camera/color/camera_info:5.0   # not the JPEG topic: that would make the driver encode every frame
-      - /{robot_ns}/odom:10.0
-    max_cpu_temp_c: 85.0
-    max_memory_percent: 92.0
-    min_disk_free_gb: 5.0
-    disk_path: "~"
-    publish_hz: 1.0
-    expected_nodes: [""]              # node names that must be running (robot.launch.py fills it)
-    startup_grace_sec: 30.0           # no missing-node issues during start-up
-    diagnostics_topic: health/diagnostics   # products may set their own
-    status_prefix: dharma             # "<prefix>: <check>" in rqt_robot_monitor
+    sensors:
+      # "topic:min_hz[:max_age_sec]": below 80 % of min_hz, or header stamps older than
+      # max_age_sec (default sensors.max_age_sec) or ahead of the clock, is a warning.
+      # Not a camera image topic: a raw subscription would make the driver encode every frame.
+      topics: ["/livox/lidar:5.0", "/Odometry:8.0"]
+    nodes:
+      expected: [""] # "/namespace/name" of every node that must run (the product sets it)
+    system:
+      thermal_zones: ["cpu*", "gpu*", "tj*", "x86_pkg_temp"] # e.g. Jetson PMIC-Die reads 100 degC
+    degradation:
+      # health/status speed_scale while such a warning is active; any error requests 0.
+      rules: ["sensor:/livox/lidar=0.5", "sensor:/Odometry=0.5", "tf:*=0.5"]
