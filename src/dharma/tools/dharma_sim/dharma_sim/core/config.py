@@ -40,7 +40,7 @@ class LidarConfig:
     @property
     def imu_in_base(self) -> tuple[float, float, float]:
         """Return the IMU (FAST-LIO body) in base_link: mount + imu_xyz (no rotation)."""
-        return tuple(float(m + i) for m, i in zip(self.mount_xyz, self.imu_xyz, strict=True))
+        return tuple(float(m + i) for m, i in zip(self.mount_xyz, self.imu_xyz))
 
     def validate(self) -> list[str]:
         """Return cross-field problems."""

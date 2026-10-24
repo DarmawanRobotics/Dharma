@@ -9,7 +9,6 @@ decide per elevation what it hits; collision queries test the robot footprint ag
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from itertools import pairwise
 import math
 
 import numpy as np
@@ -53,7 +52,7 @@ class World:
         segments = []
         for wall in data.get('walls', []):
             points, height = _wall(wall)
-            segments += [(*a, *b, height) for a, b in pairwise(points)]
+            segments += [(*a, *b, height) for a, b in zip(points, points[1:])]
         circles = [_circle(c, PILLAR_HEIGHT) for c in data.get('pillars', [])]
         x, y, yaw_deg = (float(v) for v in data.get('start', [0.0, 0.0, 0.0]))
         tags = {str(k): _tag(v) for k, v in (data.get('tags') or {}).items()}

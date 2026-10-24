@@ -22,6 +22,7 @@ from dharma_sim.core.site_fixture import write_site
 from dharma_sim.core.world import World
 from dharma_sim.utils.files import DEFAULT_WORLD, resolve
 from dharma_utils.io import SiteLayout, read_route
+import dharma_utils.ros.launch as dl
 from launch import LaunchDescription
 
 PACKAGE = 'dharma_sim'
@@ -76,13 +77,13 @@ def launch_setup(context):
     if arg('use_sim_time'):
         extra['use_sim_time'] = arg('use_sim_time').lower() in ('true', '1', 'yes')
     actions = [
-        Node(
+        dl.node(
             package=PACKAGE,
             executable='sim_robot_node',
             name='sim_robot_node',
             output='screen',
             parameters=params + overrides(extra),
-            arguments=['--ros-args', '--log-level', arg('log_level') or 'info'],
+            ros_arguments=['--log-level', arg('log_level') or 'info'],
         )
     ]
     if arg('site'):
