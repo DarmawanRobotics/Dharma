@@ -1,5 +1,7 @@
 """Typed states (never strings), expected nodes with namespaces (#13) and the safety scan."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

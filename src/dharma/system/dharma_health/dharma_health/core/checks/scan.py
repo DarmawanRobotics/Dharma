@@ -1,5 +1,7 @@
 """The 360 deg safety scan: stale or blind (every sector BLOCKED or NaN) stops the robot."""
 
+from __future__ import annotations
+
 import numpy as np
 
 from dharma_health.core.checks.base import Check, Issue, Level, fmt
@@ -10,7 +12,8 @@ BLOCKED = 0.0  # SectorScan.BLOCKED
 def blocked_count(ranges) -> tuple[int, int]:
     """Return (blocked or unknown sectors, sectors): ranges <= BLOCKED or NaN."""
     r = np.asarray(ranges, dtype=float).ravel()
-    return int(np.count_nonzero(~(r > BLOCKED))), int(r.size)
+    with np.errstate(invalid='ignore'):  # NaN comparisons warn on numpy < 1.15
+        return int(np.count_nonzero(~(r > BLOCKED))), int(r.size)
 
 
 class SafetyScanCheck(Check):

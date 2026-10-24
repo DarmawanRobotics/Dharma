@@ -1,5 +1,7 @@
 """health_monitor_node in-process: HealthStatus, DiagnosticArray, stamp ages, states, nodes, TF."""
 
+from __future__ import annotations
+
 import time
 
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
@@ -21,7 +23,7 @@ from dharma_interfaces.msg import (
     OdometryStatus,
     SectorScan,
 )
-from dharma_utils.ros import LATCHED
+from dharma_utils.ros import LATCHED, compat
 from dharma_utils.ros.time import to_stamp
 from dharma_utils.testing import Collector
 
@@ -98,13 +100,13 @@ class Rig:
 
 
 def start_rig(name: str, **kwargs) -> Rig:
-    rclpy.init()
+    compat.init()
     return Rig(name, **kwargs)
 
 
 def stop_rig(rig: Rig):
     rig.close()
-    rclpy.try_shutdown()
+    compat.try_shutdown()
 
 
 def test_old_stamps_not_localized_then_ok_then_lost():
@@ -193,7 +195,7 @@ def test_tf_edge_with_a_steady_offset_is_a_clock_problem():
 
 
 def test_parameters_are_validated_and_live():
-    rclpy.init()
+    compat.init()
     node = HealthMonitorNode(namespace='/health_params', parameter_overrides=QUIET_SYSTEM)
     try:
         bad = node.set_parameters([Parameter('nodes.expected', value=['no_namespace'])])[0]
@@ -203,7 +205,7 @@ def test_parameters_are_validated_and_live():
         assert node.sensor_check.config.max_age_sec == 1.5
     finally:
         node.destroy_node()
-        rclpy.try_shutdown()
+        compat.try_shutdown()
 
 
 def test_core_states_match_the_messages():

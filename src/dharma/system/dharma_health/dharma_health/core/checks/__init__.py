@@ -1,5 +1,7 @@
 """Health checks: one Check per family; products add their own through the registry."""
 
+from __future__ import annotations
+
 from dharma_health.core.checks.base import Check, Issue, Level
 from dharma_utils.plugins import Registry
 

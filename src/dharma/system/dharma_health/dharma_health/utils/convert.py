@@ -1,5 +1,7 @@
 """Status messages -> core inputs, the report -> HealthStatus and DiagnosticArray."""
 
+from __future__ import annotations
+
 from diagnostic_msgs.msg import DiagnosticArray
 
 from dharma_health.core.checks.state import ControlInput, LocalizationInput, OdometryInput

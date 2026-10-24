@@ -1,5 +1,7 @@
 """Parse the compact list entries of the configuration: topics, degradation rules, TF edges."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 import math

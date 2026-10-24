@@ -1,5 +1,7 @@
 """Sensor topics: rate and header stamp age (H1), clock offset, silence, raw stamps."""
 
+from __future__ import annotations
+
 from dataclasses import replace
 import struct
 

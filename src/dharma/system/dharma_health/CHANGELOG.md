@@ -5,6 +5,25 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
+
+### Changed
+
+- Every module starts with `from __future__ import annotations`; ruff targets Python 3.8.
+- Launch uses `dharma_utils.ros.launch.node`: respawn and `--log-level` where the distro has them
+  (on Foxy a crashed node stays down).
+- `tf2_ros_py` test dependency on Humble / Jazzy, `tf2_ros` on Foxy.
+- CI matrix Foxy, Humble and Jazzy.
+
+### Fixed
+
+- Foxy: launch arguments win over entries under the node's name in params files (Foxy's rcl
+  applies those over the `/**` dict of the launch file); `utils.launch_params.node_overrides`.
+- Foxy: watched topics resolve without `Node.resolve_topic_name` (`utils.names.topic_resolver`).
+- Foxy: a namespaced monitor hears `/tf` and `/tf_static` (Foxy's listener used `<ns>/tf`).
+- No numpy 1.14 `invalid value` warnings for NaN sectors of the safety scan.
+- Node test fixtures use `compat.init` / `compat.try_shutdown`.
+
 ## [0.2.0] - 2026-10-23
 
 ### Added
