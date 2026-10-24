@@ -95,11 +95,14 @@ def test_bad_route_name_is_refused(tmp_path):
         write_site(WORLD, SiteLayout(str(tmp_path), 'mall'), {'../evil': ROUTE})
 
 
-def test_dharma_mapping_reads_the_map(tmp_path):
-    """Cross-check with dharma_mapping's loader when it is installed."""
-    map_io = pytest.importorskip('dharma_mapping.core.map_io')
-    layout = SiteLayout(str(tmp_path), 'mall')
-    write_site(WORLD, layout)
-    grid = map_io.load_map(layout.root)
+def test_dharma_mapping_site_store_reads_the_site(tmp_path):
+    """Cross-check with dharma_mapping's SiteStore (as the mapping node reads), if installed."""
+    site_store = pytest.importorskip('dharma_mapping.core.site_store')
+    store = site_store.SiteStore(str(tmp_path))
+    write_site(WORLD, store.layout('mall'), {'loop': ROUTE})
+    grid, problems = store.load_map('mall')
+    assert grid is not None and not problems
     _, data = rasterize(WORLD)
     assert np.array_equal(grid.data == 100, data == 100)
+    assert store.tags('mall') == (1, [])
+    assert store.routes('mall') == ['loop.csv']
