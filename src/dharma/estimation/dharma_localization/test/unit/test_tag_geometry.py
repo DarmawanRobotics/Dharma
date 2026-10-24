@@ -1,5 +1,7 @@
 """Review #15: tag geometry with the real optical frame rotation, hand-computed poses."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

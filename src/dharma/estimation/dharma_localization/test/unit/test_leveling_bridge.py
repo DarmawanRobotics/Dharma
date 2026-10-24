@@ -1,5 +1,7 @@
 """O1 leveling + bridge, T1/T3 timeline stamps."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np
@@ -16,6 +18,7 @@ from dharma_localization.core.timeline import MapOdomTimeline
 from dharma_utils.math import (
     Pose2D,
     compose,
+    default_rng,
     inverse,
     make_transform,
     quat_from_rpy,
@@ -36,7 +39,7 @@ def imu_reading(world_base: np.ndarray) -> np.ndarray:
 
 def still_window(force, n=100, rate=0.0) -> StillWindow:
     window = StillWindow(StillLimits(window_sec=1.0))
-    rng = np.random.default_rng(3)
+    rng = default_rng(3)
     for i in range(n):
         noise = rng.normal(0.0, 0.01, 3)
         window.add(i * 0.01, force + noise, (rate, 0.0, 0.0))

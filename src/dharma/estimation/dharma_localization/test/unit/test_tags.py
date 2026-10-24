@@ -1,5 +1,7 @@
 """Tag files and the record session: review #2, #3."""
 
+from __future__ import annotations
+
 import json
 import math
 
@@ -14,7 +16,7 @@ from dharma_localization.core.tags import (
     merge_tags,
     recordable,
 )
-from dharma_utils.math import make_transform, quat_from_rpy
+from dharma_utils.math import default_rng, make_transform, quat_from_rpy
 
 
 def tag(x, y, z=0.5, yaw=0.0):
@@ -29,8 +31,8 @@ def test_load_is_tolerant(tmp_path):
     tags, problems = load_tags(str(broken))
     assert tags == {} and problems
     partial = tmp_path / 'partial.json'
-    partial.write_text(json.dumps({'a': {'x': 1}, 'b': dict.fromkeys('xyz', 0) | {
-        'qx': 0, 'qy': 0, 'qz': 0, 'qw': 1}}))  # fmt: skip
+    pose = {**dict.fromkeys('xyz', 0), 'qx': 0, 'qy': 0, 'qz': 0, 'qw': 1}
+    partial.write_text(json.dumps({'a': {'x': 1}, 'b': pose}))
     tags, problems = load_tags(str(partial))
     assert list(tags) == ['b'] and len(problems) == 1
 
@@ -76,7 +78,7 @@ def test_recordable_refuses_when_not_localized_or_circular():
 
 def test_session_averages_counts_each_stamp_once_and_rejects_noise():
     session = RecordSession(('a', 'b', 'c'), end_time=2.0, limits=RecordLimits(min_samples=5))
-    rng = np.random.default_rng(0)
+    rng = default_rng(0)
     for i in range(20):
         dx, dy = rng.normal(0.0, 0.005, 2)
         assert session.add('a', tag(1.0 + dx, 2.0 + dy, yaw=0.3), stamp=0.1 * i)

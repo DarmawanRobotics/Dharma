@@ -1,5 +1,7 @@
 """Tag files (map poses of fiducials) and the timer-driven session that records them."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 import math
 import os

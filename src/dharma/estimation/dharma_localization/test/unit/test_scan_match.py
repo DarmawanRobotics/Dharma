@@ -1,5 +1,7 @@
 """Optional scan-to-map source (L1): projection with a pitched body, match covariance."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np
@@ -8,7 +10,14 @@ import pytest
 from dharma_localization.core.sources import sources
 from dharma_localization.core.sources.scan_match import ScanBand, ScanMatchSource, planar_points
 from dharma_utils.grid import GridSpec, MatchConfig
-from dharma_utils.math import Pose2D, inverse, make_transform, quat_from_rpy, transform_points
+from dharma_utils.math import (
+    Pose2D,
+    default_rng,
+    inverse,
+    make_transform,
+    quat_from_rpy,
+    transform_points,
+)
 
 RES = 0.05
 SPEC = GridSpec(RES, -1.0, -1.0, 200, 160)  # 10 m x 8 m
@@ -65,7 +74,7 @@ def test_match_recovers_the_pose_and_reports_a_covariance():
 def test_match_without_structure_is_refused():
     source = ScanMatchSource(MatchConfig(min_score=0.5))
     source.set_map(room(), SPEC)
-    rng = np.random.default_rng(2)
+    rng = default_rng(2)
     noise = rng.uniform(-0.8, 0.8, (200, 2))  # nothing near any wall
     result = source.measure(noise, Pose2D(4.0, 3.0, 0.0), 0.0)
     assert isinstance(result, str)

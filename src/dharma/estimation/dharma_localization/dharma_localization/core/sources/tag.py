@@ -9,6 +9,8 @@ flattened to (x, y, yaw). The noise grows with distance (position ~ d^2, heading
 the view angle, and a heading error of the tag moves the robot sideways around it (lever arm).
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 

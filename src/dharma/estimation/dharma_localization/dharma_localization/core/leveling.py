@@ -12,6 +12,8 @@ bridge puts it under camera_init so odom has z up. Only the direction is used: a
 units (m/s^2 or g, as the Livox IMU reports) do not matter.
 """
 
+from __future__ import annotations
+
 from collections import deque
 from dataclasses import dataclass
 import math

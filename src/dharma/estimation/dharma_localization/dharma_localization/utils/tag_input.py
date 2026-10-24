@@ -1,5 +1,7 @@
 """Tag detections of the node: fresh camera->tag TFs turned into measurements and samples."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 import numpy as np
