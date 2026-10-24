@@ -1,5 +1,7 @@
 """Typed states of the stack: odometry, localization (#9: NONE warns) and control."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from enum import IntEnum
 

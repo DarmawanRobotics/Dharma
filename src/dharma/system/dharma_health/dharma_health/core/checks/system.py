@@ -1,5 +1,7 @@
 """The computer: whitelisted thermal zones, memory, disk, load, CPU and the Jetson GPU."""
 
+from __future__ import annotations
+
 from dharma_health.core.checks.base import Check, Issue, Level, fmt, unreadable
 from dharma_health.core.config import SystemConfig
 from dharma_health.core.sysinfo import (

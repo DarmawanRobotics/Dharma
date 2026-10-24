@@ -1,5 +1,7 @@
 """Sensor topics: message rate AND header stamp age (a 10 Hz topic with 2 s old stamps is late)."""
 
+from __future__ import annotations
+
 from dataclasses import replace
 
 from dharma_health.core.checks.base import Check, Issue, Level, fmt

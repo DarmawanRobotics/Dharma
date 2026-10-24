@@ -1,5 +1,7 @@
 """The 360 deg safety scan: stale or blind (every sector BLOCKED or NaN) stops the robot."""
 
+from __future__ import annotations
+
 import numpy as np
 
 from dharma_health.core.checks.base import Check, Issue, Level, fmt

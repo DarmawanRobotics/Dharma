@@ -1,5 +1,7 @@
 """Optional NTP offset of this computer, parsed from `chronyc tracking` (off by default)."""
 
+from __future__ import annotations
+
 import re
 import shlex
 import subprocess

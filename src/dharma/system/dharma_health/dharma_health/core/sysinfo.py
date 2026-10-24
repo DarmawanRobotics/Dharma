@@ -1,5 +1,7 @@
 """Readers of the computer's state (/sys, /proc); every reader returns None when unreadable."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 import glob

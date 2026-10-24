@@ -1,5 +1,7 @@
 """Expected nodes by fully qualified name: '/ns/name' (#13: namespaces count)."""
 
+from __future__ import annotations
+
 from collections import Counter
 
 from dharma_health.core.checks.base import Check, Issue, Level

@@ -1,5 +1,7 @@
 """The computer, from fake /sys and /proc files: whitelist, unreadable values (#17), limits."""
 
+from __future__ import annotations
+
 from pathlib import Path
 
 import pytest

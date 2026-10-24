@@ -1,5 +1,7 @@
 """Header stamp of a serialized message without deserialising it (cheap even for clouds)."""
 
+from __future__ import annotations
+
 import struct
 
 # CDR representation identifiers with a plain layout: CDR_BE, CDR_LE, CDR2_BE, CDR2_LE.

@@ -1,5 +1,7 @@
 """health_monitor_node in-process: HealthStatus, DiagnosticArray, stamp ages, states, nodes, TF."""
 
+from __future__ import annotations
+
 import time
 
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
