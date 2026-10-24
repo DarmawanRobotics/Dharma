@@ -7,6 +7,8 @@ memory_sec, moved with the odometry, and are merged into the safety scan while t
 below the view; where the sensor can see them, the live scan decides (no trails of people).
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 
@@ -24,7 +26,7 @@ class NearField:
     sensor_xy: tuple[float, float] = (0.0, 0.0)
 
     @staticmethod
-    def of_mount(sensor_to_base: np.ndarray, base_height: float, lower_fov: float) -> 'NearField':
+    def of_mount(sensor_to_base: np.ndarray, base_height: float, lower_fov: float) -> NearField:
         """Build from the sensor mount and the lowest beam elevation (rad, -7 deg on a Mid-360).
 
         The worst azimuth counts: a mount pitched down sees closer in front, farther behind.
@@ -84,7 +86,7 @@ class ObstacleMemory:
             unique, inverse = np.unique(keys, axis=0, return_inverse=True)
             top = np.full(len(unique), -np.inf)
             np.maximum.at(top, inverse.reshape(-1), height[near])
-            for (i, j), h in zip(unique.tolist(), top.tolist(), strict=True):
+            for (i, j), h in zip(unique.tolist(), top.tolist()):  # same length
                 self._cells[(i, j)] = (now, h)
         self._expire(now)
 

@@ -1,5 +1,7 @@
 """The cloud -> sector scans pipeline: blind -> BLOCKED, leveling, noise, memory in the scan."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

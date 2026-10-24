@@ -1,5 +1,7 @@
 """In-process test of image_throttle_node: 30 fps in, rate_hz out, camera infos all through."""
 
+from __future__ import annotations
+
 import time
 
 import rclpy
@@ -9,11 +11,12 @@ from rclpy.qos import qos_profile_sensor_data
 import sensor_msgs.msg as sensor_msgs
 
 from dharma_perception.image_throttle_node import ImageThrottleNode
+from dharma_utils.ros import compat
 
 
 def test_images_are_thinned_out_and_infos_are_not():
     """One second of a 30 fps camera gives about rate_hz images and every camera info."""
-    rclpy.init()
+    compat.init()
     node = ImageThrottleNode(parameter_overrides=[Parameter('rate_hz', value=5.0)])
     helper = rclpy.create_node('throttle_test_helper_node')
     images, infos = [], []
@@ -52,4 +55,4 @@ def test_images_are_thinned_out_and_infos_are_not():
         executor.shutdown()
         helper.destroy_node()
         node.destroy_node()
-        rclpy.try_shutdown()
+        compat.try_shutdown()

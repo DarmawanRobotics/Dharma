@@ -1,5 +1,7 @@
 """Blind LiDAR detection: too few points overall or in part of the field of view."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 

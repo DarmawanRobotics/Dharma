@@ -14,6 +14,8 @@ Tag byte (Mid-360 protocol): bits 0-1 adhesion between adjacent objects, bits 2-
 dust, bits 4-5 other; per field 0 high confidence (normal point), 1 medium, 2 low, 3 reserved.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import struct
 
@@ -96,7 +98,8 @@ def parse_custom_msg(data: bytes) -> LivoxScan:
     tags = np.ndarray(
         (count,), dtype=np.uint8, buffer=body, offset=offset + TAG_OFFSET, strides=(POINT_STRIDE,)
     )
-    keep = np.isfinite(xyz).all(axis=1) & (xyz != 0.0).any(axis=1)
+    with np.errstate(invalid='ignore'):  # numpy < 1.15 warns on NaN comparisons
+        keep = np.isfinite(xyz).all(axis=1) & (xyz != 0.0).any(axis=1)
     return LivoxScan(sec, nanosec, frame_id, xyz[keep].astype(np.float32), tags[keep].copy())
 
 

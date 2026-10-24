@@ -1,5 +1,7 @@
 """Message <-> core conversions of lidar_sector_node."""
 
+from __future__ import annotations
+
 import numpy as np
 
 from dharma_interfaces.msg import SectorScan

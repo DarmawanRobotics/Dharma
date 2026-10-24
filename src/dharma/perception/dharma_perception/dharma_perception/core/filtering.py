@@ -6,6 +6,8 @@ z up against gravity (roll and pitch of base in the gravity-aligned odom frame r
 base_link itself a 2 deg pitch of the gait lifts the floor into the band 1.4-2.9 m ahead.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 
@@ -64,7 +66,7 @@ class Obstacles:
     height: np.ndarray
 
     @staticmethod
-    def empty() -> 'Obstacles':
+    def empty() -> Obstacles:
         """No obstacle points."""
         return Obstacles(np.empty((0, 2)), np.empty(0))
 

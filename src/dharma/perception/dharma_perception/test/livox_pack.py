@@ -1,5 +1,7 @@
 """Hand packer of Livox CustomMsg bytes (XCDR1), shared by the unit and node tests."""
 
+from __future__ import annotations
+
 import struct
 
 import numpy as np
@@ -29,7 +31,9 @@ def pack(
     buf += struct.pack(f'{o}Q', 42)
     buf += struct.pack(f'{o}IB3x', len(points), 1)
     buf += struct.pack(f'{o}I', len(points))
-    for i, ((x, y, z), tag) in enumerate(zip(points, tags, strict=True)):
+    if len(tags) != len(points):
+        raise ValueError(f'{len(tags)} tags for {len(points)} points')
+    for i, ((x, y, z), tag) in enumerate(zip(points, tags)):
         pad(buf, 4)
         buf += struct.pack(f'{o}IfffBBB', i, x, y, z, 5, int(tag), 1)
     return bytes(buf)

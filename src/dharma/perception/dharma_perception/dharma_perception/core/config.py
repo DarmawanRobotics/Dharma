@@ -1,5 +1,7 @@
 """Configuration of lidar_sector_node (parameters input.*, front.*, safety.*, filter.* ...)."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 from dharma_utils.config import nested, param
