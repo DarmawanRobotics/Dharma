@@ -24,7 +24,15 @@ path_follower_node:
     avoidance_mode: path_shift
     loop_route: false # true: patrol a closed route
     speed.cruise: 0.4 # m/s, never above robot.limits.max_vx
-    safety.blocked_timeout_sec: 10.0 # s without progress: BLOCKED (the planner replans)
+    safety.blocked_timeout_sec: 10.0 # s standing still (measured): BLOCKED (the planner replans)
+    # The guard must be at least as cautious as the control mux field (checked against
+    # control_node at start): lateral_margin >= field.lateral_margin, human_speed >=
+    # field.human_speed (ISO/TS 15066 separation; 1.6 m/s where people may hurry).
+    safety.lateral_margin: 0.10 # m
+    safety.human_speed: 0.5 # m/s
+    # Back up after a stop point's inspection (0: off), guarded by the 360 deg safety scan.
+    inspection.reverse_distance_m: 0.0 # m
+    inspection.reverse_speed: 0.1 # m/s
     # hooks.start / hooks.stop / hooks.inspection: std_srvs/Trigger services called on start
     # (the robot moves only when all succeeded), on stop and at every stop point, e.g.
     # hooks.inspection: [/camera/snapshot]
@@ -34,3 +42,7 @@ obstacle_avoidance_node:
     policy: vfh # braitenberg | vfh | potential_field | follow_gap
     shared.safe_distance: 1.0 # m from base_link
     shared.emergency_distance: 0.75 # m, obstacle in the frontal cone: emergency stop
+    shared.body_margin: 0.10 # m beside the body on a chosen heading (vfh, follow_gap)
+    # Sectors within +-window_deg / 2 of the direction of travel are evaluated (forward, or
+    # backward while reversing on a 360 deg scan: lidar_sector_node front.fov_deg: 360.0).
+    shared.window_deg: 180.0

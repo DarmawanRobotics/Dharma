@@ -5,6 +5,32 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- Back up after a stop point's inspection: `inspection.reverse_distance_m` (0 = off) and
+  `inspection.reverse_speed`; straight along the heading, guarded by the 360° safety scan, ends
+  early when the rear is blocked, then rejoins the route or reports BLOCKED with the reason.
+- 360° avoidance: every policy evaluates the sectors within `shared.window_deg` of the
+  direction of travel (backward while reversing, from `control/nav_cmd_vel`).
+- ISO/TS 15066 separation term in the motion guard: `safety.human_speed` (0.5 m/s).
+- Pause reason `disarmed`: the follower sends neutral commands until the mux arms it.
+- `safety.lateral_margin` (0.10 m, the mux's), `safety.stall_distance`, `safety.stall_yaw_deg`,
+  `path_shift.max_lead`, `shared.body_margin`, `control_node` (field margins checked once).
+
+### Fixed
+
+- Path shift deadlock: a robot held within `stop_margin` of a person before its offset still
+  slides sideways toward the offset (E4 seeds 3, 7).
+- Path shift: the committed offset never runs more than `max_lead` ahead of the robot, so a
+  held robot does not end OFF_PATH (E4 seed 16); offsets behind a person beside the robot are
+  not reachable.
+- BLOCKED from the measured motion, not the command: a robot held by the mux is reported and
+  replanned (E4 `beside_route` off 1, 11).
+- The guard corridor is as wide as the mux's (0.05 -> 0.10 m): no planned pass is refused.
+- VFH and follow-the-gap choose headings with the swept body width plus `body_margin`
+  (angular inflation `asin((w + m) / d)`), never a clipped collision course.
+- Reactive avoidance does not hold a dwelling robot.
+
 ## [0.2.0] - 2026-10-23
 
 ### Added

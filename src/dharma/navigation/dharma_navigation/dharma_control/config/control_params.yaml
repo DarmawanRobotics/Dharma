@@ -21,7 +21,8 @@ control_mux_node:
     field.in_remote: true
     field.margin: 0.15 # m, gap kept to an obstacle in AUTO
     field.remote_margin: 0.10 # m, gap kept in REMOTE
-    field.lateral_margin: 0.10 # m, extra width of the swept path
+    field.lateral_margin: 0.10 # m, extra width of the swept path (the follower guard's too)
+    field.human_speed: 0.5 # m/s, person walking toward the robot (ISO/TS 15066; 1.6 to hurry)
     field.yaw_margin: 0.10 # rad, turning kept short of a contact
     field.min_speed: 0.02 # m/s, a lower allowed speed stops instead
     field.min_yaw_rate: 0.05 # rad/s, a lower allowed yaw rate stops instead

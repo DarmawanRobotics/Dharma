@@ -3,6 +3,18 @@
 All notable changes to dharma_control. Format: [Keep a Changelog](https://keepachangelog.com),
 versions follow [SemVer](https://semver.org).
 
+## [Unreleased]
+
+### Added
+
+- ISO/TS 15066 separation term in the protective field: `field.human_speed` (0.5 m/s), the
+  distance a person walking toward the robot covers until it stands (translation and arc).
+
+### Fixed
+
+- A person walking at 0.2 m/s brushed the robot with the static model (E4 `beside_route`
+  seed 15).
+
 ## [0.2.0] - 2026-10-23
 
 ### Added

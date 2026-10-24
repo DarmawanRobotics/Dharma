@@ -46,20 +46,33 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   `neutral_eps`) before anything it sends is forwarded, so a stick held during a release never
   moves the robot. Navigation also re-arms by staying silent for `nav_timeout_sec`. The mux never
   calls navigation services: the follower reads `control/status` and pauses itself (`estop` is a
-  sticky pause reason there, `remote` a transient one).
+  sticky pause reason there, `remote` a transient one, `disarmed` while `armed` is false: it
+  then sends neutral commands, so a follower started before, right after or across a respawn of
+  the mux is armed and drives).
 - **Envelope.** `|vx| <= max_vx`, `|vy| <= max_vy` (0 for `diff` kinematics), `|wz| <= max_wz`
   from `robot.limits`; x and y are scaled together (same heading). Any non-finite axis makes the
   command zero. With `use_health_limit`, every axis is scaled by `health/status` `speed_scale`
   (stale health: no change).
 - **Protective field.** AUTO always, REMOTE when `field.in_remote` (default true, with
-  `field.remote_margin`). One braking model from `dharma_utils.safety`, `d = v t_r + v²/2a`:
+  `field.remote_margin`). One braking model from `dharma_utils.safety`, `d = v t_r + v²/2a`,
+  plus the separation term of ISO/TS 15066 speed and separation monitoring: a person walking
+  toward the robot at `field.human_speed` covers `v_h (t_r + v / a)` until it stands:
+
   - translation: free distance of the footprint along the motion
-    (`translation_clearance`, widened by `lateral_margin`) minus the margin bounds the speed;
+    (`translation_clearance`, widened by `lateral_margin`) minus the margin bounds the speed so
+    that `v t_r + v²/2a + v_h (t_r + v/a)` fits;
   - rotation: free turning angle of the footprint (`rotation_room`) minus `yaw_margin` bounds
     `|wz|` with `max_yaw_accel`;
   - combined motion: the footprint is checked along the commanded arc until standstill (reaction
-    time, then proportional braking) and the command is scaled, keeping its curvature, until the
-    arc is clear.
+    time, then proportional braking; the margin grown by the person's distance) and the command
+    is scaled, keeping its curvature, until the arc is clear.
+
+  `field.human_speed` defaults to 0.5 m/s: the static model (0) let a person walking at
+  0.2 m/s brush the robot in the evaluation; 0.5 m/s covers slow walkers with a margin and keeps
+  the robot able to pass people and reach stop points near objects. ISO 13855 assumes 1.6 m/s
+  for a person walking toward a machine; use it where people may hurry toward the robot. The
+  follower's `safety.human_speed` and `safety.lateral_margin` must not be below the field's.
+
 - **Scan validation.** `perception/safety_scan` is accepted only in `robot.frames.base` with
   full-circle coverage; it is STALE when invalid, not received for `field.scan_timeout_sec`
   (monotonic) or its stamp is older than `field.scan_max_age_sec` (or more than
@@ -103,6 +116,7 @@ All read-only at runtime; defaults and docs in [config/control_params.yaml](conf
 | `field.in_remote`                                                                    | true                    | field in REMOTE                                                                                                  |
 | `field.margin`, `field.remote_margin`                                                | 0.15, 0.10 m            | gap kept to obstacles                                                                                            |
 | `field.lateral_margin`, `field.yaw_margin`                                           | 0.10 m, 0.10 rad        | swept path width, turning margin                                                                                 |
+| `field.human_speed`                                                                  | 0.5 m/s                 | assumed speed of a person walking toward the robot (ISO/TS 15066 separation)                                     |
 | `field.min_speed`, `field.min_yaw_rate`                                              | 0.02 m/s, 0.05 rad/s    | slower allowed motion stops                                                                                      |
 | `field.remote_degraded_speed`                                                        | 0.15 m/s                | REMOTE with a stale or blind scan                                                                                |
 | `field.scan_timeout_sec`, `field.scan_max_age_sec`, `field.scan_clock_tolerance_sec` | 0.5, 0.5, 0.1 s         | scan freshness                                                                                                   |
