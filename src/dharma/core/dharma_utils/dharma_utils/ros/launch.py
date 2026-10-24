@@ -58,5 +58,5 @@ def group(actions: list, *, scoped: bool = True, forwarding: bool = True) -> Gro
     must receive every argument explicitly.
     """
     if FORWARDING:
-        return GroupAction(actions, scoped=scoped, forwarding=forwarding)
+        return GroupAction(actions, scoped=scoped, forwarding=forwarding)  # foxy: ok
     return GroupAction(actions, scoped=scoped)

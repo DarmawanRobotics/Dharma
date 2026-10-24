@@ -67,7 +67,7 @@ def resolve_annotation(text: str, globalns: dict | None = None, localns: dict | 
 def type_hints(cls: type) -> dict[str, Any]:
     """Return the resolved annotations of a class and its bases (like get_type_hints)."""
     try:
-        return typing.get_type_hints(cls)
+        return typing.get_type_hints(cls)  # foxy: ok
     except TypeError:
         if sys.version_info >= (3, 10):
             raise

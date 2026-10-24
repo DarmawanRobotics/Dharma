@@ -1,0 +1,70 @@
+from __future__ import annotations
+
+import ast
+import textwrap
+
+from dharma_utils.testing.py38 import py38_problems
+
+SAMPLE = textwrap.dedent(
+    """
+    from __future__ import annotations
+    from itertools import pairwise
+    import functools
+    from dataclasses import dataclass
+
+    Alias = tuple[int, ...]
+
+
+    def f(a: list[int], b: dict[str, int] | None = None) -> tuple[int, ...]:
+        x: list[int] = []
+        isinstance(a, int | float)
+        zip(a, a, strict=True)
+        'abc'.removeprefix('a')
+        functools.cache(f)
+        flags = 1 | 2
+        return tuple(x), flags
+
+
+    @dataclass(slots=True)
+    class C:
+        names: tuple[str, ...] = ()
+
+
+    rclpy.try_shutdown()
+    Node(package='p', executable='e', ros_arguments=[], respawn=True)
+    rclpy.try_shutdown()  # foxy: ok
+    compat.try_shutdown()
+    """
+)
+
+
+def _lines(problems):
+    return sorted(int(p.split(':')[1].split()[0]) for p in problems)
+
+
+def test_runtime_py39_features_are_reported():
+    problems = py38_problems(SAMPLE, ast.parse(SAMPLE), 'x.py')
+    assert _lines(problems) == [3, 7, 12, 13, 14, 15, 20, 25, 26], '\n'.join(problems)
+    text = '\n'.join(problems)
+    for hint in ('zip(xs, xs[1:])', 'typing.Tuple', 'isinstance(x, (A, B))', 'length check',
+                 'removeprefix', 'lru_cache', 'a plain dataclass', 'compat.try_shutdown',
+                 'ros.launch.node'):  # fmt: skip
+        assert hint in text, hint
+    assert all(p.endswith('(Python 3.8 / Foxy)') for p in problems)
+
+
+def test_annotations_and_compat_calls_are_fine():
+    clean = textwrap.dedent(
+        """
+        from __future__ import annotations
+        from typing import Tuple
+
+        Alias = Tuple[int, ...]
+
+
+        def f(a: list[int] | None, *rest: tuple[str, ...], **kw: dict[str, int]) -> set[int]:
+            names: frozenset[str] = frozenset()
+            return {len(names)}
+        """
+    )
+    assert py38_problems(clean, ast.parse(clean), 'y.py') == []
