@@ -19,8 +19,8 @@ import numpy as np
 
 from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.core.follower.state import FollowerState, Inputs
+from dharma_navigation.core.sweep import swept_clearance
 from dharma_utils.math import Pose2D
-from dharma_utils.safety import translation_clearance
 
 S = FollowerState
 DONE_TOLERANCE_M = 0.01
@@ -76,7 +76,7 @@ class ReverseSteps:
         rev.seconds += inputs.dt
         travelled = rev.travelled(pose)
         command = Command(-cfg.reverse_speed, 0.0, 0.0)
-        rear = self.guard.limit(command, inputs.scan.points, inputs.scan.blocked)
+        rear = self.guard.limit(command, inputs.scan.guard_points, inputs.scan.blocked)
         timeout = TIMEOUT_FACTOR * rev.distance / cfg.reverse_speed + TIMEOUT_EXTRA_SEC
         note = ''
         if travelled >= rev.distance - DONE_TOLERANCE_M:
@@ -98,7 +98,7 @@ class ReverseSteps:
         self.target = min(int(np.searchsorted(route.s, ahead - 1e-9)), len(route) - 1)
         self.timer = 0.0
         self.approach.reset()
-        free, distance = self._way_to(route.pose(self.target), pose, inputs.scan.points)
+        free, distance = self._way_to(route.pose(self.target), pose, inputs.scan.guard_points)
         if free < distance:
             self.block_note = (
                 f'after backing up from stop {stop} the way to waypoint {self.target} is'
@@ -114,5 +114,5 @@ class ReverseSteps:
         if distance < 1e-6:
             return math.inf, 0.0
         fp, margin = self.robot.footprint, self.config.safety.lateral_margin
-        free = translation_clearance(fp, local.x / distance, local.y / distance, points, margin)
+        free = swept_clearance(fp, local.x / distance, local.y / distance, points, margin)
         return free, distance

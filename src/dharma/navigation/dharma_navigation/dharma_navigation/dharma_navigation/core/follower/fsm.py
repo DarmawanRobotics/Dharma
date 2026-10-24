@@ -202,13 +202,13 @@ class Follower(Phases, ReverseSteps):
     def _guard(self, target: Command, inputs: Inputs, pose: Pose2D):
         """Guard the target; a held path-shift command still slides toward its offset."""
         scan = inputs.scan
-        guarded = self.guard.limit(target, scan.points, scan.blocked)
+        guarded = self.guard.limit(target, scan.guard_points, scan.blocked)
         if not guarded.stalled or self.phase is not S.FOLLOWING:
             return guarded
         slide = self.tracker.held_slide(pose, inputs.dt, scan)
         if slide is None:
             return guarded
-        sliding = self.guard.limit(slide, scan.points, scan.blocked)
+        sliding = self.guard.limit(slide, scan.guard_points, scan.blocked)
         return guarded if sliding.stalled else sliding
 
     def _hold(self, state, message: str, counts: bool, dt: float = 0.0, pose=None) -> Decision:
