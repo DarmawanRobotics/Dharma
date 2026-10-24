@@ -6,9 +6,9 @@
 with its map, the fiducials that anchor it and its routes) and route teaching.**
 
 [![CI](https://github.com/DarmawanRobotics/dharma_mapping/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/dharma_mapping/actions/workflows/ci.yml)
-[![ROS 2](https://img.shields.io/badge/ROS%202-Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
-[![Ubuntu](https://img.shields.io/badge/Ubuntu-22.04%20%7C%2024.04-E95420?logo=ubuntu&logoColor=white)](https://ubuntu.com/server)
-![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.12-3776AB?logo=python&logoColor=white)
+[![ROS 2](https://img.shields.io/badge/ROS%202-Foxy%20%7C%20Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
+[![Ubuntu](https://img.shields.io/badge/Ubuntu-20.04%20%7C%2022.04%20%7C%2024.04-E95420?logo=ubuntu&logoColor=white)](https://ubuntu.com/server)
+![Python](https://img.shields.io/badge/Python-3.8%20%7C%203.10%20%7C%203.12-3776AB?logo=python&logoColor=white)
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
@@ -98,7 +98,10 @@ ros2 service call /route/stop std_srvs/srv/Trigger
 ```
 
 Arguments: `params_file`, `robot_params`, `use_sim_time`, `log_level`, `sites_dir`, `site`,
-`start_mapping`. Empty arguments never override a value from a params file.
+`start_mapping`. Empty arguments never override a value from a params file. The nodes respawn
+after a crash (Humble and Jazzy; Foxy's launch cannot). On Foxy, entries under a node's name
+win over `/**` entries whatever the file order: to change a value of `config/mapping_params.yaml`
+in `params_file`, write it under the node's name.
 
 ## Build
 

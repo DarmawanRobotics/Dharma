@@ -7,6 +7,8 @@ move, but never beyond max_size_m per side: hits outside the capped grid are dro
 jump cannot allocate an unbounded array.
 """
 
+from __future__ import annotations
+
 import math
 
 import numpy as np
@@ -107,7 +109,8 @@ class LogOddsGrid:
         sx, sy = float(sensor_xy[0]), float(sensor_xy[1])
         dx, dy = points_xy[:, 0] - sx, points_xy[:, 1] - sy
         dist = np.hypot(dx, dy)
-        keep = np.isfinite(dist) & (dist <= max_range) & (dist > max(min_range, 1e-6))
+        with np.errstate(invalid='ignore'):  # NaN comparisons warn on numpy < 1.15
+            keep = np.isfinite(dist) & (dist <= max_range) & (dist > max(min_range, 1e-6))
         if not keep.any():
             return 0
         points_xy, dx, dy = points_xy[keep], dx[keep], dy[keep]

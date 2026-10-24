@@ -8,6 +8,8 @@ writes only into that site, grid_mapper/load only reads a site by name inside si
 Driven by site_manager_node (mapping/start, mapping/stop, mapping/save).
 """
 
+from __future__ import annotations
+
 from collections import deque
 
 from nav_msgs.msg import OccupancyGrid

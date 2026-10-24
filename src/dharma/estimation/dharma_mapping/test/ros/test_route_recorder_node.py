@@ -1,10 +1,11 @@
 """In-process test of route_recorder_node: localized only, site routes, stop points, OSError."""
 
+from __future__ import annotations
+
 import itertools
 import math
 
 import pytest
-import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
 from std_msgs.msg import String
@@ -15,7 +16,7 @@ from dharma_interfaces.srv import MarkStopPoint
 from dharma_mapping.route_recorder_node import RouteRecorderNode
 from dharma_utils.io import read_route
 from dharma_utils.math import planar_transform
-from dharma_utils.ros import EVENTS, DharmaNode
+from dharma_utils.ros import EVENTS, DharmaNode, compat
 from dharma_utils.testing import Collector, Spinner, wait_for
 
 NAMES = itertools.count()
@@ -23,7 +24,7 @@ NAMES = itertools.count()
 
 class Rig:
     def __init__(self, sites_dir):
-        rclpy.init()
+        compat.init()
         params = {'sites_dir': str(sites_dir), 'min_spacing_m': 0.1, 'flush_sec': 0.2}
         self.node = RouteRecorderNode(
             parameter_overrides=[Parameter(k, value=v) for k, v in params.items()]
@@ -61,7 +62,7 @@ class Rig:
         self.spinner.stop()
         self.node.destroy_node()
         self.helper.destroy_node()
-        rclpy.try_shutdown()
+        compat.try_shutdown()
 
 
 @pytest.fixture

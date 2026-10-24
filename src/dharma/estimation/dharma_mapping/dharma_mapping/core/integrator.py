@@ -17,6 +17,8 @@ The pose stays the TF pose otherwise: there is no loop closure. A pose graph ove
 is future work (README).
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from enum import Enum
 

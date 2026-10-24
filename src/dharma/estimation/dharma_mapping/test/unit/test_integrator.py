@@ -1,5 +1,7 @@
 """Scan integration: band, self filter, jump and correction gates, refinement (M1, #8, #14)."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np
@@ -123,8 +125,10 @@ def wall_sharpness(grid, world_xy) -> float:
     occupied = np.argwhere(grid.occupied_mask())
     centers = grid.spec.centers(occupied[:, ::-1])
     truth = set(map(tuple, grid.spec.cells(world_xy)))
+    cells = grid.spec.cells(centers)
+    assert len(cells) == len(centers)
     near = 0
-    for (c, r), _ in zip(grid.spec.cells(centers), centers, strict=True):
+    for c, r in cells:
         if any((c + dc, r + dr) in truth for dc in (-1, 0, 1) for dr in (-1, 0, 1)):
             near += 1
     return near / max(len(occupied), 1)

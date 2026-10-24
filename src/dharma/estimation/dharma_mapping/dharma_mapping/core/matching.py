@@ -1,5 +1,7 @@
 """Scan-to-map checks on a window of the current grid (dharma_utils.grid.ScanMatcher)."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

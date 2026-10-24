@@ -1,5 +1,7 @@
 """Log-odds grid: hits occupy, rays carve free space, nothing behind empty bins, capped growth."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np
