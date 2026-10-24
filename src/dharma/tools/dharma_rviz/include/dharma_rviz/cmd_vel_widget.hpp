@@ -4,9 +4,7 @@
 
 namespace dharma_rviz
 {
-// Compact radar-style readout for a Twist: linear.x/y as a dot position,
-// angular.z as an arc. Purely a dumb display widget -- feed it values via
-// setValues(), it repaints itself.
+/// Radar-style readout of a Twist: linear x / y as a dot, angular z as an arc.
 class CmdVelWidget : public QWidget
 {
   Q_OBJECT
@@ -14,6 +12,7 @@ class CmdVelWidget : public QWidget
 public:
   explicit CmdVelWidget(QWidget * parent = nullptr);
 
+  /// Show a command (m/s, m/s, rad/s) and repaint.
   void setValues(double linear_x, double linear_y, double angular_z);
 
 protected:
@@ -24,11 +23,9 @@ private:
   double linear_y_ = 0.0;
   double angular_z_ = 0.0;
 
-  // Full-scale values used to map m/s and rad/s onto the widget's radius.
-  // Tune these to whatever your robot's typical max speeds are.
+  // Display full scale only (values beyond it are drawn at the rim).
   double max_linear_ = 1.0;   // m/s
   double max_angular_ = 2.0;  // rad/s
 };
 
 }  // namespace dharma_rviz
-

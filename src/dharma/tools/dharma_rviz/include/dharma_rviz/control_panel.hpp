@@ -1,27 +1,25 @@
 #pragma once
 
-#include <memory>
 #include <string>
 
-#include <QDoubleSpinBox>
 #include <QLabel>
-#include <QLineEdit>
 #include <QPushButton>
 
-#include <dharma_interfaces/msg/mission_status.hpp>
-#include <dharma_interfaces/msg/navigation_status.hpp>
-#include <dharma_interfaces/srv/load_path.hpp>
-#include <dharma_interfaces/srv/mark_stop_point.hpp>
-#include <std_msgs/msg/string.hpp>
-#include <std_srvs/srv/set_bool.hpp>
+#include <dharma_interfaces/msg/control_status.hpp>
+#include <dharma_interfaces/msg/localization_status.hpp>
 #include <std_srvs/srv/trigger.hpp>
 
+#include "dharma_rviz/common/staleness.hpp"
+#include "dharma_rviz/mission/goal_box.hpp"
+#include "dharma_rviz/mission/navigation_box.hpp"
+#include "dharma_rviz/mission/route_box.hpp"
 #include "dharma_rviz/ros_panel.hpp"
 
 namespace dharma_rviz
 {
 
-/// Mission panel: localization, route recording, route loading, start/stop/pause navigation.
+/// Mission panel: localization, route recording and loading, navigation and go-to.
+/// control/status feeds the e-stop into the navigation and go-to sections.
 class ControlPanel : public RosPanel
 {
   Q_OBJECT
@@ -31,54 +29,29 @@ public:
 
 protected:
   void setupRos() override;
+  void onTick() override;
 
 private Q_SLOTS:
-  void onTriggerLocalization();
-  void onToggleRecording();
-  void onMarkStopPoint();
-  void onBrowseWaypointsFile();
-  void onLoadPath();
-  void onToggleNavigation();
-  void onTogglePause();
+  void onLocalize();
 
 private:
-  void navStatusCallback(const dharma_interfaces::msg::NavigationStatus::SharedPtr msg);
-  void missionStatusCallback(const dharma_interfaces::msg::MissionStatus::SharedPtr msg);
-  void localizationStatusCallback(const std_msgs::msg::String::SharedPtr msg);
+  void onLocalizationStatus(const dharma_interfaces::msg::LocalizationStatus & msg);
+  void onControlStatus(const dharma_interfaces::msg::ControlStatus & msg);
 
-  // Localization
-  QPushButton * localization_button_;
-  QLabel * localization_status_label_;
-  rclcpp::Client<std_srvs::srv::Trigger>::SharedPtr localization_client_;
-  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr localization_status_sub_;
+  QLabel * estop_label_;
+  QPushButton * localize_button_;
+  QLabel * localization_label_;
+  QLabel * localize_reply_label_;
+  RouteBox * route_box_;
+  NavigationBox * navigation_box_;
+  GoalBox * goal_box_;
 
-  // Route recording
-  QPushButton * record_button_;
-  QDoubleSpinBox * dwell_spinbox_;
-  QPushButton * mark_stop_point_button_;
-  QLabel * recording_status_label_;
-  bool is_recording_{false};
-  rclcpp::Client<std_srvs::srv::SetBool>::SharedPtr record_client_;
-  rclcpp::Client<dharma_interfaces::srv::MarkStopPoint>::SharedPtr mark_stop_point_client_;
+  rclcpp::Client<std_srvs::srv::Trigger>::SharedPtr localize_client_;
+  rclcpp::Subscription<dharma_interfaces::msg::LocalizationStatus>::SharedPtr localization_sub_;
+  rclcpp::Subscription<dharma_interfaces::msg::ControlStatus>::SharedPtr control_sub_;
 
-  // Route loading
-  QLineEdit * waypoints_file_edit_;
-  QPushButton * browse_button_;
-  QPushButton * load_button_;
-  QLabel * load_status_label_;
-  rclcpp::Client<dharma_interfaces::srv::LoadPath>::SharedPtr load_path_client_;
-
-  // Navigation
-  QPushButton * nav_button_;
-  QPushButton * pause_button_;
-  QLabel * nav_status_label_;
-  QLabel * mission_label_;
-  bool is_navigating_{false};
-  bool is_paused_{false};
-  rclcpp::Client<std_srvs::srv::SetBool>::SharedPtr nav_client_;
-  rclcpp::Client<std_srvs::srv::SetBool>::SharedPtr pause_client_;
-  rclcpp::Subscription<dharma_interfaces::msg::NavigationStatus>::SharedPtr nav_status_sub_;
-  rclcpp::Subscription<dharma_interfaces::msg::MissionStatus>::SharedPtr mission_status_sub_;
+  Staleness localization_staleness_;
+  std::string localization_summary_;
 };
 
 }  // namespace dharma_rviz

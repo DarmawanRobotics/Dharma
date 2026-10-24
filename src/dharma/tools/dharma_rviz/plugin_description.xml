@@ -2,21 +2,26 @@
   <class name="dharma_rviz/ControlPanel"
          type="dharma_rviz::ControlPanel"
          base_class_type="rviz_common::Panel">
-    <description>Mission: localization, route recording, route loading, start/stop/pause navigation.</description>
+    <description>Mission: localize, record and load routes, start / stop / pause / resume navigation, go to a pose.</description>
+  </class>
+  <class name="dharma_rviz/SafetyPanel"
+         type="dharma_rviz::SafetyPanel"
+         base_class_type="rviz_common::Panel">
+    <description>Safety: E-STOP and release, AUTO / REMOTE mode, protective field and control status.</description>
   </class>
   <class name="dharma_rviz/StatusPanel"
          type="dharma_rviz::StatusPanel"
          base_class_type="rviz_common::Panel">
-    <description>Robot status: battery, temperatures, driver diagnostics and cmd_vel.</description>
+    <description>Status: battery, motor temperature, diagnostics, health and cmd_vel, stale values greyed out.</description>
   </class>
   <class name="dharma_rviz/TuningPanel"
          type="dharma_rviz::TuningPanel"
          base_class_type="rviz_common::Panel">
-    <description>Live parameter tuning for navigation nodes, with controller/algorithm selection and YAML export.</description>
+    <description>Tuning: edit the parameters of any node within their declared ranges, YAML export.</description>
   </class>
   <class name="dharma_rviz/TagPanel"
          type="dharma_rviz::TagPanel"
          base_class_type="rviz_common::Panel">
-    <description>AprilTag tools: record tag poses in the map frame and localize from a tag.</description>
+    <description>Tags: record fiducial poses in the map frame and localize from a tag.</description>
   </class>
 </library>
