@@ -105,3 +105,13 @@ def test_header_detection():
     assert starts_with_header({'header': 'std_msgs/Header', 'height': 'uint32'})
     assert not starts_with_header({'data': 'string'})
     assert not starts_with_header({})
+
+
+def test_published_topic_without_its_type_installed():
+    sensors = SensorCheck(SensorsConfig(topics=('/livox/lidar:5',)))
+    sensors.unavailable('/livox/lidar', 'type livox_ros_driver2/msg/CustomMsg not installed')
+    (issue,) = sensors.run(0.0)
+    assert issue.level is Level.WARN
+    assert issue.message == (
+        '/livox/lidar not subscribed: type livox_ros_driver2/msg/CustomMsg not installed'
+    )

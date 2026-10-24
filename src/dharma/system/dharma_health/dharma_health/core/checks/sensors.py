@@ -13,6 +13,7 @@ class TopicMonitor:
         self.spec = spec
         self.meter = RateMeter(window_sec)
         self.subscribed = False
+        self.note = ''
         self.age_sec: float | None = None
 
     def on_message(self, now: float, age_sec: float | None):
@@ -39,6 +40,10 @@ class SensorCheck(Check):
         """Mark a topic as subscribed (it is published)."""
         self.topics[topic].subscribed = True
 
+    def unavailable(self, topic: str, note: str):
+        """Say why a published topic cannot be subscribed (e.g. its type is not installed)."""
+        self.topics[topic].note = note
+
     def on_message(self, topic: str, now: float, age_sec: float | None = None):
         """Record a message of topic at monotonic now."""
         self.topics[topic].on_message(now, age_sec)
@@ -51,7 +56,9 @@ class SensorCheck(Check):
         spec = monitor.spec
         name = f'sensor:{spec.topic}'
         if not monitor.subscribed:
-            return Issue(Level.WARN, name, f'{spec.topic} not published', {'min_hz': spec.min_hz})
+            reason = f'not subscribed: {monitor.note}' if monitor.note else 'not published'
+            text = f'{spec.topic} {reason}'
+            return Issue(Level.WARN, name, text, {'min_hz': spec.min_hz})
         hz = monitor.meter.rate(now)
         values = {'hz': hz, 'min_hz': spec.min_hz}
         problems = []
