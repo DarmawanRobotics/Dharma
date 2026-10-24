@@ -16,6 +16,9 @@ std::string localizationStateName(uint8_t state);
 /// Name of a PlannerStatus state.
 std::string plannerStateName(uint8_t state);
 
+/// Name of an OdometryStatus state.
+std::string odometryStateName(uint8_t state);
+
 /// Name of a ControlStatus mode ("AUTO", "REMOTE").
 std::string controlModeName(uint8_t mode);
 

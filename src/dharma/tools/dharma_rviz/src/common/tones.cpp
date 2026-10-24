@@ -6,6 +6,7 @@
 #include <dharma_interfaces/msg/health_status.hpp>
 #include <dharma_interfaces/msg/localization_status.hpp>
 #include <dharma_interfaces/msg/navigation_status.hpp>
+#include <dharma_interfaces/msg/odometry_status.hpp>
 #include <dharma_interfaces/msg/planner_status.hpp>
 #include <diagnostic_msgs/msg/diagnostic_status.hpp>
 
@@ -93,6 +94,23 @@ Tone plannerTone(uint8_t state)
     case M::REPLANNING:
       return Tone::Busy;
     case M::FAILED:
+      return Tone::Bad;
+    default:
+      return Tone::Neutral;
+  }
+}
+
+Tone odometryTone(uint8_t state)
+{
+  using M = dharma_interfaces::msg::OdometryStatus;
+  switch (state) {
+    case M::OK:
+      return Tone::Good;
+    case M::INITIALIZING:
+      return Tone::Busy;
+    case M::DEGRADED:
+      return Tone::Warn;
+    case M::LOST:
       return Tone::Bad;
     default:
       return Tone::Neutral;

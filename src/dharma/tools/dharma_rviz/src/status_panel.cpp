@@ -34,6 +34,7 @@ StatusPanel::StatusPanel(QWidget * parent) : RosPanel("status", 280, parent)
   motor_label_ = wrapped("motors: no data");
   diagnostics_label_ = wrapped("no diagnostics");
   health_label_ = wrapped("no health status");
+  odometry_label_ = wrapped("no odometry status");
   cmd_vel_widget_ = new CmdVelWidget;
   cmd_vel_label_ = new QLabel("no cmd_vel");
 
@@ -45,6 +46,7 @@ StatusPanel::StatusPanel(QWidget * parent) : RosPanel("status", 280, parent)
   robot_layout->addWidget(motor_label_);
   auto * diagnostics_layout = new QVBoxLayout;
   diagnostics_layout->addWidget(health_label_);
+  diagnostics_layout->addWidget(odometry_label_);
   diagnostics_layout->addWidget(diagnostics_label_);
   auto * cmd_vel_layout = new QHBoxLayout;
   cmd_vel_layout->addWidget(cmd_vel_widget_);
@@ -77,6 +79,9 @@ void StatusPanel::setupRos()
   health_sub_ = node_->create_subscription<dharma_interfaces::msg::HealthStatus>(
     "health/status", rclcpp::QoS(1).transient_local(),
     [this](const dharma_interfaces::msg::HealthStatus::SharedPtr msg) { onHealth(*msg); });
+  odometry_sub_ = node_->create_subscription<dharma_interfaces::msg::OdometryStatus>(
+    "odometry/status", rclcpp::QoS(1).transient_local(),
+    [this](const dharma_interfaces::msg::OdometryStatus::SharedPtr msg) { onOdometry(*msg); });
   cmd_vel_sub_ = node_->create_subscription<geometry_msgs::msg::Twist>(
     "cmd_vel", sensor, [this](const geometry_msgs::msg::Twist::SharedPtr msg) { onCmdVel(*msg); });
 }
@@ -154,6 +159,15 @@ void StatusPanel::onHealth(const dharma_interfaces::msg::HealthStatus & msg)
   setStatus(health_label_, health_text_, healthTone(msg.level));
 }
 
+void StatusPanel::onOdometry(const dharma_interfaces::msg::OdometryStatus & msg)
+{
+  odometry_staleness_.touch(nowSec());
+  odometry_text_ = "odometry " + odometryStateName(msg.state) + "  " +
+                   formatValue(msg.speed, 2, "m/s") +
+                   (msg.message.empty() ? "" : "\n" + msg.message);
+  setStatus(odometry_label_, odometry_text_, odometryTone(msg.state));
+}
+
 void StatusPanel::onCmdVel(const geometry_msgs::msg::Twist & msg)
 {
   cmd_vel_staleness_.touch(nowSec());
@@ -175,6 +189,7 @@ void StatusPanel::onTick()
   grey(battery_staleness_, battery_label_, battery_text_);
   grey(motor_staleness_, motor_label_, motor_text_);
   grey(health_staleness_, health_label_, health_text_);
+  grey(odometry_staleness_, odometry_label_, odometry_text_);
   if (cmd_vel_staleness_.seen() && cmd_vel_staleness_.stale(now)) {
     cmd_vel_widget_->setValues(0.0, 0.0, 0.0);
     grey(cmd_vel_staleness_, cmd_vel_label_, cmd_vel_text_);
