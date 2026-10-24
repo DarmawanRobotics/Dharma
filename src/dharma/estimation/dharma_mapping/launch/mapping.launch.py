@@ -7,8 +7,8 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
-from launch_ros.actions import Node
 
+import dharma_utils.ros.launch as dl
 from launch import LaunchDescription
 
 PACKAGE = 'dharma_mapping'
@@ -46,15 +46,15 @@ def _nodes(context):
     files = [LaunchConfiguration(n).perform(context) for n in ('robot_params', 'params_file')]
     names = (*OVERRIDES, 'use_sim_time')
     values = {n: LaunchConfiguration(n).perform(context) for n in names}
-    log = ['--ros-args', '--log-level', LaunchConfiguration('log_level').perform(context)]
+    log = ['--log-level', LaunchConfiguration('log_level').perform(context)]
     return [
-        Node(
+        dl.node(
             package=PACKAGE,
             executable=node,
             name=node,
             output='screen',
             parameters=compose(default, files, values, node),
-            arguments=log,
+            ros_arguments=log,
             respawn=True,
             respawn_delay=2.0,
         )
