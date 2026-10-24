@@ -34,6 +34,9 @@ SAMPLE = textwrap.dedent(
     Node(package='p', executable='e', ros_arguments=[], respawn=True)
     rclpy.try_shutdown()  # foxy: ok
     compat.try_shutdown()
+    import tf2_geometry_msgs
+    from launch_ros.parameter_descriptions import ParameterFile
+    Path('a').is_relative_to('b')
     """
 )
 
@@ -44,11 +47,14 @@ def _lines(problems):
 
 def test_runtime_py39_features_are_reported():
     problems = py38_problems(SAMPLE, ast.parse(SAMPLE), 'x.py')
-    assert _lines(problems) == [3, 7, 12, 13, 14, 15, 20, 25, 26], '\n'.join(problems)
+    assert _lines(problems) == [3, 7, 12, 13, 14, 15, 20, 25, 26, 29, 30, 31], '\n'.join(problems)
     text = '\n'.join(problems)
-    for hint in ('zip(xs, xs[1:])', 'typing.Tuple', 'isinstance(x, (A, B))', 'length check',
-                 'removeprefix', 'lru_cache', 'a plain dataclass', 'compat.try_shutdown',
-                 'ros.launch.node'):  # fmt: skip
+    hints = (
+        'zip(xs, xs[1:])', 'typing.Tuple', 'isinstance(x, (A, B))', 'length check',
+        'removeprefix', 'lru_cache', 'a plain dataclass', 'compat.try_shutdown',
+        'ros.launch.node', 'not on Foxy', 'OpaqueFunction', 'resolve_inside',
+    )  # fmt: skip
+    for hint in hints:
         assert hint in text, hint
     assert all(p.endswith('(Python 3.8 / Foxy)') for p in problems)
 

@@ -21,11 +21,31 @@ NEW_FUNCTIONS = {
     ('rclpy.signals', 'SignalHandlerOptions'): 'dharma_utils.ros.compat.init',
     ('rclpy.exceptions', 'ParameterUninitializedException'): 'dharma_utils.ros.compat',
     ('rclpy', 'try_shutdown'): 'dharma_utils.ros.compat.try_shutdown (Foxy cannot init after it)',
+    ('importlib.resources', 'files'): 'ament_index_python / os.path',
+    ('ast', 'unparse'): 'source segments (ast.get_source_segment)',
+    ('types', 'NoneType'): 'type(None)',
+    ('argparse', 'BooleanOptionalAction'): "action='store_true'",
+    ('math', 'nextafter'): 'an explicit tolerance',
+    ('rclpy.wait_for_message', 'wait_for_message'): 'a subscription and wait_for',
+    ('launch.actions', 'ResetLaunchConfigurations'): 'explicit launch arguments',
+    ('launch.actions', 'AppendEnvironmentVariable'): 'SetEnvironmentVariable',
+    ('launch_ros.actions', 'SetUseSimTime'): "SetParameter('use_sim_time', ...)",
+    ('launch_ros.parameter_descriptions', 'ParameterFile'): 'a plain path (OpaqueFunction)',
+    ('launch_ros.parameter_descriptions', 'ParameterValue'): 'an OpaqueFunction',
+}
+NO_FOXY_MODULES = {
+    'tf2_geometry_msgs': 'dharma_utils.ros.convert / dharma_utils.math',
+    'zoneinfo': 'datetime.timezone',
+    'graphlib': 'a plain topological sort',
 }
 NEW_METHODS = {
     'removeprefix': 's[len(prefix):] if s.startswith(prefix) else s',
     'removesuffix': 's[: -len(suffix)] if suffix and s.endswith(suffix) else s',
     'bit_count': "bin(n).count('1')",
+    'is_relative_to': 'dharma_utils.io.resolve_inside or a try/relative_to',
+    'with_stem': 'path.with_name(stem + path.suffix)',
+    'sleep_for': 'time.sleep or a timer',
+    'get_fully_qualified_name': 'node.get_namespace() and node.get_name()',
 }
 NEW_KEYWORDS = {
     ('zip', 'strict'): 'zip() after an explicit length check',
@@ -71,17 +91,28 @@ def _problem(node: ast.AST, annotations: set) -> str | None:
         return None
     if isinstance(node, ast.Subscript) and _name(node.value) in GENERICS:
         return f'{_name(node.value)}[...] at runtime: use typing.{_name(node.value).title()}'
-    if isinstance(node, ast.ImportFrom) and node.module:
-        for alias in node.names:
-            hint = NEW_FUNCTIONS.get((node.module, alias.name))
-            if hint:
-                return f'{node.module}.{alias.name}: use {hint}'
+    if isinstance(node, (ast.Import, ast.ImportFrom)):
+        return _import_problem(node)
     if isinstance(node, ast.Attribute):
         hint = NEW_FUNCTIONS.get((_name(node.value), node.attr))
         if hint:
             return f'{_name(node.value)}.{node.attr}: use {hint}'
     if isinstance(node, ast.Call):
         return _call_problem(node)
+    return None
+
+
+def _import_problem(node) -> str | None:
+    modules = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module]
+    for module in filter(None, modules):
+        hint = NO_FOXY_MODULES.get(module.split('.')[0])
+        if hint:
+            return f'{module} is not on Foxy: use {hint}'
+    if isinstance(node, ast.ImportFrom) and node.module:
+        for alias in node.names:
+            hint = NEW_FUNCTIONS.get((node.module, alias.name))
+            if hint:
+                return f'{node.module}.{alias.name}: use {hint}'
     return None
 
 
