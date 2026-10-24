@@ -4,14 +4,13 @@ from dataclasses import dataclass
 
 import numpy as np
 import pytest
-import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
 from std_msgs.msg import Header
 
 from dharma_utils.config import ConfigError, param
 from dharma_utils.math import Pose2D, make_transform, quat_from_rpy
-from dharma_utils.ros import DharmaNode
+from dharma_utils.ros import DharmaNode, compat
 from dharma_utils.ros.convert import (
     matrix_to_pose,
     matrix_to_transform,
@@ -33,9 +32,9 @@ class Cfg:
 
 @pytest.fixture
 def ros():
-    rclpy.init()
+    compat.init()
     yield
-    rclpy.try_shutdown()
+    compat.try_shutdown()
 
 
 def test_config_binding(ros):
