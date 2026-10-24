@@ -14,7 +14,7 @@ lidar_sector_node:
       timeout_sec: 0.5 # no usable cloud for this long: every sector BLOCKED
     front: # perception/sector_scan, avoidance
       num_sectors: 32
-      fov_deg: 180.0
+      fov_deg: 180.0 # up to 360: avoidance around the direction of travel, reversing too
       range_max: 8.0
       k: 2 # a sector needs 2 points; its range is the 2nd nearest
     safety: # perception/safety_scan, 360 deg protective field
