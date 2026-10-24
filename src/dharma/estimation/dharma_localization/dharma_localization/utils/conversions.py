@@ -4,13 +4,13 @@ import math
 
 from geometry_msgs.msg import PoseWithCovarianceStamped
 import numpy as np
-from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
 from tf2_msgs.msg import TFMessage
 
 from dharma_interfaces.msg import LocalizationStatus
 from dharma_localization.core.localizer import Status
 from dharma_utils.grid import GridSpec
 from dharma_utils.math import Pose2D, yaw_from_quat
+from dharma_utils.ros import LATCHED
 from dharma_utils.ros.convert import (
     planar_covariance,
     pose2d_to_pose,
@@ -20,12 +20,7 @@ from dharma_utils.ros.convert import (
 from dharma_utils.ros.time import to_sec
 
 PLANAR = [0, 1, 5]
-STATIC_QOS = QoSProfile(
-    depth=1,
-    history=HistoryPolicy.KEEP_LAST,
-    reliability=ReliabilityPolicy.RELIABLE,
-    durability=DurabilityPolicy.TRANSIENT_LOCAL,
-)
+STATIC_QOS = LATCHED  # /tf_static
 
 
 def status_msg(status: Status, stamp, frame: str) -> LocalizationStatus:
