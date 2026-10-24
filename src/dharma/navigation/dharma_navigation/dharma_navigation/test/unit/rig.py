@@ -105,6 +105,17 @@ def sector_scan(points: np.ndarray, sectors: int, range_max: float = 8.0) -> Sec
     return SectorScanData.of(-math.pi, inc, range_max, ranges)
 
 
+def front_scan(points: np.ndarray, sectors: int = 32, range_max: float = 8.0) -> SectorScanData:
+    """Nearest range per sector of points (robot frame) over 180 deg ahead (perception front)."""
+    inc = math.pi / sectors
+    ranges = np.full(sectors, range_max)
+    if len(points):
+        i = np.floor((np.arctan2(points[:, 1], points[:, 0]) + math.pi / 2.0) / inc).astype(int)
+        ok = (i >= 0) & (i < sectors)
+        np.minimum.at(ranges, i[ok], np.hypot(points[ok, 0], points[ok, 1]))
+    return SectorScanData.of(-math.pi / 2.0, inc, range_max, ranges)
+
+
 def person(x, y, r=0.25, n=16):
     """Points on the outline of someone standing at x, y."""
     a = np.linspace(0.0, 2.0 * math.pi, n, endpoint=False)

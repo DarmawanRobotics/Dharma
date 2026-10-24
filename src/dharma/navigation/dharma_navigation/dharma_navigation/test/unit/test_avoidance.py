@@ -112,7 +112,7 @@ def test_body_extent():
 
 
 ROBOT = RobotProfile(kinematics='diff', limits=Limits(max_vy=0.0))  # half_width 0.28 m
-MARGIN = AvoidanceShared().body_margin
+MARGIN = 0.10  # body_margin of these geometry checks (the default is wider, see test_reactive)
 
 
 def person_scan(x, y, r=0.25, n=N, angle_min=ANGLE_MIN, inc=INC) -> SectorScanData:
@@ -140,7 +140,9 @@ def course_clearance(heading: float, scan: SectorScanData, horizon: float) -> fl
 def test_chosen_heading_is_a_collision_free_course(name, y):
     """E4 reactive 1: a gap heading -14 deg past a person 1 m ahead hit the body; the course
     keeps the half width plus body_margin from every obstacle within safe_distance."""
-    shared = AvoidanceShared(safe_distance=1.5, emergency_distance=0.5, smoothing=0.0)
+    shared = AvoidanceShared(
+        safe_distance=1.5, emergency_distance=0.5, smoothing=0.0, body_margin=MARGIN
+    )
     scan_ = person_scan(1.0, y)
     out = make(name, shared, ROBOT).update(scan_)
     hw = ROBOT.footprint.half_width
@@ -160,7 +162,9 @@ def test_omni_robot_sweeps_its_footprint_on_a_diagonal():
 
 
 def test_vfh_inflation_grows_as_the_obstacle_comes_closer():
-    shared = AvoidanceShared(safe_distance=2.5, emergency_distance=0.5, smoothing=0.0)
+    shared = AvoidanceShared(
+        safe_distance=2.5, emergency_distance=0.5, smoothing=0.0, body_margin=MARGIN
+    )
     far = abs(make('vfh', shared, ROBOT).update(person_scan(2.0, 0.0)).heading_offset)
     near = abs(make('vfh', shared, ROBOT).update(person_scan(1.0, 0.0)).heading_offset)
     assert near > far > 0.0

@@ -99,10 +99,7 @@ class PathController(ABC):
             turned = Pose2D(pose.x, pose.y, pose.yaw - offset)
             command = self.compute(replace(request, pose=turned))
         if self.strafes and offset != 0.0:
-            c, s = math.cos(offset), math.sin(offset)
-            command = Command(
-                c * command.vx - s * command.vy, s * command.vx + c * command.vy, command.wz
-            )
+            command = steered(command, offset)
         return replace(command, wz=command.wz + request.bias.yaw_rate_bias)
 
     @abstractmethod
@@ -116,6 +113,20 @@ class PathController(ABC):
 
 
 CONTROLLERS: Registry[PathController] = Registry('dharma.controllers', PathController)
+
+
+def steered(command: Command, offset: float) -> Command:
+    """
+    Return a strafing command that drives the avoidance heading (robot frame), same speed.
+
+    The avoidance policy chose heading_offset as a clear course relative to the direction of
+    travel (forward, or backward while reversing); the translation goes exactly there, so the
+    pull back toward the route (the carrot) cannot bend it into the obstacle.
+    """
+    speed = math.hypot(command.vx, command.vy)
+    travel = math.pi if command.vx < 0.0 else 0.0
+    heading = travel + offset
+    return Command(speed * math.cos(heading), speed * math.sin(heading), command.wz)
 
 
 def carrot(request: TrackRequest, distance: float) -> np.ndarray:

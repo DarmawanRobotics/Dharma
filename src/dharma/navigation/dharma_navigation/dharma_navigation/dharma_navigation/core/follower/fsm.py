@@ -205,11 +205,14 @@ class Follower(Phases, ReverseSteps):
         guarded = self.guard.limit(target, scan.guard_points, scan.blocked)
         if not guarded.stalled or self.phase is not S.FOLLOWING:
             return guarded
-        slide = self.tracker.held_slide(pose, inputs.dt, scan)
-        if slide is None:
+        tracker = self.tracker
+        held = tracker.held_slide(pose, inputs.dt, scan)
+        if held is None and not tracker.shifting:
+            held = tracker.held_parallel(pose, target)
+        if held is None:
             return guarded
-        sliding = self.guard.limit(slide, scan.guard_points, scan.blocked)
-        return guarded if sliding.stalled else sliding
+        moving = self.guard.limit(held, scan.guard_points, scan.blocked)
+        return guarded if moving.stalled else moving
 
     def _hold(self, state, message: str, counts: bool, dt: float = 0.0, pose=None) -> Decision:
         """Publish zero this tick; held by a problem the standing time counts (BLOCKED)."""

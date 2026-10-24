@@ -167,3 +167,20 @@ class Tracker:
             return None
         slide = self.shift.slide(self.lateral(pose))
         return self.slide_command(pose, slide, dt, scan) if slide else None
+
+    def held_parallel(self, pose: Pose2D, target: Command) -> Command | None:
+        """
+        Return the part of a held command along the route (or None): keep the offset, go on.
+
+        A strafing robot beside an obstacle it is passing (after reactive avoidance let go, or
+        joining) is held when the controller pulls it back toward the route; moving parallel
+        to the route at its current offset passes the obstacle first.
+        """
+        if not (self.robot.can_strafe and self.controller.strafes):
+            return None
+        yaw = self.route.segment_yaw[self.route.segment_at(self.progress.s)] - pose.yaw
+        c, s = math.cos(yaw), math.sin(yaw)
+        along = target.vx * c + target.vy * s
+        if along <= 1e-3:
+            return None
+        return Command(along * c, along * s, target.wz)
