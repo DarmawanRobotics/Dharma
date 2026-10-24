@@ -187,3 +187,19 @@ def test_guard_held_shift_still_slides_past():
     rig.run(30.0)
     assert rig.pose.x > 7.5
     assert all(d.report.state is not S.BLOCKED for d in rig.decisions)
+
+
+def test_stop_point_at_a_corner_facing_a_wall_is_reached():
+    """Open item: a stop at a corner facing a wall 0.8 m ahead held the robot at x = 3.9."""
+    from dharma_utils.io import RoutePoint
+
+    east = [RoutePoint(x, y) for x, y in straight_route(0.0, 4.7)]
+    east[-1] = RoutePoint(4.7, 0.0, 0.0, 1.0)
+    north = [RoutePoint(4.7, float(y), math.pi / 2) for y in np.arange(0.1, 3.0, 0.1)]
+    rig = Rig(route_of(east + north))
+    rig.obstacles = np.array([(5.5, y) for y in np.arange(-2.0, 3.5, 0.05)])
+    assert rig.follower.start(rig.pose)[0]
+    rig.run(40.0, until=lambda d: d.inspect is not None)
+    assert rig.events()[:1] == [('ARRIVED', len(east) - 1)]
+    assert rig.pose.x == pytest.approx(4.7, abs=0.06)
+    assert all(d.report.state is not S.BLOCKED for d in rig.decisions)
