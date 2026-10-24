@@ -7,8 +7,11 @@ Localization policy around the estimator: which measurement sets, corrects or is
 - every change of map->odom is stamped through the timeline (no tf2 interpolation ramps)
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
+from typing import List, Tuple
 
 import numpy as np
 
@@ -21,7 +24,7 @@ from dharma_localization.core.tags import RecordLimits, RecordSession, merge_tag
 from dharma_localization.core.timeline import MapOdomTimeline
 from dharma_utils.math import Pose2D, compose
 
-Samples = list[tuple[Pose2D, float]]
+Samples = List[Tuple[Pose2D, float]]  # a runtime alias: typing generics for Python 3.8
 
 
 @dataclass(frozen=True)

@@ -7,6 +7,8 @@ ramp that maps scans to poses that never existed). A correction is therefore sen
 value at t - epsilon followed by the new one at t: the step happens within epsilon.
 """
 
+from __future__ import annotations
+
 from dharma_utils.math import Pose2D
 
 EPSILON_SEC = 1e-3

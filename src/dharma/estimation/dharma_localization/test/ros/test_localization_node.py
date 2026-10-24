@@ -1,5 +1,7 @@
 """In-process node tests: leveled bridge, tags, record_tags while TF flows, path guard."""
 
+from __future__ import annotations
+
 import json
 import math
 import time
@@ -154,7 +156,7 @@ def test_tags_file_with_tilde_is_expanded(tmp_path, monkeypatch):
     monkeypatch.setenv('HOME', str(tmp_path))
     site = tmp_path / 'site'
     site.mkdir()
-    pose = dict(zip('xyz', TAG_IN_MAP[:3, 3].tolist(), strict=True))
+    pose = dict(zip('xyz', TAG_IN_MAP[:3, 3].tolist()))
     (site / 'tags.json').write_text(json.dumps({'base_map': {**pose, 'qx': 0, 'qy': 0, 'qz': 0,
                                                              'qw': 1}}))  # fmt: skip
     harness = Harness('tilde', {'sites_dir': str(tmp_path), 'tags_file': '~/site/tags.json'})
