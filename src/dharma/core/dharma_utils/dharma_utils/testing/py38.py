@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ast
 
+OLD_NUMPY = '(numpy 1.14 in the Foxy env)'
 GENERICS = {'tuple', 'list', 'dict', 'set', 'frozenset', 'type'}
 NEW_FUNCTIONS = {
     ('itertools', 'pairwise'): 'zip(xs, xs[1:])',
@@ -26,8 +27,10 @@ NEW_FUNCTIONS = {
     ('types', 'NoneType'): 'type(None)',
     ('argparse', 'BooleanOptionalAction'): "action='store_true'",
     ('math', 'nextafter'): 'an explicit tolerance',
-    ('np.random', 'default_rng'): 'dharma_utils.math.default_rng (numpy 1.14 in the Foxy env)',
-    ('numpy.random', 'default_rng'): 'dharma_utils.math.default_rng (numpy 1.14 in the Foxy env)',
+    ('np.random', 'default_rng'): f'dharma_utils.math.default_rng {OLD_NUMPY}',
+    ('numpy.random', 'default_rng'): f'dharma_utils.math.default_rng {OLD_NUMPY}',
+    ('np.random', 'SeedSequence'): f'dharma_utils.math.default_rngs {OLD_NUMPY}',
+    ('numpy.random', 'SeedSequence'): f'dharma_utils.math.default_rngs {OLD_NUMPY}',
     ('rclpy.wait_for_message', 'wait_for_message'): 'a subscription and wait_for',
     ('launch.actions', 'ResetLaunchConfigurations'): 'explicit launch arguments',
     ('launch.actions', 'AppendEnvironmentVariable'): 'SetEnvironmentVariable',
@@ -48,6 +51,9 @@ NEW_METHODS = {
     'with_stem': 'path.with_name(stem + path.suffix)',
     'sleep_for': 'time.sleep or a timer',
     'get_fully_qualified_name': 'node.get_namespace() and node.get_name()',
+}
+NEW_ATTRIBUTES = {
+    'resolve_topic_name': 'dharma_utils.ros.compat.resolve_topic_name(node, name) (Galactic+)',
 }
 NEW_KEYWORDS = {
     ('zip', 'strict'): 'zip() after an explicit length check',
@@ -96,11 +102,18 @@ def _problem(node: ast.AST, annotations: set) -> str | None:
     if isinstance(node, (ast.Import, ast.ImportFrom)):
         return _import_problem(node)
     if isinstance(node, ast.Attribute):
-        hint = NEW_FUNCTIONS.get((_name(node.value), node.attr))
-        if hint:
-            return f'{_name(node.value)}.{node.attr}: use {hint}'
+        return _attribute_problem(node)
     if isinstance(node, ast.Call):
         return _call_problem(node)
+    return None
+
+
+def _attribute_problem(node: ast.Attribute) -> str | None:
+    hint = NEW_FUNCTIONS.get((_name(node.value), node.attr))
+    if hint:
+        return f'{_name(node.value)}.{node.attr}: use {hint}'
+    if node.attr in NEW_ATTRIBUTES and not _is_compat(node.value):
+        return f'.{node.attr}: use {NEW_ATTRIBUTES[node.attr]}'
     return None
 
 
@@ -130,6 +143,11 @@ def _call_problem(node: ast.Call) -> str | None:
     if name == 'isinstance' and len(node.args) == 2 and isinstance(node.args[1], ast.BinOp):
         return 'isinstance(x, A | B): use isinstance(x, (A, B))'
     return None
+
+
+def _is_compat(node: ast.AST) -> bool:
+    """Return True for the receiver of a call into the compat module (compat.<helper>)."""
+    return _name(node).split('.')[-1] == 'compat'
 
 
 def _name(node: ast.AST) -> str:
