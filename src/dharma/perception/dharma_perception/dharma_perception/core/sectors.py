@@ -53,11 +53,8 @@ class SectorLayout:
         """Return (input rows, sector index, range) of the points inside sectors and limits."""
         xy = np.asarray(xy, dtype=float).reshape(-1, 2)
         r = np.hypot(xy[:, 0], xy[:, 1])
-        rel = np.arctan2(xy[:, 1], xy[:, 0]) - self.angle_min
-        if self.full_circle:
-            rel = np.mod(rel, FULL_CIRCLE)
-        else:
-            rel = np.mod(rel + math.pi, FULL_CIRCLE) - math.pi  # angle_min may be any angle
+        # counter-clockwise from angle_min in [0, 2 pi): any angle_min, any fov up to 360 deg
+        rel = np.mod(np.arctan2(xy[:, 1], xy[:, 0]) - self.angle_min, FULL_CIRCLE)
         valid = (rel >= 0.0) & (rel < self.fov) & (r >= self.range_min) & (r <= self.range_max)
         idx = np.minimum((rel[valid] / self.increment).astype(np.int64), self.num_sectors - 1)
         return np.flatnonzero(valid), idx, r[valid]

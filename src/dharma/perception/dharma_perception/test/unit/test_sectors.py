@@ -79,3 +79,15 @@ def test_locate_returns_input_rows():
     assert rows.tolist() == [1, 3]
     assert idx.tolist() == [2, 2]
     assert r == pytest.approx([1.0, np.hypot(1.0, 0.5)])
+
+
+@pytest.mark.parametrize('fov_deg', [200.0, 300.0, 359.0])
+def test_wide_front_fov_keeps_points_beyond_90_deg(fov_deg):
+    """A front fov above 180 deg sees points beside and behind up to +-fov / 2."""
+    layout = SectorLayout.front(math.radians(fov_deg), 36, 0.1, 8.0)
+    inside = 0.5 * fov_deg - 5.0
+    angles = np.radians([0.0, 95.0, inside, -95.0, -inside, 0.5 * fov_deg + 1.0])
+    xy = np.column_stack((np.cos(angles), np.sin(angles)))
+    rows, idx, _ = layout.locate(xy)
+    assert rows.tolist() == [0, 1, 2, 3, 4]
+    assert idx[2] == 35 and idx[4] == 0
