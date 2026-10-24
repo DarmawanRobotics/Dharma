@@ -35,19 +35,34 @@ NODE_PUBLIC = {
 NODE_BASES = {'Node', 'DharmaNode'}
 
 
-def check_package(root: Path) -> list[str]:
-    """Return every convention problem in the Python package(s) under root."""
+def check_package(root: Path, foxy: bool | None = None) -> list[str]:
+    """Return every convention problem in the Python package(s) under root.
+
+    The Python 3.8 / Foxy checks run when foxy is True, or (None) when the repository's
+    ruff.toml targets py38, i.e. once the repository is ported.
+    """
     root = Path(root)
+    if foxy is None:
+        foxy = targets_py38(root)
     problems = []
     for path in sorted(root.rglob('*.py')):
         rel = path.relative_to(root)
         if rel.parts[0] in ('build', 'install', 'log') or 'resource' in rel.parts:
             continue
-        problems += _check_file(path, rel)
+        problems += _check_file(path, rel, foxy)
     return problems
 
 
-def _check_file(path: Path, rel: Path) -> list[str]:
+def targets_py38(root: Path) -> bool:
+    """Return True when the nearest ruff.toml above root targets Python 3.8."""
+    for directory in (root, *root.resolve().parents):
+        config = directory / 'ruff.toml'
+        if config.is_file():
+            return 'target-version = "py38"' in config.read_text(encoding='utf-8')
+    return False
+
+
+def _check_file(path: Path, rel: Path, foxy: bool) -> list[str]:
     text = path.read_text(encoding='utf-8')
     is_test = rel.parts[0] == 'test'
     limit = MAX_TEST_LINES if is_test else MAX_LINES
@@ -59,7 +74,8 @@ def _check_file(path: Path, rel: Path) -> list[str]:
     if 'core' in rel.parts[:-1] and not is_test:
         problems += [f'{rel}:{line} core/ imports {name}' for name, line in _ros_imports(tree)]
     problems += _shadowed_members(tree, rel)
-    problems += py38_problems(text, tree, rel)
+    if foxy:
+        problems += py38_problems(text, tree, rel)
     return problems
 
 
