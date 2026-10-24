@@ -58,9 +58,10 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   plus the separation term of ISO/TS 15066 speed and separation monitoring: a person walking
   toward the robot at `field.human_speed` covers `v_h (t_r + v / a)` until it stands:
 
-  - translation: free distance of the footprint along the motion
-    (`translation_clearance`, widened by `lateral_margin`) minus the margin bounds the speed so
-    that `v t_r + v²/2a + v_h (t_r + v/a)` fits;
+  - translation: free distance of the footprint swept along the motion at its own orientation,
+    widened across it by `lateral_margin` (`core/sweep.py`; a point already beside the body
+    within the margin may be passed, not approached) minus the margin bounds the speed so that
+    `v t_r + v²/2a + v_h (t_r + v/a)` fits; the follower guard uses the same file;
   - rotation: free turning angle of the footprint (`rotation_room`) minus `yaw_margin` bounds
     `|wz|` with `max_yaw_accel`;
   - combined motion: the footprint is checked along the commanded arc until standstill (reaction
@@ -71,7 +72,8 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   0.2 m/s brush the robot in the evaluation; 0.5 m/s covers slow walkers with a margin and keeps
   the robot able to pass people and reach stop points near objects. ISO 13855 assumes 1.6 m/s
   for a person walking toward a machine; use it where people may hurry toward the robot. The
-  follower's `safety.human_speed` and `safety.lateral_margin` must not be below the field's.
+  follower's `safety.human_speed`, `safety.lateral_margin` and `safety.pass_margin` must not
+  be below the field's `human_speed`, `lateral_margin` and `margin`.
 
 - **Scan validation.** `perception/safety_scan` is accepted only in `robot.frames.base` with
   full-circle coverage; it is STALE when invalid, not received for `field.scan_timeout_sec`
