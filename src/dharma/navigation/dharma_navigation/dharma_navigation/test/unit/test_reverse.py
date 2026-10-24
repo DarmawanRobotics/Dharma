@@ -1,5 +1,7 @@
 """Backing up after a stop point's inspection (inspection.reverse_distance_m)."""
 
+from __future__ import annotations
+
 import math
 
 import pytest

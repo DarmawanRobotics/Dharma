@@ -1,5 +1,7 @@
 """Avoidance on a 360 deg front scan: only the sectors around the direction of travel count."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

@@ -1,5 +1,7 @@
 """A robot held by the control mux: measured stall, the arming handshake, one lateral margin."""
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 from rig import ROBOT, Rig, S, is_zero

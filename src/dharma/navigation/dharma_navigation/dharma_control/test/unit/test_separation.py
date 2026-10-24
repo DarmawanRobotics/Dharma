@@ -1,5 +1,7 @@
 """ISO/TS 15066 speed and separation: the protective distance includes a walking person."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np
