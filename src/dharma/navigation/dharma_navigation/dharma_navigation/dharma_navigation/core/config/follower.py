@@ -204,6 +204,18 @@ class HookConfig:
 
 
 @dataclass(frozen=True)
+class InspectionConfig:
+    """Backing up after the inspection at a stop point, before the route goes on."""
+
+    reverse_distance_m: float = param(
+        0.0, min=0.0, max=5.0, unit='m', doc='back up this far after the dwell (0: off)'
+    )
+    reverse_speed: float = param(
+        0.1, min=0.01, max=1.0, unit='m/s', doc='backing-up speed (360 deg guard, rear sectors)'
+    )
+
+
+@dataclass(frozen=True)
 class RegulatorConfig:
     """Slowing down on sharp turns (steering controllers)."""
 
@@ -245,6 +257,7 @@ class FollowerConfig:
     approach: ApproachConfig = nested(ApproachConfig)
     join: JoinConfig = nested(JoinConfig)
     hooks: HookConfig = nested(HookConfig)
+    inspection: InspectionConfig = nested(InspectionConfig)
     regulator: RegulatorConfig = nested(RegulatorConfig)
     processing: ProcessingConfig = nested(ProcessingConfig)
     markers: bool = param(True, doc='publish RViz markers')

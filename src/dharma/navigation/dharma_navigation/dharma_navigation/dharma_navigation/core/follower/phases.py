@@ -75,6 +75,8 @@ class Phases:
         return step.command, message
 
     def _joining(self, inputs: Inputs, pose: Pose2D):
+        if self.reverse.active:
+            return self._reversing(inputs, pose)
         self.timer += inputs.dt
         target = self.tracker.route.pose(self.target)
         step = self.approach.step(pose, target)
@@ -107,6 +109,8 @@ class Phases:
             self.inspection.cancel()
         self._event(Ev.DEPARTED, self.target)
         self.stops.advance()
+        if self._begin_reverse(pose):
+            return Command(), f'left stop {self.target}, backing up'
         self.tracker.progress.reset(
             max(self.tracker.progress.s, self.tracker.route.s[self.target])
         )

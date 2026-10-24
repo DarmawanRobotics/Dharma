@@ -16,6 +16,7 @@ from dharma_navigation.core.follower.command import CommandShaper
 from dharma_navigation.core.follower.guard import MotionGuard
 from dharma_navigation.core.follower.pause import PauseReasons
 from dharma_navigation.core.follower.phases import Phases
+from dharma_navigation.core.follower.reverse import Reverse, ReverseSteps
 from dharma_navigation.core.follower.state import (
     DONE,
     Decision,
@@ -36,7 +37,7 @@ from dharma_utils.robot import RobotProfile
 S = FollowerState
 
 
-class Follower(Phases):
+class Follower(Phases, ReverseSteps):
     """Follow a route: join it, follow it, stop at its stop points, reach its end."""
 
     def __init__(self, config: FollowerConfig, robot: RobotProfile, controller: PathController):
@@ -53,6 +54,7 @@ class Follower(Phases):
         self.state = self.phase = S.INACTIVE
         self.target, self.goal, self.timer, self.lap = 0, False, 0.0, 0
         self.zero_pending = False
+        self.reverse, self.block_note = Reverse(), ''
         self.message = 'no route: call navigation/set_path or navigation/load_path'
         self.events, self.debug, self.inspect = [], {}, None
 
@@ -113,6 +115,7 @@ class Follower(Phases):
     def stop(self, message: str = 'stopped') -> Command:
         """End the run; returns the zero command to publish now."""
         self.inspection.cancel()
+        self.reverse.end()
         self._finish(S.INACTIVE, message)
         self.zero_pending = False
         return self.shaper.stop()
@@ -160,8 +163,9 @@ class Follower(Phases):
             return self._hold(S.PAUSED, f'paused: {", ".join(self.pauses.names())}', False)
         check = self.supervisor.pose(inputs)
         problem = check.problem or self.supervisor.scan(inputs)
-        required = self.config.avoidance_mode != 'off'
-        problem = problem or self.supervisor.avoidance(inputs, required)
+        if self.phase is not S.DWELLING and not self.reverse.active:  # standing or backing up
+            required = self.config.avoidance_mode != 'off'
+            problem = problem or self.supervisor.avoidance(inputs, required)
         if problem is not None:
             counts = problem in (Problem.EMERGENCY, Problem.SCAN_BLIND)
             message = f'{problem.name}: {problem.value}'
@@ -186,6 +190,10 @@ class Follower(Phases):
             message = f'{message} | waiting for an obstacle {guarded.clearance:.2f} m ahead'
         counts = self.phase is not S.DWELLING
         blocked = self.supervisor.blocked(pose, counts, inputs.dt)
+        if blocked and self.block_note:
+            message = f'{self.block_note} | {message}'
+        elif not blocked:
+            self.block_note = ''
         self.debug['pose'] = pose
         return self._decision(command, S.BLOCKED if blocked else self.phase, message, pose)
 
@@ -234,6 +242,7 @@ class Follower(Phases):
         return True, f'joining the route at point {self.target}, {distance:.1f} m away'
 
     def _restart(self, s: float):
+        self.reverse.end()
         self.tracker.restart(s)
         self.stops.reset(s)
         self.inspection.cancel()
