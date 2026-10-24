@@ -10,6 +10,7 @@
 
 #include <rclcpp/rclcpp.hpp>
 
+#include "dharma_rviz/compat.hpp"
 #include "dharma_rviz/tuning/param_editor.hpp"
 
 namespace dharma_rviz
@@ -23,7 +24,7 @@ class ParamLoader : public QObject
   Q_OBJECT
 
 public:
-  using Client = rclcpp::AsyncParametersClient;
+  using Client = compat::ParametersClient;
   using Params = std::map<std::string, ParamInfo>;
   /// ok, message for the status line, the parameters (empty unless ok).
   using Done = std::function<void(bool ok, const std::string & message, Params params)>;
@@ -34,7 +35,7 @@ public:
   void load(const std::shared_ptr<Client> & client, const std::string & target, Done done);
 
 private:
-  using Descriptors = std::vector<rcl_interfaces::msg::ParameterDescriptor>;
+  using Descriptors = Client::Descriptors;
 
   void awaitReady(std::weak_ptr<Client> weak, int generation, int attempts_left);
   void list(const std::shared_ptr<Client> & client, int generation);
