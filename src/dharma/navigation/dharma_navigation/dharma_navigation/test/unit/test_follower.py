@@ -118,7 +118,7 @@ def test_stop_zeroes_once_and_start_resumes():
     assert rig.tick().command is None and rig.state is S.INACTIVE
     x = rig.pose.x
     ok, message = rig.follower.start(rig.pose)
-    assert ok and message == 'on the route at point ' + str(round(x * 10))
+    assert ok and message == 'on the route at point ' + str(round(float(x) * 10))
 
 
 def test_overlapping_legs_keep_progress_and_stops():

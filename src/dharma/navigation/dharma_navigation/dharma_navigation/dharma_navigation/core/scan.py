@@ -58,7 +58,8 @@ class SectorScanData:
     def cleaned(self) -> np.ndarray:
         """Return the ranges with blocked or unknown sectors at 0 and the rest <= range_max."""
         r = self.ranges
-        blocked = ~np.isfinite(r) | (r <= BLOCKED_RANGE)
+        with np.errstate(invalid='ignore'):  # NaN is blocked (numpy 1.14 warns)
+            blocked = ~np.isfinite(r) | (r <= BLOCKED_RANGE)
         return np.where(blocked, 0.0, np.minimum(np.nan_to_num(r), self.range_max))
 
 
