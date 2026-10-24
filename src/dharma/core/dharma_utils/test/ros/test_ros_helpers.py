@@ -91,6 +91,36 @@ def test_tf_static_roundtrip(ros):
     node.destroy_node()
 
 
+def test_namespaced_node_hears_the_global_tf(ros):
+    """Foxy's TransformListener would subscribe to /<ns>/tf: TfCache uses /tf on every distro."""
+    listener = DharmaNode('tf_listener', namespace='/robot_tf_ns')
+    broadcaster = DharmaNode('tf_broadcaster')
+    topics = {s.topic_name for s in listener.subscriptions}
+    assert listener.tf.listener.tf_sub.topic_name == '/tf'
+    assert {'/tf', '/tf_static'} <= {s.topic_name for s in listener.subscriptions}
+    assert '/robot_tf_ns/tf' not in topics
+    mount = make_transform((0.2, 0.0, 0.5), quat_from_rpy(0.0, 0.0, 0.0))
+    odom = make_transform((1.0, 2.0, 0.0), quat_from_rpy(0.0, 0.0, 0.3))
+    broadcaster.tf_out.send_static([(mount, 'base_link', 'lidar')])
+    executor = SingleThreadedExecutor()
+    executor.add_node(listener)
+    executor.add_node(broadcaster)
+    spinner = Spinner(executor)
+    assert wait_for(lambda: listener.tf.static('base_link', 'lidar') is not None, 3.0)
+    assert np.allclose(listener.tf.static('base_link', 'lidar'), mount)
+
+    def dynamic_seen():
+        broadcaster.tf_out.send(odom, 'odom', 'base_link')
+        return listener.tf.lookup('odom', 'base_link') is not None
+
+    assert wait_for(dynamic_seen, 3.0)
+    assert np.allclose(listener.tf.lookup('odom', 'base_link').matrix, odom)
+    assert 'base_link' in listener.tf.edge_ages()
+    spinner.stop()
+    listener.destroy_node()
+    broadcaster.destroy_node()
+
+
 def test_convert_roundtrip():
     m = make_transform((1.0, -2.0, 0.5), quat_from_rpy(0.3, -0.2, 2.0))
     assert np.allclose(pose_to_matrix(matrix_to_pose(m)), m)

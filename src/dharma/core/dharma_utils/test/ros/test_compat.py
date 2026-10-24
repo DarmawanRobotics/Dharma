@@ -152,3 +152,12 @@ def test_latched_reaches_late_subscriber(ros):
     assert collector.wait(1, 3.0) and collector.last.data == 'kept'
     spinner.stop()
     node.destroy_node()
+
+
+def test_resolve_topic_name_in_a_namespace(ros):
+    node = rclpy.create_node('resolve_probe', namespace='/compat_ns')
+    assert compat.resolve_topic_name(node, 'cloud') == '/compat_ns/cloud'
+    assert compat.resolve_topic_name(node, '/abs/cloud') == '/abs/cloud'
+    assert compat.resolve_topic_name(node, '~/out') == '/compat_ns/resolve_probe/out'
+    assert compat.resolve_topic_name(node, 'cloud', only_expand=True) == '/compat_ns/cloud'
+    node.destroy_node()

@@ -85,3 +85,21 @@ def test_foxy_checks_follow_the_ruff_target(tmp_path):
     (tmp_path / 'ruff.toml').write_text('target-version = "py38"\n')
     assert check_package(tmp_path / 'pkg')
     assert not check_package(tmp_path / 'pkg', foxy=False)
+
+
+def test_numpy_and_rclpy_newer_apis_are_reported():
+    text = textwrap.dedent(
+        """
+        import numpy as np
+        from numpy.random import SeedSequence
+        children = np.random.SeedSequence(1).spawn(2)
+        node.resolve_topic_name('scan')
+        compat.resolve_topic_name(node, 'scan')
+        dharma_utils.ros.compat.resolve_topic_name(node, 'scan')
+        check = Check(self.resolve_topic_name)
+        """
+    )
+    problems = py38_problems(text, ast.parse(text), 'z.py')
+    assert _lines(problems) == [3, 4, 5, 8], '\n'.join(problems)
+    joined = '\n'.join(problems)
+    assert 'default_rngs' in joined and 'compat.resolve_topic_name' in joined
