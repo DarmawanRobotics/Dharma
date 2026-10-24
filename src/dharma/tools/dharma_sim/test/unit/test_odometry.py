@@ -1,5 +1,7 @@
 """Odometry drift: random-walk statistics, biases, seeded runs, restarts and the FAST-LIO chain."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np
@@ -8,7 +10,7 @@ import pytest
 from dharma_sim.core.config import LidarConfig, OdometryNoiseConfig
 from dharma_sim.core.odometry import DriftingOdometry, lio_transform
 from dharma_sim.core.scenario import make_rngs
-from dharma_utils.math import Pose2D, compose, inverse, make_transform
+from dharma_utils.math import Pose2D, compose, default_rng, inverse, make_transform
 
 QUIET = OdometryNoiseConfig(sigma_x=0.0, sigma_y=0.0, sigma_yaw_deg=0.0)
 
@@ -23,7 +25,7 @@ def drive(config: OdometryNoiseConfig, rng, distance: float = 10.0, steps: int =
 
 def test_perfect_without_noise():
     """S1: with every error zero the odometry is the true motion."""
-    odom = DriftingOdometry(QUIET, np.random.default_rng(0), Pose2D(1.0, 2.0, 0.5))
+    odom = DriftingOdometry(QUIET, default_rng(0), Pose2D(1.0, 2.0, 0.5))
     pose = odom.update(Pose2D(2.0, 3.0, 1.0))
     expected = Pose2D(1.0, 2.0, 0.5).between(Pose2D(2.0, 3.0, 1.0))
     assert pose.to_array() == pytest.approx(expected.to_array())
@@ -34,7 +36,7 @@ def test_random_walk_grows_with_the_square_root_of_distance():
     config = OdometryNoiseConfig(
         sigma_x=0.02, sigma_y=0.01, sigma_yaw_deg=0.0, rotation_weight=0.0
     )
-    rng = np.random.default_rng(42)
+    rng = default_rng(42)
     finals = np.array([drive(config, rng).to_array() for _ in range(400)])
     errors = finals - [10.0, 0.0, 0.0]
     assert abs(errors[:, 0].mean()) < 0.01
@@ -45,7 +47,7 @@ def test_random_walk_grows_with_the_square_root_of_distance():
 def test_heading_noise_spreads_the_lateral_error():
     """Yaw noise integrates into a lateral error much larger than the heading error alone."""
     config = OdometryNoiseConfig(sigma_x=0.0, sigma_y=0.0, sigma_yaw_deg=0.5)
-    rng = np.random.default_rng(7)
+    rng = default_rng(7)
     finals = np.array([drive(config, rng).to_array() for _ in range(200)])
     assert finals[:, 2].std() == pytest.approx(math.radians(0.5) * math.sqrt(10.0), rel=0.15)
     assert finals[:, 1].std() > 0.05
@@ -56,7 +58,7 @@ def test_scale_error_and_yaw_bias_accumulate():
     config = OdometryNoiseConfig(
         sigma_x=0.0, sigma_y=0.0, sigma_yaw_deg=0.0, scale_error=0.02, yaw_bias_deg_per_m=0.1
     )
-    pose = drive(config, np.random.default_rng(0))
+    pose = drive(config, default_rng(0))
     assert math.hypot(pose.x, pose.y) == pytest.approx(10.2, rel=1e-3)
     assert pose.yaw == pytest.approx(math.radians(1.0), rel=1e-6)
 
@@ -64,7 +66,7 @@ def test_scale_error_and_yaw_bias_accumulate():
 def test_turning_in_place_drifts_with_rotation_weight():
     """Rotation counts as travel: yaw noise also grows while turning on the spot."""
     config = OdometryNoiseConfig(sigma_x=0.0, sigma_y=0.0, sigma_yaw_deg=1.0, rotation_weight=1.0)
-    odom = DriftingOdometry(config, np.random.default_rng(1), Pose2D())
+    odom = DriftingOdometry(config, default_rng(1), Pose2D())
     for i in range(1, 63):
         odom.update(Pose2D(0.0, 0.0, 0.1 * i))
     assert odom.pose.yaw != pytest.approx(math.remainder(6.2, 2 * math.pi), abs=1e-6)
@@ -82,7 +84,7 @@ def test_same_seed_same_run():
 
 def test_restart_starts_a_new_origin():
     """After a restart odom is the base at the current pose again."""
-    odom = DriftingOdometry(QUIET, np.random.default_rng(0), Pose2D())
+    odom = DriftingOdometry(QUIET, default_rng(0), Pose2D())
     odom.update(Pose2D(3.0, 0.0, 0.0))
     odom.restart(Pose2D(3.0, 0.0, 0.0))
     assert odom.pose == Pose2D() and odom.distance == 0.0
@@ -106,6 +108,6 @@ def test_imu_offset_follows_the_livox_manual():
     assert lidar.imu_xyz == pytest.approx((0.011, 0.02329, -0.04412))
     fast_lio_extrinsic_t = (-0.011, -0.02329, 0.04412)  # LiDAR in the IMU frame
     assert lidar.imu_xyz == pytest.approx(tuple(-v for v in fast_lio_extrinsic_t))
-    expected = tuple(m + i for m, i in zip(lidar.mount_xyz, lidar.imu_xyz, strict=True))
+    expected = tuple(m + i for m, i in zip(lidar.mount_xyz, lidar.imu_xyz))
     assert lidar.imu_in_base == pytest.approx(expected)
     assert lidar.imu_in_base[1] == pytest.approx(0.0, abs=1e-9)  # the IMU on the centre line

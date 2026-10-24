@@ -1,5 +1,7 @@
 """The built-in IMU of the Mid-360: specific force in g (as Livox reports it) and yaw rate."""
 
+from __future__ import annotations
+
 import numpy as np
 
 from dharma_sim.core.body import Twist

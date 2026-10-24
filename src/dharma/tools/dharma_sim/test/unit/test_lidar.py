@@ -1,5 +1,7 @@
 """LiDAR model: vertical field of view at the mount height, ranges, floor, dropout, density."""
 
+from __future__ import annotations
+
 from dataclasses import replace
 import math
 from pathlib import Path
@@ -10,7 +12,7 @@ import pytest
 from dharma_sim.core.config import LidarConfig
 from dharma_sim.core.lidar import LidarModel
 from dharma_sim.core.world import World
-from dharma_utils.math import Pose2D
+from dharma_utils.math import Pose2D, default_rng
 
 WORLDS = Path(__file__).resolve().parents[2] / 'config' / 'worlds'
 BASE_HEIGHT = 0.35
@@ -19,7 +21,7 @@ EXACT = LidarConfig(mount_xyz=(0.0, 0.0, 0.15), noise_m=0.0, floor_returns=False
 
 def model(config: LidarConfig = EXACT, seed: int = 0) -> LidarModel:
     """A LiDAR 0.5 m above the floor."""
-    return LidarModel(config, BASE_HEIGHT, np.random.default_rng(seed))
+    return LidarModel(config, BASE_HEIGHT, default_rng(seed))
 
 
 def ahead(points: np.ndarray, width: float = 0.05) -> np.ndarray:
@@ -94,7 +96,7 @@ def test_scan_follows_the_pose_in_the_sensor_frame():
 def test_mall_world_is_dense_enough_for_perception():
     """Contract: >= 100 points in perception's band (0.1-1.6 m above the floor) per scan."""
     world = World.from_yaml(str(WORLDS / 'mall_loop.yaml'))
-    lidar = LidarModel(LidarConfig(), BASE_HEIGHT, np.random.default_rng(0))
+    lidar = LidarModel(LidarConfig(), BASE_HEIGHT, default_rng(0))
     points = lidar.scan(world, world.start)
     above_floor = points[:, 2] + lidar.height
     band = (above_floor > 0.1) & (above_floor < 1.6) & (np.hypot(points[:, 0], points[:, 1]) > 0.5)

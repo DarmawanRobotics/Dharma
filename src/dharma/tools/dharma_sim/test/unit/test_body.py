@@ -1,5 +1,7 @@
 """Body: acceleration limits, measured and clamped dt, diff kinematics, collision latch."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

@@ -1,5 +1,7 @@
 """Scenarios: shipped files load, timed obstacles move, dropouts, restarts, overrides, errors."""
 
+from __future__ import annotations
+
 from pathlib import Path
 
 import numpy as np
@@ -55,7 +57,7 @@ def test_overrides_replace_the_parameters():
 def test_seeded_generators_are_reproducible_and_independent():
     """make_rngs gives the same streams for a seed, different ones across sensors and seeds."""
     a, b = make_rngs(4), make_rngs(4)
-    assert all(np.array_equal(x.random(5), y.random(5)) for x, y in zip(a, b, strict=True))
+    assert all(np.array_equal(x.random(5), y.random(5)) for x, y in zip(a, b))
     lidar, odom, _ = make_rngs(4)
     assert not np.array_equal(lidar.random(5), odom.random(5))
     assert not np.array_equal(make_rngs(4)[0].random(5), make_rngs(5)[0].random(5))

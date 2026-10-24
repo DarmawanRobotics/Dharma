@@ -7,7 +7,7 @@ draws a site from a world.
 - Node, models, scenarios, parameters and launch: [README](../README.md).
 - Defaults live in `config/`. Products start it next to their bringup (odometry external) and
   keep their end-to-end tests.
-- Runs on ROS 2 Humble and Jazzy (CI builds and tests both).
+- Runs on ROS 2 Foxy, Humble and Jazzy (CI builds and tests all three).
 - Versions follow SemVer; products pin a release tag in their `.repos` file.
 
 Longer guides (architecture, tuning, troubleshooting) will be added here.

@@ -5,6 +5,24 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
+
+### Changed
+
+- Every module starts with `from __future__ import annotations`; ruff targets Python 3.8.
+- Launch uses `dharma_utils.ros.launch.node` (`--log-level` as ROS arguments on every distro).
+- Seeded generators from `dharma_utils.math.default_rng`; on numpy < 1.17 (no `SeedSequence`)
+  the three sensor streams are seeded from one parent generator (other values, same guarantees).
+- CI matrix Foxy, Humble and Jazzy.
+
+### Fixed
+
+- Foxy: `world:=`, `scenario:=` and `robot_ns:=` win over `config/sim.yaml` (Foxy's rcl applies
+  entries under the node's name over the `/**` dict of the launch file);
+  `utils.launch_params.node_overrides`.
+- Python 3.8: no `itertools.pairwise`, no `zip(strict=)`.
+- Node test fixtures use `compat.init` / `compat.try_shutdown`.
+
 ## [0.2.0] - 2026-10-23
 
 ### Added

@@ -6,6 +6,8 @@ process does not jump), brakes to a stop when the command is stale (CommandQueue
 and latches a collision when its footprint would touch the world: it then stays where it was.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 
@@ -27,7 +29,7 @@ class BodyLimits:
     omni: bool = True  # False: diff drive, vy is ignored
 
     @staticmethod
-    def from_robot(robot: RobotProfile, max_dt: float) -> 'BodyLimits':
+    def from_robot(robot: RobotProfile, max_dt: float) -> BodyLimits:
         """Return the limits of a robot profile."""
         lim = robot.limits
         return BodyLimits(

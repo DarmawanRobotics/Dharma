@@ -6,6 +6,8 @@ sample carries its stamp (now - latency) and shows the state of that time. A sen
 a scenario dropout returns None.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 import numpy as np

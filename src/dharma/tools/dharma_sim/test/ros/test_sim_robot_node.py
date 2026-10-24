@@ -1,5 +1,7 @@
 """In-process tests of sim_robot_node: outputs, frames, commands, collisions, latency, dropouts."""
 
+from __future__ import annotations
+
 import itertools
 import math
 from pathlib import Path
@@ -16,7 +18,6 @@ from geometry_msgs.msg import (
 from nav_msgs.msg import Odometry
 import numpy as np
 import pytest
-import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
 from sensor_msgs.msg import BatteryState, Imu, PointCloud2
@@ -25,7 +26,7 @@ from std_srvs.srv import Trigger
 
 from dharma_interfaces.msg import LocalizationStatus
 from dharma_sim.sim_robot_node import SimRobotNode
-from dharma_utils.ros import LATCHED, DharmaNode
+from dharma_utils.ros import LATCHED, DharmaNode, compat
 from dharma_utils.ros.pointcloud import read_xyz
 from dharma_utils.ros.time import to_sec
 from dharma_utils.testing import Collector, Spinner, wait_for
@@ -38,7 +39,7 @@ class Rig:
     """The node under test and a probe node, spun in the background."""
 
     def __init__(self, **params):
-        rclpy.init()
+        compat.init()
         values = {'world_file': WORLD, 'initial_pose_hz': 5.0, **params}
         self.node = SimRobotNode(
             parameter_overrides=[Parameter(k, value=v) for k, v in values.items()]
@@ -73,7 +74,7 @@ class Rig:
         self.spinner.stop()
         self.probe.destroy_node()
         self.node.destroy_node()
-        rclpy.try_shutdown()
+        compat.try_shutdown()
 
 
 @pytest.fixture

@@ -7,6 +7,8 @@ latency / drift overrides.
 Times are seconds since the simulator started.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field, fields
 import math
 
@@ -15,6 +17,7 @@ import yaml
 
 from dharma_sim.core.config import LatencyConfig, OdometryNoiseConfig, SimConfig
 from dharma_utils.config import ConfigError, build, values_of
+from dharma_utils.math import default_rng
 
 SENSORS = ('lidar', 'odometry', 'imu', 'all')
 KEYS = {'seed', 'latency', 'odometry', 'obstacles', 'dropouts', 'odometry_restarts'}
@@ -162,4 +165,8 @@ def load_scenario(path: str) -> Scenario:
 
 def make_rngs(seed: int) -> tuple[np.random.Generator, ...]:
     """Return independent generators for the LiDAR, the odometry and the IMU."""
-    return tuple(np.random.default_rng(s) for s in np.random.SeedSequence(seed).spawn(3))
+    sequence = getattr(np.random, 'SeedSequence', None)  # foxy: ok (numpy >= 1.17)
+    if sequence is not None:
+        return tuple(default_rng(s) for s in sequence(seed).spawn(3))
+    parent = default_rng(seed)  # numpy < 1.17: child seeds drawn from the seeded parent
+    return tuple(default_rng(int(s)) for s in parent.integers(0, 2**31 - 1, size=3))
