@@ -1,0 +1,115 @@
+"""Path shift: corridor in route coordinates, offset choice, return delay, speed limits."""
+
+import math
+
+import numpy as np
+import pytest
+from sim import OUT_AND_BACK, route_of, straight_route
+
+from dharma_navigation.core.config.follower import PathShiftConfig
+from dharma_navigation.core.shift.path_shift import PathShift
+from dharma_utils.robot import Footprint, Limits, RobotProfile
+from dharma_utils.safety import stopping_speed
+
+ROBOT = RobotProfile(
+    footprint=Footprint(front=0.40, rear=0.40, half_width=0.28),
+    limits=Limits(max_decel=0.5, reaction_time=0.0),
+)
+CONFIG = PathShiftConfig()
+
+
+def shifter(config=CONFIG, route=None):
+    return PathShift(route or route_of(straight_route(0.0, 20.0)), ROBOT, config)
+
+
+def person(x, y, r=0.25, n=12):
+    """Points on the outline of someone standing at x, y."""
+    return np.array([(x + r * math.cos(a), y + r * math.sin(a)) for a in np.linspace(0, 6.3, n)])
+
+
+def choose(points, current=0.0, s_robot=5.0, config=CONFIG):
+    shift = shifter(config)
+    shift.target = current
+    s_pts, d_pts = shift.corridor.coordinates(s_robot, np.asarray(points, float))
+    return shift, shift.choose(s_pts, d_pts, s_robot)
+
+
+def test_clear_route_keeps_the_offset_at_zero():
+    _, (offset, free, clear) = choose([(8.0, 2.5), (11.0, -2.0)])
+    assert clear and offset == 0.0 and math.isinf(free)
+
+
+def test_person_on_the_route_is_passed_with_clearance():
+    _, (offset, _, clear) = choose(person(7.0, 0.0))
+    assert clear and 0.25 + 0.28 + 0.10 <= abs(offset) <= 0.8 + 1e-9
+
+
+def test_keeps_its_side_and_returns_only_when_past():
+    _, keep = choose(person(7.0, 0.0), current=0.7)
+    assert keep[0] == pytest.approx(0.7)
+    _, beside = choose(person(5.0, 0.0), current=0.7)
+    assert beside[0] == pytest.approx(0.7)
+    _, behind = choose(person(3.8, 0.0), current=0.7)
+    assert behind[0] == 0.0
+
+
+def test_no_gap_slows_to_a_stop_with_the_stopping_model():
+    """N3: the limit is dharma_utils.safety.stopping_speed of the free distance."""
+    wall = np.vstack([person(7.0, y) for y in np.arange(-1.4, 1.5, 0.4)])
+    shift, (_, free, clear) = choose(wall)
+    assert not clear
+    limit = shift.speed_limit(free)
+    assert limit == pytest.approx(stopping_speed(free - CONFIG.stop_margin, 0.5, 0.0))
+    _, (_, close, _) = choose(wall, s_robot=6.2)
+    assert shift.speed_limit(close) == 0.0
+
+
+def test_return_waits_for_the_delay():
+    shift = shifter()
+    out = shift.update(5.0, 0.0, person(7.0, 0.0), False, 0.0, 0.05)
+    side = out.target
+    assert side != 0.0
+    shift.offset = side
+    assert shift.update(5.0, side, np.zeros((0, 2)), False, 1.0, 0.05).target == side
+    assert shift.update(5.0, side, np.zeros((0, 2)), False, 1.6, 0.05).target == 0.0
+
+
+def test_blind_scan_stops():
+    """F1: a scan with blocked sectors gives speed limit 0, never a clear corridor."""
+    out = shifter().update(5.0, 0.0, np.zeros((0, 2)), True, 0.0, 0.05)
+    assert out.blind and out.speed_limit == 0.0 and not out.clear
+
+
+def test_measured_offset_limits_the_speed():
+    """F4: commanded offset clear but the robot is still beside the obstacle line: slow."""
+    shift = shifter()
+    shift.target = shift.offset = 0.7
+    obstacle = person(6.2, 0.0)
+    lagging = shift.update(5.0, 0.0, obstacle, False, 0.0, 0.05)
+    there = shifter()
+    there.target = there.offset = 0.7
+    arrived = there.update(5.0, 0.7, obstacle, False, 0.0, 0.05)
+    assert lagging.speed_limit < 0.45 and math.isinf(arrived.speed_limit)
+
+
+def test_offset_never_exceeds_max_offset():
+    box = [(7.0, y) for y in np.arange(-0.7, 0.71, 0.05)]
+    _, (_, _, clear) = choose(box)
+    assert not clear
+
+
+def test_wall_behind_the_start_and_beyond_the_end_are_ignored():
+    shift = shifter(route=route_of(straight_route(0.0, 10.0)))
+    wall = np.array([(-1.5, y) for y in np.arange(-1.5, 1.51, 0.1)])
+    s_pts, d_pts = shift.corridor.coordinates(0.0, wall)
+    assert shift.choose(s_pts, d_pts, 0.0) == (0.0, math.inf, True)
+    s_pts, d_pts = shift.corridor.coordinates(9.0, person(11.0, 0.0))
+    assert shift.choose(s_pts, d_pts, 9.0)[0] == 0.0
+
+
+def test_the_return_leg_is_not_in_the_way():
+    """F5: on an out-and-back route the parallel return leg (0.8 m away) is the route too."""
+    shift = shifter(route=route_of(OUT_AND_BACK))
+    s_pts, d_pts = shift.corridor.coordinates(4.0, person(6.0, 0.8))
+    offset, _, clear = shift.choose(s_pts, d_pts, 4.0)
+    assert clear and offset == 0.0

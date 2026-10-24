@@ -1,45 +1,133 @@
 # dharma_control
 
-Control mux: the one node allowed to publish the robot's `cmd_vel`. It arbitrates navigation
-(`auto`) and the operator (`remote`: handheld or dashboard), applies the speed envelope and the
-protective field (speed and separation monitoring on `perception/safety_scan`) and holds a
-latched software e-stop.
+The control mux: the **only** node that publishes the robot's `cmd_vel`. It arbitrates
+navigation (AUTO) and one operator source (REMOTE), keeps every command inside the robot's speed
+envelope, limits it with a protective field on the 360° safety scan (translation **and**
+rotation) and holds a latched e-stop with a hardware input and re-arm after release.
 
-## Nodes
+## Safety architecture: two channels
 
-| Node | Purpose |
-|---|---|
-| `control_mux_node` | auto/remote arbitration, timeouts, speed envelope, protective field, e-stop |
+This node is **channel 2**, a software safety function. It is not certified and must never be
+the only protection of a robot that drives among people.
 
-- **Arbitration.** AUTO passes `bridge/nav_cmd_vel`, REMOTE passes `bridge/remote_cmd_vel` and
-  pauses navigation. The robot gets zero as soon as the active source goes silent
-  (`nav_timeout_sec`, `remote_timeout_sec`).
-- **Speed envelope.** Nothing may command more than `max_vx`, `max_vy`, `max_wz`; non-finite
-  commands are dropped as zero.
-- **Protective field.** In AUTO (and in REMOTE with `field_in_remote`), every command is limited
-  to a speed that still stops `field.margin` before the nearest obstacle in the swept path, in any
-  direction: v·t + v²/2a ≤ clearance − margin. No fresh 360° scan, no autonomous motion.
-- **E-stop.** Once engaged, only zero reaches the robot until it is released explicitly.
+| Channel       | What                                                                                                                           | Stops the robot by                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| 1 (hardware)  | e-stop buttons and, where required, a safety-rated scanner or bumper wired to the motor driver's safe torque off / brake input | cutting the drive, independently of any software                |
+| 2 (this node) | speed envelope, protective field, watchdogs, latched software e-stop                                                           | publishing zero on `cmd_vel` (and streaming zero while engaged) |
+
+Wire channel 1's state to `control/hw_estop` (Bool, true = pressed) so channel 2 latches too:
+while it is pressed the software e-stop cannot be released, and after the button is released an
+operator still has to release the software e-stop explicitly. With `hw_estop_timeout_sec > 0`
+a silent `control/hw_estop` publisher engages the e-stop (the signal is then required).
+
+## Pipeline
+
+```
+control/nav_cmd_vel ─────────┐
+control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health scale ─► field ─► cmd_vel
+                  (mode, watchdog, e-stop latch, re-arm)                   (translation, rotation,
+                                                                            combined arc, stale/blind)
+```
+
+- **Arbitration.** AUTO forwards `control/nav_cmd_vel`, REMOTE forwards
+  `control/remote/<source>/cmd_vel` of the selected source only (`remote_sources`, default
+  `[handheld, dashboard]`). `control/set_mode` with the current mode and source is a no-op; a
+  change publishes one zero. Unknown modes or sources are rejected.
+- **Watchdog.** The active source silent for `nav_timeout_sec` / `remote_timeout_sec` gets one
+  zero. All timeouts and the e-stop hold run on the **steady clock**: clock jumps and
+  `use_sim_time` never disable them.
+- **E-stop.** Engaged by `control/estop/engage`, `control/estop_request` (String reason),
+  `control/hw_estop` or an internal error. Reasons accumulate (oldest first, no duplicates).
+  Zero is published at once and streamed at `estop_hold_hz`. Mode switches are allowed while
+  engaged but forward nothing. `control/estop/release` is refused while the hardware e-stop is
+  pressed.
+- **Re-arm.** At start, after a release and after switching to a remote source, the source is
+  disarmed: it must send `rearm_neutral_count` consecutive neutral commands (every axis below
+  `neutral_eps`) before anything it sends is forwarded, so a stick held during a release never
+  moves the robot. Navigation also re-arms by staying silent for `nav_timeout_sec`. The mux never
+  calls navigation services: the follower reads `control/status` and pauses itself (`estop` is a
+  sticky pause reason there, `remote` a transient one).
+- **Envelope.** `|vx| <= max_vx`, `|vy| <= max_vy` (0 for `diff` kinematics), `|wz| <= max_wz`
+  from `robot.limits`; x and y are scaled together (same heading). Any non-finite axis makes the
+  command zero. With `use_health_limit`, every axis is scaled by `health/status` `speed_scale`
+  (stale health: no change).
+- **Protective field.** AUTO always, REMOTE when `field.in_remote` (default true, with
+  `field.remote_margin`). One braking model from `dharma_utils.safety`, `d = v t_r + v²/2a`:
+  - translation: free distance of the footprint along the motion
+    (`translation_clearance`, widened by `lateral_margin`) minus the margin bounds the speed;
+  - rotation: free turning angle of the footprint (`rotation_room`) minus `yaw_margin` bounds
+    `|wz|` with `max_yaw_accel`;
+  - combined motion: the footprint is checked along the commanded arc until standstill (reaction
+    time, then proportional braking) and the command is scaled, keeping its curvature, until the
+    arc is clear.
+- **Scan validation.** `perception/safety_scan` is accepted only in `robot.frames.base` with
+  full-circle coverage; it is STALE when invalid, not received for `field.scan_timeout_sec`
+  (monotonic) or its stamp is older than `field.scan_max_age_sec` (or more than
+  `field.scan_clock_tolerance_sec` in the future). Any blocked or NaN sector makes it BLIND.
+  AUTO: STALE or BLIND -> zero. REMOTE: the fastest point of the body is capped at
+  `field.remote_degraded_speed`; with a partly blind scan, translation toward a blocked sector
+  is refused (it is an obstacle at the robot).
+- **Fail-safe.** An exception in any callback engages the e-stop (`internal error`) and
+  publishes zero; on shutdown the node publishes zero three times. Safety parameters are
+  read-only at runtime and validated at start: the node refuses to start on a bad value.
 
 ## Topics and services
 
-| Interface | Type | |
-|---|---|---|
-| `cmd_vel` | `geometry_msgs/Twist` | out: the robot's command, remapped to its driver |
-| `bridge/nav_cmd_vel`, `bridge/remote_cmd_vel` | `geometry_msgs/Twist` | in: navigation, operator |
-| `perception/safety_scan` | `dharma_interfaces/SectorScan` | in: the protective field |
-| `bridge/estop_request` | `std_msgs/String` | in: any node engages the e-stop, with a reason |
-| `bridge/mode` | `std_msgs/String`, latched | `auto` or `remote` |
-| `bridge/estop_engaged`, `bridge/estop_reason` | `std_msgs/Bool`, `std_msgs/String`, latched | |
-| `bridge/protective_field` | `std_msgs/String`, latched | `clear`, `limited`, `stop`, `stale`, `off` |
-| `bridge/set_mode` | `dharma_interfaces/SetMode` | switch between AUTO and REMOTE |
-| `bridge/estop` | `std_srvs/SetBool` | `true` engages, `false` releases |
+| Interface                                       | Type                                       |                                                                                                                   |
+| ----------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `cmd_vel`                                       | `geometry_msgs/Twist`                      | out: the robot's command (the only publisher)                                                                     |
+| `control/status`                                | `dharma_interfaces/ControlStatus`, latched | mode, remote source, e-stop and reasons, armed, field state, clearance, speed scale; on change and at `status_hz` |
+| `control/nav_cmd_vel`                           | `geometry_msgs/Twist`                      | in: navigation (AUTO)                                                                                             |
+| `control/remote/<source>/cmd_vel`               | `geometry_msgs/Twist`                      | in: one per `remote_sources` entry (REMOTE)                                                                       |
+| `perception/safety_scan`                        | `dharma_interfaces/SectorScan`             | in: 360° scan in the base frame                                                                                   |
+| `control/estop_request`                         | `std_msgs/String`                          | in: engage with a reason                                                                                          |
+| `control/hw_estop`                              | `std_msgs/Bool`                            | in: hardware e-stop state, true = pressed                                                                         |
+| `health/status`                                 | `dharma_interfaces/HealthStatus`           | in, with `use_health_limit`                                                                                       |
+| `control/set_mode`                              | `dharma_interfaces/SetMode`                | `auto`, or `remote` with a source (empty: the first)                                                              |
+| `control/estop/engage`, `control/estop/release` | `std_srvs/Trigger`                         | engage; release (refused while the hardware e-stop is pressed)                                                    |
+
+## Parameters
+
+All read-only at runtime; defaults and docs in [config/control_params.yaml](config/control_params.yaml).
+
+| Parameter                                                                            | Default                 |                                                                                                                  |
+| ------------------------------------------------------------------------------------ | ----------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `mode`                                                                               | `auto`                  | mode at start                                                                                                    |
+| `remote_sources`                                                                     | `[handheld, dashboard]` | operator sources                                                                                                 |
+| `nav_timeout_sec`, `remote_timeout_sec`                                              | 0.5, 0.3 s              | watchdog per source                                                                                              |
+| `estop_hold_hz`                                                                      | 10                      | zero stream while engaged                                                                                        |
+| `rearm_neutral_count`, `neutral_eps`                                                 | 3, 0.01                 | re-arm after a release                                                                                           |
+| `hw_estop_timeout_sec`                                                               | 0 (optional input)      | engage when `control/hw_estop` is silent                                                                         |
+| `use_health_limit`, `health_timeout_sec`                                             | false, 3 s              | health speed scale                                                                                               |
+| `status_hz`                                                                          | 2                       | `control/status` period                                                                                          |
+| `field.in_remote`                                                                    | true                    | field in REMOTE                                                                                                  |
+| `field.margin`, `field.remote_margin`                                                | 0.15, 0.10 m            | gap kept to obstacles                                                                                            |
+| `field.lateral_margin`, `field.yaw_margin`                                           | 0.10 m, 0.10 rad        | swept path width, turning margin                                                                                 |
+| `field.min_speed`, `field.min_yaw_rate`                                              | 0.02 m/s, 0.05 rad/s    | slower allowed motion stops                                                                                      |
+| `field.remote_degraded_speed`                                                        | 0.15 m/s                | REMOTE with a stale or blind scan                                                                                |
+| `field.scan_timeout_sec`, `field.scan_max_age_sec`, `field.scan_clock_tolerance_sec` | 0.5, 0.5, 0.1 s         | scan freshness                                                                                                   |
+| `robot.*`                                                                            | product robot profile   | footprint, `limits` (max_vx, max_vy, max_wz, max_decel, max_yaw_accel, reaction_time), kinematics, `frames.base` |
+
+Measure `robot.limits.max_decel`, `max_yaw_accel` and `reaction_time` on the robot (worst case:
+floor, payload, battery) before it drives on its own.
 
 ## Launch
 
 ```bash
-ros2 launch dharma_control control.launch.py params_file:=<yaml>
+ros2 launch dharma_control control.launch.py robot_params:=<robot.yaml> [params_file:=<yaml>]
+ros2 service call /control/set_mode dharma_interfaces/srv/SetMode "{mode: remote, source: handheld}"
+ros2 service call /control/estop/engage std_srvs/srv/Trigger
+ros2 service call /control/estop/release std_srvs/srv/Trigger
 ```
 
-Parameters and their defaults: [config/control_params.yaml](config/control_params.yaml). Measure
-`field.max_decel` and `field.reaction_time` on the robot before it drives on its own.
+Arguments: `params_file`, `robot_params`, `use_sim_time`, `log_level`; empty arguments override
+nothing. The node respawns if it dies; the robot driver must stop on its own command timeout
+meanwhile (channel 1).
+
+## Tests
+
+`test/unit` (core, no ROS), `test/ros` (in-process node), `test/test_style.py`:
+
+```bash
+colcon test --packages-select dharma_control && colcon test-result --verbose
+```

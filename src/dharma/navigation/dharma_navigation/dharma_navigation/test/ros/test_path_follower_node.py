@@ -1,0 +1,94 @@
+"""path_follower_node in-process: commands on control/nav_cmd_vel, pause reasons, zeros."""
+
+from conftest import World, call, spin
+from geometry_msgs.msg import Twist
+from rclpy.parameter import Parameter
+from std_srvs.srv import Trigger
+
+from dharma_interfaces.msg import ControlStatus, NavigationStatus, Waypoint
+from dharma_interfaces.srv import SetPath
+from dharma_navigation.core.config.follower import FollowerConfig
+from dharma_navigation.path_follower_node import PathFollowerNode
+from dharma_utils.ros import LATCHED
+from dharma_utils.testing import Collector, wait_for
+
+S = NavigationStatus
+
+
+def line(n=60):
+    return [Waypoint(x=0.1 * i, y=0.0, yaw=0.0, dwell_sec=0.0) for i in range(n)]
+
+
+def moving(cmds) -> bool:
+    last = cmds.last
+    return last is not None and abs(last.linear.x) > 0.05
+
+
+def zero(cmds) -> bool:
+    last = cmds.last
+    return last is not None and last.linear.x == last.linear.y == last.angular.z == 0.0
+
+
+def start_rig(world_name):
+    params = [Parameter('require_localization', value=False)]
+    follower = PathFollowerNode(parameter_overrides=params)
+    world = World(world_name)
+    cmds = Collector(world.node, Twist, 'control/nav_cmd_vel')
+    status = Collector(world.node, NavigationStatus, 'navigation/status', LATCHED)
+    return follower, world, cmds, status, spin(follower, world.node)
+
+
+def test_follow_pause_estop_resume_and_shutdown(ros):
+    """F2/F14/F16/F18: commands go to control/nav_cmd_vel; every hold publishes zero."""
+    follower, world, cmds, status, spinner = start_rig('follower_world_a')
+    try:
+        node = world.node
+        assert call(spinner, node, SetPath, 'navigation/set_path', waypoints=line()).success
+        assert not call(spinner, node, SetPath, 'navigation/set_path', waypoints=line(1)).success
+        assert wait_for(lambda: follower.pose_input() is not None, 5.0)
+        assert call(spinner, node, Trigger, 'navigation/start').success
+        assert wait_for(lambda: moving(cmds), 5.0), status.last
+        assert status.last.state == S.FOLLOWING
+        assert call(spinner, node, Trigger, 'navigation/pause').success
+        assert wait_for(lambda: zero(cmds) and status.last.state == S.PAUSED, 2.0)
+        assert call(spinner, node, Trigger, 'navigation/resume').success
+        assert wait_for(lambda: moving(cmds), 3.0)
+        control = node.create_publisher(ControlStatus, 'control/status', LATCHED)
+        control.publish(ControlStatus(estop=True))
+        assert wait_for(lambda: list(status.last.pause_reasons) == ['estop'], 2.0)
+        assert zero(cmds)
+        assert not call(spinner, node, Trigger, 'navigation/resume').success
+        control.publish(ControlStatus(estop=False))
+        assert wait_for(lambda: call(spinner, node, Trigger, 'navigation/resume').success, 2.0)
+        assert wait_for(lambda: moving(cmds), 3.0)
+        world.blind = True
+        assert wait_for(lambda: zero(cmds) and 'SCAN_BLIND' in status.last.message, 2.0)
+        world.blind = False
+        assert call(spinner, node, Trigger, 'navigation/stop').success
+        assert wait_for(lambda: zero(cmds) and status.last.state == S.INACTIVE, 2.0)
+        count = len(cmds.messages)
+        follower.run_shutdown_hooks()
+        assert wait_for(lambda: len(cmds.messages) >= count + 1, 2.0) and zero(cmds)
+    finally:
+        spinner.stop()
+        follower.destroy_node()
+        world.node.destroy_node()
+
+
+def test_invalid_parameters_are_rejected(ros):
+    """F11: out-of-range or inconsistent values are refused, the old value is kept."""
+    follower, world, _, _, spinner = start_rig('follower_world_b')
+    try:
+        bad = follower.set_parameters([Parameter('speed.min_speed', value=5.0)])
+        assert not bad[0].successful
+        assert not follower.set_parameters([Parameter('speed.accel', value=-1.0)])[0].successful
+        assert not follower.set_parameters([Parameter('controller', value='nope')])[0].successful
+        stuck = follower.set_parameters([Parameter('safety.tf_timeout_sec', value=2.0)])
+        assert not stuck[0].successful  # read-only safety value
+        assert follower.config.speed.min_speed == FollowerConfig().speed.min_speed
+        assert follower.set_parameters([Parameter('controller', value='pid')])[0].successful
+        assert follower.follower.controller_name == 'pid'
+    finally:
+        spinner.stop()
+        follower.destroy_node()
+        world.node.destroy_node()

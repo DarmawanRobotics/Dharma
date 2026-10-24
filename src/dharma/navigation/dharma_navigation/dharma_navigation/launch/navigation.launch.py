@@ -1,67 +1,70 @@
-#!/usr/bin/env python3
 import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
+NODES = ('planner_node', 'path_loader_node', 'path_follower_node', 'obstacle_avoidance_node')
+
+
+def _parameters(context) -> list:
+    params = [
+        os.path.join(
+            get_package_share_directory('dharma_navigation'), 'config', 'navigation_params.yaml'
+        )
+    ]
+    for name in ('robot_params', 'params_file'):
+        path = LaunchConfiguration(name).perform(context)
+        if path:
+            params.append(path)
+    sim_time = LaunchConfiguration('use_sim_time').perform(context)
+    if sim_time:
+        params.append({'use_sim_time': sim_time.lower() in ('true', '1', 'yes')})
+    return params
+
+
+def _nodes(context):
+    params = _parameters(context)
+    remaps = {
+        'path_follower_node': [
+            ('battery', LaunchConfiguration('battery_topic')),
+            ('odom', LaunchConfiguration('odom_topic')),
+        ]
+    }
+    return [
+        Node(
+            package='dharma_navigation',
+            executable=name,
+            name=name,
+            output='screen',
+            respawn=True,
+            respawn_delay=1.0,
+            parameters=params,
+            remappings=remaps.get(name, []),
+            arguments=['--ros-args', '--log-level', LaunchConfiguration('log_level')],
+        )
+        for name in NODES
+    ]
+
 
 def generate_launch_description():
-    default_params = os.path.join(
-        get_package_share_directory('dharma_navigation'), 'config', 'navigation_params.yaml'
-    )
-    default_waypoints = ''
-
-    params_file = LaunchConfiguration('params_file')
-    waypoints_file = LaunchConfiguration('waypoints_file')
-
+    """Launch the planner, route loader, path follower and obstacle avoidance."""
     return LaunchDescription(
         [
-            DeclareLaunchArgument('params_file', default_value=default_params),
-            DeclareLaunchArgument('waypoints_file', default_value=default_waypoints),
+            DeclareLaunchArgument('params_file', default_value='', description='overrides'),
             DeclareLaunchArgument(
-                'cmd_vel_topic',
-                default_value='cmd_vel',
-                description="Robot velocity topic, e.g. '/robot/cmd_vel'",
+                'robot_params', default_value='', description='robot profile (robot.*)'
+            ),
+            DeclareLaunchArgument('use_sim_time', default_value='', description='true | false'),
+            DeclareLaunchArgument('log_level', default_value='info'),
+            DeclareLaunchArgument(
+                'battery_topic', default_value='battery', description='sensor_msgs/BatteryState'
             ),
             DeclareLaunchArgument(
-                'battery_topic',
-                default_value='battery',
-                description="sensor_msgs/BatteryState topic, e.g. '/robot/battery'",
+                'odom_topic', default_value='odom', description='nav_msgs/Odometry (body twist)'
             ),
-            Node(
-                package='dharma_navigation',
-                executable='path_loader_node',
-                name='path_loader_node',
-                output='screen',
-                parameters=[params_file, {'waypoints_file': waypoints_file}],
-            ),
-            Node(
-                package='dharma_navigation',
-                executable='obstacle_avoidance_node',
-                name='obstacle_avoidance_node',
-                output='screen',
-                parameters=[params_file],
-            ),
-            Node(
-                package='dharma_navigation',
-                executable='planner_node',
-                name='planner_node',
-                output='screen',
-                parameters=[params_file],
-            ),
-            Node(
-                package='dharma_navigation',
-                executable='path_follower_node',
-                name='path_follower_node',
-                output='screen',
-                parameters=[params_file],
-                remappings=[
-                    ('cmd_vel', LaunchConfiguration('cmd_vel_topic')),
-                    ('battery', LaunchConfiguration('battery_topic')),
-                ],
-            ),
+            OpaqueFunction(function=_nodes),
         ]
     )

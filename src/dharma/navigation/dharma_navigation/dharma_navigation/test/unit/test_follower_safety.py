@@ -1,0 +1,191 @@
+"""Follower safety: zero on every hold, pause reasons, TF age, blind scans, guard, shaper."""
+
+import math
+
+import numpy as np
+import pytest
+from rig import ROBOT, Rig, S, is_zero, person
+from sim import route_of, straight_route
+
+from dharma_navigation.core.config.follower import FollowerConfig, SafetyConfig, SpeedConfig
+from dharma_navigation.core.controllers.base import Command
+from dharma_navigation.core.follower.command import CommandShaper
+from dharma_navigation.core.follower.guard import MotionGuard
+from dharma_navigation.core.follower.pause import PauseReasons
+from dharma_navigation.core.follower.state import Inputs, PoseInput
+from dharma_navigation.core.follower.supervisor import Problem, Supervisor
+from dharma_utils.math import Pose2D
+from dharma_utils.robot import Footprint, Limits, RobotProfile
+
+
+def moving_rig(**config):
+    rig = Rig(
+        route_of(straight_route(0.0, 10.0)), FollowerConfig(require_localization=False, **config)
+    )
+    rig.follower.start(rig.pose)
+    rig.run(3.0)
+    assert rig.commands[-1].vx > 0.1
+    return rig
+
+
+@pytest.mark.parametrize(
+    'hold',
+    ['estop', 'remote', 'operator', 'localization', 'battery', 'stale_scan', 'blind', 'stale_tf'],
+)
+def test_every_hold_publishes_zero_every_tick(hold):
+    """F18: stop / e-stop / stale / pause give an immediate zero, every tick."""
+    rig = moving_rig()
+    follower = rig.follower
+    if hold == 'estop':
+        follower.on_control(estop=True, remote=False)
+    elif hold == 'remote':
+        follower.on_control(estop=False, remote=True)
+    elif hold == 'operator':
+        follower.pause()
+    elif hold == 'localization':
+        follower.config = FollowerConfig(require_localization=True)
+        follower.on_localization(False)
+    elif hold == 'battery':
+        follower.on_battery(0.05)
+    elif hold == 'stale_scan':
+        rig.scan_age = 2.0
+    elif hold == 'blind':
+        rig.blind = True
+    elif hold == 'stale_tf':
+        rig.pose_age = 2.0
+    for _ in range(5):
+        assert is_zero(rig.tick().command)
+
+
+def test_estop_is_sticky_and_remote_is_transient():
+    """F16 / DESIGN: estop clears only by resume after the release; remote by itself."""
+    rig = moving_rig()
+    rig.follower.on_control(estop=True, remote=False)
+    rig.run(0.5)
+    assert rig.state is S.PAUSED and rig.decisions[-1].report.pause_reasons == ('estop',)
+    rig.follower.on_control(estop=False, remote=False)
+    rig.run(0.5)
+    assert rig.state is S.PAUSED
+    rig.follower.on_control(estop=True, remote=False)
+    assert not rig.follower.resume()[0]
+    rig.follower.on_control(estop=False, remote=False)
+    assert rig.follower.resume()[0]
+    rig.follower.on_control(estop=False, remote=True)
+    rig.run(0.5)
+    assert rig.decisions[-1].report.pause_reasons == ('remote',)
+    rig.follower.on_control(estop=False, remote=False)
+    rig.run(2.0)
+    assert rig.state is S.FOLLOWING and rig.commands[-1].vx > 0.05
+
+
+def test_relocalization_unpauses():
+    """F16: "paused until relocalized" clears again once localization is back."""
+    rig = moving_rig()
+    rig.follower.config = FollowerConfig(require_localization=True)
+    rig.follower.on_localization(False)
+    rig.run(0.5)
+    assert rig.decisions[-1].report.pause_reasons == ('localization',)
+    rig.follower.on_localization(True)
+    rig.run(2.0)
+    assert rig.state is S.FOLLOWING and rig.commands[-1].vx > 0.05
+
+
+def test_tf_status_messages():
+    """TF_STARTING before the first pose, TF_STALE after, TF_CLOCK for a pose from the future."""
+    sup = Supervisor(FollowerConfig())
+    inputs = Inputs(0.0, 0.05)
+    assert sup.pose(inputs).problem is Problem.TF_STARTING
+    assert sup.pose(Inputs(0.0, 0.05, PoseInput(Pose2D(), 0.0))).problem is None
+    assert sup.pose(Inputs(0.0, 0.05, PoseInput(Pose2D(), 1.0))).problem is Problem.TF_STALE
+    assert sup.pose(inputs).problem is Problem.TF_STALE
+    assert sup.pose(Inputs(0.0, 0.05, PoseInput(Pose2D(), -0.5))).problem is Problem.TF_CLOCK
+
+
+def test_slightly_old_pose_is_predicted_with_the_twist():
+    """TF age in [compensate, timeout]: predict forward with the twist instead of stopping."""
+    sup = Supervisor(
+        FollowerConfig(safety=SafetyConfig(tf_compensate_sec=0.1, tf_timeout_sec=0.5))
+    )
+    fresh = sup.pose(Inputs(0.0, 0.05, PoseInput(Pose2D(1.0, 0.0, 0.0), 0.05), twist=Command(0.4)))
+    assert not fresh.predicted and fresh.pose.x == 1.0
+    old = sup.pose(Inputs(0.0, 0.05, PoseInput(Pose2D(1.0, 0.0, 0.0), 0.3), twist=Command(0.4)))
+    assert old.predicted and old.pose.x == pytest.approx(1.12)
+
+
+def test_blind_scan_blocks_after_the_timeout():
+    """F1/F18: a blind scan never reads as clear; it holds and becomes BLOCKED."""
+    rig = moving_rig(safety=SafetyConfig(blocked_timeout_sec=1.0))
+    rig.blind = True
+    rig.run(1.5)
+    assert rig.state is S.BLOCKED and all(is_zero(c) for c in rig.commands[-25:])
+    rig.blind = False
+    rig.run(1.0)
+    assert rig.state is S.FOLLOWING
+
+
+def test_emergency_holds_for_the_release_time():
+    rig = moving_rig()
+    rig.avoidance = rig.avoidance.__class__(emergency=True)
+    assert is_zero(rig.tick().command)
+    rig.avoidance = rig.avoidance.__class__()
+    rig.run(0.5)
+    assert all(is_zero(c) for c in rig.commands[-10:])
+    rig.run(1.5)
+    assert rig.commands[-1].vx > 0.0
+
+
+def test_guard_checks_every_direction_of_the_footprint():
+    """F7: an obstacle behind or beside stops a backward or sideways command (360 deg)."""
+    guard = MotionGuard(ROBOT, SafetyConfig(stop_margin=0.2))
+    behind = np.array([[-0.55, 0.0]])
+    assert guard.limit(Command(-0.3), behind, False).command.vx > -0.05
+    assert guard.limit(Command(0.3), behind, False).command.vx == pytest.approx(0.3)
+    beside = np.array([[0.0, 0.42]])
+    assert guard.limit(Command(0.0, 0.3), beside, False).command.vy < 0.05
+    corner = np.array([[0.3, 0.33]])
+    assert abs(guard.limit(Command(0.0, 0.0, 1.0), corner, False).command.wz) < 1.0
+    assert guard.limit(Command(0.3), np.zeros((0, 2)), True).stalled
+
+
+def test_joining_is_guarded_by_the_scan():
+    """F7: walking onto the route sideways stops for an obstacle in that direction."""
+    rig = Rig(
+        route_of(straight_route(0.0, 6.0)),
+        FollowerConfig(require_localization=False),
+        pose=Pose2D(3.0, 1.5, 0.0),
+    )
+    assert rig.follower.start(rig.pose)[0]
+    rig.obstacles = person(3.0, 0.7)
+    rig.run(5.0)
+    assert rig.state is S.JOINING and rig.pose.y > 1.0
+
+
+def test_shaper_envelope_slew_and_nan():
+    robot = RobotProfile(
+        kinematics='diff',
+        footprint=Footprint(),
+        limits=Limits(max_vx=0.5, max_vy=0.0, max_wz=1.0, max_accel=1.0, max_decel=2.0),
+    )
+    shaper = CommandShaper(robot, 1.0)
+    assert shaper.envelope(Command(1.0, 0.3, 5.0)) == Command(0.5, 0.0, 1.0)
+    assert shaper.shape(Command(math.nan, 0.0, math.inf), 0.1) == Command(0.0, 0.0, 0.0)
+    assert shaper.shape(Command(0.5), 0.1).vx == pytest.approx(0.1)
+    shaper.shape(Command(0.5), 1.0)
+    assert shaper.shape(Command(0.0), 0.1).vx == pytest.approx(0.3)
+    assert shaper.stop() == Command()
+
+
+def test_config_ranges_and_cross_checks():
+    """F11: inconsistent numbers are rejected by the config validators."""
+    assert SpeedConfig(cruise=0.2, min_speed=0.3).validate()
+    assert SafetyConfig(tf_compensate_sec=1.0, tf_timeout_sec=0.5).validate()
+    assert FollowerConfig(controller='nope').validate()
+    assert not FollowerConfig().validate()
+
+
+def test_pause_reason_names():
+    pauses = PauseReasons()
+    pauses.pause()
+    pauses.on_battery(True)
+    assert pauses.names() == ('battery', 'operator')
+    assert pauses.resume() == (True, 'still paused: battery')

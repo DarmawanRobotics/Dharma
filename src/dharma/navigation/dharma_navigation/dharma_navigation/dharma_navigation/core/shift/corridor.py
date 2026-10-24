@@ -1,0 +1,78 @@
+"""
+The free corridor along a route, in route (Frenet) coordinates.
+
+Obstacle points (map frame) become (s, d): arc length along the route and signed distance to
+its left. A lateral offset o is clear when no point lies in the robot's corridor
+(|d - o| < half_width + clearance) from its rear edge to look_ahead beyond its front edge.
+Points beside the body block an offset outright (the robot would slide into them); points
+ahead limit how far it can drive.
+"""
+
+import math
+
+import numpy as np
+
+from dharma_navigation.core.path.route import Route
+from dharma_utils.robot import Footprint
+
+MARGIN_M = 0.5
+
+
+class Corridor:
+    """Free distances along offsets of one route for one footprint."""
+
+    def __init__(
+        self, route: Route, footprint: Footprint, look_ahead: float, clearance: float, reach: float
+    ):
+        self.route = route
+        self.footprint = footprint
+        self.look_ahead = look_ahead
+        self.clearance = clearance
+        self.reach = reach
+
+    def coordinates(self, s_robot: float, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Return (s, d) of the points near the route from the rear edge to the look-ahead."""
+        points = np.asarray(points, dtype=float).reshape(-1, 2)
+        route, fp = self.route, self.footprint
+        if points.size == 0:
+            return np.empty(0), np.empty(0)
+        lo = route.segment_at(s_robot - fp.rear - MARGIN_M)
+        hi = route.segment_at(s_robot + fp.front + self.look_ahead + MARGIN_M)
+        idx = np.arange(lo, hi + 1)
+        a, length = route.xy[idx], route.s[idx + 1] - route.s[idx]
+        yaw = route.segment_yaw[idx]
+        tangent = np.column_stack((np.cos(yaw), np.sin(yaw)))
+        rel = points[:, None, :] - a[None, :, :]
+        t_raw = (rel * tangent[None]).sum(axis=2)
+        t = np.clip(t_raw, 0.0, length[None, :])
+        foot = a[None] + t[..., None] * tangent[None]
+        dist = np.hypot(points[:, None, 0] - foot[..., 0], points[:, None, 1] - foot[..., 1])
+        k = dist.argmin(axis=1)
+        rows = np.arange(len(points))
+        d = tangent[k, 0] * rel[rows, k, 1] - tangent[k, 1] * rel[rows, k, 0]
+        along = t[rows, k]
+        before = (k == 0) & (t_raw[rows, k] < 0.0)
+        after = (k == len(idx) - 1) & (t_raw[rows, k] > length[k])
+        along = np.where(before | after, t_raw[rows, k], along)
+        s = route.s[idx][k] + along
+        near = np.abs(d) < self.reach
+        if hi == len(route) - 2:
+            near &= ~after
+        return s[near], d[near]
+
+    def free_distances(self, s_pts, d_pts, s_robot: float, offsets, extra=0.0) -> np.ndarray:
+        """Return the free distance ahead of the front edge per offset; 0 when blocked beside."""
+        offsets = np.atleast_1d(np.asarray(offsets, dtype=float))
+        free = np.full(offsets.shape, math.inf)
+        if np.size(s_pts) == 0:
+            return free
+        fp = self.footprint
+        width = fp.half_width + self.clearance + np.broadcast_to(extra, offsets.shape)
+        band = np.abs(d_pts[None, :] - offsets[:, None]) < width[:, None]
+        ahead = s_pts - (s_robot + fp.front)
+        beside = (s_pts >= s_robot - fp.rear) & (ahead <= 0.0)
+        in_range = (ahead > 0.0) & (ahead <= self.look_ahead)
+        hits = np.where(band & in_range[None, :], ahead[None, :], math.inf)
+        free = hits.min(axis=1)
+        free[(band & beside[None, :]).any(axis=1)] = 0.0
+        return free

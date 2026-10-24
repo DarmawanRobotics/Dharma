@@ -1,0 +1,48 @@
+# Changelog
+
+All notable changes to dharma_control. Format: [Keep a Changelog](https://keepachangelog.com),
+versions follow [SemVer](https://semver.org).
+
+## [0.2.0] - 2026-10-23
+
+### Added
+
+- `control/hw_estop` input (hardware e-stop, two-channel architecture in the README); release
+  is refused while it is pressed; optional `hw_estop_timeout_sec` signal watchdog.
+- Re-arm after release, at start and after switching to a remote source: nothing is forwarded
+  until the source sent `rearm_neutral_count` neutral commands.
+- Protective field limits rotation (`rotation_room`) and combined motion (footprint along the
+  stopping arc), not only translation.
+- Scan validation: base frame, full circle, receive age (monotonic) and header age; blocked or
+  NaN sectors -> BLIND.
+- `control/status` (ControlStatus, latched): mode, source, e-stop reasons, armed, field,
+  clearance, speed scale.
+- `use_health_limit`: `health/status` speed scale.
+- Fail-safe: callback errors engage the e-stop (`internal error`); zero three times on shutdown.
+
+### Changed
+
+- Topics and services under `control/`: `control/nav_cmd_vel`,
+  `control/remote/<source>/cmd_vel` per source, `control/estop_request`, `control/set_mode`,
+  `control/estop/engage` and `control/estop/release` (Trigger).
+- Node on `DharmaNode`, logic in `core/` (arbiter, envelope, field, scan, gate).
+- Limits, footprint, braking model, kinematics and frames from `robot.*`; one stopping model
+  (`dharma_utils.safety`).
+- Field on in REMOTE by default (`field.remote_margin`).
+- Watchdog and e-stop hold on the steady clock.
+- Safety parameters read-only at runtime, validated at start (the node refuses bad values).
+
+### Fixed
+
+- Blind LiDAR (all sectors 0) read as clear.
+- E-stop resumed through `set_mode`; release forwarded the next held stick command.
+- `SetBool` default request released the e-stop.
+- Re-sending the same mode injected a zero; a second e-stop reason overwrote the first.
+- `max_decel: 0` crashed, NaN limits disabled the envelope.
+- Wrong-frame, partial and NaN scans accepted.
+
+### Removed
+
+- `bridge/*` topics, `bridge/estop` (SetBool), `navigation/pause` calls, `pause_nav_on_remote`,
+  own footprint / limit parameters (`field.front`, `max_vx`, ...), `mux.py`,
+  `protective_field.py`, ament linter tests.
