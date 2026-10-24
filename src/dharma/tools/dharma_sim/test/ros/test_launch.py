@@ -1,5 +1,7 @@
 """Launch file: parameter order, empty arguments never override, site drawing."""
 
+from __future__ import annotations
+
 import importlib.util
 from pathlib import Path
 

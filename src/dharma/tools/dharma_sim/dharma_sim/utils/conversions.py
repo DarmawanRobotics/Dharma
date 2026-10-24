@@ -1,5 +1,7 @@
 """Messages of the simulated robot from core values, and commands / obstacles from messages."""
 
+from __future__ import annotations
+
 import math
 
 from geometry_msgs.msg import PoseArray, PoseStamped, PoseWithCovarianceStamped

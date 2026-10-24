@@ -1,5 +1,7 @@
 """Site fixture: the world as a map, tags and a route, loadable through dharma_utils.io."""
 
+from __future__ import annotations
+
 import math
 from pathlib import Path
 import zlib

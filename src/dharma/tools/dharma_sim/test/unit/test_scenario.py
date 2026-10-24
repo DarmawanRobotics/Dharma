@@ -1,5 +1,7 @@
 """Scenarios: shipped files load, timed obstacles move, dropouts, restarts, overrides, errors."""
 
+from __future__ import annotations
+
 from pathlib import Path
 
 import numpy as np

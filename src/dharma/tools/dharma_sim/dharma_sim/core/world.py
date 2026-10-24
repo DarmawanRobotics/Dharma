@@ -6,6 +6,8 @@ above the floor. Ray casting returns the horizontal distance to every object, so
 decide per elevation what it hits; collision queries test the robot footprint against them.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 from itertools import pairwise
 import math
@@ -33,7 +35,7 @@ class World:
     tags: dict = field(default_factory=dict)  # frame -> (x, y, z, qx, qy, qz, qw), map frame
 
     @staticmethod
-    def from_yaml(path: str) -> 'World':
+    def from_yaml(path: str) -> World:
         """Load a world file (see config/worlds/mall_loop.yaml); raise WorldError."""
         try:
             with open(path, encoding='utf-8') as f:
@@ -46,7 +48,7 @@ class World:
             raise WorldError(f'{path}: {error}') from error
 
     @staticmethod
-    def from_dict(data: dict) -> 'World':
+    def from_dict(data: dict) -> World:
         """Build a world from walls (polylines), pillars, start [x, y, yaw_deg] and tags."""
         segments = []
         for wall in data.get('walls', []):

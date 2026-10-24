@@ -1,5 +1,7 @@
 """Latency: sensor stamps t - L, delayed commands with timeout, pose history lookups."""
 
+from __future__ import annotations
+
 import math
 
 import pytest

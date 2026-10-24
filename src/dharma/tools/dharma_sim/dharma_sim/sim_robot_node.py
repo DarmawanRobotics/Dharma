@@ -10,6 +10,8 @@ as a tag in view would. sim/obstacles drops people or boxes into the world, sim/
 latches true on contact (the body stops) and sim/inspect answers the stop-point hook.
 """
 
+from __future__ import annotations
+
 from geometry_msgs.msg import PoseArray, PoseStamped, PoseWithCovarianceStamped, Twist
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import BatteryState, Imu, PointCloud2

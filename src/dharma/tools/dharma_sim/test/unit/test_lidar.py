@@ -1,5 +1,7 @@
 """LiDAR model: vertical field of view at the mount height, ranges, floor, dropout, density."""
 
+from __future__ import annotations
+
 from dataclasses import replace
 import math
 from pathlib import Path

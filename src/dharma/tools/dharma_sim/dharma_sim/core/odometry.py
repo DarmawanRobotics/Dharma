@@ -11,6 +11,8 @@ linearly with the distance travelled (a random walk) and the biases accumulate w
 is passed in (seeded by the scenario), so a run is reproducible.
 """
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

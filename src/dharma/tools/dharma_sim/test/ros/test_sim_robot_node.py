@@ -1,5 +1,7 @@
 """In-process tests of sim_robot_node: outputs, frames, commands, collisions, latency, dropouts."""
 
+from __future__ import annotations
+
 import itertools
 import math
 from pathlib import Path

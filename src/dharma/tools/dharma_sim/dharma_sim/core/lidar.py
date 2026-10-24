@@ -8,6 +8,8 @@ closer hit the floor at d = h / tan(-e). Returns closer than range_min or beyond
 lost, as are a random point_dropout fraction; range noise is Gaussian along the ray.
 """
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

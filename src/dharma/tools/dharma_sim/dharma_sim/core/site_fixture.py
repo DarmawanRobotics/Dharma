@@ -6,6 +6,8 @@ format dharma_mapping reads (trinary, with image size and CRC); tags and routes 
 dharma_utils.io, so every reader of a site layout accepts them.
 """
 
+from __future__ import annotations
+
 import math
 import os
 import zlib

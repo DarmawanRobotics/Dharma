@@ -7,6 +7,8 @@ latency / drift overrides.
 Times are seconds since the simulator started.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field, fields
 import math
 

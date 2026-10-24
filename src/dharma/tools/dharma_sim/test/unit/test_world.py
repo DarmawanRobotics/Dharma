@@ -1,5 +1,7 @@
 """World: ray casting against walls and circles (inside and outside), collisions, loading."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

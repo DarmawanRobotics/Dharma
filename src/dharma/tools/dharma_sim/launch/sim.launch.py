@@ -9,6 +9,8 @@ Launch the simulated robot; optionally draw a site from its world and start RViz
 A product starts it from its own bringup next to the stack (odometry external).
 """
 
+from __future__ import annotations
+
 import os
 
 from ament_index_python.packages import PackageNotFoundError, get_package_share_directory

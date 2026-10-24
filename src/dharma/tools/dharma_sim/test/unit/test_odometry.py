@@ -1,5 +1,7 @@
 """Odometry drift: random-walk statistics, biases, seeded runs, restarts and the FAST-LIO chain."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

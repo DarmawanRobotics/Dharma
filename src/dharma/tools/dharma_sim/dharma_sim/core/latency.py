@@ -6,6 +6,8 @@ the state of t = now - L (sensor_stamp). PoseHistory keeps the recent states for
 Commands act L after they arrive (CommandQueue), and are zero once older than the timeout.
 """
 
+from __future__ import annotations
+
 from collections import deque
 from typing import Generic, TypeVar
 

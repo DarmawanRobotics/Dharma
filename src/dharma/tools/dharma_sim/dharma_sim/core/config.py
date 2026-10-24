@@ -1,5 +1,7 @@
 """Configuration of sim_robot_node (parameters lidar.*, odometry.*, latency.* and the rest)."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 from dharma_utils.config import nested, param
