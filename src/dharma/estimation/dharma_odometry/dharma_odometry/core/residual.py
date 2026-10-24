@@ -20,7 +20,9 @@ class SpeedResidual:
         self.config = config
         self.poses: deque = deque()
         self.leg: tuple[float, float] | None = None  # (receipt time, speed)
-        self.cusum = Cusum(config.cusum_drift, config.cusum_threshold)
+        self.cusum = Cusum(
+            config.cusum_drift, config.cusum_threshold, cap=2.0 * config.cusum_threshold
+        )
         self.speed = 0.0
         self.chi2 = 0.0
         self.alarm = False
@@ -29,6 +31,7 @@ class SpeedResidual:
         """Apply new thresholds, keeping the history."""
         self.config = config
         self.cusum.drift, self.cusum.threshold = config.cusum_drift, config.cusum_threshold
+        self.cusum.cap = 2.0 * config.cusum_threshold  # bounded recovery
 
     def reset(self):
         """Forget everything (the estimator restarted)."""
@@ -58,7 +61,6 @@ class SpeedResidual:
         residual = self.speed - self.leg[1]
         self.chi2 = residual * residual / (c.sigma_lio_mps**2 + c.sigma_leg_mps**2)
         self.alarm = self.cusum.update(self.chi2)
-        self.cusum.value = min(self.cusum.value, 2.0 * c.cusum_threshold)  # bounded recovery
         return self.alarm
 
     @property
