@@ -2,10 +2,12 @@
 Protective field: limit a command to what the robot can still stop within.
 
 Translation: the free distance of the footprint along the commanded direction bounds the speed
-(d = v t_r + v^2 / 2a, dharma_utils.safety). Rotation: the free angle of the footprint turning in
-place bounds the yaw rate (same model with the yaw deceleration). Combined motion: the footprint
-is checked along the commanded arc until it stops (core.arc) and the command is scaled down
-until that arc is clear. Commands are clamped to the envelope before they get here.
+(d = v t_r + v^2 / 2a, dharma_utils.safety) plus the distance a person walking toward the robot
+at human_speed covers until it stands (ISO/TS 15066 speed and separation, core.separation).
+Rotation: the free angle of the footprint turning in place bounds the yaw rate (same model with
+the yaw deceleration). Combined motion: the footprint is checked along the commanded arc until
+it stops (core.arc), with the margin grown by the person's distance, and the command is scaled
+down until that arc is clear. Commands are clamped to the envelope before they get here.
 """
 
 from dataclasses import dataclass
@@ -18,13 +20,9 @@ from dharma_control.core.arc import ArcCheck
 from dharma_control.core.command import ZERO, Command, speed_ratio
 from dharma_control.core.config import FieldConfig
 from dharma_control.core.scan import ScanState, ScanView
+from dharma_control.core.separation import separation_speed
 from dharma_utils.robot import RobotProfile
-from dharma_utils.safety import (
-    rotation_room,
-    stopping_speed,
-    stopping_yaw_rate,
-    translation_clearance,
-)
+from dharma_utils.safety import rotation_room, stopping_yaw_rate, translation_clearance
 
 EPS = 1e-6
 
@@ -82,7 +80,9 @@ class ProtectiveField:
         """Limit translation, rotation and their combination for obstacle points (robot frame)."""
         vx, vy = self._translation(cmd, points, margin)
         out = Command(vx, vy, self._rotation(cmd.wz, points))
-        scale = self.arc.scale(out, points, margin, self.config.yaw_margin)
+        lim = self.limits
+        person = self.config.human_speed * (lim.reaction_time + self.arc.braking_time(out))
+        scale = self.arc.scale(out, points, margin + person, self.config.yaw_margin)
         if scale >= 1.0:
             return out
         out = out.scaled(scale)
@@ -105,7 +105,8 @@ class ProtectiveField:
         if speed <= EPS:
             return cmd.vx, cmd.vy
         room = self.clearance(cmd, points) - margin
-        allowed = stopping_speed(room, self.limits.max_decel, self.limits.reaction_time)
+        lim = self.limits
+        allowed = separation_speed(room, lim.max_decel, lim.reaction_time, self.config.human_speed)
         if allowed >= speed:
             return cmd.vx, cmd.vy
         if allowed < self.config.min_speed:

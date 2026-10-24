@@ -3,9 +3,10 @@ Motion guard on the 360 deg safety scan, with the braking model of dharma_utils.
 
 Every command, in every phase (following, joining, final approach), is checked along the
 direction it moves the footprint: the translation is limited to the speed that still stops
-stop_margin before the first obstacle, the yaw rate to the rate that stops yaw_margin before
-the footprint would sweep into one. Blocked sectors are obstacles at the robot: a blind scan
-stops everything.
+stop_margin before the first obstacle while a person walks toward the robot at human_speed
+(ISO/TS 15066 speed and separation, core.separation), the yaw rate to the rate that stops
+yaw_margin before the footprint would sweep into one. Blocked sectors are obstacles at the
+robot: a blind scan stops everything.
 """
 
 from dataclasses import dataclass
@@ -15,13 +16,9 @@ import numpy as np
 
 from dharma_navigation.core.config.follower import SafetyConfig
 from dharma_navigation.core.controllers.base import Command
+from dharma_navigation.core.separation import separation_speed
 from dharma_utils.robot import RobotProfile
-from dharma_utils.safety import (
-    rotation_room,
-    stopping_speed,
-    stopping_yaw_rate,
-    translation_clearance,
-)
+from dharma_utils.safety import rotation_room, stopping_yaw_rate, translation_clearance
 
 STALL_SPEED = 0.03
 
@@ -43,6 +40,14 @@ class MotionGuard:
         self.config = config
         self.lateral_margin = config.lateral_margin
 
+    def allowed_speed(self, clearance: float) -> float:
+        """Return the highest speed (m/s) for a free distance (m) along the motion."""
+        limits = self.robot.limits
+        room = clearance - self.config.stop_margin
+        return separation_speed(
+            room, limits.max_decel, limits.reaction_time, self.config.human_speed
+        )
+
     def limit(self, command: Command, points: np.ndarray, blocked: bool) -> Guarded:
         """Return the command limited by obstacle points (robot frame) and blocked sectors."""
         if blocked:
@@ -53,8 +58,7 @@ class MotionGuard:
         if speed > 1e-6:
             ux, uy = command.vx / speed, command.vy / speed
             clearance = translation_clearance(fp, ux, uy, points, self.lateral_margin)
-            room = clearance - self.config.stop_margin
-            allowed = stopping_speed(room, limits.max_decel, limits.reaction_time)
+            allowed = self.allowed_speed(clearance)
             scale = min(1.0, allowed / speed)
             vx, vy = vx * scale, vy * scale
         wz = command.wz

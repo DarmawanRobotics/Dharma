@@ -72,6 +72,14 @@ class SafetyConfig:
         live=False,
         doc='extra width of the guarded path, >= the control field.lateral_margin',
     )
+    human_speed: float = param(
+        0.5,
+        min=0.0,
+        max=3.0,
+        unit='m/s',
+        live=False,
+        doc='assumed speed of a person walking toward the robot, >= the control field.human_speed',
+    )
     blocked_timeout_sec: float = param(
         10.0, min=0.5, max=600.0, unit='s', doc='standing still this long: BLOCKED'
     )
@@ -104,6 +112,11 @@ class SafetyConfig:
             problems.append(
                 f'safety.lateral_margin {self.lateral_margin:.2f} m is below the control field'
                 f' lateral_margin {lateral_margin:.2f} m: the mux refuses passes the guard plans'
+            )
+        if self.human_speed < human_speed - 1e-9:
+            problems.append(
+                f'safety.human_speed {self.human_speed:.2f} m/s is below the control field'
+                f' human_speed {human_speed:.2f} m/s: the mux stops what the guard allows'
             )
         return problems
 

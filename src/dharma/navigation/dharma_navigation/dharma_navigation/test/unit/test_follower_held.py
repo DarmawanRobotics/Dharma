@@ -77,3 +77,13 @@ def test_guard_margin_covers_the_mux_corridor():
     assert guard.limit(Command(0.4), inside_mux_corridor, False).clearance < 2.0
     assert SafetyConfig(lateral_margin=0.05).check_control(MUX_LATERAL_MARGIN)
     assert not SafetyConfig().check_control(MUX_LATERAL_MARGIN)
+
+
+def test_guard_keeps_the_separation_of_a_walking_person():
+    """E4 beside_route 15: the guard adds v_h (t_r + t_stop) like the control field."""
+    person = np.array([[1.2, 0.0]])
+    static = MotionGuard(ROBOT, SafetyConfig(human_speed=0.0)).limit(Command(0.6), person, False)
+    moving = MotionGuard(ROBOT, SafetyConfig(human_speed=0.5)).limit(Command(0.6), person, False)
+    assert 0.0 < moving.command.vx < static.command.vx
+    assert SafetyConfig(human_speed=0.2).check_control(MUX_LATERAL_MARGIN, 0.5)
+    assert not SafetyConfig().check_control(MUX_LATERAL_MARGIN, SafetyConfig().human_speed)
