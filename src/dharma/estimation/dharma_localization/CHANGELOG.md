@@ -17,6 +17,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - package.xml: `tf2_ros_py`, or `tf2_ros` on Foxy.
 - CI: Foxy in the build and test matrix.
 
+### Fixed
+
+- Foxy: `sites_dir:=`, `tags_file:=` and `use_sim_time:=` lost against the node's section of
+  config/localization.yaml; the launch passes them with `dharma_utils.ros.launch.node_overrides`.
+
 ## [0.2.0] - 2026-10-23
 
 ### Added

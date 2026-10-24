@@ -12,6 +12,7 @@ import dharma_utils.ros.launch as dl
 from launch import LaunchDescription
 
 PACKAGE = 'dharma_localization'
+NODE = 'localization_node'
 
 
 def parameter_files(defaults: str, robot_params: str, params_file: str) -> list:
@@ -21,14 +22,13 @@ def parameter_files(defaults: str, robot_params: str, params_file: str) -> list:
     return files
 
 
-def overrides(values: dict) -> list:
-    """Return a dictionary of the non-empty launch overrides (empty ones never override)."""
-    kept = {
+def overrides(values: dict) -> dict:
+    """Return the non-empty launch overrides (empty ones never override)."""
+    return {
         name: value.strip() if isinstance(value, str) else value
         for name, value in values.items()
         if not isinstance(value, str) or value.strip()
     }
-    return [kept] if kept else []
 
 
 def launch_node(context):
@@ -44,11 +44,12 @@ def launch_node(context):
         dl.node(
             package=PACKAGE,
             executable='localization_node',
-            name='localization_node',
+            name=NODE,
             output='screen',
             respawn=True,
             respawn_delay=2.0,
-            parameters=params + overrides(extra),
+            # also under the node's name: on Foxy only that beats the defaults file's section
+            parameters=params + dl.node_overrides(NODE, overrides(extra)),
             ros_arguments=['--log-level', arg('log_level') or 'info'],
         )
     ]
