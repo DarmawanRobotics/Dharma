@@ -15,8 +15,8 @@ from launch import LaunchDescription
 PACKAGE = 'dharma_perception'
 
 
-def _parameters(context) -> list:
-    """Return [package defaults, robot_params?, params_file?, {non-empty overrides}]."""
+def _parameter_files(context) -> list:
+    """Return [package defaults, robot_params?, params_file?] (set files must exist)."""
     share = get_package_share_directory(PACKAGE)
     default = os.path.join(share, 'config', 'perception_params.yaml')
     files = [default]
@@ -26,13 +26,24 @@ def _parameters(context) -> list:
             if not os.path.isfile(path):
                 raise FileNotFoundError(f'{name}: {path} does not exist')
             files.append(path)
+    return files
+
+
+def _overrides(context) -> dict:
+    """Return the non-empty launch argument overrides (an empty argument overrides nothing)."""
     sim_time = LaunchConfiguration('use_sim_time').perform(context).strip().lower()
-    overrides = {'use_sim_time': sim_time == 'true'} if sim_time else {}
-    return files + ([overrides] if overrides else [])
+    return {'use_sim_time': sim_time == 'true'} if sim_time else {}
 
 
 def _nodes(context):
-    params = _parameters(context)
+    files = _parameter_files(context)
+    overrides = _overrides(context)
+
+    def params(node: str) -> list:
+        # the overrides also go under the node's name: on Foxy they beat its section of the
+        # defaults file only there
+        return files + dl.node_overrides(node, overrides)
+
     log = ['--log-level', LaunchConfiguration('log_level').perform(context)]
     image = LaunchConfiguration('camera_image').perform(context)
     info = LaunchConfiguration('camera_info').perform(context)
@@ -43,7 +54,7 @@ def _nodes(context):
             executable='lidar_sector_node',
             name='lidar_sector_node',
             output='screen',
-            parameters=params,
+            parameters=params('lidar_sector_node'),
             ros_arguments=log,
             respawn=True,
             respawn_delay=1.0,
@@ -54,7 +65,7 @@ def _nodes(context):
             executable='image_throttle_node',
             name='apriltag_throttle',
             output='screen',
-            parameters=params,
+            parameters=params('apriltag_throttle'),
             ros_arguments=log,
             respawn=True,
             respawn_delay=1.0,
@@ -71,7 +82,7 @@ def _nodes(context):
             executable='apriltag_node',
             name='apriltag',
             output='screen',
-            parameters=params,
+            parameters=params('apriltag'),
             ros_arguments=log,
             respawn=True,
             respawn_delay=1.0,

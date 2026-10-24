@@ -19,6 +19,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 - `front.fov_deg` between 180 and 360 deg: points beyond +-90 deg were dropped by the sector
   binning (wrap-around); every fov up to 360 deg now bins counter-clockwise from `angle_min`.
+- Foxy: `use_sim_time:=` lost against a node's section of a params file; the launch passes it with
+  `dharma_utils.ros.launch.node_overrides` (also under each node's name).
 
 ## [0.2.0] - 2026-10-23
 
