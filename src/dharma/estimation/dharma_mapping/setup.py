@@ -1,5 +1,4 @@
 from glob import glob
-import os
 
 from setuptools import find_packages, setup
 
@@ -7,29 +6,26 @@ package_name = 'dharma_mapping'
 
 setup(
     name=package_name,
-    version='0.1.1',
-    packages=find_packages(exclude=['test']),
+    version='0.2.0',
+    packages=find_packages(exclude=['test', 'test.*']),
     data_files=[
-        ('share/ament_index/resource_index/packages', ['resource/' + package_name]),
-        ('share/' + package_name, ['package.xml']),
-        (os.path.join('share', package_name, 'launch'), glob('launch/*.launch.py')),
-        (os.path.join('share', package_name, 'config'), glob('config/*.yaml')),
+        ('share/ament_index/resource_index/packages', [f'resource/{package_name}']),
+        (f'share/{package_name}', ['package.xml']),
+        (f'share/{package_name}/launch', glob('launch/*.launch.py')),
+        (f'share/{package_name}/config', glob('config/*.yaml')),
     ],
     install_requires=['setuptools'],
+    extras_require={'test': ['pytest']},
     zip_safe=True,
     maintainer='Agus Darmawan',
     maintainer_email='darmawandeveloper@gmail.com',
-    description='Occupancy map recording and sites: map, AprilTags, POIs and tours',
+    description='Occupancy grid mapping, sites (map, fiducials, routes) and route teaching.',
     license='Apache-2.0',
-    extras_require={
-        'test': [
-            'pytest',
-        ],
-    },
     entry_points={
         'console_scripts': [
             'grid_mapper_node = dharma_mapping.grid_mapper_node:main',
             'site_manager_node = dharma_mapping.site_manager_node:main',
+            'route_recorder_node = dharma_mapping.route_recorder_node:main',
         ],
     },
 )

@@ -1,47 +1,85 @@
-#!/usr/bin/env python3
+"""Launch grid_mapper_node, site_manager_node and route_recorder_node."""
+
 import os
 
 from ament_index_python.packages import get_package_share_directory
-from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
+from launch import LaunchDescription
+
+PACKAGE = 'dharma_mapping'
+NODES = ('grid_mapper_node', 'site_manager_node', 'route_recorder_node')
+# launch argument -> (parameter, nodes it applies to); empty arguments never override files
+OVERRIDES = {
+    'sites_dir': ('sites_dir', NODES),
+    'site': ('site', ('site_manager_node',)),
+    'start_mapping': ('start_mapping', ('site_manager_node',)),
+}
+
+
+def compose(default: str, files: list[str], values: dict[str, str], node: str) -> list:
+    """Return [package defaults, robot_params?, params_file?, {non-empty overrides of node}]."""
+    out = [default]
+    for path in (f.strip() for f in files):
+        if path and path != default:
+            if not os.path.isfile(path):
+                raise FileNotFoundError(f'parameter file {path} does not exist')
+            out.append(path)
+    overrides = {}
+    for argument, (name, nodes) in OVERRIDES.items():
+        value = values.get(argument, '').strip()
+        if value and node in nodes:
+            overrides[name] = value.lower() == 'true' if name == 'start_mapping' else value
+    sim_time = values.get('use_sim_time', '').strip().lower()
+    if sim_time:
+        overrides['use_sim_time'] = sim_time == 'true'
+    return out + ([overrides] if overrides else [])
+
+
+def _nodes(context):
+    share = get_package_share_directory(PACKAGE)
+    default = os.path.join(share, 'config', 'mapping_params.yaml')
+    files = [LaunchConfiguration(n).perform(context) for n in ('robot_params', 'params_file')]
+    names = (*OVERRIDES, 'use_sim_time')
+    values = {n: LaunchConfiguration(n).perform(context) for n in names}
+    log = ['--ros-args', '--log-level', LaunchConfiguration('log_level').perform(context)]
+    return [
+        Node(
+            package=PACKAGE,
+            executable=node,
+            name=node,
+            output='screen',
+            parameters=compose(default, files, values, node),
+            arguments=log,
+            respawn=True,
+            respawn_delay=2.0,
+        )
+        for node in NODES
+    ]
+
 
 def generate_launch_description():
-    """Launch the grid mapper and the site manager."""
-    default_params = os.path.join(
-        get_package_share_directory('dharma_mapping'), 'config', 'mapping_params.yaml'
-    )
-    params = LaunchConfiguration('params_file')
     return LaunchDescription(
         [
-            DeclareLaunchArgument('params_file', default_value=default_params),
             DeclareLaunchArgument(
-                'sites_dir', default_value='~/dharma/map', description='sites directory'
+                'params_file', default_value='', description='parameters on top of the defaults'
             ),
             DeclareLaunchArgument(
-                'site', default_value='', description='site to load; empty: the last one'
+                'robot_params', default_value='', description='robot profile (robot.* params)'
             ),
-            Node(
-                package='dharma_mapping',
-                executable='grid_mapper_node',
-                name='grid_mapper_node',
-                output='screen',
-                parameters=[params],
+            DeclareLaunchArgument('use_sim_time', default_value=''),
+            DeclareLaunchArgument('log_level', default_value='info'),
+            DeclareLaunchArgument(
+                'sites_dir', default_value='', description='sites directory (empty: from files)'
             ),
-            Node(
-                package='dharma_mapping',
-                executable='site_manager_node',
-                name='site_manager_node',
-                output='screen',
-                parameters=[
-                    params,
-                    {
-                        'sites_dir': LaunchConfiguration('sites_dir'),
-                        'site': LaunchConfiguration('site'),
-                    },
-                ],
+            DeclareLaunchArgument(
+                'site', default_value='', description='site to load (empty: from files / last)'
             ),
+            DeclareLaunchArgument(
+                'start_mapping', default_value='', description='true: map `site` when it is new'
+            ),
+            OpaqueFunction(function=_nodes),
         ]
     )
