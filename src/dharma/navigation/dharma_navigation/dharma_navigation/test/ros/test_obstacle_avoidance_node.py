@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import math
 
 from conftest import spin
+from geometry_msgs.msg import Twist, Vector3
 import rclpy
 from rclpy.parameter import Parameter
 
@@ -40,6 +41,38 @@ def test_blind_scan_is_an_emergency(ros):
         assert node.set_parameters([Parameter('policy', value='follow_gap')])[0].successful
         assert not node.set_parameters([Parameter('policy', value='nope')])[0].successful
         assert type(node.policy).__name__ == 'FollowGapAvoidance'
+    finally:
+        spinner.stop()
+        node.destroy_node()
+        helper.destroy_node()
+
+
+def behind(value: float) -> SectorScan:
+    """A 360 deg front scan with an obstacle at value m straight behind the robot."""
+    msg = SectorScan(angle_min=-math.pi, angle_increment=math.pi / 36, range_max=8.0)
+    msg.header.frame_id = 'base_link'
+    angles = [-math.pi + (i + 0.5) * math.pi / 36 for i in range(72)]
+    msg.ranges = [value if abs(a) > 2.9 else 8.0 for a in angles]
+    return msg
+
+
+def test_reversing_looks_behind_on_a_360_scan(ros):
+    """360 deg avoidance: an obstacle behind matters only while navigation reverses."""
+    node = ObstacleAvoidanceNode()
+    helper = rclpy.create_node('avoidance_helper_360')
+    out = Collector(helper, AvoidanceCommand, 'navigation/avoidance')
+    pub = helper.create_publisher(SectorScan, 'perception/sector_scan', 10)
+    cmd = helper.create_publisher(Twist, 'control/nav_cmd_vel', 10)
+    spinner = spin(node, helper)
+    try:
+        for vx, emergency in ((0.3, False), (-0.1, True), (0.3, False)):
+
+            def seen(v=vx, e=emergency):
+                cmd.publish(Twist(linear=Vector3(x=v)))
+                pub.publish(behind(0.5))
+                return out.last is not None and out.last.emergency is e
+
+            assert wait_for(seen, 3.0), vx
     finally:
         spinner.stop()
         node.destroy_node()
