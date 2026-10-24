@@ -1,0 +1,204 @@
+"""In-process tests of sim_robot_node: outputs, frames, commands, collisions, latency, dropouts."""
+
+import itertools
+import math
+from pathlib import Path
+import time
+
+from geometry_msgs.msg import (
+    Pose,
+    PoseArray,
+    PoseStamped,
+    PoseWithCovarianceStamped,
+    Twist,
+    Vector3,
+)
+from nav_msgs.msg import Odometry
+import numpy as np
+import pytest
+import rclpy
+from rclpy.executors import SingleThreadedExecutor
+from rclpy.parameter import Parameter
+from sensor_msgs.msg import BatteryState, Imu, PointCloud2
+from std_msgs.msg import Bool
+from std_srvs.srv import Trigger
+
+from dharma_interfaces.msg import LocalizationStatus
+from dharma_sim.sim_robot_node import SimRobotNode
+from dharma_utils.ros import LATCHED, DharmaNode
+from dharma_utils.ros.pointcloud import read_xyz
+from dharma_utils.ros.time import to_sec
+from dharma_utils.testing import Collector, Spinner, wait_for
+
+WORLD = str(Path(__file__).resolve().parents[2] / 'config' / 'worlds' / 'mall_loop.yaml')
+NAMES = itertools.count()
+
+
+class Rig:
+    """The node under test and a probe node, spun in the background."""
+
+    def __init__(self, **params):
+        rclpy.init()
+        values = {'world_file': WORLD, 'initial_pose_hz': 5.0, **params}
+        self.node = SimRobotNode(
+            parameter_overrides=[Parameter(k, value=v) for k, v in values.items()]
+        )
+        self.probe = DharmaNode(f'sim_test_probe_{next(NAMES)}')
+        p = self.probe
+        self.lio = Collector(p, Odometry, '/Odometry')
+        self.cloud = Collector(p, PointCloud2, '/cloud_registered_body')
+        self.imu = Collector(p, Imu, '/livox/imu', 50)
+        self.odom = Collector(p, Odometry, '/robot/odom')
+        self.battery = Collector(p, BatteryState, '/robot/battery')
+        self.truth = Collector(p, PoseStamped, 'sim/ground_truth', 50)
+        self.collision = Collector(p, Bool, 'sim/collision', LATCHED)
+        self.initial = Collector(p, PoseWithCovarianceStamped, '/initialpose')
+        self.cmd_pub = p.create_publisher(Twist, '/robot/cmd_vel', 10)
+        self.obstacle_pub = p.create_publisher(PoseArray, 'sim/obstacles', 10)
+        self.status_pub = p.latched(LocalizationStatus, 'localization/status')
+        executor = SingleThreadedExecutor()
+        executor.add_node(self.node)
+        executor.add_node(p)
+        self.spinner = Spinner(executor)
+
+    def drive(self, vx: float, seconds: float, vy: float = 0.0):
+        """Publish a command at 20 Hz for seconds."""
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            self.cmd_pub.publish(Twist(linear=Vector3(x=vx, y=vy)))
+            time.sleep(0.05)
+
+    def close(self):
+        """Stop spinning and shut down."""
+        self.spinner.stop()
+        self.probe.destroy_node()
+        self.node.destroy_node()
+        rclpy.try_shutdown()
+
+
+@pytest.fixture
+def rig():
+    """A rig with the default world and parameters."""
+    r = Rig()
+    yield r
+    r.close()
+
+
+def test_publishes_what_the_stack_expects(rig):
+    """Smoke: FAST-LIO outputs, IMU, driver topics, ground truth and URDF TF."""
+    for collector in (rig.lio, rig.cloud, rig.imu, rig.odom, rig.battery, rig.truth):
+        assert collector.wait(1, 5.0), collector.subscription.topic_name
+    lio, cloud = rig.lio.last, rig.cloud.last
+    assert (lio.header.frame_id, lio.child_frame_id) == ('camera_init', 'body')
+    assert cloud.header.frame_id == 'body'
+    assert len(read_xyz(cloud)) >= 100  # perception's blind.min_points
+    assert rig.imu.last.linear_acceleration.z == pytest.approx(1.0, abs=0.02)  # in g
+    assert rig.odom.last.header.frame_id == 'odom' and rig.odom.last.child_frame_id == 'base_link'
+    assert rig.truth.last.header.frame_id == 'map'
+    assert rig.truth.last.pose.position.x == pytest.approx(-4.5, abs=1e-6)
+    assert rig.collision.wait(1, 2.0) and rig.collision.last.data is False
+    tf = rig.probe.tf
+    assert wait_for(lambda: tf.static('base_link', 'livox_imu_frame') is not None, 5.0)
+    base_imu = tf.static('base_link', 'livox_imu_frame')
+    assert base_imu[:3, 3] == pytest.approx([0.14111, 0.0, 0.13186], abs=1e-6)  # #11
+    assert wait_for(lambda: tf.lookup('camera_init', 'body') is not None, 5.0)
+
+
+def test_cloud_in_body_frame_sees_the_east_wall(rig):
+    """The cloud is in the IMU frame: the wall 1.5 m below the start corridor is at y ~ -1.5."""
+    assert rig.cloud.wait(1, 5.0)
+    points = read_xyz(rig.cloud.last)
+    right = points[(np.abs(points[:, 0]) < 0.05) & (points[:, 1] < 0.0) & (points[:, 2] > -0.2)]
+    assert len(right) > 0
+    assert right[:, 1].max() == pytest.approx(-1.5, abs=0.06)  # south wall at y = -4.5
+
+
+def test_commands_move_the_robot_and_odometry_follows(rig):
+    """cmd_vel drives the body forward; /Odometry follows; a stale command stops it."""
+    assert rig.truth.wait(1, 5.0)
+    rig.drive(0.5, 1.5)
+    moved = rig.truth.last.pose.position.x + 4.5
+    assert moved > 0.2
+    assert rig.lio.last.pose.pose.position.x == pytest.approx(moved, abs=0.1)
+    time.sleep(1.5)  # timeout 0.5 s, then braking
+    x = rig.truth.last.pose.position.x
+    time.sleep(0.3)
+    assert rig.truth.last.pose.position.x == pytest.approx(x, abs=1e-3)
+
+
+def test_initial_pose_only_while_not_localized(rig):
+    """/initialpose at the true pose while localization is silent or NONE, not while LOCALIZED."""
+    assert rig.initial.wait(1, 3.0)
+    msg = rig.initial.last
+    assert msg.header.frame_id == 'map' and msg.pose.pose.position.x == pytest.approx(-4.5)
+    assert msg.pose.covariance[0] > 0.0
+    rig.status_pub.publish(LocalizationStatus(state=LocalizationStatus.LOCALIZED))
+    assert wait_for(lambda: rig.node.localization == LocalizationStatus.LOCALIZED, 3.0)
+    time.sleep(0.2)  # one may still be on its way
+    count = len(rig.initial.messages)
+    time.sleep(0.6)
+    assert len(rig.initial.messages) == count
+    rig.status_pub.publish(LocalizationStatus(state=LocalizationStatus.NONE))
+    assert rig.initial.wait(count + 1, 3.0)
+
+
+def test_collision_latches_and_stops(rig):
+    """A person dropped ahead: driving into them stops the body and latches sim/collision."""
+    assert rig.collision.wait(1, 5.0)
+    person = PoseArray(poses=[Pose()])
+    person.poses[0].position.x, person.poses[0].position.y = -3.5, -3.0
+    for _ in range(10):
+        rig.obstacle_pub.publish(person)
+        if wait_for(lambda: len(rig.node.sim.dynamic) == 1, 0.2):
+            break
+    rig.drive(0.6, 3.0)
+    assert wait_for(lambda: rig.collision.last.data is True, 2.0)
+    x = rig.truth.last.pose.position.x
+    assert x < -3.5 - 0.25 - 0.40 + 0.05  # the front edge stopped at the person
+    rig.obstacle_pub.publish(PoseArray())
+    time.sleep(0.3)
+    assert rig.collision.last.data is True  # stays latched
+
+
+def test_service_inspect_answers_clear(rig):
+    """sim/inspect answers clear with the position."""
+    client = rig.probe.create_client(Trigger, 'sim/inspect')
+    response = rig.spinner.call(client, Trigger.Request())
+    assert response.success and response.message.startswith('clear')
+
+
+def test_stamps_carry_the_latency():
+    """S1: cloud and odometry stamps are the receipt time minus the configured latency."""
+    r = Rig(**{'latency.lidar_sec': 0.3, 'latency.odometry_sec': 0.2})
+    try:
+        assert r.cloud.wait(3, 5.0) and r.lio.wait(3, 5.0)
+        now = r.probe.get_clock().now().nanoseconds * 1e-9
+        assert 0.3 <= now - to_sec(r.cloud.last.header.stamp) < 0.3 + 0.3
+        assert 0.2 <= now - to_sec(r.lio.last.header.stamp) < 0.2 + 0.3
+    finally:
+        r.close()
+
+
+def test_scenario_dropout_silences_the_lidar(tmp_path):
+    """A scenario LiDAR dropout stops the cloud; odometry and IMU continue; the seed is used."""
+    scenario = tmp_path / 'blind.yaml'
+    scenario.write_text('seed: 9\ndropouts:\n  - {start: 0.0, duration: 100.0, sensor: lidar}\n')
+    r = Rig(scenario_file=str(scenario))
+    try:
+        assert r.lio.wait(5, 5.0) and r.imu.wait(5, 5.0)
+        assert not r.cloud.messages
+        assert r.node.cfg.seed == 9
+    finally:
+        r.close()
+
+
+def test_diff_robot_never_strafes():
+    """robot.kinematics diff: a sideways command does not move the body."""
+    r = Rig(**{'robot.kinematics': 'diff', 'robot.limits.max_vy': 0.0})
+    try:
+        assert r.truth.wait(1, 5.0)
+        r.drive(0.0, 1.0, vy=0.5)
+        assert r.truth.last.pose.position.y == pytest.approx(-3.0, abs=1e-6)
+        assert math.isfinite(r.truth.last.pose.position.x)
+    finally:
+        r.close()
