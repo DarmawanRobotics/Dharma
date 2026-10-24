@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import textwrap
 
+from dharma_utils.testing import check_package
 from dharma_utils.testing.py38 import py38_problems
 
 SAMPLE = textwrap.dedent(
@@ -74,3 +75,13 @@ def test_annotations_and_compat_calls_are_fine():
         """
     )
     assert py38_problems(clean, ast.parse(clean), 'y.py') == []
+
+
+def test_foxy_checks_follow_the_ruff_target(tmp_path):
+    (tmp_path / 'pkg').mkdir()
+    (tmp_path / 'pkg' / 'mod.py').write_text('"""Doc."""\n\nX = list[int]\n')
+    (tmp_path / 'ruff.toml').write_text('target-version = "py310"\n')
+    assert not check_package(tmp_path / 'pkg')
+    (tmp_path / 'ruff.toml').write_text('target-version = "py38"\n')
+    assert check_package(tmp_path / 'pkg')
+    assert not check_package(tmp_path / 'pkg', foxy=False)
