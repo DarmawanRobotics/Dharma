@@ -11,10 +11,10 @@ from rcl_interfaces.msg import (
     ParameterType,
     SetParametersResult,
 )
-from rclpy.exceptions import ParameterUninitializedException
 from rclpy.parameter import Parameter
 
 from dharma_utils.config import ConfigError, Entry, build, entries
+from dharma_utils.ros import compat
 
 T = TypeVar('T')
 
@@ -80,25 +80,23 @@ class ParamBinder:
         return {e.name for _, items in self.sections for e in items}
 
     def _declare(self, entry: Entry) -> Any:
-        descriptor = ParameterDescriptor(
+        # Floats accept integers (YAML 1 for 1.0); Foxy has no static typing, so no field.
+        descriptor = compat.parameter_descriptor(
             name=entry.name,
             description=entry.spec.describe(),
             read_only=not entry.spec.live,
+            dynamic_typing=entry.kind is float or entry.item is float,
         )
+        array_type = None
         if entry.kind is tuple:
-            descriptor.type = _ARRAY_TYPES[entry.item].value
-            default = list(entry.default) if entry.default else _ARRAY_TYPES[entry.item]
+            array_type = _ARRAY_TYPES[entry.item]
+            descriptor.type = array_type.value
         else:
             descriptor.type = _SCALAR_TYPES[entry.kind]
-            default = entry.default
             _add_range(descriptor, entry)
-        if entry.kind is float or entry.item is float:
-            descriptor.dynamic_typing = True
-        param = self.node.declare_parameter(entry.name, default, descriptor)
-        try:
-            value = param.value
-        except ParameterUninitializedException:
-            return entry.default
+        value = compat.declare_parameter(
+            self.node, entry.name, entry.default, descriptor, array_type
+        )
         return entry.default if value is None else value
 
     def _on_set(self, params) -> SetParametersResult:
@@ -119,10 +117,7 @@ class ParamBinder:
         return SetParametersResult(successful=True)
 
     def _current(self, entry: Entry) -> Any:
-        try:
-            value = self.node.get_parameter(entry.name).value
-        except ParameterUninitializedException:
-            return entry.default
+        value = compat.parameter_value(self.node, entry.name)
         return entry.default if value is None else value
 
 
