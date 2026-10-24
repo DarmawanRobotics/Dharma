@@ -94,7 +94,7 @@ follower starts over on a new route from where the robot is.
   measured lateral offset**, with the shared braking model. The **committed offset** (the one
   the robot executes and the off-path check compares with) moves at `path_shift.offset_rate`
   but never more than `path_shift.max_lead` ahead of the robot, so a held robot never leaves it
-  behind. When the speed limit holds the forward motion (close to a person before the robot
+  behind. When the speed limit or the motion guard holds the forward motion (close to a person before the robot
   reached its offset), the robot still **slides sideways** toward the committed offset; the
   motion guard checks that slide on the 360° scan. Near a stop point it stays on the route and
   waits for an obstacle instead of passing it.
