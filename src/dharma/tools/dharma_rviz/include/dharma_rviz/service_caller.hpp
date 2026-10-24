@@ -10,6 +10,8 @@
 
 #include <rclcpp/rclcpp.hpp>
 
+#include "dharma_rviz/compat.hpp"
+
 namespace dharma_rviz
 {
 
@@ -43,8 +45,8 @@ public:
       return;
     }
     auto finished = std::make_shared<bool>(false);
-    auto pending = client->async_send_request(
-      request, [done, finished](typename rclcpp::Client<ServiceT>::SharedFuture future) {
+    const compat::Cancel cancel = compat::sendRequest(
+      client, request, [done, finished](typename rclcpp::Client<ServiceT>::SharedFuture future) {
         if (*finished) {
           return;
         }
@@ -52,16 +54,12 @@ public:
         const auto response = future.get();
         done(response->success, response->message);
       });
-    const int64_t id = pending.request_id;
-    std::weak_ptr<rclcpp::Client<ServiceT>> weak = client;
-    QTimer::singleShot(timeout, context_, [weak, id, done, finished, name, timeout]() {
+    QTimer::singleShot(timeout, context_, [cancel, done, finished, name, timeout]() {
       if (*finished) {
         return;
       }
       *finished = true;
-      if (auto alive = weak.lock()) {
-        alive->remove_pending_request(id);
-      }
+      cancel();
       done(false, name + ": no response within " + std::to_string(timeout.count() / 1000) + " s");
     });
   }

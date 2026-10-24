@@ -69,7 +69,7 @@ void ParamLoader::describe(
   if (!client || generation != generation_) {
     return;
   }
-  client->describe_parameters(
+  client->describe(
     names, [this, weak, generation, names](std::shared_future<Descriptors> described) {
       fetchValues(weak, generation, names, described.get());
     });

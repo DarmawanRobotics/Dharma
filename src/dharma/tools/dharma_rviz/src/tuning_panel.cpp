@@ -120,7 +120,7 @@ void TuningPanel::onLoad()
   scroll_->setWidget(new QWidget);  // deletes the previous form
   selector_combo_->clear();
   selector_combo_->setEnabled(false);
-  client_ = std::make_shared<rclcpp::AsyncParametersClient>(node_, target_);
+  client_ = std::make_shared<compat::ParametersClient>(node_, target_);
   setStatus(status_label_, "loading " + target_ + "...", Tone::Pending);
   loader_->load(
     client_, target_, [this](bool ok, const std::string & message, ParamLoader::Params params) {
