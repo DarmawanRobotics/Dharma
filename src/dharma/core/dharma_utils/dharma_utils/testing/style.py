@@ -4,12 +4,15 @@ Package conventions checked by every package's test_style.py.
 - no Python module above MAX_LINES lines (tests: MAX_TEST_LINES)
 - core/ is pure: no rclpy, ROS message or tf2 imports
 - Node subclasses do not shadow rclpy.node.Node members
+- nothing that breaks on Python 3.8 / Foxy at runtime (dharma_utils.testing.py38)
 """
 
 from __future__ import annotations
 
 import ast
 from pathlib import Path
+
+from dharma_utils.testing.py38 import py38_problems
 
 MAX_LINES = 300
 MAX_TEST_LINES = 400
@@ -56,6 +59,7 @@ def _check_file(path: Path, rel: Path) -> list[str]:
     if 'core' in rel.parts[:-1] and not is_test:
         problems += [f'{rel}:{line} core/ imports {name}' for name, line in _ros_imports(tree)]
     problems += _shadowed_members(tree, rel)
+    problems += py38_problems(text, tree, rel)
     return problems
 
 

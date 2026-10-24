@@ -41,7 +41,7 @@ ParameterUninitializedException = getattr(
 """Raised when reading a statically typed parameter without a value (Humble+)."""
 
 try:
-    from rclpy.signals import SignalHandlerOptions
+    from rclpy.signals import SignalHandlerOptions  # foxy: ok
 except ImportError:  # Foxy: rclpy only wakes executors on SIGINT and chains to Python
     SignalHandlerOptions = None
 

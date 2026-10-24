@@ -66,7 +66,7 @@ class Registry(Generic[T]):
 def entry_points(group: str) -> list:
     """Return the installed entry points of a group (Python 3.8 to 3.12+)."""
     try:
-        found = metadata.entry_points(group=group)
+        found = metadata.entry_points(group=group)  # foxy: ok
     except TypeError:  # Python < 3.10: no selection, a dict of group -> entry points
         return list(metadata.entry_points().get(group, ()))
     return list(found)

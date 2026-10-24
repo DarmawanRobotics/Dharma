@@ -39,7 +39,7 @@ def test_init_and_shutdown_repeat():
 
 def test_init_after_rclpy_try_shutdown():
     compat.init()
-    rclpy.try_shutdown()  # Foxy keeps the dead context as the default one
+    rclpy.try_shutdown()  # Foxy keeps the dead default context  # foxy: ok
     compat.init()
     node = rclpy.create_node('after_try_shutdown')
     node.destroy_node()

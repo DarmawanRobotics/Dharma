@@ -70,7 +70,7 @@ def test_class_hints_include_bases(resolver):
 
 def test_fallback_matches_get_type_hints_where_available():
     try:
-        native = typing.get_type_hints(Child)
+        native = typing.get_type_hints(Child)  # foxy: ok
     except TypeError:  # Python 3.8 / 3.9: PEP 604 strings do not evaluate natively
         pytest.skip('typing.get_type_hints cannot evaluate these hints here')
     fallback = _resolved_hints(Child)
