@@ -2,8 +2,8 @@
 
 # dharma_mapping
 
-**Occupancy maps recorded from LiDAR-inertial odometry, and sites: one directory per mapped place
-with its map, the tags that anchor it, its points of interest, tours and routes.**
+**Occupancy maps recorded from LiDAR-inertial odometry, sites (one directory per mapped place
+with its map, the fiducials that anchor it and its routes) and route teaching.**
 
 [![CI](https://github.com/DarmawanRobotics/dharma_mapping/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/dharma_mapping/actions/workflows/ci.yml)
 [![ROS 2](https://img.shields.io/badge/ROS%202-Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
@@ -12,7 +12,7 @@ with its map, the tags that anchor it, its points of interest, tours and routes.
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-[Sites](#sites) · [Nodes](#nodes) · [Launch](#launch) · [Build](#build) · [Docs](docs/README.md)
+[Sites](#sites) · [Nodes](#nodes) · [Mapping](#mapping) · [Launch](#launch) · [Build](#build) · [Docs](docs/README.md)
 
 </div>
 
@@ -22,66 +22,101 @@ with its map, the tags that anchor it, its points of interest, tours and routes.
 
 ```
 <sites_dir>/<site>/
-├── map.yaml, map.pgm   occupancy map (map_server format)
-├── tags.json           AprilTag map poses (localization/record_tags)
-├── pois.json           points of interest, dharma_interfaces/Poi fields
-├── tours.json          tours, dharma_interfaces/Tour fields
-└── routes/             taught routes
+├── map.yaml, map.pgm           occupancy map (map_server format)
+├── map.yaml.bak, map.pgm.bak   the previous map (a loadable pair)
+├── tags.json                   fiducial poses in the map frame (localization/record_tags)
+├── routes/<date>_<time>.csv    taught routes (x, y, yaw_deg, dwell_sec > 0: stop point)
+└── backup-<time>[-n]/          what a mapping reset archived
 ```
 
-Localization stays tag based: a site's map frame is the frame its tags were recorded in. Mapping
-a new site takes the current map frame; continuing a site needs the robot localized on one of its
-tags first, or `reset` to start it over (the old files move to `backup-<time>/`).
+A site's map frame is the frame its fiducials were recorded in. Site names are
+`^[a-z0-9][a-z0-9_-]{0,47}$`; every path is derived from `sites_dir` and a site name, never taken
+from a request. The map pair is written crash safe (temporary directory, fsync, rename; the YAML
+records the image size and CRC so a torn pair is refused on load and the `.bak` pair is used).
+Broken site files are notes in `site/status`, never a crash.
 
 ## Nodes
 
-| Node | Role |
-|---|---|
-| `grid_mapper_node` | log-odds occupancy grid from `/cloud_registered_body` while mapping: an obstacle band around the robot's height in the gravity-aligned map frame, free space carved by 2D rays |
-| `site_manager_node` | owns the active site and its files, the only publisher of `/map`; switches the tags file of localization with the site |
+| Node                  | Role                                                                                                                   |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `grid_mapper_node`    | log-odds occupancy grid of one site from `/cloud_registered_body` while mapping                                        |
+| `site_manager_node`   | the active site and its files, the only publisher of `/map`; hands localization the site's tags file; mapping sessions |
+| `route_recorder_node` | teach a route: samples map->base while localized into the active site's `routes/`                                      |
 
 <details>
 <summary><b>Topics and services</b></summary>
 
-| Interface | Type | |
-|---|---|---|
-| `/map` | `nav_msgs/OccupancyGrid`, latched | the site map, or the live grid while mapping |
-| `site/status`, `site/pois`, `site/tours` | `SiteStatus`, `PoiArray`, `TourArray`, latched | |
-| `mapping/status` | `dharma_interfaces/MappingStatus`, latched | |
-| `site/list`, `site/load` | `ListSites`, `LoadSite` | another site resets localization |
-| `site/save_poi`, `site/delete_poi` | `SavePoi` (`at_robot_pose`), `DeleteById` | |
-| `site/save_tour`, `site/delete_tour` | `SaveTour`, `DeleteById` | |
-| `mapping/start`, `mapping/stop`, `mapping/save` | `StartMapping`, `std_srvs/Trigger` | |
+| Interface                      | Type                              |                                                    |
+| ------------------------------ | --------------------------------- | -------------------------------------------------- |
+| `/map`                         | `nav_msgs/OccupancyGrid`, latched | the site map, or the live grid while mapping       |
+| `mapping/grid`                 | `nav_msgs/OccupancyGrid`, latched | the live grid                                      |
+| `mapping/status`               | `MappingStatus`, latched          | scans, `rejected` (jumps, corrections), area       |
+| `site/status`                  | `SiteStatus`, latched             | site, sites, has_map, mapping, tags, routes, notes |
+| `route/saved`                  | `std_msgs/String`                 | path of a saved route                              |
+| `site/list`, `site/load`       | `ListSites`, `LoadSite`           | another site resets localization                   |
+| `mapping/start`                | `StartMapping`                    | `reset`: archive the old site, start over          |
+| `mapping/stop`, `mapping/save` | `std_srvs/Trigger`                | a stop the mapper does not confirm is a failure    |
+| `route/start`, `route/stop`    | `std_srvs/Trigger`                | refused unless localization is `LOCALIZED`         |
+| `route/mark_stop_point`        | `MarkStopPoint`                   | the current pose waits `dwell_sec`                 |
 
-Names of sites, POIs and tours are `^[a-z0-9][a-z0-9_-]{0,47}$`. JSON files are written atomically,
-with a `.bak`. Parameters: [config/mapping_params.yaml](config/mapping_params.yaml).
+Used: `localization/status`, `localization/load_tags` (a path inside `sites_dir`),
+`localization/start`, `localization/reset`, `localization/assume_origin`. Internal:
+`grid_mapper/start|stop|save|load` (site names only). Parameters:
+[config/mapping_params.yaml](config/mapping_params.yaml) and the descriptors
+(`ros2 param describe`); robot geometry and frames from the shared `robot.*` profile.
 
 </details>
+
+## Mapping
+
+- **Frames.** `mapping/start` on a new site (or with `reset`) maps in the current map frame, or
+  takes the current pose as origin when not localized. Continuing a site that has a map or tags
+  needs the robot localized in _its_ frame: on one of its tags or by a pose estimate on its map
+  (an `origin` localization at boot does not count); otherwise `localization/start` must find a
+  tag first.
+- **Which scans.** Points between `scan.height_min` and `scan.height_max` above the floor,
+  measured in the map frame (floor = base_link minus `robot.base_height`; localization levels
+  odom with the IMU, so the band holds while the body pitches), minus the robot footprint. Scans
+  taken while map->odom changes (a correction in flight) are skipped; a pose jump beyond
+  `gate.max_jump_m` + max speed \* dt holds integration until a scan agrees with the map again.
+  The grid never grows beyond `grid.max_size_m` per side.
+- **Poses.** Scans are integrated at the TF pose. `refine.enabled` matches each scan on the
+  current grid first (gated on score and ambiguity); it is off by default: it sharpens walls
+  under small pose errors, but its ambiguity gate separates a corridor from a room only by a
+  factor of two. There is no loop closure: a pose graph over scan matches is future work.
 
 ## Launch
 
 ```bash
-ros2 launch dharma_mapping mapping.launch.py sites_dir:=~/maps
+ros2 launch dharma_mapping mapping.launch.py sites_dir:=~/maps robot_params:=robot.yaml
 ros2 service call /mapping/start dharma_interfaces/srv/StartMapping "{site: lobby, reset: true}"
 ros2 service call /mapping/save std_srvs/srv/Trigger
-ros2 service call /site/save_poi dharma_interfaces/srv/SavePoi "{poi: {name: Fountain}, at_robot_pose: true}"
+ros2 service call /mapping/stop std_srvs/srv/Trigger
+ros2 service call /route/start std_srvs/srv/Trigger
+ros2 service call /route/mark_stop_point dharma_interfaces/srv/MarkStopPoint "{dwell_sec: 5.0}"
+ros2 service call /route/stop std_srvs/srv/Trigger
 ```
+
+Arguments: `params_file`, `robot_params`, `use_sim_time`, `log_level`, `sites_dir`, `site`,
+`start_mapping`. Empty arguments never override a value from a params file.
 
 ## Build
 
-Needs [`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces), pulled in by `deps.repos`.
+Needs [`dharma_utils`](https://github.com/DarmawanRobotics/dharma_utils) and
+[`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces), pulled in by `deps.repos`.
 
 ```bash
 mkdir -p ~/ws/src && cd ~/ws/src
 git clone git@github.com:DarmawanRobotics/dharma_mapping.git
-vcs import . < dharma_mapping/deps.repos           # dharma_interfaces
+vcs import . < dharma_mapping/deps.repos
 cd ~/ws && rosdep install --from-paths src --ignore-src -y
-colcon build && colcon test
+colcon build && colcon test && colcon test-result --verbose
 ```
 
 ## Dharma
 
 Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one repository per part:
+[utils](https://github.com/DarmawanRobotics/dharma_utils) ·
 [interfaces](https://github.com/DarmawanRobotics/dharma_interfaces) ·
 [odometry](https://github.com/DarmawanRobotics/dharma_odometry) ·
 [localization](https://github.com/DarmawanRobotics/dharma_localization) ·
