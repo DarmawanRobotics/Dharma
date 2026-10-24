@@ -5,13 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+from rclpy.callback_groups import ReentrantCallbackGroup
+from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile
 from rclpy.time import Time
-from tf2_ros import (
-    StaticTransformBroadcaster,
-    TransformBroadcaster,
-    TransformException,
-    TransformListener,
-)
+from tf2_msgs.msg import TFMessage
+from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster, TransformException
 import yaml
 
 from dharma_utils.math import Pose2D
@@ -34,13 +32,62 @@ class TfResult:
         return Pose2D.from_matrix(self.matrix)
 
 
+GLOBAL_TF = '/tf'
+GLOBAL_TF_STATIC = '/tf_static'
+AUTHORITY = 'default_authority'
+
+
+class GlobalTfListener:
+    """
+    Feed a tf2 buffer from /tf and /tf_static, also for a node in a namespace.
+
+    Same subscriptions as tf2_ros.TransformListener of Galactic+ (QoS depth 100, static
+    transient local, a reentrant group); Foxy's listener subscribes to the relative 'tf' /
+    'tf_static', so a namespaced node would hear /<ns>/tf instead of the broadcasters' /tf.
+    """
+
+    def __init__(self, buffer, node, depth: int = 100):
+        self.buffer = buffer
+        self.node = node
+        self.group = ReentrantCallbackGroup()
+        dynamic = QoSProfile(
+            depth=depth, durability=DurabilityPolicy.VOLATILE, history=HistoryPolicy.KEEP_LAST
+        )
+        latched = QoSProfile(
+            depth=depth,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL,
+            history=HistoryPolicy.KEEP_LAST,
+        )
+        self.tf_sub = node.create_subscription(
+            TFMessage, GLOBAL_TF, self.callback, dynamic, callback_group=self.group
+        )
+        self.tf_static_sub = node.create_subscription(
+            TFMessage, GLOBAL_TF_STATIC, self.static_callback, latched, callback_group=self.group
+        )
+
+    def callback(self, msg: TFMessage):
+        """Add dynamic transforms to the buffer."""
+        for transform in msg.transforms:
+            self.buffer.set_transform(transform, AUTHORITY)
+
+    def static_callback(self, msg: TFMessage):
+        """Add static transforms to the buffer."""
+        for transform in msg.transforms:
+            self.buffer.set_transform_static(transform, AUTHORITY)
+
+    def unregister(self):
+        """Destroy both subscriptions."""
+        self.node.destroy_subscription(self.tf_sub)
+        self.node.destroy_subscription(self.tf_static_sub)
+
+
 class TfCache:
     """TF buffer and listener on a node; static transforms are cached once found."""
 
     def __init__(self, node, cache_sec: float = 10.0):
         self.node = node
         self.buffer = compat.tf_buffer(cache_sec)
-        self.listener = TransformListener(self.buffer, node)
+        self.listener = GlobalTfListener(self.buffer, node)
         self._static: dict[tuple[str, str], np.ndarray] = {}
         self.error = ''
 
