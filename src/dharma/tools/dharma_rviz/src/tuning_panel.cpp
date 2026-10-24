@@ -1,106 +1,46 @@
 #include "dharma_rviz/tuning_panel.hpp"
 
-#include <chrono>
-#include <cmath>
-#include <fstream>
-#include <limits>
-
 #include <QDir>
-#include <QDoubleSpinBox>
 #include <QFileDialog>
-#include <QFormLayout>
 #include <QHBoxLayout>
-#include <QLineEdit>
-#include <QSpinBox>
-#include <QStringList>
+#include <QSaveFile>
 #include <QVBoxLayout>
 
 #include <pluginlib/class_list_macros.hpp>
+
+#include "dharma_rviz/common/params.hpp"
+#include "dharma_rviz/common/yaml.hpp"
+#include "dharma_rviz/tuning/param_yaml.hpp"
 
 namespace dharma_rviz
 {
 
 namespace
 {
-using ParamType = rclcpp::ParameterType;
+const QStringList kNodes = {"/path_follower_node", "/obstacle_avoidance_node", "/planner_node",
+                            "/path_loader_node",   "/control_mux_node",        "/lidar_sector_node",
+                            "/localization_node"};
 
-/// Options of the parameters that select an algorithm; their groups are hidden unless selected.
-const std::map<std::string, std::vector<std::string>> kSelectors = {
-  {"controller", {"holonomic", "pure_pursuit", "pid", "mppi", "lqr", "stanley"}},
-  {"algorithm", {"braitenberg", "vfh", "potential_field", "follow_gap"}},
-};
-
-const QStringList kNodes = {
-  "/path_follower_node", "/obstacle_avoidance_node", "/path_loader_node", "/lidar_sector_node",
-  "/localization_node"};
-
-/// Format a double so it reads back as a double from YAML (always has a '.' or exponent).
-std::string yamlDouble(double v)
+QPushButton * button(const QString & text, QWidget * parent = nullptr)
 {
-  std::string s = QString::number(v, 'g', 12).toStdString();
-  if (s.find_first_of(".einn") == std::string::npos) {
-    s += ".0";
-  }
-  return s;
-}
-
-/// Quote a string for YAML.
-std::string yamlString(const std::string & s)
-{
-  std::string out = "\"";
-  for (char c : s) {
-    if (c == '"' || c == '\\') {
-      out += '\\';
-    }
-    out += c;
-  }
-  return out + "\"";
-}
-
-/// Serialise one parameter value for a ROS 2 parameter YAML file.
-std::string yamlValue(const rclcpp::Parameter & p)
-{
-  switch (p.get_type()) {
-    case ParamType::PARAMETER_BOOL:
-      return p.as_bool() ? "true" : "false";
-    case ParamType::PARAMETER_INTEGER:
-      return std::to_string(p.as_int());
-    case ParamType::PARAMETER_DOUBLE:
-      return yamlDouble(p.as_double());
-    case ParamType::PARAMETER_STRING:
-      return yamlString(p.as_string());
-    case ParamType::PARAMETER_STRING_ARRAY: {
-        std::string out = "[";
-        for (const auto & s : p.as_string_array()) {
-          out += (out.size() > 1 ? ", " : "") + yamlString(s);
-        }
-        return out + "]";
-      }
-    default:
-      return p.value_to_string();
-  }
-}
-
-/// Spin-box step that suits the magnitude of a value.
-double stepFor(double v)
-{
-  const double magnitude = std::abs(v);
-  return magnitude >= 1.0 ? 0.1 : magnitude >= 0.1 ? 0.01 : 0.001;
+  return new QPushButton(text, parent);
 }
 }  // namespace
 
-TuningPanel::TuningPanel(QWidget * parent)
-: RosPanel("rviz_tuning_panel", 360, parent)
+TuningPanel::TuningPanel(QWidget * parent) : RosPanel("tuning", 380, parent)
 {
   node_combo_ = new QComboBox;
   node_combo_->setEditable(true);
   node_combo_->addItems(kNodes);
-  load_button_ = new QPushButton("Load");
+  refresh_button_ = button("↻");
+  refresh_button_->setToolTip("List the running nodes");
+  load_button_ = button("Load");
   auto * node_row = new QHBoxLayout;
   node_row->addWidget(node_combo_, 1);
+  node_row->addWidget(refresh_button_);
   node_row->addWidget(load_button_);
 
-  selector_label_ = new QLabel("algorithm");
+  selector_label_ = new QLabel("implementation");
   selector_combo_ = new QComboBox;
   selector_combo_->setEnabled(false);
   auto * selector_row = new QHBoxLayout;
@@ -108,7 +48,7 @@ TuningPanel::TuningPanel(QWidget * parent)
   selector_row->addWidget(selector_combo_, 1);
 
   live_check_ = new QCheckBox("Apply on change");
-  live_check_->setChecked(true);
+  live_check_->setChecked(false);  // edits are sent with Apply unless asked for
   show_all_check_ = new QCheckBox("Show all groups");
   auto * option_row = new QHBoxLayout;
   option_row->addWidget(live_check_);
@@ -117,13 +57,11 @@ TuningPanel::TuningPanel(QWidget * parent)
   scroll_ = new QScrollArea;
   scroll_->setWidgetResizable(true);
   scroll_->setMinimumHeight(250);
-
-  apply_button_ = new QPushButton("Apply");
-  save_button_ = new QPushButton("Save YAML...");
+  apply_button_ = button("Apply");
+  save_button_ = button("Save YAML...");
   auto * action_row = new QHBoxLayout;
   action_row->addWidget(apply_button_);
   action_row->addWidget(save_button_);
-
   status_label_ = new QLabel("pick a node and press Load");
   status_label_->setWordWrap(true);
 
@@ -134,66 +72,72 @@ TuningPanel::TuningPanel(QWidget * parent)
   layout->addWidget(scroll_, 1);
   layout->addLayout(action_row);
   layout->addWidget(status_label_);
-
   auto * main_layout = new QVBoxLayout;
   main_layout->setContentsMargins(4, 4, 4, 4);
   main_layout->addWidget(makeGroup("Parameter Tuning", layout), 1);
   setLayout(main_layout);
 
+  loader_ = new ParamLoader(this);
+
+  connect(refresh_button_, &QPushButton::clicked, this, &TuningPanel::onRefreshNodes);
   connect(load_button_, &QPushButton::clicked, this, &TuningPanel::onLoad);
   connect(apply_button_, &QPushButton::clicked, this, &TuningPanel::onApply);
   connect(save_button_, &QPushButton::clicked, this, &TuningPanel::onSaveYaml);
   connect(
     selector_combo_, QOverload<int>::of(&QComboBox::activated), this,
     &TuningPanel::onSelectorActivated);
-  connect(show_all_check_, &QCheckBox::toggled, this, [this](bool) {render();});
+  connect(show_all_check_, &QCheckBox::toggled, this, [this](bool) { render(); });
 }
 
-void TuningPanel::setupRos() {}
+void TuningPanel::onRefreshNodes()
+{
+  if (!node_) {
+    return;
+  }
+  const QString current = node_combo_->currentText();
+  node_combo_->clear();
+  for (const auto & name : node_->get_node_names()) {
+    if (name.rfind("/dharma_rviz_", 0) != 0 && name.rfind("/rviz", 0) != 0) {
+      node_combo_->addItem(QString::fromStdString(name));
+    }
+  }
+  node_combo_->setCurrentText(current);
+}
 
 void TuningPanel::onLoad()
 {
-  target_ = node_combo_->currentText().trimmed().toStdString();
-  if (target_.empty()) {
+  std::string target = node_combo_->currentText().trimmed().toStdString();
+  if (target.empty() || !node_) {
     return;
   }
-  if (target_.front() != '/') {
-    target_ = "/" + target_;
-  }
+  target_ = target.front() == '/' ? target : "/" + target;
+  ++generation_;  // set_parameters answers for an older target no longer touch the form
+  // Drop the previous node's form first: Apply must never send its values to the new target.
+  params_.clear();
+  dirty_.clear();
+  form_ = nullptr;
+  scroll_->setWidget(new QWidget);  // deletes the previous form
+  selector_combo_->clear();
+  selector_combo_->setEnabled(false);
   client_ = std::make_shared<rclcpp::AsyncParametersClient>(node_, target_);
-  if (!client_->wait_for_service(std::chrono::milliseconds(1000))) {
-    setStatus(status_label_, target_ + " is not running", "#ffcc00");
-    return;
-  }
-  setStatus(status_label_, "loading " + target_ + "...", "#ffffff");
-  client_->list_parameters(
-    {}, 0, [this](std::shared_future<rcl_interfaces::msg::ListParametersResult> listed) {
-      std::vector<std::string> names;
-      for (const auto & name : listed.get().names) {
-        if (name.rfind("qos_overrides", 0) != 0 && name != "use_sim_time") {
-          names.push_back(name);
-        }
+  setStatus(status_label_, "loading " + target_ + "...", Tone::Pending);
+  loader_->load(
+    client_, target_, [this](bool ok, const std::string & message, ParamLoader::Params params) {
+      if (ok) {
+        params_ = std::move(params);
+        render();
       }
-      client_->get_parameters(
-        names, [this](std::shared_future<std::vector<rclcpp::Parameter>> values) {
-          params_.clear();
-          for (const auto & p : values.get()) {
-            params_.emplace(p.get_name(), p);
-          }
-          dirty_.clear();
-          render();
-          setStatus(
-            status_label_, "loaded " + std::to_string(params_.size()) + " parameters",
-            "#88ff88");
-        });
+      setStatus(status_label_, message, ok ? Tone::Good : Tone::Warn);
     });
 }
 
-std::string TuningPanel::selectorName() const
+std::string TuningPanel::selector() const
 {
-  for (const auto & [name, options] : kSelectors) {
-    (void)options;
-    if (params_.count(name)) {
+  for (const auto & name : selectorNames()) {
+    const auto it = params_.find(name);
+    if (
+      it != params_.end() &&
+      it->second.value.get_type() == rclcpp::ParameterType::PARAMETER_STRING) {
       return name;
     }
   }
@@ -202,245 +146,131 @@ std::string TuningPanel::selectorName() const
 
 void TuningPanel::render()
 {
-  rendering_ = true;
-  editors_.clear();
-
-  const std::string selector = selectorName();
-  const std::string selected = selector.empty() ? "" : params_.at(selector).as_string();
+  const std::string name = selector();
   selector_combo_->clear();
-  selector_combo_->setEnabled(!selector.empty());
-  selector_label_->setText(selector.empty() ? "algorithm" : QString::fromStdString(selector));
-  std::set<std::string> algorithm_groups;
-  if (!selector.empty()) {
-    for (const auto & option : kSelectors.at(selector)) {
-      selector_combo_->addItem(QString::fromStdString(option));
-      algorithm_groups.insert(option);
+  selector_combo_->setEnabled(false);
+  selector_label_->setText(name.empty() ? "implementation" : QString::fromStdString(name));
+  if (!name.empty()) {
+    const ParamInfo & info = params_.at(name);
+    for (const auto & choice : selectorChoices(name, parseChoices(info.descriptor.description))) {
+      selector_combo_->addItem(QString::fromStdString(choice));
     }
-    selector_combo_->setCurrentText(QString::fromStdString(selected));
-  }
-
-  // Group by the prefix before the first dot: general first, then the selected algorithm.
-  std::map<std::string, std::vector<std::string>> groups;
-  for (const auto & [name, param] : params_) {
-    (void)param;
-    if (name == selector) {
-      continue;
+    const QString current = QString::fromStdString(info.value.as_string());
+    if (selector_combo_->findText(current) < 0) {
+      selector_combo_->addItem(current);
     }
-    const auto dot = name.find('.');
-    groups[dot == std::string::npos ? "general" : name.substr(0, dot)].push_back(name);
+    selector_combo_->setCurrentText(current);
+    selector_combo_->setEnabled(!info.descriptor.read_only);
   }
-  std::vector<std::string> order;
-  if (groups.count("general")) {
-    order.push_back("general");
-  }
-  if (groups.count(selected)) {
-    order.push_back(selected);
-  }
-  for (const auto & [group, names] : groups) {
-    (void)names;
-    if (group == "general" || group == selected) {
-      continue;
-    }
-    if (algorithm_groups.count(group) && !show_all_check_->isChecked()) {
-      continue;
-    }
-    order.push_back(group);
-  }
-
-  auto * content = new QWidget;
-  auto * vbox = new QVBoxLayout(content);
-  vbox->setContentsMargins(0, 0, 0, 0);
-  for (const auto & group : order) {
-    auto * form = new QFormLayout;
-    for (const auto & name : groups[group]) {
-      const auto dot = name.find('.');
-      const std::string label = dot == std::string::npos ? name : name.substr(dot + 1);
-      form->addRow(QString::fromStdString(label), makeEditor(name, params_.at(name)));
-    }
-    vbox->addWidget(makeGroup(QString::fromStdString(group), form));
-  }
-  vbox->addStretch();
-  scroll_->setWidget(content);  // deletes the previous form
-  rendering_ = false;
+  form_ = new ParamForm(params_, name, show_all_check_->isChecked());
+  connect(form_, &ParamForm::edited, this, &TuningPanel::onEdited);
+  scroll_->setWidget(form_);  // deletes the previous form
+  dirty_.clear();             // the new form shows the stored values
 }
 
-QWidget * TuningPanel::makeEditor(const std::string & name, const rclcpp::Parameter & param)
+void TuningPanel::onEdited(const QString & name)
 {
-  QWidget * editor = nullptr;
-  switch (param.get_type()) {
-    case ParamType::PARAMETER_BOOL: {
-        auto * box = new QCheckBox;
-        box->setChecked(param.as_bool());
-        connect(box, &QCheckBox::toggled, this, [this, name](bool) {markDirty(name);});
-        editor = box;
-        break;
-      }
-    case ParamType::PARAMETER_INTEGER: {
-        auto * spin = new QSpinBox;
-        spin->setRange(-1000000000, 1000000000);
-        spin->setValue(static_cast<int>(param.as_int()));
-        spin->setKeyboardTracking(false);
-        connect(
-          spin, QOverload<int>::of(&QSpinBox::valueChanged), this,
-          [this, name](int) {markDirty(name);});
-        editor = spin;
-        break;
-      }
-    case ParamType::PARAMETER_DOUBLE: {
-        auto * spin = new QDoubleSpinBox;
-        spin->setRange(-1e6, 1e6);
-        spin->setDecimals(4);
-        spin->setValue(param.as_double());
-        spin->setSingleStep(stepFor(param.as_double()));
-        spin->setKeyboardTracking(false);
-        connect(
-          spin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
-          [this, name](double) {markDirty(name);});
-        editor = spin;
-        break;
-      }
-    case ParamType::PARAMETER_STRING:
-    case ParamType::PARAMETER_STRING_ARRAY: {
-        auto * line = new QLineEdit;
-        if (param.get_type() == ParamType::PARAMETER_STRING) {
-          line->setText(QString::fromStdString(param.as_string()));
-        } else {
-          QStringList items;
-          for (const auto & s : param.as_string_array()) {
-            items << QString::fromStdString(s);
-          }
-          line->setText(items.join(", "));
-        }
-        connect(line, &QLineEdit::editingFinished, this, [this, name]() {markDirty(name);});
-        editor = line;
-        break;
-      }
-    default: {
-        auto * line = new QLineEdit(QString::fromStdString(param.value_to_string()));
-        line->setReadOnly(true);
-        editor = line;
-        break;
-      }
-  }
-  editors_[name] = editor;
-  return editor;
-}
-
-rclcpp::Parameter TuningPanel::editorValue(const std::string & name) const
-{
-  const auto & original = params_.at(name);
-  const auto it = editors_.find(name);
-  if (it == editors_.end()) {
-    return original;
-  }
-  QWidget * w = it->second;
-  switch (original.get_type()) {
-    case ParamType::PARAMETER_BOOL:
-      return rclcpp::Parameter(name, static_cast<QCheckBox *>(w)->isChecked());
-    case ParamType::PARAMETER_INTEGER:
-      return rclcpp::Parameter(name, static_cast<int64_t>(static_cast<QSpinBox *>(w)->value()));
-    case ParamType::PARAMETER_DOUBLE:
-      return rclcpp::Parameter(name, static_cast<QDoubleSpinBox *>(w)->value());
-    case ParamType::PARAMETER_STRING:
-      return rclcpp::Parameter(name, static_cast<QLineEdit *>(w)->text().toStdString());
-    case ParamType::PARAMETER_STRING_ARRAY: {
-        std::vector<std::string> items;
-        for (const auto & s : static_cast<QLineEdit *>(w)->text().split(',')) {
-          items.push_back(s.trimmed().toStdString());
-        }
-        return rclcpp::Parameter(name, items);
-      }
-    default:
-      return original;
-  }
-}
-
-void TuningPanel::markDirty(const std::string & name)
-{
-  if (rendering_) {
-    return;
-  }
-  dirty_.insert(name);
+  dirty_.insert(name.toStdString());
   if (live_check_->isChecked()) {
     onApply();
   } else {
-    setStatus(status_label_, std::to_string(dirty_.size()) + " change(s) pending", "#ffff88");
+    setStatus(
+      status_label_, std::to_string(dirty_.size()) + " change(s) pending: Apply", Tone::Busy);
   }
 }
 
 void TuningPanel::onApply()
 {
-  if (!client_ || dirty_.empty()) {
+  if (!client_ || !form_ || dirty_.empty()) {
     return;
   }
   std::vector<rclcpp::Parameter> changes;
   for (const auto & name : dirty_) {
-    changes.push_back(editorValue(name));
+    std::string error;
+    const auto value = form_->value(name, error);
+    if (!value) {
+      setStatus(status_label_, name + ": " + error, Tone::Bad);
+      return;
+    }
+    changes.push_back(*value);
   }
-  sendParameters(changes, false);
+  send(changes, false);
 }
 
 void TuningPanel::onSelectorActivated(int index)
 {
-  const std::string selector = selectorName();
-  if (rendering_ || !client_ || selector.empty() || index < 0) {
+  const std::string name = selector();
+  if (!client_ || name.empty() || index < 0) {
     return;
   }
-  const std::string value = selector_combo_->itemText(index).toStdString();
-  sendParameters({rclcpp::Parameter(selector, value)}, true);
+  send({rclcpp::Parameter(name, selector_combo_->itemText(index).toStdString())}, true);
 }
 
-void TuningPanel::sendParameters(const std::vector<rclcpp::Parameter> & params, bool rerender)
+void TuningPanel::send(const std::vector<rclcpp::Parameter> & params, bool rerender)
 {
-  client_->set_parameters(
-    params,
-    [this, params, rerender](
-      std::shared_future<std::vector<rcl_interfaces::msg::SetParametersResult>> future) {
+  // The request keeps its own client: a Load of another node meanwhile cannot redirect it.
+  auto client = client_;
+  const int generation = generation_;
+  const std::string target = target_;
+  client->set_parameters(
+    params, [this, client, generation, target, params, rerender](
+              std::shared_future<std::vector<rcl_interfaces::msg::SetParametersResult>> future) {
       const auto results = future.get();
+      const bool current = generation == generation_;
       std::string failures;
       for (size_t i = 0; i < results.size() && i < params.size(); ++i) {
         const std::string & name = params[i].get_name();
-        if (results[i].successful) {
-          params_.insert_or_assign(name, params[i]);
-          dirty_.erase(name);
-        } else {
+        if (!results[i].successful) {
           failures += name + ": " + results[i].reason + "\n";
+        } else if (current && params_.count(name)) {
+          params_.at(name).value = params[i];
+          dirty_.erase(name);
         }
       }
-      if (rerender) {
+      if (current && rerender) {
         render();
       }
       if (failures.empty()) {
         setStatus(
-          status_label_, "applied " + std::to_string(params.size()) + " parameter(s)", "#88ff88");
+          status_label_, "applied " + std::to_string(params.size()) + " parameter(s) to " + target,
+          Tone::Good);
       } else {
-        setStatus(status_label_, "rejected:\n" + failures, "#ff8888");
+        setStatus(status_label_, target + " rejected:\n" + failures, Tone::Bad);
       }
     });
 }
 
 void TuningPanel::onSaveYaml()
 {
-  if (params_.empty()) {
-    setStatus(status_label_, "nothing loaded", "#ffcc00");
+  if (params_.empty() || !form_) {
+    setStatus(status_label_, "nothing loaded", Tone::Warn);
     return;
+  }
+  std::vector<rclcpp::Parameter> values;
+  for (const auto & [name, info] : params_) {
+    (void)info;
+    std::string error;
+    const auto value = form_->value(name, error);
+    if (!value) {
+      setStatus(status_label_, name + ": " + error, Tone::Bad);
+      return;
+    }
+    values.push_back(*value);
   }
   const std::string node_name = target_.substr(target_.find_last_of('/') + 1);
   const QString path = QFileDialog::getSaveFileName(
-    this, "Save parameters", QDir::homePath() + "/" + QString::fromStdString(node_name) +
-    "_tuned.yaml", "YAML (*.yaml)");
+    this, "Save parameters",
+    QDir::homePath() + "/" + QString::fromStdString(node_name) + "_tuned.yaml", "YAML (*.yaml)");
   if (path.isEmpty()) {
     return;
   }
-  std::ofstream out(path.toStdString());
-  out << node_name << ":\n  ros__parameters:\n";
-  for (const auto & [name, param] : params_) {
-    (void)param;
-    out << "    " << name << ": " << yamlValue(editorValue(name)) << "\n";
-  }
+  QSaveFile file(path);  // written to a temporary file, renamed on commit
+  const QByteArray text = QByteArray::fromStdString(parametersYaml(node_name, values));
+  const bool ok =
+    file.open(QIODevice::WriteOnly) && file.write(text) == text.size() && file.commit();
   setStatus(
-    status_label_, out.good() ? "saved " + path.toStdString() : "could not write file",
-    out.good() ? "#88ff88" : "#ff8888");
+    status_label_, ok ? "saved " + path.toStdString() : "could not write " + path.toStdString(),
+    replyTone(ok));
 }
 
 }  // namespace dharma_rviz
