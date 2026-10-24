@@ -1,4 +1,6 @@
-"""Follow the gap: bubble the nearest obstacle, aim at the centre of the widest free gap."""
+"""Follow the gap: inflate the obstacles by the body, aim at the centre of the widest gap."""
+
+from __future__ import annotations
 
 from dataclasses import dataclass
 import math
@@ -15,7 +17,11 @@ class FollowGapConfig:
     """Parameters of the follow-the-gap policy."""
 
     bubble_radius: float = param(
-        0.45, min=0.0, max=5.0, unit='m', doc='safety bubble around the nearest obstacle'
+        0.45,
+        min=0.0,
+        max=5.0,
+        unit='m',
+        doc='safety bubble around the nearest obstacle (at least half_width + body_margin)',
     )
     steering_gain: float = param(1.0, min=0.0, max=5.0, doc='fraction of the gap heading taken')
     velocity_gain: float = param(1.0, min=0.0, max=10.0, doc='slow-down per unit frontal danger')
@@ -23,7 +29,14 @@ class FollowGapConfig:
 
 @POLICIES.register('follow_gap')
 class FollowGapAvoidance(AvoidancePolicy):
-    """Only while the frontal cone holds an obstacle, steer to the widest gap's centre."""
+    """
+    Only while the frontal cone holds an obstacle, steer to the widest gap's centre.
+
+    Every obstacle within safe_distance is inflated by the body (half width + body_margin) and
+    the nearest one by bubble_radius when that is larger, so the gap is a course the body
+    passes. A centre beyond max_heading_offset_deg is moved to the nearest heading of the gap
+    within it; a gap entirely beyond it is no way out (slow to a stop).
+    """
 
     Config = FollowGapConfig
 
@@ -35,12 +48,21 @@ class FollowGapAvoidance(AvoidancePolicy):
         scale = max(0.0, 1.0 - cfg.velocity_gain * max(0.0, 1.0 - frontal / safe))
         if frontal >= safe:
             return AvoidanceOut(velocity_scale=scale)
+        obstacle = ranges < safe
         nearest = int(np.argmin(ranges))
         half = math.atan2(cfg.bubble_radius, max(float(ranges[nearest]), 1e-3))
-        free = (ranges >= safe) & (np.abs(angles - angles[nearest]) > half)
+        bubble = np.abs(
+            np.arctan2(np.sin(angles - angles[nearest]), np.cos(angles - angles[nearest]))
+        )
+        free = ~obstacle & (bubble > half)
+        free &= ~self.blocked_headings(angles, ranges, obstacle, scan.angle_increment)
         gaps = runs(free)
         if not gaps:
             return AvoidanceOut(velocity_scale=0.0)
         start, end = max(gaps, key=lambda g: g[1] - g[0])
-        centre = 0.5 * (angles[start] + angles[end])
-        return AvoidanceOut(heading_offset=cfg.steering_gain * centre, velocity_scale=scale)
+        limit = math.radians(self.shared.max_heading_offset_deg)
+        lo, hi = max(float(angles[start]), -limit), min(float(angles[end]), limit)
+        if lo > hi:
+            return AvoidanceOut(velocity_scale=0.0)
+        heading = min(hi, max(lo, 0.5 * float(angles[start] + angles[end])))
+        return AvoidanceOut(heading_offset=cfg.steering_gain * heading, velocity_scale=scale)

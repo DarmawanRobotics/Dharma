@@ -19,7 +19,7 @@ class ObstacleAvoidanceNode(DharmaNode):
     def __init__(self, **kwargs):
         super().__init__('obstacle_avoidance_node', **kwargs)
         self.config = self.declare_config(AvoidanceConfig)
-        self.robot = self.declare_robot()  # declares the shared robot.* parameters
+        self.robot = self.declare_robot()  # the body width of the heading choice
         builtin = {f.name for f in fields(AvoidanceConfig)}
         self.plugin_configs = {
             name: self.declare_config(POLICIES.get(name).Config, f'{name}.')
@@ -28,6 +28,7 @@ class ObstacleAvoidanceNode(DharmaNode):
         }
         self.policy = self.build()
         self.config.on_change(lambda old, new: self.rebuild())
+        self.robot.on_change(lambda old, new: self.rebuild())
         for cfg in self.plugin_configs.values():
             cfg.on_change(lambda old, new: self.rebuild())
         self.avoidance_pub = self.create_publisher(
@@ -50,7 +51,7 @@ class ObstacleAvoidanceNode(DharmaNode):
         section = cfg.policy_config()
         if cfg.policy in self.plugin_configs:
             section = self.plugin_configs[cfg.policy].value
-        return POLICIES.create(cfg.policy, cfg.shared, section)
+        return POLICIES.create(cfg.policy, cfg.shared, section, robot=self.robot.value)
 
     def rebuild(self):
         """Apply new parameters."""

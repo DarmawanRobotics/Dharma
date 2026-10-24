@@ -8,7 +8,7 @@ import pytest
 from dharma_navigation.core.avoidance import POLICIES, AvoidanceOut, AvoidanceShared
 from dharma_navigation.core.avoidance.smoothing import AsymmetricSmoother
 from dharma_navigation.core.scan import SectorScanData, body_extent
-from dharma_utils.robot import Footprint
+from dharma_utils.robot import Footprint, Limits, RobotProfile
 
 N, ANGLE_MIN = 32, -math.pi / 2
 INC = math.pi / N
@@ -22,8 +22,13 @@ def scan(fn) -> SectorScanData:
     return SectorScanData.of(ANGLE_MIN, INC, 8.0, ranges)
 
 
-def make(name, shared=SHARED):
-    return POLICIES.create(name, shared)
+SMALL = RobotProfile(
+    kinematics='diff', footprint=Footprint(0.2, 0.2, 0.15), limits=Limits(max_vy=0.0)
+)
+
+
+def make(name, shared=SHARED, robot=SMALL):
+    return POLICIES.create(name, shared, robot=robot)
 
 
 def test_every_builtin_is_registered():
@@ -102,3 +107,58 @@ def test_body_extent():
     fp = Footprint(front=0.4, rear=0.3, half_width=0.25)
     ext = body_extent(fp, np.array([0.0, math.pi / 2, math.pi]))
     assert ext == pytest.approx([0.4, 0.25, 0.3])
+
+
+ROBOT = RobotProfile(kinematics='diff', limits=Limits(max_vy=0.0))  # half_width 0.28 m
+MARGIN = AvoidanceShared().body_margin
+
+
+def person_scan(x, y, r=0.25, n=N, angle_min=ANGLE_MIN, inc=INC) -> SectorScanData:
+    """Sector scan (nearest range per sector) of someone standing at x, y."""
+    ranges = np.full(n, 8.0)
+    for a in np.linspace(0.0, 2.0 * math.pi, 180, endpoint=False):
+        px, py = x + r * math.cos(a), y + r * math.sin(a)
+        i = int(np.floor((math.atan2(py, px) - angle_min) / inc))
+        if 0 <= i < n:
+            ranges[i] = min(ranges[i], math.hypot(px, py))
+    return SectorScanData.of(angle_min, inc, 8.0, ranges)
+
+
+def course_clearance(heading: float, scan: SectorScanData, horizon: float) -> float:
+    """Smallest distance of the scan points (sector centres) from the straight course."""
+    pts = scan.points(edges=False).points
+    along = pts[:, 0] * math.cos(heading) + pts[:, 1] * math.sin(heading)
+    across = np.abs(-pts[:, 0] * math.sin(heading) + pts[:, 1] * math.cos(heading))
+    ahead = (along > 0.0) & (np.hypot(pts[:, 0], pts[:, 1]) < horizon)
+    return float(across[ahead].min()) if ahead.any() else math.inf
+
+
+@pytest.mark.parametrize('name', ['vfh', 'follow_gap'])
+@pytest.mark.parametrize('y', [-0.1, 0.0, 0.15])
+def test_chosen_heading_is_a_collision_free_course(name, y):
+    """E4 reactive 1: a gap heading -14 deg past a person 1 m ahead hit the body; the course
+    keeps the half width plus body_margin from every obstacle within safe_distance."""
+    shared = AvoidanceShared(safe_distance=1.5, emergency_distance=0.5, smoothing=0.0)
+    scan_ = person_scan(1.0, y)
+    out = make(name, shared, ROBOT).update(scan_)
+    hw = ROBOT.footprint.half_width
+    assert out.velocity_scale > 0.0
+    assert course_clearance(out.heading_offset, scan_, 1.5) >= hw + MARGIN - 0.03
+    assert abs(out.heading_offset) > math.radians(14.0)
+
+
+def test_omni_robot_sweeps_its_footprint_on_a_diagonal():
+    """An omni robot keeps its yaw: moving at 90 deg it sweeps its length, not its width."""
+    omni = make('vfh', robot=RobotProfile())
+    extent = omni.half_extent(np.array([0.0, math.pi / 2, math.pi / 4]))
+    fp = RobotProfile().footprint
+    assert extent[:2] == pytest.approx([fp.half_width, fp.front])
+    assert extent[2] > fp.half_width
+    assert make('vfh', robot=ROBOT).half_extent(np.array([math.pi / 4])) == pytest.approx(0.28)
+
+
+def test_vfh_inflation_grows_as_the_obstacle_comes_closer():
+    shared = AvoidanceShared(safe_distance=2.5, emergency_distance=0.5, smoothing=0.0)
+    far = abs(make('vfh', shared, ROBOT).update(person_scan(2.0, 0.0)).heading_offset)
+    near = abs(make('vfh', shared, ROBOT).update(person_scan(1.0, 0.0)).heading_offset)
+    assert near > far > 0.0
