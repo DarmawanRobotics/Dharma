@@ -37,8 +37,9 @@ def sector_points(
 ) -> SectorPoints:
     """Convert sector ranges: >= range_max is free, <= 0 or NaN is blocked."""
     r = np.asarray(ranges, dtype=float)
-    blocked = ~np.isfinite(r) | (r <= BLOCKED_RANGE)
-    hits = ~blocked & (r < range_max - 1e-3)
+    with np.errstate(invalid='ignore'):  # NaN compares False; numpy < 1.16 also warns
+        blocked = ~np.isfinite(r) | (r <= BLOCKED_RANGE)
+        hits = ~blocked & (r < range_max - 1e-3)
     theta = angle_min + (np.arange(len(r)) + 0.5) * angle_increment
     step = abs(angle_increment)
     full = len(r) > 0 and abs(step * len(r) - 2.0 * math.pi) <= step

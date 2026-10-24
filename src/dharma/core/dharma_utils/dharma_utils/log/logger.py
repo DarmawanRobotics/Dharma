@@ -1,5 +1,7 @@
 """Structured logging: log.info('scan dropped', topic=t, age_ms=120), with throttle and once."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 import math
 import threading
@@ -39,7 +41,7 @@ class Logger:
         self._once: set = set()
         self._lock = threading.Lock()
 
-    def bind(self, **context) -> 'Logger':
+    def bind(self, **context) -> Logger:
         """Return a logger that adds context fields to every record."""
         return Logger(self.name, self.sinks, {**self.context, **context})
 
