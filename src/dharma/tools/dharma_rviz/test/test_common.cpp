@@ -13,6 +13,7 @@
 
 #include "dharma_rviz/common/format.hpp"
 #include "dharma_rviz/common/names.hpp"
+#include "dharma_rviz/common/params.hpp"
 #include "dharma_rviz/common/staleness.hpp"
 #include "dharma_rviz/common/tones.hpp"
 #include "dharma_rviz/common/yaml.hpp"
@@ -225,6 +226,38 @@ TEST(Yaml, ParseScalars)
   EXPECT_TRUE(*parseBool("true"));
   EXPECT_FALSE(*parseBool("false"));
   EXPECT_FALSE(parseBool("yes").has_value());
+}
+
+TEST(Params, GroupsAndLabels)
+{
+  EXPECT_EQ(groupOf("speed.max_vx"), "speed");
+  EXPECT_EQ(groupOf("controller"), "general");
+  EXPECT_EQ(labelOf("speed.limits.max"), "limits.max");
+  EXPECT_EQ(labelOf("markers"), "markers");
+  EXPECT_TRUE(hiddenParameter("use_sim_time"));
+  EXPECT_TRUE(hiddenParameter("qos_overrides./tf.publisher.depth"));
+  EXPECT_FALSE(hiddenParameter("speed.max_vx"));
+}
+
+TEST(Params, SelectorChoices)
+{
+  EXPECT_EQ(selectorChoices("policy", {}).size(), 4u);
+  EXPECT_EQ(selectorChoices("controller", {"a", "b"}), (std::vector<std::string>{"a", "b"}));
+  EXPECT_TRUE(selectorChoices("other", {}).empty());
+}
+
+TEST(Params, VisibleGroupsHideOtherImplementations)
+{
+  const std::vector<std::string> names = {"controller", "markers",        "speed.max",
+                                          "pid.kp",     "holonomic.gain", "mppi.samples"};
+  const auto choices = selectorChoices("controller", {});
+  EXPECT_EQ(
+    visibleGroups(names, "pid", choices, false),
+    (std::vector<std::string>{"general", "pid", "speed"}));
+  EXPECT_EQ(
+    visibleGroups(names, "pid", choices, true),
+    (std::vector<std::string>{"general", "pid", "holonomic", "mppi", "speed"}));
+  EXPECT_EQ(visibleGroups({"a", "b.c"}, "", {}, false), (std::vector<std::string>{"general", "b"}));
 }
 
 }  // namespace dharma_rviz

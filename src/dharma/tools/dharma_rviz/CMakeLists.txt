@@ -25,6 +25,7 @@ find_package(Qt5 REQUIRED COMPONENTS Widgets)
 add_library(${PROJECT_NAME}_common STATIC
   src/common/format.cpp
   src/common/names.cpp
+  src/common/params.cpp
   src/common/staleness.cpp
   src/common/tones.cpp
   src/common/yaml.cpp
@@ -47,6 +48,12 @@ set(PANEL_SOURCES
   src/safety_panel.cpp
   src/status_panel.cpp
   src/tag_panel.cpp
+  src/tuning/param_editor.cpp
+  src/tuning/param_form.cpp
+  src/tuning/param_loader.cpp
+  src/tuning/param_yaml.cpp
+  src/tuning/wheel_guard.cpp
+  src/tuning_panel.cpp
 )
 # Headers with Q_OBJECT are listed so AUTOMOC finds them.
 file(GLOB_RECURSE PANEL_HEADERS include/dharma_rviz/*.hpp)
