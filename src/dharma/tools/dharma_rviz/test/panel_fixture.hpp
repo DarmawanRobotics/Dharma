@@ -19,7 +19,8 @@
 class PanelTest : public ::testing::Test
 {
 protected:
-  static void SetUpTestSuite()
+  /// Qt and rclcpp once per process (here, not in SetUpTestSuite: Foxy's gtest 1.8 lacks it).
+  static void initOnce()
   {
     setenv("QT_QPA_PLATFORM", "offscreen", 1);
     static int argc = 1;
@@ -35,6 +36,7 @@ protected:
 
   void SetUp() override
   {
+    initOnce();
     static int count = 0;
     server_ = std::make_shared<rclcpp::Node>("test_server_" + std::to_string(count++));
     executor_ = std::make_shared<rclcpp::executors::SingleThreadedExecutor>();
