@@ -8,9 +8,9 @@ from pathlib import Path
 import rclpy
 import yaml
 
-from dharma_sim.utils.launch_params import node_overrides
 from dharma_utils.io import SiteLayout, read_route, read_tags
 from dharma_utils.ros import compat
+from dharma_utils.ros.launch import node_overrides
 
 ROOT = Path(__file__).resolve().parents[2]
 
