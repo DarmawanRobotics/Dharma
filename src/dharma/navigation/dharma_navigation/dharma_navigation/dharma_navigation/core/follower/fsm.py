@@ -16,6 +16,7 @@ from dharma_navigation.core.follower.command import CommandShaper
 from dharma_navigation.core.follower.guard import MotionGuard
 from dharma_navigation.core.follower.pause import PauseReasons
 from dharma_navigation.core.follower.phases import Phases
+from dharma_navigation.core.follower.reverse import Reverse, ReverseSteps
 from dharma_navigation.core.follower.state import (
     DONE,
     Decision,
@@ -36,7 +37,7 @@ from dharma_utils.robot import RobotProfile
 S = FollowerState
 
 
-class Follower(Phases):
+class Follower(Phases, ReverseSteps):
     """Follow a route: join it, follow it, stop at its stop points, reach its end."""
 
     def __init__(self, config: FollowerConfig, robot: RobotProfile, controller: PathController):
@@ -53,6 +54,7 @@ class Follower(Phases):
         self.state = self.phase = S.INACTIVE
         self.target, self.goal, self.timer, self.lap = 0, False, 0.0, 0
         self.zero_pending = False
+        self.reverse, self.block_note = Reverse(), ''
         self.message = 'no route: call navigation/set_path or navigation/load_path'
         self.events, self.debug, self.inspect = [], {}, None
 
@@ -86,7 +88,7 @@ class Follower(Phases):
     def configure(self, config: FollowerConfig):
         """Apply new parameters, keeping the route and the progress."""
         self.config = config
-        self.supervisor.config = config
+        self.supervisor.configure(config)
         self.approach = FinalApproach(config.approach, self.robot.can_strafe)
         if self.tracker is not None:
             s = self.tracker.progress.s
@@ -113,6 +115,7 @@ class Follower(Phases):
     def stop(self, message: str = 'stopped') -> Command:
         """End the run; returns the zero command to publish now."""
         self.inspection.cancel()
+        self.reverse.end()
         self._finish(S.INACTIVE, message)
         self.zero_pending = False
         return self.shaper.stop()
@@ -125,9 +128,9 @@ class Follower(Phases):
         """Clear the operator pause and a released e-stop."""
         return self.pauses.resume()
 
-    def on_control(self, estop: bool, remote: bool):
-        """Apply control/status."""
-        self.pauses.on_control(estop, remote)
+    def on_control(self, estop: bool, remote: bool, armed: bool = True):
+        """Apply control/status (armed: navigation may drive; neutral commands arm it)."""
+        self.pauses.on_control(estop, remote, armed)
 
     def on_localization(self, localized: bool):
         """Apply localization/status."""
@@ -160,11 +163,13 @@ class Follower(Phases):
             return self._hold(S.PAUSED, f'paused: {", ".join(self.pauses.names())}', False)
         check = self.supervisor.pose(inputs)
         problem = check.problem or self.supervisor.scan(inputs)
-        required = self.config.avoidance_mode != 'off'
-        problem = problem or self.supervisor.avoidance(inputs, required)
+        if self.phase is not S.DWELLING and not self.reverse.active:  # standing or backing up
+            required = self.config.avoidance_mode != 'off'
+            problem = problem or self.supervisor.avoidance(inputs, required)
         if problem is not None:
-            stalled = problem in (Problem.EMERGENCY, Problem.SCAN_BLIND)
-            return self._hold(None, f'{problem.name}: {problem.value}', stalled, inputs.dt)
+            counts = problem in (Problem.EMERGENCY, Problem.SCAN_BLIND)
+            message = f'{problem.name}: {problem.value}'
+            return self._hold(None, message, counts, inputs.dt, check.pose)
         return self._move(inputs, check.pose)
 
     def _move(self, inputs: Inputs, pose: Pose2D) -> Decision:
@@ -174,25 +179,39 @@ class Follower(Phases):
             S.JOINING: self._joining,
             S.DWELLING: self._dwelling,
         }[self.phase]
-        target, stalled, message = step(inputs, pose)
+        target, message = step(inputs, pose)
         if not self.active:
             self.zero_pending = False
             return self._decision(self.shaper.stop(), self.phase, message, pose)
-        guarded = self.guard.limit(target or Command(), inputs.scan.points, inputs.scan.blocked)
+        guarded = self._guard(target or Command(), inputs, pose)
         smooth = self.phase is S.FOLLOWING
         command = self.shaper.shape(guarded.command, inputs.dt, smooth)
-        stalled = stalled or guarded.stalled
-        if self.phase is S.DWELLING:
-            stalled = False
         if guarded.stalled:
             message = f'{message} | waiting for an obstacle {guarded.clearance:.2f} m ahead'
-        blocked = self.supervisor.blocked(stalled, inputs.dt)
+        counts = self.phase is not S.DWELLING
+        blocked = self.supervisor.blocked(pose, counts, inputs.dt)
+        if blocked and self.block_note:
+            message = f'{self.block_note} | {message}'
+        elif not blocked:
+            self.block_note = ''
         self.debug['pose'] = pose
         return self._decision(command, S.BLOCKED if blocked else self.phase, message, pose)
 
-    def _hold(self, state, message: str, stalled: bool, dt: float = 0.0) -> Decision:
-        """Publish zero this tick; held by a problem it counts as stalled (BLOCKED)."""
-        blocked = self.supervisor.blocked(stalled, dt)
+    def _guard(self, target: Command, inputs: Inputs, pose: Pose2D):
+        """Guard the target; a held path-shift command still slides toward its offset."""
+        scan = inputs.scan
+        guarded = self.guard.limit(target, scan.points, scan.blocked)
+        if not guarded.stalled or self.phase is not S.FOLLOWING:
+            return guarded
+        slide = self.tracker.held_slide(pose, inputs.dt, scan)
+        if slide is None:
+            return guarded
+        sliding = self.guard.limit(slide, scan.points, scan.blocked)
+        return guarded if sliding.stalled else sliding
+
+    def _hold(self, state, message: str, counts: bool, dt: float = 0.0, pose=None) -> Decision:
+        """Publish zero this tick; held by a problem the standing time counts (BLOCKED)."""
+        blocked = self.supervisor.blocked(pose, counts, dt)
         if state is None:
             state = S.BLOCKED if blocked else self.phase
         return self._decision(self.shaper.stop(), state, message)
@@ -235,6 +254,7 @@ class Follower(Phases):
         return True, f'joining the route at point {self.target}, {distance:.1f} m away'
 
     def _restart(self, s: float):
+        self.reverse.end()
         self.tracker.restart(s)
         self.stops.reset(s)
         self.inspection.cancel()

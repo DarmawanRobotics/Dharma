@@ -64,8 +64,30 @@ class SafetyConfig:
     emergency_release_sec: float = param(
         1.0, min=0.0, max=30.0, unit='s', doc='an emergency stop holds this long after it clears'
     )
+    lateral_margin: float = param(
+        0.10,
+        min=0.0,
+        max=1.0,
+        unit='m',
+        live=False,
+        doc='extra width of the guarded path, >= the control field.lateral_margin',
+    )
+    human_speed: float = param(
+        0.5,
+        min=0.0,
+        max=3.0,
+        unit='m/s',
+        live=False,
+        doc='assumed speed of a person walking toward the robot, >= the control field.human_speed',
+    )
     blocked_timeout_sec: float = param(
-        10.0, min=0.5, max=600.0, unit='s', doc='no progress this long: BLOCKED'
+        10.0, min=0.5, max=600.0, unit='s', doc='standing still this long: BLOCKED'
+    )
+    stall_distance: float = param(
+        0.1, min=0.0, max=2.0, unit='m', doc='moved less than this (measured): standing still'
+    )
+    stall_yaw_deg: float = param(
+        10.0, min=0.0, max=180.0, unit='deg', doc='turned less than this: standing still'
     )
     off_path_slow: float = param(
         0.6, min=0.05, max=10.0, unit='m', doc='further from the route: slow to the floor speed'
@@ -83,6 +105,21 @@ class SafetyConfig:
             problems.append('off_path_slow must not exceed off_path_stop')
         return problems
 
+    def check_control(self, lateral_margin: float, human_speed: float = 0.0) -> list[str]:
+        """Return why the guard would plan motions the control field refuses (its values)."""
+        problems = []
+        if self.lateral_margin < lateral_margin - 1e-9:
+            problems.append(
+                f'safety.lateral_margin {self.lateral_margin:.2f} m is below the control field'
+                f' lateral_margin {lateral_margin:.2f} m: the mux refuses passes the guard plans'
+            )
+        if self.human_speed < human_speed - 1e-9:
+            problems.append(
+                f'safety.human_speed {self.human_speed:.2f} m/s is below the control field'
+                f' human_speed {human_speed:.2f} m/s: the mux stops what the guard allows'
+            )
+        return problems
+
 
 @dataclass(frozen=True)
 class PathShiftConfig:
@@ -96,6 +133,9 @@ class PathShiftConfig:
     clearance: float = param(0.1, min=0.0, max=2.0, unit='m', doc='gap kept beside the body')
     offset_rate: float = param(
         0.3, min=0.01, max=5.0, unit='m/s', doc='how fast it slides onto a new offset'
+    )
+    max_lead: float = param(
+        0.25, min=0.02, max=2.0, unit='m', doc='the offset leads the robot by at most this'
     )
     switch_cost: float = param(0.5, min=0.0, max=10.0, doc='keeps its side (hysteresis)')
     switch_margin: float = param(
@@ -164,6 +204,18 @@ class HookConfig:
 
 
 @dataclass(frozen=True)
+class InspectionConfig:
+    """Backing up after the inspection at a stop point, before the route goes on."""
+
+    reverse_distance_m: float = param(
+        0.0, min=0.0, max=5.0, unit='m', doc='back up this far after the dwell (0: off)'
+    )
+    reverse_speed: float = param(
+        0.1, min=0.01, max=1.0, unit='m/s', doc='backing-up speed (360 deg guard, rear sectors)'
+    )
+
+
+@dataclass(frozen=True)
 class RegulatorConfig:
     """Slowing down on sharp turns (steering controllers)."""
 
@@ -191,6 +243,11 @@ class FollowerConfig:
         1.0, min=0.0, max=20.0, unit='m', doc='end this close to the start: a closed route'
     )
     require_localization: bool = param(True, doc='pause while localization/status is NONE')
+    control_node: str = param(
+        'control_mux_node',
+        live=False,
+        doc='control mux whose field the guard must cover (checked once; empty: no check)',
+    )
     low_battery: float = param(0.2, min=0.0, max=1.0, doc='below: finish the lap, no new one')
     critical_battery: float = param(0.1, min=0.0, max=1.0, doc='below: pause (reason battery)')
     battery_hysteresis: float = param(0.05, min=0.0, max=0.5, doc='recharge above + this')
@@ -200,6 +257,7 @@ class FollowerConfig:
     approach: ApproachConfig = nested(ApproachConfig)
     join: JoinConfig = nested(JoinConfig)
     hooks: HookConfig = nested(HookConfig)
+    inspection: InspectionConfig = nested(InspectionConfig)
     regulator: RegulatorConfig = nested(RegulatorConfig)
     processing: ProcessingConfig = nested(ProcessingConfig)
     markers: bool = param(True, doc='publish RViz markers')

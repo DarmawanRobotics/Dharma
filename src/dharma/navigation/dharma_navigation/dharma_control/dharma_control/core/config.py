@@ -84,6 +84,14 @@ class FieldConfig:
     lateral_margin: float = param(
         0.10, min=0.0, max=1.0, unit='m', live=False, doc='extra width of the swept path'
     )
+    human_speed: float = param(
+        0.5,
+        min=0.0,
+        max=3.0,
+        unit='m/s',
+        live=False,
+        doc='assumed speed of a person walking toward the robot (ISO/TS 15066 separation)',
+    )
     yaw_margin: float = param(
         0.10, min=0.0, max=1.0, unit='rad', live=False, doc='turn kept short of a contact'
     )

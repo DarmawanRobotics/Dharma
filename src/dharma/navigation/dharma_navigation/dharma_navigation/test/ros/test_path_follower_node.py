@@ -24,6 +24,10 @@ def moving(cmds) -> bool:
     return last is not None and abs(last.linear.x) > 0.05
 
 
+def neutral(m) -> bool:
+    return m.linear.x == m.linear.y == m.angular.z == 0.0
+
+
 def zero(cmds) -> bool:
     last = cmds.last
     return last is not None and last.linear.x == last.linear.y == last.angular.z == 0.0
@@ -39,7 +43,8 @@ def start_rig(world_name):
 
 
 def test_follow_pause_estop_resume_and_shutdown(ros):
-    """F2/F14/F16/F18: commands go to control/nav_cmd_vel; every hold publishes zero."""
+    """F2/F14/F16/F18: commands go to control/nav_cmd_vel; every hold publishes zero; a
+    disarmed follower streams neutral commands until the mux arms it."""
     follower, world, cmds, status, spinner = start_rig('follower_world_a')
     try:
         node = world.node
@@ -54,12 +59,17 @@ def test_follow_pause_estop_resume_and_shutdown(ros):
         assert call(spinner, node, Trigger, 'navigation/resume').success
         assert wait_for(lambda: moving(cmds), 3.0)
         control = node.create_publisher(ControlStatus, 'control/status', LATCHED)
-        control.publish(ControlStatus(estop=True))
+        control.publish(ControlStatus(estop=True, armed=False))
         assert wait_for(lambda: list(status.last.pause_reasons) == ['estop'], 2.0)
         assert zero(cmds)
         assert not call(spinner, node, Trigger, 'navigation/resume').success
-        control.publish(ControlStatus(estop=False))
+        control.publish(ControlStatus(estop=False, armed=False))  # released, not re-armed yet
         assert wait_for(lambda: call(spinner, node, Trigger, 'navigation/resume').success, 2.0)
+        assert wait_for(lambda: list(status.last.pause_reasons) == ['disarmed'], 2.0)
+        count = len(cmds.messages)
+        assert wait_for(lambda: len(cmds.messages) >= count + 3, 2.0)
+        assert all(neutral(m) for m in cmds.messages[count:])  # they arm navigation in the mux
+        control.publish(ControlStatus(estop=False, armed=True))
         assert wait_for(lambda: moving(cmds), 3.0)
         world.blind = True
         assert wait_for(lambda: zero(cmds) and 'SCAN_BLIND' in status.last.message, 2.0)

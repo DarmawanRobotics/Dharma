@@ -12,7 +12,7 @@ from dharma_utils.robot import RobotProfile
 from dharma_utils.safety import rotation_room, stopping_distance
 
 ROBOT = RobotProfile()
-CFG = FieldConfig()
+CFG = FieldConfig(human_speed=0.0)  # the braking model alone; the person term: test_separation
 FIELD = ProtectiveField(ROBOT, CFG)
 LIM = ROBOT.limits
 

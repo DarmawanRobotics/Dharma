@@ -22,6 +22,7 @@ from dharma_navigation.core.follower.state import Inputs, PoseInput, ScanInput
 from dharma_navigation.core.path.processing import process
 from dharma_navigation.core.path.route import Route
 from dharma_navigation.utils import conversions as conv
+from dharma_navigation.utils.control_check import ControlFieldCheck
 from dharma_navigation.utils.hooks import FollowerHooks
 from dharma_navigation.utils.outputs import FollowerOutputs
 from dharma_utils.ros import COMMAND, LATCHED, SENSOR, DharmaNode, run
@@ -46,6 +47,8 @@ class PathFollowerNode(DharmaNode):
         self.state_group = MutuallyExclusiveCallbackGroup()
         self.hooks = FollowerHooks(self, self.config.hooks, ReentrantCallbackGroup(), self.lock)
         self.out = FollowerOutputs(self)
+        safety = self.config.safety  # the margins are read-only
+        self.field_check = ControlFieldCheck(self, self.config.control_node, safety.check_control)
         self.subscriptions_and_services()
         self.config.on_change(self.on_config)
         self.robot.on_change(lambda old, new: self.locked(self.on_robot)())
@@ -217,8 +220,9 @@ class PathFollowerNode(DharmaNode):
         self.twist = (Command(t.linear.x, t.linear.y, t.angular.z), monotonic())
 
     def on_control(self, msg: ControlStatus):
-        """Pause reasons from the control mux: estop (sticky) and remote mode."""
-        self.follower.on_control(bool(msg.estop), msg.mode == ControlStatus.MODE_REMOTE)
+        """Pause reasons from the control mux: estop (sticky), remote mode, not armed."""
+        remote = msg.mode == ControlStatus.MODE_REMOTE
+        self.follower.on_control(bool(msg.estop), remote, bool(msg.armed))
 
     def on_localization(self, msg: LocalizationStatus):
         """Pause while not localized."""

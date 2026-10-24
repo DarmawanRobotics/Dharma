@@ -8,12 +8,12 @@ Footprint, kinematics, limits and frames come from the shared `robot.*` paramete
 
 ## Nodes
 
-| Node                      | Role                                                                                                                                            |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `planner_node`            | `planner/go_to {x, y, yaw}`: plan on `/map`, hand the path to the follower (`navigation/set_path`, `navigation/start`), replan around blockages |
-| `path_loader_node`        | `navigation/load_path`: read a route CSV inside `sites_dir`, resample and smooth it (stop points never move), publish it latched                |
-| `path_follower_node`      | follow the route: join it, follow, final x / y / yaw approach, stop points, pause reasons, publishes `control/nav_cmd_vel`                      |
-| `obstacle_avoidance_node` | a reactive policy on `perception/sector_scan` -> `navigation/avoidance` (heading offset, speed scale, emergency stop)                           |
+| Node                      | Role                                                                                                                                                 |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `planner_node`            | `planner/go_to {x, y, yaw}`: plan on `/map`, hand the path to the follower (`navigation/set_path`, `navigation/start`), replan around blockages      |
+| `path_loader_node`        | `navigation/load_path`: read a route CSV inside `sites_dir`, resample and smooth it (stop points never move), publish it latched                     |
+| `path_follower_node`      | follow the route: join it, follow, final x / y / yaw approach, stop points, pause reasons, publishes `control/nav_cmd_vel`                           |
+| `obstacle_avoidance_node` | a reactive policy on `perception/sector_scan` around the direction of travel -> `navigation/avoidance` (heading offset, speed scale, emergency stop) |
 
 ```
 planner/go_to ─► planner_node ─► navigation/set_path ─┐
@@ -28,16 +28,17 @@ control/status, localization/status, battery ─┘
 The nodes are thin: parameters, topics, services, conversions. Everything else is pure Python in
 `core/` (no ROS imports, unit-tested without ROS):
 
-| Module              | What                                                                                                             |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `core/config/`      | one configuration dataclass per node (`dharma_utils.config.param`: ranges, units, docs, read-only safety values) |
-| `core/planning/`    | costmap (radii from the footprint), oriented footprint check, A\*, line of sight, `Planner`, goal session        |
-| `core/path/`        | `Route`, processing (dedupe, resample, smooth, anchors), progress (windowed, monotonic), speed profile           |
-| `core/controllers/` | `PathController` + registry `dharma.controllers`: holonomic, pure_pursuit, pid, lqr, stanley, mppi               |
-| `core/avoidance/`   | `AvoidancePolicy` + registry `dharma.avoidance`: braitenberg, vfh, potential_field, follow_gap; smoothing        |
-| `core/shift/`       | path shift: Frenet corridor test, offset choice, speed limit                                                     |
-| `core/follower/`    | `Follower.tick(inputs) -> Decision`: states, transitions, tracker, supervisor, guard, command shaper, stops      |
-| `utils/`            | ROS side: conversions, markers, asynchronous service calls, follower hooks and outputs                           |
+| Module               | What                                                                                                                          |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `core/config/`       | one configuration dataclass per node (`dharma_utils.config.param`: ranges, units, docs, read-only safety values)              |
+| `core/planning/`     | costmap (radii from the footprint), oriented footprint check, A\*, line of sight, `Planner`, goal session                     |
+| `core/path/`         | `Route`, processing (dedupe, resample, smooth, anchors), progress (windowed, monotonic), speed profile                        |
+| `core/controllers/`  | `PathController` + registry `dharma.controllers`: holonomic, pure_pursuit, pid, lqr, stanley, mppi                            |
+| `core/avoidance/`    | `AvoidancePolicy` + registry `dharma.avoidance`: braitenberg, vfh, potential_field, follow_gap; smoothing                     |
+| `core/shift/`        | path shift: Frenet corridor test, reachable offset choice, committed offset, slide, speed limit                               |
+| `core/follower/`     | `Follower.tick(inputs) -> Decision`: states, transitions, tracker, supervisor (measured stall), guard, shaper, stops, back-up |
+| `core/separation.py` | ISO/TS 15066 protective distance and speed with an assumed human speed                                                        |
+| `utils/`             | ROS side: conversions, markers, asynchronous service calls, follower hooks and outputs, the mux field check                   |
 
 A product adds a controller or an avoidance policy without forking: subclass `PathController`
 or `AvoidancePolicy` (with a `Config` dataclass) and register it under the entry point group
@@ -87,38 +88,69 @@ follower starts over on a new route from where the robot is.
 - **Path shift** (`avoidance_mode: path_shift`, holonomic controller): slide sideways around
   obstacles of the 360° safety scan along a line parallel to the route, up to
   `path_shift.max_offset`, keeping its side, back to the route only after
-  `path_shift.return_delay_sec`. The speed limit uses the free distance at the target offset,
-  the commanded offset **and the measured lateral offset**, with the shared braking model. Near a
-  stop point it stays on the route and waits for an obstacle instead of passing it.
+  `path_shift.return_delay_sec`. Only offsets the robot reaches from where it is without sliding
+  through an obstacle beside it count (the scan sees only the near side of a person). The
+  speed limit uses the free distance at the target offset, the committed offset **and the
+  measured lateral offset**, with the shared braking model. The **committed offset** (the one
+  the robot executes and the off-path check compares with) moves at `path_shift.offset_rate`
+  but never more than `path_shift.max_lead` ahead of the robot, so a held robot never leaves it
+  behind. When the speed limit or the motion guard holds the forward motion (close to a person before the robot
+  reached its offset), the robot still **slides sideways** toward the committed offset; the
+  motion guard checks that slide on the 360° scan. Near a stop point it stays on the route and
+  waits for an obstacle instead of passing it.
 - **Reactive** (`avoidance_mode: reactive`): `navigation/avoidance` bends the command. Every
   controller applies `heading_offset` (rad) as a turn of the direction of travel and
-  `yaw_rate_bias` (rad/s) on top of its yaw rate.
+  `yaw_rate_bias` (rad/s) on top of its yaw rate. See [Reactive avoidance](#reactive-avoidance).
 - **Stop points** are detected by progress (the stop is within `approach.radius` along the
   route) and by distance minus the path offset; one is skipped only once the progress passed it
   by `approach.skip_margin`. At a stop: final x / y / yaw approach, `ARRIVED`, `hooks.inspection`
-  (asynchronous; answers for an earlier stop or route are dropped), dwell, `DEPARTED`.
-- **Motion guard**: every command (following, joining, final approach) is limited along its
-  direction by the 360° safety scan with the footprint and the braking model; turning too.
+  (asynchronous; answers for an earlier stop or route are dropped), dwell, `DEPARTED`. Reactive
+  avoidance does not hold a dwelling robot (it stands; the guard still applies).
+- **Back up after the inspection** (`inspection.reverse_distance_m > 0`, default 0 = off): after
+  `DEPARTED` the robot reverses straight along its heading at `inspection.reverse_speed`
+  (reported `JOINING`, message `backing up from stop N`). The motion guard checks it on the
+  360° safety scan (rear sectors, footprint) and the back-up ends early once the rear is blocked;
+  reactive avoidance (its emergency cone looks ahead, at the inspected object) is not applied.
+  Then the robot walks onto the route at the first waypoint `reverse_distance_m` past the stop
+  (`JOINING`). When the straight way there is blocked it reports `BLOCKED` at once with the
+  reason (`after backing up from stop N the way to waypoint M is blocked`): a goal from
+  `planner/go_to` is replanned by the planner, any other route waits until the way clears.
+- **Motion guard**: every command (following, joining, backing up, final approach) is limited
+  along its direction by the 360° safety scan with the footprint and the braking model; turning
+  too. Its corridor is widened by `safety.lateral_margin` and its stopping distance includes a
+  person walking toward the robot at `safety.human_speed` (see
+  [Speed and separation](#speed-and-separation)); both default to the control mux field's values
+  and must not be below them, so the follower never plans a motion the mux refuses. The
+  follower asks `control_node` (`control_mux_node`) for its field parameters once and logs an
+  error when the guard is less cautious.
 - **Command shaper**: robot envelope (x and y scaled together, `vy = 0` for diff robots),
   smoothing of yaw rate and sideways speed, slew limits from `robot.limits`, non-finite -> 0.
 
 | State          | Meaning                                                                                           |
 | -------------- | ------------------------------------------------------------------------------------------------- |
 | `INACTIVE`     | not running; one zero command on entering it                                                      |
-| `JOINING`      | walking onto the route                                                                            |
+| `JOINING`      | walking onto the route (also backing up after a stop point)                                       |
 | `FOLLOWING`    | following                                                                                         |
 | `APPROACHING`  | final x, y, yaw approach to a stop point or the goal                                              |
 | `DWELLING`     | at a stop point (dwell and inspections; the timer is frozen while paused)                         |
 | `PAUSED`       | `pause_reasons` hold: zero every tick                                                             |
-| `BLOCKED`      | no progress for `safety.blocked_timeout_sec` (obstacle, blind scan, emergency)                    |
+| `BLOCKED`      | standing still (measured) for `safety.blocked_timeout_sec` while meant to move; the reason        |
 | `OFF_PATH`     | further than `safety.off_path_stop` from the route (beyond the path offset): stopped, start again |
 | `GOAL_REACHED` | at the end of the route                                                                           |
 
+**BLOCKED** comes from the measured pose, not from the command: the robot moved less than
+`safety.stall_distance` and turned less than `safety.stall_yaw_deg` for
+`safety.blocked_timeout_sec` while it was meant to move (not while dwelling or paused). A robot
+held by the control mux (field STOP, not armed) is therefore BLOCKED too and the planner
+replans.
+
 **Pause reasons**: `operator` (`navigation/pause`, cleared by `navigation/resume` or start),
 `estop` (from `control/status`, **sticky**: cleared only by `navigation/resume` once released),
-`remote` (while the mux is in REMOTE), `localization` (while `localization/status` is NONE,
-cleared when localized again), `battery` (below `critical_battery`). Below `low_battery` a loop
-route finishes its lap and stops.
+`remote` (while the mux is in REMOTE), `disarmed` (while `control/status` reports navigation
+not armed in AUTO: the follower sends neutral commands, which arm it in the mux; so a follower
+started before, right after or across a respawn of the mux moves), `localization` (while
+`localization/status` is NONE, cleared when localized again), `battery` (below
+`critical_battery`). Below `low_battery` a loop route finishes its lap and stops.
 
 **Holds with a zero command every tick** (status message prefix): `TF_STARTING` (no pose yet),
 `TF_STALE` (older than `safety.tf_timeout_sec`; between `safety.tf_compensate_sec` and the
@@ -128,6 +160,51 @@ future), `SCAN_STALE`, `SCAN_BLIND` (blocked sectors), `AVOIDANCE_STALE`, `EMERG
 
 All state-changing callbacks and the control loop share one mutually exclusive callback group
 and a lock; service calls to hooks are asynchronous.
+
+## Reactive avoidance
+
+`obstacle_avoidance_node` runs one policy (`policy`: `vfh`, `follow_gap`, `potential_field`,
+`braitenberg`, or a plugin) on every `perception/sector_scan`.
+
+- **Direction of travel.** Only the sectors within `shared.window_deg / 2` (default ±90°) of the
+  direction of travel are evaluated, with angles relative to it; the emergency cone is centred
+  on it. The direction is forward, or backward while navigation reverses
+  (`control/nav_cmd_vel` with `vx < 0`), which needs a 360° scan. Obstacles behind never steer
+  the robot. Blocked or NaN sectors are obstacles at the robot; no sector around the direction
+  of travel is an emergency.
+- **Body width.** `vfh` and `follow_gap` choose a heading that is a collision-free straight
+  course: an obstacle sector at range `d` blocks every heading within
+  `asin((w + shared.body_margin) / d)` of it, where `w` is the half width of the swept path
+  (`robot.footprint.half_width` for a robot that turns onto the heading; an omni robot keeps its
+  yaw and sweeps the projection of its footprint across a diagonal heading). A heading beyond
+  `shared.max_heading_offset_deg` is no way out: the robot slows to a stop instead of steering
+  into a clipped collision course. `potential_field` and `braitenberg` choose no heading (they
+  push away from danger) and are only windowed.
+
+**360° configuration** (avoidance around the robot, also while backing up after an inspection):
+
+```yaml
+lidar_sector_node:
+  ros__parameters:
+    front.fov_deg: 360.0 # perception/sector_scan over the full circle
+    front.num_sectors: 72 # 5 deg sectors
+obstacle_avoidance_node:
+  ros__parameters:
+    shared.window_deg: 180.0 # evaluate +-90 deg around the direction of travel
+```
+
+## Speed and separation
+
+The follower guard and the control mux field add the separation term of ISO/TS 15066 speed
+and separation monitoring: the protective distance of a motion is
+`v t_r + v² / 2a + v_h (t_r + v / a)`, the robot's stopping distance plus the distance a person
+walking toward it at `v_h` covers until it stands. `safety.human_speed` (follower) and
+`field.human_speed` (mux) default to **0.5 m/s**. The static model (`v_h = 0`) let a person
+walking at 0.2 m/s brush the robot in the evaluation (E4 `beside_route` seed 15, clearance
+−0.005 m); 0.5 m/s covers a slowly walking person with a margin while keeping the robot able to
+pass people in corridors and reach stop points near objects. ISO 13855 assumes 1.6 m/s for a
+walking person approaching a machine: use that where people may hurry toward the robot (the
+robot then keeps about `1.6 t_r` ≈ 0.4 m more distance and slows much earlier).
 
 ## Topics and services
 
@@ -144,6 +221,7 @@ and a lock; service calls to hooks are asynchronous.
 | `navigation/status`                                                                                                        | `NavigationStatus` (latched)                       | state, pause reasons, index, count, remaining, cross track   |
 | `navigation/stop_point`                                                                                                    | `StopPointEvent`                                   | arrived / inspected / departed / skipped                     |
 | `navigation/avoidance`                                                                                                     | `AvoidanceCommand`                                 | avoidance node -> follower                                   |
+| `control/nav_cmd_vel` (avoidance node in)                                                                                  | `geometry_msgs/Twist`                              | direction of travel: backward while reversing                |
 | `control/nav_cmd_vel`                                                                                                      | `geometry_msgs/Twist`                              | the follower's command, to the control mux                   |
 | in: `/map`, `perception/safety_scan`, `perception/sector_scan`, `control/status`, `localization/status`, `battery`, `odom` |                                                    |                                                              |
 | `navigation/markers`, `navigation/route_markers`, `navigation/avoidance_markers`                                           | `MarkerArray`                                      | RViz                                                         |
@@ -154,24 +232,30 @@ Defaults live in the configuration dataclasses (`core/config/`); `config/navigat
 holds only notes and a few values. `ros2 param describe <node> <name>` shows the description,
 unit and range of every parameter. Values are validated at start and on every `ros2 param set`
 (out of range, inconsistent or unknown controller / policy names are rejected with a reason);
-safety values (`safety.stop_margin`, `safety.yaw_margin_deg`, the TF / scan / avoidance
-timeouts, the hook service names, `control_rate`) are read-only at runtime.
+safety values (`safety.stop_margin`, `safety.yaw_margin_deg`, `safety.lateral_margin`,
+`safety.human_speed`, the TF / scan / avoidance timeouts, the hook service names,
+`control_rate`, `control_node`) are read-only at runtime.
 
-| `path_follower_node`                                      | Default         |                                                       |
-| --------------------------------------------------------- | --------------- | ----------------------------------------------------- |
-| `controller`                                              | `holonomic`     | any registered controller; its parameters: `<name>.*` |
-| `avoidance_mode`                                          | `path_shift`    | `path_shift`, `reactive`, `off`                       |
-| `speed.cruise`, `speed.approach_speed`, `speed.min_speed` | 0.4, 0.15, 0.1  | m/s, never above `robot.limits`                       |
-| `speed.accel`, `speed.decel`, `speed.lateral_accel`       | 0.3, 0.3, 0.3   | m/s², capped by `robot.limits`                        |
-| `safety.tf_timeout_sec`, `safety.tf_compensate_sec`       | 0.5, 0.1        | s                                                     |
-| `safety.scan_timeout_sec`, `safety.avoidance_timeout_sec` | 0.5, 0.5        | s                                                     |
-| `safety.stop_margin`, `safety.blocked_timeout_sec`        | 0.3, 10.0       | m, s                                                  |
-| `safety.off_path_slow`, `safety.off_path_stop`            | 0.6, 1.5        | m                                                     |
-| `path_shift.max_offset`, `path_shift.look_ahead`          | 0.8, 2.0        | m                                                     |
-| `approach.radius`, `approach.position_tolerance`          | 0.5, 0.05       | m                                                     |
-| `join.max_distance`                                       | 3.0             | m (0: never join)                                     |
-| `hooks.start`, `hooks.stop`, `hooks.inspection`           | `[]`            | `std_srvs/Trigger` services                           |
-| `loop_route`, `low_battery`, `critical_battery`           | false, 0.2, 0.1 |                                                       |
+| `path_follower_node`                                        | Default            |                                                        |
+| ----------------------------------------------------------- | ------------------ | ------------------------------------------------------ |
+| `controller`                                                | `holonomic`        | any registered controller; its parameters: `<name>.*`  |
+| `avoidance_mode`                                            | `path_shift`       | `path_shift`, `reactive`, `off`                        |
+| `speed.cruise`, `speed.approach_speed`, `speed.min_speed`   | 0.4, 0.15, 0.1     | m/s, never above `robot.limits`                        |
+| `speed.accel`, `speed.decel`, `speed.lateral_accel`         | 0.3, 0.3, 0.3      | m/s², capped by `robot.limits`                         |
+| `safety.tf_timeout_sec`, `safety.tf_compensate_sec`         | 0.5, 0.1           | s                                                      |
+| `safety.scan_timeout_sec`, `safety.avoidance_timeout_sec`   | 0.5, 0.5           | s                                                      |
+| `safety.stop_margin`, `safety.blocked_timeout_sec`          | 0.3, 10.0          | m, s                                                   |
+| `safety.lateral_margin`, `safety.human_speed`               | 0.10, 0.5          | m, m/s; >= the mux `field.*` values                    |
+| `safety.stall_distance`, `safety.stall_yaw_deg`             | 0.1, 10.0          | m, deg: standing still (BLOCKED)                       |
+| `inspection.reverse_distance_m`, `inspection.reverse_speed` | 0.0, 0.1           | m (0: off), m/s: back up after a stop point            |
+| `safety.off_path_slow`, `safety.off_path_stop`              | 0.6, 1.5           | m                                                      |
+| `path_shift.max_offset`, `path_shift.look_ahead`            | 0.8, 2.0           | m                                                      |
+| `path_shift.max_lead`                                       | 0.25               | m, committed offset ahead of the robot                 |
+| `control_node`                                              | `control_mux_node` | mux whose field the guard is checked against ("": off) |
+| `approach.radius`, `approach.position_tolerance`            | 0.5, 0.05          | m                                                      |
+| `join.max_distance`                                         | 3.0                | m (0: never join)                                      |
+| `hooks.start`, `hooks.stop`, `hooks.inspection`             | `[]`               | `std_srvs/Trigger` services                            |
+| `loop_route`, `low_battery`, `critical_battery`             | false, 0.2, 0.1    |                                                        |
 
 | `planner_node`                                                                 | Default       |     |
 | ------------------------------------------------------------------------------ | ------------- | --- |
@@ -183,7 +267,8 @@ timeouts, the hook service names, `control_rate`) are read-only at runtime.
 `path_loader_node`: `sites_dir` (`~/dharma/map`), `route`, `remember_file`, `process`,
 `processing.*`. `obstacle_avoidance_node`: `policy` (`vfh`), `shared.safe_distance`,
 `shared.emergency_distance`, `shared.emergency_cone_deg`, `shared.smoothing` (filters steering
-and speeding up, never braking), `<policy>.*`.
+and speeding up, never braking), `shared.body_margin` (0.10 m beside the body on a chosen
+heading), `shared.window_deg` (180°, around the direction of travel), `<policy>.*`.
 
 ## Launch
 
@@ -201,5 +286,6 @@ arguments are skipped); every node respawns.
 ## Test
 
 `colcon test --packages-select dharma_navigation`: `test/unit` (core without ROS: planning,
-path, controllers, avoidance, path shift, follower state machine and safety on a kinematic
-robot), `test/ros` (every node in-process), `test/test_style.py` (package conventions).
+path, controllers, avoidance including 360° scans, path shift, follower state machine, held
+robot, back-up and safety on a kinematic robot), `test/ros` (every node in-process),
+`test/test_style.py` (package conventions).
