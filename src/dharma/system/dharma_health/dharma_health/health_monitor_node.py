@@ -192,8 +192,8 @@ class HealthMonitorNode(DharmaNode):
 
     def _log_changes(self, report: Report):
         last = self.last_report
-        names = {i.name for i in report.issues}
-        if last is not None and last.level is report.level and names == last_names(last):
+        same = last is not None and last.level is report.level
+        if same and issue_names(report) == issue_names(last):
             return
         fields = {'level': report.level.name, 'speed_scale': report.speed_scale}
         if report.level is Level.OK:
@@ -204,7 +204,7 @@ class HealthMonitorNode(DharmaNode):
             self.log.error('health error', issues='; '.join(report.lines()), **fields)
 
 
-def last_names(report: Report) -> set[str]:
+def issue_names(report: Report) -> set[str]:
     """Return the names of the issues of a report."""
     return {i.name for i in report.issues}
 
