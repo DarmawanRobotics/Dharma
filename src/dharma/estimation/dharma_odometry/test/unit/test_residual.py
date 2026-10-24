@@ -1,17 +1,19 @@
 """Speed residual chi^2 + CUSUM against the robot odometry (finding O1)."""
 
+from __future__ import annotations
+
 import math
 
-import numpy as np
 import pytest
 
 from dharma_odometry.core.config import SpeedConfig
 from dharma_odometry.core.residual import SpeedResidual
+from dharma_utils.math import default_rng
 
 
 def drive(residual, seconds, lio_mps, leg_mps, t0=0.0, x0=0.0, rate_hz=10.0, noise=0.0, seed=0):
     """Move the estimator at lio_mps and report leg_mps; return the alarm history and t, x."""
-    rng = np.random.default_rng(seed)
+    rng = default_rng(seed)
     alarms, t, x = [], t0, x0
     for _ in range(int(seconds * rate_hz)):
         t += 1.0 / rate_hz

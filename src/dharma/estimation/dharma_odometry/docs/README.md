@@ -9,5 +9,5 @@ simulator), holds its start until the IMU is still and level, and monitors `/Odo
   `site_config`, `fast_lio_params_file`, `leg_kilo_config_file`.
 - Code: `dharma_odometry/core/` is pure Python (stillness, restart detection, speed residual,
   monitor), the nodes are thin `DharmaNode` wrappers.
-- Runs on ROS 2 Humble and Jazzy (CI builds and tests both).
+- Runs on ROS 2 Foxy, Humble and Jazzy (CI builds and tests all three).
 - Versions follow SemVer; products pin a release tag in their `.repos` file.

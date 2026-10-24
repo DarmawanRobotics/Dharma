@@ -7,6 +7,8 @@ lasting disagreement (degenerate corridor, slipping feet, a stuck estimator) and
 s > h. The thresholds come from the sensor variances, not from robot speeds.
 """
 
+from __future__ import annotations
+
 from collections import deque
 import math
 

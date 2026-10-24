@@ -1,5 +1,7 @@
 """Stillness and tilt maths, and the wait_still gate decision (finding O1)."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np
@@ -7,11 +9,12 @@ import pytest
 
 from dharma_odometry.core.config import StillConfig
 from dharma_odometry.core.still import StillGate, StillWindow, angle_to_up, measure
+from dharma_utils.math import default_rng
 
 
 def samples(n=200, tilt_deg=0.0, noise=0.0, gyro=0.0, scale=1.0):
     """Return (gyro, acc) of an IMU tilted about y, accelerometer in g (or scaled)."""
-    rng = np.random.default_rng(0)
+    rng = default_rng(0)
     t = math.radians(tilt_deg)
     acc = np.tile([math.sin(t), 0.0, math.cos(t)], (n, 1)) + rng.normal(0.0, noise, (n, 3))
     return np.full((n, 3), gyro), acc * scale

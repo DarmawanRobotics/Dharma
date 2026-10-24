@@ -6,6 +6,8 @@ flat floor, the odometry frame tilted against gravity while standing still, or t
 speed disagreeing with the robot odometry (chi^2 CUSUM). Otherwise OK.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from enum import Enum
 import math
