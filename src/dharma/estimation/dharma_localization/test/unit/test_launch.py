@@ -22,11 +22,11 @@ def load():
 
 def test_empty_arguments_do_not_override():
     launch = load()
-    assert launch.overrides({'tags_file': '', 'sites_dir': '  '}) == []
-    assert launch.overrides({'tags_file': ' a/tags.json ', 'sites_dir': ''}) == [
-        {'tags_file': 'a/tags.json'}
-    ]
-    assert launch.overrides({'use_sim_time': False}) == [{'use_sim_time': False}]
+    assert launch.overrides({'tags_file': '', 'sites_dir': '  '}) == {}
+    assert launch.overrides({'tags_file': ' a/tags.json ', 'sites_dir': ''}) == {
+        'tags_file': 'a/tags.json'
+    }
+    assert launch.overrides({'use_sim_time': False}) == {'use_sim_time': False}
 
 
 def test_parameter_files_in_order_and_only_when_set():
