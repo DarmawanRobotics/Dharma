@@ -56,7 +56,7 @@ def test_whitelisted_zones_only(fake):
     assert zones[2].temp_c is None  # 200 degC is a sensor fault
     issue = by_name(SystemCheck(SystemConfig(), paths).run(0.0))['system:temperature']
     assert issue.level is Level.OK and issue.values['value'] == 52.0
-    assert 'PMIC-Die' not in issue.values
+    assert 'temp_PMIC-Die' not in issue.values and 'temp_GPU-therm' in issue.values
 
 
 def test_hot_zone_warns(fake):

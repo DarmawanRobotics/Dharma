@@ -52,7 +52,7 @@ class SystemCheck(Check):
         if limit <= 0.0:
             return None
         zones = thermal_zones(self.paths.thermal, self.config.thermal_zones)
-        temps = {z.type: z.temp_c for z in zones if z.temp_c is not None}
+        temps = {f'temp_{z.type}': z.temp_c for z in zones if z.temp_c is not None}
         if not temps:
             names = ', '.join(z.type for z in zones) or 'no whitelisted zone'
             return unreadable('system:temperature', f'temperature ({names})')
@@ -61,7 +61,7 @@ class SystemCheck(Check):
             'system:temperature',
             temps[hottest],
             limit,
-            f'{hottest} {fmt(temps[hottest])} degC (max {fmt(limit)})',
+            f'{hottest[5:]} {fmt(temps[hottest])} degC (max {fmt(limit)})',
         )
         return Issue(issue.level, issue.name, issue.message, {**issue.values, **temps})
 

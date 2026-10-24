@@ -1,208 +1,218 @@
-#!/usr/bin/env python3
-import json
-import os
+"""health_monitor_node: one typed health signal (health/status) and diagnostics for the robot."""
+
 import time
 
-from dharma_health.checks import (
-    cpu_temperature,
-    CpuUsage,
-    disk_free_gb,
-    gpu_load_path,
-    gpu_percent,
-    memory_kb,
-    missing_nodes,
-    overall_level,
-    parse_topic_specs,
-    RateTracker,
-    state_issues,
-)
-from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
-import rclpy
-from rclpy.executors import ExternalShutdownException
-from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data, QoSDurabilityPolicy, QoSProfile
+from diagnostic_msgs.msg import DiagnosticArray
 from rosidl_runtime_py.utilities import get_message
-from std_msgs.msg import Bool, String
+
+from dharma_health.core.checks import Check, Issue, Level, registry
+from dharma_health.core.checks.clock import ClockCheck
+from dharma_health.core.checks.nodes import NodesCheck
+from dharma_health.core.checks.scan import SafetyScanCheck
+from dharma_health.core.checks.sensors import SensorCheck
+from dharma_health.core.checks.state import StateCheck
+from dharma_health.core.checks.system import SystemCheck
+from dharma_health.core.checks.tf import TfCheck
+from dharma_health.core.config import HealthConfig
+from dharma_health.core.report import Report, aggregate
+from dharma_health.core.stamp import cdr_stamp, starts_with_header
+from dharma_health.utils.convert import (
+    control_input,
+    diagnostic_array,
+    health_status,
+    localization_input,
+    odometry_input,
+)
+from dharma_interfaces.msg import (
+    ControlStatus,
+    HealthStatus,
+    LocalizationStatus,
+    OdometryStatus,
+    SectorScan,
+)
+from dharma_utils.ros import LATCHED, SENSOR, DharmaNode, run
 
 
-class HealthMonitorNode(Node):
-    """Watches sensor topic rates and the computer, publishes diagnostics and a health summary."""
+class HealthMonitorNode(DharmaNode):
+    """health/status (HealthStatus, latched) and diagnostics from topics, states, TF, computer."""
 
-    def __init__(self):
-        """Declare params and start the checks."""
-        super().__init__('health_monitor_node')
-        defaults = {
-            'topics': [
-                '/livox/lidar:5.0',
-                '/perception/sector_scan:5.0',
-                '/camera/camera/color/camera_info:5.0',
-                '/{robot_ns}/odom:10.0',
-            ],
-            'robot_ns': 'robot',
-            'max_cpu_temp_c': 85.0,
-            'max_memory_percent': 92.0,
-            'min_disk_free_gb': 5.0,
-            'disk_path': '~',
-            'publish_hz': 1.0,
-            'expected_nodes': [''],
-            'startup_grace_sec': 30.0,
-            'diagnostics_topic': 'health/diagnostics',
-            'status_prefix': 'dharma',
-        }
-        for name, value in defaults.items():
-            self.declare_parameter(name, value)
-        p = lambda name: self.get_parameter(name).value  # noqa: E731
-        self._expected = parse_topic_specs(p('topics'), str(p('robot_ns')))
-        self._trackers = {topic: RateTracker() for topic in self._expected}
-        self._subscribed: set[str] = set()
-        self._limits = (
-            float(p('max_cpu_temp_c')),
-            float(p('max_memory_percent')),
-            float(p('min_disk_free_gb')),
-        )
-        self._disk_path = p('disk_path')
-        self._expected_nodes = [n for n in p('expected_nodes') if n]
-        self._grace_until = time.monotonic() + float(p('startup_grace_sec'))
-        self._prefix = str(p('status_prefix'))
-        self._states = {'odometry': '', 'localization': '', 'field': '', 'estop': False}
-        self._cpu = CpuUsage()
-        self._gpu_path = gpu_load_path()
-
-        latched = QoSProfile(depth=1, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL)
-        self._diag_pub = self.create_publisher(DiagnosticArray, p('diagnostics_topic'), 10)
-        self._status_pub = self.create_publisher(String, 'health/status', latched)
-        for topic, key in (
-            ('odometry/status', 'odometry'),
-            ('localization/status', 'localization'),
-            ('bridge/protective_field', 'field'),
-        ):
-            self.create_subscription(
-                String, topic, lambda m, k=key: self._states.update({k: m.data}), latched
+    def __init__(self, **kwargs):
+        super().__init__('health_monitor_node', **kwargs)
+        self.config = self.declare_config(HealthConfig)
+        self.robot = self.declare_robot()
+        c = self.config.value
+        grace_until = time.monotonic() + c.startup_grace_sec
+        self.sensor_check = SensorCheck(c.sensors)
+        self.system_check = SystemCheck(c.system)
+        self.node_check = NodesCheck(c.nodes, grace_until)
+        self.state_check = StateCheck(c.state)
+        self.scan_check = None
+        if c.state.safety_scan_topic:
+            self.scan_check = SafetyScanCheck(
+                c.state.safety_scan_topic, c.state.scan_timeout_sec, grace_until
             )
-        self.create_subscription(
-            Bool, 'bridge/estop_engaged', lambda m: self._states.update(estop=m.data), latched
-        )
-        self.create_timer(5.0, self.discover)
-        self.create_timer(1.0 / float(p('publish_hz')), self.publish)
+        self.tf_check = TfCheck(c.tf, self._chain()) if c.tf.enabled else None
+        self.clock_check = ClockCheck(c.clock) if c.clock.enabled else None
+        self.extra_checks: list[Check] = [registry.create(name) for name in c.extra_checks]
+        self.config.on_change(self.reconfigure)
+        self.raw_subscriptions: dict[str, object] = {}
+        self.last_report: Report | None = None
+
+        self.status_pub = self.latched(HealthStatus, 'health/status')
+        self.diagnostics_pub = self.create_publisher(DiagnosticArray, 'diagnostics', 10)
+        self._subscribe_states()
+        self.every(c.sensors.discover_period_sec, self.discover, steady=True)
+        self.every(c.period_sec, self.publish_report, steady=True)
         self.discover()
+        self.log.info(
+            'watching',
+            topics=len(self.sensor_check.topics),
+            nodes=len(c.nodes.expected),
+            tf=c.tf.enabled,
+            ntp=c.clock.enabled,
+        )
+
+    def _chain(self) -> tuple[str, str]:
+        frames = self.robot.frames
+        return frames.odom, frames.base
+
+    def _subscribe_states(self):
+        c = self.config.state
+        mono = time.monotonic
+        handlers = (
+            (OdometryStatus, c.odometry_topic, self.state_check.on_odometry, odometry_input),
+            (
+                LocalizationStatus,
+                c.localization_topic,
+                self.state_check.on_localization,
+                localization_input,
+            ),
+            (ControlStatus, c.control_topic, self.state_check.on_control, control_input),
+        )
+        for msg_type, topic, handler, convert in handlers:
+            if topic:
+                self.create_subscription(
+                    msg_type, topic, lambda m, h=handler, f=convert: h(mono(), f(m)), LATCHED
+                )
+        if self.scan_check is not None:
+            self.create_subscription(
+                SectorScan,
+                c.safety_scan_topic,
+                lambda m: self.scan_check.on_scan(mono(), m.ranges),
+                SENSOR,
+            )
+
+    def reconfigure(self, _old: HealthConfig, new: HealthConfig):
+        """Apply live parameter changes to the checks."""
+        self.sensor_check.configure(new.sensors)
+        self.system_check.configure(new.system)
+        self.node_check.configure(new.nodes)
+        self.state_check.configure(new.state)
+        if self.scan_check is not None:
+            self.scan_check.configure(new.state.scan_timeout_sec)
+        if self.tf_check is not None:
+            self.tf_check.configure(new.tf)
+        if self.clock_check is not None:
+            self.clock_check.configure(new.clock)
 
     def discover(self):
-        """Subscribe (raw, no deserialisation) to watched topics as they appear."""
+        """Subscribe (raw, no deserialisation) to watched topics once they are published."""
         types = dict(self.get_topic_names_and_types())
-        for topic in self._expected:
-            if topic in self._subscribed or topic not in types:
+        for topic in self.sensor_check.topics:
+            if topic in self.raw_subscriptions:
                 continue
+            resolved = self.resolve_topic_name(topic)
+            if resolved not in types:
+                continue
+            type_name = types[resolved][0]
             try:
-                msg_type = get_message(types[topic][0])
+                msg_type = get_message(type_name)
             except (AttributeError, ModuleNotFoundError, ValueError):
+                self.sensor_check.unavailable(topic, f'type {type_name} not installed')
+                self.log.warning('cannot subscribe', topic=topic, type=type_name, once=True)
                 continue
-            tracker = self._trackers[topic]
-            self.create_subscription(
+            header = starts_with_header(msg_type.get_fields_and_field_types())
+            self.raw_subscriptions[topic] = self.create_subscription(
                 msg_type,
-                topic,
-                lambda _m, t=tracker: t.tick(time.monotonic()),
-                qos_profile_sensor_data,
+                resolved,
+                lambda data, t=topic, h=header: self._on_raw(t, data, h),
+                SENSOR,
                 raw=True,
             )
-            self._subscribed.add(topic)
+            self.sensor_check.subscribed(topic)
 
-    def publish(self):
-        """Evaluate every check and publish diagnostics plus a JSON summary."""
+    def _on_raw(self, topic: str, data: bytes, header: bool):
+        age = None
+        if header:
+            stamp = cdr_stamp(data)
+            if stamp is not None:
+                age = self.clock_now() - stamp
+        self.sensor_check.on_message(topic, time.monotonic(), age)
+
+    def clock_now(self) -> float:
+        """Return the node clock (ROS time, simulated or not) in seconds."""
+        return self.get_clock().now().nanoseconds * 1e-9
+
+    def _observe(self):
+        """Feed the inputs that are polled rather than subscribed."""
+        if self.config.nodes.expected:
+            self.node_check.update(self.get_node_names_and_namespaces())
+        if self.tf_check is not None:
+            self.tf_check.chain = self._chain()
+            chain_ok = self.tf.lookup(*self.tf_check.chain) is not None
+            self.tf_check.observe(self.clock_now(), self.tf.edge_ages(), chain_ok)
+
+    def _checks(self) -> list[Check]:
+        checks = [self.sensor_check, self.system_check, self.node_check, self.state_check]
+        optional = [self.scan_check, self.tf_check, self.clock_check]
+        return checks + [c for c in optional if c is not None] + self.extra_checks
+
+    def evaluate(self) -> Report:
+        """Run every check; a failing check is reported, never silently skipped."""
+        self._observe()
         now = time.monotonic()
-        issues, statuses, rates = [], [], {}
-        for topic, min_hz in self._expected.items():
-            hz = self._trackers[topic].rate(now)
-            rates[topic] = round(hz, 1)
-            ok = hz >= min_hz * 0.8
-            if not ok:
-                issues.append(f'{topic} {hz:.1f}/{min_hz:.0f} Hz')
-            statuses.append(self.status(f'topic {topic}', ok, f'{hz:.1f} Hz', {'min_hz': min_hz}))
+        findings: list[Issue] = []
+        for check in self._checks():
+            try:
+                findings += check.run(now)
+            except Exception as error:
+                name = type(check).__name__
+                self.log.exception('check failed', check=name, throttle=10.0)
+                findings.append(Issue(Level.WARN, f'check:{name}', f'{name} failed: {error}'))
+        return aggregate(findings, self.config.degradation)
 
-        max_temp, max_mem, min_disk = self._limits
-        temp, disk = cpu_temperature(), disk_free_gb(self._disk_path)
-        memory = memory_kb()
-        mem = 100.0 * memory[0] / memory[1] if memory and memory[1] else None
-        load = os.getloadavg()[0]
-        system = {
-            'cpu_temp_c': temp,
-            'memory_percent': mem,
-            'disk_free_gb': disk,
-            'load': load,
-            'cpu_percent': self._cpu.percent(),
-            'gpu_percent': gpu_percent(self._gpu_path),
-            'memory_used_gb': memory[0] / 1048576.0 if memory else None,
-            'memory_total_gb': memory[1] / 1048576.0 if memory else None,
-        }
-        for label, value, bad in (
-            ('cpu temperature', temp, temp is not None and temp > max_temp),
-            ('memory', mem, mem is not None and mem > max_mem),
-            ('disk', disk, disk is not None and disk < min_disk),
-        ):
-            if bad:
-                issues.append(f'{label} {value:.0f}')
-            statuses.append(self.status(f'system {label}', not bad, f'{value}', {}))
+    def publish_report(self):
+        """Publish health/status and diagnostics, log changes of the level or the issues."""
+        report = self.evaluate()
+        stamp = self.get_clock().now().to_msg()
+        self.status_pub.publish(health_status(report, stamp))
+        prefix = self.config.diagnostics_prefix
+        self.diagnostics_pub.publish(diagnostic_array(report, prefix, stamp))
+        self._log_changes(report)
+        self.last_report = report
 
-        critical = state_issues(
-            self._states['odometry'], self._states['field'], bool(self._states['estop'])
-        )
-        if self._expected_nodes and now > self._grace_until:
-            names = [n for n, _ in self.get_node_names_and_namespaces()]
-            for name in missing_nodes(self._expected_nodes, names):
-                critical.append(f'node {name} not running')
-        for issue in critical:
-            statuses.append(self.status(issue, False, issue, {}, error=True))
-        issues = critical + issues
-
-        array = DiagnosticArray()
-        array.header.stamp = self.get_clock().now().to_msg()
-        array.status = statuses
-        self._diag_pub.publish(array)
-        summary = {
-            'ok': not issues,
-            'level': overall_level(issues, critical),
-            'issues': issues,
-            'topics': rates,
-            'odometry': self._states['odometry'] or None,
-            'localization': self._states['localization'] or None,
-            'field': self._states['field'] or None,
-            'estop': bool(self._states['estop']),
-            **{k: (round(v, 1) if v is not None else None) for k, v in system.items()},
-        }
-        self._status_pub.publish(String(data=json.dumps(summary)))
-
-    def status(
-        self, name: str, ok: bool, message: str, values: dict, error: bool = False
-    ) -> DiagnosticStatus:
-        """Return a DiagnosticStatus (WARN when not ok, ERROR for critical issues)."""
-        s = DiagnosticStatus()
-        s.name = f'{self._prefix}: {name}'
-        if ok:
-            s.level = DiagnosticStatus.OK
+    def _log_changes(self, report: Report):
+        last = self.last_report
+        names = {i.name for i in report.issues}
+        if last is not None and last.level is report.level and names == last_names(last):
+            return
+        fields = {'level': report.level.name, 'speed_scale': report.speed_scale}
+        if report.level is Level.OK:
+            self.log.info('health ok', **fields)
+        elif report.level is Level.WARN:
+            self.log.warning('health degraded', issues='; '.join(report.lines()), **fields)
         else:
-            s.level = DiagnosticStatus.ERROR if error else DiagnosticStatus.WARN
-        s.message = message
-        s.values = [KeyValue(key=k, value=str(v)) for k, v in values.items()]
-        return s
+            self.log.error('health error', issues='; '.join(report.lines()), **fields)
+
+
+def last_names(report: Report) -> set[str]:
+    """Return the names of the issues of a report."""
+    return {i.name for i in report.issues}
 
 
 def main(args=None):
-    """Spin the health monitor."""
-    rclpy.init(args=args)
-    node = HealthMonitorNode()
-    try:
-        rclpy.spin(node)
-    except (KeyboardInterrupt, ExternalShutdownException):
-        pass
-    except Exception:  # noqa: B902
-        if rclpy.ok():
-            raise  # a real error while running
-        # else: Ctrl-C shut the context down under spin(), a normal stop
-    finally:
-        node.destroy_node()
-        try:
-            rclpy.shutdown()
-        except Exception:  # noqa: B902  already shut down by the SIGINT handler
-            pass
+    """Run the health monitor."""
+    run(HealthMonitorNode, args=args)
 
 
 if __name__ == '__main__':
