@@ -6,6 +6,8 @@ Package conventions checked by every package's test_style.py.
 - Node subclasses do not shadow rclpy.node.Node members
 """
 
+from __future__ import annotations
+
 import ast
 from pathlib import Path
 

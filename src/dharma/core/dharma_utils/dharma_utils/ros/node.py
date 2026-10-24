@@ -1,5 +1,7 @@
 """DharmaNode: an rclpy Node with typed configuration, structured logging, TF and safe timers."""
 
+from __future__ import annotations
+
 from typing import TypeVar
 
 from rclpy.node import Node

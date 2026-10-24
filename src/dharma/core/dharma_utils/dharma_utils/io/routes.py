@@ -1,5 +1,7 @@
 """Taught routes as CSV: x, y (m, map frame), yaw_deg, dwell_sec (> 0: stop point)."""
 
+from __future__ import annotations
+
 import csv
 from dataclasses import dataclass
 import io

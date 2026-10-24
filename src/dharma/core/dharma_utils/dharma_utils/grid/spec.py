@@ -1,5 +1,7 @@
 """Geometry of a 2D grid map: cells of resolution metres, cell (0, 0) at origin (REP-105)."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 import numpy as np

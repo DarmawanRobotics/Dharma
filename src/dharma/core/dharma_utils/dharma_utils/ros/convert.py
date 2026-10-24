@@ -1,5 +1,7 @@
 """geometry_msgs <-> numpy transforms and planar poses."""
 
+from __future__ import annotations
+
 from geometry_msgs.msg import Point, Pose, Quaternion, Transform, TransformStamped, Vector3
 import numpy as np
 

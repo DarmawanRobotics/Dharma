@@ -1,5 +1,7 @@
 """Entry point boilerplate: init, spin, run shutdown hooks while ROS still works, clean up."""
 
+from __future__ import annotations
+
 import signal
 
 import rclpy

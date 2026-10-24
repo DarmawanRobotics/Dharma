@@ -6,6 +6,8 @@ Where a site lives on disk and its fiducial file.
     <sites_dir>/<site>/routes/*.csv        taught routes
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 import os
