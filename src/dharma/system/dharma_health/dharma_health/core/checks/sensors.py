@@ -1,5 +1,7 @@
 """Sensor topics: message rate AND header stamp age (a 10 Hz topic with 2 s old stamps is late)."""
 
+from dataclasses import replace
+
 from dharma_health.core.checks.base import Check, Issue, Level, fmt
 from dharma_health.core.config import SensorsConfig
 from dharma_health.core.specs import TopicSpec, parse_topics
@@ -26,11 +28,12 @@ class TopicMonitor:
 class SensorCheck(Check):
     """One finding per configured topic: published, fast enough, stamps neither old nor ahead."""
 
-    def __init__(self, config: SensorsConfig):
+    def __init__(self, config: SensorsConfig, resolve=None):
+        """resolve: topic -> fully qualified name (the node's namespace), identity by default."""
         self.config = config
-        self.topics = {
-            s.topic: TopicMonitor(s, config.window_sec) for s in parse_topics(config.topics)
-        }
+        resolve = resolve or (lambda topic: topic)
+        specs = [replace(s, topic=resolve(s.topic)) for s in parse_topics(config.topics)]
+        self.topics = {s.topic: TopicMonitor(s, config.window_sec) for s in specs}
 
     def configure(self, config: SensorsConfig):
         """Apply live changes (thresholds; the topic list is fixed at start)."""
