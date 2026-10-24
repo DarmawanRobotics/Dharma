@@ -2,8 +2,9 @@
 
 # dharma_sim
 
-**A software-in-the-loop quadruped for the whole stack: kinematic body, ray-cast LiDAR and
-drift-free odometry in a 2D world, with a demo site for end-to-end tests. No Gazebo, no GPU.**
+**A software-in-the-loop robot for the whole stack: kinematic body, ray-cast Livox Mid-360,
+drifting LiDAR-inertial odometry, latency and dropouts from seeded scenarios, and a ready
+site for end-to-end tests. No Gazebo, no GPU.**
 
 [![CI](https://github.com/DarmawanRobotics/dharma_sim/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/dharma_sim/actions/workflows/ci.yml)
 [![ROS 2](https://img.shields.io/badge/ROS%202-Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
@@ -12,64 +13,140 @@ drift-free odometry in a 2D world, with a demo site for end-to-end tests. No Gaz
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-[Node](#node) · [Launch](#launch) · [Build](#build) · [Docs](docs/README.md)
+[Node](#node) · [Models](#models) · [Scenarios](#scenarios) · [Parameters](#parameters) · [Launch](#launch) · [Build](#build)
 
 </div>
 
 ---
 
-A product runs its own bringup against it with `odometry:=external` and drives it like the real
-robot, from navigation, the handheld or the dashboard; its end-to-end tests run the same way in
-CI.
+A product runs its own bringup against it (odometry external) and drives it like the real
+robot; its end-to-end tests run the same way in CI.
 
 ## Node
 
-`sim_robot_node` stands in for the robot driver, the LiDAR and the odometry:
+`sim_robot_node` stands in for the robot driver, the LiDAR, its IMU and FAST-LIO:
 
-| On the robot | In the simulator |
-|---|---|
-| driver: `/<ns>/cmd_vel`, `/<ns>/odom`, `/<ns>/battery` | holonomic body with acceleration limits, stops when commands go stale |
-| Livox Mid-360 + FAST-LIO2 | ray-cast scan at three heights; `/cloud_registered_body`, `/Odometry`, `camera_init → body` |
-| URDF | `base_link → livox_frame → livox_imu_frame` |
-| AprilTag localization | `/initialpose` at the true pose while `localization/status` is `none` |
-| inspection at a stop point | `sim/inspect` (`std_srvs/Trigger`) answers `clear` |
-| people and boxes | `sim/obstacles` (`geometry_msgs/PoseArray`, map frame) |
+| On the robot               | In the simulator                                                                                                             |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| driver                     | subscribes `/<ns>/cmd_vel`; publishes `/<ns>/odom` (twist, `robot.frames.odom` -> `base`) and `/<ns>/battery`                |
+| Livox Mid-360 + FAST-LIO2  | `/cloud_registered_body` (PointCloud2 in `body`), `/Odometry` and TF `camera_init -> body`, `/livox/imu` (Imu, in g)         |
+| URDF                       | static TF `base_link -> livox_frame -> livox_imu_frame`                                                                      |
+| a tag in view              | `/initialpose` at the true pose while `localization/status` (LocalizationStatus) is `NONE` or not yet published              |
+| inspection at a stop point | `sim/inspect` (`std_srvs/Trigger`) answers `clear`                                                                           |
+| people and boxes           | `sim/obstacles` (`geometry_msgs/PoseArray`, map frame) replaces the dynamic circles                                          |
+| the truth                  | `sim/ground_truth` (PoseStamped, `robot.frames.map`), `sim/collision` (Bool, latched; true on contact, the body stops there) |
+
+With dharma_localization's bridge (`odom -> camera_init`, `body -> base_link`) this gives
+`odom -> base_link`; the IMU lets the bridge level at once, and the cloud is dense enough for
+dharma_perception (well above `blind.min_points` in the height band).
+
+## Models
+
+All in `dharma_sim/core` (pure Python + numpy, unit-tested):
+
+| Module            |                                                                                                                                                      |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `world.py`        | walls (segments) and pillars / people / boxes (circles), each with a height; ray casting (also from inside a circle) and footprint collision queries |
+| `body.py`         | omni or diff body (`robot.kinematics`), `robot.limits` accelerations, integrates the measured dt (clamped to `max_dt`), stops and latches on contact |
+| `lidar.py`        | Mid-360: rings over the vertical fov -7°..52° from the mount height, 0.1-40 m, floor returns, range noise, random point dropout                      |
+| `odometry.py`     | drift `T_odom_base <- T_odom_base * xi`, `xi ~ N(dT, Sigma ds)` plus scale error and yaw bias; FAST-LIO pose through the URDF IMU offset             |
+| `latency.py`      | stamps `t - L` showing the state of that time (pose history); commands act `L` after they arrive, zero once stale                                    |
+| `imu.py`          | specific force in g and yaw rate                                                                                                                     |
+| `scenario.py`     | seeded scenario files (below)                                                                                                                        |
+| `simulation.py`   | everything above on one clock                                                                                                                        |
+| `site_fixture.py` | a site from a world: `map.pgm` + `map.yaml` (map_server trinary, size and CRC), `tags.json`, `routes/*.csv` (dharma_utils.io)                        |
+
+The IMU sits at (+0.011, +0.02329, -0.04412) m in `livox_frame` (Livox manual; FAST-LIO's
+`extrinsic_T` is the LiDAR in the IMU frame, its negative). The body is planar: no gait,
+pitch or roll, no ceiling.
+
+## Scenarios
+
+[config/scenarios](config/scenarios) (YAML; times in seconds since start):
+
+```yaml
+seed: 3 # replaces the seed parameter: the same file gives the same run
+latency: { lidar_sec: 0.15, odometry_sec: 0.05, command_sec: 0.05 }
+odometry: { sigma_x: 0.01, scale_error: 0.01, yaw_bias_deg_per_m: 0.1 }
+obstacles: # circles from start to end (default: forever), moving with vx, vy
+  - { start: 8.0, end: 30.0, x: -1.5, y: -4.2, vy: 0.15, radius: 0.25, height: 1.7 }
+dropouts: # sensor: lidar | odometry | imu | all, silent for duration
+  - { start: 10.0, duration: 1.5, sensor: lidar }
+odometry_restarts: [40.0] # FAST-LIO restarts: camera_init at the current pose
+```
+
+| Scenario          |                                                                     |
+| ----------------- | ------------------------------------------------------------------- |
+| `drift`           | 1 % scale error, yaw bias and noise: localization corrections       |
+| `person_crossing` | a person crosses the corridor, a box stays on the route             |
+| `sensor_faults`   | LiDAR, odometry and full dropouts, an odometry restart, late stamps |
+
+## Parameters
+
+Typed parameters with ranges and descriptions (`ros2 param describe /sim_robot_node <name>`);
+the robot (kinematics, footprint, base_height, limits, frames) comes from the shared `robot.*`
+profile. Defaults: [config/sim.yaml](config/sim.yaml).
+
+| Parameter                                            | Default                   |                                                    |
+| ---------------------------------------------------- | ------------------------- | -------------------------------------------------- |
+| `world_file` / `scenario_file`                       | `''` / `''`               | path or name in `config/worlds` (`''`: mall_loop)  |
+| `robot_ns`                                           | `robot`                   | driver namespace                                   |
+| `seed`                                               | `0`                       | RNG seed (a scenario's seed wins)                  |
+| `rate_hz` / `odom_rate_hz` / `imu_rate_hz`           | `100` / `20` / `50`       | physics, `/Odometry`, IMU (0: off)                 |
+| `max_dt` / `cmd_timeout_sec`                         | `0.1` / `0.5`             | longest physics step, stale command                |
+| `lidar.rate_hz` / `rings` / `azimuth_rays`           | `10` / `16` / `360`       |                                                    |
+| `lidar.fov_min_deg` / `fov_max_deg`                  | `-7` / `52`               | vertical field of view                             |
+| `lidar.range_min` / `range_max` / `noise_m`          | `0.1` / `40` / `0.01`     | m                                                  |
+| `lidar.mount_xyz` / `imu_xyz`                        | URDF / Livox manual       | `livox_frame` in `base_link`, IMU in `livox_frame` |
+| `odometry.sigma_x` / `sigma_y` / `sigma_yaw_deg`     | `0.005` / `0.005` / `0.1` | per sqrt(m) travelled                              |
+| `odometry.scale_error` / `yaw_bias_deg_per_m`        | `0` / `0`                 |                                                    |
+| `latency.lidar_sec` / `odometry_sec` / `command_sec` | `0.05` / `0.01` / `0.02`  | s                                                  |
+| `obstacle_radius` / `obstacle_height`                | `0.25` / `1.7`            | `sim/obstacles` circles (live)                     |
+| `initial_pose_hz`                                    | `1.0`                     | `/initialpose` while NONE (0: off)                 |
 
 ## Launch
 
 ```bash
-ros2 launch dharma_sim sim.launch.py site:=mall_loop rviz:=true
+ros2 launch dharma_sim sim.launch.py robot_params:=robot.yaml site:=mall_loop
+ros2 launch dharma_sim sim.launch.py scenario:=person_crossing rviz:=true
 # a person steps onto the route
 ros2 topic pub --once /sim/obstacles geometry_msgs/msg/PoseArray "{poses: [{position: {x: 2.0, y: -3.0}}]}"
 ```
 
-| Argument | Default | |
-|---|---|---|
-| `world` | [config/worlds/mall_loop.yaml](config/worlds/mall_loop.yaml) | walls, pillars, start pose |
-| `robot_ns` | `robot` | driver namespace |
-| `site` | `''` | draw this site (map, two POIs, tour `demo`) from the world when it has no map yet |
-| `sites_dir` | `/tmp/dharma_sim/sites` | |
-| `autostart` | `false` | start the route once localized |
-| `rviz` | `false` | RViz with the [dharma_rviz](https://github.com/DarmawanRobotics/dharma_rviz) panels |
+| Argument                     | Default                 |                                                                                     |
+| ---------------------------- | ----------------------- | ----------------------------------------------------------------------------------- |
+| `params_file`                |                         | parameters on top of the package defaults                                           |
+| `robot_params`               |                         | the product's robot profile (`/**: ros__parameters: robot: ...`)                    |
+| `use_sim_time` / `log_level` | / `info`                | empty arguments never override a params file                                        |
+| `world` / `scenario`         |                         | file or name (empty: from the params files)                                         |
+| `robot_ns`                   |                         | driver namespace (empty: from the params files)                                     |
+| `site`                       |                         | draw this site (map, tags, the world's route) if it has no map                      |
+| `sites_dir`                  | `/tmp/dharma_sim/sites` | where `site` is drawn                                                               |
+| `rviz`                       | `false`                 | RViz with the [dharma_rviz](https://github.com/DarmawanRobotics/dharma_rviz) layout |
 
-[config/routes/mall_loop.csv](config/routes/mall_loop.csv) is a taught route around the demo world
-with one stop point.
+[config/routes/mall_loop.csv](config/routes/mall_loop.csv) is a taught loop of the mall world
+with one stop point; `site:=` copies it into the site's `routes/`.
 
 ## Build
 
-Needs [`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces) and [`dharma_mapping`](https://github.com/DarmawanRobotics/dharma_mapping), pulled in by `deps.repos`.
+Needs [`dharma_utils`](https://github.com/DarmawanRobotics/dharma_utils) and
+[`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces) (`deps.repos`).
 
 ```bash
 mkdir -p ~/ws/src && cd ~/ws/src
 git clone git@github.com:DarmawanRobotics/dharma_sim.git
-vcs import . < dharma_sim/deps.repos               # dharma_interfaces, dharma_mapping
+vcs import . < dharma_sim/deps.repos
 cd ~/ws && rosdep install --from-paths src --ignore-src -y
-colcon build && colcon test
+colcon build && colcon test && colcon test-result --verbose
 ```
+
+Tests: `test/unit` (core, no ROS), `test/ros` (in-process node and launch tests),
+`test/test_style.py`. Lint: `pre-commit run --all-files`.
 
 ## Dharma
 
 Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one repository per part:
+[utils](https://github.com/DarmawanRobotics/dharma_utils) ·
 [interfaces](https://github.com/DarmawanRobotics/dharma_interfaces) ·
 [odometry](https://github.com/DarmawanRobotics/dharma_odometry) ·
 [localization](https://github.com/DarmawanRobotics/dharma_localization) ·

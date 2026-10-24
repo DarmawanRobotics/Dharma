@@ -5,10 +5,52 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-10-23
+
+### Added
+
+- Odometry drift model (random walk per metre, scale error, yaw bias), seeded.
+- Sensor latency (stamps `t - L` showing the state of that time) and command latency.
+- Scenario files (`scenario_file`, `config/scenarios`): seed, timed moving obstacles, sensor
+  dropouts, odometry restarts, latency and drift overrides.
+- Mid-360 model: vertical fov -7..52° from the mount height, min / max range, floor returns,
+  point dropout; walls and circles with heights.
+- Footprint collisions: `sim/collision` (Bool, latched), the body stops on contact.
+- Simulated IMU on `/livox/imu` (in g), so localization levels and brings the bridge up at once.
+- Diff-drive kinematics and accelerations from `robot.*`; typed, validated parameters.
+- Tags in world files, written to the site's `tags.json`.
+- Launch arguments `params_file`, `robot_params`, `use_sim_time`, `log_level`, `scenario`.
+- Unit tests for core, node and launch tests, style test, shared tooling and CI.
+
+### Changed
+
+- Package split into `core/` (pure), `utils/` and a thin `DharmaNode`.
+- `localization/status` is `LocalizationStatus`: `/initialpose` while `NONE`.
+- Frames from `robot.frames`, FAST-LIO frames and the LiDAR mount from parameters.
+- Site fixture writes the map itself (map_server PGM + YAML with size and CRC) and uses
+  `dharma_utils.io` for tags and routes; `config/routes/mall_loop.csv` in the dharma_utils format.
+- Empty launch arguments never override parameter files; depends on dharma_utils, deps.repos at main.
+
+### Fixed
+
+- Perfect odometry and stamps at `now()` (S1).
+- Ray cast blind from inside a circle; no collisions; LiDAR ignoring the vertical fov and the
+  minimum range (#10).
+- `imu_in_lidar` sign: the IMU is at (+0.011, +0.02329, -0.04412) in `livox_frame` (#11).
+- Fixed dt per timer tick (time dilation under load): the measured dt is integrated (#14).
+
+### Removed
+
+- Demo POIs and tour in the site fixture, `pois.json` / `tours.json`.
+- `autostart_nav` (used the old SetBool `navigation/start_nav`; products start navigation).
+- dharma_mapping dependency; ament_flake8 / pep257 / copyright tests, `test_node_members.py`.
+
 ## [0.1.0] - 2026-10-18
 
 ### Added
+
 - Split out of Molly (with the Pashupati history it grew from) as part of the Dharma stack.
 
 ### Changed
+
 - Packages renamed `molly_*` → `dharma_*`; default paths under `~/dharma` and `~/.dharma`.
