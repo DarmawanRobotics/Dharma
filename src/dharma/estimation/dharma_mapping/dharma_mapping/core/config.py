@@ -1,5 +1,7 @@
 """Configuration of grid_mapper_node, site_manager_node and route_recorder_node."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 from dharma_utils.config import nested, param

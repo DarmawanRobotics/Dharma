@@ -1,5 +1,7 @@
 """In-process test of grid_mapper_node: scans through TF into a grid, save and load by site."""
 
+from __future__ import annotations
+
 import itertools
 
 from nav_msgs.msg import OccupancyGrid

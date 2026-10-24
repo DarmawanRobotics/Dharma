@@ -7,6 +7,8 @@ move, but never beyond max_size_m per side: hits outside the capped grid are dro
 jump cannot allocate an unbounded array.
 """
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

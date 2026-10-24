@@ -1,5 +1,7 @@
 """Blocking service calls from a service callback (other executor threads take the answer)."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import threading
 from typing import Any

@@ -1,5 +1,7 @@
 """Scan integration: band, self filter, jump and correction gates, refinement (M1, #8, #14)."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

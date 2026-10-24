@@ -1,5 +1,7 @@
 """In-process test of site_manager_node against fake localization and grid mapper services."""
 
+from __future__ import annotations
+
 import itertools
 import os
 import time
