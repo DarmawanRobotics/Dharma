@@ -30,6 +30,7 @@ QPushButton * button(const QString & text, QWidget * parent = nullptr)
 TuningPanel::TuningPanel(QWidget * parent) : RosPanel("tuning", 380, parent)
 {
   node_combo_ = new QComboBox;
+  node_combo_->setObjectName("node");
   node_combo_->setEditable(true);
   node_combo_->addItems(kNodes);
   refresh_button_ = button("↻");
