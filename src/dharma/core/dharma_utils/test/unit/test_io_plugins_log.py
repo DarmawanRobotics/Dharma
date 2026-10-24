@@ -14,7 +14,7 @@ from dharma_utils.io import (
     write_json_atomic,
 )
 from dharma_utils.log import JsonlSink, Logger
-from dharma_utils.plugins import Registry
+from dharma_utils.plugins import Registry, entry_points
 
 
 def test_write_json_atomic_keeps_backup(tmp_path):
@@ -69,6 +69,25 @@ def test_registry():
         registry.get('two')
     with pytest.raises(TypeError):
         registry.register('bad')(int)
+
+
+class Plugin(Base):
+    pass
+
+
+def test_registry_discovers_entry_points(tmp_path, monkeypatch):
+    dist = tmp_path / 'dharma_test_plugin-1.0.dist-info'
+    dist.mkdir()
+    (dist / 'METADATA').write_text('Metadata-Version: 2.1\nName: dharma-test-plugin\nVersion: 1\n')
+    (dist / 'entry_points.txt').write_text(
+        f'[dharma.test_entry_points]\nplugged = {__name__}:Plugin\n'
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    assert [e.name for e in entry_points('dharma.test_entry_points')] == ['plugged']
+    registry = Registry('dharma.test_entry_points', Base)
+    assert registry.names() == ['plugged']
+    assert isinstance(registry.create('plugged'), Plugin)
+    assert entry_points('dharma.no_such_group') == []
 
 
 class ListSink:

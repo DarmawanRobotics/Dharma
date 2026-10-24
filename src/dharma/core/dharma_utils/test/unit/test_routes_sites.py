@@ -53,3 +53,11 @@ def test_site_layout_and_tags(tmp_path):
     tags, problems = read_tags(layout.tags)
     assert tags == {}
     assert problems
+
+
+def test_write_tags_rejects_wrong_length_and_keeps_the_file(tmp_path):
+    path = str(tmp_path / 'tags.json')
+    write_tags(path, {'a': (0, 0, 0, 0, 0, 0, 1)})
+    with pytest.raises(ValueError, match='expected 7 values'):
+        write_tags(path, {'a': (0, 0, 0, 0, 0, 0, 1), 'b': (1, 2, 3)})
+    assert list(read_tags(path)[0]) == ['a']
