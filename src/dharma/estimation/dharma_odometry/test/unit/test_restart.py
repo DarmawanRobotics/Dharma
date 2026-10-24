@@ -1,5 +1,7 @@
 """Restart and jump detection (review finding #7)."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

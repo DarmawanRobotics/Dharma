@@ -8,18 +8,20 @@ wrong gravity into the whole run. Used as a launch prefix, so every respawn wait
     wait_still [--params-file FILE]... -- fastlio_mapping --ros-args ...
 """
 
+from __future__ import annotations
+
 import math
 import os
+import signal
 import sys
 import time
 
 import rclpy
-from rclpy.executors import ExternalShutdownException
 from sensor_msgs.msg import Imu
 
 from dharma_odometry.core.config import StillConfig
 from dharma_odometry.core.still import GateDecision, StillGate
-from dharma_utils.ros import SENSOR, DharmaNode
+from dharma_utils.ros import SENSOR, DharmaNode, compat
 
 LOG_PERIOD_SEC = 5.0
 
@@ -104,22 +106,27 @@ def split_args(argv: list[str]) -> tuple[list[str], list[str]]:
     return ['--ros-args', *[a for f in files for a in ('--params-file', f)]], command
 
 
+def _interrupt(*_):
+    raise KeyboardInterrupt
+
+
 def wait(ros_args: list[str]) -> bool:
-    """Spin the gate until it releases; return False when interrupted."""
+    """Spin the gate until it releases; return False when interrupted (SIGINT, SIGTERM)."""
     # only our own arguments: the command's --ros-args (node name, params) are not for the gate
-    rclpy.init(args=['wait_still', *ros_args])
+    compat.init(args=['wait_still', *ros_args])
+    signal.signal(signal.SIGTERM, _interrupt)  # exec resets it for the command
     node = None
     try:
         node = StillGateNode()
         while rclpy.ok() and not node.done:
             rclpy.spin_once(node, timeout_sec=0.1)
         return node.done
-    except (KeyboardInterrupt, ExternalShutdownException):
+    except (KeyboardInterrupt, compat.ExternalShutdownException):
         return False
     finally:
         if node is not None:
             node.destroy_node()
-        rclpy.try_shutdown()
+        compat.try_shutdown()
 
 
 def main(argv=None):

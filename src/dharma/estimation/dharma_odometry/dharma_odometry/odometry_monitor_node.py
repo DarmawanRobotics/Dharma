@@ -1,5 +1,7 @@
 """Watch the LiDAR-inertial odometry and report when it can no longer be trusted."""
 
+from __future__ import annotations
+
 import math
 import time
 

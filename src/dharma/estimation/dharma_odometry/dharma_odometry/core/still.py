@@ -6,6 +6,8 @@ IMU axes. Only its direction and the spread of its norm are used, so the acceler
 not matter (the Livox Mid-360 reports g, other IMUs m/s^2).
 """
 
+from __future__ import annotations
+
 from collections import deque
 from dataclasses import dataclass, field
 import math
