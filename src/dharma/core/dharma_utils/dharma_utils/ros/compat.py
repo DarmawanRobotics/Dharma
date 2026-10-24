@@ -134,6 +134,21 @@ class _CacheTime(Duration):
     __hash__ = Duration.__hash__
 
 
+def resolve_topic_name(node, name: str, *, only_expand: bool = False) -> str:
+    """
+    Return the fully qualified name of topic name as node sees it (namespace, ~, remapping).
+
+    Foxy has no Node.resolve_topic_name: names are expanded there, remapping rules are not
+    applied (the rcl API is missing from Foxy's rclpy).
+    """
+    resolve = getattr(node, 'resolve_topic_name', None)  # Galactic+
+    if resolve is not None:
+        return resolve(name, only_expand=only_expand)
+    from rclpy.expand_topic_name import expand_topic_name
+
+    return expand_topic_name(name, node.get_name(), node.get_namespace())
+
+
 def tf_buffer(cache_sec: float = 10.0, node=None) -> Buffer:
     """Return a tf2_ros Buffer keeping cache_sec of history."""
     try:
@@ -155,6 +170,7 @@ __all__ = [
     'make_executor',
     'parameter_descriptor',
     'parameter_value',
+    'resolve_topic_name',
     'tf_buffer',
     'try_shutdown',
 ]
