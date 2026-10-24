@@ -7,10 +7,13 @@ from pathlib import Path
 import shutil
 import subprocess
 
+from launch.substitutions import TextSubstitution
 from launch_ros.actions import Node
 import pytest
+import rclpy
 import yaml
 
+from dharma_utils.ros import compat
 from launch import LaunchContext
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -107,11 +110,12 @@ def test_parameter_files_in_order(launch_module, tmp_path):
 
 
 def test_empty_arguments_never_override(launch_module):
-    assert launch_module.overrides(args()) == []
-    assert launch_module.overrides(args(use_sim_time='true', leg_odom_topic='/legs')) == [
-        {'use_sim_time': True, 'leg_odom_topic': '/legs'}
-    ]
-    assert launch_module.overrides(args(use_sim_time='false')) == [{'use_sim_time': False}]
+    assert launch_module.overrides(args()) == {}
+    assert launch_module.overrides(args(use_sim_time='true', leg_odom_topic='/legs')) == {
+        'use_sim_time': True,
+        'leg_odom_topic': '/legs',
+    }
+    assert launch_module.overrides(args(use_sim_time='false')) == {'use_sim_time': False}
 
 
 def test_gate_prefix_carries_every_file(launch_module):
@@ -153,3 +157,45 @@ def test_default_params_are_known_parameters():
     for section, cls in (('odometry_gate', StillConfig), ('odometry_monitor_node', MonitorConfig)):
         names = {e.name for e in entries(cls)}
         assert set(config[section]['ros__parameters']) <= names
+
+
+def effective(action: Node, ctx: LaunchContext, name: str, names: tuple) -> dict:
+    """Return the parameters rcl gives the node of a launch action (dicts as launch_ros does)."""
+    action._perform_substitutions(ctx)
+    texts = [s.text for part in action.cmd for s in part if isinstance(s, TextSubstitution)]
+    files = [texts[i + 1] for i, text in enumerate(texts) if text == '--params-file']
+    ros_args = ['--ros-args'] + [x for f in files for x in ('--params-file', f)]
+    compat.init()
+    try:
+        probe = rclpy.create_node(
+            name, cli_args=ros_args, automatically_declare_parameters_from_overrides=True
+        )
+        found = {n: probe.get_parameter(n).value for n in names if probe.has_parameter(n)}
+        probe.destroy_node()
+        return found
+    finally:
+        compat.try_shutdown()
+
+
+def test_set_arguments_win_over_the_defaults_files(launch_module):
+    """Foxy applies a node's section of a file over /** whatever the order (both nodes)."""
+    ctx = context(method='fast_lio', save_map='true', leg_odom_topic='/legs', use_sim_time='true')
+    fast_lio, monitor = launch_module.launch_setup(ctx)
+    names = ('pcd_save.pcd_save_en', 'use_sim_time', 'mapping.extrinsic_est_en')
+    assert effective(fast_lio, ctx, 'fastlio_mapping_node', names) == {
+        'pcd_save.pcd_save_en': True,
+        'use_sim_time': True,
+        'mapping.extrinsic_est_en': False,  # the rest of config/fast_lio.yaml still applies
+    }
+    names = ('leg_odom_topic', 'use_sim_time')
+    found = effective(monitor, ctx, 'odometry_monitor_node', names)
+    assert found == {'leg_odom_topic': '/legs', 'use_sim_time': True}
+
+
+def test_empty_arguments_keep_the_defaults_files(launch_module):
+    ctx = context(method='fast_lio')
+    fast_lio, monitor = launch_module.launch_setup(ctx)
+    found = effective(fast_lio, ctx, 'fastlio_mapping_node', ('pcd_save.pcd_save_en',))
+    assert found == {'pcd_save.pcd_save_en': False}  # save_map defaults to false
+    found = effective(monitor, ctx, 'odometry_monitor_node', ('leg_odom_topic',))
+    assert found == {'leg_odom_topic': ''}
