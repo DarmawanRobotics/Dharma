@@ -5,6 +5,10 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- Foxy support: ROS 2 Foxy (Ubuntu 20.04) in the CI matrix next to Humble and Jazzy.
+
 ## [0.2.0] - 2026-10-23
 
 ### Added
