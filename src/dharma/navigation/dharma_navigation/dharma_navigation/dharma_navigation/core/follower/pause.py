@@ -11,6 +11,7 @@ class PauseReason(Enum):
     REMOTE = 'remote'
     LOCALIZATION = 'localization'
     BATTERY = 'battery'
+    DISARMED = 'disarmed'
 
 
 R = PauseReason
@@ -24,7 +25,8 @@ class PauseReasons:
     control/status reports the e-stop and cleared only by navigation/resume once it is
     released. remote: while the control mux is in REMOTE mode. localization: while localized
     is false (LocalizationStatus NONE). battery: below the critical level, cleared after
-    charging above it plus the hysteresis.
+    charging above it plus the hysteresis. disarmed: control/status reports navigation not
+    armed (AUTO, no e-stop): the follower sends neutral commands, which arm it in the mux.
     """
 
     def __init__(self):
@@ -60,12 +62,13 @@ class PauseReasons:
         """Drop the operator reason (an explicit start)."""
         self.reasons.discard(R.OPERATOR)
 
-    def on_control(self, estop: bool, remote: bool):
-        """Apply control/status: the e-stop latches the sticky reason, remote is transient."""
+    def on_control(self, estop: bool, remote: bool, armed: bool = True):
+        """Apply control/status: the e-stop latches the sticky reason, the others are transient."""
         self.estop_engaged = estop
         if estop:
             self.reasons.add(R.ESTOP)
         self._set(R.REMOTE, remote)
+        self._set(R.DISARMED, not armed and not estop and not remote)
 
     def on_localization(self, localized: bool, required: bool):
         """Pause while not localized (when required); clear when localized again."""

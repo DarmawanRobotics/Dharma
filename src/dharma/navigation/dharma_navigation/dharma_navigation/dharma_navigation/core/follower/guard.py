@@ -38,10 +38,10 @@ class Guarded:
 class MotionGuard:
     """Limit commands by the safety scan."""
 
-    def __init__(self, robot: RobotProfile, config: SafetyConfig, lateral_margin: float = 0.05):
+    def __init__(self, robot: RobotProfile, config: SafetyConfig):
         self.robot = robot
         self.config = config
-        self.lateral_margin = lateral_margin
+        self.lateral_margin = config.lateral_margin
 
     def limit(self, command: Command, points: np.ndarray, blocked: bool) -> Guarded:
         """Return the command limited by obstacle points (robot frame) and blocked sectors."""

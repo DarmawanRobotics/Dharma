@@ -3,7 +3,6 @@
 import math
 
 from dharma_navigation.core.controllers.base import Command
-from dharma_navigation.core.follower.guard import STALL_SPEED
 from dharma_navigation.core.follower.state import FollowerState, Inputs, StopEvent
 from dharma_navigation.core.follower.state import StopEventKind as Ev
 from dharma_navigation.core.follower.stops import StopCheck
@@ -14,7 +13,7 @@ JOIN_YAW = math.radians(20.0)
 
 
 class Phases:
-    """Phase steps of Follower; each returns (target command or None, stalled, message)."""
+    """Phase steps of Follower; each returns (target command or None, message)."""
 
     def _following(self, inputs: Inputs, pose: Pose2D):
         tracker, route = self.tracker, self.tracker.route
@@ -23,18 +22,14 @@ class Phases:
         slow, off = self.supervisor.off_path(max(0.0, abs(lateral - tracker.offset)))
         if off:
             self._finish(S.OFF_PATH)
-            return (
-                None,
-                False,
-                f'{abs(lateral):.2f} m from the route: check the robot, start again',
-            )
+            return None, f'{abs(lateral):.2f} m from the route: check the robot, start again'
         check = self.stops.check(s, pose, lateral)
         if check is StopCheck.SKIP:
             self._event(Ev.SKIPPED, self.stops.next, 'passed without reaching it')
             self.stops.advance()
         elif check is StopCheck.APPROACH:
             self._enter_approach(self.stops.next, goal=False)
-            return Command(), False, f'stop point {self.target}'
+            return Command(), f'stop point {self.target}'
         end = route.xy[-1]
         near = self.config.approach.radius
         if tracker.progress.remaining <= near and math.hypot(*(end - (pose.x, pose.y))) <= near:
@@ -43,13 +38,12 @@ class Phases:
         hold = self.stops.ahead(s) <= window
         out = tracker.step(pose, inputs.scan, inputs.avoidance, inputs.now, inputs.dt, slow, hold)
         self.debug.update(out.debug, offset=tracker.offset)
-        stalled = out.speed < STALL_SPEED
         offset = f'offset {tracker.offset:+.2f} m | ' if tracker.shifting else ''
         message = (
             f'lap {self.lap} | {self.controller_name} | {offset}speed {out.speed:.2f} m/s'
             f' | next stop {self.stops.next}'
         )
-        return out.command, stalled, message
+        return out.command, message
 
     def _route_end(self):
         route = self.tracker.route
@@ -57,9 +51,9 @@ class Phases:
         if self.config.loop_route and closed and not self.supervisor.battery_low:
             self.lap += 1
             self._restart(0.0)
-            return Command(), False, f'lap {self.lap} started'
+            return Command(), f'lap {self.lap} started'
         self._enter_approach(len(route) - 1, goal=True)
-        return Command(), False, 'approaching the goal'
+        return Command(), 'approaching the goal'
 
     def _approaching(self, inputs: Inputs, pose: Pose2D):
         self.timer += inputs.dt
@@ -70,15 +64,15 @@ class Phases:
             note = '' if step.done else f'approach timeout, {step.position_error:.2f} m off'
             if self.goal:
                 self._finish(S.GOAL_REACHED)
-                return None, False, note or 'at the goal'
+                return None, note or 'at the goal'
             self._enter_dwell(note)
-            return Command(), False, f'stop {self.target}: arrived {note}'.strip()
+            return Command(), f'stop {self.target}: arrived {note}'.strip()
         self.debug['target'] = target
         name = 'goal' if self.goal else f'stop {self.target}'
         message = (
             f'{name}: {step.position_error * 100:.1f} cm, {math.degrees(step.yaw_error):.1f} deg'
         )
-        return step.command, False, message
+        return step.command, message
 
     def _joining(self, inputs: Inputs, pose: Pose2D):
         self.timer += inputs.dt
@@ -90,16 +84,13 @@ class Phases:
         if step.done or on_route or self.timer > self.config.join.timeout_sec:
             self.tracker.restart(float(self.tracker.route.s[self.target]))
             self._set_phase(S.FOLLOWING)
-            return Command(), False, f'on the route at point {self.target}'
+            return Command(), f'on the route at point {self.target}'
         self.debug['target'] = target
-        return (
-            step.command,
-            False,
-            (
-                f'route point {self.target}: {step.position_error * 100:.0f} cm,'
-                f' {math.degrees(step.yaw_error):.0f} deg'
-            ),
+        message = (
+            f'route point {self.target}: {step.position_error * 100:.0f} cm,'
+            f' {math.degrees(step.yaw_error):.0f} deg'
         )
+        return step.command, message
 
     def _dwelling(self, inputs: Inputs, pose: Pose2D):
         self.timer += inputs.dt
@@ -110,7 +101,7 @@ class Phases:
             pending = self.inspection.pending
             note = f', {pending} inspection(s) pending' if pending else ''
             self.debug['target'] = self.tracker.route.pose(self.target)
-            return Command(), False, f'resuming in {max(0.0, dwell - self.timer):.1f} s{note}'
+            return Command(), f'resuming in {max(0.0, dwell - self.timer):.1f} s{note}'
         if self.inspection.pending:
             self._event(Ev.INSPECTED, self.target, f'timeout: {self.inspection.summary()}')
             self.inspection.cancel()
@@ -120,7 +111,7 @@ class Phases:
             max(self.tracker.progress.s, self.tracker.route.s[self.target])
         )
         self._set_phase(S.FOLLOWING)
-        return Command(), False, f'left stop {self.target}'
+        return Command(), f'left stop {self.target}'
 
     def _enter_approach(self, index: int, goal: bool):
         self.target, self.goal, self.timer = index, goal, 0.0

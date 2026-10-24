@@ -1,11 +1,14 @@
 """Conditions that stop or slow the follower: stale poses and scans, stalls, off path, battery."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from enum import Enum
+import math
 
 from dharma_navigation.core.config.follower import FollowerConfig
 from dharma_navigation.core.follower.state import Inputs
-from dharma_utils.math import Pose2D
+from dharma_utils.math import Pose2D, angle_diff
 
 
 class Problem(Enum):
@@ -29,20 +32,57 @@ class PoseCheck:
     predicted: bool = False
 
 
+class StallWatch:
+    """How long the robot stood still (measured pose), while it was meant to move."""
+
+    def __init__(self, distance: float, yaw_deg: float):
+        self.distance = distance
+        self.yaw = math.radians(yaw_deg)
+        self.anchor: Pose2D | None = None
+        self.seconds = 0.0
+
+    def reset(self):
+        """Forget the standing time."""
+        self.anchor, self.seconds = None, 0.0
+
+    def update(self, pose: Pose2D | None, dt: float, counts: bool) -> float:
+        """Return the standing time (s); moving or turning beyond the thresholds resets it."""
+        if not counts or pose is None:
+            self.reset()
+            return 0.0
+        anchor = self.anchor
+        moved = anchor is None or (
+            math.hypot(pose.x - anchor.x, pose.y - anchor.y) > self.distance
+            or abs(angle_diff(pose.yaw, anchor.yaw)) > self.yaw
+        )
+        if moved:
+            self.anchor, self.seconds = pose, 0.0
+        else:
+            self.seconds += max(dt, 0.0)
+        return self.seconds
+
+
 class Supervisor:
     """Stateful checks of one navigation run."""
 
     def __init__(self, config: FollowerConfig):
         self.config = config
         self.had_pose = False
-        self.stalled_sec = 0.0
+        cfg = config.safety
+        self.stall = StallWatch(cfg.stall_distance, cfg.stall_yaw_deg)
         self.emergency_clear_sec = None
         self.battery_low = False
         self.battery_critical = False
 
     def reset(self):
         """Forget the stall time (new start, new route)."""
-        self.stalled_sec = 0.0
+        self.stall.reset()
+
+    def configure(self, config: FollowerConfig):
+        """Apply new parameters (the standing time is kept)."""
+        self.config = config
+        self.stall.distance = config.safety.stall_distance
+        self.stall.yaw = math.radians(config.safety.stall_yaw_deg)
 
     def pose(self, inputs: Inputs) -> PoseCheck:
         """Check the TF pose; between tf_compensate_sec and tf_timeout_sec predict it forward."""
@@ -84,10 +124,20 @@ class Supervisor:
             return Problem.AVOIDANCE_STALE
         return None
 
-    def blocked(self, stalled: bool, dt: float) -> bool:
-        """Count the time the robot could not move; True once it reached blocked_timeout_sec."""
-        self.stalled_sec = self.stalled_sec + dt if stalled else 0.0
-        return self.stalled_sec >= self.config.safety.blocked_timeout_sec
+    def blocked(self, pose: Pose2D | None, counts: bool, dt: float) -> bool:
+        """
+        Return True once the robot stood still for blocked_timeout_sec while meant to move.
+
+        The measured pose decides, not the command: a robot held by the control mux (field
+        stop, disarmed) is BLOCKED too, so the planner can replan.
+        """
+        seconds = self.stall.update(pose, dt, counts)
+        return seconds >= self.config.safety.blocked_timeout_sec
+
+    def force_blocked(self, pose: Pose2D):
+        """Report BLOCKED from now on until the robot moves (a known blocked way)."""
+        self.stall.update(pose, 0.0, True)
+        self.stall.seconds = self.config.safety.blocked_timeout_sec
 
     def off_path(self, cross_track: float) -> tuple[bool, bool]:
         """Return (slow, stop) for the distance from the route beyond the path offset."""
