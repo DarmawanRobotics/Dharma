@@ -98,7 +98,10 @@ ros2 service call /route/stop std_srvs/srv/Trigger
 ```
 
 Arguments: `params_file`, `robot_params`, `use_sim_time`, `log_level`, `sites_dir`, `site`,
-`start_mapping`. Empty arguments never override a value from a params file.
+`start_mapping`. Empty arguments never override a value from a params file. The nodes respawn
+after a crash (Humble and Jazzy; Foxy's launch cannot). On Foxy, entries under a node's name
+win over `/**` entries whatever the file order: to change a value of `config/mapping_params.yaml`
+in `params_file`, write it under the node's name.
 
 ## Build
 
