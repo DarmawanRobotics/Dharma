@@ -26,6 +26,8 @@ NEW_FUNCTIONS = {
     ('types', 'NoneType'): 'type(None)',
     ('argparse', 'BooleanOptionalAction'): "action='store_true'",
     ('math', 'nextafter'): 'an explicit tolerance',
+    ('np.random', 'default_rng'): 'dharma_utils.math.default_rng (numpy 1.14 in the Foxy env)',
+    ('numpy.random', 'default_rng'): 'dharma_utils.math.default_rng (numpy 1.14 in the Foxy env)',
     ('rclpy.wait_for_message', 'wait_for_message'): 'a subscription and wait_for',
     ('launch.actions', 'ResetLaunchConfigurations'): 'explicit launch arguments',
     ('launch.actions', 'AppendEnvironmentVariable'): 'SetEnvironmentVariable',

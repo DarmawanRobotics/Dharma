@@ -20,6 +20,7 @@ from dharma_utils.math.quaternion import (
     rpy_from_quat,
     yaw_from_quat,
 )
+from dharma_utils.math.rng import LegacyGenerator, default_rng
 from dharma_utils.math.se2 import Pose2D, adjoint
 from dharma_utils.math.stats import chi2_threshold, kth_smallest, mahalanobis2
 from dharma_utils.math.transforms import (
@@ -39,6 +40,7 @@ __all__ = [
     'Cusum',
     'Ema',
     'Hold',
+    'LegacyGenerator',
     'Pose2D',
     'RateMeter',
     'SlewLimiter',
@@ -50,6 +52,7 @@ __all__ = [
     'clamp',
     'clamp_abs',
     'compose',
+    'default_rng',
     'finite',
     'flatten',
     'inverse',
