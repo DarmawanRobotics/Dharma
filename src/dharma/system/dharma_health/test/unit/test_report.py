@@ -1,5 +1,7 @@
 """Aggregation: worst level, issue lines (errors first) and the speed scale (H1)."""
 
+from __future__ import annotations
+
 from dharma_health.core.checks.base import Issue, Level
 from dharma_health.core.config import DegradationConfig
 from dharma_health.core.report import aggregate

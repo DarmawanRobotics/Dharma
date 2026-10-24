@@ -6,6 +6,8 @@ ages that vary or grow are late delivery (load), a stamp that stops advancing is
 publisher, a negative age is a source clock ahead of ours.
 """
 
+from __future__ import annotations
+
 from collections import deque
 
 from dharma_health.core.checks.base import Check, Issue, Level, fmt

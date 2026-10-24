@@ -1,5 +1,7 @@
 """Aggregate the findings into one level, the issue lines and the requested speed scale."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 from dharma_health.core.checks.base import Issue, Level

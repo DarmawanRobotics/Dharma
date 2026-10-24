@@ -1,5 +1,7 @@
 """Configuration entries: topics, rules, edges and node names are validated on start."""
 
+from __future__ import annotations
+
 import pytest
 
 from dharma_health.core.config import HealthConfig

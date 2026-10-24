@@ -1,5 +1,7 @@
 """Configuration of health_monitor_node (HealthConfig and its sections)."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 from dharma_health.core.specs import (

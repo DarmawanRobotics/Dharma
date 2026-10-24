@@ -1,5 +1,7 @@
 """health_monitor_node: one typed health signal (health/status) and diagnostics for the robot."""
 
+from __future__ import annotations
+
 import time
 
 from diagnostic_msgs.msg import DiagnosticArray

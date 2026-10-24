@@ -1,5 +1,7 @@
 """TF diagnosis (T1-T5): clock offset vs load vs stopped publisher, and the NTP offset."""
 
+from __future__ import annotations
+
 from dharma_health.core.checks.base import Level
 from dharma_health.core.checks.clock import ClockCheck, parse_chrony_tracking
 from dharma_health.core.checks.tf import TfCheck
