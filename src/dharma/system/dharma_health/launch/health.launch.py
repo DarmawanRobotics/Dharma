@@ -6,7 +6,6 @@ from ament_index_python.packages import get_package_share_directory
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 
-from dharma_health.utils.launch_params import node_overrides
 import dharma_utils.ros.launch as dl
 from launch import LaunchDescription
 
@@ -32,7 +31,7 @@ def parameters(context) -> list:
     sim_time = LaunchConfiguration('use_sim_time').perform(context)
     if sim_time:
         overrides['use_sim_time'] = sim_time.lower() in ('true', '1', 'yes')
-    return params + node_overrides(NODE, overrides)
+    return params + dl.node_overrides(NODE, overrides)
 
 
 def launch_setup(context):
