@@ -17,7 +17,7 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 ### Fixed
 
 - Foxy: launch arguments win over `config/mapping_params.yaml` (Foxy's rcl applies entries under
-  the node's name over the `/**` dict of the launch file); `utils.launch_params.node_overrides`.
+  the node's name over the `/**` dict of the launch file); `dharma_utils.ros.launch.node_overrides`.
 - No numpy 1.14 `invalid value` warnings for NaN points in the grid.
 - Node test fixtures use `compat.init` / `compat.try_shutdown` and close each node once.
 
