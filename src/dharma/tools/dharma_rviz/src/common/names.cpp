@@ -4,6 +4,7 @@
 #include <dharma_interfaces/msg/health_status.hpp>
 #include <dharma_interfaces/msg/localization_status.hpp>
 #include <dharma_interfaces/msg/navigation_status.hpp>
+#include <dharma_interfaces/msg/odometry_status.hpp>
 #include <dharma_interfaces/msg/planner_status.hpp>
 #include <diagnostic_msgs/msg/diagnostic_status.hpp>
 
@@ -44,6 +45,13 @@ std::string plannerStateName(uint8_t state)
   static_assert(M::IDLE == 0 && M::CANCELLED == 6, "PlannerStatus enum changed");
   return lookup(
     {"IDLE", "PLANNING", "FOLLOWING", "REPLANNING", "ARRIVED", "FAILED", "CANCELLED"}, state);
+}
+
+std::string odometryStateName(uint8_t state)
+{
+  using M = dharma_interfaces::msg::OdometryStatus;
+  static_assert(M::INITIALIZING == 0 && M::LOST == 3, "OdometryStatus enum changed");
+  return lookup({"INITIALIZING", "OK", "DEGRADED", "LOST"}, state);
 }
 
 std::string controlModeName(uint8_t mode)

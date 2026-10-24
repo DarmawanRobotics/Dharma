@@ -39,6 +39,7 @@ TEST(Names, EnumNamesFollowTheMessages)
   EXPECT_EQ(healthLevelName(2), "ERROR");
   EXPECT_EQ(diagnosticLevelName(Diag::STALE), "STALE");
   EXPECT_EQ(plannerStateName(4), "ARRIVED");
+  EXPECT_EQ(odometryStateName(3), "LOST");
 }
 
 TEST(Names, JoinKeepsEmptyItems)
@@ -64,6 +65,7 @@ TEST(Tones, StatesMapToColours)
   EXPECT_EQ(fieldTone(ControlStatus::FIELD_STOP), Tone::Bad);
   EXPECT_EQ(fieldTone(ControlStatus::FIELD_CLEAR), Tone::Good);
   EXPECT_EQ(localizationTone(LocalizationStatus::NONE), Tone::Warn);
+  EXPECT_EQ(odometryTone(3), Tone::Bad);
   EXPECT_EQ(batteryTone(0.1), Tone::Bad);
   EXPECT_EQ(batteryTone(0.3), Tone::Warn);
   EXPECT_EQ(batteryTone(std::nan("")), Tone::Neutral);

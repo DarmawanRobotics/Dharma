@@ -30,6 +30,7 @@ Tone replyTone(bool success);
 Tone navigationTone(uint8_t state);
 Tone localizationTone(uint8_t state);
 Tone plannerTone(uint8_t state);
+Tone odometryTone(uint8_t state);
 Tone fieldTone(uint8_t field);
 Tone healthTone(uint8_t level);
 Tone diagnosticTone(uint8_t level);

@@ -14,7 +14,8 @@ follow [SemVer](https://semver.org).
   speed scale.
 - Mission: Go To (`planner/go_to`, `planner/cancel`, PlannerStatus; 2D Goal Pose fills the pose),
   Resume, pause reasons and progress, LocalizationStatus state, source and sigma.
-- Status: HealthStatus (level, issues, speed limit); stale values greyed out with their age.
+- Status: HealthStatus (level, issues, speed limit), OdometryStatus; stale values greyed out
+  with their age.
 - `RosPanel` base with its own executor and a `ServiceCaller` with timeouts; pure helpers in
   `src/common` (status names, colours, staleness, formatting, YAML).
 - gtests: helpers, panels in-process (offscreen Qt), pluginlib loading; shared tooling and CI.
