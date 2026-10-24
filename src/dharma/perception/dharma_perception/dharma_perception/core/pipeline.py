@@ -1,5 +1,7 @@
 """From one cloud to the front and safety sector ranges (pure; the node only does ROS)."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 import math
 

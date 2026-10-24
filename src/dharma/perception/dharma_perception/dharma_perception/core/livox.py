@@ -14,6 +14,8 @@ Tag byte (Mid-360 protocol): bits 0-1 adhesion between adjacent objects, bits 2-
 dust, bits 4-5 other; per field 0 high confidence (normal point), 1 medium, 2 low, 3 reserved.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import struct
 

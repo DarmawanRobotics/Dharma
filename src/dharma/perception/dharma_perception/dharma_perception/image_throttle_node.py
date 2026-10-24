@@ -8,6 +8,8 @@ reads camera_info reliable and would get nothing from a best-effort publisher; b
 readers still receive them.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import time
 

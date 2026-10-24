@@ -1,13 +1,15 @@
 """Launch lidar_sector_node and, optionally, the throttled fiducial detector."""
 
+from __future__ import annotations
+
 import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
-from launch_ros.actions import Node
 
+import dharma_utils.ros.launch as dl
 from launch import LaunchDescription
 
 PACKAGE = 'dharma_perception'
@@ -31,29 +33,29 @@ def _parameters(context) -> list:
 
 def _nodes(context):
     params = _parameters(context)
-    log = ['--ros-args', '--log-level', LaunchConfiguration('log_level').perform(context)]
+    log = ['--log-level', LaunchConfiguration('log_level').perform(context)]
     image = LaunchConfiguration('camera_image').perform(context)
     info = LaunchConfiguration('camera_info').perform(context)
     fiducials = IfCondition(LaunchConfiguration('fiducials'))
     return [
-        Node(
+        dl.node(
             package=PACKAGE,
             executable='lidar_sector_node',
             name='lidar_sector_node',
             output='screen',
             parameters=params,
-            arguments=log,
+            ros_arguments=log,
             respawn=True,
             respawn_delay=1.0,
         ),
         # the tag detector sees the camera at rate_hz only (localization needs a few poses/s)
-        Node(
+        dl.node(
             package=PACKAGE,
             executable='image_throttle_node',
             name='apriltag_throttle',
             output='screen',
             parameters=params,
-            arguments=log,
+            ros_arguments=log,
             respawn=True,
             respawn_delay=1.0,
             remappings=[
@@ -64,13 +66,13 @@ def _nodes(context):
             ],
             condition=fiducials,
         ),
-        Node(
+        dl.node(
             package='apriltag_ros',
             executable='apriltag_node',
             name='apriltag',
             output='screen',
             parameters=params,
-            arguments=log,
+            ros_arguments=log,
             respawn=True,
             respawn_delay=1.0,
             remappings=[
@@ -80,7 +82,7 @@ def _nodes(context):
             ],
             condition=fiducials,
         ),
-        Node(
+        dl.node(
             package='apriltag_draw',
             executable='apriltag_draw_node',
             name='apriltag_draw_node',

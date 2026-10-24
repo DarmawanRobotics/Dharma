@@ -1,5 +1,7 @@
 """Robust angular binning: the k-th nearest point per sector (REP-103, +CCW from x)."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 

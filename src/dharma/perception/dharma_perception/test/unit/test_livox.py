@@ -1,5 +1,7 @@
 """Livox CustomMsg CDR parsing: documented layout, malformed buffers (fuzz) and tag-bit noise."""
 
+from __future__ import annotations
+
 import struct
 
 from livox_pack import pack
@@ -7,6 +9,7 @@ import numpy as np
 import pytest
 
 from dharma_perception.core.livox import LivoxError, LivoxScan, noise_mask, parse_custom_msg
+from dharma_utils.math import default_rng
 
 POINTS = np.array(
     [[1.0, 2.0, 3.0], [0.0, 0.0, 0.0], [-4.5, 0.25, -0.5], [np.nan, 1.0, 1.0], [7.0, -8.0, 0.1]],
@@ -100,7 +103,7 @@ def test_frame_id_length_out_of_range_is_refused():
 
 def test_fuzz_never_raises_anything_else():
     """Random truncations, byte flips and noise give a LivoxScan or LivoxError, nothing else."""
-    rng = np.random.default_rng(7)
+    rng = default_rng(7)
     good = pack(rng.uniform(-5, 5, (40, 3)).astype(np.float32))
     for _ in range(3000):
         data = bytearray(good)

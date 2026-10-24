@@ -1,5 +1,7 @@
 """RViz markers of the sector scans: hits per sector, remembered points, blocked state."""
 
+from __future__ import annotations
+
 import math
 
 from geometry_msgs.msg import Point

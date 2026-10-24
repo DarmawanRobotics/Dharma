@@ -1,9 +1,12 @@
+from __future__ import annotations
+
 import math
 
 import numpy as np
 import pytest
 
 from dharma_perception.core.sectors import BLOCKED, SectorLayout, kth_ranges
+from dharma_utils.math import default_rng
 
 FRONT = SectorLayout.front(math.pi, 4, 0.1, 8.0)
 CIRCLE = SectorLayout.circle(8, 0.1, 4.0)
@@ -46,7 +49,7 @@ def test_kth_nearest_ignores_a_single_spurious_return():
 
 def test_kth_matches_a_brute_force_reference():
     """Random clouds: every sector equals the k-th smallest range computed per sector."""
-    rng = np.random.default_rng(3)
+    rng = default_rng(3)
     layout = SectorLayout.circle(36, 0.2, 5.0)
     for k in (1, 2, 4):
         xy = rng.uniform(-6, 6, (500, 2))

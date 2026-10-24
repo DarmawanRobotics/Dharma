@@ -1,5 +1,7 @@
 """Obstacle memory in odom (finding B4) and blind detection."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

@@ -1,12 +1,13 @@
 """In-process tests of lidar_sector_node: raw Livox bytes, PointCloud2, fail-safe BLOCKED paths."""
 
+from __future__ import annotations
+
 import itertools
 import math
 
 from livox_pack import pack
 import numpy as np
 import pytest
-import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
 from sensor_msgs.msg import PointCloud2
@@ -15,7 +16,7 @@ from std_msgs.msg import Header
 from dharma_interfaces.msg import SectorScan
 from dharma_perception.lidar_sector_node import LidarSectorNode
 from dharma_utils.math import make_transform, quat_from_rpy
-from dharma_utils.ros import DharmaNode
+from dharma_utils.ros import DharmaNode, compat
 from dharma_utils.ros.pointcloud import xyz_cloud
 from dharma_utils.testing import Collector, Spinner, wait_for
 
@@ -41,7 +42,7 @@ class Rig:
     """The node under test, a helper node with TF and collectors, spun in the background."""
 
     def __init__(self, odom_pitch: float = 0.0, **params):
-        rclpy.init()
+        compat.init()
         n = next(NAMES)
         defaults = {'input.timeout_sec': 3.0, 'robot.base_height': BASE_HEIGHT}
         overrides = [Parameter(k, value=v) for k, v in {**defaults, **params}.items()]
@@ -102,7 +103,7 @@ class Rig:
         self.spinner.stop()
         self.helper.destroy_node()
         self.node.destroy_node()
-        rclpy.try_shutdown()
+        compat.try_shutdown()
 
 
 @pytest.fixture
@@ -214,7 +215,7 @@ def test_silent_input_publishes_blocked_scans():
 
 def test_invalid_configuration_refuses_to_start():
     """A bad safety value (inverted range limits) is rejected at start."""
-    rclpy.init()
+    compat.init()
     try:
         with pytest.raises(Exception, match='range_min'):
             LidarSectorNode(
@@ -224,4 +225,4 @@ def test_invalid_configuration_refuses_to_start():
                 ]
             )
     finally:
-        rclpy.try_shutdown()
+        compat.try_shutdown()

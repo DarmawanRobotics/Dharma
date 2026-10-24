@@ -6,6 +6,8 @@ PointCloud2. Fail safe: a blind sensor, missing leveling TF, an internal error o
 cloud for input.timeout_sec all publish every sector BLOCKED.
 """
 
+from __future__ import annotations
+
 import time
 
 from sensor_msgs.msg import PointCloud2

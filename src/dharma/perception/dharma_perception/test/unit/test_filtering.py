@@ -1,5 +1,7 @@
 """Self filter, leveling and the height band relative to the floor (finding P1)."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np
