@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from conftest import World, call, spin
 from geometry_msgs.msg import Twist
 from rclpy.parameter import Parameter
+from ros_rig import World, call, spin
 from std_srvs.srv import Trigger
 
 from dharma_interfaces.msg import ControlStatus, NavigationStatus, Waypoint
