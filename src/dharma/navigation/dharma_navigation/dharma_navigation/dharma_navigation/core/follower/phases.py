@@ -79,6 +79,9 @@ class Phases:
     def _joining(self, inputs: Inputs, pose: Pose2D):
         if self.reverse.active:
             return self._reversing(inputs, pose)
+        rejoining = self._rejoining(inputs, pose)
+        if rejoining is not None:
+            return rejoining
         self.timer += inputs.dt
         target = self.tracker.route.pose(self.target)
         step = self.approach.step(pose, target)
