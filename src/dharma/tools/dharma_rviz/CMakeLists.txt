@@ -12,6 +12,14 @@ endif()
 find_package(ament_cmake REQUIRED)
 find_package(diagnostic_msgs REQUIRED)
 find_package(dharma_interfaces REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(pluginlib REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(rviz_common REQUIRED)
+find_package(sensor_msgs REQUIRED)
+find_package(std_msgs REQUIRED)
+find_package(std_srvs REQUIRED)
+find_package(Qt5 REQUIRED COMPONENTS Widgets)
 
 # Pure helpers (no Qt, no rclcpp): status names, colours, staleness, formatting, YAML.
 add_library(${PROJECT_NAME}_common STATIC
@@ -26,6 +34,49 @@ target_include_directories(${PROJECT_NAME}_common PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
 )
 ament_target_dependencies(${PROJECT_NAME}_common diagnostic_msgs dharma_interfaces)
+
+# The RViz panels (one plugin library).
+set(CMAKE_AUTOMOC ON)
+set(PANEL_SOURCES
+  src/cmd_vel_widget.cpp
+  src/control_panel.cpp
+  src/mission/goal_box.cpp
+  src/mission/navigation_box.cpp
+  src/mission/route_box.cpp
+  src/ros_panel.cpp
+  src/safety_panel.cpp
+  src/status_panel.cpp
+  src/tag_panel.cpp
+)
+# Headers with Q_OBJECT are listed so AUTOMOC finds them.
+file(GLOB_RECURSE PANEL_HEADERS include/dharma_rviz/*.hpp)
+add_library(${PROJECT_NAME} SHARED ${PANEL_SOURCES} ${PANEL_HEADERS})
+target_include_directories(${PROJECT_NAME} PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>
+)
+ament_target_dependencies(${PROJECT_NAME}
+  dharma_interfaces
+  diagnostic_msgs
+  geometry_msgs
+  pluginlib
+  rclcpp
+  rviz_common
+  sensor_msgs
+  std_msgs
+  std_srvs
+)
+target_link_libraries(${PROJECT_NAME} ${PROJECT_NAME}_common Qt5::Widgets)
+
+pluginlib_export_plugin_description_file(rviz_common plugin_description.xml)
+
+install(
+  TARGETS ${PROJECT_NAME}
+  ARCHIVE DESTINATION lib
+  LIBRARY DESTINATION lib
+  RUNTIME DESTINATION bin
+)
+install(DIRECTORY rviz DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)

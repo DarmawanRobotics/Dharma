@@ -22,6 +22,9 @@ int decimalsFor(double value, int min_decimals = 4, int max_decimals = 12);
 /// Spin box step for a value: one tenth of its order of magnitude (0.01 for zero).
 double stepFor(double value);
 
+/// Yaw (rad) of a quaternion (x, y, z, w).
+double yawOf(double x, double y, double z, double w);
+
 /// One line for LocalizationStatus: state, source, sigma_xy (m) and sigma_yaw (deg).
 std::string localizationSummary(
   uint8_t state, const std::string & source, double sigma_xy_m, double sigma_yaw_rad);

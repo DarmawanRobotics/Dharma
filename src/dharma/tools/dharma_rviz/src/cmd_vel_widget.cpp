@@ -1,7 +1,7 @@
 #include "dharma_rviz/cmd_vel_widget.hpp"
 
-#include <QPainter>
 #include <QPaintEvent>
+#include <QPainter>
 
 #include <algorithm>
 #include <cmath>
@@ -9,11 +9,7 @@
 namespace dharma_rviz
 {
 
-CmdVelWidget::CmdVelWidget(QWidget * parent)
-: QWidget(parent)
-{
-  setFixedSize(96, 96);
-}
+CmdVelWidget::CmdVelWidget(QWidget * parent) : QWidget(parent) { setFixedSize(96, 96); }
 
 void CmdVelWidget::setValues(double linear_x, double linear_y, double angular_z)
 {
@@ -64,4 +60,4 @@ void CmdVelWidget::paintEvent(QPaintEvent *)
   painter.drawEllipse(QPoint(dot_x, dot_y), 5, 5);
 }
 
-}  
+}  // namespace dharma_rviz

@@ -133,6 +133,13 @@ TEST(Format, DecimalsAndSteps)
   EXPECT_DOUBLE_EQ(stepFor(1e6), 10.0);
 }
 
+TEST(Format, YawOfQuaternion)
+{
+  EXPECT_NEAR(yawOf(0.0, 0.0, 0.0, 1.0), 0.0, 1e-12);
+  EXPECT_NEAR(yawOf(0.0, 0.0, std::sin(0.5), std::cos(0.5)), 1.0, 1e-12);
+  EXPECT_NEAR(yawOf(0.0, 0.0, 1.0, 0.0), M_PI, 1e-12);
+}
+
 TEST(Format, LocalizationSummary)
 {
   const auto text = localizationSummary(LocalizationStatus::LOCALIZED, "tag:tag36h11:3", 0.05, 0.0);

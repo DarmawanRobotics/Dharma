@@ -78,6 +78,11 @@ double stepFor(double value)
   return std::clamp(step, 1e-9, 10.0);
 }
 
+double yawOf(double x, double y, double z, double w)
+{
+  return std::atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z));
+}
+
 std::string localizationSummary(
   uint8_t state, const std::string & source, double sigma_xy_m, double sigma_yaw_rad)
 {
