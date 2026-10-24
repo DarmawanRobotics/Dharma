@@ -31,8 +31,8 @@ def test_load_is_tolerant(tmp_path):
     tags, problems = load_tags(str(broken))
     assert tags == {} and problems
     partial = tmp_path / 'partial.json'
-    partial.write_text(json.dumps({'a': {'x': 1}, 'b': dict.fromkeys('xyz', 0) | {
-        'qx': 0, 'qy': 0, 'qz': 0, 'qw': 1}}))  # fmt: skip
+    pose = {**dict.fromkeys('xyz', 0), 'qx': 0, 'qy': 0, 'qz': 0, 'qw': 1}
+    partial.write_text(json.dumps({'a': {'x': 1}, 'b': pose}))
     tags, problems = load_tags(str(partial))
     assert list(tags) == ['b'] and len(problems) == 1
 
