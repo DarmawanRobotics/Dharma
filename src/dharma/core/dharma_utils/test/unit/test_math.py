@@ -127,3 +127,20 @@ def test_stats():
     assert chi2_threshold(3) == pytest.approx(11.345)
     assert kth_smallest([5, 1, 3, 2], 2) == 2
     assert math.isinf(kth_smallest([1.0], 3))
+
+
+def test_rate_window_ends_now_not_at_the_last_message():
+    meter = RateMeter(window_sec=1.0)
+    for i in range(10):
+        meter.tick(i * 0.1)
+    meter.tick(1.5)
+    assert meter.rate(1.8) == pytest.approx(2 / 0.7)
+
+
+def test_cusum_cap_bounds_the_recovery():
+    cusum = Cusum(drift=1.0, threshold=5.0, cap=10.0)
+    for _ in range(100):
+        cusum.update(11.0)
+    assert cusum.value == 10.0
+    alarms = [cusum.update(0.0) for _ in range(5)]
+    assert alarms[0] and not alarms[-1]

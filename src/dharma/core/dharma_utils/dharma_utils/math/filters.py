@@ -58,11 +58,15 @@ class RateMeter:
     def tick(self, t: float):
         """Record an arrival at time t (s)."""
         self.times.append(t)
-        while self.times and t - self.times[0] > self.window_sec:
+        self._prune(t)
+
+    def _prune(self, now: float):
+        while self.times and now - self.times[0] > self.window_sec:
             self.times.popleft()
 
     def rate(self, now: float) -> float:
-        """Return the rate in Hz; 0 when silent for longer than three periods."""
+        """Return the rate in Hz over the window ending now; 0 when silent for three periods."""
+        self._prune(now)
         if len(self.times) < 2:
             return 0.0
         span = self.times[-1] - self.times[0]
@@ -79,12 +83,12 @@ class RateMeter:
 class Cusum:
     """One-sided CUSUM change detector: s = max(0, s + x - drift), alarm when s > threshold."""
 
-    def __init__(self, drift: float, threshold: float):
-        self.drift, self.threshold, self.value = drift, threshold, 0.0
+    def __init__(self, drift: float, threshold: float, cap: float = math.inf):
+        self.drift, self.threshold, self.cap, self.value = drift, threshold, cap, 0.0
 
     def update(self, sample: float) -> bool:
-        """Add a sample; return True while in alarm."""
-        self.value = max(0.0, self.value + sample - self.drift)
+        """Add a sample; return True while in alarm. The statistic never exceeds cap."""
+        self.value = min(self.cap, max(0.0, self.value + sample - self.drift))
         return self.value > self.threshold
 
     def reset(self):
