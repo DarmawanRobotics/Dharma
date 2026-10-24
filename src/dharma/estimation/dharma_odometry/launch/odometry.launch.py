@@ -17,6 +17,8 @@ from launch import LaunchDescription
 PACKAGE = 'dharma_odometry'
 METHODS = ('fast_lio', 'leg_kilo', 'external')  # external: simulator or another estimator
 RESPAWN_DELAY_SEC = 3.0
+MONITOR = 'odometry_monitor_node'
+FAST_LIO = 'fastlio_mapping_node'
 
 
 def truthy(value: str) -> bool:
@@ -53,12 +55,12 @@ def sim_time(arg) -> dict:
     return {'use_sim_time': truthy(value)} if value else {}
 
 
-def overrides(arg) -> list[dict]:
-    """Return the non-empty launch argument overrides (an empty argument overrides nothing)."""
+def overrides(arg) -> dict:
+    """Return the monitor's non-empty launch argument overrides (empty ones override nothing)."""
     values = sim_time(arg)
     if arg('leg_odom_topic').strip():
         values['leg_odom_topic'] = arg('leg_odom_topic').strip()
-    return [values] if values else []
+    return values
 
 
 def gate_prefix(arg, files: list[str]) -> str | None:
@@ -98,8 +100,8 @@ def estimator(arg, method: str, files: list[str], common: dict) -> list:
             dl.node(
                 package='fast_lio',
                 executable='fastlio_mapping',
-                name='fastlio_mapping_node',
-                parameters=[*params, *site, extra],
+                name=FAST_LIO,
+                parameters=[*params, *site, *dl.node_overrides(FAST_LIO, extra)],
                 prefix=prefix,
                 **common,
             )
@@ -137,8 +139,9 @@ def launch_setup(context):
         dl.node(
             package=PACKAGE,
             executable='odometry_monitor_node',
-            name='odometry_monitor_node',
-            parameters=[*files, *overrides(arg)],
+            name=MONITOR,
+            # also under the node's name: on Foxy only that beats the defaults file's section
+            parameters=[*files, *dl.node_overrides(MONITOR, overrides(arg))],
             ros_arguments=['--log-level', arg('log_level')],
             output='screen',
             respawn=True,
