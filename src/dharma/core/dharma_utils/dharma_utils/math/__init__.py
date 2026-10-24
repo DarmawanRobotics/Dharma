@@ -20,7 +20,7 @@ from dharma_utils.math.quaternion import (
     rpy_from_quat,
     yaw_from_quat,
 )
-from dharma_utils.math.rng import LegacyGenerator, default_rng
+from dharma_utils.math.rng import LegacyGenerator, default_rng, default_rngs
 from dharma_utils.math.se2 import Pose2D, adjoint
 from dharma_utils.math.stats import chi2_threshold, kth_smallest, mahalanobis2
 from dharma_utils.math.transforms import (
@@ -53,6 +53,7 @@ __all__ = [
     'clamp_abs',
     'compose',
     'default_rng',
+    'default_rngs',
     'finite',
     'flatten',
     'inverse',
