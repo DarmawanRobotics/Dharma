@@ -94,6 +94,11 @@ if(BUILD_TESTING)
     ament_add_gtest(${test_name} test/${test_name}.cpp TIMEOUT 120)
     target_link_libraries(${test_name} ${PROJECT_NAME})
   endforeach()
+  # The installed plugin, loaded through pluginlib as RViz does.
+  ament_add_gtest(test_plugins test/test_plugins.cpp TIMEOUT 60
+    APPEND_ENV AMENT_PREFIX_PATH=${CMAKE_INSTALL_PREFIX})
+  ament_target_dependencies(test_plugins pluginlib rclcpp rviz_common)
+  target_link_libraries(test_plugins Qt5::Widgets)
 endif()
 
 ament_package()
