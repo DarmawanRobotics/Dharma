@@ -21,11 +21,13 @@ from launch_ros.actions import Node
 from dharma_sim.core.site_fixture import write_site
 from dharma_sim.core.world import World
 from dharma_sim.utils.files import DEFAULT_WORLD, resolve
+from dharma_sim.utils.launch_params import node_overrides
 from dharma_utils.io import SiteLayout, read_route
 import dharma_utils.ros.launch as dl
 from launch import LaunchDescription
 
 PACKAGE = 'dharma_sim'
+NODE = 'sim_robot_node'
 
 
 def parameter_files(defaults: str, robot_params: str, params_file: str) -> list:
@@ -33,11 +35,11 @@ def parameter_files(defaults: str, robot_params: str, params_file: str) -> list:
     return [defaults] + [path for path in (robot_params.strip(), params_file.strip()) if path]
 
 
-def overrides(values: dict) -> list:
-    """Return a dictionary of the non-empty launch overrides (empty ones never override)."""
+def overrides(values: dict) -> dict:
+    """Return the non-empty launch overrides (empty ones never override)."""
     kept = {k: v.strip() for k, v in values.items() if isinstance(v, str) and v.strip()}
     kept.update({k: v for k, v in values.items() if isinstance(v, bool)})
-    return [kept] if kept else []
+    return kept
 
 
 def draw_site(world_path: str, sites_dir: str, site: str) -> bool:
@@ -79,10 +81,10 @@ def launch_setup(context):
     actions = [
         dl.node(
             package=PACKAGE,
-            executable='sim_robot_node',
-            name='sim_robot_node',
+            executable=NODE,
+            name=NODE,
             output='screen',
-            parameters=params + overrides(extra),
+            parameters=params + node_overrides(NODE, overrides(extra)),
             ros_arguments=['--log-level', arg('log_level') or 'info'],
         )
     ]
