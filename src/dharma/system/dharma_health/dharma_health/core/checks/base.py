@@ -1,5 +1,7 @@
 """What every health check returns: one Issue per checked item, OK included."""
 
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import IntEnum
