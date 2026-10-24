@@ -112,3 +112,21 @@ def test_asymmetric_footprint_sweeps_its_own_corners():
     behind = np.array([[-1.0, 0.0]])
     clearance = MotionGuard(robot, SafetyConfig()).limit(Command(-0.2), behind, False).clearance
     assert clearance == pytest.approx(0.8)
+
+
+def test_a_point_passed_in_the_margin_band_is_held_like_the_field_holds_it():
+    """E4 beside_route off 3: a person 0.12 m beside the body, seen 0.02 m inside the margin
+    band, held the robot stop_margin (0.3 m) short; the field holds it only margin (0.15 m)
+    short, and so does the guard now (a point the body would hit keeps stop_margin)."""
+    safety = SafetyConfig()
+    guard = MotionGuard(ROBOT, safety)
+    in_band = np.array([[FP.front + 0.4, -(FP.half_width + LM - 0.02)]])
+    ahead = np.array([[FP.front + 0.4, 0.0]])
+    passing = guard.limit(Command(0.3), in_band, False)
+    hitting = guard.limit(Command(0.3), ahead, False)
+    assert passing.clearance == pytest.approx(0.4) == hitting.clearance
+    assert passing.command.vx == pytest.approx(guard.allowed_speed(0.4, safety.pass_margin))
+    assert hitting.command.vx == pytest.approx(guard.allowed_speed(0.4))
+    assert passing.command.vx > hitting.command.vx + 0.05
+    assert SafetyConfig(pass_margin=0.1).check_control(LM, 0.5, 0.15)
+    assert not safety.check_control(LM, safety.human_speed, 0.15)

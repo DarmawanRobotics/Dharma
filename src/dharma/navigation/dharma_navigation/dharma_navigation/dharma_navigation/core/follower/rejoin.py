@@ -22,7 +22,6 @@ import numpy as np
 
 from dharma_navigation.core.follower.guard import MotionGuard
 from dharma_navigation.core.path.route import Route
-from dharma_navigation.core.sweep import swept_clearance
 from dharma_utils.math import Pose2D, angle_diff
 from dharma_utils.safety import rotation_room
 
@@ -81,31 +80,30 @@ class JoinPlanner:
         if self.can_strafe:
             turn = angle_diff(target.yaw, pose.yaw)
             if abs(turn) > TURN_YAW and self._turn_room(points, turn):
-                free = self._free(local, distance, points, turn)
-                return Way(self._enough(free, distance), True, free, distance)
-            free = min(self._free(local, distance, points, 0.0),
-                       self._free(local, distance, points, turn))  # fmt: skip
-            return Way(self._enough(free, distance), False, free, distance)
+                return self._way(local, distance, points, (turn,), True)
+            return self._way(local, distance, points, (0.0, turn), False)
         heading = math.atan2(local.y, local.x) if distance > 1e-6 else 0.0
         if abs(heading) > math.pi / 2.0:
             heading = angle_diff(heading, math.pi)  # backward, as FinalApproach drives
-        free = self._free(local, distance, points, heading)
-        clear = self._enough(free, distance) and self._turn_room(points, heading)
-        return Way(clear, False, free, distance)
+        way = self._way(local, distance, points, (heading,), False)
+        return Way(way.clear and self._turn_room(points, heading), False, way.free, distance)
 
-    def _free(self, local: Pose2D, distance: float, points: np.ndarray, yaw: float) -> float:
-        """Free distance toward local (robot frame) with the body turned by yaw first."""
+    def _way(self, local: Pose2D, distance: float, points, yaws, turn_first: bool) -> Way:
+        """Return the straight way with the body turned by each of yaws (all must be clear)."""
         if distance < 1e-6:
-            return math.inf
-        c, s = math.cos(yaw), math.sin(yaw)
-        turned = np.asarray(points, dtype=float).reshape(-1, 2) @ np.array([[c, -s], [s, c]])
-        ux = (c * local.x + s * local.y) / distance
-        uy = (-s * local.x + c * local.y) / distance
-        return swept_clearance(self.footprint, ux, uy, turned, self.guard.lateral_margin)
-
-    def _enough(self, free: float, distance: float) -> bool:
-        """Return True when the guard still lets the robot move at the slowest speed there."""
-        return distance < 1e-6 or self.guard.allowed_speed(free - distance) >= self.min_speed
+            return Way(True, turn_first, math.inf, distance)
+        clear, free = True, math.inf
+        for yaw in yaws:
+            c, s = math.cos(yaw), math.sin(yaw)
+            turned = np.asarray(points, dtype=float).reshape(-1, 2) @ np.array([[c, -s], [s, c]])
+            ux = (c * local.x + s * local.y) / distance
+            uy = (-s * local.x + c * local.y) / distance
+            body, band = self.guard.free(ux, uy, turned)
+            # the guard still lets the robot move at the slowest speed at the point
+            speed = self.guard.speed_for(body - distance, band - distance)
+            clear = clear and speed >= self.min_speed
+            free = min(free, band)
+        return Way(clear, turn_first, free, distance)
 
     def _turn_room(self, points: np.ndarray, turn: float) -> bool:
         if abs(turn) < 1e-6:
