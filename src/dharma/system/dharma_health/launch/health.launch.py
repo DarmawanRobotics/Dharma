@@ -5,8 +5,8 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
-from launch_ros.actions import Node
 
+import dharma_utils.ros.launch as dl
 from launch import LaunchDescription
 
 
@@ -33,7 +33,7 @@ def parameters(context) -> list:
 
 def launch_setup(context):
     return [
-        Node(
+        dl.node(
             package='dharma_health',
             executable='health_monitor_node',
             name='health_monitor_node',
@@ -41,7 +41,7 @@ def launch_setup(context):
             respawn=True,
             respawn_delay=2.0,
             parameters=parameters(context),
-            arguments=['--ros-args', '--log-level', LaunchConfiguration('log_level')],
+            ros_arguments=['--log-level', LaunchConfiguration('log_level')],
         )
     ]
 

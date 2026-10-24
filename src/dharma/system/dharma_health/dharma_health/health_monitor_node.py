@@ -25,6 +25,7 @@ from dharma_health.utils.convert import (
     localization_input,
     odometry_input,
 )
+from dharma_health.utils.names import listen_to_global_tf, topic_resolver
 from dharma_interfaces.msg import (
     ControlStatus,
     HealthStatus,
@@ -44,7 +45,7 @@ class HealthMonitorNode(DharmaNode):
         self.robot = self.declare_robot()
         c = self.config.value
         grace_until = time.monotonic() + c.startup_grace_sec
-        self.sensor_check = SensorCheck(c.sensors, self.resolve_topic_name)
+        self.sensor_check = SensorCheck(c.sensors, topic_resolver(self))
         self.system_check = SystemCheck(c.system)
         self.node_check = NodesCheck(c.nodes, grace_until)
         self.state_check = StateCheck(c.state)
@@ -54,6 +55,8 @@ class HealthMonitorNode(DharmaNode):
                 c.state.safety_scan_topic, c.state.scan_timeout_sec, grace_until
             )
         self.tf_check = TfCheck(c.tf, self._chain()) if c.tf.enabled else None
+        if self.tf_check is not None:
+            listen_to_global_tf(self, self.tf.listener)
         self.clock_check = ClockCheck(c.clock) if c.clock.enabled else None
         self.extra_checks: list[Check] = [registry.create(name) for name in c.extra_checks]
         self.config.on_change(self.reconfigure)
