@@ -6,5 +6,5 @@ LiDAR-inertial odometry.
 
 - Nodes, topics, services, parameters and the estimator: [README](../README.md).
 - Defaults live in `config/`; the code (`core/config.py`) documents every parameter.
-- Runs on ROS 2 Humble and Jazzy (CI builds and tests both).
+- Runs on ROS 2 Foxy, Humble and Jazzy (CI builds and tests all three).
 - Versions follow SemVer; products pin a release tag in their `.repos` file.
