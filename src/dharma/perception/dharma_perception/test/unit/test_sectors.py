@@ -86,7 +86,8 @@ def test_wide_front_fov_keeps_points_beyond_90_deg(fov_deg):
     """A front fov above 180 deg sees points beside and behind up to +-fov / 2."""
     layout = SectorLayout.front(math.radians(fov_deg), 36, 0.1, 8.0)
     inside = 0.5 * fov_deg - 5.0
-    angles = np.radians([0.0, 95.0, inside, -95.0, -inside, 0.5 * fov_deg + 1.0])
+    outside = 0.5 * fov_deg + 0.25 * (360.0 - fov_deg)  # in the gap behind the robot
+    angles = np.radians([0.0, 95.0, inside, -95.0, -inside, outside])
     xy = np.column_stack((np.cos(angles), np.sin(angles)))
     rows, idx, _ = layout.locate(xy)
     assert rows.tolist() == [0, 1, 2, 3, 4]
