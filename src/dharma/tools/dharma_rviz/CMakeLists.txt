@@ -89,6 +89,11 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_common test/test_common.cpp)
   target_link_libraries(test_common ${PROJECT_NAME}_common)
+  # Panels in-process: offscreen Qt, a fake server node, real service calls.
+  foreach(test_name test_panels test_tuning)
+    ament_add_gtest(${test_name} test/${test_name}.cpp TIMEOUT 120)
+    target_link_libraries(${test_name} ${PROJECT_NAME})
+  endforeach()
 endif()
 
 ament_package()
