@@ -134,6 +134,8 @@ class Tracker:
         if self.config.avoidance_mode == 'reactive' and avoidance is not None:
             bias = Bias(avoidance.heading_offset, avoidance.yaw_rate_bias)
             scale, push = avoidance.velocity_scale, avoidance.lateral_bias
+        if shift is not None and shift.slide:
+            return self._slide(pose, s, dt, shift, scan)
         request = TrackRequest(self.route, s, pose, speed, dt, self.offset, bias, scan.points)
         command = self.controller.update(request).scaled(scale)
         if self.robot.can_strafe and push:
@@ -143,3 +145,11 @@ class Tracker:
         if not math.isfinite(speed):
             speed = 0.0
         return TrackOut(command, speed, shift, dict(self.controller.debug))
+
+    def _slide(self, pose: Pose2D, s: float, dt: float, shift: ShiftOutput, scan: ScanInput):
+        """Forward held by path shift: slide sideways toward the offset, keep the heading."""
+        request = TrackRequest(self.route, s, pose, 0.0, dt, self.offset, Bias(), scan.points)
+        wz = self.controller.update(request).wz
+        normal = self.route.segment_yaw[self.route.segment_at(s)] + math.pi / 2.0 - pose.yaw
+        vx, vy = shift.slide * math.cos(normal), shift.slide * math.sin(normal)
+        return TrackOut(Command(vx, vy, wz), abs(shift.slide), shift, dict(self.controller.debug))

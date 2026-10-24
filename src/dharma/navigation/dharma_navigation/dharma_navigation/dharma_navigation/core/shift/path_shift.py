@@ -1,13 +1,22 @@
 """
 Path shift for holonomic robots: slide sideways around obstacles, keep the heading.
 
-The offset nearest the route whose corridor is clear wins, with a cost on changing it so the
+The offset nearest the route whose corridor is clear and that the robot reaches from where it
+is without sliding through a point beside it wins, with a cost on changing it so the
 robot keeps its side; a way back toward the route is taken only after it stayed proposed for
 return_delay_sec. The robot never leaves the route by more than max_offset: with no clear
 offset it slows and stops short of the obstacle. The speed limit uses the stopping model of
-dharma_utils.safety on the free distance of the target offset, the commanded offset and the
+dharma_utils.safety on the free distance of the target offset, the committed offset and the
 offset the robot really is at. A blind scan (blocked sectors) stops the robot.
+
+The committed offset (the one the robot executes and the off-path check compares with) moves
+toward the target at offset_rate but never more than max_lead ahead of the robot: a robot that
+is held does not leave its offset behind. When the speed limit holds the forward motion, the
+robot still slides sideways toward the committed offset (slide, m/s); the motion guard on the
+360 deg scan checks that the slide direction itself is clear.
 """
+
+from __future__ import annotations
 
 from dataclasses import dataclass
 import math
@@ -31,6 +40,13 @@ class ShiftOutput:
     free_distance: float
     clear: bool
     blind: bool = False
+    slide: float = 0.0  # m/s, +left: sideways toward the offset while forward is held
+
+
+HOLD_SPEED = 0.05  # m/s: a lower speed limit holds the forward motion (slide only)
+SLIDE_TOLERANCE = 0.02  # m: closer to the committed offset needs no slide
+SLIDE_GAIN = 1.5  # 1/s: slide speed per metre from the committed offset
+SLIDE_MIN = 0.05  # m/s: slowest slide (beats the robot deadband)
 
 
 class PathShift:
@@ -53,12 +69,16 @@ class PathShift:
         self.offset = self.target = 0.0
         self.return_since = None
 
-    def choose(self, s_pts, d_pts, s_robot: float) -> tuple[float, float, bool]:
+    def choose(
+        self, s_pts, d_pts, s_robot: float, lateral: float | None = None
+    ) -> tuple[float, float, bool]:
         """Return (offset, free distance, clear) for the obstacles in route coordinates."""
         current = self.target
         same = np.abs(self.candidates - current) < 1e-6
         extra = np.where(same, 0.0, self.config.switch_margin)
         free = self.corridor.free_distances(s_pts, d_pts, s_robot, self.candidates, extra)
+        start = self.offset if lateral is None else lateral
+        free[~self._reachable(free <= 0.0, start)] = 0.0
         clear = np.isinf(free)
         if clear.any():
             cost = np.abs(self.candidates) + self.config.switch_cost * np.abs(
@@ -71,6 +91,18 @@ class PathShift:
         ties = np.flatnonzero(free >= best - 1e-6)
         i = int(ties[np.abs(self.candidates[ties] - current).argmin()])
         return float(self.candidates[i]), float(free[i]), False
+
+    def _reachable(self, beside: np.ndarray, start: float) -> np.ndarray:
+        """Return the candidates the robot reaches from start without sliding into a point."""
+        here = int(np.abs(self.candidates - start).argmin())
+        reachable = np.zeros(len(self.candidates), dtype=bool)
+        reachable[here] = True
+        for step in (1, -1):
+            i = here + step
+            while 0 <= i < len(self.candidates) and not beside[i]:
+                reachable[i] = True
+                i += step
+        return reachable
 
     def update(
         self,
@@ -95,13 +127,29 @@ class PathShift:
         if hold:
             self.target, self.return_since, clear = 0.0, None, True
         else:
-            proposal, _, clear = self.choose(s_pts, d_pts, s_robot)
+            proposal, _, clear = self.choose(s_pts, d_pts, s_robot, lateral)
             self._accept(proposal, now)
-        step = self.config.offset_rate * max(dt, 0.0)
-        self.offset += max(-step, min(step, self.target - self.offset))
+        self._commit(lateral, dt)
         offsets = [self.target, self.offset, lateral]
         free = float(self.corridor.free_distances(s_pts, d_pts, s_robot, offsets).min())
-        return ShiftOutput(self.offset, self.target, self.speed_limit(free), free, clear)
+        limit = self.speed_limit(free)
+        slide = self.slide(lateral) if limit < HOLD_SPEED else 0.0
+        return ShiftOutput(self.offset, self.target, limit, free, clear, slide=slide)
+
+    def slide(self, lateral: float) -> float:
+        """Return the sideways speed (m/s, +left) toward the committed offset."""
+        error = self.offset - lateral
+        if abs(error) <= SLIDE_TOLERANCE:
+            return 0.0
+        speed = min(self.config.offset_rate, max(SLIDE_MIN, SLIDE_GAIN * abs(error)))
+        return math.copysign(speed, error)
+
+    def _commit(self, lateral: float, dt: float):
+        """Move the committed offset toward the target, at most max_lead ahead of the robot."""
+        step = self.config.offset_rate * max(dt, 0.0)
+        new = self.offset + max(-step, min(step, self.target - self.offset))
+        reach = max(self.config.max_lead, abs(self.offset - lateral))
+        self.offset = max(lateral - reach, min(lateral + reach, new))
 
     def speed_limit(self, free_distance: float) -> float:
         """Return the highest speed that still stops stop_margin before the obstacle."""

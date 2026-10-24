@@ -113,3 +113,45 @@ def test_the_return_leg_is_not_in_the_way():
     s_pts, d_pts = shift.corridor.coordinates(4.0, person(6.0, 0.8))
     offset, _, clear = shift.choose(s_pts, d_pts, 4.0)
     assert clear and offset == 0.0
+
+
+def test_committed_offset_waits_for_a_held_robot():
+    """E4 seed 16: a held robot's offset never runs off toward a target on the other side."""
+    shift = shifter()
+    shift.target = shift.offset = 0.7
+    crossing = person(6.5, 0.4)
+    for i in range(200):
+        out = shift.update(5.0, 0.7, crossing, False, 0.05 * i, 0.05)
+    assert out.target < 0.0
+    assert abs(0.7 - out.offset) <= CONFIG.max_lead + 1e-9
+
+
+def test_committed_offset_follows_the_robot():
+    shift = shifter()
+    lateral = 0.0
+    for i in range(100):
+        out = shift.update(5.0, lateral, person(7.5, 0.0), False, 0.05 * i, 0.05)
+        assert abs(out.offset - lateral) <= CONFIG.max_lead + 1e-9
+        lateral += 0.5 * (out.offset - lateral)
+    assert out.offset == pytest.approx(out.target)
+
+
+def test_held_forward_still_slides_toward_the_offset():
+    """E4 seeds 3, 7: speed 0 ahead (within stop_margin) keeps the sideways slide."""
+    shift = shifter()
+    for i in range(5):
+        out = shift.update(5.0, 0.0, person(6.0, 0.0), False, 0.05 * i, 0.05)
+    assert out.speed_limit == 0.0 and out.target != 0.0
+    assert out.slide * out.target > 0.0
+
+
+def test_no_return_through_a_person_beside():
+    """E4 seed 3: the scan sees only the near side of a person beside the robot; the way back
+    toward the route crosses that person, so the offset stays on the robot's side."""
+    a = np.linspace(-math.pi, 0.0, 9)
+    near_side = np.column_stack((6.35 + 0.25 * np.cos(a), -0.03 + 0.25 * np.sin(a)))
+    shift = shifter()
+    shift.target = shift.offset = -0.8
+    s_pts, d_pts = shift.corridor.coordinates(6.62, near_side)
+    offset, _, clear = shift.choose(s_pts, d_pts, 6.62, lateral=-0.77)
+    assert clear and offset <= -0.6

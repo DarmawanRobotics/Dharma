@@ -97,6 +97,9 @@ class PathShiftConfig:
     offset_rate: float = param(
         0.3, min=0.01, max=5.0, unit='m/s', doc='how fast it slides onto a new offset'
     )
+    max_lead: float = param(
+        0.25, min=0.02, max=2.0, unit='m', doc='the offset runs at most this far ahead of the robot'
+    )
     switch_cost: float = param(0.5, min=0.0, max=10.0, doc='keeps its side (hysteresis)')
     switch_margin: float = param(
         0.05, min=0.0, max=1.0, unit='m', doc='extra clearance a new offset needs'

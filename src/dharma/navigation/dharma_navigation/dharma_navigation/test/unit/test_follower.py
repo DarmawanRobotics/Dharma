@@ -162,3 +162,13 @@ def test_mode_change_drops_the_path_shift():
     rig.follower.configure(FollowerConfig(require_localization=False, avoidance_mode='reactive'))
     assert rig.follower.tracker.offset == 0.0 and rig.follower.tracker.shift.target == 0.0
     assert rig.follower.tracker.progress.s == pytest.approx(s)
+
+
+def test_robot_stopped_close_to_a_person_slides_past_it():
+    """E4 seeds 3, 7: stopped within stop_margin before reaching the offset: not BLOCKED."""
+    rig = Rig(route_of(straight_route(0.0, 12.0)), pose=Pose2D(5.0, 0.0, 0.0))
+    rig.obstacles = person(6.0, 0.0)
+    assert rig.follower.start(rig.pose)[0]
+    rig.run(25.0)
+    assert rig.pose.x > 7.0
+    assert all(d.report.state is not S.BLOCKED for d in rig.decisions)
