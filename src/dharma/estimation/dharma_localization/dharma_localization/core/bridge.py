@@ -9,6 +9,8 @@ start is L: the roll and pitch of the base at start, so odom is gravity-aligned 
 origin is base_link at start.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 import numpy as np

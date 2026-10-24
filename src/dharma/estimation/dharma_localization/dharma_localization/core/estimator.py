@@ -7,6 +7,8 @@ judged by how far it moves the robot, not by the lever arm of map->odom. Uncerta
 odometry motion (per metre and per radian), never with time.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from enum import Enum
 import math

@@ -1,10 +1,11 @@
 """A fake robot for in-process tests: URDF, FAST-LIO, a tilted IMU and a tag detector."""
 
+from __future__ import annotations
+
 import math
 import threading
 
 import numpy as np
-import rclpy
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.parameter import Parameter
@@ -14,7 +15,7 @@ import tf2_ros
 from dharma_interfaces.msg import LocalizationStatus
 from dharma_localization.localization_node import LocalizationNode
 from dharma_utils.math import Pose2D, compose, inverse, make_transform, quat_from_rpy
-from dharma_utils.ros import LATCHED
+from dharma_utils.ros import LATCHED, compat
 from dharma_utils.ros.convert import transform_stamped
 from dharma_utils.testing import Collector, Spinner, wait_for
 
@@ -74,7 +75,7 @@ class Harness:
     """The node under test, the fake robot and a probe node, spinning in the background."""
 
     def __init__(self, name: str, overrides: dict):
-        rclpy.init()
+        compat.init()
         params = [Parameter(k, value=v) for k, v in overrides.items()]
         self.node = LocalizationNode(parameter_overrides=params)
         self.robot = FakeRobot(f'{name}_robot')
@@ -104,4 +105,4 @@ class Harness:
         self.spinner.stop()
         for node in (self.node, self.robot, self.probe):
             node.destroy_node()
-        rclpy.try_shutdown()
+        compat.try_shutdown()

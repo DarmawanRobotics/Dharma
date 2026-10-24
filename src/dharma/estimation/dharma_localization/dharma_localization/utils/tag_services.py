@@ -6,6 +6,8 @@ timers collect detections and end it, and the service (in its own callback group
 executor thread) only waits for that result. Tag state is shared behind the node lock.
 """
 
+from __future__ import annotations
+
 import os
 import threading
 

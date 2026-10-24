@@ -6,6 +6,8 @@ trusted instead (TRUSTED_SIGMA_*). A tighter covariance from another client (a s
 the true pose) is used as given.
 """
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

@@ -1,5 +1,7 @@
 """Odometry motion counted in steps, so standing still never grows the uncertainty."""
 
+from __future__ import annotations
+
 import math
 
 from dharma_utils.math import Pose2D

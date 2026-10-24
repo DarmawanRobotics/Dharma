@@ -5,6 +5,18 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
+
+### Changed
+
+- `from __future__ import annotations` in every module; ruff targets Python 3.8.
+- `Samples` alias with `typing.List` / `typing.Tuple` (runtime generics need Python 3.9).
+- Launch uses `dharma_utils.ros.launch.node`: `--log-level` on every distro, respawn where supported.
+- Tests use `dharma_utils.ros.compat.init` / `try_shutdown` and `dharma_utils.math.default_rng`;
+  no `zip(strict=)` or dict union.
+- package.xml: `tf2_ros_py`, or `tf2_ros` on Foxy.
+- CI: Foxy in the build and test matrix.
+
 ## [0.2.0] - 2026-10-23
 
 ### Added

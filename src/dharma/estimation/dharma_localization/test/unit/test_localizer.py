@@ -1,5 +1,7 @@
 """Localization policy: L1 (gated continuous correction), #1, #2, #3, #14."""
 
+from __future__ import annotations
+
 import json
 import math
 

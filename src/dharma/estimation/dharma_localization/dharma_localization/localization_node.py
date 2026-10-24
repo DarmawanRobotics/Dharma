@@ -1,5 +1,7 @@
 """localization_node: the REP-105 bridge and map->odom from an EKF fed by tags and operators."""
 
+from __future__ import annotations
+
 import math
 import threading
 

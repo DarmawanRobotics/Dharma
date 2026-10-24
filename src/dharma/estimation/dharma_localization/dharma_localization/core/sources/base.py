@@ -1,5 +1,7 @@
 """What every localization source produces: a measurement of map->base with its covariance."""
 
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
@@ -35,5 +37,5 @@ class Source(ABC):
     name = ''
 
     @abstractmethod
-    def measure(self, *args, **kwargs) -> 'Measurement | str':
+    def measure(self, *args, **kwargs) -> Measurement | str:
         """Return a measurement, or the reason why there is none."""
