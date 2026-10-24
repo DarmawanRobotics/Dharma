@@ -1,86 +1,36 @@
-cmake_minimum_required(VERSION 3.8)
+cmake_minimum_required(VERSION 3.10)
 project(dharma_rviz)
 
 if(NOT CMAKE_CXX_STANDARD)
   set(CMAKE_CXX_STANDARD 17)
   set(CMAKE_CXX_STANDARD_REQUIRED ON)
 endif()
+if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
 
 find_package(ament_cmake REQUIRED)
-find_package(rclcpp REQUIRED)
-find_package(rviz_common REQUIRED)
-find_package(pluginlib REQUIRED)
-find_package(std_srvs REQUIRED)
-find_package(sensor_msgs REQUIRED)
-find_package(std_msgs REQUIRED)
-find_package(geometry_msgs REQUIRED)
 find_package(diagnostic_msgs REQUIRED)
 find_package(dharma_interfaces REQUIRED)
-find_package(Qt5 REQUIRED COMPONENTS Widgets)
 
-set(CMAKE_AUTOMOC ON)
-
-include_directories(include)
-
-add_library(${PROJECT_NAME} SHARED
-  src/ros_panel.cpp
-  src/control_panel.cpp
-  src/status_panel.cpp
-  src/tuning_panel.cpp
-  src/tag_panel.cpp
-  src/cmd_vel_widget.cpp
-  include/dharma_rviz/ros_panel.hpp
-  include/dharma_rviz/control_panel.hpp
-  include/dharma_rviz/status_panel.hpp
-  include/dharma_rviz/tuning_panel.hpp
-  include/dharma_rviz/tag_panel.hpp
-  include/dharma_rviz/cmd_vel_widget.hpp
+# Pure helpers (no Qt, no rclcpp): status names, colours, staleness, formatting, YAML.
+add_library(${PROJECT_NAME}_common STATIC
+  src/common/format.cpp
+  src/common/names.cpp
+  src/common/staleness.cpp
+  src/common/tones.cpp
+  src/common/yaml.cpp
 )
-
-target_include_directories(${PROJECT_NAME} PUBLIC
+set_target_properties(${PROJECT_NAME}_common PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(${PROJECT_NAME}_common PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-  $<INSTALL_INTERFACE:include>
 )
+ament_target_dependencies(${PROJECT_NAME}_common diagnostic_msgs dharma_interfaces)
 
-ament_target_dependencies(${PROJECT_NAME}
-  rclcpp
-  rviz_common
-  pluginlib
-  std_srvs
-  sensor_msgs
-  std_msgs
-  geometry_msgs
-  diagnostic_msgs
-  dharma_interfaces
-)
-
-target_link_libraries(${PROJECT_NAME}
-  Qt5::Widgets
-)
-
-pluginlib_export_plugin_description_file(rviz_common plugin_description.xml)
-
-install(
-  TARGETS ${PROJECT_NAME}
-  ARCHIVE DESTINATION lib
-  LIBRARY DESTINATION lib
-  RUNTIME DESTINATION bin
-)
-
-install(
-  DIRECTORY include/
-  DESTINATION include
-)
-
-install(
-  DIRECTORY rviz
-  DESTINATION share/${PROJECT_NAME}
-)
-
-ament_export_include_directories(include)
-ament_export_libraries(${PROJECT_NAME})
-ament_export_dependencies(
-  rclcpp rviz_common pluginlib std_srvs sensor_msgs std_msgs geometry_msgs diagnostic_msgs
-  dharma_interfaces)
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_common test/test_common.cpp)
+  target_link_libraries(test_common ${PROJECT_NAME}_common)
+endif()
 
 ament_package()
