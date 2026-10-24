@@ -261,7 +261,10 @@ def test_watchdog_and_hold_run_on_steady_time_with_sim_time(make_rig):
     start = len(rig.out.messages)
     time.sleep(0.6)
     after = rig.outputs_since(start)
-    assert len(after) == 1 and not moving(after)  # one zero after remote_timeout_sec
+    zeros = [i for i, msg in enumerate(after) if not moving([msg])]
+    # one zero after remote_timeout_sec, nothing after it (a creep command still in flight may
+    # arrive first)
+    assert zeros == [len(after) - 1]
     rig.call(rig.engage)
     start = len(rig.out.messages)
     time.sleep(0.5)
