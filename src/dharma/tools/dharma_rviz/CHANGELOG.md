@@ -5,6 +5,16 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- Foxy support next to Humble and Jazzy: rclcpp differences in `compat.hpp`
+  (`ParametersClient::describe`, `sendRequest` with a cancel function); CI matrix with Foxy.
+
+### Changed
+
+- Panel tests: services that answer late or never run on a node the test spins itself (Foxy has
+  no deferred service responses); the fixture no longer needs `SetUpTestSuite` (gtest 1.8).
+
 ## [0.2.0] - 2026-10-23
 
 ### Added
