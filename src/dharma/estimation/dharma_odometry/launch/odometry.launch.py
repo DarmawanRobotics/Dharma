@@ -1,5 +1,7 @@
 """Launch the LiDAR-inertial odometry (held by wait_still until still) and its monitor."""
 
+from __future__ import annotations
+
 import os
 import re
 import shlex
@@ -8,8 +10,8 @@ import tempfile
 from ament_index_python.packages import get_package_prefix, get_package_share_directory
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
-from launch_ros.actions import Node
 
+import dharma_utils.ros.launch as dl
 from launch import LaunchDescription
 
 PACKAGE = 'dharma_odometry'
@@ -93,7 +95,7 @@ def estimator(arg, method: str, files: list[str], common: dict) -> list:
         site = existing('site_config', arg('site_config'))
         extra = {'pcd_save.pcd_save_en': save_map, **sim_time(arg)}
         return [
-            Node(
+            dl.node(
                 package='fast_lio',
                 executable='fastlio_mapping',
                 name='fastlio_mapping_node',
@@ -107,7 +109,7 @@ def estimator(arg, method: str, files: list[str], common: dict) -> list:
         config = leg_kilo_config((path or [config_file('leg_kilo.yaml')])[0], backend=save_map)
         viewer = 'true' if truthy(arg('leg_kilo_viewer')) else 'false'
         return [
-            Node(
+            dl.node(
                 package='legkilo',
                 executable='legkilo_node',
                 arguments=['--config_file', config, f'--viewer={viewer}'],
@@ -132,12 +134,12 @@ def launch_setup(context):
     common = {'output': 'screen', 'respawn': respawn, 'respawn_delay': RESPAWN_DELAY_SEC}
     return [
         *estimator(arg, method, files, common),
-        Node(
+        dl.node(
             package=PACKAGE,
             executable='odometry_monitor_node',
             name='odometry_monitor_node',
             parameters=[*files, *overrides(arg)],
-            arguments=['--ros-args', '--log-level', arg('log_level')],
+            ros_arguments=['--log-level', arg('log_level')],
             output='screen',
             respawn=True,
             respawn_delay=1.0,

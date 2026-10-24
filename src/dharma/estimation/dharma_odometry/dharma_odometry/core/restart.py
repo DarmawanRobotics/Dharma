@@ -8,6 +8,8 @@ estimator was down: respawn, wait_still) or a translation jump the robot cannot 
 Yaw alone never counts. A time stamp going back is a restart as well (bag loop, sim reset).
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 
