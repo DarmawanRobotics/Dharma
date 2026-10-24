@@ -20,6 +20,8 @@ def _nodes(context):
     sim_time = LaunchConfiguration('use_sim_time').perform(context)
     if sim_time:
         params.append({'use_sim_time': sim_time.lower() in ('true', '1', 'yes')})
+    cmd_vel = LaunchConfiguration('cmd_vel_topic').perform(context)
+    remappings = [('cmd_vel', cmd_vel)] if cmd_vel else []
     return [
         Node(
             package='dharma_control',
@@ -29,6 +31,7 @@ def _nodes(context):
             respawn=True,
             respawn_delay=1.0,
             parameters=params,
+            remappings=remappings,
             arguments=['--ros-args', '--log-level', LaunchConfiguration('log_level')],
         )
     ]
@@ -44,6 +47,9 @@ def generate_launch_description():
             ),
             DeclareLaunchArgument('use_sim_time', default_value='', description='true | false'),
             DeclareLaunchArgument('log_level', default_value='info'),
+            DeclareLaunchArgument(
+                'cmd_vel_topic', default_value='', description='empty: cmd_vel in the namespace'
+            ),
             OpaqueFunction(function=_nodes),
         ]
     )

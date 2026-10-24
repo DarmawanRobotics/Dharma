@@ -17,6 +17,7 @@ class ObstacleAvoidanceNode(DharmaNode):
     def __init__(self, **kwargs):
         super().__init__('obstacle_avoidance_node', **kwargs)
         self.config = self.declare_config(AvoidanceConfig)
+        self.robot = self.declare_robot()  # declares the shared robot.* parameters
         self.policy = self.build()
         self.config.on_change(lambda old, new: self.rebuild())
         self.avoidance_pub = self.create_publisher(

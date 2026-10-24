@@ -120,8 +120,8 @@ ros2 service call /control/estop/engage std_srvs/srv/Trigger
 ros2 service call /control/estop/release std_srvs/srv/Trigger
 ```
 
-Arguments: `params_file`, `robot_params`, `use_sim_time`, `log_level`; empty arguments override
-nothing. The node respawns if it dies; the robot driver must stop on its own command timeout
+Arguments: `params_file`, `robot_params`, `use_sim_time`, `log_level`, `cmd_vel_topic` (remaps
+the robot command, default `cmd_vel` in the namespace); empty arguments override nothing. The node respawns if it dies; the robot driver must stop on its own command timeout
 meanwhile (channel 1).
 
 ## Tests
