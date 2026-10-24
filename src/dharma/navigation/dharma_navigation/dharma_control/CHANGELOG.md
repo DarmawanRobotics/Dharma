@@ -5,13 +5,24 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
+
 ### Added
 
 - ISO/TS 15066 separation term in the protective field: `field.human_speed` (0.5 m/s), the
   distance a person walking toward the robot covers until it stands (translation and arc).
 
+### Changed
+
+- Every module starts with `from __future__ import annotations`; ruff targets Python 3.8.
+- Launch uses `dharma_utils.ros.launch.node` and `node_overrides`.
+
 ### Fixed
 
+- Shutdown: the three zero commands are 10 ms apart, so each one leaves the process (Foxy's DDS
+  publishes asynchronously and the depth-1 command QoS kept only the last of a burst).
+- Foxy: `use_sim_time:=` wins over the mux section of the defaults or robot files.
+- Node test fixtures use `compat.init` / `compat.try_shutdown`.
 - A person walking at 0.2 m/s brushed the robot with the static model (E4 `beside_route`
   seed 15).
 
