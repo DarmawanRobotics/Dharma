@@ -1,5 +1,7 @@
 """In-process node tests: spin in the background, wait for conditions, call services."""
 
+from __future__ import annotations
+
 import contextlib
 import threading
 import time

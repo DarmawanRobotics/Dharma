@@ -1,5 +1,7 @@
 """Crash-safe file writes and tolerant reads."""
 
+from __future__ import annotations
+
 from datetime import datetime
 import json
 import os

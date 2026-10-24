@@ -1,5 +1,7 @@
 """Free space around a moving footprint: along a translation and around a rotation."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np

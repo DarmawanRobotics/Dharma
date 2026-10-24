@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from diagnostic_msgs.msg import DiagnosticStatus, KeyValue
 
 LEVELS = {

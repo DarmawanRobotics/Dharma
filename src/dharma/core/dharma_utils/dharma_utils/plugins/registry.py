@@ -1,5 +1,7 @@
 """Named implementations of an interface, built in or added by other packages (entry points)."""
 
+from __future__ import annotations
+
 from importlib import metadata
 from typing import Generic, TypeVar
 

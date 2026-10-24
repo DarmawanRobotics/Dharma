@@ -1,5 +1,7 @@
 """Bind configuration dataclasses to ROS parameters: declared with descriptors, validated live."""
 
+from __future__ import annotations
+
 from typing import Any, Generic, TypeVar
 
 from rcl_interfaces.msg import (

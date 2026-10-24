@@ -1,5 +1,7 @@
 """TF lookups as numpy transforms, with the age of the data and per-edge diagnostics."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 import numpy as np

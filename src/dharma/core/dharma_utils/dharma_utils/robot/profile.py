@@ -1,5 +1,7 @@
 """The robot description every package reads: footprint, height, limits, kinematics, frames."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 

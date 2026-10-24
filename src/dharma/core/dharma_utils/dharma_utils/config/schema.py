@@ -1,5 +1,7 @@
 """Flatten configuration dataclasses to dotted parameter names, build and validate them."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass, fields, is_dataclass, replace
 import math
 import typing

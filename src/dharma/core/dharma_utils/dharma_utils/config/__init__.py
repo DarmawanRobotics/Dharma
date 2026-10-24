@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from dharma_utils.config.schema import ConfigError, Entry, build, check, coerce, entries, values_of
 from dharma_utils.config.spec import Spec, nested, param
 

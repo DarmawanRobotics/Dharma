@@ -1,5 +1,7 @@
 """Sector scans (dharma_interfaces/SectorScan) as obstacle points, blocked sectors included."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 import math
 

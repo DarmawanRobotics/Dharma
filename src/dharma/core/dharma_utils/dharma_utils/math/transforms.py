@@ -1,5 +1,7 @@
 """Rigid transforms in SE(3) as 4x4 homogeneous matrices."""
 
+from __future__ import annotations
+
 from functools import reduce
 import math
 
