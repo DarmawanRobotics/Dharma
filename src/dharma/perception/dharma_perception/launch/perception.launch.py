@@ -1,4 +1,4 @@
-"""Launch lidar_sector_node and, optionally, the throttled fiducial detector."""
+"""Launch lidar_sector_node and, optionally, the throttled tag detector (AprilTag or ArUco)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import dharma_utils.ros.launch as dl
 from launch import LaunchDescription
 
 PACKAGE = 'dharma_perception'
+DETECTORS = ('apriltag', 'aruco')
 
 
 def _parameter_files(context) -> list:
@@ -47,7 +48,13 @@ def _nodes(context):
     log = ['--log-level', LaunchConfiguration('log_level').perform(context)]
     image = LaunchConfiguration('camera_image').perform(context)
     info = LaunchConfiguration('camera_info').perform(context)
+    detector = LaunchConfiguration('fiducials_detector').perform(context).strip().lower()
+    if detector not in DETECTORS:
+        raise ValueError(f'fiducials_detector: {detector!r}, use one of {DETECTORS}')
     fiducials = IfCondition(LaunchConfiguration('fiducials'))
+    on = LaunchConfiguration('fiducials').perform(context).strip().lower() == 'true'
+    apriltag = IfCondition('true' if on and detector == 'apriltag' else 'false')
+    aruco = IfCondition('true' if on and detector == 'aruco' else 'false')
     return [
         dl.node(
             package=PACKAGE,
@@ -91,7 +98,23 @@ def _nodes(context):
                 ('camera_info', 'perception/apriltag/camera_info'),
                 ('detections', 'perception/apriltag/detections'),
             ],
-            condition=fiducials,
+            condition=apriltag,
+        ),
+        # ArUco markers on the same throttled camera, published on TF like apriltag_ros
+        dl.node(
+            package=PACKAGE,
+            executable='aruco_detector_node',
+            name='aruco_detector_node',
+            output='screen',
+            parameters=params('aruco_detector_node'),
+            ros_arguments=log,
+            respawn=True,
+            respawn_delay=1.0,
+            remappings=[
+                ('image', 'perception/apriltag/image_rect'),
+                ('camera_info', 'perception/apriltag/camera_info'),
+            ],
+            condition=aruco,
         ),
         dl.node(
             package='apriltag_draw',
@@ -121,6 +144,11 @@ def generate_launch_description():
             DeclareLaunchArgument('log_level', default_value='info'),
             DeclareLaunchArgument(
                 'fiducials', default_value='true', description='camera throttle + apriltag_ros'
+            ),
+            DeclareLaunchArgument(
+                'fiducials_detector',
+                default_value='apriltag',
+                description='apriltag (apriltag_ros) | aruco (aruco_detector_node)',
             ),
             DeclareLaunchArgument('camera_image', default_value='/camera/camera/color/image_raw'),
             DeclareLaunchArgument('camera_info', default_value='/camera/camera/color/camera_info'),

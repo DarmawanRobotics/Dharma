@@ -19,6 +19,7 @@
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-opencv</exec_depend>
   <!-- optional at runtime: livox_ros_driver2 (input.type livox), apriltag_ros (fiducials) -->
 
   <test_depend>python3-pytest</test_depend>

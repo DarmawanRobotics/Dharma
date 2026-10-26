@@ -21,6 +21,7 @@ ARGS = {
     'use_sim_time': '',
     'log_level': 'info',
     'fiducials': 'true',
+    'fiducials_detector': 'apriltag',
     'camera_image': '/camera/image',
     'camera_info': '/camera/info',
     'draw_tags': 'false',
@@ -90,3 +91,24 @@ def test_empty_arguments_never_override(launch, tmp_path):
 def test_arguments_of_the_launch_contract(launch):
     names = {a.name for a in launch.generate_launch_description().get_launch_arguments()}
     assert {'params_file', 'robot_params', 'use_sim_time', 'log_level'} <= names
+
+
+def test_fiducials_detector_selects_apriltag_or_aruco(launch):
+    """fiducials_detector:=aruco runs aruco_detector_node on the throttled camera instead."""
+
+    def active(**values):
+        context = LaunchContext()
+        context.launch_configurations.update({**ARGS, **values})
+        acts = launch._nodes(context)
+        on = [a for a in acts if a.condition is None or a.condition.evaluate(context)]
+        for action in on:
+            action._perform_substitutions(context)
+        return {a.node_name.split('/')[-1] for a in on}
+
+    assert {'apriltag', 'apriltag_throttle'} <= active() and 'aruco_detector_node' not in active()
+    aruco = active(fiducials_detector='aruco')
+    assert 'aruco_detector_node' in aruco and 'apriltag' not in aruco
+    assert 'apriltag_throttle' in aruco
+    assert not {'apriltag', 'aruco_detector_node'} & active(fiducials='false')
+    with pytest.raises(ValueError, match='fiducials_detector'):
+        active(fiducials_detector='qr')
