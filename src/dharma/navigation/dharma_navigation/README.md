@@ -21,10 +21,10 @@ control mux with its protective field and e-stop.**
 
 ## Packages
 
-| Package                                            | Nodes                                                                               |                                                                                                                                                                                                                                      |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [`dharma_navigation`](dharma_navigation/README.md) | `planner_node`, `path_loader_node`, `path_follower_node`, `obstacle_avoidance_node` | A\* on the site map with radii and an oriented footprint check from the robot profile, replanning; taught routes; following with six controllers, path shift, stop points, pause reasons and a safety supervisor; reactive avoidance |
-| [`dharma_control`](dharma_control/README.md)       | `control_mux_node`                                                                  | the only publisher of the robot's `cmd_vel`: AUTO (navigation) or REMOTE (operator sources), speed envelope, protective field on the 360° safety scan, latched e-stop with hardware input                                            |
+| Package                                            | Nodes                                                                                               |                                                                                                                                                                                                                                                                         |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`dharma_navigation`](dharma_navigation/README.md) | `planner_node`, `path_loader_node`, `path_follower_node`, `obstacle_avoidance_node`, `docking_node` | A\* on the site map with radii and an oriented footprint check from the robot profile, replanning; taught routes; following with six controllers, path shift, stop points, pause reasons and a safety supervisor; reactive avoidance; docking onto a tag-marked charger |
+| [`dharma_control`](dharma_control/README.md)       | `control_mux_node`                                                                                  | the only publisher of the robot's `cmd_vel`: AUTO (navigation) or REMOTE (operator sources), speed envelope, protective field on the 360° safety scan, latched e-stop with hardware input                                                                               |
 
 ```
 planner/go_to ─► planner_node ─► path_follower_node ─► control/nav_cmd_vel ──────────────┐
@@ -46,6 +46,7 @@ ros2 launch dharma_navigation navigation.launch.py robot_params:=<robot.yaml>
 ros2 service call /control/set_mode dharma_interfaces/srv/SetMode "{mode: auto}"
 ros2 service call /planner/go_to dharma_interfaces/srv/GoTo "{x: 8.0, y: 4.0, yaw: 1.57}"
 ros2 service call /control/estop/engage std_srvs/srv/Trigger    # engage the e-stop
+ros2 service call /docking/dock std_srvs/srv/Trigger            # dock onto the charger in view
 ```
 
 ## Build

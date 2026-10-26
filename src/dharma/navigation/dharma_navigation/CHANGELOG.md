@@ -9,6 +9,15 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- Docking and charging: `docking_node` (`docking/dock`, `docking/undock`, `docking/cancel`,
+  `docking/status` `DockingStatus`, `docking/goal`). It finds the dock through the dock tag on
+  TF (`tag.frame`, any detector: apriltag_ros, ArUco), centres on the tag's approach line, walks
+  to `goal.distance` in front of it (forward or backing in), checks the pose, calls the robot's
+  `hooks.sit` and `hooks.charge` Trigger services and waits for the battery to report charging;
+  undocking calls `hooks.stop_charge`, `hooks.stand` and backs away. Omni / legged and diff
+  robots; retries after backing off; e-stop / REMOTE end an attempt, a held robot fails it; the
+  goal is checked against the control mux field at start. Pure core in `core/docking/`.
+- `ControlFieldCheck` takes the log messages of its result (reused by docking).
 - Back up after a stop point's inspection: `inspection.reverse_distance_m` (0 = off) and
   `inspection.reverse_speed`; straight along the heading, guarded by the 360° safety scan, ends
   early when the rear is blocked, then rejoins the route or reports BLOCKED with the reason.

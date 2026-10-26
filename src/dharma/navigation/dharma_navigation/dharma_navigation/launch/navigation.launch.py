@@ -9,7 +9,13 @@ from launch.substitutions import LaunchConfiguration
 
 import dharma_utils.ros.launch as dl
 
-NODES = ('planner_node', 'path_loader_node', 'path_follower_node', 'obstacle_avoidance_node')
+NODES = (
+    'planner_node',
+    'path_loader_node',
+    'path_follower_node',
+    'obstacle_avoidance_node',
+    'docking_node',
+)
 
 
 def overrides(use_sim_time: str) -> dict:
@@ -31,7 +37,8 @@ def _nodes(context):
     files = (arg('robot_params'), arg('params_file'))
     values = overrides(arg('use_sim_time'))
     remaps = {
-        'path_follower_node': [('battery', arg('battery_topic')), ('odom', arg('odom_topic'))]
+        'path_follower_node': [('battery', arg('battery_topic')), ('odom', arg('odom_topic'))],
+        'docking_node': [('battery', arg('battery_topic'))],
     }
     return [
         dl.node(
@@ -50,7 +57,7 @@ def _nodes(context):
 
 
 def generate_launch_description():
-    """Launch the planner, route loader, path follower and obstacle avoidance."""
+    """Launch the planner, route loader, path follower, obstacle avoidance and docking."""
     return LaunchDescription(
         [
             DeclareLaunchArgument('params_file', default_value='', description='overrides'),

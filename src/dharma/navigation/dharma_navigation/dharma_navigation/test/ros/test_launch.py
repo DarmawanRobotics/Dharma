@@ -13,7 +13,13 @@ import yaml
 from dharma_utils.ros import compat
 
 ROOT = Path(__file__).resolve().parents[2]
-NODES = ('planner_node', 'path_loader_node', 'path_follower_node', 'obstacle_avoidance_node')
+NODES = (
+    'planner_node',
+    'path_loader_node',
+    'path_follower_node',
+    'obstacle_avoidance_node',
+    'docking_node',
+)
 
 
 def load_launch():

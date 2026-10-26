@@ -50,3 +50,22 @@ obstacle_avoidance_node:
     # Sectors within +-window_deg / 2 of the direction of travel are evaluated (forward, or
     # backward while reversing on a 360 deg scan: lidar_sector_node front.fov_deg: 360.0).
     shared.window_deg: 180.0
+
+docking_node:
+  ros__parameters:
+    # The dock tag as a TF frame from the fiducial detector (apriltag_ros publishes
+    # charging_dock for tag 4 in dharma_perception; an ArUco detector works the same way).
+    tag.frame: charging_dock
+    # Docked pose: base_link this far in front of the tag, on its normal. With
+    # direction: backward the robot backs in (a rear camera must see the tag).
+    # The control mux field still applies: the tag and the dock are in the safety scan, so
+    # the leading edge must stay field.margin + the separation term (about 0.31 m with the
+    # defaults) from them, or the robot is held short ("held"). docking_node checks this
+    # against control_mux_node at start and logs an error with the distance it needs.
+    goal.distance: 0.75 # m (front 0.40 m + 0.31 m + a little)
+    goal.direction: forward
+    approach.speed: 0.12 # m/s
+    # Robot driver services (std_srvs/Trigger), called in order; empty: skipped, e.g.
+    # hooks.sit: [/robot/sit], hooks.charge: [/robot/charge/start],
+    # hooks.stop_charge: [/robot/charge/stop], hooks.stand: [/robot/stand]
+    charge.confirm_timeout_sec: 30.0 # s for battery power_supply_status CHARGING (0: off)

@@ -21,7 +21,9 @@ setup(
     zip_safe=True,
     maintainer='Agus Darmawan',
     maintainer_email='darmawandeveloper@gmail.com',
-    description='Path planner, route loader, path follower and reactive obstacle avoidance.',
+    description=(
+        'Path planner, route loader, path follower, reactive obstacle avoidance and docking.'
+    ),
     license='Apache-2.0',
     entry_points={
         'console_scripts': [
@@ -29,6 +31,7 @@ setup(
             'path_loader_node = dharma_navigation.path_loader_node:main',
             'path_follower_node = dharma_navigation.path_follower_node:main',
             'obstacle_avoidance_node = dharma_navigation.obstacle_avoidance_node:main',
+            'docking_node = dharma_navigation.docking_node:main',
         ],
         'dharma.controllers': [
             'holonomic = dharma_navigation.core.controllers.holonomic:HolonomicController',
