@@ -71,10 +71,16 @@ def initial_pose(stamp: float, frame: str, pose: Pose2D) -> PoseWithCovarianceSt
     return msg
 
 
-def battery_msg(stamp: float, charge: float) -> BatteryState:
-    """Return a BatteryState of a charge in 0..1 (a 12S pack, 42-50 V)."""
+def battery_msg(stamp: float, charge: float, charging: bool = False) -> BatteryState:
+    """Return a BatteryState of a charge in 0..1 (a 12S pack, 42-50 V), charging or not."""
     msg = BatteryState(header=header(stamp, ''))
     msg.percentage = float(charge)
+    status = BatteryState.POWER_SUPPLY_STATUS_DISCHARGING
+    if charging:
+        status = BatteryState.POWER_SUPPLY_STATUS_CHARGING
+        if charge >= 1.0:
+            status = BatteryState.POWER_SUPPLY_STATUS_FULL
+    msg.power_supply_status = status
     msg.voltage = 42.0 + 8.0 * float(charge)
     msg.present = True
     return msg

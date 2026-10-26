@@ -26,3 +26,12 @@ sim_robot_node:
       lidar_sec: 0.05
       odometry_sec: 0.01
       command_sec: 0.02
+    camera: # a camera with a tag detector: the dock tags in view as TF base_link -> tag
+      rate_hz: 10.0 # 0: off
+      tags: [charging_dock]
+      mount_xyz: [0.30, 0.0, 0.25] # in base_link
+      yaw_deg: 0.0 # 180: a rear camera (docking goal.direction: backward)
+      fov_deg: 80.0
+      range_min: 0.25
+      range_max: 4.0
+    charge_per_hour: 1.0 # battery gained per hour while sim/charge/start is on

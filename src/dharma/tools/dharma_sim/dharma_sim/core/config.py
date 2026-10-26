@@ -88,6 +88,45 @@ class LatencyConfig:
 
 
 @dataclass(frozen=True)
+class CameraConfig:
+    """A camera with a fiducial detector: the dock tags it sees, as TF base_link -> tag."""
+
+    rate_hz: float = param(
+        10.0, min=0.0, max=60.0, unit='Hz', live=False, doc='detections per second (0: off)'
+    )
+    tags: tuple[str, ...] = param(
+        ('charging_dock',), live=False, doc='world tags the detector publishes on TF'
+    )
+    mount_xyz: tuple[float, ...] = param(
+        (0.30, 0.0, 0.25), unit='m', live=False, doc='camera in base_link'
+    )
+    yaw_deg: float = param(
+        0.0, min=-180.0, max=180.0, unit='deg', live=False, doc='0: forward, 180: rear camera'
+    )
+    fov_deg: float = param(
+        80.0, min=1.0, max=180.0, unit='deg', live=False, doc='horizontal field of view'
+    )
+    range_min: float = param(
+        0.25, min=0.0, max=10.0, unit='m', live=False, doc='closer the tag fills the image'
+    )
+    range_max: float = param(4.0, min=0.1, max=50.0, unit='m', live=False, doc='detection range')
+    max_incidence_deg: float = param(
+        70.0, min=1.0, max=89.0, unit='deg', live=False, doc='a plate seen more obliquely: lost'
+    )
+    noise_m: float = param(0.003, min=0.0, max=0.5, unit='m', live=False, doc='position noise')
+    noise_deg: float = param(0.5, min=0.0, max=20.0, unit='deg', live=False, doc='yaw noise')
+
+    def validate(self) -> list[str]:
+        """Return cross-field problems."""
+        problems = []
+        if len(self.mount_xyz) != 3:
+            problems.append('mount_xyz needs three values')
+        if self.range_min >= self.range_max:
+            problems.append('range_min must be below range_max')
+        return problems
+
+
+@dataclass(frozen=True)
 class SimConfig:
     """Everything sim_robot_node reads besides the robot profile."""
 
@@ -111,6 +150,9 @@ class SimConfig:
     battery_drain_per_hour: float = param(
         0.2, min=0.0, max=10.0, live=False, doc='charge lost per hour'
     )
+    charge_per_hour: float = param(
+        1.0, min=0.0, max=100.0, live=False, doc='charge gained per hour on the dock'
+    )
     initial_pose_hz: float = param(
         1.0,
         min=0.0,
@@ -124,3 +166,4 @@ class SimConfig:
     lidar: LidarConfig = nested(LidarConfig)
     odometry: OdometryNoiseConfig = nested(OdometryNoiseConfig)
     latency: LatencyConfig = nested(LatencyConfig)
+    camera: CameraConfig = nested(CameraConfig)

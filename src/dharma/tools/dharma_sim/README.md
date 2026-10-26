@@ -33,6 +33,8 @@ robot; its end-to-end tests run the same way in CI.
 | URDF                       | static TF `base_link -> livox_frame -> livox_imu_frame`                                                                      |
 | a tag in view              | `/initialpose` at the true pose while `localization/status` (LocalizationStatus) is `NONE` or not yet published              |
 | inspection at a stop point | `sim/inspect` (`std_srvs/Trigger`) answers `clear`                                                                           |
+| camera + tag detector      | TF `base_link -> charging_dock` (the world's `camera.tags`) while the tag is in view, range and not hidden by a wall         |
+| charging dock              | `sim/sit`, `sim/stand`, `sim/charge/start` (sitting on the world's `dock` contacts), `sim/charge/stop`; `battery` charges    |
 | people and boxes           | `sim/obstacles` (`geometry_msgs/PoseArray`, map frame) replaces the dynamic circles                                          |
 | the truth                  | `sim/ground_truth` (PoseStamped, `robot.frames.map`), `sim/collision` (Bool, latched; true on contact, the body stops there) |
 
@@ -53,6 +55,7 @@ All in `dharma_sim/core` (pure Python + numpy, unit-tested):
 | `latency.py`      | stamps `t - L` showing the state of that time (pose history); commands act `L` after they arrive, zero once stale                                    |
 | `imu.py`          | specific force in g and yaw rate                                                                                                                     |
 | `scenario.py`     | seeded scenario files (below)                                                                                                                        |
+| `dock.py`         | tag camera (field of view, range, incidence, occlusion by walls, noise) and the dock station (sit, stand, charge on the contacts)                    |
 | `simulation.py`   | everything above on one clock                                                                                                                        |
 | `site_fixture.py` | a site from a world: `map.pgm` + `map.yaml` (map_server trinary, size and CRC), `tags.json`, `routes/*.csv` (dharma_utils.io)                        |
 
@@ -87,22 +90,24 @@ Typed parameters with ranges and descriptions (`ros2 param describe /sim_robot_n
 the robot (kinematics, footprint, base_height, limits, frames) comes from the shared `robot.*`
 profile. Defaults: [config/sim.yaml](config/sim.yaml).
 
-| Parameter                                            | Default                   |                                                    |
-| ---------------------------------------------------- | ------------------------- | -------------------------------------------------- |
-| `world_file` / `scenario_file`                       | `''` / `''`               | path or name in `config/worlds` (`''`: mall_loop)  |
-| `robot_ns`                                           | `robot`                   | driver namespace                                   |
-| `seed`                                               | `0`                       | RNG seed (a scenario's seed wins)                  |
-| `rate_hz` / `odom_rate_hz` / `imu_rate_hz`           | `100` / `20` / `50`       | physics, `/Odometry`, IMU (0: off)                 |
-| `max_dt` / `cmd_timeout_sec`                         | `0.1` / `0.5`             | longest physics step, stale command                |
-| `lidar.rate_hz` / `rings` / `azimuth_rays`           | `10` / `16` / `360`       |                                                    |
-| `lidar.fov_min_deg` / `fov_max_deg`                  | `-7` / `52`               | vertical field of view                             |
-| `lidar.range_min` / `range_max` / `noise_m`          | `0.1` / `40` / `0.01`     | m                                                  |
-| `lidar.mount_xyz` / `imu_xyz`                        | URDF / Livox manual       | `livox_frame` in `base_link`, IMU in `livox_frame` |
-| `odometry.sigma_x` / `sigma_y` / `sigma_yaw_deg`     | `0.005` / `0.005` / `0.1` | per sqrt(m) travelled                              |
-| `odometry.scale_error` / `yaw_bias_deg_per_m`        | `0` / `0`                 |                                                    |
-| `latency.lidar_sec` / `odometry_sec` / `command_sec` | `0.05` / `0.01` / `0.02`  | s                                                  |
-| `obstacle_radius` / `obstacle_height`                | `0.25` / `1.7`            | `sim/obstacles` circles (live)                     |
-| `initial_pose_hz`                                    | `1.0`                     | `/initialpose` while NONE (0: off)                 |
+| Parameter                                            | Default                                 |                                                    |
+| ---------------------------------------------------- | --------------------------------------- | -------------------------------------------------- |
+| `world_file` / `scenario_file`                       | `''` / `''`                             | path or name in `config/worlds` (`''`: mall_loop)  |
+| `robot_ns`                                           | `robot`                                 | driver namespace                                   |
+| `seed`                                               | `0`                                     | RNG seed (a scenario's seed wins)                  |
+| `rate_hz` / `odom_rate_hz` / `imu_rate_hz`           | `100` / `20` / `50`                     | physics, `/Odometry`, IMU (0: off)                 |
+| `max_dt` / `cmd_timeout_sec`                         | `0.1` / `0.5`                           | longest physics step, stale command                |
+| `lidar.rate_hz` / `rings` / `azimuth_rays`           | `10` / `16` / `360`                     |                                                    |
+| `lidar.fov_min_deg` / `fov_max_deg`                  | `-7` / `52`                             | vertical field of view                             |
+| `lidar.range_min` / `range_max` / `noise_m`          | `0.1` / `40` / `0.01`                   | m                                                  |
+| `lidar.mount_xyz` / `imu_xyz`                        | URDF / Livox manual                     | `livox_frame` in `base_link`, IMU in `livox_frame` |
+| `odometry.sigma_x` / `sigma_y` / `sigma_yaw_deg`     | `0.005` / `0.005` / `0.1`               | per sqrt(m) travelled                              |
+| `odometry.scale_error` / `yaw_bias_deg_per_m`        | `0` / `0`                               |                                                    |
+| `latency.lidar_sec` / `odometry_sec` / `command_sec` | `0.05` / `0.01` / `0.02`                | s                                                  |
+| `obstacle_radius` / `obstacle_height`                | `0.25` / `1.7`                          | `sim/obstacles` circles (live)                     |
+| `initial_pose_hz`                                    | `1.0`                                   | `/initialpose` while NONE (0: off)                 |
+| `camera.rate_hz` / `tags` / `fov_deg` / `range_max`  | `10` / `[charging_dock]` / `80` / `4.0` | tag camera (0 Hz: off), `yaw_deg: 180`: rear       |
+| `charge_per_hour`                                    | `1.0`                                   | battery gained per hour on the dock                |
 
 ## Launch
 

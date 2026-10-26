@@ -7,6 +7,16 @@ follow [SemVer](https://semver.org).
 
 Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
+### Added
+
+- A charging dock: a tag camera (`camera.*`) publishes the world's dock tags in view as TF
+  `base_link -> <tag>` (field of view, range, incidence, walls hide them, noise), the world's
+  `dock` (contacts `distance` in front of its tag) and the services `sim/sit`, `sim/stand`,
+  `sim/charge/start`, `sim/charge/stop`; sitting ignores commands, charging needs the robot
+  sitting on the contacts and fills the battery (`charge_per_hour`), and `battery` reports
+  `power_supply_status` (charging, full, discharging). mall_loop has `charging_dock` on the
+  west wall, so dharma_navigation's `docking_node` docks in the simulator.
+
 ### Changed
 
 - Every module starts with `from __future__ import annotations`; ruff targets Python 3.8.
