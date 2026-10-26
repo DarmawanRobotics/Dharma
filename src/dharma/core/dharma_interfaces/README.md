@@ -37,6 +37,7 @@ ros2 interface show dharma_interfaces/msg/ControlStatus
 | `SiteStatus`         | `site/status`         | active site, sites on the robot, map, fiducials, routes                                       |
 | `PlannerStatus`      | `planner/status`      | IDLE ... ARRIVED / FAILED / CANCELLED, goal, path length, remaining, replans                  |
 | `NavigationStatus`   | `navigation/status`   | INACTIVE ... GOAL_REACHED / FAILED, pause reasons, progress, cross-track error                |
+| `DockingStatus`      | `docking/status`      | IDLE, SEARCHING ... DOCKED / FAILED, tag visibility, errors to the dock, attempt, charging    |
 | `ControlStatus`      | `control/status`      | AUTO / REMOTE, e-stop and its reasons, re-arm, protective field state, clearance, speed scale |
 | `HealthStatus`       | `health/status`       | OK / WARN / ERROR, issues, speed scale requested from the control mux                         |
 
