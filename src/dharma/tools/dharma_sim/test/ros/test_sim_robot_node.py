@@ -26,6 +26,7 @@ from std_srvs.srv import Trigger
 
 from dharma_interfaces.msg import LocalizationStatus
 from dharma_sim.sim_robot_node import SimRobotNode
+from dharma_utils.math import Pose2D
 from dharma_utils.ros import LATCHED, DharmaNode, compat
 from dharma_utils.ros.pointcloud import read_xyz
 from dharma_utils.ros.time import to_sec
@@ -166,6 +167,29 @@ def test_service_inspect_answers_clear(rig):
     client = rig.probe.create_client(Trigger, 'sim/inspect')
     response = rig.spinner.call(client, Trigger.Request())
     assert response.success and response.message.startswith('clear')
+
+
+def test_dock_services_and_the_dock_tag_on_tf(rig):
+    """The tag camera publishes base_link -> charging_dock; sit and charge as a driver would."""
+    station = rig.node.sim.station
+    rig.node.sim.body.pose = Pose2D(-4.5, 0.0, math.pi)  # facing the dock tag on the west wall
+    tf = rig.probe.tf
+    assert wait_for(lambda: tf.lookup('base_link', 'charging_dock') is not None, 5.0)
+    seen = tf.lookup('base_link', 'charging_dock').matrix
+    assert seen[0, 3] == pytest.approx(1.5 - 0.0, abs=0.02)  # 1.5 m ahead
+    call = lambda name: rig.spinner.call(  # noqa: E731
+        rig.probe.create_client(Trigger, f'sim/{name}'), Trigger.Request()
+    )
+    assert not call('charge/start').success  # standing
+    assert call('sit').success and station.sitting
+    assert not call('charge/start').success  # not on the contacts
+    rig.node.sim.body.pose = station.contact
+    assert call('charge/start').success
+    charging = BatteryState.POWER_SUPPLY_STATUS_CHARGING
+    last = lambda: rig.battery.last  # noqa: E731
+    assert wait_for(lambda: last() is not None and last().power_supply_status == charging, 3.0)
+    assert not call('stand').success  # charging
+    assert call('charge/stop').success and call('stand').success and not station.sitting
 
 
 def test_stamps_carry_the_latency():

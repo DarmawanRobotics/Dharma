@@ -14,6 +14,7 @@ import numpy as np
 
 from dharma_sim.core.body import Body, BodyLimits, Twist
 from dharma_sim.core.config import SimConfig
+from dharma_sim.core.dock import DockSpec, DockStation, TagCamera
 from dharma_sim.core.imu import imu_sample
 from dharma_sim.core.latency import CommandQueue, PoseHistory, sensor_stamp
 from dharma_sim.core.lidar import LidarModel
@@ -55,6 +56,8 @@ class Simulation:
         self.config = cfg = self.scenario.apply(config)
         self.world = world
         lidar_rng, odom_rng, self._imu_rng = make_rngs(cfg.seed)
+        self.camera = TagCamera(cfg.camera, world, make_rngs(cfg.seed + 1)[0])
+        self.station = DockStation(DockSpec.from_dict(world.dock), world)
         self.body = Body(
             world.start, BodyLimits.from_robot(robot, cfg.max_dt), Body.footprint_box(robot), world
         )
@@ -93,7 +96,8 @@ class Simulation:
         if self.start_time is None:
             self.start_time = now
         previous, self._elapsed = self._elapsed, self.elapsed(now)
-        dt = self.body.step(now, self.commands.active(now), self.obstacles(now))
+        command = Twist() if self.station.sitting else self.commands.active(now)
+        dt = self.body.step(now, command, self.obstacles(now))
         if self.scenario.restart_due(previous, self._elapsed):
             self.odometry.restart(self.body.pose)
             self.odom = PoseHistory()
@@ -101,7 +105,9 @@ class Simulation:
         odom_base = self.odometry.update(self.body.pose)
         self.truth.add(now, self.body.pose)
         self.odom.add(now, odom_base)
-        self.battery = max(0.0, self.battery - self.config.battery_drain_per_hour * dt / 3600.0)
+        rate = self.config.charge_per_hour if self.station.charging else 0.0
+        rate -= self.config.battery_drain_per_hour
+        self.battery = min(1.0, max(0.0, self.battery + rate * dt / 3600.0))
         return dt
 
     def silent(self, sensor: str, now: float) -> bool:
@@ -125,6 +131,12 @@ class Simulation:
         if pose is None:
             return None
         return ScanSample(stamp, self.lidar.scan(self.world, pose, self.obstacles(now)))
+
+    def tag_detections(self, now: float) -> dict[str, np.ndarray]:
+        """Return the dock tags in view now (base_link -> tag); none in an `all` dropout."""
+        if self.silent('all', now):
+            return {}
+        return self.camera.detections(self.body.pose)
 
     def imu(self, now: float) -> tuple[np.ndarray, np.ndarray] | None:
         """Return (accelerometer in g, gyro in rad/s) at now, None while silent."""

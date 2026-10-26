@@ -7,7 +7,9 @@ and publishes /<ns>/odom, /<ns>/battery, /Odometry with TF camera_init -> body,
 livox_imu_frame. Odometry drifts, sensors are late (stamp = t - latency) and may drop out, as
 a scenario says. While localization/status is NONE it sends /initialpose at the true pose,
 as a tag in view would. sim/obstacles drops people or boxes into the world, sim/collision
-latches true on contact (the body stops) and sim/inspect answers the stop-point hook.
+latches true on contact (the body stops) and sim/inspect answers the stop-point hook. A tag
+camera publishes the dock tag it sees as TF base_link -> tag (camera.*), and sim/sit,
+sim/stand, sim/charge/start and sim/charge/stop are the dock services of a robot driver.
 """
 
 from __future__ import annotations
@@ -77,6 +79,11 @@ class SimRobotNode(DharmaNode):
             LocalizationStatus, 'localization/status', self.on_localization, LATCHED
         )
         self.create_service(Trigger, 'sim/inspect', self.on_inspect)
+        station = self.sim.station
+        for name, action in (('sit', station.sit), ('stand', station.stand),
+                             ('charge/start', lambda: station.start_charge(self.sim.body.pose)),
+                             ('charge/stop', station.stop_charge)):  # fmt: skip
+            self.create_service(Trigger, f'sim/{name}', self.dock_service(name, action))
 
     def _create_timers(self, cfg: SimConfig):
         self.every(1.0 / cfg.rate_hz, self.step)
@@ -87,6 +94,8 @@ class SimRobotNode(DharmaNode):
         if cfg.initial_pose_hz > 0.0:
             self.every(1.0 / cfg.initial_pose_hz, self.publish_initial_pose)
         self.every(1.0, self.publish_battery)
+        if cfg.camera.rate_hz > 0.0 and self.sim.camera.tags:
+            self.every(1.0 / cfg.camera.rate_hz, self.publish_tags)
 
     def now(self) -> float:
         """Return the node clock in seconds."""
@@ -114,6 +123,17 @@ class SimRobotNode(DharmaNode):
         response.success = True
         response.message = f'clear (sim at {pose.x:.2f} {pose.y:.2f})'
         return response
+
+    def dock_service(self, name: str, action):
+        """Return a Trigger callback running a dock station action (sit, charge, ...)."""
+
+        def serve(_request, response):
+            response.success, response.message = action()
+            self.log.info('dock station', service=name, ok=response.success,
+                          detail=response.message)  # fmt: skip
+            return response
+
+        return serve
 
     # ------------------------------------------------------------------ simulation
 
@@ -163,7 +183,14 @@ class SimRobotNode(DharmaNode):
 
     def publish_battery(self):
         """Publish the battery once a second."""
-        self._battery_pub.publish(conv.battery_msg(self.now(), self.sim.battery))
+        charging = self.sim.station.charging
+        self._battery_pub.publish(conv.battery_msg(self.now(), self.sim.battery, charging))
+
+    def publish_tags(self):
+        """Publish the dock tags in view as TF base_link -> tag (a camera with a detector)."""
+        stamp = to_stamp(self.now())
+        for frame, matrix in self.sim.tag_detections(self.now()).items():
+            self.tf_out.send(matrix, self.frames.base, frame, stamp)
 
     def publish_initial_pose(self):
         """Send the true pose as /initialpose while localization is NONE (or silent)."""

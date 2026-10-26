@@ -32,6 +32,7 @@ class World:
     circles: np.ndarray = field(default_factory=lambda: np.empty((0, 4)))
     start: Pose2D = field(default_factory=Pose2D)
     tags: dict = field(default_factory=dict)  # frame -> (x, y, z, qx, qy, qz, qw), map frame
+    dock: dict = field(default_factory=dict)  # {tag, distance, tolerance, yaw_tolerance_deg}
 
     @staticmethod
     def from_yaml(path: str) -> World:
@@ -48,7 +49,7 @@ class World:
 
     @staticmethod
     def from_dict(data: dict) -> World:
-        """Build a world from walls (polylines), pillars, start [x, y, yaw_deg] and tags."""
+        """Build a world from walls (polylines), pillars, start [x, y, yaw_deg], tags and dock."""
         segments = []
         for wall in data.get('walls', []):
             points, height = _wall(wall)
@@ -61,6 +62,7 @@ class World:
             np.array(circles, dtype=float).reshape(-1, 4),
             Pose2D(x, y, math.radians(yaw_deg)),
             tags,
+            dict(data.get('dock') or {}),
         )
         if not (np.all(np.isfinite(world.segments)) and np.all(np.isfinite(world.circles))):
             raise ValueError('non-finite coordinates')
