@@ -8,6 +8,7 @@ find_package(std_msgs REQUIRED)
 rosidl_generate_interfaces(${PROJECT_NAME}
   # status
   "msg/ControlStatus.msg"
+  "msg/DockingStatus.msg"
   "msg/HealthStatus.msg"
   "msg/LocalizationStatus.msg"
   "msg/MappingStatus.msg"

@@ -7,6 +7,8 @@ follow [SemVer](https://semver.org).
 
 ### Added
 
+- `DockingStatus` (`docking/status`): the docking state machine of dharma_navigation's
+  `docking_node` (centring on the dock tag, approach, sit, charge, undock).
 - Foxy support: ROS 2 Foxy (Ubuntu 20.04) in the CI matrix next to Humble and Jazzy.
 
 ## [0.2.0] - 2026-10-23
