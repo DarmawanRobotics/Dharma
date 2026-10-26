@@ -8,12 +8,13 @@ Footprint, kinematics, limits and frames come from the shared `robot.*` paramete
 
 ## Nodes
 
-| Node                      | Role                                                                                                                                                 |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `planner_node`            | `planner/go_to {x, y, yaw}`: plan on `/map`, hand the path to the follower (`navigation/set_path`, `navigation/start`), replan around blockages      |
-| `path_loader_node`        | `navigation/load_path`: read a route CSV inside `sites_dir`, resample and smooth it (stop points never move), publish it latched                     |
-| `path_follower_node`      | follow the route: join it, follow, final x / y / yaw approach, stop points, pause reasons, publishes `control/nav_cmd_vel`                           |
-| `obstacle_avoidance_node` | a reactive policy on `perception/sector_scan` around the direction of travel -> `navigation/avoidance` (heading offset, speed scale, emergency stop) |
+| Node                      | Role                                                                                                                                                   |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `planner_node`            | `planner/go_to {x, y, yaw}`: plan on `/map`, hand the path to the follower (`navigation/set_path`, `navigation/start`), replan around blockages        |
+| `path_loader_node`        | `navigation/load_path`: read a route CSV inside `sites_dir`, resample and smooth it (stop points never move), publish it latched                       |
+| `path_follower_node`      | follow the route: join it, follow, final x / y / yaw approach, stop points, pause reasons, publishes `control/nav_cmd_vel`                             |
+| `obstacle_avoidance_node` | a reactive policy on `perception/sector_scan` around the direction of travel -> `navigation/avoidance` (heading offset, speed scale, emergency stop)   |
+| `docking_node`            | `docking/dock`: centre on the dock tag (TF), walk to the docked pose, settle, sit and start charging (robot hooks); `docking/undock`, `docking/cancel` |
 
 ```
 planner/go_to ─► planner_node ─► navigation/set_path ─┐
@@ -37,6 +38,7 @@ The nodes are thin: parameters, topics, services, conversions. Everything else i
 | `core/avoidance/`    | `AvoidancePolicy` + registry `dharma.avoidance`: braitenberg, vfh, potential_field, follow_gap; smoothing                             |
 | `core/shift/`        | path shift: Frenet corridor test (corner-aware), reachable offset choice, committed offset, slide, speed limit                        |
 | `core/follower/`     | `Follower.tick(inputs) -> Decision`: states, transitions, tracker, supervisor (measured stall), guard, shaper, stops, back-up, rejoin |
+| `core/docking/`      | `Docking.tick(inputs) -> DockDecision`: tag geometry and dock estimate, centring / approach law (omni, diff), hook phases, retries    |
 | `core/separation.py` | ISO/TS 15066 protective distance and speed with an assumed human speed                                                                |
 | `core/sweep.py`      | free distance of the footprint swept along a straight motion (the point model of the mux field, same file in dharma_control)          |
 | `utils/`             | ROS side: conversions, markers, asynchronous service calls, follower hooks and outputs, the mux field check                           |
@@ -243,6 +245,65 @@ pass people in corridors and reach stop points near objects. ISO 13855 assumes 1
 walking person approaching a machine: use that where people may hurry toward the robot (the
 robot then keeps about `1.6 t_r` ≈ 0.4 m more distance and slows much earlier).
 
+## Docking
+
+`docking_node` docks onto a charger marked by a fiducial tag and starts charging. The detector
+(apriltag_ros, dharma_perception's ArUco detector, ...) puts the dock tag on TF under the
+camera (`tag.frame`, default `charging_dock`); the node looks up `odom -> tag` through the
+camera, so it works with any mounting and detector. Its commands go to `control/nav_cmd_vel`
+like the follower's (the control mux and its protective field apply); `docking/dock` stops the
+follower first (`hooks.navigation_stop`).
+
+```
+SEARCHING ─► CENTERING ◄─► APPROACHING ─► SETTLING ─► SITTING ─► CHARGING ─► DOCKED
+    └─── failed attempt: BACKING_OFF ─► SEARCHING (retry.max_retries), then FAILED
+UNDOCKING: hooks.stop_charge ─► hooks.stand ─► back away undock.distance ─► IDLE
+```
+
+- **Tag geometry.** The tag's `normal_axis` (z for apriltag_ros and ArUco) gives the plate
+  normal; its sign is the one pointing at the robot, so the detector's convention does not
+  matter. The docked pose is `goal.distance` along the normal (plus `goal.lateral_offset`,
+  `goal.yaw_offset_deg`), facing the tag (`goal.direction: forward`) or away from it (`backward`,
+  a rear camera). Detections are folded into a dock estimate in `robot.frames.odom` (weight
+  `tag.smoothing`, jumps beyond `tag.max_jump` rejected, `tag.max_outliers` in a row restart it),
+  so short dropouts do not stop the robot.
+- **Centring.** Omni / legged robots slide and turn onto the approach line until within
+  `centering.lateral_tolerance` and `centering.yaw_tolerance_deg` for `centering.hold_sec`; diff
+  robots turn toward the line `approach.look_ahead` ahead and correct the offset by steering.
+- **Approach** at `approach.speed` (`kp_distance` near the goal, floor `min_speed`), corrected
+  sideways (`kp_lateral`, `max_lateral_speed`) and in heading (`kp_yaw`, `max_yaw_rate`), capped
+  by `robot.limits`. Beyond `centering.realign_lateral` / `realign_yaw_deg` it stops and centres
+  again. Within `approach.blind_distance` the estimate freezes and the tag may leave the view.
+- **Settle** `settle.time_sec`, then the pose is checked against a fresh detection (or the
+  estimate): `settle.distance_tolerance`, `lateral_tolerance`, `yaw_tolerance_deg`.
+- **Retries.** A failed attempt (tag not in view for `supervision.search_timeout_sec`, lost for
+  `lost_timeout_sec`, a centring or approach timeout, the settle check, no odometry pose, or a
+  robot commanded but not moving for `stall_timeout_sec`) backs off `retry.backoff_distance` and
+  starts over, `retry.max_retries` times, then `FAILED`.
+- **Hooks** (`std_srvs/Trigger`, every service of a group in parallel, `hooks.timeout_sec`):
+  `sit`, after `sit_settle_sec` `charge`, then the battery must report
+  `POWER_SUPPLY_STATUS_CHARGING` or `FULL` within `charge.confirm_timeout_sec` (0: not checked).
+  A failing hook ends in `FAILED`; while sitting, `docking/dock` is refused (undock first).
+  Undocking: `stop_charge`, `stand`, `stand_settle_sec`, back away `undock.distance`.
+- **Safety.** The e-stop or REMOTE ends an attempt (`FAILED`, one zero); while the mux has not
+  armed navigation the node sends neutral commands (`pause_reasons: [disarmed]`) and its clocks
+  stop. Leaving a moving state publishes one zero, then nothing. **The field still applies**: the
+  tag and the dock are in the safety scan, so the leading edge stops `field.margin` plus the
+  separation term short of them (about 0.31 m with the defaults). `goal.distance` must leave that
+  room (0.75 m default for a 0.40 m front edge); at start the node reads the field values of
+  `control_node` and logs an error with the distance it needs when the goal is inside.
+
+| `docking_node`                                                        | Default                   |                                      |
+| --------------------------------------------------------------------- | ------------------------- | ------------------------------------ |
+| `tag.frame`, `tag.normal_axis`, `tag.timeout_sec`                     | `charging_dock`, `z`, 0.5 | TF frame, plate normal, s            |
+| `goal.distance`, `goal.direction`                                     | 0.75, `forward`           | m from the tag; `backward`: backs in |
+| `centering.lateral_tolerance`, `centering.yaw_tolerance_deg`          | 0.03, 2.0                 | m, deg                               |
+| `approach.speed`, `approach.blind_distance`                           | 0.12, 0.25                | m/s, m                               |
+| `settle.distance_tolerance`, `lateral_tolerance`, `yaw_tolerance_deg` | 0.04, 0.03, 4.0           | m, m, deg                            |
+| `retry.max_retries`, `retry.backoff_distance`                         | 2, 0.4                    | attempts after the first, m          |
+| `hooks.sit`, `hooks.charge`, `hooks.stop_charge`, `hooks.stand`       | `[]`                      | the robot driver's Trigger services  |
+| `charge.confirm_timeout_sec`, `undock.distance`                       | 30.0, 0.5                 | s (0: no check), m                   |
+
 ## Topics and services
 
 | Interface                                                                                                                  | Type                                               |                                                              |
@@ -262,6 +323,8 @@ robot then keeps about `1.6 t_r` ≈ 0.4 m more distance and slows much earlier)
 | `control/nav_cmd_vel`                                                                                                      | `geometry_msgs/Twist`                              | the follower's command, to the control mux                   |
 | in: `/map`, `perception/safety_scan`, `perception/sector_scan`, `control/status`, `localization/status`, `battery`, `odom` |                                                    |                                                              |
 | `navigation/markers`, `navigation/route_markers`, `navigation/avoidance_markers`                                           | `MarkerArray`                                      | RViz                                                         |
+| `docking/dock`, `docking/undock`, `docking/cancel`                                                                         | `std_srvs/Trigger`                                 | dock and charge, stop charging and leave, stop               |
+| `docking/status`, `docking/goal`                                                                                           | `DockingStatus` (latched), `PoseStamped`           | state, errors to the dock, attempt, charging; docked pose    |
 
 ## Parameters
 

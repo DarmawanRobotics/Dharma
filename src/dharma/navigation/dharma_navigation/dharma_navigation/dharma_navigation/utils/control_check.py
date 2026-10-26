@@ -17,9 +17,17 @@ class ControlFieldCheck:
     the check off); the check repeats every POLL_SEC until the mux answered once.
     """
 
-    def __init__(self, node, control_node: str, check):
+    def __init__(
+        self,
+        node,
+        control_node: str,
+        check,
+        problem: str = 'guard less cautious than the control field',
+        fine: str = 'guard covers the control field',
+    ):
         self.node = node
         self.check = check
+        self.problem, self.fine = problem, fine
         self.client = None
         self.pending = None
         self.timer = None
@@ -47,9 +55,9 @@ class ControlFieldCheck:
         self.timer.cancel()
         problems = self.check(values[0], values[1] or 0.0, values[2] or 0.0)
         for problem in problems:
-            self.node.log.error('guard less cautious than the control field', detail=problem)
+            self.node.log.error(self.problem, detail=problem)
         if not problems:
-            self.node.log.info('guard covers the control field', lateral_margin=values[0])
+            self.node.log.info(self.fine, lateral_margin=values[0])
 
 
 def _number(value) -> float | None:
