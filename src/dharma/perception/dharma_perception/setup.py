@@ -21,12 +21,13 @@ setup(
     zip_safe=True,
     maintainer='Agus Darmawan',
     maintainer_email='darmawandeveloper@gmail.com',
-    description='LiDAR obstacle sectors and safety scan, camera throttle for fiducials.',
+    description='LiDAR obstacle sectors and safety scan, camera throttle and ArUco for fiducials.',
     license='Apache-2.0',
     entry_points={
         'console_scripts': [
             'lidar_sector_node = dharma_perception.lidar_sector_node:main',
             'image_throttle_node = dharma_perception.image_throttle_node:main',
+            'aruco_detector_node = dharma_perception.aruco_detector_node:main',
         ],
     },
 )

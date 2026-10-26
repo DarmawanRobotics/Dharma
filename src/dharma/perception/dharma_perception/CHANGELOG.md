@@ -7,6 +7,13 @@ follow [SemVer](https://semver.org).
 
 Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
+### Added
+
+- `aruco_detector_node`: ArUco markers (OpenCV, `dictionary`, `ids`, `frames`, `sizes`) on the
+  throttled camera as TF frames in the apriltag_ros tag convention, so docking and localization
+  take either detector; launch argument `fiducials_detector` (`apriltag` | `aruco`); exec
+  dependency `python3-opencv`.
+
 ### Changed
 
 - `from __future__ import annotations` in every module; ruff targets Python 3.8.

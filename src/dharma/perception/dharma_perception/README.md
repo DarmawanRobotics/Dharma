@@ -25,6 +25,7 @@ scan for the protective field, and the camera throttled for the fiducial detecto
 | `lidar_sector_node`                         | `livox/lidar` (Livox CustomMsg, raw bytes, default) or `input.pointcloud_topic` (PointCloud2); TF sensor -> base, odom -> base | `perception/sector_scan` (front, avoidance), `perception/safety_scan` (360°, protective field), `perception/obstacles` (markers) |
 | `apriltag_throttle` (`image_throttle_node`) | `in/image`, `in/camera_info`                                                                                                   | `out/image` at `rate_hz`, every `out/camera_info`                                                                                |
 | `apriltag` (`apriltag_ros`)                 | the throttled camera                                                                                                           | tag TF frames for dharma_localization                                                                                            |
+| `aruco_detector_node`                       | the throttled camera (`fiducials_detector:=aruco`)                                                                             | ArUco markers `ids` as TF frames `frames` under the camera frame, same tag convention as apriltag_ros (docking, localization)    |
 
 Both scans are `dharma_interfaces/SectorScan` in `robot.frames.base`, stamped with the cloud
 time. `ranges[i] >= range_max` is free; `ranges[i] <= SectorScan.BLOCKED` (0) means blocked or
@@ -103,6 +104,25 @@ Defaults: [config/perception_params.yaml](config/perception_params.yaml).
 | `blind.min_points` / `regions` / `min_region_points`                      | `100` / `4` / `0`           | blindness                                                                                                            |
 | `publish_markers`                                                         | `true`                      | `perception/obstacles`                                                                                               |
 
+## ArUco markers
+
+`aruco_detector_node` (OpenCV `cv2.aruco`, 4.2 to 4.7+ APIs) detects the markers of `ids` in
+`dictionary` on the rectified, throttled camera (mono8, rgb8, bgr8, rgba8, bgra8), estimates
+each pose with `solvePnP` (IPPE_SQUARE, edge length `sizes`) and broadcasts
+`<image frame> -> <frames>` at the image stamp, turned into the apriltag_ros convention (z
+toward the viewer, x to its left, y down). Poses beyond `max_distance` are dropped. The default
+publishes marker 4 of `DICT_4X4_50` (15 cm) as `charging_dock`, the frame dharma_navigation's
+`docking_node` docks onto:
+
+```yaml
+aruco_detector_node:
+  ros__parameters:
+    dictionary: DICT_4X4_50
+    ids: [4, 2]
+    frames: [charging_dock, base_map]
+    sizes: [0.15, 0.15]
+```
+
 ## Launch
 
 ```bash
@@ -117,7 +137,8 @@ ros2 topic hz /perception/safety_scan
 | `robot_params`                 |                            | the product's robot profile (`/**: ros__parameters: robot: ...`) |
 | `use_sim_time`                 |                            | `true` in simulation (empty: not set)                            |
 | `log_level`                    | `info`                     |                                                                  |
-| `fiducials`                    | `true`                     | `apriltag_throttle` + `apriltag_ros`                             |
+| `fiducials`                    | `true`                     | `apriltag_throttle` + the tag detector                           |
+| `fiducials_detector`           | `apriltag`                 | `apriltag` (`apriltag_ros`) or `aruco` (`aruco_detector_node`)   |
 | `camera_image` / `camera_info` | `/camera/camera/color/...` | camera topics                                                    |
 | `draw_tags`                    | `false`                    | `apriltag_draw_node` (debug, needs that package)                 |
 
