@@ -25,6 +25,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   keywords, runtime `list[int]`, distro-specific rclpy / launch arguments); `# foxy: ok` skips a
   line.
 - CI: Foxy in the build and test matrix.
+- `ros.compat.stop_executor(executor, timeout_sec)`: stop callbacks and wait (bounded) for the
+  running ones, worker threads included, on every distro.
+- `DharmaNode.destroyed`; `DharmaNode.create_publisher` returns publishers whose `publish()`
+  is dropped once the node is destroyed.
 
 ### Changed
 
@@ -39,6 +43,13 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - `TfCache` (`DharmaNode.tf`) subscribes to `/tf` and `/tf_static` on every distro: Foxy's
   `TransformListener` used the relative `tf`, so a namespaced node never saw any transform.
 - `check_package` reports `np.random.SeedSequence` and `.resolve_topic_name`.
+- Crashes at shutdown: `run()` raised KeyboardInterrupt from the signal handler wherever the
+  main thread was, also inside rclpy's message conversion (`take_message` RuntimeError "Unable
+  to convert call argument '0'"); worker threads of a multi-threaded executor kept running
+  callbacks and published after `destroy_node()` (`InvalidHandle`); a second SIGINT during
+  interpreter exit gave exit code -2. Now the signal only stops the spin loop, the executor is
+  stopped (bounded wait) before the shutdown hooks and `destroy_node()`, guarded timers do
+  nothing and publications are dropped after destruction, and late signals are ignored.
 
 ## [0.2.0] - 2026-10-23
 

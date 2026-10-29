@@ -37,7 +37,8 @@ def test_node_without_timers_stops_on_signal(sig, threads):
         env=dict(os.environ),
     )
     try:
-        assert proc.stdout.readline().strip() == 'ready'
+        # Foxy's Fast DDS may log shared memory port warnings to stdout first.
+        assert any(line.strip() == 'ready' for line in proc.stdout)
         time.sleep(0.3)
         proc.send_signal(sig)
         out, _ = proc.communicate(timeout=5.0)

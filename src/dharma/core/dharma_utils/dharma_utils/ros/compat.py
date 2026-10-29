@@ -7,7 +7,9 @@ feature it needs, so a backport or a newer distribution simply takes the modern 
 
 from __future__ import annotations
 
+import inspect
 import os
+import time
 
 from rcl_interfaces.msg import ParameterDescriptor
 import rclpy
@@ -84,6 +86,30 @@ def make_executor(threads: int = 1, context=None):
     if threads > 1:
         return MultiThreadedExecutor(num_threads=threads, context=context)
     return SingleThreadedExecutor(context=context)
+
+
+def stop_executor(executor, timeout_sec: float = 2.0) -> bool:
+    """
+    Stop an executor: no callback starts any more and nothing is taken from the middleware.
+
+    Callbacks already running (the worker threads of a multi-threaded executor) get up to
+    timeout_sec to finish. Returns True when everything finished in time. Same behaviour on
+    every distro: Jazzy's Executor.shutdown does not wait for running callbacks and its
+    MultiThreadedExecutor joins its threads without a timeout.
+    """
+    deadline = time.monotonic() + max(timeout_sec, 0.0)
+    pool = getattr(executor, '_executor', None)  # MultiThreadedExecutor's ThreadPoolExecutor
+    finished = True
+    if pool is not None:
+        pool.shutdown(wait=False)  # queued handlers still run (and take), new ones are refused
+        for thread in list(getattr(pool, '_threads', ())):
+            thread.join(max(deadline - time.monotonic(), 0.0))
+            finished = finished and not thread.is_alive()
+    kwargs = {}
+    if 'wait_for_threads' in inspect.signature(executor.shutdown).parameters:  # Jazzy
+        kwargs['wait_for_threads'] = False
+    remaining = max(deadline - time.monotonic(), 0.0)
+    return bool(executor.shutdown(timeout_sec=remaining, **kwargs)) and finished
 
 
 def create_timer(node, period: float, callback, *, group=None, clock=None):
@@ -171,6 +197,7 @@ __all__ = [
     'parameter_descriptor',
     'parameter_value',
     'resolve_topic_name',
+    'stop_executor',
     'tf_buffer',
     'try_shutdown',
 ]

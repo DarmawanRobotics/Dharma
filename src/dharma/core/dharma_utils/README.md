@@ -72,6 +72,12 @@ def main():
 `ros2 param set /greeter name dharma` applies live; `rate` is read-only after start; a value
 outside its range is rejected with the reason.
 
+On SIGINT / SIGTERM `run()` stops the executor first (no timer fires and nothing is taken any
+more; running callbacks get 2 s to finish), then runs the shutdown hooks while ROS still works
+(their last publications go out), then destroys the node. A signal only sets a flag while the
+node spins, so a second Ctrl-C (terminal and launch) is absorbed; publications from other
+threads after `destroy_node()` are dropped instead of raising `InvalidHandle`.
+
 ## Build
 
 ```bash
