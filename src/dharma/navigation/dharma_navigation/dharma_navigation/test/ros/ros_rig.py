@@ -14,12 +14,13 @@ from dharma_utils.testing import Spinner
 
 
 class World:
-    """A helper node: a robot pose on TF, a clear safety scan and avoidance at 20 Hz."""
+    """A helper node: a robot pose on TF (unless hidden), a clear safety scan, avoidance, 20 Hz."""
 
     def __init__(self, name: str, pose=(0.0, 0.0, 0.0)):
         self.node = rclpy.create_node(name)
         self.pose = pose
         self.blind = False
+        self.hidden = False
         self.tf = TransformBroadcaster(self.node)
         self.scan_pub = self.node.create_publisher(SectorScan, 'perception/safety_scan', 10)
         self.avoid_pub = self.node.create_publisher(AvoidanceCommand, 'navigation/avoidance', 10)
@@ -33,7 +34,8 @@ class World:
         t.header.frame_id, t.child_frame_id = 'map', 'base_link'
         t.transform.translation.x, t.transform.translation.y = float(x), float(y)
         t.transform.rotation.z, t.transform.rotation.w = math.sin(yaw / 2), math.cos(yaw / 2)
-        self.tf.sendTransform(t)
+        if not self.hidden:
+            self.tf.sendTransform(t)
         n = 36
         scan = SectorScan(angle_min=-math.pi, angle_increment=2 * math.pi / n, range_max=8.0)
         scan.header.frame_id = 'base_link'

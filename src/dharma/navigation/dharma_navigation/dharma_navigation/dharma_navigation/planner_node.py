@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import time
 
 from nav_msgs.msg import OccupancyGrid, Path
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
@@ -21,6 +22,8 @@ from dharma_navigation.utils.clients import AsyncCall, call_and_wait
 from dharma_utils.math import Pose2D
 from dharma_utils.ros import LATCHED, SENSOR, DharmaNode, run
 from dharma_utils.ros.time import monotonic
+
+POSE_POLL_SEC = 0.05
 
 
 class PlannerNode(DharmaNode):
@@ -93,6 +96,26 @@ class PlannerNode(DharmaNode):
         result = self.tf.fresh(frames.map, frames.base, self.config.tf_timeout_sec)
         return None if result is None else result.pose2d
 
+    def wait_for_pose(self, give_up=None) -> Pose2D | None:
+        """
+        Return the robot pose, waiting up to pose_wait_sec for a fresh one.
+
+        TF may lag right after localization on a loaded machine. Only from the services'
+        callback group: TF, cancel and the clients run on the other threads meanwhile.
+        """
+        began = monotonic()
+        deadline = began + self.config.pose_wait_sec
+        pose = self.robot_pose()
+        while pose is None and monotonic() < deadline and self.context.ok():
+            if give_up is not None and give_up():
+                return None
+            time.sleep(POSE_POLL_SEC)
+            pose = self.robot_pose()
+        waited = monotonic() - began
+        if pose is not None and waited > POSE_POLL_SEC:
+            self.log.info('robot pose known after waiting', waited_sec=round(waited, 2))
+        return pose
+
     def live_obstacles(self, pose: Pose2D):
         """Return (obstacle points in the map, error): fresh safety scan obstacles or a problem."""
         if not self.config.use_live_obstacles:
@@ -104,12 +127,15 @@ class PlannerNode(DharmaNode):
             return None, 'the safety scan is blind (blocked sectors)'
         return pose.apply(points), ''
 
-    def plan(self, goal: Pose2D, live: bool) -> Plan:
-        """Plan from the robot to goal."""
-        pose = self.robot_pose()
+    def plan(self, goal: Pose2D, live: bool, wait: bool = False, give_up=None) -> Plan:
+        """Plan from the robot to goal (wait: for the robot pose, see wait_for_pose)."""
+        pose = self.wait_for_pose(give_up) if wait else self.robot_pose()
         if pose is None:
             frames = self.robot.frames
-            return Plan(False, f'robot pose unknown (no fresh {frames.map} -> {frames.base})')
+            within = f' within {self.config.pose_wait_sec:g} s' if wait else ''
+            return Plan(
+                False, f'robot pose unknown (no fresh {frames.map} -> {frames.base}{within})'
+            )
         if self.grid is None:
             return Plan(False, 'no map: load a site with a map first')
         extra, error = self.live_obstacles(pose) if live else (None, '')
@@ -150,9 +176,13 @@ class PlannerNode(DharmaNode):
 
         AsyncCall(self, self.stop, Trigger.Request(), self.config.service_timeout_sec, done)
 
-    def walk(self, live: bool, reason: str = '') -> bool:
+    def session_cancelled(self) -> bool:
+        """Return True when planner/cancel was called for the current goal."""
+        return self.session.cancel_requested
+
+    def walk(self, live: bool, reason: str = '', wait: bool = False) -> bool:
         """Plan to the session goal and send it; on failure end the goal and stop."""
-        plan = self.plan(self.session.goal, live)
+        plan = self.plan(self.session.goal, live, wait, self.session_cancelled)
         if self.session.cancel_requested:
             return False
         if not plan.ok:
@@ -184,7 +214,7 @@ class PlannerNode(DharmaNode):
         if not goal.is_finite():
             response.success, response.message = False, 'goal x, y and yaw must be finite'
             return response
-        plan = self.plan(goal, live=False)
+        plan = self.plan(goal, live=False, wait=True)
         response.success, response.message = plan.ok, plan.message
         response.waypoints, response.length = conv.waypoints(plan.waypoints), float(plan.length)
         return response
@@ -197,7 +227,7 @@ class PlannerNode(DharmaNode):
             return response
         self.session.begin(goal)
         self.publish_status()
-        response.success = self.walk(live=False)
+        response.success = self.walk(live=False, wait=True)
         response.message = self.session.message
         return response
 

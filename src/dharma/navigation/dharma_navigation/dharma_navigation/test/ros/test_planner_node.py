@@ -69,14 +69,16 @@ class FakeFollower:
         return handle
 
 
-def start_rig(name, delay=0.0):
+def start_rig(name, delay=0.0, hidden=False):
     planner = PlannerNode()
     world = World(name, pose=(2.0, 4.0, 0.0))
+    world.hidden = hidden
     follower = FakeFollower(world.node, delay)
     world.node.create_publisher(OccupancyGrid, '/map', LATCHED).publish(room_map())
     status = Collector(world.node, PlannerStatus, 'planner/status', LATCHED)
     spinner = spin(planner, world.node, threads=6)
-    assert wait_for(lambda: planner.grid is not None and planner.robot_pose() is not None, 5.0)
+    assert wait_for(lambda: planner.grid is not None, 5.0)
+    assert hidden or wait_for(lambda: planner.robot_pose() is not None, 5.0)
     return planner, world, follower, status, spinner
 
 
@@ -151,5 +153,48 @@ def test_cancel_is_not_blocked_by_a_slow_send(ros):
         assert time.monotonic() - began < 1.0
         assert wait_for(future.done, 5.0) and not future.result().success
         assert 'start' not in follower.calls and last(status) == P.CANCELLED
+    finally:
+        stop_rig(planner, world, spinner)
+
+
+def test_go_to_waits_for_the_robot_pose(ros):
+    """go_to right after LOCALIZED: the pose comes late; services and status keep running."""
+    planner, world, follower, status, spinner = start_rig('planner_world_d', hidden=True)
+    try:
+        client = world.node.create_client(GoTo, 'planner/go_to')
+        assert client.wait_for_service(timeout_sec=3.0)
+        future = client.call_async(GoTo.Request(x=8.0, y=4.0, yaw=0.0))
+        assert wait_for(lambda: last(status) == P.PLANNING, 3.0)
+        received = len(status.messages)
+        time.sleep(1.0)
+        assert not future.done(), 'refused without waiting for the pose'
+        assert len(status.messages) > received, 'status timer blocked while waiting'
+        world.hidden = False
+        assert wait_for(future.done, 5.0)
+        assert future.result().success, future.result().message
+        assert follower.calls == ['start'] and last(status) == P.FOLLOWING
+    finally:
+        stop_rig(planner, world, spinner)
+
+
+def test_plan_refused_after_the_pose_wait_and_cancel_ends_the_wait(ros):
+    """No pose within pose_wait_sec: refused; planner/cancel ends a go_to waiting for it."""
+    planner, world, follower, status, spinner = start_rig('planner_world_e', hidden=True)
+    try:
+        assert planner.set_parameters([Parameter('pose_wait_sec', value=0.5)])[0].successful
+        began = time.monotonic()
+        plan = call(spinner, world.node, PlanPath, 'planner/plan', x=8.0, y=4.0, yaw=0.0)
+        assert 0.45 <= time.monotonic() - began < 3.0
+        assert not plan.success and 'robot pose unknown' in plan.message
+        assert 'within 0.5 s' in plan.message
+        assert planner.set_parameters([Parameter('pose_wait_sec', value=10.0)])[0].successful
+        client = world.node.create_client(GoTo, 'planner/go_to')
+        future = client.call_async(GoTo.Request(x=8.0, y=4.0, yaw=0.0))
+        assert wait_for(lambda: last(status) == P.PLANNING, 3.0)
+        began = time.monotonic()
+        assert call(spinner, world.node, Trigger, 'planner/cancel').success
+        assert wait_for(future.done, 2.0) and not future.result().success
+        assert time.monotonic() - began < 2.0 and last(status) == P.CANCELLED
+        assert not follower.paths and 'start' not in follower.calls
     finally:
         stop_rig(planner, world, spinner)
