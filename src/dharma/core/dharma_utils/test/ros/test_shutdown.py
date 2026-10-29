@@ -87,28 +87,35 @@ def _start(threads: int, index: int):
 
 def _stop(proc, delay: float, twice: bool):
     """Wait for ready, let it run for delay, send SIGINT (twice: again, as launch does)."""
-    try:
-        assert _wait_ready(proc)
-        time.sleep(delay)
+    assert _wait_ready(proc)
+    time.sleep(delay)
+    proc.send_signal(signal.SIGINT)
+    if twice:
+        time.sleep(0.05)
         proc.send_signal(signal.SIGINT)
-        if twice:
-            time.sleep(0.05)
-            proc.send_signal(signal.SIGINT)
-        out, err = proc.communicate(timeout=10.0)
-    finally:
+    out, err = proc.communicate(timeout=10.0)
+    return proc.returncode, out, err
+
+
+def _kill(procs):
+    """Kill what is still running (a failed run must not leave nodes behind)."""
+    for proc in procs:
         if proc.poll() is None:
             proc.kill()
             proc.communicate()
-    return proc.returncode, out, err
 
 
 @pytest.mark.parametrize('threads', [1, 4])
 def test_busy_node_stops_cleanly_on_sigint(threads):
-    results = []
-    for start in range(0, RUNS, BATCH):
-        procs = [_start(threads, i) for i in range(start, start + BATCH)]
-        for i, proc in enumerate(procs, start):
-            results.append(_stop(proc, 0.4 + 0.15 * i, twice=i % 2 == 1))
+    results, procs = [], []
+    try:
+        for start in range(0, RUNS, BATCH):
+            batch = [_start(threads, i) for i in range(start, start + BATCH)]
+            procs += batch
+            for i, proc in enumerate(batch, start):
+                results.append(_stop(proc, 0.4 + 0.15 * i, twice=i % 2 == 1))
+    finally:
+        _kill(procs)
     for code, out, err in results:
         report = f'exit code {code}\nstdout:\n{out}\nstderr:\n{err}'
         assert code == 0, report
