@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include <QGroupBox>
 #include <QLabel>
 #include <QPushButton>

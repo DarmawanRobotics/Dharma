@@ -2,6 +2,7 @@
 
 // rclcpp differences between Foxy (rclcpp 2.x) and Humble / Jazzy, kept in one place.
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>  // before the ROS headers: their generated messages need it (GCC 15)
 #include <string>
 #include <vector>
 

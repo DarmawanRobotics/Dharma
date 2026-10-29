@@ -74,7 +74,9 @@ The tests are gtests: pure helpers (`src/common`), the panels in-process with an
 and a fake server node, and every panel loaded through pluginlib. The package builds on Foxy,
 Humble and Jazzy; the rclcpp differences (Foxy has no `describe_parameters` on the parameter
 client and no request ids to drop a timed-out call) are kept in
-[`compat.hpp`](include/dharma_rviz/compat.hpp).
+[`compat.hpp`](include/dharma_rviz/compat.hpp). It also builds with GCC 15 without extra flags:
+the sources include `<cstdint>` themselves, and the gtest library ament builds from
+`gtest_vendor` (whose sources rely on it implicitly) gets it as a precompiled header.
 
 ## Dharma
 
