@@ -12,6 +12,7 @@ charging, stands up and backs away. Commands go to control/nav_cmd_vel like the 
 from __future__ import annotations
 
 import threading
+import time
 
 from geometry_msgs.msg import PoseStamped, Twist
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
@@ -31,6 +32,8 @@ from dharma_navigation.utils import docking as dk
 from dharma_navigation.utils.control_check import ControlFieldCheck
 from dharma_utils.ros import COMMAND, LATCHED, SENSOR, DharmaNode, run
 from dharma_utils.ros.time import monotonic
+
+SHUTDOWN_ZERO_GAP_SEC = 0.01
 
 
 class DockingNode(DharmaNode):
@@ -187,10 +190,11 @@ class DockingNode(DharmaNode):
             self.cmd_pub.publish(conv.twist(Command()))
 
     def on_shutdown(self):
-        """Leave a moving robot with a zero command."""
+        """Leave a moving robot with a zero command (run() stopped the tick before)."""
         if self.docking.state in ATTEMPT or self.docking.step == 'reverse':
             for _ in range(3):
                 self.cmd_pub.publish(conv.twist(Command()))
+                time.sleep(SHUTDOWN_ZERO_GAP_SEC)  # depth-1 COMMAND QoS: Foxy drops bursts
 
 
 def main(args=None):

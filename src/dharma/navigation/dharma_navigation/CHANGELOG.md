@@ -41,6 +41,13 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- Planner: `planner/go_to` and `planner/plan` wait up to `pose_wait_sec` (2 s) for a fresh
+  robot pose before refusing with "robot pose unknown" (TF lags right after LOCALIZED on a
+  loaded machine); the wait runs on the services' thread, TF, status and `planner/cancel` go on
+  (a cancel ends it).
+- Docking at shutdown: no publication after the node is destroyed (dharma_utils `run()` stops
+  the executor before the shutdown hooks); the three shutdown zeros are 10 ms apart so that one
+  reaches the wire with the depth-1 `COMMAND` QoS on Foxy too.
 - Foxy: `use_sim_time:=` wins over a node's section of the defaults or robot files (Foxy's rcl
   applies entries under the node's name over the `/**` dict of the launch file).
 - Python 3.8: no `itertools.pairwise`, no `zip(strict=)` (explicit length checks).
