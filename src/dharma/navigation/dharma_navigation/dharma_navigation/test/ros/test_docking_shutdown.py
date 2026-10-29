@@ -27,27 +27,28 @@ def _start(index: int):
 def _stop(proc, delay: float, twice: bool):
     """Wait for 'docking ready', let it tick for delay, SIGINT it; (exit code, output)."""
     lines = []
-    try:
-        for line in proc.stdout:
-            lines.append(line)
-            if 'docking ready' in line:
-                break
-        time.sleep(delay)
+    for line in proc.stdout:
+        lines.append(line)
+        if 'docking ready' in line:
+            break
+    time.sleep(delay)
+    proc.send_signal(signal.SIGINT)
+    if twice:
+        time.sleep(0.05)
         proc.send_signal(signal.SIGINT)
-        if twice:
-            time.sleep(0.05)
-            proc.send_signal(signal.SIGINT)
-        out, _ = proc.communicate(timeout=10.0)
-    finally:
-        if proc.poll() is None:
-            proc.kill()
-            out, _ = proc.communicate()
+    out, _ = proc.communicate(timeout=10.0)
     return proc.returncode, ''.join(lines) + out
 
 
 def test_docking_node_stops_cleanly_on_sigint():
     procs = [_start(i) for i in range(RUNS)]
-    results = [_stop(proc, 0.3 + 0.1 * i, i % 2 == 1) for i, proc in enumerate(procs)]
+    try:
+        results = [_stop(proc, 0.3 + 0.1 * i, i % 2 == 1) for i, proc in enumerate(procs)]
+    finally:
+        for proc in procs:  # a failed run must not leave nodes behind
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
     for code, out in results:
         lines = [line for line in out.splitlines() if 'RTPS_' not in line]
         assert code == 0, out
