@@ -260,6 +260,13 @@ class FollowerConfig:
         1.0, min=0.0, max=20.0, unit='m', doc='end this close to the start: a closed route'
     )
     require_localization: bool = param(True, doc='pause while localization/status is NONE')
+    pose_wait_sec: float = param(
+        2.0,
+        min=0.0,
+        max=30.0,
+        unit='s',
+        doc='navigation/start waits this long for the robot pose before refusing',
+    )
     control_node: str = param(
         'control_mux_node',
         live=False,

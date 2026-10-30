@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from geometry_msgs.msg import Twist
 from rclpy.parameter import Parameter
 from ros_rig import World, call, spin
@@ -35,10 +37,11 @@ def zero(cmds) -> bool:
     return last is not None and last.linear.x == last.linear.y == last.angular.z == 0.0
 
 
-def start_rig(world_name):
+def start_rig(world_name, hidden=False):
     params = [Parameter('require_localization', value=False)]
     follower = PathFollowerNode(parameter_overrides=params)
     world = World(world_name)
+    world.hidden = hidden
     cmds = Collector(world.node, Twist, 'control/nav_cmd_vel')
     status = Collector(world.node, NavigationStatus, 'navigation/status', LATCHED)
     return follower, world, cmds, status, spin(follower, world.node)
@@ -100,6 +103,46 @@ def test_invalid_parameters_are_rejected(ros):
         assert follower.config.speed.min_speed == FollowerConfig().speed.min_speed
         assert follower.set_parameters([Parameter('controller', value='pid')])[0].successful
         assert follower.follower.controller_name == 'pid'
+    finally:
+        spinner.stop()
+        follower.destroy_node()
+        world.node.destroy_node()
+
+
+def test_start_waits_for_the_robot_pose(ros):
+    """start right after LOCALIZED: the pose reaches the follower late; the loop keeps running."""
+    follower, world, cmds, status, spinner = start_rig('follower_world_c', hidden=True)
+    try:
+        node = world.node
+        assert call(spinner, node, SetPath, 'navigation/set_path', waypoints=line()).success
+        client = node.create_client(Trigger, 'navigation/start')
+        assert client.wait_for_service(timeout_sec=3.0)
+        future = client.call_async(Trigger.Request())
+        time.sleep(1.0)
+        assert not future.done(), 'refused without waiting for the pose'
+        assert call(spinner, node, Trigger, 'navigation/pause').success, 'state services blocked'
+        assert call(spinner, node, Trigger, 'navigation/resume').success
+        world.hidden = False
+        assert wait_for(future.done, 5.0)
+        assert future.result().success, future.result().message
+        assert wait_for(lambda: moving(cmds), 5.0), status.last
+    finally:
+        spinner.stop()
+        follower.destroy_node()
+        world.node.destroy_node()
+
+
+def test_start_refused_after_the_pose_wait(ros):
+    """No pose within pose_wait_sec: refused with the reason."""
+    follower, world, _, _, spinner = start_rig('follower_world_d', hidden=True)
+    try:
+        node = world.node
+        assert follower.set_parameters([Parameter('pose_wait_sec', value=0.5)])[0].successful
+        assert call(spinner, node, SetPath, 'navigation/set_path', waypoints=line()).success
+        began = time.monotonic()
+        reply = call(spinner, node, Trigger, 'navigation/start')
+        assert 0.45 <= time.monotonic() - began < 3.0
+        assert not reply.success and 'robot pose unknown' in reply.message
     finally:
         spinner.stop()
         follower.destroy_node()
