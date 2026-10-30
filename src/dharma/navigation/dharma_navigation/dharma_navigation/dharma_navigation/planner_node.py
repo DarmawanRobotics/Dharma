@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import time
 
 from nav_msgs.msg import OccupancyGrid, Path
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
@@ -19,11 +18,10 @@ from dharma_navigation.core.planning.planner import Plan, Planner
 from dharma_navigation.core.planning.session import Action, GoalSession, PlannerState
 from dharma_navigation.utils import conversions as conv
 from dharma_navigation.utils.clients import AsyncCall, call_and_wait
+from dharma_navigation.utils.pose_wait import wait_for_pose
 from dharma_utils.math import Pose2D
 from dharma_utils.ros import LATCHED, SENSOR, DharmaNode, run
 from dharma_utils.ros.time import monotonic
-
-POSE_POLL_SEC = 0.05
 
 
 class PlannerNode(DharmaNode):
@@ -96,26 +94,6 @@ class PlannerNode(DharmaNode):
         result = self.tf.fresh(frames.map, frames.base, self.config.tf_timeout_sec)
         return None if result is None else result.pose2d
 
-    def wait_for_pose(self, give_up=None) -> Pose2D | None:
-        """
-        Return the robot pose, waiting up to pose_wait_sec for a fresh one.
-
-        TF may lag right after localization on a loaded machine. Only from the services'
-        callback group: TF, cancel and the clients run on the other threads meanwhile.
-        """
-        began = monotonic()
-        deadline = began + self.config.pose_wait_sec
-        pose = self.robot_pose()
-        while pose is None and monotonic() < deadline and self.context.ok():
-            if give_up is not None and give_up():
-                return None
-            time.sleep(POSE_POLL_SEC)
-            pose = self.robot_pose()
-        waited = monotonic() - began
-        if pose is not None and waited > POSE_POLL_SEC:
-            self.log.info('robot pose known after waiting', waited_sec=round(waited, 2))
-        return pose
-
     def live_obstacles(self, pose: Pose2D):
         """Return (obstacle points in the map, error): fresh safety scan obstacles or a problem."""
         if not self.config.use_live_obstacles:
@@ -128,8 +106,12 @@ class PlannerNode(DharmaNode):
         return pose.apply(points), ''
 
     def plan(self, goal: Pose2D, live: bool, wait: bool = False, give_up=None) -> Plan:
-        """Plan from the robot to goal (wait: for the robot pose, see wait_for_pose)."""
-        pose = self.wait_for_pose(give_up) if wait else self.robot_pose()
+        """Plan from the robot to goal (wait: up to pose_wait_sec for the robot pose)."""
+        pose = (
+            wait_for_pose(self, self.robot_pose, self.config.pose_wait_sec, give_up)
+            if wait
+            else self.robot_pose()
+        )
         if pose is None:
             frames = self.robot.frames
             within = f' within {self.config.pose_wait_sec:g} s' if wait else ''
