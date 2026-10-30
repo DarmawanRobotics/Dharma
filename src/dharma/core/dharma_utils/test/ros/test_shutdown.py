@@ -59,6 +59,39 @@ BUSY = textwrap.dedent(
     """
 )
 
+# A node stuck at shutdown: in a shutdown hook or in a timer callback of the main thread.
+STUCK = textwrap.dedent(
+    """
+    import sys
+    import time
+
+    from dharma_utils.ros import DharmaNode, run
+
+
+    class Stuck(DharmaNode):
+        def __init__(self):
+            super().__init__('stuck_' + sys.argv[2])
+            self.started = False
+            if sys.argv[1] == 'hook':
+                self.add_shutdown_hook(self.stuck_hook)
+            else:
+                self.every(0.05, self.stuck_tick)
+            print('ready', flush=True)
+
+        def stuck_hook(self):
+            time.sleep(60.0)
+
+        def stuck_tick(self):
+            if not self.started:
+                self.started = True
+                print('stuck', flush=True)
+                time.sleep(60.0)
+
+
+    run(Stuck, exit_deadline_sec=1.0)
+    """
+)
+
 RUNS = 9
 BATCH = 3
 MARKERS = ('Traceback', 'InvalidHandle', 'Unable to convert', 'Error', 'failed')
@@ -182,3 +215,29 @@ def test_stop_executor_gives_up_after_the_timeout(ros):
     assert time.monotonic() - begin < 0.8
     time.sleep(1.0)
     node.destroy_node()
+
+
+@pytest.mark.parametrize('where', ['hook', 'tick'])
+def test_a_stuck_node_exits_after_the_deadline_with_its_stacks(where):
+    proc = subprocess.Popen(
+        [sys.executable, '-c', STUCK, where, f'{where}_{os.getpid()}'],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=dict(os.environ),
+    )
+    try:
+        assert _wait_ready(proc)
+        if where == 'tick':
+            assert any(line.strip() == 'stuck' for line in proc.stdout)
+        time.sleep(0.2)
+        began = time.monotonic()
+        proc.send_signal(signal.SIGINT)
+        _, err = proc.communicate(timeout=10.0)
+        took = time.monotonic() - began
+    finally:
+        _kill([proc])
+    report = f'exit code {proc.returncode} after {took:.1f} s\nstderr:\n{err}'
+    assert proc.returncode == 1, report
+    assert took < 6.0, report
+    assert 'Timeout' in err and f'stuck_{where}' in err, report

@@ -76,7 +76,10 @@ On SIGINT / SIGTERM `run()` stops the executor first (no timer fires and nothing
 more; running callbacks get 2 s to finish), then runs the shutdown hooks while ROS still works
 (their last publications go out), then destroys the node. A signal only sets a flag while the
 node spins, so a second Ctrl-C (terminal and launch) is absorbed; publications from other
-threads after `destroy_node()` are dropped instead of raising `InvalidHandle`.
+threads after `destroy_node()` are dropped instead of raising `InvalidHandle`. The first signal
+also arms an exit deadline (`run(..., exit_deadline_sec=8.0)`): a node still alive then (stuck in
+a callback, a shutdown hook or a thread the interpreter waits for) prints the stack of every
+thread to stderr and exits with 1, before ros2 launch would SIGKILL it without a trace.
 
 ## Build
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import faulthandler
 import signal
 
 import rclpy
@@ -10,6 +11,9 @@ from dharma_utils.ros import compat
 
 WAKE_UP_SEC = 0.1
 STOP_TIMEOUT_SEC = 2.0
+# After a stop signal the process must be gone this soon (ros2 launch escalates to SIGTERM after
+# 5 s and to SIGKILL after 10 s); otherwise every thread's stack goes to stderr and it exits 1.
+EXIT_DEADLINE_SEC = 8.0
 SIGNALS = (signal.SIGINT, signal.SIGTERM)
 
 
@@ -23,22 +27,35 @@ class _StopRequest:
     taken, and an exception raised there surfaces as an rclpy RuntimeError ("Unable to convert
     call argument") instead of KeyboardInterrupt. Later signals (launch forwarding Ctrl-C after
     the terminal sent it) are absorbed the same way while the node stops.
+
+    The first signal also arms the exit deadline: a node stuck in a callback, a shutdown hook or
+    a thread the interpreter waits for at exit prints the stack of every thread and exits with 1
+    instead of hanging until SIGKILL.
     """
 
-    def __init__(self):
+    def __init__(self, exit_deadline_sec: float | None):
         self.requested = False
         self.interrupt = True
+        self.exit_deadline_sec = exit_deadline_sec
 
     def __call__(self, signum, frame):
+        if not self.requested and self.exit_deadline_sec:
+            # a C watchdog thread: it fires even when the main thread is stuck holding the GIL
+            faulthandler.dump_traceback_later(self.exit_deadline_sec, exit=True)
         self.requested = True
         if self.interrupt:
             raise KeyboardInterrupt
 
 
-def run(node_factory, *, threads: int = 1, args=None):
-    """Create the node, spin it and stop it cleanly on Ctrl-C or SIGTERM."""
+def run(node_factory, *, threads: int = 1, args=None, exit_deadline_sec=EXIT_DEADLINE_SEC):
+    """
+    Create the node, spin it and stop it cleanly on Ctrl-C or SIGTERM.
+
+    exit_deadline_sec: after the first stop signal the process must exit within this time, else
+    the stacks of its threads are printed and it exits with 1 (None or 0: no deadline).
+    """
     compat.init(args=args)
-    stop = _StopRequest()
+    stop = _StopRequest(exit_deadline_sec)
     for signum in SIGNALS:
         signal.signal(signum, stop)
     node = executor = None
