@@ -29,6 +29,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   running ones, worker threads included, on every distro.
 - `DharmaNode.destroyed`; `DharmaNode.create_publisher` returns publishers whose `publish()`
   is dropped once the node is destroyed.
+- `run(..., exit_deadline_sec=8.0)`: the first stop signal arms a deadline; a node still alive
+  then (stuck in a callback, a shutdown hook or a thread the interpreter waits for at exit)
+  prints the stack of every thread and exits with 1 instead of hanging until SIGKILL.
 
 ### Changed
 
