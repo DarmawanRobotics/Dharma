@@ -92,6 +92,17 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_common test/test_common.cpp)
   target_link_libraries(test_common ${PROJECT_NAME}_common)
+  # The gtest sources ament builds from gtest_vendor use uintptr_t / uint64_t without
+  # including <cstdint>, which GCC 15's standard headers no longer pull in: add the include to
+  # those targets (a precompiled header, CMake >= 3.16) instead of a global -include flag.
+  foreach(gtest_target gtest gtest_main)
+    if(TARGET ${gtest_target} AND NOT CMAKE_VERSION VERSION_LESS 3.16)
+      get_target_property(gtest_imported ${gtest_target} IMPORTED)
+      if(NOT gtest_imported)  # built here from source, not a system library
+        target_precompile_headers(${gtest_target} PRIVATE <cstdint>)
+      endif()
+    endif()
+  endforeach()
   # Panels in-process: offscreen Qt, a fake server node, real service calls.
   foreach(test_name test_panels test_tuning)
     ament_add_gtest(${test_name} test/${test_name}.cpp TIMEOUT 120)

@@ -15,6 +15,12 @@ follow [SemVer](https://semver.org).
 - Panel tests: services that answer late or never run on a node the test spins itself (Foxy has
   no deferred service responses); the fixture no longer needs `SetUpTestSuite` (gtest 1.8).
 
+### Fixed
+
+- Build with GCC 15 (no `-include cstdint` needed): `<cstdint>` included where fixed-width
+  integers are used and before the ROS headers in `tuning/param_yaml.hpp` (Humble's generated
+  messages rely on it); the vendored gtest targets get it as a precompiled header.
+
 ## [0.2.0] - 2026-10-23
 
 ### Added
