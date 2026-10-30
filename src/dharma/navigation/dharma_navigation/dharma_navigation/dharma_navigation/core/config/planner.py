@@ -84,6 +84,13 @@ class PlannerConfig:
     tf_timeout_sec: float = param(
         0.5, min=0.05, max=10.0, unit='s', live=False, doc='an older robot pose is unknown'
     )
+    pose_wait_sec: float = param(
+        2.0,
+        min=0.0,
+        max=30.0,
+        unit='s',
+        doc='go_to / plan wait this long for a fresh robot pose before refusing',
+    )
     publish_costmap: bool = param(False, doc='planner/costmap for RViz (debug)')
     status_hz: float = param(2.0, min=0.1, max=50.0, unit='Hz', doc='planner/status while active')
     service_timeout_sec: float = param(

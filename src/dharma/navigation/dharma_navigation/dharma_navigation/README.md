@@ -70,7 +70,9 @@ or `AvoidancePolicy` (with a `Config` dataclass) and register it under the entry
 5. `planner/cancel` has its own callback group and is never blocked by a plan in progress; a
    cancel flag is checked between planning, `set_path` and `start`. `planner/plan` previews a
    plan without moving. The robot pose is used only when TF is younger than `tf_timeout_sec`;
-   a parameter change rebuilds the costmap.
+   `go_to` and `plan` wait up to `pose_wait_sec` for one (TF may lag right after LOCALIZED)
+   before refusing, on the services' thread (TF, status and cancel keep running); a parameter
+   change rebuilds the costmap.
 
 ## Follower
 
@@ -363,7 +365,7 @@ safety values (`safety.stop_margin`, `safety.yaw_margin_deg`, `safety.lateral_ma
 | `costmap.resolution`, `costmap.margin`, `costmap.inflation_radius`             | 0.1, 0.1, 0.8 | m   |
 | `search.goal_tolerance`, `search.start_escape`                                 | 0.5, 1.0      | m   |
 | `monitor.arrival_tolerance`, `monitor.replan_after_sec`, `monitor.max_replans` | 0.35, 3.0, 5  |     |
-| `use_live_obstacles`, `tf_timeout_sec`                                         | true, 0.5     |     |
+| `use_live_obstacles`, `tf_timeout_sec`, `pose_wait_sec`                        | true, 0.5, 2  |     |
 
 `path_loader_node`: `sites_dir` (`~/dharma/map`), `route`, `remember_file`, `process`,
 `processing.*`. `obstacle_avoidance_node`: `policy` (`vfh`), `shared.safe_distance`,
