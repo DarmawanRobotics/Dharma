@@ -27,6 +27,7 @@ from dharma_navigation.utils import conversions as conv
 from dharma_navigation.utils.control_check import ControlFieldCheck
 from dharma_navigation.utils.hooks import FollowerHooks
 from dharma_navigation.utils.outputs import FollowerOutputs
+from dharma_navigation.utils.pose_wait import wait_for_pose
 from dharma_utils.ros import COMMAND, LATCHED, SENSOR, DharmaNode, run
 from dharma_utils.ros.time import monotonic
 
@@ -76,9 +77,12 @@ class PathFollowerNode(DharmaNode):
         sub(Odometry, 'odom', self.on_odom, SENSOR, callback_group=group)
         srv = self.create_service
         srv(SetPath, 'navigation/set_path', self.locked(self.on_set_path), callback_group=group)
-        for name, handler in (('start', self.on_start), ('stop', self.on_stop),
-                              ('pause', self.on_pause), ('resume', self.on_resume)):  # fmt: skip
+        for name, handler in (('stop', self.on_stop), ('pause', self.on_pause),
+                              ('resume', self.on_resume)):  # fmt: skip
             srv(Trigger, f'navigation/{name}', self.locked(handler), callback_group=group)
+        # start waits for the pose outside the state group: the tick and the inputs keep running
+        srv(Trigger, 'navigation/start', self.on_start,
+            callback_group=MutuallyExclusiveCallbackGroup())  # fmt: skip
 
     def locked(self, fn):
         """Return fn running under the state lock."""
@@ -169,7 +173,13 @@ class PathFollowerNode(DharmaNode):
 
     def on_start(self, request, response):
         """Service: start (after the start hooks, asynchronously) from where the robot is."""
-        pose = self.pose_input()
+        # outside the state lock: the tick, TF and the other services run meanwhile
+        pose = wait_for_pose(self, self.pose_input, self.config.pose_wait_sec)
+        with self.lock:
+            return self.start_locked(pose, response)
+
+    def start_locked(self, pose, response):
+        """Start with the pose found (under the state lock)."""
         if not self.hooks.has_start:
             response.success, response.message = self.follower.start(pose.pose if pose else None)
             return response

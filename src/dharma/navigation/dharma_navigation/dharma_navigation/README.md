@@ -84,7 +84,8 @@ follower starts over on a new route from where the robot is.
   locates the robot on the route (the leg it walks along wins over a parallel one). Beside the
   route it walks onto it first (`JOINING`, from up to `join.max_distance`); further away the
   start is refused. With `hooks.start` the robot moves only once every start hook succeeded
-  (called asynchronously).
+  (called asynchronously). Without a robot pose it waits up to `pose_wait_sec` for one (TF may
+  lag right after LOCALIZED) before refusing; the control loop keeps running meanwhile.
 - **Progress** is searched in a short window ahead, against the line the robot is meant to be on
   (route + path offset), and its advance per tick is capped: a parallel leg never captures it.
 - **Speed profile**: curvature limit, approach speed at stop points and the end, backward pass
@@ -359,6 +360,7 @@ safety values (`safety.stop_margin`, `safety.yaw_margin_deg`, `safety.lateral_ma
 | `join.max_distance`                                         | 3.0                | m (0: never join)                                         |
 | `hooks.start`, `hooks.stop`, `hooks.inspection`             | `[]`               | `std_srvs/Trigger` services                               |
 | `loop_route`, `low_battery`, `critical_battery`             | false, 0.2, 0.1    |                                                           |
+| `pose_wait_sec`                                             | 2                  | s, `navigation/start` waits for the robot pose            |
 
 | `planner_node`                                                                 | Default       |     |
 | ------------------------------------------------------------------------------ | ------------- | --- |

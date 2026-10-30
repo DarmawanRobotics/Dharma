@@ -45,6 +45,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   robot pose before refusing with "robot pose unknown" (TF lags right after LOCALIZED on a
   loaded machine); the wait runs on the services' thread, TF, status and `planner/cancel` go on
   (a cancel ends it).
+- Follower: `navigation/start` waits up to `pose_wait_sec` (2 s) for the robot pose before
+  refusing with "robot pose unknown"; the planner's `go_to` no longer fails at the follower when
+  TF reaches it later than the planner. The wait runs outside the state lock, so the control
+  loop and the inputs go on.
 - Docking at shutdown: no publication after the node is destroyed (dharma_utils `run()` stops
   the executor before the shutdown hooks); the three shutdown zeros are 10 ms apart so that one
   reaches the wire with the depth-1 `COMMAND` QoS on Foxy too.
