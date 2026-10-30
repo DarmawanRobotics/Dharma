@@ -20,6 +20,8 @@ T = TypeVar('T')
 class DharmaNode(Node):
     """Base class of every Dharma node."""
 
+    _destroyed = False  # class level: rclpy creates publishers inside Node.__init__
+
     def __init__(self, name: str, **kwargs):
         super().__init__(name, **kwargs)
         self.log: Logger = ros_logger(self.get_name(), self.get_logger())
@@ -51,6 +53,36 @@ class DharmaNode(Node):
             self._tf_publisher = TfPublisher(self)
         return self._tf_publisher
 
+    @property
+    def destroyed(self) -> bool:
+        """True once destroy_node() started: publications are dropped, timers do nothing."""
+        return self._destroyed
+
+    def create_publisher(self, *args, **kwargs):
+        """Create a publisher whose publish() is a no-op once the node is destroyed."""
+        publisher = super().create_publisher(*args, **kwargs)
+        publisher.publish = self._guarded_publish(publisher.publish)
+        return publisher
+
+    def _guarded_publish(self, publish):
+        def guarded(msg):
+            if self._destroyed:
+                return
+            try:
+                publish(msg)
+            except Exception:
+                # destroyed or shut down by another thread while publishing: drop it
+                if self._destroyed or not self.context.ok():
+                    return
+                raise
+
+        return guarded
+
+    def destroy_node(self):
+        """Destroy the node; later publications from other threads are dropped."""
+        self._destroyed = True
+        return super().destroy_node()
+
     def latched(self, msg_type, topic: str):
         """Create a publisher whose last message reaches late subscribers."""
         return self.create_publisher(msg_type, topic, LATCHED)
@@ -59,6 +91,8 @@ class DharmaNode(Node):
         """Create a timer whose exceptions are logged (or passed to on_error), never fatal."""
 
         def guarded():
+            if self._destroyed:
+                return
             try:
                 callback()
             except Exception as error:
@@ -75,8 +109,11 @@ class DharmaNode(Node):
         self._shutdown_hooks.append(hook)
 
     def run_shutdown_hooks(self):
-        """Run every shutdown hook, ignoring their failures."""
-        for hook in self._shutdown_hooks:
+        """Run every shutdown hook (once, before destroy_node), ignoring their failures."""
+        hooks, self._shutdown_hooks = self._shutdown_hooks, []
+        if self._destroyed:
+            return
+        for hook in hooks:
             try:
                 hook()
             except Exception:

@@ -102,6 +102,10 @@ def _node_members() -> set:
     return names | {n for n in dir(Node) if not n.startswith('__')}
 
 
+# Deliberate extensions of rclpy's Node by the base class (guarded publishers).
+BASE_OVERRIDES = {'DharmaNode': frozenset({'create_publisher'})}
+
+
 def _shadowed_members(tree: ast.AST, rel: Path) -> list[str]:
     forbidden = _node_members() - {'destroy_node'}
     problems = []
@@ -112,7 +116,7 @@ def _shadowed_members(tree: ast.AST, rel: Path) -> list[str]:
         if not bases & NODE_BASES:
             continue
         for name, line in _defined_names(cls):
-            if name in forbidden:
+            if name in forbidden and name not in BASE_OVERRIDES.get(cls.name, ()):
                 problems.append(f'{rel}:{line} {cls.name}.{name} shadows rclpy Node')
     return problems
 
