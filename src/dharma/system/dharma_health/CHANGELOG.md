@@ -7,6 +7,11 @@ follow [SemVer](https://semver.org).
 
 Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
+### Added
+
+- README: how the `clock:ntp` check is turned on and what it needs (chrony from the Dharma
+  template's `scripts/setup.sh install timesync`).
+
 ### Changed
 
 - Every module starts with `from __future__ import annotations`; ruff targets Python 3.8.

@@ -60,6 +60,10 @@ The control mux scales every command by `speed_scale` with `use_health_limit: tr
   with fresh updates are a clock offset of the source, e.g. a LiDAR on its own clock:
   `camera_init->body 1.8 s old, steady (source clock offset?)`. Ages that vary or grow are
   late delivery (`system load?`); a stamp that stops advancing is a stopped publisher.
+- **Clock.** `clock:ntp` is off by default; a robot turns it on with `clock.enabled: true` (the
+  Dharma template's `config/stack.yaml` does, its `sim.yaml` does not). It needs chrony, which
+  the template's `scripts/setup.sh install timesync` installs, together with PTP for the LiDAR
+  (`install ptp`): [time synchronisation](https://github.com/DarmawanRobotics/Dharma/blob/main/docs/guide/Troubleshooting.md#time-synchronisation).
 - **Thermal zones** are read only when their type matches `system.thermal_zones` (CPU, GPU, Tj,
   x86 package): some Jetson zones report bogus values (PMIC-Die at 100 °C). Readings outside
   −40..150 °C are ignored.
