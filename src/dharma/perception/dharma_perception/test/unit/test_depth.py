@@ -13,6 +13,7 @@ from dharma_perception.core.depth import (
     CONFIRM_MAX_GAP_SEC,
     CellGrid,
     DepthFilter,
+    View,
     dense,
     fit_floor,
 )
@@ -188,3 +189,19 @@ def test_cell_grid_grows_by_the_radius():
     near = np.array([[1.11, 0.11], [0.91, -0.09], [1.17, 0.01], [5.0, 0.0], [-3.0, 0.0]])
     assert grid.contains(grown, near).tolist() == [True, True, False, False, False]
     assert not grid.grown(np.empty((0, 2)), 0.1).any()
+
+
+def test_view_of_the_l1w_camera():
+    """The floor the L1W's camera sees: ahead, a little wider than 87 deg (pitched down)."""
+    out = frames(depth_filter(), count=1)
+    view = out.view
+    assert view.x == pytest.approx(MOUNT[0, 3]) and view.heading == pytest.approx(0.0, abs=0.01)
+    assert 43.5 < math.degrees(view.high) < 50.0
+    assert math.degrees(view.low) == pytest.approx(-math.degrees(view.high), abs=0.5)
+    assert 0.5 < view.near < 0.65 and view.far == pytest.approx(3.0, abs=0.05)
+    inside = view.contains(np.array([[1.5, 0.0], [1.5, 1.6], [0.5, 0.0], [0.3, 0.6], [4.0, 0.0]]))
+    assert inside.tolist() == [True, False, False, False, False]
+    behind = View.of(np.array([[-1.0, 0.1], [-2.0, -0.2]]), (0.0, 0.0))
+    assert abs(behind.heading) == pytest.approx(math.pi, abs=1e-6)  # wraps around +-pi
+    assert behind.contains(np.array([[-1.5, 0.0], [1.5, 0.0]])).tolist() == [True, False]
+    assert View.of(np.empty((0, 2)), (0.0, 0.0)) is None

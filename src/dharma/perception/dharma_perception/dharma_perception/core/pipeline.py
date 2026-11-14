@@ -50,9 +50,12 @@ class SectorPipeline:
     """
     Noise and self filter, blindness, leveling, band, k-th binning and obstacle memory.
 
-    A usable depth cloud (core.depth) joins both scans and the memory: its points passed their
-    own filters, so one point makes a sector's range (k = 1). With depth.required, a missing or
-    unusable one BLOCKS every sector; otherwise the scans come from the LiDAR alone.
+    A usable depth cloud (core.depth) joins both scans: its points passed their own filters, so
+    one point makes a sector's range (k = 1). With depth.required, a missing or unusable one
+    BLOCKS every sector; otherwise the scans come from the LiDAR alone. Camera obstacles have a
+    memory of their own (depth.memory_sec, odom frame): merged into the safety scan while they
+    are below the LiDAR's view and outside the camera's (a low box beside the robot as it
+    passes); where the camera sees, the camera decides.
     """
 
     def __init__(self, config: PerceptionConfig, robot: RobotProfile):
@@ -65,6 +68,8 @@ class SectorPipeline:
         self.safety = SectorLayout.circle(s.num_sectors, s.range_min, s.range_max)
         m = config.memory
         self.memory = ObstacleMemory(m.memory_sec, m.radius, m.resolution, m.max_cells)
+        seconds = config.depth.memory_sec
+        self.depth_memory = ObstacleMemory(seconds, m.radius, m.resolution, m.max_cells)
         self._last_pose: Pose2D | None = None
         self._last_stamp: float | None = None
         noise = config.filter
@@ -108,14 +113,11 @@ class SectorPipeline:
         safety, confirmed = self._safety(obstacles)
         camera = np.empty(0, dtype=np.float32)
         if depth is not None and not depth.reason:
-            seen = depth.obstacles
-            front = np.minimum(front, kth_ranges(self.front, seen.xy, 1))
-            camera = kth_ranges(self.safety, seen.xy, 1)
+            seen = depth.obstacles.xy
+            front = np.minimum(front, kth_ranges(self.front, seen, 1))
+            camera = kth_ranges(self.safety, seen, 1)
             safety = np.minimum(safety, camera)
-            confirmed = Obstacles(
-                np.vstack((confirmed.xy, seen.xy)), np.concatenate((confirmed.height, seen.height))
-            )
-        remembered = self._remember(frame, confirmed)
+        remembered = self._remember(frame, confirmed, depth)
         if len(remembered):
             safety = np.minimum(safety, kth_ranges(self.safety, remembered, 1))
         return ScanResult(front, safety, obstacles, remembered, depth=camera)
@@ -129,18 +131,36 @@ class SectorPipeline:
         confirmed = Obstacles(obstacles.xy[keep], obstacles.height[keep])
         return kth_ranges(self.safety, obstacles.xy, k), confirmed
 
-    def _remember(self, frame: Frame, confirmed: Obstacles) -> np.ndarray:
-        """Update the memory with the confirmed points; return the hidden remembered points."""
-        m = self.config.memory
-        if not (m.enabled and self.config.safety.enabled) or frame.odom_base is None:
+    def _remember(
+        self, frame: Frame, confirmed: Obstacles, depth: DepthCloud | None
+    ) -> np.ndarray:
+        """Update both memories; return the remembered points to merge into the safety scan."""
+        odom, stamp = frame.odom_base, frame.stamp
+        lidar = self.config.memory.enabled
+        camera = self.config.depth.enabled and self.config.depth.memory_sec > 0.0
+        if odom is None or not self.config.safety.enabled or not (lidar or camera):
             self.memory.clear()
+            self.depth_memory.clear()
             self._last_pose = None
             return np.empty((0, 2))
-        if self._jumped(frame.odom_base, frame.stamp):
+        if self._jumped(odom, stamp):
             self.memory.clear()
-        self._last_pose, self._last_stamp = frame.odom_base, frame.stamp
-        self.memory.update(frame.odom_base, confirmed.xy, confirmed.height, frame.stamp)
-        return self.memory.hidden(frame.odom_base, frame.stamp, self.view(frame.sensor_to_base))
+            self.depth_memory.clear()
+        self._last_pose, self._last_stamp = odom, stamp
+        view = self.view(frame.sensor_to_base)
+        out = [np.empty((0, 2))]
+        if lidar:
+            self.memory.update(odom, confirmed.xy, confirmed.height, stamp)
+            out.append(self.memory.hidden(odom, stamp, view))
+        if camera:
+            seeing = depth.view if depth is not None and not depth.reason else None
+            if seeing is not None:
+                self.depth_memory.forget(odom, seeing.contains)  # it sees there now
+            if depth is not None and not depth.reason:
+                self.depth_memory.update(odom, depth.obstacles.xy, depth.obstacles.height, stamp)
+            hidden = self.depth_memory.hidden(odom, stamp, view)
+            out.append(hidden if seeing is None else hidden[~seeing.contains(hidden)])
+        return np.vstack(out)
 
     def view(self, sensor_to_base: np.ndarray) -> NearField:
         """Return what the lowest beam of the sensor sees from its mount."""

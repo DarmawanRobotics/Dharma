@@ -50,6 +50,7 @@ lidar_sector_node:
       cell_points: 4 # an obstacle needs 4 points in one 5 cm cell (424 x 240 decimated by 2)
       confirm_radius: 0.15 # m, and such a cell this close in the previous cloud too
       floor_fit: true # heights above the floor the camera sees, not the mount's nominal one
+      memory_sec: 6.0 # s, its obstacles out of its view (a box beside the robot) stay this long
 
 apriltag_throttle:
   ros__parameters:

@@ -64,7 +64,8 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
 7. **Obstacle memory.** Confirmed safety points are kept in the odom frame for
    `memory.memory_sec` and merged into the safety scan while they are hidden below the lowest
    beam (`memory.lower_fov_deg`). An odometry jump clears the memory.
-8. **Depth camera** (optional, below). Its obstacle points join both scans and the memory.
+8. **Depth camera** (optional, below). Its obstacle points join both scans; a memory of its
+   own keeps them beside the robot.
 
 ## Depth camera
 
@@ -89,6 +90,12 @@ it arrives:
 5. **Confirmation.** And such a cell within `depth.confirm_radius` in the previous cloud too
    (at most 0.5 s before): a wrong depth lasts one frame, an object stays. A new obstacle is in
    the scans one camera frame later.
+6. **Memory.** The camera loses a low box beside the robot as it passes (an L1W's D435i at
+   about 0.3 m ahead of the body). Its obstacles stay in the odom frame for `depth.memory_sec`
+   and join the safety scan while they are outside the camera's view (the azimuths and
+   distances its cloud covers) and below the LiDAR's lowest beam; where the camera sees again,
+   it forgets them, and a silent camera forgets nothing until they expire. Remembered points
+   are 5 cm cell centres (`memory.resolution`), apart from the LiDAR's memory (`memory.*`).
 
 The newest cloud's points join every LiDAR scan while it is younger than `depth.timeout_sec`
 (one point makes a sector's range: the filters above did the confirming). A silent camera, a
@@ -149,6 +156,7 @@ Defaults: [config/perception_params.yaml](config/perception_params.yaml).
 | `depth.range_max` / `min_points`                                          | `3.0` / `200`                                 | farther from the camera: dropped; fewer points: the camera is blind                                                  |
 | `depth.cell_size` / `cell_points` / `confirm_radius`                      | `0.05` / `4` / `0.15`                         | an obstacle cell and its confirmation in the previous cloud (0: off)                                                 |
 | `depth.floor_fit` / `floor_max_tilt_deg` / `floor_max_offset`             | `true` / `5.0` / `0.05`                       | heights above the fitted floor; limits of an accepted fit                                                            |
+| `depth.memory_sec`                                                        | `6.0`                                         | camera obstacles out of its view stay this long (0: off)                                                             |
 | `publish_markers`                                                         | `true`                                        | `perception/obstacles`                                                                                               |
 
 ## ArUco markers

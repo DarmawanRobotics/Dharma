@@ -245,7 +245,12 @@ def test_invalid_configuration_refuses_to_start():
 
 
 def test_depth_camera_joins_the_scans_and_its_silence_falls_back():
-    """A low box only the camera sees is in both scans; a silent camera leaves the LiDAR alone."""
+    """
+    A low box only the camera sees is in both scans; a silent camera leaves the LiDAR alone.
+
+    The front scan then comes from the LiDAR alone; the safety scan keeps the box from the
+    camera's memory (it is below the LiDAR, and the camera cannot say it left).
+    """
     r = Rig(**{'depth.enabled': True, 'depth.topic': '/test/depth', 'memory.enabled': False})
     try:
         _, safety = r.livox(room())
@@ -257,7 +262,8 @@ def test_depth_camera_joins_the_scans_and_its_silence_falls_back():
         wait_for(lambda: False, 0.5)  # longer than depth.timeout_sec: the camera is silent
         front, safety = r.livox(room())
         assert not blocked(safety)
-        assert min(front.ranges) > 2.5 and min(safety.ranges) > 2.5
+        assert min(front.ranges) > 2.5
+        assert min(safety.ranges) == pytest.approx(1.2, abs=0.06)  # remembered, cell centres
     finally:
         r.close()
 

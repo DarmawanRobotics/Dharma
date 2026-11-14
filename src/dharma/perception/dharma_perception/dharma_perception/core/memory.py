@@ -107,6 +107,22 @@ class ObstacleMemory:
         below = heights < view.visible_height(xy)
         return xy[below]
 
+    def forget(self, odom_base: Pose2D, seen) -> int:
+        """
+        Forget the cells a sensor sees now; return how many.
+
+        seen(xy) -> bool array, for (N, 2) points in the base frame (core.depth.View.contains):
+        what it sees there now comes in with the next update.
+        """
+        if not self._cells:
+            return 0
+        keys = list(self._cells)
+        xy = odom_base.inverse().apply((np.array(keys, dtype=float) + 0.5) * self.resolution)
+        inside = np.asarray(seen(xy), dtype=bool)
+        for key in [k for k, s in zip(keys, inside.tolist()) if s]:  # same length
+            del self._cells[key]
+        return int(inside.sum())
+
     def _expire(self, now: float):
         oldest = now - self.memory_sec
         stale = [k for k, (t, _) in self._cells.items() if t < oldest or t > now + 1.0]

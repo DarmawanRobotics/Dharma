@@ -117,6 +117,50 @@ def dense(xy: np.ndarray, cell: float, min_points: int) -> np.ndarray:
 
 
 @dataclass(frozen=True)
+class View:
+    """
+    Where one cloud saw (level base frame): azimuths and distances of its points from the camera.
+
+    Inside, the camera decides whether there is an obstacle; outside (beside the robot, right
+    under the camera, beyond its range) only the memory knows.
+    """
+
+    x: float
+    y: float
+    heading: float  # rad, mean azimuth of the points
+    low: float  # rad, azimuth span around heading
+    high: float
+    near: float  # m, horizontal distance span from the camera
+    far: float
+
+    @staticmethod
+    def of(xy: np.ndarray, origin) -> View | None:
+        """Return the view of (N, 2) points seen from origin (x, y); None for no points."""
+        xy = np.asarray(xy, dtype=float).reshape(-1, 2)
+        if not len(xy):
+            return None
+        dx, dy = xy[:, 0] - origin[0], xy[:, 1] - origin[1]
+        azimuth = np.arctan2(dy, dx)
+        heading = math.atan2(float(np.sin(azimuth).mean()), float(np.cos(azimuth).mean()))
+        rel = _wrap(azimuth - heading)
+        r = np.hypot(dx, dy)
+        low, high, near, far = float(rel.min()), float(rel.max()), float(r.min()), float(r.max())
+        return View(float(origin[0]), float(origin[1]), heading, low, high, near, far)
+
+    def contains(self, xy: np.ndarray) -> np.ndarray:
+        """Return True for the (N, 2) points inside the view."""
+        xy = np.asarray(xy, dtype=float).reshape(-1, 2)
+        dx, dy = xy[:, 0] - self.x, xy[:, 1] - self.y
+        rel = _wrap(np.arctan2(dy, dx) - self.heading)
+        r = np.hypot(dx, dy)
+        return (rel >= self.low) & (rel <= self.high) & (r >= self.near) & (r <= self.far)
+
+
+def _wrap(angle: np.ndarray) -> np.ndarray:
+    return np.mod(np.asarray(angle) + math.pi, 2.0 * math.pi) - math.pi
+
+
+@dataclass(frozen=True)
 class DepthCloud:
     """One depth cloud as obstacles (level base frame), or why it is not usable (reason)."""
 
@@ -124,6 +168,7 @@ class DepthCloud:
     points: int = 0  # off the robot body, within range_max
     floor: Floor = field(default_factory=Floor)
     reason: str = ''
+    view: View | None = None
 
     @staticmethod
     def unusable(reason: str) -> DepthCloud:
@@ -205,6 +250,7 @@ class DepthFilter:
             return DepthCloud.unusable('no roll/pitch of the base (odom -> base TF)')
         leveled = level(base, tilt)
         xy, height = leveled[:, :2], leveled[:, 2] + self.robot.base_height
+        view = View.of(xy, level(sensor_to_base[:3, 3], tilt)[0, :2])
         floor = Floor(note='floor_fit off')
         if d.floor_fit:
             floor = fit_floor(xy, height, math.radians(d.floor_max_tilt_deg), d.floor_max_offset)
@@ -214,7 +260,7 @@ class DepthFilter:
         keep = dense(xy, d.cell_size, d.cell_points)
         xy, height = xy[keep], height[keep]
         keep = self._confirmed(xy, stamp)
-        return DepthCloud(Obstacles(xy[keep], height[keep]), len(base), floor)
+        return DepthCloud(Obstacles(xy[keep], height[keep]), len(base), floor, view=view)
 
     def _confirmed(self, xy: np.ndarray, stamp: float) -> np.ndarray:
         """Return True for the points near an obstacle cell of the previous cloud; keep these."""

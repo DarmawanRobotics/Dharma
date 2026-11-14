@@ -215,6 +215,14 @@ class DepthConfig:
         live=False,
         doc='an obstacle cell needs one this close in the previous cloud too (0: off)',
     )
+    memory_sec: float = param(
+        6.0,
+        min=0.0,
+        max=60.0,
+        unit='s',
+        live=False,
+        doc='camera obstacles stay this long while out of its view, below the LiDAR (0: off)',
+    )
     floor_fit: bool = param(
         True, live=False, doc='heights above the floor the camera sees (mount, body pitch)'
     )
