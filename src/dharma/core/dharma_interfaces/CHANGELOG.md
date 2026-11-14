@@ -7,6 +7,8 @@ follow [SemVer](https://semver.org).
 
 ### Added
 
+- `TripStatus` (`odometry/trip`): distance, moving time and speeds of the LiDAR-inertial
+  odometry since the last reset, from dharma_odometry's `odometry_monitor_node`.
 - `DockingStatus` (`docking/status`): the docking state machine of dharma_navigation's
   `docking_node` (centring on the dock tag, approach, sit, charge, undock).
 - Foxy support: ROS 2 Foxy (Ubuntu 20.04) in the CI matrix next to Humble and Jazzy.

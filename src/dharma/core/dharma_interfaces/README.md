@@ -32,6 +32,7 @@ ros2 interface show dharma_interfaces/msg/ControlStatus
 | Message              | Topic                 |                                                                                               |
 | -------------------- | --------------------- | --------------------------------------------------------------------------------------------- |
 | `OdometryStatus`     | `odometry/status`     | INITIALIZING, OK, DEGRADED, LOST; estimator speed, tilt while still                           |
+| `TripStatus`         | `odometry/trip`       | distance, moving time, current, average and top speed since `odometry/trip_reset`             |
 | `LocalizationStatus` | `localization/status` | NONE, LOCALIZED, UNCERTAIN; source of the last correction, 1-sigma uncertainty                |
 | `MappingStatus`      | `mapping/status`      | integrated and rejected scans, grid size, known area                                          |
 | `SiteStatus`         | `site/status`         | active site, sites on the robot, map, fiducials, routes                                       |

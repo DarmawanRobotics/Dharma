@@ -3,6 +3,7 @@ project(dharma_interfaces)
 
 find_package(ament_cmake REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
+find_package(builtin_interfaces REQUIRED)
 find_package(std_msgs REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
@@ -16,6 +17,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/OdometryStatus.msg"
   "msg/PlannerStatus.msg"
   "msg/SiteStatus.msg"
+  "msg/TripStatus.msg"
   # perception and navigation data
   "msg/AvoidanceCommand.msg"
   "msg/SectorScan.msg"
@@ -33,7 +35,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "srv/SetMode.srv"
   "srv/SetPath.srv"
   "srv/StartMapping.srv"
-  DEPENDENCIES std_msgs
+  DEPENDENCIES builtin_interfaces std_msgs
 )
 
 ament_export_dependencies(rosidl_default_runtime)
