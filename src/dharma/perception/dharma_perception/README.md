@@ -12,7 +12,7 @@ scan for the protective field, and the camera throttled for the fiducial detecto
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-[Nodes](#nodes) · [Pipeline](#pipeline) · [Limits](#limits) · [Parameters](#parameters) · [Launch](#launch) · [Build](#build)
+[Nodes](#nodes) · [Pipeline](#pipeline) · [Depth camera](#depth-camera) · [Limits](#limits) · [Parameters](#parameters) · [Launch](#launch) · [Build](#build)
 
 </div>
 
@@ -27,8 +27,10 @@ scan for the protective field, and the camera throttled for the fiducial detecto
 | `apriltag` (`apriltag_ros`)                 | the throttled camera                                                                                                           | tag TF frames for dharma_localization                                                                                            |
 | `aruco_detector_node`                       | the throttled camera (`fiducials_detector:=aruco`)                                                                             | ArUco markers `ids` as TF frames `frames` under the camera frame, same tag convention as apriltag_ros (docking, localization)    |
 
-Both scans are `dharma_interfaces/SectorScan` in `robot.frames.base`, stamped with the cloud
-time. `ranges[i] >= range_max` is free; `ranges[i] <= SectorScan.BLOCKED` (0) means blocked or
+With `depth.enabled`, `lidar_sector_node` also subscribes a depth camera's PointCloud2
+(`depth.topic`, see [Depth camera](#depth-camera)). Both scans are
+`dharma_interfaces/SectorScan` in `robot.frames.base`, stamped with the cloud time.
+`ranges[i] >= range_max` is free; `ranges[i] <= SectorScan.BLOCKED` (0) means blocked or
 unknown and consumers treat it as an obstacle at the robot. **Every sector is BLOCKED** when:
 
 - the LiDAR is blind: fewer than `blind.min_points` points off the robot body, or (with
@@ -36,7 +38,8 @@ unknown and consumers treat it as an obstacle at the robot. **Every sector is BL
 - the sensor mount TF (`robot.frames.base <- sensor`) or, with `filter.level_source: tf`, the
   roll/pitch of the base (`robot.frames.odom -> robot.frames.base`) is missing;
 - processing raised an exception, or no usable cloud arrived for `input.timeout_sec`
-  (driver down, `livox_ros_driver2` missing, only malformed messages).
+  (driver down, `livox_ros_driver2` missing, only malformed messages);
+- with `depth.required`, no usable depth cloud (see [Depth camera](#depth-camera)).
 
 A malformed message (truncated CDR, wrong encapsulation, bad PointCloud2 layout) is dropped
 with a throttled error; the node keeps running, and launch sets `respawn: true` anyway (Humble
@@ -61,13 +64,52 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
 7. **Obstacle memory.** Confirmed safety points are kept in the odom frame for
    `memory.memory_sec` and merged into the safety scan while they are hidden below the lowest
    beam (`memory.lower_fov_deg`). An odometry jump clears the memory.
+8. **Depth camera** (optional, below). Its obstacle points join both scans and the memory.
+
+## Depth camera
+
+A LiDAR mounted high and level sees low objects only far away (see [Limits](#limits)). A depth
+camera pitched down sees the floor right ahead: `depth.enabled` merges its PointCloud2
+(`depth.topic`, in any frame with TF to the base) into both scans. Every cloud is filtered as
+it arrives:
+
+1. **Range.** Points farther than `depth.range_max` from the camera are dropped: stereo depth
+   error grows with the square of the range (a D435 at 424 × 240: ~1 cm at 1 m, ~7 cm at 3 m).
+2. **Self filter, leveling, height band**: as the LiDAR's (`filter.*`).
+3. **Floor fit.** The floor is fitted in the cloud (least squares on the points near the
+   nominal floor, refined twice) and heights are measured above it, so a few degrees of error in
+   the mount's pitch or roll, or the body pitching, never lift the far floor into the band:
+   without it, 3° more pitch than the TF says lifts the floor 2 m ahead by 10 cm, a ghost
+   obstacle. A fit with too few points, on a line (a wall fills the view), tilted more than
+   `depth.floor_max_tilt_deg` or more than `depth.floor_max_offset` off the nominal floor under
+   the robot keeps the nominal floor. Every minute the node logs the fit as the camera mount's
+   offset from its TF (`pitch_deg`, `roll_deg`): a steady value is a mount to correct.
+4. **Cells.** An obstacle needs `depth.cell_points` points in one `depth.cell_size` cell: a
+   wrong stereo depth is a single point, a real object stacks its points above the floor.
+5. **Confirmation.** And such a cell within `depth.confirm_radius` in the previous cloud too
+   (at most 0.5 s before): a wrong depth lasts one frame, an object stays. A new obstacle is in
+   the scans one camera frame later.
+
+The newest cloud's points join every LiDAR scan while it is younger than `depth.timeout_sec`
+(one point makes a sector's range: the filters above did the confirming). A silent camera, a
+blind one (fewer than `depth.min_points` points off the robot body: covered, blinded), a missing
+camera TF or a malformed cloud leaves the scans to the LiDAR alone, with a throttled warning;
+with `depth.required` they are BLOCKED instead. RViz: the `depth` namespace of
+`perception/obstacles` shows the camera's own safety sector hits.
+
+For a RealSense D400: `enable_depth`, `pointcloud.enable` with `pointcloud.stream_filter: 0`
+(no texture, so the whole depth field and not only the part the color camera sees), a low
+`depth_module.depth_profile` with `decimation_filter`, and `clip_distance` a little beyond
+`depth.range_max`. `cell_points` follows the density: 4 at 424 × 240 decimated by 2.
 
 ## Limits
 
 - **Near-field blind zone.** A Mid-360 sees down to -7°: mounted 0.53 m above the floor it sees
   a 10 cm object only beyond ~3.5 m. The memory keeps objects seen earlier, but an object that
   appears inside the zone (placed there, or the robot turned on next to it) is not seen. Use a
-  pitched mount or a near-field sensor (bumper, ToF, 2D scanner) where this matters.
+  pitched mount, a [depth camera](#depth-camera) or a near-field sensor (bumper, ToF, 2D
+  scanner) where this matters. A depth camera has a blind zone of its own: right in front of
+  the robot below its lowest ray, and beside the robot outside its field of view.
 - **Negative obstacles** (stairs down, holes, platform edges) are not detected: missing floor is
   not an obstacle here.
 - **Motion distortion.** The scan is not deskewed: a Mid-360 frame spans 100 ms, a point is up
@@ -87,22 +129,27 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
 robot comes from the shared `robot.*` profile (`frames`, `footprint`, `base_height`, `limits`).
 Defaults: [config/perception_params.yaml](config/perception_params.yaml).
 
-| Parameter                                                                 | Default                     |                                                                                                                      |
-| ------------------------------------------------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `input.type`                                                              | `livox`                     | `livox` (raw CustomMsg on `input.livox_topic`) or `pointcloud2` (`input.pointcloud_topic`, frame fixed to the robot) |
-| `input.frame`                                                             | `livox_frame`               | sensor frame when the header has none                                                                                |
-| `input.timeout_sec`                                                       | `0.5`                       | no usable cloud this long: BLOCKED                                                                                   |
-| `front.num_sectors` / `fov_deg` / `range_max` / `k`                       | `32` / `180` / `8.0` / `2`  | avoidance scan, centred ahead; `fov_deg: 360` with `num_sectors: 72` for 360 deg avoidance (reversing)               |
-| `safety.enabled` / `num_sectors` / `range_max` / `k`                      | `true` / `72` / `4.0` / `2` | protective field scan                                                                                                |
-| `filter.level_source`                                                     | `tf`                        | `tf`: level with odom -> base (missing: BLOCKED); `none`: base assumed level                                         |
-| `filter.height_min` / `height_max`                                        | `0.10` / `1.60`             | band above the floor (m)                                                                                             |
-| `filter.self_margin`                                                      | `0.05`                      | footprint margin of the self filter (m)                                                                              |
-| `filter.ground_segmentation`                                              | `false`                     | per-cell floor height                                                                                                |
-| `filter.drop_adhesion_noise` / `drop_particle_noise` / `drop_other_noise` | `true` / `true` / `false`   | Livox tag fields                                                                                                     |
-| `memory.enabled` / `memory_sec` / `radius`                                | `true` / `10.0` / `5.0`     | obstacle memory                                                                                                      |
-| `memory.lower_fov_deg`                                                    | `-7.0`                      | lowest beam (near-field zone)                                                                                        |
-| `blind.min_points` / `regions` / `min_region_points`                      | `100` / `4` / `0`           | blindness                                                                                                            |
-| `publish_markers`                                                         | `true`                      | `perception/obstacles`                                                                                               |
+| Parameter                                                                 | Default                                       |                                                                                                                      |
+| ------------------------------------------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `input.type`                                                              | `livox`                                       | `livox` (raw CustomMsg on `input.livox_topic`) or `pointcloud2` (`input.pointcloud_topic`, frame fixed to the robot) |
+| `input.frame`                                                             | `livox_frame`                                 | sensor frame when the header has none                                                                                |
+| `input.timeout_sec`                                                       | `0.5`                                         | no usable cloud this long: BLOCKED                                                                                   |
+| `front.num_sectors` / `fov_deg` / `range_max` / `k`                       | `32` / `180` / `8.0` / `2`                    | avoidance scan, centred ahead; `fov_deg: 360` with `num_sectors: 72` for 360 deg avoidance (reversing)               |
+| `safety.enabled` / `num_sectors` / `range_max` / `k`                      | `true` / `72` / `4.0` / `2`                   | protective field scan                                                                                                |
+| `filter.level_source`                                                     | `tf`                                          | `tf`: level with odom -> base (missing: BLOCKED); `none`: base assumed level                                         |
+| `filter.height_min` / `height_max`                                        | `0.10` / `1.60`                               | band above the floor (m)                                                                                             |
+| `filter.self_margin`                                                      | `0.05`                                        | footprint margin of the self filter (m)                                                                              |
+| `filter.ground_segmentation`                                              | `false`                                       | per-cell floor height                                                                                                |
+| `filter.drop_adhesion_noise` / `drop_particle_noise` / `drop_other_noise` | `true` / `true` / `false`                     | Livox tag fields                                                                                                     |
+| `memory.enabled` / `memory_sec` / `radius`                                | `true` / `10.0` / `5.0`                       | obstacle memory                                                                                                      |
+| `memory.lower_fov_deg`                                                    | `-7.0`                                        | lowest beam (near-field zone)                                                                                        |
+| `blind.min_points` / `regions` / `min_region_points`                      | `100` / `4` / `0`                             | blindness                                                                                                            |
+| `depth.enabled` / `topic`                                                 | `false` / `/camera/camera/depth/color/points` | depth camera PointCloud2 merged into both scans                                                                      |
+| `depth.timeout_sec` / `required`                                          | `0.3` / `false`                               | an older cloud is not merged: the LiDAR alone (`required`: BLOCKED)                                                  |
+| `depth.range_max` / `min_points`                                          | `3.0` / `200`                                 | farther from the camera: dropped; fewer points: the camera is blind                                                  |
+| `depth.cell_size` / `cell_points` / `confirm_radius`                      | `0.05` / `4` / `0.15`                         | an obstacle cell and its confirmation in the previous cloud (0: off)                                                 |
+| `depth.floor_fit` / `floor_max_tilt_deg` / `floor_max_offset`             | `true` / `5.0` / `0.05`                       | heights above the fitted floor; limits of an accepted fit                                                            |
+| `publish_markers`                                                         | `true`                                        | `perception/obstacles`                                                                                               |
 
 ## ArUco markers
 

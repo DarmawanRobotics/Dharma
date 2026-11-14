@@ -9,6 +9,15 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- Depth camera obstacles (`depth.*`, off by default): a depth camera's PointCloud2 (e.g. the
+  RealSense `depth/color/points`) joins both scans and the memory, for the low objects near the
+  robot below a high LiDAR's lowest beam. Same self filter, leveling and height band as the
+  LiDAR, plus `range_max`, a floor fitted in every cloud (a few degrees of mount or body pitch
+  never lift the far floor into the band; the fit is logged as the mount's offset from its TF),
+  `cell_points` per `cell_size` cell against speckles and `confirm_radius` against one-frame
+  ghosts. A silent (`timeout_sec`), blind (`min_points`) or unusable camera leaves the scans to
+  the LiDAR alone, or BLOCKS them with `required`. RViz: `perception/obstacles` namespace
+  `depth`.
 - `aruco_detector_node`: ArUco markers (OpenCV, `dictionary`, `ids`, `frames`, `sizes`) on the
   throttled camera as TF frames in the apriltag_ros tag convention, so docking and localization
   take either detector; launch argument `fiducials_detector` (`apriltag` | `aruco`); exec

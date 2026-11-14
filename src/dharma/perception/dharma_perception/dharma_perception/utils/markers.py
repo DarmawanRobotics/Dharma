@@ -1,4 +1,4 @@
-"""RViz markers of the sector scans: hits per sector, remembered points, blocked state."""
+"""RViz markers of the sector scans: hits per sector, depth camera, remembered points, blocked."""
 
 from __future__ import annotations
 
@@ -45,6 +45,8 @@ def scan_markers(
     out.markers.append(
         _spheres(header, 'memory', 2, result.remembered, color('orange', 0.6), 0.05)
     )
+    camera = hits(safety, result.depth) if len(result.depth) else np.empty((0, 2))
+    out.markers.append(_spheres(header, 'depth', 5, camera, color('blue', 0.9), 0.07))
     if result.blocked_reason:
         label = f'BLOCKED: {result.blocked_reason}'
         out.markers.append(

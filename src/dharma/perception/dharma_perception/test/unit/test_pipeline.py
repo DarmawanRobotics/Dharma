@@ -1,4 +1,4 @@
-"""The cloud -> sector scans pipeline: blind -> BLOCKED, leveling, noise, memory in the scan."""
+"""The cloud -> sector scans pipeline: blind -> BLOCKED, leveling, noise, memory, depth camera."""
 
 from __future__ import annotations
 
@@ -9,10 +9,13 @@ import pytest
 
 from dharma_perception.core.config import (
     BlindConfig,
+    DepthConfig,
     FilterConfig,
     MemoryConfig,
     PerceptionConfig,
 )
+from dharma_perception.core.depth import DepthCloud
+from dharma_perception.core.filtering import Obstacles
 from dharma_perception.core.pipeline import Frame, SectorPipeline
 from dharma_perception.core.sectors import BLOCKED
 from dharma_utils.math import Pose2D, make_transform, quat_from_rpy
@@ -129,3 +132,51 @@ def test_region_blindness_from_config():
     config = PerceptionConfig(blind=BlindConfig(min_points=10, regions=4, min_region_points=20))
     assert 'region' in SectorPipeline(config, ROBOT).process(frame(half)).blocked_reason
     assert not SectorPipeline(config, ROBOT).process(frame(cloud)).blocked_reason
+
+
+def camera(xy, height=0.15) -> DepthCloud:
+    """A depth cloud with obstacle points at xy (level base frame)."""
+    xy = np.asarray(xy, dtype=float).reshape(-1, 2)
+    return DepthCloud(Obstacles(xy, np.full(len(xy), height)), points=1000)
+
+
+def test_depth_obstacles_join_both_scans():
+    """A low box only the camera sees, 1.2 m ahead: in the front and the safety scan."""
+    config = PerceptionConfig(depth=DepthConfig(enabled=True), memory=MemoryConfig(enabled=False))
+    pipeline = SectorPipeline(config, ROBOT)
+    box = [[1.2, y] for y in (-0.05, 0.0, 0.05)]
+    result = pipeline.process(frame(walls()), camera(box))
+    assert not result.blocked_reason
+    assert result.front.min() == pytest.approx(1.2, abs=0.01)
+    assert result.safety.min() == pytest.approx(1.2, abs=0.01)
+    assert len(result.depth) == 72 and result.depth.min() == pytest.approx(1.2, abs=0.01)
+    lidar = pipeline.process(frame(walls()), None)
+    assert lidar.front.min() > 2.5 and len(lidar.depth) == 0
+
+
+def test_unusable_depth_falls_back_to_the_lidar_unless_required():
+    """A stale or blind camera: the LiDAR alone; depth.required: every sector BLOCKED."""
+    stale = DepthCloud.unusable('no cloud for 0.6 s')
+    config = PerceptionConfig(depth=DepthConfig(enabled=True))
+    result = SectorPipeline(config, ROBOT).process(frame(walls()), stale)
+    assert not result.blocked_reason and result.front.min() > 2.5
+    required = PerceptionConfig(depth=DepthConfig(enabled=True, required=True))
+    blocked = SectorPipeline(required, ROBOT).process(frame(walls()), stale)
+    assert 'depth camera: no cloud for 0.6 s' in blocked.blocked_reason
+    assert set(blocked.safety.tolist()) == {BLOCKED}
+    missing = SectorPipeline(required, ROBOT).process(frame(walls()), None)
+    assert 'depth camera' in missing.blocked_reason
+    ok = SectorPipeline(required, ROBOT).process(frame(walls()), camera([[1.0, 0.0]]))
+    assert not ok.blocked_reason
+
+
+def test_depth_obstacles_are_remembered_below_the_lidar():
+    """The camera saw a low box 1 m ahead; it leaves the view: the memory keeps it."""
+    config = PerceptionConfig(depth=DepthConfig(enabled=True))
+    pipeline = SectorPipeline(config, ROBOT)
+    box = [[1.0, y] for y in (-0.05, 0.0, 0.05)]
+    pipeline.process(frame(walls(), odom=Pose2D(), stamp=0.0), camera(box, 0.12))
+    later = pipeline.process(
+        frame(walls(), odom=Pose2D(0.3, 0.0, 0.0), stamp=0.5), camera(np.empty((0, 2)))
+    )
+    assert later.safety.min() == pytest.approx(0.7, abs=0.06)

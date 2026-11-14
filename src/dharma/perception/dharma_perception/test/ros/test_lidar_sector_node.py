@@ -1,10 +1,11 @@
-"""In-process tests of lidar_sector_node: raw Livox bytes, PointCloud2, fail-safe BLOCKED paths."""
+"""In-process tests of lidar_sector_node: Livox bytes, PointCloud2, depth camera, BLOCKED paths."""
 
 from __future__ import annotations
 
 import itertools
 import math
 
+from depth_scene import l1w_mount, render
 from livox_pack import pack
 import numpy as np
 import pytest
@@ -22,6 +23,8 @@ from dharma_utils.testing import Collector, Spinner, wait_for
 
 MOUNT_Z = 0.2  # base_link -> livox_frame
 BASE_HEIGHT = 0.35
+CAMERA = l1w_mount()  # base_link -> camera_depth_optical_frame
+LOW_BOX = (1.2, 1.5, -0.15, 0.15, 0.15)  # below the LiDAR, seen by the camera only
 NAMES = itertools.count()
 
 
@@ -56,11 +59,13 @@ class Rig:
                     'odom',
                     'base_link',
                 ),
+                (CAMERA, 'base_link', 'camera_depth_optical_frame'),
             ]
         )
         self.front = Collector(self.helper, SectorScan, 'perception/sector_scan')
         self.safety = Collector(self.helper, SectorScan, 'perception/safety_scan')
         self.cloud_pub = self.helper.create_publisher(PointCloud2, '/test/cloud', 10)
+        self.depth_pub = self.helper.create_publisher(PointCloud2, '/test/depth', 10)
         executor = SingleThreadedExecutor()
         executor.add_node(self.node)
         executor.add_node(self.helper)
@@ -76,6 +81,17 @@ class Rig:
     def livox(self, points, **kw) -> tuple[SectorScan, SectorScan]:
         """Feed serialized CustomMsg bytes to the node's raw callback; return the next scans."""
         return self._next(lambda: self.node.on_livox(pack(points, **kw)))
+
+    def depth(self, points, count: int = 2):
+        """Publish a depth cloud until the node filtered count more of them (a frame apart)."""
+        header = Header(frame_id='camera_depth_optical_frame')
+        for _ in range(count):
+            before = self.node._depth_last
+            for _ in range(20):  # PointCloud2 discovery may drop the first messages
+                self.depth_pub.publish(xyz_cloud(header, points))
+                if wait_for(lambda b=before: self.node._depth_last is not b, 0.5):
+                    break
+            wait_for(lambda: False, 1.0 / 15.0)
 
     def raw(self, data: bytes) -> tuple[SectorScan, SectorScan]:
         """Feed arbitrary bytes to the raw callback."""
@@ -226,3 +242,34 @@ def test_invalid_configuration_refuses_to_start():
             )
     finally:
         compat.try_shutdown()
+
+
+def test_depth_camera_joins_the_scans_and_its_silence_falls_back():
+    """A low box only the camera sees is in both scans; a silent camera leaves the LiDAR alone."""
+    r = Rig(**{'depth.enabled': True, 'depth.topic': '/test/depth', 'memory.enabled': False})
+    try:
+        _, safety = r.livox(room())
+        assert min(safety.ranges) == pytest.approx(3.0, abs=0.15)  # LiDAR alone, not BLOCKED
+        r.depth(render(CAMERA, boxes=[LOW_BOX]))
+        front, safety = r.livox(room())
+        assert min(front.ranges) == pytest.approx(1.2, abs=0.03)
+        assert min(safety.ranges) == pytest.approx(1.2, abs=0.03)
+        wait_for(lambda: False, 0.5)  # longer than depth.timeout_sec: the camera is silent
+        front, safety = r.livox(room())
+        assert not blocked(safety)
+        assert min(front.ranges) > 2.5 and min(safety.ranges) > 2.5
+    finally:
+        r.close()
+
+
+def test_required_depth_camera_blocks_without_a_cloud():
+    """depth.required: no depth cloud yet, every sector BLOCKED; a cloud releases the scans."""
+    r = Rig(**{'depth.enabled': True, 'depth.topic': '/test/depth', 'depth.required': True})
+    try:
+        front, safety = r.livox(room())
+        assert blocked(front) and blocked(safety)
+        r.depth(render(CAMERA), count=1)
+        _, safety = r.livox(room())
+        assert not blocked(safety)
+    finally:
+        r.close()
