@@ -4,7 +4,9 @@ The path follower as a pure state machine: Follower.tick(inputs) -> Decision.
 The node feeds it the pose, scans and avoidance once per control tick and publishes the
 decision; services and status topics call its methods. It never publishes by itself, so every
 path through it can be tested without ROS. Zero commands: once on entering INACTIVE or a final
-state, every tick while paused, held by a stale input or an emergency.
+state, every tick while paused, held by a stale input or an emergency. A path-shifting robot
+that follows the route (path_shift.emergency_slide) is only held forward by an emergency: the
+forward speed drops to 0 at once and it may still slide sideways out of the cone, guarded.
 """
 
 from __future__ import annotations
@@ -56,6 +58,7 @@ class Follower(Phases, ReverseSteps):
         self.state = self.phase = S.INACTIVE
         self.target, self.goal, self.timer, self.lap = 0, False, 0.0, 0
         self.zero_pending = False
+        self.forward_held = False  # this tick: an emergency holds the forward motion only
         self.reverse, self.block_note = Reverse(), ''
         self.message = 'no route: call navigation/set_path or navigation/load_path'
         self.events, self.debug, self.inspect = [], {}, None
@@ -156,7 +159,7 @@ class Follower(Phases, ReverseSteps):
 
     def tick(self, inputs: Inputs) -> Decision:
         """Run one control tick."""
-        self.debug, self.inspect = {}, None
+        self.debug, self.inspect, self.forward_held = {}, None, False
         if not self.active:
             command = self.shaper.stop() if self.zero_pending else None
             self.zero_pending = False
@@ -165,9 +168,12 @@ class Follower(Phases, ReverseSteps):
             return self._hold(S.PAUSED, f'paused: {", ".join(self.pauses.names())}', False)
         check = self.supervisor.pose(inputs)
         problem = check.problem or self.supervisor.scan(inputs)
-        if self.phase is not S.DWELLING and not self.reverse.active:  # standing or backing up
+        # avoidance holds neither a standing (dwelling) nor a backing-up robot
+        if problem is None and self.phase is not S.DWELLING and not self.reverse.active:
             required = self.config.avoidance_mode != 'off'
-            problem = problem or self.supervisor.avoidance(inputs, required)
+            problem = self.supervisor.avoidance(inputs, required)
+            if problem is Problem.EMERGENCY and self._slides_on_emergency():
+                problem, self.forward_held = None, True
         if problem is not None:
             counts = problem in (Problem.EMERGENCY, Problem.SCAN_BLIND)
             message = f'{problem.name}: {problem.value}'
@@ -186,6 +192,11 @@ class Follower(Phases, ReverseSteps):
             self.zero_pending = False
             return self._decision(self.shaper.stop(), self.phase, message, pose)
         guarded = self._guard(target or Command(), inputs, pose)
+        if self.forward_held:
+            guarded = self._hold_forward(guarded.command, inputs)
+            message = (
+                f'{Problem.EMERGENCY.name}: {Problem.EMERGENCY.value}, forward held | {message}'
+            )
         smooth = self.phase is S.FOLLOWING
         command = self.shaper.shape(guarded.command, inputs.dt, smooth)
         if guarded.stalled:

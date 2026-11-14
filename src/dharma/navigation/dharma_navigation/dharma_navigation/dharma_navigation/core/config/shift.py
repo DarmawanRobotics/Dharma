@@ -1,0 +1,44 @@
+"""Configuration of path shift: sliding sideways around obstacles (path_follower_node)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from dharma_utils.config import param
+
+
+@dataclass(frozen=True)
+class PathShiftConfig:
+    """Sliding sideways around obstacles (holonomic robots)."""
+
+    max_offset: float = param(0.8, min=0.0, max=5.0, unit='m', doc='furthest from the route')
+    step: float = param(0.1, min=0.02, max=1.0, unit='m', doc='candidate offset spacing')
+    look_ahead: float = param(
+        2.0, min=0.1, max=20.0, unit='m', doc='route ahead of the front edge that must be free'
+    )
+    clearance: float = param(0.1, min=0.0, max=2.0, unit='m', doc='gap kept beside the body')
+    offset_rate: float = param(
+        0.3, min=0.01, max=5.0, unit='m/s', doc='how fast it slides onto a new offset'
+    )
+    max_lead: float = param(
+        0.25, min=0.02, max=2.0, unit='m', doc='the offset leads the robot by at most this'
+    )
+    switch_cost: float = param(0.5, min=0.0, max=10.0, doc='keeps its side (hysteresis)')
+    switch_margin: float = param(
+        0.05, min=0.0, max=1.0, unit='m', doc='extra clearance a new offset needs'
+    )
+    return_delay_sec: float = param(
+        0.5, min=0.0, max=30.0, unit='s', doc='a way back must stay proposed this long'
+    )
+    stop_margin: float = param(
+        0.4, min=0.0, max=5.0, unit='m', doc='stop this far before an obstacle (front edge)'
+    )
+    patience_sec: float = param(
+        3.0, min=0.0, max=600.0, unit='s', doc='held this long with no clear offset: search'
+    )
+    search_offset: float = param(
+        1.5, min=0.0, max=5.0, unit='m', doc='furthest while searching (<= max_offset: off)'
+    )
+    emergency_slide: bool = param(
+        True, doc='an emergency holds the forward motion only: the robot still slides out'
+    )

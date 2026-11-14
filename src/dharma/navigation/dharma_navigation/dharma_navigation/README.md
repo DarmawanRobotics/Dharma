@@ -107,6 +107,18 @@ follower starts over on a new route from where the robot is.
   reached its offset), the robot still **slides sideways** toward the committed offset; the
   motion guard checks that slide on the 360° scan. Near a stop point it stays on the route and
   waits for an obstacle instead of passing it.
+- **Patience** (path shift): held for `path_shift.patience_sec` (3 s) with no clear offset (a
+  person or a box wider than `max_offset` allows), path shift **searches** the offsets up to
+  `path_shift.search_offset` (1.5 m) with the same rules (status message `offset ... searching`).
+  The search ends once a clear offset within `max_offset` is the target again and the committed
+  offset is back within it. With no clear offset there either, the robot waits as before
+  (BLOCKED after `safety.blocked_timeout_sec`). `search_offset <= max_offset` turns it off.
+- **Emergency while path shifting** (`path_shift.emergency_slide`, default on): an obstacle in
+  the emergency cone of `obstacle_avoidance_node` holds a following, path-shifting robot only
+  forward: `vx` drops to 0 at once (no ramp) and stays 0 for `safety.emergency_release_sec`
+  after the cone clears, while the robot may still slide sideways toward its offset (and turn),
+  checked by the motion guard. A pole in the cone with room beside no longer holds it for good;
+  the status message starts `EMERGENCY: ..., forward held`. Off: every command is zero.
 - **Reactive** (`avoidance_mode: reactive`): `navigation/avoidance` bends the command. A
   strafing controller (holonomic) drives exactly the heading the policy chose (`heading_offset`
   from the direction of travel, robot frame, at the controller's speed), so the pull back
@@ -182,7 +194,8 @@ started before, right after or across a respawn of the mux moves), `localization
 `TF_STALE` (older than `safety.tf_timeout_sec`; between `safety.tf_compensate_sec` and the
 timeout the pose is predicted forward with the odometry twist), `TF_CLOCK` (a pose from the
 future), `SCAN_STALE`, `SCAN_BLIND` (blocked sectors), `AVOIDANCE_STALE`, `EMERGENCY` (held for
-`safety.emergency_release_sec`). Stop, shutdown and a failing control tick publish zero.
+`safety.emergency_release_sec`; a following, path-shifting robot is only held forward, see
+`path_shift.emergency_slide`). Stop, shutdown and a failing control tick publish zero.
 
 All state-changing callbacks and the control loop share one mutually exclusive callback group
 and a lock; service calls to hooks are asynchronous.
@@ -355,6 +368,8 @@ safety values (`safety.stop_margin`, `safety.yaw_margin_deg`, `safety.lateral_ma
 | `safety.off_path_slow`, `safety.off_path_stop`              | 0.6, 1.5           | m                                                         |
 | `path_shift.max_offset`, `path_shift.look_ahead`            | 0.8, 2.0           | m                                                         |
 | `path_shift.max_lead`                                       | 0.25               | m, committed offset ahead of the robot                    |
+| `path_shift.patience_sec`, `path_shift.search_offset`       | 3.0, 1.5           | s, m: held with no clear offset, search this far          |
+| `path_shift.emergency_slide`                                | true               | an emergency holds only the forward motion (slide out)    |
 | `control_node`                                              | `control_mux_node` | mux whose field the guard is checked against ("": off)    |
 | `approach.radius`, `approach.position_tolerance`            | 0.5, 0.05          | m                                                         |
 | `join.max_distance`                                         | 3.0                | m (0: never join)                                         |

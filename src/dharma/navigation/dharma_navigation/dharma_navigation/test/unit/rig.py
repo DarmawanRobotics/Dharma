@@ -53,6 +53,7 @@ class Rig:
         self.decisions = []
         self.commands = []
         self.sectors = 0  # > 0: the scan is a sector scan of that many sectors, as on the robot
+        self.emergency_zone = None  # (distance, cone_deg): avoidance's emergency from obstacles
 
     def scan(self) -> ScanInput:
         local = (
@@ -64,10 +65,23 @@ class Rig:
         edges, centres = data.points(), data.points(edges=False)
         return ScanInput(edges.points, self.blind, self.scan_age, centres.points)
 
+    def frontal(self) -> bool:
+        """Return True when an obstacle is in emergency_zone (obstacle_avoidance_node's cone)."""
+        if self.emergency_zone is None or not len(self.obstacles):
+            return False
+        distance, cone_deg = self.emergency_zone
+        local = self.pose.inverse().apply(self.obstacles)
+        near = np.hypot(local[:, 0], local[:, 1]) < distance
+        ahead = np.abs(np.arctan2(local[:, 1], local[:, 0])) < math.radians(cone_deg) / 2.0
+        return bool(np.any(near & ahead))
+
     def inputs(self) -> Inputs:
         pose = PoseInput(self.pose, self.pose_age) if self.have_pose else None
         last = self.follower.shaper.last
-        return Inputs(self.t, self.dt, pose, self.scan(), self.avoidance, self.avoidance_age, last)
+        avoidance = self.avoidance
+        if self.emergency_zone is not None:
+            avoidance = AvoidanceOut(emergency=self.frontal())
+        return Inputs(self.t, self.dt, pose, self.scan(), avoidance, self.avoidance_age, last)
 
     def tick(self, move: bool = True):
         decision = self.follower.tick(self.inputs())

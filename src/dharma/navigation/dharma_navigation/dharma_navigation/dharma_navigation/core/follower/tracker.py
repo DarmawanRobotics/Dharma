@@ -14,7 +14,7 @@ from dharma_navigation.core.follower.state import ScanInput
 from dharma_navigation.core.path.profile import ProfileLimits, speed_at, speed_profile
 from dharma_navigation.core.path.progress import RouteProgress
 from dharma_navigation.core.path.route import Route
-from dharma_navigation.core.shift.path_shift import PathShift, ShiftOutput
+from dharma_navigation.core.shift.path_shift import HOLD_SPEED, PathShift, ShiftOutput
 from dharma_utils.math import Pose2D
 from dharma_utils.robot import RobotProfile
 
@@ -120,17 +120,27 @@ class Tracker:
         dt: float,
         slow: bool,
         hold_route: bool,
+        forward: bool = True,
+        last: Command | None = None,
     ) -> TrackOut:
-        """Return the target command; hold_route keeps the robot on the route (near stops)."""
+        """
+        Return the target command; hold_route keeps the robot on the route (near stops).
+
+        forward: False holds the forward motion (speed 0); path shift still slides. last: the
+        command sent the tick before; slower along the route, path shift counts its patience.
+        """
         s = self.progress.s
-        speed = speed_at(self.route, self.profile, s)
+        speed = speed_at(self.route, self.profile, s) if forward else 0.0
         if slow:
             speed = min(speed, self.config.speed.min_speed)
         shift = None
         if self.shifting:
             points = pose.apply(scan.points) if len(scan.points) else np.zeros((0, 2))
             lateral = self.lateral(pose)
-            shift = self.shift.update(s, lateral, points, scan.blocked, now, dt, hold_route)
+            held = last is not None and self.along(pose, last) < HOLD_SPEED
+            shift = self.shift.update(
+                s, lateral, points, scan.blocked, now, dt, hold_route, forward, held
+            )
             speed = min(speed, shift.speed_limit)
         bias, scale, push = Bias(), 1.0, 0.0
         if self.config.avoidance_mode == 'reactive' and avoidance is not None:
@@ -167,6 +177,11 @@ class Tracker:
             return None
         slide = self.shift.slide(self.lateral(pose))
         return self.slide_command(pose, slide, dt, scan) if slide else None
+
+    def along(self, pose: Pose2D, command: Command) -> float:
+        """Return the speed of a robot-frame command along the route at the progress (m/s)."""
+        yaw = self.route.segment_yaw[self.route.segment_at(self.progress.s)] - pose.yaw
+        return command.vx * math.cos(yaw) + command.vy * math.sin(yaw)
 
     def held_parallel(self, pose: Pose2D, target: Command) -> Command | None:
         """

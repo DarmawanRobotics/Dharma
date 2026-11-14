@@ -15,7 +15,12 @@ JOIN_YAW = math.radians(20.0)
 
 
 class Phases:
-    """Phase steps of Follower; each returns (target command or None, message)."""
+    """
+    Phase steps of Follower; each returns (target command or None, message).
+
+    An emergency holds a path-shifting robot that follows the route only forward
+    (_slides_on_emergency, _hold_forward): it may still slide out of the cone, guarded.
+    """
 
     def _following(self, inputs: Inputs, pose: Pose2D):
         tracker, route = self.tracker, self.tracker.route
@@ -38,14 +43,37 @@ class Phases:
             return self._route_end()
         window = near + self.robot.footprint.front + self.config.path_shift.look_ahead
         hold = self.stops.ahead(s) <= window
-        out = tracker.step(pose, inputs.scan, inputs.avoidance, inputs.now, inputs.dt, slow, hold)
+        forward, last = not self.forward_held, self.shaper.last  # emergency: slide only
+        out = tracker.step(
+            pose, inputs.scan, inputs.avoidance, inputs.now, inputs.dt, slow, hold, forward, last
+        )
         self.debug.update(out.debug, offset=tracker.offset)
-        offset = f'offset {tracker.offset:+.2f} m | ' if tracker.shifting else ''
+        search = ' searching' if tracker.shifting and tracker.shift.searching else ''
+        offset = f'offset {tracker.offset:+.2f} m{search} | ' if tracker.shifting else ''
         message = (
             f'lap {self.lap} | {self.controller_name} | {offset}speed {out.speed:.2f} m/s'
             f' | next stop {self.stops.next}'
         )
         return out.command, message
+
+    def _slides_on_emergency(self) -> bool:
+        """Return True when an emergency holds only the forward motion (path shift slides)."""
+        tracker = self.tracker
+        following = self.phase is S.FOLLOWING and tracker is not None and tracker.shifting
+        return following and self.config.path_shift.emergency_slide
+
+    def _hold_forward(self, command: Command, inputs: Inputs):
+        """
+        Stop the forward motion at once, keep the sideways slide and the turn, guarded again.
+
+        vx is 0, not only <= 0: the robot never backs up into the scan behind, and the avoidance
+        node keeps its emergency cone ahead (a backward command turns it around).
+        """
+        self.shaper.hold_forward()
+        scan = inputs.scan
+        return self.guard.limit(
+            Command(0.0, command.vy, command.wz), scan.guard_points, scan.blocked
+        )
 
     def _route_end(self):
         route = self.tracker.route
