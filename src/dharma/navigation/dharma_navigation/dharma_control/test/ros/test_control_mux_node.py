@@ -26,9 +26,14 @@ def drive(rig, pub, msg=MOVE, seconds: float = 0.3) -> list:
     return rig.outputs_since(start)
 
 
-def rearm(rig, pub, seconds: float = 0.3):
-    rig.stream(pub, twist(), seconds)
-    assert rig.wait_status(lambda s: s.armed)
+def rearm(rig, pub, timeout: float = 3.0):
+    """Send neutral commands until the active source may drive again (rearm_neutral_count)."""
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        rig.stream(pub, twist(), 0.1)
+        if rig.last_status().armed:
+            return
+    raise AssertionError('neutral commands did not re-arm the source')
 
 
 def test_auto_forwards_navigation_and_status_reports(make_rig):
