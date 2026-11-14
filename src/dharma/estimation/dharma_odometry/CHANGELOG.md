@@ -18,6 +18,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- Trip meter in `odometry_monitor_node`: `odometry/trip` (`TripStatus`, latched) with the
+  distance, moving time, current, average and top speed since the last reset
+  (`odometry/trip_reset`), kept across restarts in `trip.file`.
 - Test: SIGINT / SIGTERM while `wait_still` holds the start exit 130 without running the command.
 
 ### Fixed
