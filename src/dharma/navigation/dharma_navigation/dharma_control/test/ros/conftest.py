@@ -80,7 +80,17 @@ class Rig:
         return self.spinner.call(client, request or Trigger.Request())
 
     def mode(self, mode: str, source: str = ''):
-        return self.call(self.set_mode, SetMode.Request(mode=mode, source=source))
+        """Switch the mode; on success wait for its status (a status before it may still come)."""
+        reply = self.call(self.set_mode, SetMode.Request(mode=mode, source=source))
+        if reply.success:
+            remote = mode == 'remote'
+            want = ControlStatus.MODE_REMOTE if remote else ControlStatus.MODE_AUTO
+
+            def switched(s):
+                return s.mode == want and (not remote or not source or s.remote_source == source)
+
+            assert self.wait_status(switched)
+        return reply
 
     def stream(self, pub, msg: Twist, seconds: float, hz: float = 20.0):
         """Publish msg at hz for seconds."""
@@ -100,10 +110,12 @@ class Rig:
         return list(self.out.messages[start:])
 
     def ready(self, timeout: float = 5.0):
-        """Wait for discovery, the first scans and navigation re-armed by silence."""
+        """Wait for discovery (every publisher matched), the first scans and nav re-armed."""
         assert wait_for(lambda: self.scan_pub.get_subscription_count() > 0, timeout)
         assert wait_for(lambda: self.nav.get_subscription_count() > 0, timeout)
         assert wait_for(lambda: self.helper.count_publishers('cmd_vel') > 0, timeout)
+        for pub in (*self.remote.values(), self.request, self.hw):  # sent before they match: lost
+            assert wait_for(lambda pub=pub: pub.get_subscription_count() > 0, timeout)
         assert self.wait_status(lambda s: s.armed and s.field == ControlStatus.FIELD_CLEAR)
 
     def close(self):
