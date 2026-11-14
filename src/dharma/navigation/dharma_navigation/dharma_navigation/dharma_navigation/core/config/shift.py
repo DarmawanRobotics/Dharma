@@ -42,3 +42,10 @@ class PathShiftConfig:
     emergency_slide: bool = param(
         True, doc='an emergency holds the forward motion only: the robot still slides out'
     )
+    centre_room: float = param(
+        0.25,
+        min=0.0,
+        max=2.0,
+        unit='m',
+        doc='a lane with less room beside the body is driven in its middle (<= clearance: off)',
+    )

@@ -211,19 +211,26 @@ class Follower(Phases, ReverseSteps):
         return self._decision(command, S.BLOCKED if blocked else self.phase, message, pose)
 
     def _guard(self, target: Command, inputs: Inputs, pose: Pose2D):
-        """Guard the target; a held path-shift command still slides toward its offset."""
+        """
+        Guard the target; a held command still slides toward its offset, or goes on parallel.
+
+        Path shift slides first; when the guard holds that slide too (someone beside, on the
+        way to the offset), the robot goes on parallel to the route at its own offset.
+        """
         scan = inputs.scan
         guarded = self.guard.limit(target, scan.guard_points, scan.blocked)
         if not guarded.stalled or self.phase is not S.FOLLOWING:
             return guarded
         tracker = self.tracker
-        held = tracker.held_slide(pose, inputs.dt, scan)
-        if held is None and not tracker.shifting:
-            held = tracker.held_parallel(pose, target)
-        if held is None:
-            return guarded
-        moving = self.guard.limit(held, scan.guard_points, scan.blocked)
-        return guarded if moving.stalled else moving
+        for held in (
+            tracker.held_slide(pose, inputs.dt, scan),
+            tracker.held_parallel(pose, target),
+        ):
+            if held is not None:
+                moving = self.guard.limit(held, scan.guard_points, scan.blocked)
+                if not moving.stalled:
+                    return moving
+        return guarded
 
     def _hold(self, state, message: str, counts: bool, dt: float = 0.0, pose=None) -> Decision:
         """Publish zero this tick; held by a problem the standing time counts (BLOCKED)."""

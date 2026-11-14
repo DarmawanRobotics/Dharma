@@ -79,3 +79,20 @@ def drive(controller, route: Route, speed=0.4, dt=0.05, max_time=200.0, start=No
         errors.append(float(np.min(np.hypot(near[:, 0] - pose.x, near[:, 1] - pose.y))))
         t += dt
     return False, errors
+
+
+def line(x0, x1, y, spacing=0.05):
+    """Points of a wall along x at y."""
+    return np.array([(x, y) for x in np.arange(x0, x1 + 1e-9, spacing)])
+
+
+def block(x0, x1, y0, y1, spacing=0.05):
+    """The outline of a solid block (a shelf, a counter) from x0 to x1, y0 to y1."""
+    xs, ys = np.arange(x0, x1 + 1e-9, spacing), np.arange(y0, y1 + 1e-9, spacing)
+    edges = (
+        [(x, y0) for x in xs],
+        [(x, y1) for x in xs],
+        [(x0, y) for y in ys],
+        [(x1, y) for y in ys],
+    )
+    return np.vstack(edges)
