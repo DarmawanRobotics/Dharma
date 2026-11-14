@@ -178,6 +178,21 @@ def test_emergency_slide_off_holds_everything():
     assert rig.state is S.BLOCKED and rig.pose.x == 5.3
 
 
+def test_a_held_slide_goes_on_parallel():
+    """The guard holds the way to the offset (someone right beside, toward it): the robot goes
+    on parallel to the route at its own offset instead of standing."""
+    rig = Rig(route_of(straight_route(0.0, 12.0)), pose=Pose2D(4.0, 0.0, 0.0))
+    rig.obstacles = person(4.0, 0.30 + 0.25)  # 2 cm beside the left side
+    assert rig.follower.start(rig.pose)[0]
+    follower, inputs = rig.follower, rig.inputs()
+    follower.tracker.shift.offset = 0.3  # committed to the left: the slide goes toward them
+    toward = Command(0.3, 0.15, 0.0)
+    assert follower.guard.limit(toward, inputs.scan.guard_points, False).stalled
+    guarded = follower._guard(toward, inputs, rig.pose)
+    assert not guarded.stalled
+    assert guarded.command.vx == pytest.approx(0.3, abs=1e-3) and abs(guarded.command.vy) < 1e-3
+
+
 def test_guard_checks_every_direction_of_the_footprint():
     """F7: an obstacle behind or beside stops a backward or sideways command (360 deg)."""
     guard = MotionGuard(ROBOT, SafetyConfig(stop_margin=0.2))

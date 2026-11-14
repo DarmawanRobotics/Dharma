@@ -107,6 +107,17 @@ follower starts over on a new route from where the robot is.
   reached its offset), the robot still **slides sideways** toward the committed offset; the
   motion guard checks that slide on the 360° scan. Near a stop point it stays on the route and
   waits for an obstacle instead of passing it.
+- **Passing parallel** (path shift): something beside the body (a person, a bench, the wall of
+  a corridor) only holds the robot when it touches the body: driving on parallel never comes
+  closer, which the motion guard and the protective field allow too. With no offset that has
+  its clearance, the robot keeps its own line as long as nothing is ahead on it (it used to
+  wait until whatever stood beside it went away), and slides on once it can. It always may
+  slide away from something beside it; when the guard holds a slide (someone right beside,
+  toward the offset), it goes on parallel to the route.
+- **Lanes** (path shift): bounded ahead on both sides (a narrow corridor, between a person and
+  a wall), with less than `path_shift.centre_room` (0.25 m) beside the body, the robot drives
+  in the middle of the lane, to the centimetre (the 10 cm offset steps and the switch margin
+  missed a corridor 0.80 m wide whose middle was 5 cm off the route).
 - **Patience** (path shift): held for `path_shift.patience_sec` (3 s) with no clear offset (a
   person or a box wider than `max_offset` allows), path shift **searches** the offsets up to
   `path_shift.search_offset` (1.5 m) with the same rules (status message `offset ... searching`).
@@ -370,6 +381,7 @@ safety values (`safety.stop_margin`, `safety.yaw_margin_deg`, `safety.lateral_ma
 | `path_shift.max_lead`                                       | 0.25               | m, committed offset ahead of the robot                    |
 | `path_shift.patience_sec`, `path_shift.search_offset`       | 3.0, 1.5           | s, m: held with no clear offset, search this far          |
 | `path_shift.emergency_slide`                                | true               | an emergency holds only the forward motion (slide out)    |
+| `path_shift.centre_room`                                    | 0.25               | m beside the body: a tighter lane is driven in its middle |
 | `control_node`                                              | `control_mux_node` | mux whose field the guard is checked against ("": off)    |
 | `approach.radius`, `approach.position_tolerance`            | 0.5, 0.05          | m                                                         |
 | `join.max_distance`                                         | 3.0                | m (0: never join)                                         |

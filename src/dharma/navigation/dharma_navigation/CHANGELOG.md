@@ -34,6 +34,18 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- Path shift passes things beside it parallel: a point beside the body only holds the robot
+  when the body touches it (the guard's and the field's rule), so with no offset that has its
+  clearance the robot keeps driving its own line while nothing is ahead on it. Field (L1W): a
+  person 5 cm beside it, a wall 14 cm on the other side, and the way back to the route past a
+  bench beside it held the robot until BLOCKED with nothing ahead. Sliding away from a point
+  beside is always reachable (offsets are reached exactly, not in 10 cm steps), the current
+  target is kept with its clearance alone, also off the grid, and a guard-held slide goes on
+  parallel to the route.
+- Path shift lanes: a lane bounded ahead on both sides with less than
+  `path_shift.centre_room` (0.25 m) beside the body is driven in its middle, to the
+  centimetre: a corridor 0.80 m wide whose middle was 5 cm off the route stopped the robot
+  at its mouth.
 - An emergency (obstacle in the cone of `obstacle_avoidance_node`) holds a following,
   path-shifting robot only forward: `vx` 0 at once, the slide toward its offset goes on, guarded
   (`path_shift.emergency_slide`, default on; off: zero as before). Field (L1W): a pole in the

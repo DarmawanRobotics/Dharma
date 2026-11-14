@@ -7,7 +7,7 @@ import math
 import numpy as np
 import pytest
 from rig import Rig, S, is_zero, person
-from sim import LOOP, OUT_AND_BACK, route_of, straight_route
+from sim import LOOP, OUT_AND_BACK, block, line, route_of, straight_route
 
 from dharma_navigation.core.config.follower import FollowerConfig, SafetyConfig
 from dharma_navigation.core.follower.state import ALLOWED, TransitionError, check_transition
@@ -203,6 +203,44 @@ def test_a_box_wider_than_max_offset_is_passed_after_the_patience():
     assert not rig.follower.tracker.shift.searching
     assert all(d.report.state is not S.BLOCKED for d in rig.decisions)
     assert any('searching' in d.report.message for d in rig.decisions)
+
+
+def test_a_person_beside_and_a_wall_are_passed_parallel():
+    """Field (L1W): someone 5 cm beside it, a wall 14 cm on the other side, nothing ahead: it
+    stood until BLOCKED. It drives on along its line and never comes closer to either."""
+    rig = Rig(route_of(straight_route(0.0, 12.0)), pose=Pose2D(4.0, 0.0, 0.0))
+    rig.obstacles = np.vstack([person(4.0, 0.33 + 0.25), line(0.0, 12.0, -0.42)])
+    assert rig.follower.start(rig.pose)[0]
+    rig.run(10.0)
+    assert rig.pose.x > 7.0 and abs(rig.pose.y) < 0.01
+    assert all(d.report.state is not S.BLOCKED for d in rig.decisions)
+
+
+def test_a_narrow_corridor_off_the_route_is_driven_in_its_middle():
+    """A corridor 0.80 m wide whose middle is 5 cm right of the route (the body is 0.56 m):
+    it stopped at its mouth, BLOCKED. It slides to the middle on the way and drives through."""
+    rig = Rig(route_of(straight_route(0.0, 14.0)))
+    rig.obstacles = np.vstack([block(5.0, 9.0, 0.35, 2.5), block(5.0, 9.0, -2.5, -0.45)])
+    assert rig.follower.start(rig.pose)[0]
+    inside = []
+    for _ in range(int(40.0 / rig.dt)):
+        rig.tick()
+        if 4.6 <= rig.pose.x <= 9.4:  # the body between the walls
+            inside.append(rig.pose.y)
+    assert inside and max(abs(y + 0.05) for y in inside) < 0.015
+    assert rig.pose.x > 13.0 and abs(rig.pose.y) < 0.05
+    assert all(d.report.state is not S.BLOCKED for d in rig.decisions)
+
+
+def test_the_way_back_past_benches_drives_on_parallel():
+    """On its way back to the route, a bench 12 cm beside it and a wall 12 cm on the other side:
+    it drove into the bench's side and stood. It drives on and returns behind them."""
+    rig = Rig(route_of(straight_route(0.0, 14.0)), pose=Pose2D(4.0, 0.6, 0.0))
+    rig.obstacles = np.vstack([block(3.0, 6.0, -0.4, 0.20), block(3.0, 7.0, 1.0, 2.0)])
+    assert rig.follower.start(rig.pose)[0]
+    rig.run(16.0)
+    assert rig.pose.x > 9.0 and abs(rig.pose.y) < 0.1
+    assert all(d.report.state is not S.BLOCKED for d in rig.decisions)
 
 
 def test_stop_point_at_a_corner_facing_a_wall_is_reached():

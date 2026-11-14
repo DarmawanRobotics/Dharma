@@ -7,7 +7,9 @@ offset lines wrap around an outer corner), not its offset from the extension of 
 A lateral offset o is clear when no point lies in the robot's corridor
 (|d - o| < half_width + clearance) from its rear edge to look_ahead beyond its front edge.
 Points beside the body block an offset outright (the robot would slide into them); points
-ahead limit how far it can drive.
+ahead limit how far it can drive. For driving on (passing), a point beside only blocks the
+body that touches it. bounds() gives the offsets around one that keep a gap to the nearest
+points ahead or beside on either side: how far the robot slides, the lane it drives in.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ import math
 import numpy as np
 
 from dharma_navigation.core.path.route import Route
+from dharma_navigation.core.sweep import ALLOWANCE_M
 from dharma_utils.robot import Footprint
 
 MARGIN_M = 0.5
@@ -86,19 +89,57 @@ class Corridor:
             side = np.where(np.abs(cross) > np.abs(side), cross, side)
         return np.copysign(np.hypot(rel[:, 0], rel[:, 1]), side)
 
-    def free_distances(self, s_pts, d_pts, s_robot: float, offsets, extra=0.0) -> np.ndarray:
-        """Return the free distance ahead of the front edge per offset; 0 when blocked beside."""
+    def free_distances(
+        self, s_pts, d_pts, s_robot: float, offsets, extra=0.0, passing: bool = False
+    ) -> np.ndarray:
+        """
+        Return the free distance ahead of the front edge per offset; 0 when blocked beside.
+
+        passing: a point beside the body blocks an offset only when the body touches it
+        (ALLOWANCE_M): the robot passes it parallel and never comes closer, which the motion
+        guard and the protective field allow too. Without it, the clearance band beside counts.
+        """
         offsets = np.atleast_1d(np.asarray(offsets, dtype=float))
         free = np.full(offsets.shape, math.inf)
         if np.size(s_pts) == 0:
             return free
         fp = self.footprint
         width = fp.half_width + self.clearance + np.broadcast_to(extra, offsets.shape)
-        band = np.abs(d_pts[None, :] - offsets[:, None]) < width[:, None]
+        apart = np.abs(d_pts[None, :] - offsets[:, None])
+        band = apart < width[:, None]
         ahead = s_pts - (s_robot + fp.front)
         beside = (s_pts >= s_robot - fp.rear) & (ahead <= 0.0)
         in_range = (ahead > 0.0) & (ahead <= self.look_ahead)
         hits = np.where(band & in_range[None, :], ahead[None, :], math.inf)
         free = hits.min(axis=1)
-        free[(band & beside[None, :]).any(axis=1)] = 0.0
+        touching = apart < fp.half_width + ALLOWANCE_M if passing else band
+        free[(touching & beside[None, :]).any(axis=1)] = 0.0
         return free
+
+    def bounds(
+        self, s_pts, d_pts, s_robot: float, at: float, ahead_gap=None, beside_gap=None
+    ) -> tuple[float, float]:
+        """
+        Return the offsets (low, high) around at that keep a gap to the nearest points.
+
+        ahead_gap: to the nearest point ahead (to look_ahead) on either side of at; beside_gap:
+        to the nearest point beside the body (None: those points do not count). An open side
+        is -inf / inf; low > high: nothing fits (something is in the way).
+        """
+        low, high = -math.inf, math.inf
+        if np.size(s_pts) == 0:
+            return low, high
+        fp = self.footprint
+        ahead = s_pts - (s_robot + fp.front)
+        beside = (s_pts >= s_robot - fp.rear) & (ahead <= 0.0)
+        in_range = (ahead > 0.0) & (ahead <= self.look_ahead)
+        for mask, gap in ((in_range, ahead_gap), (beside, beside_gap)):
+            if gap is None:
+                continue
+            d = d_pts[mask]
+            right, left = d[d < at], d[d >= at]
+            if right.size:
+                low = max(low, float(right.max()) + gap)
+            if left.size:
+                high = min(high, float(left.min()) - gap)
+        return low, high

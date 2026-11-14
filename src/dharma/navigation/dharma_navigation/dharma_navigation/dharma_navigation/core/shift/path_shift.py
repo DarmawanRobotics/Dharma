@@ -15,6 +15,20 @@ is held does not leave its offset behind. When the speed limit holds the forward
 caller does: forward=False), the robot still slides sideways toward the committed offset
 (slide, m/s); the motion guard on the 360 deg scan checks that the slide direction is clear.
 
+Passing parallel: points beside the body are passed, not approached, so for the speed limit
+they only count when the body touches them (the motion guard and the protective field allow the
+same). With no offset that has its clearance, the reachable line with nothing ahead wins: the
+robot drives on along a person or a bench beside it until it can slide again.
+
+Reach: the robot slides from where it is up to the clearance of the nearest point beside it on
+either side; away from a point it always may. The current target, also off the grid (a lane's
+middle), is a candidate of its own and keeps its offset with the clearance alone.
+
+Lanes: bounded ahead on both sides (a narrow corridor, between a person and a wall), the lane
+is where the robot drives on with the clearance to the nearest points ahead and the touching
+allowance to those beside. Less than centre_room beside the body, it drives in its middle, at
+once and to the centimetre; with more room, or a side open, the offsets above apply.
+
 Patience: held for patience_sec with no clear offset (a person or a box wider than max_offset
 allows; held by the speed limit, by an emergency or by the caller's motion guard: held), path
 shift searches the offsets up to search_offset with the same rules. The search ends once a
@@ -32,6 +46,7 @@ import numpy as np
 from dharma_navigation.core.config.shift import PathShiftConfig
 from dharma_navigation.core.path.route import Route
 from dharma_navigation.core.shift.corridor import Corridor
+from dharma_navigation.core.sweep import ALLOWANCE_M
 from dharma_utils.robot import RobotProfile
 from dharma_utils.safety import stopping_speed
 
@@ -75,47 +90,51 @@ class PathShift:
         self.return_since: float | None = None
         self.waited = 0.0  # s held with no clear offset
         self.searching = False
+        self.centred = False  # in the middle of a tight lane
 
     def reset(self):
         """Back onto the route itself."""
         self.offset = self.target = 0.0
         self.return_since = None
-        self.waited, self.searching = 0.0, False
+        self.waited, self.searching, self.centred = 0.0, False, False
 
     def choose(
         self, s_pts, d_pts, s_robot: float, lateral: float | None = None
     ) -> tuple[float, float, bool]:
         """Return (offset, free distance, clear) for the obstacles in route coordinates."""
-        candidates = self.candidates if self.searching else self.candidates[self.narrow]
+        cfg, fp = self.config, self.robot.footprint
+        grid = self.candidates if self.searching else self.candidates[self.narrow]
         current = self.target
-        same = np.abs(candidates - current) < 1e-6
-        extra = np.where(same, 0.0, self.config.switch_margin)
-        free = self.corridor.free_distances(s_pts, d_pts, s_robot, candidates, extra)
         start = self.offset if lateral is None else lateral
-        free[~self._reachable(candidates, free <= 0.0, start)] = 0.0
+        # the current target keeps its own clearance (switch_margin for a change); a target off
+        # the grid (a lane's middle) too
+        offsets = np.append(grid, current)
+        extra = np.append(np.full(len(grid), cfg.switch_margin), 0.0)
+        low, high = self.corridor.bounds(
+            s_pts, d_pts, s_robot, start, beside_gap=fp.half_width + cfg.clearance
+        )
+        low, high = min(low, start) - 1e-9, max(high, start) + 1e-9  # away from it: always
+        reachable = (offsets >= low) & (offsets <= high)
+        reachable &= np.abs(offsets) <= float(np.abs(grid).max()) + 1e-9
+        free = self.corridor.free_distances(s_pts, d_pts, s_robot, offsets, extra)
+        free[~reachable] = 0.0
         clear = np.isinf(free)
         if clear.any():
-            cost = np.abs(candidates) + self.config.switch_cost * np.abs(candidates - current)
+            cost = np.abs(offsets) + cfg.switch_cost * np.abs(offsets - current)
             cost[~clear] = math.inf
             i = int(cost.argmin())
-            return float(candidates[i]), math.inf, True
+            return float(offsets[i]), math.inf, True
+        # no offset with its clearance: a reachable line with nothing ahead drives on, points
+        # beside are passed parallel (the current one first, then the robot's own); else the
+        # line with the most room ahead
+        offsets, reachable = np.append(offsets, start), np.append(reachable, True)
+        free = self.corridor.free_distances(s_pts, d_pts, s_robot, offsets, passing=True)
+        free[~reachable] = 0.0
         best = free.max()
-        ties = np.flatnonzero(free >= best - 1e-6)
-        i = int(ties[np.abs(candidates[ties] - current).argmin()])
-        return float(candidates[i]), float(free[i]), False
-
-    @staticmethod
-    def _reachable(candidates: np.ndarray, beside: np.ndarray, start: float) -> np.ndarray:
-        """Return the candidates the robot reaches from start without sliding into a point."""
-        here = int(np.abs(candidates - start).argmin())
-        reachable = np.zeros(len(candidates), dtype=bool)
-        reachable[here] = True
-        for step in (1, -1):
-            i = here + step
-            while 0 <= i < len(candidates) and not beside[i]:
-                reachable[i] = True
-                i += step
-        return reachable
+        ties = np.flatnonzero(reachable & (free >= best - 1e-6))
+        keep = [i for i in (len(grid), len(offsets) - 1) if i in ties]
+        i = keep[0] if keep else int(ties[np.abs(offsets[ties] - current).argmin()])
+        return float(offsets[i]), float(free[i]), bool(np.isinf(free[i]))
 
     def update(
         self,
@@ -143,15 +162,19 @@ class PathShift:
                 self.offset, self.target, 0.0, 0.0, False, True, 0.0, self.searching
             )
         s_pts, d_pts = self.corridor.coordinates(s_robot, points)
+        centre = None if hold else self._lane_centre(s_pts, d_pts, s_robot, lateral)
         if hold:
             self.target, self.return_since, clear = 0.0, None, True
-            self.waited, self.searching = 0.0, False
+            self.waited, self.searching, self.centred = 0.0, False, False
+        elif centre is not None:
+            self.target, self.return_since, clear = centre, None, True
         else:
             proposal, _, clear = self.choose(s_pts, d_pts, s_robot, lateral)
             self._accept(proposal, now)
         self._commit(lateral, dt)
         offsets = [self.target, self.offset, lateral]
-        free = float(self.corridor.free_distances(s_pts, d_pts, s_robot, offsets).min())
+        free = self.corridor.free_distances(s_pts, d_pts, s_robot, offsets, passing=True)
+        free = float(free.min())
         limit = self.speed_limit(free) if forward else 0.0
         if not hold:
             self._patience(clear, held or limit < HOLD_SPEED, dt)
@@ -159,6 +182,28 @@ class PathShift:
         return ShiftOutput(
             self.offset, self.target, limit, free, clear, False, slide, self.searching
         )
+
+    def _lane_centre(self, s_pts, d_pts, s_robot: float, lateral: float) -> float | None:
+        """
+        Return the middle of the tight lane the robot drives in, or None.
+
+        A lane is bounded ahead on both sides (a corridor, between a person and a wall): the
+        clearance to the nearest points ahead, the touching allowance to those beside. Wider
+        than centre_room beside the body, or open on a side, it is no lane to keep to.
+        """
+        cfg, fp = self.config, self.robot.footprint
+        bounds = self.corridor.bounds
+        low, high = bounds(s_pts, d_pts, s_robot, lateral, ahead_gap=fp.half_width + cfg.clearance)
+        if math.isfinite(low) and math.isfinite(high):
+            touch = fp.half_width + ALLOWANCE_M
+            beside_low, beside_high = bounds(s_pts, d_pts, s_robot, lateral, beside_gap=touch)
+            low, high = max(low, beside_low), min(high, beside_high)
+        slack = (high - low) / 2.0  # beyond the clearance on either side, in the middle
+        centre = (low + high) / 2.0 if math.isfinite(slack) else math.inf
+        limit = max(cfg.max_offset, cfg.search_offset) if self.searching else cfg.max_offset
+        tight = cfg.centre_room - cfg.clearance + (cfg.switch_margin if self.centred else 0.0)
+        self.centred = 0.0 <= slack < tight and abs(centre) <= limit + 1e-9
+        return centre if self.centred else None
 
     def _patience(self, clear: bool, held: bool, dt: float):
         """Search up to search_offset once held patience_sec with no clear offset."""

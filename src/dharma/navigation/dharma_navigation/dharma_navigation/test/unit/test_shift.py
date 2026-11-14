@@ -6,7 +6,7 @@ import math
 
 import numpy as np
 import pytest
-from sim import OUT_AND_BACK, route_of, straight_route
+from sim import OUT_AND_BACK, block, line, route_of, straight_route
 
 from dharma_navigation.core.config.shift import PathShiftConfig
 from dharma_navigation.core.shift.path_shift import HOLD_SPEED, PathShift
@@ -30,8 +30,9 @@ def person(x, y, r=0.25, n=12):
 
 
 def choose(points, current=0.0, s_robot=5.0, config=CONFIG):
+    """The robot at its current offset (target and committed) chooses for the points."""
     shift = shifter(config)
-    shift.target = current
+    shift.target = shift.offset = current
     s_pts, d_pts = shift.corridor.coordinates(s_robot, np.asarray(points, float))
     return shift, shift.choose(s_pts, d_pts, s_robot)
 
@@ -267,3 +268,70 @@ def test_an_emergency_holds_the_forward_motion_and_slides_on():
     shift.target = shift.offset = 0.5
     out = shift.update(5.0, 0.0, np.zeros((0, 2)), False, 0.0, 0.05, forward=False)
     assert out.clear and out.speed_limit == 0.0 and out.slide > 0.0
+
+
+def test_a_person_beside_does_not_hold_a_robot_with_nothing_ahead():
+    """Field (L1W): someone 5 cm beside the body, a wall 14 cm on the other side, nothing ahead:
+    it stood until BLOCKED. Points beside are passed parallel (the guard and the field agree)."""
+    shift = shifter()
+    side = np.vstack([person(5.0, 0.33 + 0.25), line(0.0, 20.0, -0.42)])
+    out = shift.update(5.0, 0.0, side, False, 0.0, 0.05)
+    assert out.clear and math.isinf(out.speed_limit) and out.target == pytest.approx(0.0)
+
+
+@pytest.mark.parametrize('end', [5.3, 7.0])
+def test_the_way_back_waits_while_the_robot_drives_on_parallel(end):
+    """Returning to the route past a bench 12 cm beside it, a wall 12 cm on the other side: it
+    drives on along its own line (it waited for them to go away) and returns behind them.
+    end 5.3: both beside only (the parallel pass); 7.0: both go on ahead (a lane)."""
+    shift = shifter()
+    shift.offset, shift.target = 0.6, 0.0  # on its way back
+    benches = np.vstack([block(3.0, end, -0.4, 0.20), block(3.0, end, 1.0, 2.0)])
+    out = shift.update(5.0, 0.6, benches, False, 0.0, 0.05)
+    assert out.target == pytest.approx(0.6, abs=0.02) and math.isinf(out.speed_limit)
+    assert shift.centred is (end > 5.4)
+    t, lateral = 0.0, 0.6
+    for _ in range(200):  # past them, nothing around: back onto the route
+        out = shift.update(9.0, lateral, np.zeros((0, 2)), False, t, 0.05)
+        lateral, t = out.offset, t + 0.05
+    assert out.target == 0.0
+
+
+def test_sliding_away_from_a_point_beside_is_always_reachable():
+    """2 cm from a bench beside it: every offset away from it is reachable (the old 10 cm steps
+    stopped at the first one still within the clearance)."""
+    _, (offset, _, clear) = choose(block(3.0, 7.0, -0.4, 0.30), current=0.6)
+    assert clear and 0.30 + 0.28 + 0.10 <= offset <= 0.8 + 1e-9
+
+
+def test_a_narrow_corridor_is_driven_in_its_middle():
+    """A corridor 0.80 m wide (the body 0.56 m) whose middle is 5 cm right of the route: no
+    offset of the 10 cm steps has the clearance; its middle has, to the centimetre."""
+    shift = shifter()
+    corridor = np.vstack([block(6.0, 10.0, 0.35, 2.5), block(6.0, 10.0, -2.5, -0.45)])
+    out = shift.update(5.0, 0.0, corridor, False, 0.0, 0.05)
+    assert out.clear and out.target == pytest.approx(-0.05, abs=1e-6)
+    out = shift.update(7.0, -0.05, corridor, False, 0.05, 0.05)  # inside, in the middle
+    assert out.target == pytest.approx(-0.05, abs=1e-6) and math.isinf(out.speed_limit)
+
+
+def test_a_corridor_without_room_for_the_clearance_is_not_entered():
+    shift = shifter()
+    corridor = np.vstack([block(5.8, 10.0, 0.36, 2.5), block(5.8, 10.0, -2.5, -0.36)])
+    out = shift.update(5.0, 0.0, corridor, False, 0.0, 0.05)  # 0.4 m before it
+    assert not out.clear and out.speed_limit == 0.0
+
+
+def test_a_wide_lane_keeps_the_route():
+    shift = shifter()
+    hall = np.vstack([block(6.0, 10.0, 1.0, 2.5), block(6.0, 10.0, -2.5, -0.6)])
+    out = shift.update(5.0, 0.0, hall, False, 0.0, 0.05)
+    assert out.clear and out.target == 0.0 and not shift.centred
+
+
+def test_a_target_off_the_grid_keeps_its_clearance_alone():
+    """Leaving a lane's middle (-0.05) between walls beside: it stays there (clearance alone)
+    instead of moving to a 10 cm step that needs the switch margin."""
+    walls = np.vstack([line(3.0, 5.4, 0.35), line(3.0, 5.4, -0.45)])  # beside, ending here
+    _, (offset, _, clear) = choose(walls, current=-0.05)
+    assert clear and offset == pytest.approx(-0.05)
