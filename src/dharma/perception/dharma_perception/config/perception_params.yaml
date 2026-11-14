@@ -39,6 +39,18 @@ lidar_sector_node:
       min_points: 100 # fewer points in a cloud (robot body excluded): LiDAR blind
       regions: 4
       min_region_points: 0 # > 0: also blind when a quarter of the view is empty (covered)
+    depth: # a depth camera pitched down: the low objects near the robot, below the LiDAR
+      enabled: false
+      # realsense2_camera with pointcloud.enable (stream_filter 0: no texture, the whole
+      # depth field); any PointCloud2 in a frame with TF to the base
+      topic: /camera/camera/depth/color/points
+      timeout_sec: 0.3 # older: not merged, the LiDAR alone (required: true, BLOCKED)
+      required: false
+      range_max: 3.0 # m from the camera: the stereo depth error grows with range squared
+      cell_points: 4 # an obstacle needs 4 points in one 5 cm cell (424 x 240 decimated by 2)
+      confirm_radius: 0.15 # m, and such a cell this close in the previous cloud too
+      floor_fit: true # heights above the floor the camera sees, not the mount's nominal one
+      memory_sec: 6.0 # s, its obstacles out of its view (a box beside the robot) stay this long
 
 apriltag_throttle:
   ros__parameters:
