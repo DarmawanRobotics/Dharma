@@ -49,3 +49,21 @@ class PathShiftConfig:
         unit='m',
         doc='a lane with less room beside the body is driven in its middle (<= clearance: off)',
     )
+
+
+@dataclass(frozen=True)
+class DetourConfig:
+    """Turning in place toward a gap and driving through it when sliding does not get on."""
+
+    enabled: bool = param(True, doc='turn toward a gap and drive through it when stuck')
+    after_sec: float = param(
+        1.5, min=0.5, max=600.0, unit='s', doc='stuck this long while following: detour'
+    )
+    max_angle_deg: float = param(
+        75.0, min=5.0, max=135.0, unit='deg', doc='headings this far off the route direction'
+    )
+    length: float = param(2.0, min=0.3, max=10.0, unit='m', doc='longest straight run')
+    min_progress: float = param(
+        0.3, min=0.0, max=5.0, unit='m', doc='a run must take the robot this far along the route'
+    )
+    speed: float = param(0.25, min=0.05, max=1.0, unit='m/s', doc='speed on the run')

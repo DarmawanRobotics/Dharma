@@ -10,6 +10,7 @@ from rig import Rig, S, is_zero, person
 from sim import LOOP, OUT_AND_BACK, block, line, route_of, straight_route
 
 from dharma_navigation.core.config.follower import FollowerConfig, SafetyConfig
+from dharma_navigation.core.config.shift import DetourConfig
 from dharma_navigation.core.follower.state import ALLOWED, TransitionError, check_transition
 from dharma_utils.math import Pose2D
 
@@ -191,8 +192,9 @@ def test_guard_held_shift_still_slides_past():
 
 def test_a_box_wider_than_max_offset_is_passed_after_the_patience():
     """Field (L1W): it waited in front of it until BLOCKED. It waits patience_sec, searches up to
-    search_offset, goes around and back onto the route."""
-    rig = Rig(route_of(straight_route(0.0, 14.0)))
+    search_offset, goes around and back onto the route (the search alone: no detour)."""
+    config = FollowerConfig(require_localization=False, detour=DetourConfig(enabled=False))
+    rig = Rig(route_of(straight_route(0.0, 14.0)), config)
     rig.obstacles = np.array([(6.0, y) for y in np.arange(-0.9, 0.91, 0.05)])
     assert rig.follower.start(rig.pose)[0]
     rig.run(45.0)

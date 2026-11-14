@@ -12,6 +12,7 @@ from sim import route_of, straight_route
 from dharma_navigation.core.avoidance import POLICIES, AvoidanceOut, AvoidanceShared
 from dharma_navigation.core.config.avoidance import AvoidanceConfig
 from dharma_navigation.core.config.follower import FollowerConfig, SafetyConfig
+from dharma_navigation.core.config.shift import DetourConfig
 from dharma_navigation.core.controllers import CONTROLLERS, Bias, ControllerLimits, TrackRequest
 from dharma_navigation.core.separation import protective_distance
 from dharma_utils.math import Pose2D
@@ -47,9 +48,9 @@ def test_held_pull_back_goes_on_parallel_to_the_route():
     assert all(d.report.state is not S.BLOCKED for d in rig.decisions)
 
 
-def drive_past(y: float, shared: AvoidanceShared, seconds: float = 40.0) -> Rig:
+def drive_past(y: float, shared: AvoidanceShared, seconds: float = 40.0, config=REACTIVE) -> Rig:
     """Close the loop: VFH on the front scan, the follower on the 360 deg sector scan."""
-    rig = Rig(route_of(straight_route(0.0, 10.0)), REACTIVE)
+    rig = Rig(route_of(straight_route(0.0, 10.0)), config)
     rig.sectors = 72
     rig.obstacles = person(4.0, y, n=72)
     config = AvoidanceConfig()
@@ -72,8 +73,10 @@ def test_reactive_avoidance_passes_a_person_on_the_route(y):
 
 
 def test_policy_reacting_inside_the_guard_stopping_reach_cannot_pass():
-    """The old safe_distance (1.0 m): VFH sees the person only once the guard has stopped."""
-    rig = drive_past(0.0, AvoidanceShared(safe_distance=1.0, body_margin=0.10))
+    """The old safe_distance (1.0 m): VFH sees the person only once the guard has stopped (the
+    policy alone: no detour)."""
+    config = FollowerConfig(**{**vars(REACTIVE), 'detour': DetourConfig(enabled=False)})
+    rig = drive_past(0.0, AvoidanceShared(safe_distance=1.0, body_margin=0.10), config=config)
     assert rig.state is S.BLOCKED and rig.pose.x < 3.5
 
 

@@ -4,9 +4,7 @@ The path follower as a pure state machine: Follower.tick(inputs) -> Decision.
 The node feeds it the pose, scans and avoidance once per control tick and publishes the
 decision; services and status topics call its methods. It never publishes by itself, so every
 path through it can be tested without ROS. Zero commands: once on entering INACTIVE or a final
-state, every tick while paused, held by a stale input or an emergency. A path-shifting robot
-that follows the route (path_shift.emergency_slide) is only held forward by an emergency: the
-forward speed drops to 0 at once and it may still slide sideways out of the cone, guarded.
+state, every tick while paused, held by a stale input or an emergency (see Phases, detour).
 """
 
 from __future__ import annotations
@@ -17,6 +15,7 @@ from dharma_navigation.core.config.follower import FollowerConfig
 from dharma_navigation.core.controllers.base import Command, PathController
 from dharma_navigation.core.follower.approach import FinalApproach
 from dharma_navigation.core.follower.command import CommandShaper
+from dharma_navigation.core.follower.detour import Detour, DetourSteps
 from dharma_navigation.core.follower.guard import MotionGuard
 from dharma_navigation.core.follower.pause import PauseReasons
 from dharma_navigation.core.follower.phases import Phases
@@ -41,7 +40,7 @@ from dharma_utils.robot import RobotProfile
 S = FollowerState
 
 
-class Follower(Phases, ReverseSteps):
+class Follower(Phases, ReverseSteps, DetourSteps):
     """Follow a route: join it, follow it, stop at its stop points, reach its end."""
 
     def __init__(self, config: FollowerConfig, robot: RobotProfile, controller: PathController):
@@ -59,7 +58,7 @@ class Follower(Phases, ReverseSteps):
         self.target, self.goal, self.timer, self.lap = 0, False, 0.0, 0
         self.zero_pending = False
         self.forward_held = False  # this tick: an emergency holds the forward motion only
-        self.reverse, self.block_note = Reverse(), ''
+        self.reverse, self.detour, self.block_note = Reverse(), Detour(), ''
         self.message = 'no route: call navigation/set_path or navigation/load_path'
         self.events, self.debug, self.inspect = [], {}, None
 
@@ -219,7 +218,7 @@ class Follower(Phases, ReverseSteps):
         """
         scan = inputs.scan
         guarded = self.guard.limit(target, scan.guard_points, scan.blocked)
-        if not guarded.stalled or self.phase is not S.FOLLOWING:
+        if not guarded.stalled or self.phase is not S.FOLLOWING or self.detour.active:
             return guarded
         tracker = self.tracker
         for held in (
@@ -234,6 +233,7 @@ class Follower(Phases, ReverseSteps):
 
     def _hold(self, state, message: str, counts: bool, dt: float = 0.0, pose=None) -> Decision:
         """Publish zero this tick; held by a problem the standing time counts (BLOCKED)."""
+        self.detour.end()
         blocked = self.supervisor.blocked(pose, counts, dt)
         if state is None:
             state = S.BLOCKED if blocked else self.phase
@@ -244,8 +244,7 @@ class Follower(Phases, ReverseSteps):
             check_transition(self.state, state)
             self.state = state
         self.message = message
-        events = self._take_events()
-        return Decision(command, self._report(pose), events, self.inspect, self.debug)
+        return Decision(command, self._report(pose), self._take_events(), self.inspect, self.debug)
 
     def _report(self, pose: Pose2D | None) -> Report:
         reasons = self.pauses.names()
@@ -278,6 +277,7 @@ class Follower(Phases, ReverseSteps):
 
     def _restart(self, s: float):
         self.reverse.end()
+        self.detour.end()
         self.tracker.restart(s)
         self.stops.reset(s)
         self.inspection.cancel()
@@ -289,6 +289,7 @@ class Follower(Phases, ReverseSteps):
 
     def _finish(self, state: FollowerState, message: str = ''):
         self.phase = state
+        self.detour.end()
         self.zero_pending = True
         if message:
             self.message = message
