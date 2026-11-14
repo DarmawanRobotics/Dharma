@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from dharma_navigation.core.config.loader import ProcessingConfig
+from dharma_navigation.core.config.shift import PathShiftConfig
 from dharma_utils.config import nested, param
 
 AVOIDANCE_MODES = ('path_shift', 'reactive', 'off')
@@ -136,34 +137,6 @@ class SafetyConfig:
                 f' human_speed {human_speed:.2f} m/s: the mux stops what the guard allows'
             )
         return problems
-
-
-@dataclass(frozen=True)
-class PathShiftConfig:
-    """Sliding sideways around obstacles (holonomic robots)."""
-
-    max_offset: float = param(0.8, min=0.0, max=5.0, unit='m', doc='furthest from the route')
-    step: float = param(0.1, min=0.02, max=1.0, unit='m', doc='candidate offset spacing')
-    look_ahead: float = param(
-        2.0, min=0.1, max=20.0, unit='m', doc='route ahead of the front edge that must be free'
-    )
-    clearance: float = param(0.1, min=0.0, max=2.0, unit='m', doc='gap kept beside the body')
-    offset_rate: float = param(
-        0.3, min=0.01, max=5.0, unit='m/s', doc='how fast it slides onto a new offset'
-    )
-    max_lead: float = param(
-        0.25, min=0.02, max=2.0, unit='m', doc='the offset leads the robot by at most this'
-    )
-    switch_cost: float = param(0.5, min=0.0, max=10.0, doc='keeps its side (hysteresis)')
-    switch_margin: float = param(
-        0.05, min=0.0, max=1.0, unit='m', doc='extra clearance a new offset needs'
-    )
-    return_delay_sec: float = param(
-        0.5, min=0.0, max=30.0, unit='s', doc='a way back must stay proposed this long'
-    )
-    stop_margin: float = param(
-        0.4, min=0.0, max=5.0, unit='m', doc='stop this far before an obstacle (front edge)'
-    )
 
 
 @dataclass(frozen=True)

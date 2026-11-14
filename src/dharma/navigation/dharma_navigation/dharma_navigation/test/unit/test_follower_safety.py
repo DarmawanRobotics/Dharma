@@ -9,7 +9,9 @@ import pytest
 from rig import ROBOT, Rig, S, is_zero, person
 from sim import route_of, straight_route
 
+from dharma_navigation.core.avoidance import AvoidanceOut
 from dharma_navigation.core.config.follower import FollowerConfig, SafetyConfig, SpeedConfig
+from dharma_navigation.core.config.shift import PathShiftConfig
 from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.core.follower.command import CommandShaper
 from dharma_navigation.core.follower.guard import MotionGuard
@@ -21,6 +23,7 @@ from dharma_utils.robot import Footprint, Limits, RobotProfile
 
 
 def moving_rig(**config):
+    config = {k: v for k, v in config.items() if v is not None}
     rig = Rig(
         route_of(straight_route(0.0, 10.0)), FollowerConfig(require_localization=False, **config)
     )
@@ -125,15 +128,54 @@ def test_blind_scan_blocks_after_the_timeout():
     assert rig.state is S.FOLLOWING
 
 
-def test_emergency_holds_for_the_release_time():
-    rig = moving_rig()
-    rig.avoidance = rig.avoidance.__class__(emergency=True)
-    assert is_zero(rig.tick().command)
-    rig.avoidance = rig.avoidance.__class__()
+@pytest.mark.parametrize('mode', ['path_shift', 'slide_off', 'reactive'])
+def test_emergency_holds_for_the_release_time(mode):
+    """The forward motion stops at once; path shift (emergency_slide) only holds it forward."""
+    shift = PathShiftConfig(emergency_slide=mode != 'slide_off')
+    rig = moving_rig(path_shift=shift, avoidance_mode='reactive' if mode == 'reactive' else None)
+    rig.avoidance = AvoidanceOut(emergency=True)
+    first = rig.tick()
+    assert first.command.vx == 0.0 and first.report.message.startswith('EMERGENCY')
+    assert is_zero(first.command) or mode == 'path_shift'
+    rig.avoidance = AvoidanceOut()
     rig.run(0.5)
-    assert all(is_zero(c) for c in rig.commands[-10:])
+    assert all(c.vx == 0.0 for c in rig.commands[-10:])
+    assert all(is_zero(c) for c in rig.commands[-10:]) or mode == 'path_shift'
     rig.run(1.5)
     assert rig.commands[-1].vx > 0.0
+
+
+def pole_rig(**config):
+    """A 10 cm pole on the route 0.65 m ahead of the robot: inside the emergency cone."""
+    config = FollowerConfig(require_localization=False, **config)
+    rig = Rig(route_of(straight_route(0.0, 12.0)), config, pose=Pose2D(5.3, 0.0, 0.0))
+    rig.obstacles = person(6.0, 0.0, r=0.05, n=8)
+    rig.emergency_zone = (0.75, 60.0)  # obstacle_avoidance_node's shared.emergency_*
+    assert rig.frontal() and rig.follower.start(rig.pose)[0]
+    return rig
+
+
+def test_path_shift_slides_out_of_an_emergency_and_passes():
+    """Field (L1W): a pole in the emergency cone held a path-shifting robot for good, room on
+    both sides. The emergency holds the forward motion only: it slides out, then passes."""
+    rig = pole_rig()
+    held = []
+    for _ in range(int(25.0 / rig.dt)):
+        frontal = rig.frontal()
+        decision = rig.tick()
+        if frontal:
+            held.append(decision.command)
+    assert held and all(c.vx == 0.0 for c in held)  # never toward the cone, never backward
+    assert any(abs(c.vy) > 0.05 for c in held)
+    assert rig.pose.x > 7.0
+    assert all(d.report.state is not S.BLOCKED for d in rig.decisions)
+
+
+def test_emergency_slide_off_holds_everything():
+    rig = pole_rig(path_shift=PathShiftConfig(emergency_slide=False))
+    rig.run(12.0)
+    assert all(is_zero(c) for c in rig.commands)
+    assert rig.state is S.BLOCKED and rig.pose.x == 5.3
 
 
 def test_guard_checks_every_direction_of_the_footprint():

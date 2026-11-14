@@ -8,8 +8,8 @@ import numpy as np
 import pytest
 from sim import OUT_AND_BACK, route_of, straight_route
 
-from dharma_navigation.core.config.follower import PathShiftConfig
-from dharma_navigation.core.shift.path_shift import PathShift
+from dharma_navigation.core.config.shift import PathShiftConfig
+from dharma_navigation.core.shift.path_shift import HOLD_SPEED, PathShift
 from dharma_utils.robot import Footprint, Limits, RobotProfile
 from dharma_utils.safety import stopping_speed
 
@@ -185,3 +185,85 @@ def test_a_point_at_the_outer_corner_still_blocks():
     assert s_pts == pytest.approx([4.7]) and d_pts == pytest.approx([-math.hypot(0.2, 0.1)])
     out = shift.update(3.9, 0.0, np.array([[4.9, -0.1]]), False, 0.0, 0.05, hold=True)
     assert out.free_distance == pytest.approx(4.7 - 3.9 - 0.4)
+
+
+def wide_box(x=5.8, half=0.9):
+    """A box 1.8 m wide across the route: no clear offset within max_offset (0.8 m)."""
+    return np.array([(x, y) for y in np.arange(-half, half + 0.01, 0.05)])
+
+
+def hold_for(shift, points, seconds, t=0.0, s_robot=5.0, lateral=0.0, **kwargs):
+    """Update a robot standing at s_robot for seconds; return the last output and the time."""
+    out = None
+    for _ in range(round(seconds / 0.05)):
+        out = shift.update(s_robot, lateral, points, False, t, 0.05, **kwargs)
+        t += 0.05
+    return out, t
+
+
+def test_held_without_a_clear_offset_searches_after_the_patience():
+    """Field (L1W): a person or box wider than max_offset allows held the robot until BLOCKED.
+    Held patience_sec with no clear offset, path shift searches up to search_offset."""
+    shift = shifter()
+    out, t = hold_for(shift, wide_box(), CONFIG.patience_sec - 0.2)  # 0.4 m ahead: held
+    assert out.speed_limit == 0.0 and not out.clear and not out.searching
+    assert abs(out.target) <= CONFIG.max_offset + 1e-9
+    out, _ = hold_for(shift, wide_box(), 0.4, t)
+    assert out.searching and out.clear
+    assert 0.9 + 0.28 + 0.10 <= abs(out.target) <= CONFIG.search_offset + 1e-9
+    assert out.slide * out.target > 0.0  # sliding toward it, forward still held
+
+
+def test_the_guard_holding_the_robot_counts_as_waiting():
+    """Far enough for path shift's limit, but the caller's guard holds it (held=True)."""
+    shift = shifter()
+    box = wide_box(x=6.0)
+    out, _ = hold_for(shift, box, CONFIG.patience_sec + 0.2)
+    assert out.speed_limit > HOLD_SPEED and not out.searching  # creeping on: not waiting
+    out, _ = hold_for(shifter(), box, CONFIG.patience_sec + 0.2, held=True)
+    assert out.searching and out.clear
+
+
+def test_a_clear_offset_or_moving_on_restarts_the_patience():
+    shift = shifter()
+    _, t = hold_for(shift, wide_box(), CONFIG.patience_sec - 0.5)
+    _, t = hold_for(shift, person(5.8, 0.0), 0.1, t)  # it became passable for a moment
+    out, _ = hold_for(shift, wide_box(), CONFIG.patience_sec - 0.5, t)
+    assert not out.searching
+
+
+def test_the_search_ends_back_near_the_route():
+    shift = shifter()
+    out, t = hold_for(shift, wide_box(), CONFIG.patience_sec + 0.5)
+    assert out.searching
+    lateral, s_robot = out.target, 9.0  # it slid there and passed the box
+    shift.offset = lateral
+    for _ in range(120):
+        out = shift.update(s_robot, lateral, np.zeros((0, 2)), False, t, 0.05)
+        lateral, t = out.offset, t + 0.05  # the robot follows its committed offset
+        if not out.searching:
+            break
+    assert not out.searching and out.target == 0.0
+    assert abs(out.offset) <= CONFIG.max_offset + 1e-9
+
+
+def test_near_a_stop_point_there_is_no_search():
+    shift = shifter()
+    out, t = hold_for(shift, wide_box(), CONFIG.patience_sec + 0.5)
+    assert out.searching
+    out, _ = hold_for(shift, wide_box(), 1.0, t, hold=True)
+    assert not out.searching and out.target == 0.0
+
+
+def test_search_offset_within_max_offset_never_searches():
+    config = PathShiftConfig(search_offset=0.8)
+    out, _ = hold_for(shifter(config), wide_box(), 10.0)
+    assert not out.searching and not out.clear and abs(out.target) <= 0.8 + 1e-9
+
+
+def test_an_emergency_holds_the_forward_motion_and_slides_on():
+    """forward=False: speed limit 0 on a clear corridor; the slide toward the offset goes on."""
+    shift = shifter()
+    shift.target = shift.offset = 0.5
+    out = shift.update(5.0, 0.0, np.zeros((0, 2)), False, 0.0, 0.05, forward=False)
+    assert out.clear and out.speed_limit == 0.0 and out.slide > 0.0

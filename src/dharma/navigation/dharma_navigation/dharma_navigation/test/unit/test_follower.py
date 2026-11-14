@@ -189,6 +189,22 @@ def test_guard_held_shift_still_slides_past():
     assert all(d.report.state is not S.BLOCKED for d in rig.decisions)
 
 
+def test_a_box_wider_than_max_offset_is_passed_after_the_patience():
+    """Field (L1W): it waited in front of it until BLOCKED. It waits patience_sec, searches up to
+    search_offset, goes around and back onto the route."""
+    rig = Rig(route_of(straight_route(0.0, 14.0)))
+    rig.obstacles = np.array([(6.0, y) for y in np.arange(-0.9, 0.91, 0.05)])
+    assert rig.follower.start(rig.pose)[0]
+    rig.run(45.0)
+    shift = rig.follower.config.path_shift
+    offsets = [d.debug.get('offset', 0.0) for d in rig.decisions]
+    assert shift.max_offset < max(map(abs, offsets)) <= shift.search_offset + 1e-9
+    assert rig.pose.x > 9.0 and abs(rig.pose.y) < 0.1
+    assert not rig.follower.tracker.shift.searching
+    assert all(d.report.state is not S.BLOCKED for d in rig.decisions)
+    assert any('searching' in d.report.message for d in rig.decisions)
+
+
 def test_stop_point_at_a_corner_facing_a_wall_is_reached():
     """Open item: a stop at a corner facing a wall 0.8 m ahead held the robot at x = 3.9."""
     from dharma_utils.io import RoutePoint

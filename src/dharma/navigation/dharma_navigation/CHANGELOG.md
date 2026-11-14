@@ -28,9 +28,17 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - `safety.pass_margin` (0.15 m, the mux's `field.margin`).
 - `safety.lateral_margin` (0.10 m, the mux's), `safety.stall_distance`, `safety.stall_yaw_deg`,
   `path_shift.max_lead`, `shared.body_margin`, `control_node` (field margins checked once).
+- Path shift patience: held `path_shift.patience_sec` (3 s) with no clear offset, it searches the
+  offsets up to `path_shift.search_offset` (1.5 m) and goes around a person or box wider than
+  `max_offset` allows (it stood BLOCKED in front of it); back near the route the search ends.
 
 ### Changed
 
+- An emergency (obstacle in the cone of `obstacle_avoidance_node`) holds a following,
+  path-shifting robot only forward: `vx` 0 at once, the slide toward its offset goes on, guarded
+  (`path_shift.emergency_slide`, default on; off: zero as before). Field (L1W): a pole in the
+  cone held the robot for good with room on both sides.
+- `PathShiftConfig` lives in `core/config/shift.py` (still imported by `core/config/follower.py`).
 - Every module starts with `from __future__ import annotations`; ruff targets Python 3.8.
 - Launch uses `dharma_utils.ros.launch.node` (respawn where the distro has it, `--log-level`
   as ROS arguments on every distro) and `node_overrides` for set arguments.
