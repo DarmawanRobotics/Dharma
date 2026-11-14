@@ -1,7 +1,8 @@
-"""In-process test of odometry_monitor_node: typed status, restart event, turn in place."""
+"""In-process test of odometry_monitor_node: typed status, restart event, turn in place, trip."""
 
 from __future__ import annotations
 
+import json
 import math
 import time
 
@@ -10,8 +11,9 @@ import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
 from std_msgs.msg import Empty
+from std_srvs.srv import Trigger
 
-from dharma_interfaces.msg import OdometryStatus
+from dharma_interfaces.msg import OdometryStatus, TripStatus
 from dharma_odometry.odometry_monitor_node import OdometryMonitorNode
 from dharma_utils.ros import LATCHED, compat
 from dharma_utils.testing import Collector
@@ -20,16 +22,18 @@ from dharma_utils.testing import Collector
 class Rig:
     """The monitor, a helper node publishing /Odometry and collecting the outputs."""
 
-    def __init__(self, name: str):
+    def __init__(self, name: str, trip_file: str = ''):
         self.node = OdometryMonitorNode(
             parameter_overrides=[
                 Parameter('imu_topic', value=''),
                 Parameter('leg_odom_topic', value=f'/{name}/leg_odom'),
                 Parameter('robot.limits.max_vx', value=1.0),
+                Parameter('trip.file', value=trip_file),  # never the real ~/.dharma
             ]
         )
         self.helper = rclpy.create_node(f'{name}_helper')
         self.status = Collector(self.helper, OdometryStatus, 'odometry/status', LATCHED)
+        self.trip = Collector(self.helper, TripStatus, 'odometry/trip', LATCHED)
         self.restarts = Collector(self.helper, Empty, 'odometry/restarted', 10)
         self.pub = self.helper.create_publisher(Odometry, '/Odometry', 10)
         self.executor = SingleThreadedExecutor()
@@ -60,7 +64,15 @@ class Rig:
         self.pub.publish(msg)
         self.spin(0.1)
 
+    def call(self, client, timeout: float = 5.0):
+        future = client.call_async(Trigger.Request())
+        end = time.monotonic() + timeout
+        while not future.done() and time.monotonic() < end:
+            self.spin(0.02)
+        return future.result()
+
     def close(self):
+        self.node.run_shutdown_hooks()
         self.executor.shutdown()
         self.helper.destroy_node()
         self.node.destroy_node()
@@ -116,3 +128,42 @@ def test_invalid_parameter_set_is_rejected():
     finally:
         node.destroy_node()
         compat.try_shutdown()
+
+
+def test_trip_is_counted_kept_across_a_restart_and_reset(tmp_path):
+    """odometry/trip from the poses; the totals survive a restart; odometry/trip_reset zeroes."""
+    file = str(tmp_path / 'trip.json')
+    compat.init()
+    rig = Rig('monitor_trip', trip_file=file)
+    try:
+        rig.wait_matched()
+        for k in range(1, 31):  # 3 s at 0.5 m/s
+            rig.odom(x=0.05 * k)
+        rig.spin(0.6)
+        last = rig.trip.last
+        assert 1.3 < last.distance < 1.6
+        assert 0.4 < last.speed < 0.6 and 0.4 < last.max_speed < 0.6
+        assert 0.4 < last.average < 0.6 and 2.5 < last.moving_sec < 3.2
+        assert last.since.sec > 1_600_000_000  # wall clock of the reset (the start here)
+    finally:
+        rig.close()
+    with open(file, encoding='utf-8') as f:
+        kept = json.load(f)
+    assert 1.3 < kept['distance_m'] < 1.6
+
+    rig = Rig('monitor_trip2', trip_file=file)  # the robot restarts
+    try:
+        rig.wait_matched()
+        rig.spin(0.6)
+        assert abs(rig.trip.last.distance - kept['distance_m']) < 1e-3
+        reset = rig.helper.create_client(Trigger, 'odometry/trip_reset')
+        assert reset.wait_for_service(timeout_sec=5.0)
+        response = rig.call(reset)
+        assert response.success and 'was 1.' in response.message
+        rig.spin(0.6)
+        assert rig.trip.last.distance == 0.0 and rig.trip.last.max_speed == 0.0
+    finally:
+        rig.close()
+        compat.try_shutdown()
+    with open(file, encoding='utf-8') as f:
+        assert json.load(f)['distance_m'] == 0.0

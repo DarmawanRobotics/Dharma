@@ -95,6 +95,37 @@ class TiltConfig:
 
 
 @dataclass(frozen=True)
+class TripConfig:
+    """Trip meter: distance and speeds of the estimator since the last reset (odometry/trip)."""
+
+    enabled: bool = param(True, live=False, doc='odometry/trip and odometry/trip_reset')
+    file: str = param(
+        '~/.dharma/trip.json', live=False, doc='totals kept across restarts; empty: not kept'
+    )
+    step_m: float = param(
+        0.05, min=0.001, max=1.0, unit='m', doc='distance grows in steps of this (pose noise: 0)'
+    )
+    window_sec: float = param(
+        1.0, min=0.1, max=10.0, unit='s', doc='the current speed over this window'
+    )
+    moving_mps: float = param(
+        0.05, min=0.0, max=1.0, unit='m/s', doc='slower counts as standing (moving time, speed 0)'
+    )
+    gap_sec: float = param(
+        1.0, min=0.1, max=60.0, unit='s', doc='a longer pose gap counts nothing across it'
+    )
+    max_mps: float = param(
+        3.0, min=0.1, max=50.0, unit='m/s', doc='a faster step is a jump, not travelled'
+    )
+    period_sec: float = param(
+        0.5, min=0.05, max=10.0, unit='s', live=False, doc='odometry/trip period'
+    )
+    save_sec: float = param(
+        10.0, min=1.0, max=3600.0, unit='s', live=False, doc='totals written at most this often'
+    )
+
+
+@dataclass(frozen=True)
 class MonitorConfig:
     """odometry_monitor_node: when the estimator's odometry can be trusted."""
 
@@ -119,6 +150,7 @@ class MonitorConfig:
     jump: JumpConfig = nested(JumpConfig)
     speed: SpeedConfig = nested(SpeedConfig)
     tilt: TiltConfig = nested(TiltConfig)
+    trip: TripConfig = nested(TripConfig)
 
     def validate(self) -> list[str]:
         """Return cross-field problems."""

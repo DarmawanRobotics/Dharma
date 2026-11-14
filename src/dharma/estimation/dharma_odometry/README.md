@@ -32,7 +32,7 @@ bringup starts both). The defaults are for a Livox Mid-360 indoors.
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | estimator               | `method:=fast_lio` (default), `leg_kilo` ([below](#leg-kilo)), or `external` when a simulator or another estimator publishes `/Odometry`                                                                             |
 | `wait_still`            | launch prefix of the estimator: holds its start, and every respawn, until the IMU is still and level (at most `max_tilt_deg`, 3 deg), since both estimators take gravity and the IMU biases from their first samples |
-| `odometry_monitor_node` | `odometry/status` and `odometry/restarted`, see [Monitor](#monitor)                                                                                                                                                  |
+| `odometry_monitor_node` | `odometry/status` and `odometry/restarted`, see [Monitor](#monitor); `odometry/trip`, see [Trip](#trip)                                                                                                              |
 
 | Interface                       | Type                                        |                                                                                        |
 | ------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -41,14 +41,16 @@ bringup starts both). The defaults are for a Livox Mid-360 indoors.
 | IMU (`imu_topic`)               | `sensor_msgs/Imu`                           | stillness and tilt (input)                                                             |
 | `odometry/status`               | `dharma_interfaces/OdometryStatus`, latched | `state` (`INITIALIZING`, `OK`, `DEGRADED`, `LOST`), `speed` m/s, `tilt` rad, `message` |
 | `odometry/restarted`            | `std_msgs/Empty`                            | the odom frame was reset: `map → odom` must be re-estimated                            |
+| `odometry/trip`                 | `dharma_interfaces/TripStatus`, latched     | distance, moving time, speed now, average and top speed since the last reset           |
+| `odometry/trip_reset`           | `std_srvs/Trigger` (service)                | start the trip again from zero                                                         |
 
 ## Monitor
 
 | State          | When                                                                                                                                                |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | --- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `INITIALIZING` | no `/Odometry` yet (wait_still is holding the estimator)                                                                                            |
 | `LOST`         | no `/Odometry` for `stale_sec`; a jump (a step faster than `jump.speed_factor` × the robot speed limit `robot.limits`) or a restart, for `hold_sec` |
-| `DEGRADED`     | `                                                                                                                                                   | z   | `above`max_z_drift_m`on a flat floor; odom tilted against gravity by more than`tilt.max_deg` while standing still; the speed test in alarm |
+| `DEGRADED`     | \|z\| above `max_z_drift_m` on a flat floor; odom tilted against gravity by more than `tilt.max_deg` while standing still; the speed test in alarm  |
 | `OK`           | otherwise                                                                                                                                           |
 
 - **Restart.** A fresh estimator starts at the identity pose. A restart is a pose back at the
@@ -64,6 +66,23 @@ bringup starts both). The defaults are for a Livox Mid-360 indoors.
   the estimator started tilted and z drifts with distance. A robot standing on a ramp tilts its
   body, not odom, and stays `OK`. Assumes the IMU axes are the `/Odometry` body axes (FAST-LIO,
   Leg-KILO); set `imu_topic: ""` for an estimator where they are not.
+
+## Trip
+
+`odometry/trip` counts how far the robot went and how fast since the last reset
+(`ros2 service call /odometry/trip_reset std_srvs/srv/Trigger`), from the estimator poses of
+`/Odometry`, so it also counts while nobody watches. The totals are written to `trip.file`
+(`~/.dharma/trip.json`, at most every `trip.save_sec`, at once on a reset and at shutdown) and
+continue after a restart.
+
+- **Distance** is planar (x, y) and grows by whole steps of `trip.step_m` (5 cm): the pose noise
+  of a standing robot adds nothing.
+- **Moving time** is the time between two counted steps covered at `trip.moving_mps` or faster;
+  **average** is distance / moving time, the speed while the robot walks.
+- **Speed** is the straight distance over the last `trip.window_sec` (0 below `trip.moving_mps`
+  and until the window is nearly full); **top speed** is its highest value.
+- Nothing is counted across a gap: silence longer than `trip.gap_sec`, a step faster than
+  `trip.max_mps`, or a jump or restart of the estimator (see [Monitor](#monitor)).
 
 ## Parameters
 
@@ -111,6 +130,15 @@ Defaults in the dataclasses (`dharma_odometry/core/config.py`), sensor values in
 | `speed.leg_timeout_sec`                                                             | `0.3`                       | older leg odometry is not compared [s]                       |
 | `tilt.max_deg`                                                                      | `5.0`                       | odom z against gravity above this; 0: off [deg]              |
 | `tilt.still_sec`, `tilt.max_gyro_rad_s`, `tilt.max_acc_rel_std`, `tilt.min_samples` | `1.0`, `0.03`, `0.01`, `20` | when the IMU counts as still for the tilt                    |
+| `trip.enabled`                                                                      | `true`                      | odometry/trip and odometry/trip_reset                        |
+| `trip.file`                                                                         | `~/.dharma/trip.json`       | totals kept across restarts; empty: not kept                 |
+| `trip.step_m`                                                                       | `0.05`                      | distance grows in steps of this (pose noise: 0) [m]          |
+| `trip.window_sec`                                                                   | `1.0`                       | the current speed over this window [s]                       |
+| `trip.moving_mps`                                                                   | `0.05`                      | slower counts as standing (moving time, speed 0) [m/s]       |
+| `trip.gap_sec`                                                                      | `1.0`                       | a longer pose gap counts nothing across it [s]               |
+| `trip.max_mps`                                                                      | `3.0`                       | a faster step is a jump, not travelled [m/s]                 |
+| `trip.period_sec`                                                                   | `0.5`                       | odometry/trip period [s]                                     |
+| `trip.save_sec`                                                                     | `10.0`                      | totals written at most this often [s]                        |
 
 </details>
 
