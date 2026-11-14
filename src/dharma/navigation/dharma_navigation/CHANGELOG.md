@@ -9,6 +9,14 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- Detours (`detour.*`): stuck while following (slower than 0.1 m/s for `detour.after_sec`,
+  1.5 s, not near a stop point), the robot turns in place toward a gap and drives a straight
+  run through it, the body turned onto the heading checked with the guard's model (rotation
+  room, swept footprint, margins), within `detour.max_angle_deg` of the route direction, up to
+  `detour.length` and no further from the route than path shift goes; the run that gets
+  furthest along the route wins. It ends as soon as the way along the route opens again. Field
+  (L1W): walls too close to slide with a box ahead, and a robot that cannot strafe behind a
+  person, stood BLOCKED with a gap they pass facing it.
 - Docking and charging: `docking_node` (`docking/dock`, `docking/undock`, `docking/cancel`,
   `docking/status` `DockingStatus`, `docking/goal`). It finds the dock through the dock tag on
   TF (`tag.frame`, any detector: apriltag_ros, ArUco), centres on the tag's approach line, walks

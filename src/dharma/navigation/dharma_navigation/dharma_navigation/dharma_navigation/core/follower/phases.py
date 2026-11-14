@@ -43,6 +43,9 @@ class Phases:
             return self._route_end()
         window = near + self.robot.footprint.front + self.config.path_shift.look_ahead
         hold = self.stops.ahead(s) <= window
+        detour = self._detour_step(inputs, pose, s, lateral, hold)
+        if detour is not None:
+            return detour
         forward, last = not self.forward_held, self.shaper.last  # emergency: slide only
         out = tracker.step(
             pose, inputs.scan, inputs.avoidance, inputs.now, inputs.dt, slow, hold, forward, last
@@ -151,6 +154,7 @@ class Phases:
         return Command(), f'left stop {self.target}'
 
     def _enter_approach(self, index: int, goal: bool):
+        self.detour.end()
         self.target, self.goal, self.timer = index, goal, 0.0
         self.approach.reset()
         self.tracker.shift.reset()

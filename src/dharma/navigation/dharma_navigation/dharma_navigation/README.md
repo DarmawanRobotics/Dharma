@@ -114,6 +114,20 @@ follower starts over on a new route from where the robot is.
   wait until whatever stood beside it went away), and slides on once it can. It always may
   slide away from something beside it; when the guard holds a slide (someone right beside,
   toward the offset), it goes on parallel to the route.
+- **Detours** (`detour.*`): when sliding does not get the robot on (stuck: slower than 0.1 m/s
+  on average for `detour.after_sec`, 1.5 s, while following and not near a stop point), it
+  turns in place toward a gap and drives through it. Headings within `detour.max_angle_deg`
+  (75°) of the route direction count when the body has room to turn onto them in place (360°
+  scan, `safety.yaw_margin_deg`) and, turned, a clear straight run with the guard's margins, as
+  far as `detour.length` (2 m) and never further from the route than path shift goes. The run
+  that gets furthest along the route wins (at least `detour.min_progress`), a smaller turn
+  breaks a tie. It drives at `detour.speed` (0.25 m/s), guarded; following goes on from there
+  and path shift brings it back. The detour ends as soon as the way along the route is open
+  again (someone stepped aside) or when the guard holds it for 2 s. Status
+  `detour: turning to +45 deg off the route, toward a gap`, then `detour: 1.2 m on at ...`.
+  Sliding stays first: a slide is motion, not stuck. For a gap the robot passes only facing it
+  (a diagonal opening narrower than the body is long, sides too close for the guard to let it
+  slide, a robot that cannot strafe).
 - **Lanes** (path shift): bounded ahead on both sides (a narrow corridor, between a person and
   a wall), with less than `path_shift.centre_room` (0.25 m) beside the body, the robot drives
   in the middle of the lane, to the centimetre (the 10 cm offset steps and the switch margin
@@ -382,6 +396,8 @@ safety values (`safety.stop_margin`, `safety.yaw_margin_deg`, `safety.lateral_ma
 | `path_shift.patience_sec`, `path_shift.search_offset`       | 3.0, 1.5           | s, m: held with no clear offset, search this far          |
 | `path_shift.emergency_slide`                                | true               | an emergency holds only the forward motion (slide out)    |
 | `path_shift.centre_room`                                    | 0.25               | m beside the body: a tighter lane is driven in its middle |
+| `detour.after_sec`, `detour.speed`                          | 1.5, 0.25          | s stuck before a detour (0.5 at least), m/s on its run    |
+| `detour.max_angle_deg`, `detour.length`                     | 75, 2.0            | deg off the route direction, m of one straight run        |
 | `control_node`                                              | `control_mux_node` | mux whose field the guard is checked against ("": off)    |
 | `approach.radius`, `approach.position_tolerance`            | 0.5, 0.05          | m                                                         |
 | `join.max_distance`                                         | 3.0                | m (0: never join)                                         |
