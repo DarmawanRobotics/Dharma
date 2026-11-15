@@ -1,12 +1,4 @@
-"""
-aruco_detector_node: ArUco markers on a camera as TF frames, the drop-in for apriltag_ros.
-
-Subscribes image (rectified, mono8 / rgb8 / bgr8 / rgba8 / bgra8) and camera_info, detects the
-markers of `ids` in `dictionary` and broadcasts each as TF <camera frame> -> <frame> at the
-image stamp, in the tag convention of apriltag_ros (z toward the viewer, x left, y down).
-docking_node finds the dock through that frame (charging_dock by default); localization can
-use the same frames. Feed it through apriltag_throttle (a few frames per second are enough).
-"""
+"""aruco_detector_node: ArUco markers on a camera as TF frames, like apriltag_ros."""
 
 from __future__ import annotations
 

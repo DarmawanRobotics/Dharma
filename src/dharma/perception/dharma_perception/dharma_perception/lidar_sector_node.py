@@ -1,12 +1,4 @@
-"""
-lidar_sector_node: LiDAR points -> perception/sector_scan (front) and perception/safety_scan (360).
-
-Input: the raw serialized Livox CustomMsg (parsed with numpy, no per-point objects) or any
-PointCloud2, and optionally a depth camera's PointCloud2 (depth.*), merged into every scan for
-the low obstacles near the robot. Fail safe: a blind sensor, missing leveling TF, an internal
-error or no usable cloud for input.timeout_sec all publish every sector BLOCKED; without a
-usable depth cloud the scans come from the LiDAR alone (depth.required: BLOCKED).
-"""
+"""lidar_sector_node: LiDAR (and depth camera) points -> front and 360 sector scans."""
 
 from __future__ import annotations
 

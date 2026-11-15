@@ -1,12 +1,4 @@
-"""
-ArUco markers: detection and pose with OpenCV, as TF-ready transforms camera -> tag.
-
-Works on OpenCV 4.2 (Foxy) to 4.7+ (the ArucoDetector API). The pose comes from solvePnP with
-IPPE_SQUARE on the four corners. Tag frames follow the convention of apriltag_ros and of the
-site tag files (z along the plate normal toward the viewer, x to the viewer's left, y down), so
-a site may use either detector: OpenCV's marker frame (x right, y up) is turned by 180 deg
-about z.
-"""
+"""ArUco detection and pose with OpenCV 4.2 to 4.7+, as camera -> tag transforms."""
 
 from __future__ import annotations
 

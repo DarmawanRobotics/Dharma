@@ -1,11 +1,4 @@
-"""
-Short obstacle memory in the odom frame, for the near-field blind zone.
-
-A Mid-360 sees the floor from about 3 m on (-7 deg lower FOV at ~0.5 m): a low object the robot
-walks up to drops below the lowest beam and out of the scan. Obstacle points stay in memory for
-memory_sec, moved with the odometry, and are merged into the safety scan while they are hidden
-below the view; where the sensor can see them, the live scan decides (no trails of people).
-"""
+"""Short obstacle memory in the odom frame for what drops below the sensor's view."""
 
 from __future__ import annotations
 
@@ -27,10 +20,7 @@ class NearField:
 
     @staticmethod
     def of_mount(sensor_to_base: np.ndarray, base_height: float, lower_fov: float) -> NearField:
-        """Build from the sensor mount and the lowest beam elevation (rad, -7 deg on a Mid-360).
-
-        The worst azimuth counts: a mount pitched down sees closer in front, farther behind.
-        """
+        """Build from the sensor mount and its lowest beam (rad); the worst azimuth counts."""
         m = np.asarray(sensor_to_base, dtype=float)
         azimuth = np.radians(np.arange(0.0, 360.0, 2.0))
         beams = np.column_stack(
@@ -108,12 +98,7 @@ class ObstacleMemory:
         return xy[below]
 
     def forget(self, odom_base: Pose2D, seen) -> int:
-        """
-        Forget the cells a sensor sees now; return how many.
-
-        seen(xy) -> bool array, for (N, 2) points in the base frame (core.depth.View.contains):
-        what it sees there now comes in with the next update.
-        """
+        """Forget the cells a sensor sees now (seen(xy) -> bool per point); return how many."""
         if not self._cells:
             return 0
         keys = list(self._cells)

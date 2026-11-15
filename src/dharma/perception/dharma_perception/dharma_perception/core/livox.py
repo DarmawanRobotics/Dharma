@@ -1,18 +1,4 @@
-"""
-Read a serialized Livox CustomMsg straight from its CDR bytes (no ROS or Livox package needed).
-
-rclpy turns every CustomPoint of a deserialized CustomMsg into a Python object: ~20k objects per
-Mid-360 scan, which held the node to ~6 Hz on a Jetson core. The node subscribes with raw=True
-and reads the points here with numpy, as a strided view of the buffer.
-
-Layout (XCDR1, little or big endian, offsets aligned from the end of the 4-byte encapsulation
-header): header (int32 sec, uint32 nanosec, string frame_id), uint64 timebase, uint32 point_num,
-uint8 lidar_id, uint8[3] rsvd, sequence<CustomPoint> points; CustomPoint is uint32 offset_time,
-float32 x y z, uint8 reflectivity tag line, padded to 20 bytes between elements.
-
-Tag byte (Mid-360 protocol): bits 0-1 adhesion between adjacent objects, bits 2-3 rain / fog /
-dust, bits 4-5 other; per field 0 high confidence (normal point), 1 medium, 2 low, 3 reserved.
-"""
+"""Read a serialized Livox CustomMsg from its CDR bytes, without per-point objects."""
 
 from __future__ import annotations
 
@@ -21,6 +7,10 @@ import struct
 
 import numpy as np
 
+# XCDR1 after a 4-byte encapsulation header: header (sec, nanosec, frame_id), uint64 timebase,
+# uint32 point_num, uint8 lidar_id, uint8[3], then CustomPoints of uint32 offset_time,
+# float32 x y z, uint8 reflectivity tag line, 20 bytes apart. Tag bits 0-1 adhesion, 2-3 rain /
+# fog / dust, 4-5 other: 0 high confidence, 1 medium, 2 low, 3 reserved (kept: the safe side).
 ENCAPSULATIONS = {b'\x00\x00': '>', b'\x00\x01': '<'}
 POINT_STRIDE = 20
 POINT_SIZE = 19
@@ -73,11 +63,7 @@ def _header(body: memoryview, order: str) -> tuple[int, int, str, int, int]:
 
 
 def parse_custom_msg(data: bytes) -> LivoxScan:
-    """
-    Return the stamp, frame and valid points of a serialized CustomMsg; raise LivoxError.
-
-    Points at the sensor origin (no return) or not finite are dropped; tags stay aligned.
-    """
+    """Return stamp, frame and valid points of a serialized CustomMsg; raise LivoxError."""
     buf = memoryview(data)
     if len(buf) < 4 or bytes(buf[:2]) not in ENCAPSULATIONS:
         raise LivoxError('not an XCDR1 buffer')
@@ -104,12 +90,7 @@ def parse_custom_msg(data: bytes) -> LivoxScan:
 
 
 def noise_mask(tags: np.ndarray, fields: tuple[str, ...], level: int = 2) -> np.ndarray:
-    """
-    Return True for points flagged as noise: a selected tag field at confidence >= level.
-
-    level 2 drops low-confidence points only, 1 also medium; the reserved value 3 is kept (its
-    meaning is unknown, and keeping a point is the safe side for obstacle detection).
-    """
+    """Return True for points with a selected tag field at confidence >= level."""
     tags = np.asarray(tags, dtype=np.uint8)
     noisy = np.zeros(tags.shape, dtype=bool)
     for name in fields:
