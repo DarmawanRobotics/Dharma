@@ -1,0 +1,17 @@
+# Product file of the Dharma console (ros2 run dharma_console menuconfig --product <this file>).
+# Relative paths are relative to this file; ~ and $VARS are expanded.
+title: My robot
+site_file: /etc/my_robot/site.yaml
+env_file: /etc/my_robot/my_robot.env
+env_example: ../scripts/my_robot.env.example
+layers: [robot.yaml, stack.yaml] # below the site file, lowest first
+restart: sudo systemctl restart my_robot
+hide: [sim_robot_node] # registered nodes this product does not run
+battery_topic: /robot/battery
+report_dir: ~/reports
+report_commands:
+  - journalctl -u my_robot -n 300 --no-pager -o short-iso
+panels:
+  - title: Inspection
+    topic: inspection/status
+    type: std_msgs/msg/String
