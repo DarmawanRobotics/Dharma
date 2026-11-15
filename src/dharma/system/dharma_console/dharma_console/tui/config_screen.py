@@ -8,24 +8,38 @@ import textwrap
 from dharma_console.core.menu import Item, Menu, search
 from dharma_console.core.options import format_value, parse_value
 from dharma_console.core.session import ConfigSession
-from dharma_console.tui import dialogs, help_text
+from dharma_console.tui import dialogs, help_text, mouse
 from dharma_console.tui.canvas import KEY_BACK, KEY_ENTER, KEY_ESC, Canvas, clip
 
 HELP = (
-    'Arrows move, <Enter> opens ---> or edits, <Space> toggles [*], </> searches, '
-    '<?> explains, <d> resets to the default, <s> saves, <Esc> back, <Tab> monitor. '
-    'Right: where the value comes from.'
+    'Tap a line, tap it again (or <Enter>) to open ---> or edit; <Space> toggles [*], '
+    '</> finds, <?> explains, <d> default, <s> saves, <Esc> back. Right: where it comes from.'
 )
 VALUE_WIDTH = 24
+BUTTONS = (
+    ('Save', 'save'),
+    ('Find', 'find'),
+    ('Help', 'help'),
+    ('Default', 'default'),
+    ('Back', 'back'),
+    ('Monitor', 'switch'),
+    ('Quit', 'quit'),
+)
 
 
 class ConfigScreen:
     """The menu stack with a cursor per level."""
 
+    refresh_ms = -1  # nothing changes between keys
+
     def __init__(self, session: ConfigSession):
         self.session = session
         self.stack: list[list] = [[session.menu, 0, 0]]
         self.status = ''
+        self.hits: list[mouse.Hit] = []
+        self.rows: dict[int, int] = {}  # screen row -> item index
+        self.armed: tuple | None = None  # (menu, line) of the last tap
+        self.can_switch = True
 
     @property
     def menu(self) -> Menu:
@@ -41,7 +55,9 @@ class ConfigScreen:
         files = f'site {product.site_file or "-"}   env {product.env_file or "-"}'
         path = ' > '.join(level[0].title for level in self.stack[1:]) or files
         canvas.put(1, 1, clip(path, cols - 2), 'bg')
-        y, x, height, width = 2, 2, rows - 4, cols - 4
+        labels = [b for b in BUTTONS if b[1] != 'switch' or self.can_switch]
+        self.hits, used = mouse.bar(canvas, rows - 1, labels)
+        y, x, height, width = 2, 2, rows - 4 - used, cols - 4
         canvas.box(y, x, height, width, 'box', self.menu.title)
         help_lines = textwrap.wrap(HELP, max(width - 4, 20))[:3]
         for i, line in enumerate(help_lines):
@@ -54,7 +70,7 @@ class ConfigScreen:
         status = self.status
         if pending:
             status = f'{pending} unsaved change(s), <s> saves   {status}'
-        canvas.put(rows - 1, 1, clip(status, cols - 2), 'bg')
+        canvas.put(rows - 1 - used, 1, clip(status, cols - 2), 'bg')
 
     def _items(self, canvas: Canvas, y: int, x: int, height: int, width: int) -> None:
         level = self.stack[-1]
@@ -64,7 +80,9 @@ class ConfigScreen:
             return
         level[1] = min(level[1], len(items) - 1)
         level[2] = min(max(level[2], level[1] - height + 1), level[1])
+        self.rows = {}
         for row, index in enumerate(range(level[2], min(level[2] + height, len(items)))):
+            self.rows[y + row] = index
             text, tag, changed = self.line(items[index])
             selected = index == level[1]
             style = 'select' if selected else 'changed' if changed else 'box'
@@ -120,6 +138,34 @@ class ConfigScreen:
         elif items:
             self._on_item(key, items[level[1]], canvas)
         return None
+
+    def click(self, tap: mouse.Tap, canvas: Canvas) -> str | None:
+        """Handle a tap or the wheel: select a line, open or edit it on a second tap."""
+        level, items = self.stack[-1], self.menu.items
+        if tap.wheel:
+            return self.handle(curses.KEY_DOWN if tap.wheel > 0 else curses.KEY_UP, canvas)
+        action = mouse.hit(self.hits, tap.y, tap.x)
+        if action is not None:
+            return self.act(action, canvas)
+        index = self.rows.get(tap.y)
+        if index is None or not items:
+            return None
+        level[1] = index
+        if self.armed == (id(self.menu), index):  # the second tap on the line opens or edits it
+            self.armed = None
+            self._on_item(KEY_ENTER[0], items[index], canvas)
+        else:
+            self.armed = (id(self.menu), index)
+        return None
+
+    def act(self, action: str, canvas: Canvas) -> str | None:
+        """Do a button: save, find, help, default, back, switch or quit."""
+        keys = {'save': ord('s'), 'find': ord('/'), 'help': ord('?'), 'default': ord('d')}
+        if action in keys:
+            return self.handle(keys[action], canvas)
+        if action == 'back':
+            return self.handle(KEY_ESC, canvas)
+        return action if action in ('switch', 'quit') else None
 
     def _on_item(self, key: int, item: Item, canvas: Canvas) -> None:
         if key in (*KEY_ENTER, curses.KEY_RIGHT) and item.menu is not None:

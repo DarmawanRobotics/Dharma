@@ -88,6 +88,12 @@ def test_json_strings_become_key_value_lines():
     assert generic(SimpleNamespace(data='plain text'))[0].text == 'data: plain text'
 
 
+def test_a_json_status_may_carry_its_level():
+    msg = SimpleNamespace(data='{"status": "offline", "level": "error"}')
+    msg.get_fields_and_field_types = lambda: {'data': 'string'}
+    assert generic(msg) == [Line('status: offline', 'error')]
+
+
 def test_formatting_helpers():
     assert fmt(float('inf')) == 'inf' and fmt(None) == '-' and fmt(0.123) == '0.12'
     assert worst(['ok', 'warn', 'info']) == 'warn'
@@ -140,7 +146,8 @@ def test_busiest_processes_and_names(tmp_path):
     fake_proc(root, 11, 100, b'/usr/bin/python3\0/ws/lib/pkg/fleet_node\0')
     (root / 'uptime').write_text('7200.5 100.0\n')
     reader = SystemReader(proc=str(root))
-    assert reader.read().procs == ()  # no previous reading yet
+    assert reader.read(processes=False).procs == ()
+    assert all(p.cpu == 0.0 for p in reader.read().procs)  # sampled over PROC_SAMPLE_SEC
     fake_proc(root, 10, 400, node)
     snapshot = reader.read()
     assert [p.name for p in snapshot.procs] == ['planner', 'fleet_node']

@@ -30,6 +30,17 @@ class PanelView:
         """Return the worst severity of the lines."""
         return worst(line.level for line in self.lines)
 
+    @property
+    def summary(self) -> str:
+        """Return the overview line: the worst problem (and how many more), else the first two."""
+        problems = [line for line in self.lines if line.level in ('warn', 'error')]
+        if problems:
+            top = max(problems, key=lambda line: SEVERITY.index(line.level))
+            more = f'  (+{len(problems) - 1} more)' if len(problems) > 1 else ''
+            return top.text + more
+        shown = [line for line in self.lines if line.level != 'dim'] or list(self.lines)
+        return ', '.join(line.text for line in shown[:2])
+
 
 def worst(levels) -> str:
     """Return the most severe level, 'info' for none."""

@@ -25,7 +25,9 @@ ros2 run dharma_console monitor --product <product file>
 ros2 run dharma_console monitor --product <product file> --once > report.txt
 ```
 
-Both screens are one program: `<Tab>` switches between them. A product wraps them in its own
+Both screens are one program: the `[Monitor]` / `[Menuconfig]` button (or `<Tab>`) switches
+between them. Everything is a tap away: lines and the `[buttons]` at the bottom take a tap or a
+click (a phone's SSH app, a mouse), the keys below do the same. A product wraps them in its own
 command (Pashupati: `scripts/console.sh`), with its product file and its ROS environment.
 
 ## menuconfig
@@ -49,6 +51,10 @@ the package's own parameter file, the product's files (`layers`), `site` (the si
 file menuconfig writes) and `changed` (not saved yet). Setting a value back to the inherited one
 removes it from the site file, so the site file only holds what this robot changes.
 
+A tap selects a line, a second tap on it opens or edits it (`Enter`); the buttons are
+`[Save]`, `[Find]`, `[Help]`, `[Default]`, `[Back]`, `[Monitor]` and `[Quit]`. Dialogs take taps
+too (`[OK]`, `[Cancel]`, `[Close]`, a choice); a value is still typed on the keyboard.
+
 | Key                |                                                              |
 | ------------------ | ------------------------------------------------------------ |
 | arrows, PgUp, PgDn | move                                                         |
@@ -69,7 +75,19 @@ are still listed, typed by their value, under _Other nodes_.
 
 ## monitor
 
-One screen instead of `top`, `ros2 topic hz` and `ros2 topic echo`, readable for anyone:
+One screen instead of `top`, `ros2 topic hz` and `ros2 topic echo`, readable for anyone: one
+line per part of the robot with its state (`[ OK ]`, `[WARN]`, `[ERR ]`) and the worst problem,
+else what it does now. A tap on a line (or `Enter`) shows that part in detail, `[Back]` (or
+`Esc`) returns:
+
+```
+ Pashupati                                                    16:24:22
+ [ OK ] Robot         Mode: AUTO, E-stop: released
+ [ OK ] Navigation    Route: FOLLOWING, waypoint 120/300, 40.2 m to go
+ [WARN] Health        /livox/lidar 8.2 Hz, expected 10
+ [ OK ] System        CPU 34 % (3 s), load 2.06 / 8 cores, Memory 3.1 / 15.3 GB
+ [Details] [Menuconfig] [Report] [Quit]
+```
 
 | Panel        | From                                                                                   |
 | ------------ | -------------------------------------------------------------------------------------- |
@@ -81,7 +99,14 @@ One screen instead of `top`, `ros2 topic hz` and `ros2 topic echo`, readable for
 | product      | any message on any topic, field by field (`panels` of the product file)                |
 | Warnings     | the newest warnings and errors of `/rosout`                                            |
 
-`r` writes a report (every panel, the whole log since start and the product's
+The CPU share is averaged over 3 s; the load is the 1-minute average of the processes running
+or waiting for a core, shown against the number of cores (below it nothing waits). The monitor
+redraws once a second and scans the processes (the busiest ones) only while System is shown in
+detail or a report is written, so it stays light on a Jetson. A product panel of a
+`std_msgs/String` with a JSON object shows its keys; a `level` key (`ok`, `warn`, `error`) is its
+state.
+
+`[Report]` (or `r`) writes a report (every panel, the whole log since start and the product's
 `report_commands`) to `report_dir` and shows where: send it, or a screenshot, to whoever debugs
 the robot. `--once` prints the same report and exits.
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import curses
 import textwrap
 
+from dharma_console.tui import mouse
 from dharma_console.tui.canvas import KEY_BACK, KEY_ENTER, KEY_ESC, Canvas, clip
 
 
@@ -16,6 +17,16 @@ def _frame(canvas: Canvas, height: int, width: int, title: str) -> tuple[int, in
     y, x = max((rows - height) // 2, 0), max((cols - width) // 2, 0)
     canvas.box(y, x, height, width, 'box', title)
     return y, x, height, width
+
+
+def tapped(key, hits: list[mouse.Hit]) -> tuple[str | None, int]:
+    """Return (the action tapped, the wheel step) of a KEY_MOUSE key; (None, 0) otherwise."""
+    if key != curses.KEY_MOUSE:
+        return None, 0
+    tap = mouse.read()
+    if tap is None:
+        return None, 0
+    return (mouse.hit(hits, tap.y, tap.x) if tap.tap else None), tap.wheel
 
 
 def wrap(lines: list[str], width: int) -> list[str]:
@@ -38,14 +49,17 @@ def message(canvas: Canvas, title: str, lines: list[str]) -> None:
         view = height - 4
         for i, text in enumerate(body[top : top + view]):
             canvas.put(y + 1 + i, x + 2, clip(text, width - 4))
-        hint = '<Enter> close' + ('   up/down scroll' if len(body) > view else '')
-        canvas.put(y + height - 2, x + 2, hint, 'tag')
+        hits = [mouse.Hit(y + height - 2, x + 2, x + 9, 'close')]
+        canvas.put(y + height - 2, x + 2, '[Close]', 'select')
+        if len(body) > view:
+            canvas.put(y + height - 2, x + 10, ' up/down scroll', 'tag')
         key = canvas.win.getch()
-        if key in KEY_ENTER or key in (KEY_ESC, ord('q')):
+        action, wheel = tapped(key, hits)
+        if action or key in KEY_ENTER or key in (KEY_ESC, ord('q')):
             return
-        if key == curses.KEY_DOWN and top + view < len(body):
+        if (key == curses.KEY_DOWN or wheel > 0) and top + view < len(body):
             top += 1
-        elif key == curses.KEY_UP and top > 0:
+        elif (key == curses.KEY_UP or wheel < 0) and top > 0:
             top -= 1
 
 
@@ -61,12 +75,16 @@ def ask(canvas: Canvas, title: str, lines: list[str], buttons: tuple[str, ...]) 
         y, x, height, width = _frame(canvas, len(body) + 5, width, title)
         for i, text in enumerate(body[: height - 5]):
             canvas.put(y + 1 + i, x + 2, clip(text, width - 4))
-        col = x + 2
+        col, hits = x + 2, []
         for i, label in enumerate(buttons):
             style = 'select' if i == choice else 'box'
             canvas.put(y + height - 2, col, f'< {label} >', style)
+            hits.append(mouse.Hit(y + height - 2, col, col + len(label) + 4, str(i)))
             col += len(label) + 5
         key = canvas.win.getch()
+        action, _ = tapped(key, hits)
+        if action is not None:
+            return int(action)
         if key in KEY_ENTER:
             return choice
         if key == KEY_ESC:
@@ -89,6 +107,7 @@ def choose(canvas: Canvas, title: str, choices: list[str], current: int = 0) -> 
         y, x, height, width = _frame(canvas, height, width, title)
         view = height - 4
         top = min(max(cursor - view + 1, 0), max(len(choices) - view, 0))
+        hits = [mouse.Hit(y + height - 2, x + 2, x + 10, 'cancel')]
         for i, label in enumerate(choices[top : top + view]):
             index = top + i
             mark = '(X)' if index == current else '( )'
@@ -96,15 +115,20 @@ def choose(canvas: Canvas, title: str, choices: list[str], current: int = 0) -> 
             canvas.put(
                 y + 1 + i, x + 2, clip(f'{mark} {label}', width - 4).ljust(width - 4), style
             )
-        canvas.put(y + height - 2, x + 2, '<Enter> choose   <Esc> cancel', 'tag')
+            hits.append(mouse.Hit(y + 1 + i, x + 2, x + width - 2, str(index)))
+        canvas.put(y + height - 2, x + 2, '[Cancel]', 'select')
+        canvas.put(y + height - 2, x + 11, ' tap or <Enter> chooses', 'tag')
         key = canvas.win.getch()
+        action, wheel = tapped(key, hits)
+        if action == 'cancel' or key == KEY_ESC:
+            return None
+        if action is not None:
+            return int(action)
         if key in KEY_ENTER or key == ord(' '):
             return cursor
-        if key == KEY_ESC:
-            return None
-        if key == curses.KEY_DOWN:
+        if key == curses.KEY_DOWN or wheel > 0:
             cursor = min(cursor + 1, len(choices) - 1)
-        elif key == curses.KEY_UP:
+        elif key == curses.KEY_UP or wheel < 0:
             cursor = max(cursor - 1, 0)
 
 
@@ -124,15 +148,20 @@ def text_input(canvas: Canvas, title: str, lines: list[str], initial: str) -> st
             start = max(pos - field + 1, 0)
             row = y + height - 3
             canvas.put(row, x + 2, text[start : start + field].ljust(field), 'select')
-            canvas.put(y + height - 2, x + 2, '<Enter> ok   <Esc> cancel', 'tag')
+            hits = [
+                mouse.Hit(y + height - 2, x + 2, x + 6, 'ok'),
+                mouse.Hit(y + height - 2, x + 7, x + 15, 'cancel'),
+            ]
+            canvas.put(y + height - 2, x + 2, '[OK] [Cancel]', 'select')
             canvas.win.move(row, x + 2 + pos - start)
             try:
                 key = canvas.win.get_wch()
             except curses.error:  # no key within the screen's refresh timeout
                 continue
-            if key in ('\n', '\r') or key in KEY_ENTER:
+            action, _ = tapped(key, hits)
+            if action == 'ok' or key in ('\n', '\r') or key in KEY_ENTER:
                 return text
-            if key in ('\x1b', KEY_ESC):
+            if action == 'cancel' or key in ('\x1b', KEY_ESC):
                 return None
             text, pos = _edit(text, pos, key)
     finally:
