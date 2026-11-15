@@ -1,11 +1,4 @@
-"""
-Package conventions checked by every package's test_style.py.
-
-- no Python module above MAX_LINES lines (tests: MAX_TEST_LINES)
-- core/ is pure: no rclpy, ROS message or tf2 imports
-- Node subclasses do not shadow rclpy.node.Node members
-- nothing that breaks on Python 3.8 / Foxy at runtime (dharma_utils.testing.py38)
-"""
+"""Package conventions checked by every package's test_style.py."""
 
 from __future__ import annotations
 
@@ -36,11 +29,7 @@ NODE_BASES = {'Node', 'DharmaNode'}
 
 
 def check_package(root: Path, foxy: bool | None = None) -> list[str]:
-    """Return every convention problem in the Python package(s) under root.
-
-    The Python 3.8 / Foxy checks run when foxy is True, or (None) when the repository's
-    ruff.toml targets py38, i.e. once the repository is ported.
-    """
+    """Return every convention problem under root (Foxy checks when ruff targets py38)."""
     root = Path(root)
     if foxy is None:
         foxy = targets_py38(root)
@@ -74,8 +63,21 @@ def _check_file(path: Path, rel: Path, foxy: bool) -> list[str]:
     if 'core' in rel.parts[:-1] and not is_test:
         problems += [f'{rel}:{line} core/ imports {name}' for name, line in _ros_imports(tree)]
     problems += _shadowed_members(tree, rel)
+    problems += _long_docstrings(tree, rel)
     if foxy:
         problems += py38_problems(text, tree, rel)
+    return problems
+
+
+def _long_docstrings(tree: ast.AST, rel: Path) -> list[str]:
+    """Return the docstrings spanning more than one line (the convention is one line)."""
+    kinds = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+    problems = []
+    for node in ast.walk(tree):
+        doc = ast.get_docstring(node, clean=False) if isinstance(node, kinds) else None
+        if doc and '\n' in doc.strip():
+            line = node.body[0].lineno
+            problems.append(f'{rel}:{line} docstring of more than one line, shorten it')
     return problems
 
 

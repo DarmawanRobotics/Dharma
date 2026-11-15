@@ -1,11 +1,4 @@
-"""
-Type hints of configuration dataclasses on every supported Python (3.8 included).
-
-Modules use ``from __future__ import annotations``, so hints are strings. Python 3.8 cannot
-evaluate PEP 604 (``float | None``) or PEP 585 (``tuple[str, ...]``) strings; there they are
-rewritten to their ``typing`` equivalents before evaluation. Newer Pythons use
-``typing.get_type_hints`` unchanged.
-"""
+"""Type hints of configuration dataclasses on every supported Python (3.8 included)."""
 
 from __future__ import annotations
 

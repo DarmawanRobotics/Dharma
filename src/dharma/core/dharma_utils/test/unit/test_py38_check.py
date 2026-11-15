@@ -103,3 +103,14 @@ def test_numpy_and_rclpy_newer_apis_are_reported():
     assert _lines(problems) == [3, 4, 5, 8], '\n'.join(problems)
     joined = '\n'.join(problems)
     assert 'default_rngs' in joined and 'compat.resolve_topic_name' in joined
+
+
+def test_docstrings_are_one_line(tmp_path):
+    (tmp_path / 'pkg').mkdir()
+    module = tmp_path / 'pkg' / 'mod.py'
+    module.write_text('"""Doc."""\n\n\ndef f():\n    """Return 1."""\n    return 1\n')
+    assert not check_package(tmp_path / 'pkg', foxy=False)
+    module.write_text('"""Doc."""\n\n\ndef f():\n    """\n    Return 1.\n\n    More.\n    """\n')
+    assert check_package(tmp_path / 'pkg', foxy=False) == [
+        'mod.py:5 docstring of more than one line, shorten it'
+    ]

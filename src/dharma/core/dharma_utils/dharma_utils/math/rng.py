@@ -58,12 +58,7 @@ def default_rng(seed=None):
 
 
 def default_rngs(seed=None, n: int = 1) -> list:
-    """
-    Return n independent generators derived from seed (one per worker, robot or trial).
-
-    numpy 1.17+: children of ``SeedSequence(seed)``; older numpy: LegacyGenerators seeded with
-    (seed words, child index), distinct for every child. seed None: fresh entropy.
-    """
+    """Return n independent generators derived from seed (one per worker, robot or trial)."""
     sequence = getattr(np.random, 'SeedSequence', None)  # numpy 1.17+
     if sequence is not None:
         root = seed if isinstance(seed, sequence) else sequence(seed)

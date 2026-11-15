@@ -1,11 +1,4 @@
-"""
-Python 3.8 (ROS 2 Foxy) problems that ruff cannot see.
-
-Runtime features of Python 3.9+ and ROS APIs that differ between distros (use
-dharma_utils.config, dharma_utils.ros.compat and dharma_utils.ros.launch instead).
-
-A line ending in ``# foxy: ok`` is skipped (the compat layer itself).
-"""
+"""Python 3.8 (Foxy) problems ruff cannot see; lines ending in '# foxy: ok' are skipped."""
 
 from __future__ import annotations
 

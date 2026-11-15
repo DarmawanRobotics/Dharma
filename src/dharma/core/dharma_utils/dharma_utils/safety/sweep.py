@@ -12,12 +12,7 @@ from dharma_utils.robot import Footprint
 def translation_clearance(
     footprint: Footprint, ux: float, uy: float, points: np.ndarray, lateral_margin: float = 0.0
 ) -> float:
-    """
-    Distance the footprint can move along the unit direction (ux, uy) before touching a point.
-
-    Points behind the leading edge count only when inside the body corridor; ahead of it the
-    corridor is widened by lateral_margin. A point inside the footprint gives 0.
-    """
+    """Return how far the footprint moves along (ux, uy) before touching a point."""
     p = np.asarray(points, dtype=float).reshape(-1, 2)
     if p.size == 0:
         return math.inf
@@ -34,12 +29,7 @@ def translation_clearance(
 
 
 def rotation_room(footprint: Footprint, points: np.ndarray, direction: float) -> float:
-    """
-    Angle (rad) the footprint can turn in direction sign(direction) before touching a point.
-
-    Only points in the swept ring between the inscribed and circumscribed radius can be hit; a
-    point already inside the footprint gives 0.
-    """
+    """Return the angle (rad) the footprint turns toward sign(direction) before a point."""
     p = np.asarray(points, dtype=float).reshape(-1, 2)
     if p.size == 0:
         return math.inf

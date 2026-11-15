@@ -1,12 +1,4 @@
-"""
-Logging for Dharma nodes and tools.
-
-    log = get_logger('mapper')
-    log.info('scan integrated', points=1200, age_ms=35.2)
-    log.warning('LiDAR slow', hz=6.1, throttle=5.0)
-
-DHARMA_LOG_LEVEL sets the console level, DHARMA_LOG_DIR adds rotated <name>.jsonl files.
-"""
+"""Logging for Dharma: get_logger(name).info(msg, key=value); DHARMA_LOG_LEVEL, DHARMA_LOG_DIR."""
 
 from __future__ import annotations
 

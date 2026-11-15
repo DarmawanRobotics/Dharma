@@ -9,6 +9,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `testing.check_package` reports docstrings of more than one line: the convention is a
+  one-line docstring, details belong in the README or a short comment.
 - `ros.compat`: `init` / `try_shutdown` (repeatable on Foxy), `ExternalShutdownException`,
   `ParameterUninitializedException`, `parameter_descriptor`, `declare_parameter`,
   `parameter_value`, `make_executor`, `create_timer`, `tf_buffer`.
@@ -35,6 +37,7 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- One-line docstrings everywhere; the rationale that mattered kept as short comments.
 - Every module starts with `from __future__ import annotations`; ruff targets py38 (rule `FA`,
   required import).
 - `io.write_tags` checks the pose length itself (no `zip(strict=)`).

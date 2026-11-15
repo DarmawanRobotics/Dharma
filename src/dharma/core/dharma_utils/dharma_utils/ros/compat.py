@@ -1,9 +1,4 @@
-"""
-Differences between the supported ROS 2 distributions (Foxy, Humble, Jazzy) behind one API.
-
-Packages call these helpers instead of checking ``ROS_DISTRO``; every helper detects the
-feature it needs, so a backport or a newer distribution simply takes the modern path.
-"""
+"""Differences between the supported ROS 2 distributions (Foxy, Humble, Jazzy) behind one API."""
 
 from __future__ import annotations
 
@@ -89,14 +84,7 @@ def make_executor(threads: int = 1, context=None):
 
 
 def stop_executor(executor, timeout_sec: float = 2.0) -> bool:
-    """
-    Stop an executor: no callback starts any more and nothing is taken from the middleware.
-
-    Callbacks already running (the worker threads of a multi-threaded executor) get up to
-    timeout_sec to finish. Returns True when everything finished in time. Same behaviour on
-    every distro: Jazzy's Executor.shutdown does not wait for running callbacks and its
-    MultiThreadedExecutor joins its threads without a timeout.
-    """
+    """Stop an executor; running callbacks get timeout_sec to finish; return True if all did."""
     deadline = time.monotonic() + max(timeout_sec, 0.0)
     pool = getattr(executor, '_executor', None)  # MultiThreadedExecutor's ThreadPoolExecutor
     finished = True
@@ -123,12 +111,7 @@ def parameter_descriptor(**fields) -> ParameterDescriptor:
 
 
 def declare_parameter(node, name: str, default, descriptor: ParameterDescriptor, array_type=None):
-    """
-    Declare a parameter and return its value (None when it has none).
-
-    An empty array default needs its element type on statically typed distros: pass the
-    ``Parameter.Type`` as array_type and default None or ().
-    """
+    """Declare a parameter and return its value; an empty array default needs array_type."""
     if default is None or (array_type is not None and len(default) == 0):
         default = array_type if (TYPED_PARAMETERS and array_type is not None) else None
     elif isinstance(default, tuple):
@@ -161,12 +144,7 @@ class _CacheTime(Duration):
 
 
 def resolve_topic_name(node, name: str, *, only_expand: bool = False) -> str:
-    """
-    Return the fully qualified name of topic name as node sees it (namespace, ~, remapping).
-
-    Foxy has no Node.resolve_topic_name: names are expanded there, remapping rules are not
-    applied (the rcl API is missing from Foxy's rclpy).
-    """
+    """Return topic name fully qualified as node sees it (Foxy: without remapping)."""
     resolve = getattr(node, 'resolve_topic_name', None)  # Galactic+
     if resolve is not None:
         return resolve(name, only_expand=only_expand)

@@ -1,10 +1,4 @@
-"""
-Launch helpers that work on Foxy, Humble and Jazzy (launch files never branch on the distro).
-
-Foxy's launch has no ``respawn`` / ``respawn_delay``, no ``Node(ros_arguments=)`` and no
-``GroupAction(forwarding=)``; these helpers use them where they exist. ``node_overrides``
-makes launch arguments win over a package defaults file on Foxy as well.
-"""
+"""Launch helpers that work on Foxy, Humble and Jazzy (launch files never branch on the distro)."""
 
 from __future__ import annotations
 
@@ -54,30 +48,18 @@ def node(
 
 
 def group(actions: list, *, scoped: bool = True, forwarding: bool = True) -> GroupAction:
-    """
-    Return a GroupAction; forwarding=False is honoured where supported (Humble+).
-
-    On Foxy the actions still see the caller's launch configurations, so included launch files
-    must receive every argument explicitly.
-    """
+    """Return a GroupAction; forwarding=False only where supported (Humble+)."""
     if FORWARDING:
         return GroupAction(actions, scoped=scoped, forwarding=forwarding)  # foxy: ok
     return GroupAction(actions, scoped=scoped)
 
 
 def node_overrides(node: str, values: dict) -> list:
-    """
-    Return the ``parameters`` entries that apply values over the package defaults of node.
-
-    launch_ros writes a dict under ``/**``, and Foxy applies the entries under the node's name
-    over ``/**`` ones whatever the file order, so a launch argument passed as a dict would lose
-    against the node's section of the defaults file. The values are therefore also written to
-    a file under node (the key the defaults file uses, usually the node name); the dict stays
-    for a node pushed into a namespace. Values must be plain (resolved, e.g. in an
-    OpaqueFunction); tuples become lists. No values: [].
-    """
+    """Return the parameters entries that apply values over node's package defaults."""
     if not values:
         return []
+    # Foxy applies a node's own section over '/**' whatever the file order, so the values also
+    # go into a file under the node's name; the dict stays for a node pushed into a namespace.
     plain = {name: _plain(value) for name, value in values.items()}
     with tempfile.NamedTemporaryFile(
         'w', prefix=f'{node.strip("/").replace("/", "_")}_overrides_', suffix='.yaml', delete=False
