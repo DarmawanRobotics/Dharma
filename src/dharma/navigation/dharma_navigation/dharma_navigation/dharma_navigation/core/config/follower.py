@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from dharma_navigation.core.config.loader import ProcessingConfig
-from dharma_navigation.core.config.shift import DetourConfig, PathShiftConfig
+from dharma_navigation.core.config.shift import BacktrackConfig, DetourConfig, PathShiftConfig
 from dharma_utils.config import nested, param
 
 AVOIDANCE_MODES = ('path_shift', 'reactive', 'off')
@@ -252,6 +252,7 @@ class FollowerConfig:
     safety: SafetyConfig = nested(SafetyConfig)
     path_shift: PathShiftConfig = nested(PathShiftConfig)
     detour: DetourConfig = nested(DetourConfig)
+    backtrack: BacktrackConfig = nested(BacktrackConfig)
     approach: ApproachConfig = nested(ApproachConfig)
     join: JoinConfig = nested(JoinConfig)
     hooks: HookConfig = nested(HookConfig)
