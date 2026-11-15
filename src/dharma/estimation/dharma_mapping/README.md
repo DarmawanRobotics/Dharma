@@ -85,6 +85,9 @@ Used: `localization/status`, `localization/load_tags` (a path inside `sites_dir`
   under small pose errors, but its ambiguity gate separates a corridor from a room only by a
   factor of two. There is no loop closure: a pose graph over scan matches is future work.
 
+The Dharma console's menuconfig ([dharma_console](https://github.com/DarmawanRobotics/dharma_console))
+lists these parameters, typed and checked (`console.py`, entry point `dharma.console`).
+
 ## Launch
 
 ```bash
