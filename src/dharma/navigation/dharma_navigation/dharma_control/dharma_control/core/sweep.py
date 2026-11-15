@@ -1,17 +1,6 @@
-"""
-Free distance of the footprint along a straight translation (the swept footprint).
+"""Free distance of the footprint along a straight translation (the swept footprint)."""
 
-The footprint, at its own orientation, slides along the unit direction u; it is widened across
-the motion by lateral_margin once (not its bounding box rotated to the motion plus margins). A
-point outside that widened footprint must stay outside it: its free distance is where the sweep
-first reaches it. A point already inside the margin band, beside the body, may be passed but
-not approached closer than allowance (it would be hit by the body itself); a point inside the
-body gives 0. This is the point model of the protective field's arc check (core.arc) for a
-straight motion.
-
-Kept identical in dharma_navigation (core/sweep.py) and dharma_control (core/sweep.py), like
-core/separation.py: the follower guard and the protective field use the same model.
-"""
+# Kept identical in dharma_navigation and dharma_control: the guard and the field share it.
 
 from __future__ import annotations
 
@@ -36,13 +25,7 @@ def box_distance(footprint: Footprint, points: np.ndarray) -> np.ndarray:
 def entry_distances(
     footprint: Footprint, ux: float, uy: float, points: np.ndarray, margin
 ) -> np.ndarray:
-    """
-    Return how far the footprint widened across u by margin moves along u until each point.
-
-    The widened footprint is the footprint plus a segment of +-margin across the motion: a
-    convex polygon with the faces of the footprint (shifted by the margin's share) and two faces
-    normal to u. inf: never reached; 0: inside already.
-    """
+    """Return how far the footprint widened across u by margin moves along u until each point."""
     p = np.asarray(points, dtype=float).reshape(-1, 2)
     m = np.broadcast_to(np.asarray(margin, dtype=float), (len(p),))
     fp = footprint

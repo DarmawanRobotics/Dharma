@@ -1,11 +1,7 @@
-"""
-Node logger whose ROS sink never raises.
+"""Node logger whose ROS sink never raises."""
 
-rclpy caches the severity per call site and raises ValueError when one call site logs at another
-level ("Logger severity cannot be changed between calls"). dharma_utils.log.RosSink calls every
-level from one line, so mixing info and error raises inside the callback that logs. Here every
-level has its own call site; a failing sink is swallowed, logging must never stop the mux.
-"""
+# rclpy caches the severity per call site and raises when one site logs at two levels: one
+# call site per level here, and a failing sink is swallowed (logging never stops the mux).
 
 from __future__ import annotations
 

@@ -1,15 +1,4 @@
-"""
-Who drives: mode and source arbitration, watchdog, e-stop latch and re-arm (pure, no ROS).
-
-Every time is monotonic seconds (the node passes steady-clock time), so clock jumps and simulated
-time never stretch a timeout. The e-stop latches until an explicit release, which is refused
-while the hardware e-stop is pressed. Every source starts disarmed, and an e-stop or a release
-disarms them all; switching to a remote source disarms that source (a stick held while
-switching must not drive). A disarmed source drives again only after `rearm_neutral_count`
-consecutive neutral commands. Navigation is a program, not a stick: it also re-arms by staying
-silent for nav_timeout_sec while AUTO is active (the follower stays paused after an e-stop until
-an explicit navigation/resume, and a resumed follower starts from standstill).
-"""
+"""Who drives: mode and source arbitration, watchdog, e-stop latch and re-arm (pure, no ROS)."""
 
 from __future__ import annotations
 

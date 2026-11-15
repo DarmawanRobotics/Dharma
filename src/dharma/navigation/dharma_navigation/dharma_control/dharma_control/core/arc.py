@@ -1,19 +1,4 @@
-"""
-Combined motion: the footprint along the commanded arc until the robot stands still.
-
-The robot keeps the commanded twist for the reaction time, then brakes both axes in proportion
-(the arc is kept) at max_decel or max_yaw_accel, whichever takes longer (T_b). It covers the
-constant-twist arc up to u = t_r + T_b / 2: on a straight line exactly stopping_distance(), the
-same model as the translation check. The arc is checked up to that point plus the margin (the
-shorter of margin / v and yaw_margin / |wz|, so it tends to the translation and the rotation
-check at either end). Scaling the command by s keeps the curvature and covers the prefix
-s t_r + s^2 T_b / 2 + extension of the same arc, so the largest clear scale follows in closed
-form from the first pose that touches an obstacle.
-
-What touches: a point outside the footprint widened by lateral_margin (the corridor of the
-translation check) must stay outside it; a point already inside that band, beside the body, may
-be passed but not approached closer than allowance_m (it would be hit by the body itself).
-"""
+"""Combined motion: the footprint along the commanded arc until the robot stands still."""
 
 from __future__ import annotations
 

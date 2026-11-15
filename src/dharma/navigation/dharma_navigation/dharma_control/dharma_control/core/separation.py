@@ -1,11 +1,6 @@
-"""
-Speed and separation monitoring (ISO/TS 15066): the braking model plus a moving person.
+"""Speed and separation monitoring (ISO/TS 15066): the braking model plus a moving person."""
 
-The robot needs d(v) = v t_r + v^2 / 2a to stop; a person walking toward it at v_h covers
-v_h (t_r + v / a) in that time, so the protective distance is d(v) + v_h (t_r + v / a). The
-highest speed whose protective distance fits a free room solves that quadratic; v_h = 0 gives
-dharma_utils.safety.stopping_speed.
-"""
+# Kept identical in dharma_navigation and dharma_control: the guard and the field share it.
 
 from __future__ import annotations
 
