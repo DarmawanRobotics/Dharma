@@ -1,11 +1,4 @@
-"""
-Speed residual test of the estimator against the robot's own odometry (finding O1).
-
-r = v_lio - v_leg (planar speeds, m/s); under agreement chi^2 = r^2 / (sigma_lio^2 + sigma_leg^2)
-follows chi^2(1) (mean 1). A one-sided CUSUM s = max(0, s + chi^2 - kappa) accumulates a
-lasting disagreement (degenerate corridor, slipping feet, a stuck estimator) and alarms when
-s > h. The thresholds come from the sensor variances, not from robot speeds.
-"""
+"""Speed residual of the estimator against the robot odometry: chi^2 with a one-sided CUSUM."""
 
 from __future__ import annotations
 

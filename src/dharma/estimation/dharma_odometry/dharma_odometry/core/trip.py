@@ -1,18 +1,4 @@
-"""
-TripMeter: distance, moving time and speeds of the estimator since the last reset (pure).
-
-Distance is planar (x, y of the odometry frame) and grows by whole steps of at least step_m
-from the last counted pose, so the noise of a standing robot adds nothing. The time between
-two counted steps is moving time when the robot covered the step at moving_mps or faster, so
-the average (distance / moving time) is the speed while it walks. The current speed is the
-straight distance over the last window_sec (0 below moving_mps, and until the window is
-nearly full); the top speed follows it. A gap in the poses (silence longer than
-gap_sec, a step faster than max_mps, or a jump or restart of the estimator, see gap()) counts
-nothing across it: the next pose starts a new stretch.
-
-Times are the odometry stamps; `since` (the reset) is wall-clock seconds. The totals survive a
-restart of the node through totals() / restore().
-"""
+"""TripMeter: distance, moving time and speeds of the estimator since the last reset."""
 
 from __future__ import annotations
 

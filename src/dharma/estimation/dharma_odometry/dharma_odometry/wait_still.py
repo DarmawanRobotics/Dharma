@@ -1,12 +1,4 @@
-"""
-Launch prefix: wait until the IMU is still and level, then exec the estimator.
-
-FAST-LIO and Leg-KILO estimate gravity and the IMU biases from their first IMU samples and
-assume the robot does not move. Starting one while the robot stands up or is carried bakes a
-wrong gravity into the whole run. Used as a launch prefix, so every respawn waits again:
-
-    wait_still [--params-file FILE]... -- fastlio_mapping --ros-args ...
-"""
+"""Launch prefix: wait until the IMU is still and level, then exec the estimator."""
 
 from __future__ import annotations
 

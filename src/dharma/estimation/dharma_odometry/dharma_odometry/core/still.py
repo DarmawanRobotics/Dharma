@@ -1,10 +1,4 @@
-"""
-IMU stillness and tilt (pure).
-
-Standing still, the accelerometer measures the reaction to gravity: a vector pointing up in the
-IMU axes. Only its direction and the spread of its norm are used, so the accelerometer units do
-not matter (the Livox Mid-360 reports g, other IMUs m/s^2).
-"""
+"""IMU stillness and tilt from the direction of gravity (units do not matter)."""
 
 from __future__ import annotations
 

@@ -1,12 +1,4 @@
-"""
-Jump and restart detection on consecutive estimator poses (review finding #7).
-
-A restarted estimator starts over at the identity pose of a new frame. Being near the origin
-is not enough to call it a restart: a robot that turns in place next to its start pose gets
-there too. A restart needs, besides the pose at the origin, either a message gap (the
-estimator was down: respawn, wait_still) or a translation jump the robot cannot have made.
-Yaw alone never counts. A time stamp going back is a restart as well (bag loop, sim reset).
-"""
+"""Jump and restart detection on consecutive estimator poses (yaw alone never counts)."""
 
 from __future__ import annotations
 
