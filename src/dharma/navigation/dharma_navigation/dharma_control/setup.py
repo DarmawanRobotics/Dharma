@@ -27,5 +27,6 @@ setup(
         'console_scripts': [
             'control_mux_node = dharma_control.control_mux_node:main',
         ],
+        'dharma.console': ['dharma_control = dharma_control.console:nodes'],
     },
 )

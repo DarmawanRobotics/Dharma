@@ -104,6 +104,8 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
 ## Parameters
 
 All read-only at runtime; defaults and docs in [config/control_params.yaml](config/control_params.yaml).
+The Dharma console's menuconfig ([dharma_console](https://github.com/DarmawanRobotics/dharma_console))
+lists them too (`console.py`, entry point `dharma.console`).
 
 | Parameter                                                                            | Default                 |                                                                                                                  |
 | ------------------------------------------------------------------------------------ | ----------------------- | ---------------------------------------------------------------------------------------------------------------- |
