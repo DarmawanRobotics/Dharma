@@ -1,10 +1,4 @@
-"""
-TF edges: the age of each dynamic edge, and why it is late.
-
-A steady age with fresh updates is a clock offset of the source (e.g. a LiDAR on its own clock),
-ages that vary or grow are late delivery (load), a stamp that stops advancing is a stopped
-publisher, a negative age is a source clock ahead of ours.
-"""
+"""TF edges: the age of each dynamic edge and why it is late (clock, load, stopped)."""
 
 from __future__ import annotations
 
