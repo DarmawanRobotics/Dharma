@@ -39,6 +39,17 @@ def test_product_paths_are_relative_to_the_file(tmp_path):
     assert product.with_overrides(site_file='', layers=('x.yaml',)).layers[-1] == 'x.yaml'
 
 
+def test_product_topics_expand_variables(tmp_path, monkeypatch):
+    monkeypatch.setenv('ROBOT_NS', 'l1w')
+    data = {
+        'battery_topic': '/${ROBOT_NS}/battery',
+        'panels': [{'title': 'x', 'topic': '$ROBOT_NS/s', 'type': 't'}],
+    }
+    product = product_from(data, str(tmp_path))
+    assert product.battery_topic == '/l1w/battery'
+    assert product.panels[0].topic == 'l1w/s'
+
+
 def test_product_rejects_unknown_keys_and_bad_panels(tmp_path):
     with pytest.raises(ProductError, match='unknown keys'):
         product_from({'site': 'x'}, str(tmp_path))

@@ -11,6 +11,7 @@ import yaml
 from dharma_utils.io import expand
 
 PATH_KEYS = ('site_file', 'env_file', 'env_example')
+TOPIC_KEYS = ('namespace', 'battery_topic')
 
 
 class ProductError(ValueError):
@@ -79,6 +80,9 @@ def product_from(data: dict, base_dir: str) -> Product:
     for key in ('hide', 'report_commands'):
         values[key] = tuple(str(v) for v in values.get(key) or ())
     values['panels'] = tuple(_panel(p) for p in values.get('panels') or ())
+    for key in TOPIC_KEYS:
+        if values.get(key):
+            values[key] = os.path.expandvars(str(values[key]))
     return Product(**values)
 
 
@@ -91,4 +95,5 @@ def resolve(path: str, base_dir: str) -> str:
 def _panel(data: Any) -> Panel:
     if not isinstance(data, dict) or not {'title', 'topic', 'type'} <= set(data):
         raise ProductError(f'panel needs title, topic and type: {data!r}')
-    return Panel(str(data['title']), str(data['topic']), str(data['type']))
+    topic = os.path.expandvars(str(data['topic']))
+    return Panel(str(data['title']), topic, str(data['type']))
