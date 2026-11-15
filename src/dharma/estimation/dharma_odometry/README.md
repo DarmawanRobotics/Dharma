@@ -90,6 +90,9 @@ Defaults in the dataclasses (`dharma_odometry/core/config.py`), sensor values in
 [config/odometry_params.yaml](config/odometry_params.yaml). All are validated on start and on
 `ros2 param set`; both nodes also read the shared `robot.*` profile.
 
+The Dharma console's menuconfig ([dharma_console](https://github.com/DarmawanRobotics/dharma_console))
+lists these parameters, typed and checked (`console.py`, entry point `dharma.console`).
+
 <details>
 <summary><b>wait_still (node <code>odometry_gate</code>)</b></summary>
 
