@@ -1,16 +1,4 @@
-"""
-sim_robot_node: a software-in-the-loop robot for the Dharma stack (no Gazebo, no GPU).
-
-It stands in for the robot driver, the Livox Mid-360 and FAST-LIO: it consumes /<ns>/cmd_vel
-and publishes /<ns>/odom, /<ns>/battery, /Odometry with TF camera_init -> body,
-/cloud_registered_body, the IMU and the URDF transforms base_link -> livox_frame ->
-livox_imu_frame. Odometry drifts, sensors are late (stamp = t - latency) and may drop out, as
-a scenario says. While localization/status is NONE it sends /initialpose at the true pose,
-as a tag in view would. sim/obstacles drops people or boxes into the world, sim/collision
-latches true on contact (the body stops) and sim/inspect answers the stop-point hook. A tag
-camera publishes the dock tag it sees as TF base_link -> tag (camera.*), and sim/sit,
-sim/stand, sim/charge/start and sim/charge/stop are the dock services of a robot driver.
-"""
+"""sim_robot_node: a software-in-the-loop robot for the Dharma stack (no Gazebo, no GPU)."""
 
 from __future__ import annotations
 

@@ -1,15 +1,4 @@
-"""
-A charging dock in the simulator: a tag camera that sees the dock tag, and the dock station.
-
-TagCamera stands in for a camera plus a fiducial detector (apriltag_ros, ArUco): every tag of
-camera.tags in the field of view, within range, facing the camera and not hidden by a wall, is
-returned as base_link -> tag with a little noise, in the tag convention of World (z along the
-plate normal toward the viewer).
-
-DockStation is the robot's sit / stand / charge services: sitting holds the body (commands are
-ignored), charging needs the robot sitting at the dock contact (dock.distance in front of the
-dock tag, within dock.tolerance and dock.yaw_tolerance_deg) and fills the battery.
-"""
+"""A charging dock in the simulator: a tag camera and the dock station's services."""
 
 from __future__ import annotations
 

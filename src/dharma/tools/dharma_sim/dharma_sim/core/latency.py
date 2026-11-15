@@ -1,10 +1,4 @@
-"""
-Sensor and actuation latency.
-
-A measurement taken at time t reaches the stack with the stamp t: published at t + L, it shows
-the state of t = now - L (sensor_stamp). PoseHistory keeps the recent states for that lookup.
-Commands act L after they arrive (CommandQueue), and are zero once older than the timeout.
-"""
+"""Sensor and actuation latency: stamps show the state of now - L, commands act L late."""
 
 from __future__ import annotations
 

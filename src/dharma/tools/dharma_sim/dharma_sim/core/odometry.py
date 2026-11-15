@@ -1,15 +1,4 @@
-"""
-Drift model of the simulated LiDAR-inertial odometry (odom -> base_link).
-
-Every true step dT of the body (base frame) is measured as
-
-    xi = ((1 + scale) dx, (1 + scale) dy, dyaw + bias * dist) + n,   n ~ N(0, Sigma * ds)
-    T_odom_base <- T_odom_base * xi
-
-with ds = dist + rotation_weight * |dyaw| the travel of the step, so the error variance grows
-linearly with the distance travelled (a random walk) and the biases accumulate with it. The RNG
-is passed in (seeded by the scenario), so a run is reproducible.
-"""
+"""Drift model of the simulated odometry: scale, yaw bias per metre, noise with travel."""
 
 from __future__ import annotations
 
@@ -65,13 +54,7 @@ class DriftingOdometry:
 
 
 def lio_transform(odom_base: np.ndarray, base_imu: np.ndarray) -> np.ndarray:
-    """
-    Return FAST-LIO's camera_init -> body (4x4) for odom -> base_link.
-
-    camera_init is the IMU at the (re)start and body the IMU now; with the bridge of
-    dharma_localization (odom -> camera_init = T_base_imu, body -> base_link = T_base_imu^-1)
-    the chain odom -> camera_init -> body -> base_link gives odom_base back.
-    """
+    """Return FAST-LIO's camera_init -> body (4x4) for odom -> base_link."""
     return compose(inverse(base_imu), odom_base, base_imu)
 
 

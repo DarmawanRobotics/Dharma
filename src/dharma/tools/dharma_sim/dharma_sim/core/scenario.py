@@ -1,11 +1,4 @@
-"""
-Reproducible scenarios, loaded from YAML (config/scenarios/) by the node and by tests.
-
-A scenario sets a seed, timed (moving) obstacles, sensor dropouts, odometry restarts and
-latency / drift overrides.
-
-Times are seconds since the simulator started.
-"""
+"""Reproducible scenarios from YAML: seed, obstacles, dropouts, restarts, overrides."""
 
 from __future__ import annotations
 

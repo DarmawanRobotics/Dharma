@@ -1,10 +1,4 @@
-"""
-The simulated robot on one clock: body, drifting odometry, LiDAR, IMU, battery and scenario.
-
-The node calls step(now) at the physics rate and asks for sensor samples at their rates; every
-sample carries its stamp (now - latency) and shows the state of that time. A sensor silenced by
-a scenario dropout returns None.
-"""
+"""The simulated robot on one clock: body, odometry, LiDAR, IMU, battery and scenario."""
 
 from __future__ import annotations
 

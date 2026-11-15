@@ -1,10 +1,4 @@
-"""
-The 2.5D world of the simulator in the map frame: walls, pillars and dynamic obstacles.
-
-Walls are line segments and pillars / people / boxes are vertical circles, each with a height
-above the floor. Ray casting returns the horizontal distance to every object, so the LiDAR can
-decide per elevation what it hits; collision queries test the robot footprint against them.
-"""
+"""The 2.5D world in the map frame: walls, pillars and dynamic obstacles with heights."""
 
 from __future__ import annotations
 
@@ -95,13 +89,7 @@ def _circle(values, default_height: float) -> tuple:
 
 
 def _tag(values) -> tuple:
-    """
-    Return the tag pose (x, y, z, qx, qy, qz, qw) of a wall plate [x, y, z, facing_deg].
-
-    facing_deg is the map direction the plate faces. The tag frame has z along that normal
-    (towards the viewer), x to the viewer's left and y down, the detector convention the
-    dharma_localization tests use.
-    """
+    """Return the tag pose (x, y, z, qx, qy, qz, qw) of a wall plate [x, y, z, facing_deg]."""
     x, y, z, facing_deg = (float(v) for v in values)
     q = quat_from_rpy(-math.pi / 2.0, 0.0, math.radians(facing_deg) - math.pi / 2.0)
     return (x, y, z, *(float(v) for v in q))
@@ -124,12 +112,7 @@ def segment_distances(segments: np.ndarray, ox: float, oy: float, angles: np.nda
 
 
 def circle_distances(circles: np.ndarray, ox: float, oy: float, angles: np.ndarray):
-    """
-    Return (A, K) distances along each ray to each circle (inf: missed).
-
-    From outside the ray hits the near side; from inside a circle (an obstacle on the sensor)
-    it hits the far side, where the ray leaves the obstacle, so the sensor is never blind to it.
-    """
+    """Return (A, K) distances along each ray to each circle (inf: missed; inside: far side)."""
     angles = np.asarray(angles, dtype=float)
     if not len(circles):
         return np.empty((len(angles), 0))

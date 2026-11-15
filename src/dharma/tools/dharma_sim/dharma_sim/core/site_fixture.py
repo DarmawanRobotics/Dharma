@@ -1,10 +1,4 @@
-"""
-A ready site drawn from a world: map (map_server PGM + YAML), tags and routes.
-
-The stack can then localize and follow a route without mapping first. The map files use the
-format dharma_mapping reads (trinary, with image size and CRC); tags and routes are written with
-dharma_utils.io, so every reader of a site layout accepts them.
-"""
+"""A ready site drawn from a world: map (PGM + YAML), tags and routes."""
 
 from __future__ import annotations
 
@@ -34,10 +28,7 @@ PIXELS = {FREE: 254, OCCUPIED: 0, UNKNOWN: 205}  # map_server trinary shades
 
 
 def rasterize(world: World, resolution: float = 0.05, margin: float = MARGIN):
-    """Return (GridSpec, data): walls and pillars occupied, free inside the walls, else unknown.
-
-    data[row, col] uses OccupancyGrid values with row 0 at origin_y.
-    """
+    """Return (GridSpec, data): walls and pillars occupied, inside free, else unknown."""
     xy = np.vstack([world.segments[:, 0:2], world.segments[:, 2:4]])
     if not len(xy):
         xy = np.zeros((1, 2))
