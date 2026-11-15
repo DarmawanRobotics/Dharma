@@ -9,6 +9,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `console.py` (entry point `dharma.console`): the nodes as launched and their configurations
+  for the Dharma console's menuconfig (dharma_console).
 - Depth camera obstacles (`depth.*`, off by default): a depth camera's PointCloud2 (e.g. the
   RealSense `depth/color/points`) joins both scans and the memory, for the low objects near the
   robot below a high LiDAR's lowest beam. Same self filter, leveling and height band as the
@@ -28,6 +30,7 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- `ThrottleConfig` moved to `core/config.py` (importable without ROS).
 - `from __future__ import annotations` in every module; ruff targets Python 3.8.
 - Launch uses `dharma_utils.ros.launch.node`: `--log-level` on every distro, respawn where supported.
 - Tests use `dharma_utils.ros.compat.init` / `try_shutdown` and `dharma_utils.math.default_rng`.

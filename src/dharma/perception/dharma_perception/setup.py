@@ -29,5 +29,6 @@ setup(
             'image_throttle_node = dharma_perception.image_throttle_node:main',
             'aruco_detector_node = dharma_perception.aruco_detector_node:main',
         ],
+        'dharma.console': ['dharma_perception = dharma_perception.console:nodes'],
     },
 )
