@@ -9,10 +9,8 @@ import subprocess
 from dharma_console.core.files import staged, sudo_commands, writable, write_direct
 from dharma_console.core.options import format_value
 from dharma_console.core.session import ConfigSession
-from dharma_console.tui import dialogs
+from dharma_console.tui import dialogs, mouse
 from dharma_console.tui.canvas import KEY_TAB, Canvas
-
-REFRESH_MS = 500
 
 
 class App:
@@ -23,15 +21,19 @@ class App:
         self.current = (
             start if self.screens.get(start) else next(k for k, v in self.screens.items() if v)
         )
+        for screen in self.screens.values():
+            if screen is not None:
+                screen.can_switch = None not in self.screens.values()
 
     def run(self, stdscr) -> None:
-        """Draw and handle keys until the user quits."""
+        """Draw and handle keys and taps until the user quits."""
         curses.curs_set(0)
         stdscr.keypad(True)
-        stdscr.timeout(REFRESH_MS)
+        mouse.enable()
         canvas = Canvas(stdscr)
         while True:
             screen = self.screens[self.current]
+            stdscr.timeout(screen.refresh_ms)
             canvas.backdrop = lambda screen=screen: screen.draw(canvas)
             screen.draw(canvas)
             stdscr.refresh()
@@ -41,8 +43,14 @@ class App:
             if key == KEY_TAB:
                 self._switch()
                 continue
-            action = screen.handle(key, canvas)
-            if action == 'save':
+            if key == curses.KEY_MOUSE:
+                tap = mouse.read()
+                action = screen.click(tap, canvas) if tap else None
+            else:
+                action = screen.handle(key, canvas)
+            if action == 'switch':
+                self._switch()
+            elif action == 'save':
                 self.save(stdscr, canvas)
             elif action == 'quit' and self._may_quit(stdscr, canvas):
                 return
