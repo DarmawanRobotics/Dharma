@@ -16,9 +16,7 @@
 namespace dharma_rviz
 {
 
-/// Loads every parameter of a node with its descriptor, without blocking the Qt thread:
-/// waits for the parameter services with a timer, then list -> describe -> get, with a timeout.
-/// A new load() supersedes the previous one; its late answers are dropped.
+/// Loads every parameter of a node with its descriptor without blocking the Qt thread.
 class ParamLoader : public QObject
 {
   Q_OBJECT

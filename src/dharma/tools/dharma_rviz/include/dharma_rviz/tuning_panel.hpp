@@ -20,11 +20,7 @@
 namespace dharma_rviz
 {
 
-/// Live parameter editor for any node: ranges and read-only from the node's descriptors,
-/// implementation selection (controller / policy), apply on demand (or on change) and YAML export.
-///
-/// Never blocks the Qt thread (ParamLoader); every set request keeps its own client and load
-/// generation, so a late answer for a previous target never mixes into the current form.
+/// Live parameter editor for any node: ranges, read-only, implementations, apply, YAML export.
 class TuningPanel : public RosPanel
 {
   Q_OBJECT

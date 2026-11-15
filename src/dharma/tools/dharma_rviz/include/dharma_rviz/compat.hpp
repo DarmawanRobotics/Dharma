@@ -29,10 +29,7 @@ namespace dharma_rviz::compat
 /// Drops a request that will not be answered any more.
 using Cancel = std::function<void()>;
 
-/// Send a request; the returned function forgets it (no callback after a timeout).
-///
-/// Foxy has no request ids on the future and no Client::remove_pending_request: there the
-/// caller's own flag ignores a late answer, whose entry the client frees when it arrives.
+/// Send a request; the returned function forgets it (Foxy: a flag drops the late answer).
 template <typename ServiceT, typename CallbackT>
 Cancel sendRequest(
   const std::shared_ptr<rclcpp::Client<ServiceT>> & client,
