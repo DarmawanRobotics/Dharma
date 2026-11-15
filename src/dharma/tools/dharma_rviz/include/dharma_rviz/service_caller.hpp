@@ -21,11 +21,7 @@ using Reply = std::function<void(bool success, const std::string & message)>;
 /// Default time a panel waits for a service response.
 constexpr std::chrono::milliseconds kDefaultTimeout{5000};
 
-/// Asynchronous service calls with a timeout; everything runs on the Qt thread.
-///
-/// Never blocks: an unavailable service fails at once, a response arrives through the panel's
-/// executor (spun from a QTimer) and a missing response fails after the timeout, so a panel
-/// never waits forever with its buttons disabled.
+/// Asynchronous service calls with a timeout on the Qt thread; a panel never blocks or hangs.
 class ServiceCaller
 {
 public:

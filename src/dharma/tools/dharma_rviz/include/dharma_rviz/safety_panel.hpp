@@ -17,10 +17,7 @@
 namespace dharma_rviz
 {
 
-/// Safety panel: E-STOP (always enabled; calls control/estop/engage and also publishes
-/// control/estop_request so a service not discovered yet cannot hold up the stop), release,
-/// AUTO / REMOTE mode and ControlStatus (mode, remote source, e-stop reasons, armed,
-/// protective field, clearance, speed scale).
+/// Safety panel: E-STOP (service and topic), release, AUTO / REMOTE and the ControlStatus.
 class SafetyPanel : public RosPanel
 {
   Q_OBJECT
