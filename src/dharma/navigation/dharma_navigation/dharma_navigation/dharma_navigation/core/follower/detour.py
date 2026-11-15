@@ -1,24 +1,4 @@
-"""
-Detours: turn in place toward a gap and drive through it when sliding does not get the robot on.
-
-Path shift slides sideways keeping the heading. Sometimes the way on is a gap the robot only
-passes facing it: a diagonal opening narrower than the body is long, sides too close for the
-guard to let it slide, a robot that cannot strafe. When the robot is stuck for
-detour.after_sec while following (not near a stop point), the planner looks for a straight run:
-for headings within detour.max_angle_deg of the route direction, the body turned in place onto
-the heading (rotation room on the 360 deg scan, yaw_margin kept) and swept straight ahead with
-the guard's margins (stop_margin, pass_margin and the room to stop from detour.speed), as far
-as detour.length and never further from the route than path shift goes (max_offset, or
-search_offset when larger). The run that takes the robot furthest along the route wins (at
-least detour.min_progress), a smaller turn breaks a tie. The robot turns in place (TURN),
-drives the run at detour.speed holding the heading (GO) and following goes on from where it
-ended, path shift at that offset; it ends as soon as the way along the route on the robot's
-line is open again (someone stepped aside). Stuck means slower than STUCK_SPEED on average (and
-turned less than STUCK_RAD) over detour.after_sec, creeping included; a slide is motion, so
-path shift goes first.
-Every command is guarded; a run the guard holds for HELD_SEC or one that takes too long ends
-early, and the next one is planned only after being stuck for detour.after_sec again.
-"""
+"""Detours: turn in place toward a gap and drive through it when sliding does not get on."""
 
 from __future__ import annotations
 
@@ -133,48 +113,56 @@ class DetourPlanner:
         points: np.ndarray,
         limit: float,
     ) -> DetourPlan | None:
-        """
-        Return the best run from pose, or None.
-
-        route_yaw: route direction at the progress s; lateral: the robot's signed distance from
-        the route; points: obstacles in the robot frame (the 360 deg scan); limit: furthest
-        from the route the run may end.
-        """
+        """Return the best run from pose, or None."""
         points = np.asarray(points, dtype=float).reshape(-1, 2)
-        guard, limits, safety = self.guard, self.guard.robot.limits, self.guard.config
+        limits, safety = self.guard.robot.limits, self.guard.config
         stop = protective_distance(
             config.speed, limits.max_decel, limits.reaction_time, safety.human_speed
         )
         best = None
         angles = np.arange(-config.max_angle_deg, config.max_angle_deg + 1e-9, ANGLE_STEP_DEG)
         for angle in np.radians(angles):
-            heading = route_yaw + float(angle)
-            turn = angle_diff(heading, pose.yaw)
-            if not self._can_turn(points, turn):
-                continue
-            c, s_ = math.cos(turn), math.sin(turn)
-            body, band = guard.free(1.0, 0.0, points @ np.array([[c, -s_], [s_, c]]))
-            free = min(body - safety.stop_margin, band - safety.pass_margin) - stop
-            length = min(free, config.length, self._side_room(float(angle), lateral, limit))
-            if length <= DONE_M:
-                continue
-            end = np.array(
-                [[pose.x + length * math.cos(heading), pose.y + length * math.sin(heading)]]
-            )
-            s_end, d_end = corridor.coordinates(s, end)
-            if not len(s_end) or abs(float(d_end[0])) > limit + 1e-6:
-                continue
-            progress = float(s_end[0]) - s
-            if progress < config.min_progress:
-                continue
-            plan = DetourPlan(heading, length, progress, turn, float(angle))
-            if (
-                best is None
-                or progress > best.progress + TIE_M
-                or (progress > best.progress - TIE_M and abs(turn) < abs(best.turn))
-            ):
+            run = (route_yaw, s, lateral, pose, points, limit, float(angle), stop)
+            plan = self._run(config, corridor, *run)
+            if plan is not None and _better(plan, best):
                 best = plan
         return best
+
+    def _run(
+        self,
+        config: DetourConfig,
+        corridor: Corridor,
+        route_yaw: float,
+        s: float,
+        lateral: float,
+        pose: Pose2D,
+        points: np.ndarray,
+        limit: float,
+        angle: float,
+        stop: float,
+    ) -> DetourPlan | None:
+        """Return the run at angle off the route direction, or None when it does not qualify."""
+        safety = self.guard.config
+        heading = route_yaw + angle
+        turn = angle_diff(heading, pose.yaw)
+        if not self._can_turn(points, turn):
+            return None
+        c, s_ = math.cos(turn), math.sin(turn)
+        body, band = self.guard.free(1.0, 0.0, points @ np.array([[c, -s_], [s_, c]]))
+        free = min(body - safety.stop_margin, band - safety.pass_margin) - stop
+        length = min(free, config.length, self._side_room(angle, lateral, limit))
+        if length <= DONE_M:
+            return None
+        end = np.array(
+            [[pose.x + length * math.cos(heading), pose.y + length * math.sin(heading)]]
+        )
+        s_end, d_end = corridor.coordinates(s, end)
+        if not len(s_end) or abs(float(d_end[0])) > limit + 1e-6:
+            return None
+        progress = float(s_end[0]) - s
+        if progress < config.min_progress:
+            return None
+        return DetourPlan(heading, length, progress, turn, angle)
 
     def _can_turn(self, points: np.ndarray, turn: float) -> bool:
         if abs(turn) < NO_TURN or not len(points):
@@ -251,3 +239,10 @@ class DetourSteps:
         s_pts, d_pts = corridor.coordinates(s, points)
         free = corridor.free_distances(s_pts, d_pts, s, [lateral], passing=True)
         return not scan.blocked and bool(np.isinf(free[0]))
+
+
+def _better(plan: DetourPlan, best: DetourPlan | None) -> bool:
+    """Return True when plan goes further along the route, or as far with a smaller turn."""
+    if best is None or plan.progress > best.progress + TIE_M:
+        return True
+    return plan.progress > best.progress - TIE_M and abs(plan.turn) < abs(best.turn)
