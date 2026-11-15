@@ -27,5 +27,6 @@ setup(
         'console_scripts': [
             'health_monitor_node = dharma_health.health_monitor_node:main',
         ],
+        'dharma.console': ['dharma_health = dharma_health.console:nodes'],
     },
 )
