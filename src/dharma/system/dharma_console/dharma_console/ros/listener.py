@@ -36,7 +36,7 @@ class Listener:
         self._received: dict[str, Received] = {}
         self._logs: deque = deque(maxlen=LOG_DEPTH)
         self._system = SystemReader(disk=disk)
-        self._snapshot = self._system.read()
+        self._snapshot = self._system.read(processes=False)
         for watch in watches:
             self._subscribe(watch)
         self.node.create_subscription(Log, '/rosout', self._on_log, ROSOUT)
@@ -80,9 +80,9 @@ class Listener:
         with self._lock:
             return list(self._logs)
 
-    def system(self) -> SystemSnapshot:
-        """Return a fresh system reading."""
-        self._snapshot = self._system.read()
+    def system(self, processes: bool = True) -> SystemSnapshot:
+        """Return a fresh system reading (the process scan only when asked)."""
+        self._snapshot = self._system.read(processes)
         return self._snapshot
 
     def close(self) -> None:

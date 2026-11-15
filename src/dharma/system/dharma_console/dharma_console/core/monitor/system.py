@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 import os
 import time
 
-from dharma_console.core.monitor.text import Line, fmt
+from dharma_console.core.monitor.text import Line, fmt, worst
 from dharma_health.core.config import SystemConfig
 from dharma_health.core.sysinfo import (
     CpuUsage,
@@ -20,6 +21,9 @@ from dharma_health.core.sysinfo import (
 
 TOP_PROCESSES = 6
 PYTHONS = ('python', 'python3')
+CPU_WINDOW_SEC = 3.0  # the CPU share is averaged over this long
+PROC_SAMPLE_SEC = 0.5  # a process scan older than PROC_MAX_AGE_SEC starts with a baseline
+PROC_MAX_AGE_SEC = 5.0
 
 
 @dataclass(frozen=True)
@@ -59,9 +63,11 @@ class SystemReader:
         self.zones = SystemConfig().thermal_zones
         self._ticks: dict[int, int] = {}
         self._at = time.monotonic()
+        self._cpu: float | None = None
+        self._cpu_at = -math.inf
 
-    def read(self) -> SystemSnapshot:
-        """Return a reading (CPU shares are None on the first one)."""
+    def read(self, processes: bool = True) -> SystemSnapshot:
+        """Return a reading; scanning every process for the busiest ones only when asked."""
         temps = tuple(
             (z.type, z.temp_c)
             for z in thermal_zones(self.paths.thermal, self.zones)
@@ -71,8 +77,11 @@ class SystemReader:
             load = os.getloadavg()[0]
         except OSError:
             load = None
+        now = time.monotonic()
+        if now - self._cpu_at >= CPU_WINDOW_SEC:
+            self._cpu, self._cpu_at = self.cpu.percent(), now
         return SystemSnapshot(
-            cpu=self.cpu.percent(),
+            cpu=self._cpu,
             load=load,
             cores=os.cpu_count() or 1,
             memory=memory_kb(self.paths.meminfo),
@@ -80,8 +89,15 @@ class SystemReader:
             gpu=gpu_percent(self.gpu) if self.gpu else None,
             disk_free_gb=disk_free_gb(self.disk),
             uptime_sec=_uptime(os.path.join(self.proc, 'uptime')),
-            procs=tuple(self._busiest()),
+            procs=tuple(self._processes()) if processes else (),
         )
+
+    def _processes(self) -> list[Proc]:
+        """Return the busiest processes, sampling a baseline first when the last scan is old."""
+        if not self._ticks or time.monotonic() - self._at > PROC_MAX_AGE_SEC:
+            self._busiest()
+            time.sleep(PROC_SAMPLE_SEC)
+        return self._busiest()
 
     def _busiest(self) -> list[Proc]:
         now, ticks = time.monotonic(), {}
@@ -152,8 +168,9 @@ def _uptime(path: str) -> float | None:
 def system_lines(s: SystemSnapshot) -> list[Line]:
     """Return the panel lines of a reading."""
     lines = []
-    cpu = f'CPU {fmt(s.cpu, 0)} % of {s.cores} cores, load {fmt(s.load)}'
-    lines.append(Line(cpu, _level(s.cpu, 85.0, 95.0)))
+    cpu = f'CPU {fmt(s.cpu, 0)} % ({CPU_WINDOW_SEC:.0f} s), load {fmt(s.load)} / {s.cores} cores'
+    busy = None if s.load is None else 100.0 * s.load / max(s.cores, 1)
+    lines.append(Line(cpu, worst([_level(s.cpu, 85.0, 95.0), _level(busy, 100.0, 150.0)])))
     if s.memory:
         used, total = s.memory
         share = 100.0 * used / total
