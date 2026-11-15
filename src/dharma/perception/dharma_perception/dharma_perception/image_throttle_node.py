@@ -10,23 +10,13 @@ readers still receive them.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import time
 
 from rclpy.qos import QoSProfile
 from sensor_msgs.msg import CameraInfo, Image
 
-from dharma_utils.config import param
+from dharma_perception.core.config import ThrottleConfig
 from dharma_utils.ros import SENSOR, DharmaNode, run
-
-
-@dataclass(frozen=True)
-class ThrottleConfig:
-    """Forwarding rate."""
-
-    rate_hz: float = param(
-        5.0, min=0.0, max=1000.0, unit='Hz', doc='images forwarded per second (0: every image)'
-    )
 
 
 class ImageThrottleNode(DharmaNode):

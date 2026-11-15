@@ -263,3 +263,12 @@ class PerceptionConfig:
         for name in ('front', 'safety', 'filter'):
             problems += [f'{name}.{p}' for p in getattr(self, name).validate()]
         return problems
+
+
+@dataclass(frozen=True)
+class ThrottleConfig:
+    """Forwarding rate of image_throttle_node."""
+
+    rate_hz: float = param(
+        5.0, min=0.0, max=1000.0, unit='Hz', doc='images forwarded per second (0: every image)'
+    )
