@@ -1,0 +1,163 @@
+from __future__ import annotations
+
+from console_fixture import FakeEntry, provider, write_files
+import pytest
+
+from dharma_console.core.menu import search
+from dharma_console.core.options import format_value, parse_value
+from dharma_console.core.params import Layers, ParamsError, parse_params, read_layer
+from dharma_console.core.product import Product, ProductError, load_product, product_from
+from dharma_console.core.registry import discover
+from dharma_console.core.session import open_session
+
+
+def session(tmp_path, **extra):
+    files = write_files(tmp_path)
+    product = Product(
+        title='Demo',
+        site_file=files['site'],
+        env_file=files['env'],
+        env_example=files['example'],
+        layers=(files['stack'],),
+        **extra,
+    )
+    return open_session(product, lambda pkg: files['share'], [FakeEntry('demo', provider)])
+
+
+def option(s, key):
+    found = s.store.option(key)
+    assert found is not None, key
+    return found
+
+
+def test_product_paths_are_relative_to_the_file(tmp_path):
+    path = tmp_path / 'console.yaml'
+    path.write_text('title: Demo\nsite_file: /etc/demo/site.yaml\nlayers: [stack.yaml]\n')
+    product = load_product(str(path))
+    assert product.layers == (str(tmp_path / 'stack.yaml'),)
+    assert product.site_file == '/etc/demo/site.yaml'
+    assert product.with_overrides(site_file='', layers=('x.yaml',)).layers[-1] == 'x.yaml'
+
+
+def test_product_topics_expand_variables(tmp_path, monkeypatch):
+    monkeypatch.setenv('ROBOT_NS', 'l1w')
+    data = {
+        'battery_topic': '/${ROBOT_NS}/battery',
+        'panels': [{'title': 'x', 'topic': '$ROBOT_NS/s', 'type': 't'}],
+    }
+    product = product_from(data, str(tmp_path))
+    assert product.battery_topic == '/l1w/battery'
+    assert product.panels[0].topic == 'l1w/s'
+
+
+def test_product_rejects_unknown_keys_and_bad_panels(tmp_path):
+    with pytest.raises(ProductError, match='unknown keys'):
+        product_from({'site': 'x'}, str(tmp_path))
+    with pytest.raises(ProductError, match='panel needs'):
+        product_from({'panels': [{'title': 'x'}]}, str(tmp_path))
+
+
+def test_a_broken_provider_is_reported_not_fatal(tmp_path):
+    def broken():
+        raise RuntimeError('import failed')
+
+    found = [FakeEntry('demo', provider), FakeEntry('bad', broken)]
+    registry = discover(lambda pkg: str(tmp_path), found)
+    assert set(registry.nodes) == {'demo_node', 'other_node'}
+    assert registry.problems == ('bad: import failed',)
+
+
+def test_layers_flatten_files_and_prefer_the_node_section(tmp_path):
+    data = parse_params(
+        {'/**': {'ros__parameters': {'a': {'b': 1}}}, '/n': {'ros__parameters': {'a.b': 2}}}
+    )
+    assert data == {'*': {'a.b': 1}, 'n': {'a.b': 2}}
+    layers = Layers([read_layer(str(tmp_path / 'missing.yaml'))])
+    assert layers.lookup('n', 'a.b') is None
+    with pytest.raises(ParamsError):
+        parse_params({'n': {'x': 1}})
+
+
+def test_values_come_from_the_highest_layer(tmp_path):
+    s = session(tmp_path)
+    count, clearance = option(s, 'demo_node:count'), option(s, 'demo_node:path_shift.clearance')
+    assert s.store.inherited(count) == (4, 'demo.yaml')
+    assert s.store.value(clearance) == 0.05
+    assert s.store.source(clearance) == 'stack.txt'
+    rate = option(s, 'demo_node:rate_hz')
+    assert (s.store.value(rate), s.store.source(rate)) == (20.0, 'site')
+    assert s.store.value(option(s, 'demo_node:enabled')) is True
+
+
+def test_unregistered_parameters_become_raw_options(tmp_path):
+    s = session(tmp_path)
+    raw = option(s, 'fastlio_mapping_node:mapping.extrinsic_est_en')
+    assert raw.raw and raw.kind == 'bool'
+    assert option(s, 'demo_node:hooks.sit').kind == 'list'
+    assert 'robot.base_height' not in {o.name for o in s.store.nodes['demo_node']}
+
+
+def test_edits_validate_and_reset(tmp_path):
+    s = session(tmp_path)
+    rate, count = option(s, 'demo_node:rate_hz'), option(s, 'demo_node:count')
+    assert 'above' in s.store.set(rate, 99.0)
+    assert s.store.set(count, 7) is None
+    assert s.store.set(count, 4) is None  # the inherited value: no edit
+    assert 'demo_node:count' not in s.store.pending
+    s.store.reset(rate)
+    change = s.store.changes()[0]
+    assert change.remove and change.old == 20.0
+    assert s.store.value(rate) == 10.0
+
+
+def test_cross_field_problems_block_saving(tmp_path):
+    s = session(tmp_path)
+    assert s.store.set(option(s, 'demo_node:path_shift.centre_room'), 0.01) is None
+    assert s.store.problems() == ['demo_node: path_shift.centre_room below clearance']
+
+
+def test_parse_value_by_kind(tmp_path):
+    s = session(tmp_path)
+    names, rate = option(s, 'demo_node:names'), option(s, 'demo_node:rate_hz')
+    assert parse_value(names, 'a, b ,c') == (('a', 'b', 'c'), None)
+    assert parse_value(rate, '12') == (12.0, None)
+    assert parse_value(rate, 'fast')[1]
+    assert parse_value(option(s, 'demo_node:mode'), 'vfh') == ('vfh', None)
+    assert format_value(('a', '')) == '[a, ""]'
+    assert format_value(0.1) == '0.1'
+
+
+def test_menu_groups_sections_and_search(tmp_path):
+    s = session(tmp_path)
+    labels = [item.label for item in s.menu.items]
+    assert labels == ['Navigation', 'Perception', 'Launch options (env.txt)', 'Other nodes']
+    node = s.menu.items[0].menu.items[0].menu
+    assert [i.label for i in node.items][:6] == [
+        'enabled',
+        'mode',
+        'rate_hz',
+        'count',
+        'names',
+        'path_shift',
+    ]
+    assert [i.label for i in search(s.menu, 'beside').items] == ['demo_node: path_shift.clearance']
+    assert [i.label for i in search(s.menu, 'sites').items] == ['SITES_DIR']
+
+
+def test_hidden_nodes_are_left_out(tmp_path):
+    s = session(tmp_path, hide=('other_node', 'fastlio_mapping_node'))
+    assert set(s.store.nodes) == {'demo_node'}
+
+
+def test_site_text_applies_edits_and_keeps_comments(tmp_path):
+    s = session(tmp_path)
+    s.store.set(option(s, 'demo_node:count'), 6)
+    s.store.reset(option(s, 'demo_node:rate_hz'))
+    text = s.site_text()
+    assert '# the site file' in text
+    assert 'count: 6' in text
+    assert 'rate_hz' not in text
+    assert 'hooks.sit: [""]' in text
+    s.committed(text)
+    assert not s.dirty()
+    assert s.store.source(option(s, 'demo_node:count')) == 'site'
