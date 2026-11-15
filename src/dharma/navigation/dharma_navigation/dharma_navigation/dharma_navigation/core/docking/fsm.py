@@ -1,15 +1,4 @@
-"""
-Docking.tick(inputs) -> DockDecision: the docking state machine, without ROS.
-
-    dock:   SEARCHING -> CENTERING <-> APPROACHING -> SETTLING -> SITTING -> CHARGING -> DOCKED
-    retry:  any failed attempt -> BACKING_OFF -> SEARCHING (attempt + 1), else FAILED
-    undock: UNDOCKING (stop_charge hooks, stand hooks, back away) -> IDLE
-
-During an attempt every tick returns a command (zero while holding). The e-stop or the operator
-taking over (REMOTE) ends it; while the control mux has not armed navigation the robot is sent
-neutral commands (they arm it) and the phase clocks stop. Leaving the moving states publishes
-one zero, then nothing. The hook phases live in core.docking.seated.
-"""
+"""Docking.tick(inputs) -> DockDecision: the docking state machine, without ROS."""
 
 from __future__ import annotations
 

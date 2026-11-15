@@ -38,12 +38,7 @@ def resample(xy: np.ndarray, spacing: float) -> np.ndarray:
 
 
 def smooth(xy: np.ndarray, weight_data: float, weight_smooth: float) -> np.ndarray:
-    """
-    Smooth a polyline with both ends fixed.
-
-    Returns the fixed point of the classic gradient smoother (pull toward the data, then toward
-    the neighbours), solved directly: weight_smooth -> 0.5 straightens the path completely.
-    """
+    """Smooth a polyline with both ends fixed (the gradient smoother's fixed point)."""
     xy = np.asarray(xy, dtype=float).reshape(-1, 2)
     n = len(xy)
     if n < 3 or weight_smooth <= 0.0:
@@ -100,12 +95,7 @@ def anchor_indices(points: list[RoutePoint]) -> list[int]:
 def process_route(
     points: list[RoutePoint], spacing: float, weight_data: float, weight_smooth: float
 ) -> tuple[list[RoutePoint], float]:
-    """
-    Resample and smooth a recorded route between its anchors (ends and stop points).
-
-    Every anchor is kept exactly, however close to the next one; points in between get the
-    path heading. Returns the route and the largest distance from the recording (m).
-    """
+    """Resample and smooth a route between its anchors; return it and its largest deviation (m)."""
     if len(points) < 3:
         return list(points), 0.0
     anchors = anchor_indices(points)

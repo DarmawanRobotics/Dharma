@@ -123,8 +123,7 @@ def test_stop_zeroes_once_and_start_resumes():
 
 
 def test_overlapping_legs_keep_progress_and_stops():
-    """F5/F6: an out-and-back route: shifted progress stays on its leg, the return-leg stop
-    is not taken on the way out."""
+    """F5/F6: out and back, progress stays on its leg, the return-leg stop waits."""
     route = route_of(OUT_AND_BACK, spacing=0.1)
     back = int(np.argmin(np.hypot(route.xy[:, 0] - 4.0, route.xy[:, 1] - 0.8)))
     stops = dict.fromkeys([back], 1.0)
@@ -178,8 +177,7 @@ def test_robot_stopped_close_to_a_person_slides_past_it():
 
 
 def test_guard_held_shift_still_slides_past():
-    """The guard (separation term) holds the diagonal command before path shift does: the
-    robot slides sideways toward its offset instead of standing BLOCKED in front of a person."""
+    """The guard holds the diagonal first: the robot slides instead of standing BLOCKED."""
     safety = SafetyConfig(human_speed=1.0, blocked_timeout_sec=5.0)
     config = FollowerConfig(require_localization=False, safety=safety)
     rig = Rig(route_of(straight_route(0.0, 12.0)), config, pose=Pose2D(4.5, 0.0, 0.0))
@@ -191,8 +189,7 @@ def test_guard_held_shift_still_slides_past():
 
 
 def test_a_box_wider_than_max_offset_is_passed_after_the_patience():
-    """Field (L1W): it waited in front of it until BLOCKED. It waits patience_sec, searches up to
-    search_offset, goes around and back onto the route (the search alone: no detour)."""
+    """Field (L1W): a box wider than max_offset is passed after the patience and search."""
     config = FollowerConfig(require_localization=False, detour=DetourConfig(enabled=False))
     rig = Rig(route_of(straight_route(0.0, 14.0)), config)
     rig.obstacles = np.array([(6.0, y) for y in np.arange(-0.9, 0.91, 0.05)])
@@ -208,8 +205,7 @@ def test_a_box_wider_than_max_offset_is_passed_after_the_patience():
 
 
 def test_a_person_beside_and_a_wall_are_passed_parallel():
-    """Field (L1W): someone 5 cm beside it, a wall 14 cm on the other side, nothing ahead: it
-    stood until BLOCKED. It drives on along its line and never comes closer to either."""
+    """Field (L1W): a person 5 cm and a wall 14 cm beside are passed parallel."""
     rig = Rig(route_of(straight_route(0.0, 12.0)), pose=Pose2D(4.0, 0.0, 0.0))
     rig.obstacles = np.vstack([person(4.0, 0.33 + 0.25), line(0.0, 12.0, -0.42)])
     assert rig.follower.start(rig.pose)[0]
@@ -219,8 +215,7 @@ def test_a_person_beside_and_a_wall_are_passed_parallel():
 
 
 def test_a_narrow_corridor_off_the_route_is_driven_in_its_middle():
-    """A corridor 0.80 m wide whose middle is 5 cm right of the route (the body is 0.56 m):
-    it stopped at its mouth, BLOCKED. It slides to the middle on the way and drives through."""
+    """A 0.80 m corridor 5 cm right of the route is driven in its middle, not BLOCKED."""
     rig = Rig(route_of(straight_route(0.0, 14.0)))
     rig.obstacles = np.vstack([block(5.0, 9.0, 0.35, 2.5), block(5.0, 9.0, -2.5, -0.45)])
     assert rig.follower.start(rig.pose)[0]
@@ -235,8 +230,7 @@ def test_a_narrow_corridor_off_the_route_is_driven_in_its_middle():
 
 
 def test_the_way_back_past_benches_drives_on_parallel():
-    """On its way back to the route, a bench 12 cm beside it and a wall 12 cm on the other side:
-    it drove into the bench's side and stood. It drives on and returns behind them."""
+    """On the way back, benches 12 cm beside: it drives on and returns behind them."""
     rig = Rig(route_of(straight_route(0.0, 14.0)), pose=Pose2D(4.0, 0.6, 0.0))
     rig.obstacles = np.vstack([block(3.0, 6.0, -0.4, 0.20), block(3.0, 7.0, 1.0, 2.0)])
     assert rig.follower.start(rig.pose)[0]

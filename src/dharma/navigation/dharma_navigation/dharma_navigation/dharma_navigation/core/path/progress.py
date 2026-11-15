@@ -1,12 +1,4 @@
-"""
-Progress along a route: the arc length of the robot's projection, monotonic.
-
-While following, the projection is searched only in a short window ahead of the current
-progress, compared with the line the robot is meant to be on (the route shifted by the path
-offset), and the advance per update is capped. A parallel leg of the route next to a shifted
-robot therefore never captures the progress. Locating the robot on the whole route (start,
-join) weighs the heading so the leg it is walking along wins over one beside it.
-"""
+"""Progress along a route: the arc length of the robot's projection, monotonic."""
 
 from __future__ import annotations
 

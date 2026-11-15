@@ -156,8 +156,7 @@ def pole_rig(**config):
 
 
 def test_path_shift_slides_out_of_an_emergency_and_passes():
-    """Field (L1W): a pole in the emergency cone held a path-shifting robot for good, room on
-    both sides. The emergency holds the forward motion only: it slides out, then passes."""
+    """Field (L1W): a pole in the emergency cone: the robot slides out of it and passes."""
     rig = pole_rig()
     held = []
     for _ in range(int(25.0 / rig.dt)):
@@ -179,8 +178,7 @@ def test_emergency_slide_off_holds_everything():
 
 
 def test_a_held_slide_goes_on_parallel():
-    """The guard holds the way to the offset (someone right beside, toward it): the robot goes
-    on parallel to the route at its own offset instead of standing."""
+    """The guard holds the way to the offset: the robot goes on parallel at its offset."""
     rig = Rig(route_of(straight_route(0.0, 12.0)), pose=Pose2D(4.0, 0.0, 0.0))
     rig.obstacles = person(4.0, 0.30 + 0.25)  # 2 cm beside the left side
     assert rig.follower.start(rig.pose)[0]

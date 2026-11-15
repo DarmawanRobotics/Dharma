@@ -38,14 +38,7 @@ class MppiConfig:
 
 @CONTROLLERS.register('mppi')
 class MppiController(PathController):
-    """
-    Sample yaw-rate sequences around the previous plan, roll out a unicycle, average by cost.
-
-    The cost of a rollout is its mean squared distance to the (offset) route ahead, the
-    distance of its end to the carrot, the intrusion into the clearance around the obstacle
-    points of the safety scan, and a small effort term. The best sequence is shifted by one
-    step and used as the mean of the next samples (warm start).
-    """
+    """Sample yaw-rate sequences around the previous plan, roll out a unicycle, average by cost."""
 
     Config = MppiConfig
 

@@ -149,8 +149,7 @@ def test_held_forward_still_slides_toward_the_offset():
 
 
 def test_no_return_through_a_person_beside():
-    """E4 seed 3: the scan sees only the near side of a person beside the robot; the way back
-    toward the route crosses that person, so the offset stays on the robot's side."""
+    """E4: the way back through a person beside the robot is never taken."""
     a = np.linspace(-math.pi, 0.0, 9)
     near_side = np.column_stack((6.35 + 0.25 * np.cos(a), -0.03 + 0.25 * np.sin(a)))
     shift = shifter()
@@ -203,8 +202,7 @@ def hold_for(shift, points, seconds, t=0.0, s_robot=5.0, lateral=0.0, **kwargs):
 
 
 def test_held_without_a_clear_offset_searches_after_the_patience():
-    """Field (L1W): a person or box wider than max_offset allows held the robot until BLOCKED.
-    Held patience_sec with no clear offset, path shift searches up to search_offset."""
+    """Field (L1W): held patience_sec with no clear offset, path shift searches further."""
     shift = shifter()
     out, t = hold_for(shift, wide_box(), CONFIG.patience_sec - 0.2)  # 0.4 m ahead: held
     assert out.speed_limit == 0.0 and not out.clear and not out.searching
@@ -271,8 +269,7 @@ def test_an_emergency_holds_the_forward_motion_and_slides_on():
 
 
 def test_a_person_beside_does_not_hold_a_robot_with_nothing_ahead():
-    """Field (L1W): someone 5 cm beside the body, a wall 14 cm on the other side, nothing ahead:
-    it stood until BLOCKED. Points beside are passed parallel (the guard and the field agree)."""
+    """Field (L1W): points beside are passed parallel when nothing is ahead."""
     shift = shifter()
     side = np.vstack([person(5.0, 0.33 + 0.25), line(0.0, 20.0, -0.42)])
     out = shift.update(5.0, 0.0, side, False, 0.0, 0.05)
@@ -281,9 +278,7 @@ def test_a_person_beside_does_not_hold_a_robot_with_nothing_ahead():
 
 @pytest.mark.parametrize('end', [5.3, 7.0])
 def test_the_way_back_waits_while_the_robot_drives_on_parallel(end):
-    """Returning to the route past a bench 12 cm beside it, a wall 12 cm on the other side: it
-    drives on along its own line (it waited for them to go away) and returns behind them.
-    end 5.3: both beside only (the parallel pass); 7.0: both go on ahead (a lane)."""
+    """On the way back past benches 12 cm beside, it drives on and returns behind."""
     shift = shifter()
     shift.offset, shift.target = 0.6, 0.0  # on its way back
     benches = np.vstack([block(3.0, end, -0.4, 0.20), block(3.0, end, 1.0, 2.0)])
@@ -298,15 +293,13 @@ def test_the_way_back_waits_while_the_robot_drives_on_parallel(end):
 
 
 def test_sliding_away_from_a_point_beside_is_always_reachable():
-    """2 cm from a bench beside it: every offset away from it is reachable (the old 10 cm steps
-    stopped at the first one still within the clearance)."""
+    """2 cm from a bench beside it, every offset away from it is reachable."""
     _, (offset, _, clear) = choose(block(3.0, 7.0, -0.4, 0.30), current=0.6)
     assert clear and 0.30 + 0.28 + 0.10 <= offset <= 0.8 + 1e-9
 
 
 def test_a_narrow_corridor_is_driven_in_its_middle():
-    """A corridor 0.80 m wide (the body 0.56 m) whose middle is 5 cm right of the route: no
-    offset of the 10 cm steps has the clearance; its middle has, to the centimetre."""
+    """A 0.80 m corridor off the route: no 10 cm step has the clearance, its middle has."""
     shift = shifter()
     corridor = np.vstack([block(6.0, 10.0, 0.35, 2.5), block(6.0, 10.0, -2.5, -0.45)])
     out = shift.update(5.0, 0.0, corridor, False, 0.0, 0.05)
@@ -330,8 +323,7 @@ def test_a_wide_lane_keeps_the_route():
 
 
 def test_a_target_off_the_grid_keeps_its_clearance_alone():
-    """Leaving a lane's middle (-0.05) between walls beside: it stays there (clearance alone)
-    instead of moving to a 10 cm step that needs the switch margin."""
+    """Leaving a lane's middle between walls keeps the offset with the clearance alone."""
     walls = np.vstack([line(3.0, 5.4, 0.35), line(3.0, 5.4, -0.45)])  # beside, ending here
     _, (offset, _, clear) = choose(walls, current=-0.05)
     assert clear and offset == pytest.approx(-0.05)

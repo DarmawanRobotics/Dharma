@@ -1,13 +1,4 @@
-"""
-Planning costmap from an occupancy grid, inflated with radii from the robot footprint.
-
-Obstacles (occupied cells, and unknown ones with unknown_is_obstacle) are max-pooled onto the
-planning resolution, live obstacle points can be stamped in. A cell closer to an obstacle than
-the inscribed radius plus the margin is lethal for every heading. Closer than the
-circumscribed radius plus the margin a collision depends on the heading: the planner checks
-those poses with the oriented footprint (footprint.py). Up to the inflation radius cells cost
-more the closer they are to an obstacle.
-"""
+"""Planning costmap from an occupancy grid, inflated with radii from the robot footprint."""
 
 from __future__ import annotations
 

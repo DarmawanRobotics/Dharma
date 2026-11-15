@@ -1,16 +1,4 @@
-"""
-Backing up after the inspection at a stop point (inspection.reverse_distance_m > 0).
-
-The robot reverses straight along its heading at inspection.reverse_speed. The motion guard
-checks every command on the 360 deg safety scan (rear sectors, footprint), and the reverse
-ends early once the rear is blocked. Reactive avoidance is not applied while reversing (its
-emergency cone looks ahead, the way the robot leaves). Then the robot walks back onto the
-route (JOINING) at the first route point from reverse_distance_m past the stop on whose
-straight approach is clear from where it stands (core.follower.rejoin), turning in place onto
-the route heading first when it is far off (omni). When no way is clear it stands and reports
-BLOCKED with the reason, so the planner replans a goal from planner/go_to; any other route
-waits, planning again every tick, until a way clears.
-"""
+"""Backing up after the inspection at a stop point (inspection.reverse_distance_m > 0)."""
 
 from __future__ import annotations
 

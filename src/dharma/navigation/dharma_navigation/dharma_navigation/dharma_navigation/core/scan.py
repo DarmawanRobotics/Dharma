@@ -1,9 +1,4 @@
-"""
-Sector scans (dharma_interfaces/SectorScan) without ROS.
-
-A sector whose range is NaN, non-finite or <= SectorScan.BLOCKED is blocked or unknown (a
-blind sensor): it is an obstacle at the robot, never free space (dharma_utils.safety).
-"""
+"""Sector scans without ROS; a NaN, non-finite or BLOCKED range is an obstacle at the robot."""
 
 from __future__ import annotations
 
@@ -38,12 +33,7 @@ class SectorScanData:
         return self.angle_min + (np.arange(len(self.ranges)) + 0.5) * self.angle_increment
 
     def points(self, edges: bool = True) -> SectorPoints:
-        """
-        Return the obstacle points and blocked sectors.
-
-        With edges, a hit is also placed at both edges of its sector: an obstacle is never
-        thinner than the sector that saw it.
-        """
+        """Return the obstacle points (edges: at both sector edges too) and blocked sectors."""
         args = (self.angle_increment, self.ranges, self.range_max)
         centre = sector_points(self.angle_min, *args)
         if not edges:

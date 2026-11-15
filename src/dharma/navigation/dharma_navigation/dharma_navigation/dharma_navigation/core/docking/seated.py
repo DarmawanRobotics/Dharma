@@ -1,14 +1,4 @@
-"""
-The hook phases of docking: sit down, start charging, wait for the battery; undock again.
-
-The robot does not move here, so no command is sent. Each hook group is handed out once as a
-HookRequest; its answer comes back through on_hooks(ticket, ok, message) between ticks and is
-acted on at the next tick. A cancel or a failure bumps the ticket: late answers are dropped.
-
-    SITTING:   sit hooks -> sit_settle_sec -> CHARGING
-    CHARGING:  charge hooks -> battery reports charging (confirm_timeout_sec) -> DOCKED
-    UNDOCKING: stop_charge hooks -> stand hooks -> stand_settle_sec -> back away -> IDLE
-"""
+"""The hook phases of docking: sit down, start charging, wait for the battery; undock again."""
 
 from __future__ import annotations
 

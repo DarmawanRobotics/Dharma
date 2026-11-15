@@ -10,14 +10,7 @@ from dharma_utils.robot import RobotProfile
 
 
 class CommandShaper:
-    """
-    Shape a target command into what the robot gets.
-
-    Non-finite values become 0; vx and vy are scaled together to the robot's limits (the
-    direction is kept), wz is clamped; vy is always 0 for a robot that cannot strafe. The yaw
-    rate and sideways speed are low-pass filtered, then every axis is slew limited: speeding up
-    at the robot's acceleration, slowing down at its braking deceleration.
-    """
+    """Shape a target command: finite, within the limits, filtered and slew limited."""
 
     def __init__(self, robot: RobotProfile, smoothing: float):
         limits = robot.limits

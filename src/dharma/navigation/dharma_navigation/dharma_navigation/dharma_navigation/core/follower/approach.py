@@ -24,12 +24,7 @@ class ApproachStep:
 
 
 class FinalApproach:
-    """
-    Converge onto a target pose.
-
-    An omni robot closes x, y and yaw together in the body frame; a differential one turns
-    toward the point, drives onto it, then rotates to the target yaw.
-    """
+    """Converge onto a target pose (omni: x, y, yaw together; diff: turn, drive, turn)."""
 
     def __init__(self, config: ApproachConfig, can_strafe: bool):
         self.config = config

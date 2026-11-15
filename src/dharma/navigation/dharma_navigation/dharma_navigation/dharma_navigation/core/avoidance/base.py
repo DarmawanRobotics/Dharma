@@ -1,21 +1,4 @@
-"""
-Reactive avoidance policies: one interface, every implementation registered by name.
-
-A policy reads the front sector scan and says how to bend the command: heading_offset (rad,
-+left) rotates the direction of travel, yaw_rate_bias (rad/s, +left) is added to the yaw rate,
-lateral_bias (m/s, +left) pushes sideways (omni robots), velocity_scale (0..1) slows down and
-emergency stops. Blocked or unknown sectors are obstacles at the robot.
-
-Policies look around the direction of travel: forward, or backward while the robot reverses
-(direction = pi, which needs a 360 deg scan). Only the sectors within +-window_deg / 2 of it are
-evaluated, with angles relative to it, so obstacles behind never steer the robot; the emergency
-cone is centred on it too. Outputs are relative to the direction of travel (heading_offset
-rotates it, the lateral push is converted back to the robot frame).
-
-A policy that chooses a heading treats the robot as wide as it is: an obstacle sector at range
-d blocks every heading within asin((half_width + body_margin) / d) of it (angular inflation),
-so a chosen heading is a straight course that keeps body_margin beside the body.
-"""
+"""Reactive avoidance policies: one interface, every implementation registered by name."""
 
 from __future__ import annotations
 
@@ -116,11 +99,7 @@ class AvoidancePolicy(ABC):
         self.direction = 0.0
 
     def update(self, scan: SectorScanData, direction: float = 0.0) -> AvoidanceOut:
-        """
-        Return the smoothed output for one scan; emergency and braking are never delayed.
-
-        direction: the direction of travel (rad, robot frame): 0 forward, pi reversing.
-        """
+        """Return the smoothed output for one scan; emergency and braking are never delayed."""
         self.direction = float(direction)
         angles, ranges = self.window(scan, self.direction)
         if len(ranges) == 0:  # nothing known around the direction of travel
@@ -167,12 +146,7 @@ class AvoidancePolicy(ABC):
         return np.any(gap <= half, axis=1)
 
     def half_extent(self, headings: np.ndarray) -> np.ndarray:
-        """
-        Return the half width of the swept path for every heading (relative to travel).
-
-        A robot that turns onto its heading sweeps its half width; an omni robot keeps its yaw
-        and moves diagonally, sweeping the projection of its footprint across the heading.
-        """
+        """Return the half width of the swept path for every heading (relative to travel)."""
         fp = self.robot.footprint
         if not self.robot.can_strafe:
             return np.full(len(headings), fp.half_width)

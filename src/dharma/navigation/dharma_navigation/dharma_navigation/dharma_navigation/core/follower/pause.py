@@ -20,16 +20,7 @@ R = PauseReason
 
 
 class PauseReasons:
-    """
-    The active pause reasons.
-
-    operator: navigation/pause, cleared by navigation/resume or start. estop: sticky, set while
-    control/status reports the e-stop and cleared only by navigation/resume once it is
-    released. remote: while the control mux is in REMOTE mode. localization: while localized
-    is false (LocalizationStatus NONE). battery: below the critical level, cleared after
-    charging above it plus the hysteresis. disarmed: control/status reports navigation not
-    armed (AUTO, no e-stop): the follower sends neutral commands, which arm it in the mux.
-    """
+    """The active pause reasons: operator, estop, remote, localization, battery, disarmed."""
 
     def __init__(self):
         self.reasons: set[PauseReason] = set()

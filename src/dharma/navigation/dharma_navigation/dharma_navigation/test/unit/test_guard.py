@@ -34,8 +34,7 @@ def beside_swept_path(gap: float) -> np.ndarray:
 
 
 def test_diagonal_motion_passes_where_the_body_passes():
-    """E4 reactive: the bounding box rotated to the motion held a diagonal course short of a
-    person the body would still pass; the swept footprint reaches it only later."""
+    """E4: a diagonal course passes where the swept body passes, not the rotated box."""
     u = np.array([math.cos(HEADING), math.sin(HEADING)])
     n = np.array([-u[1], u[0]])
     corners = FP.corners()
@@ -84,8 +83,7 @@ def test_point_beside_the_body_may_be_passed_not_approached():
 
 
 def test_person_beside_the_route_is_passed_on_the_field_point_model():
-    """E4 beside_route off: 0.15 m beside the body, sector-edge points plus the 0.10 m margin
-    held the robot; the guard checks the sector centres like the control mux field."""
+    """E4: a person 0.15 m beside is passed on the field's point model (sector centres)."""
     config = FollowerConfig(require_localization=False, avoidance_mode='off')
     rig = Rig(route_of(straight_route(0.0, 8.0)), config)
     rig.sectors = 72
@@ -115,9 +113,7 @@ def test_asymmetric_footprint_sweeps_its_own_corners():
 
 
 def test_a_point_passed_in_the_margin_band_is_held_like_the_field_holds_it():
-    """E4 beside_route off 3: a person 0.12 m beside the body, seen 0.02 m inside the margin
-    band, held the robot stop_margin (0.3 m) short; the field holds it only margin (0.15 m)
-    short, and so does the guard now (a point the body would hit keeps stop_margin)."""
+    """E4: a point passed in the margin band is held margin short, like the field."""
     safety = SafetyConfig()
     guard = MotionGuard(ROBOT, safety)
     in_band = np.array([[FP.front + 0.4, -(FP.half_width + LM - 0.02)]])

@@ -1,16 +1,4 @@
-"""
-The free corridor along a route, in route (Frenet) coordinates.
-
-Obstacle points (map frame) become (s, d): arc length along the route and signed distance to
-its left; a point whose nearest route point is a corner gets its distance to that corner (the
-offset lines wrap around an outer corner), not its offset from the extension of one segment.
-A lateral offset o is clear when no point lies in the robot's corridor
-(|d - o| < half_width + clearance) from its rear edge to look_ahead beyond its front edge.
-Points beside the body block an offset outright (the robot would slide into them); points
-ahead limit how far it can drive. For driving on (passing), a point beside only blocks the
-body that touches it. bounds() gives the offsets around one that keep a gap to the nearest
-points ahead or beside on either side: how far the robot slides, the lane it drives in.
-"""
+"""The free corridor along a route, in route (Frenet) coordinates."""
 
 from __future__ import annotations
 
@@ -73,13 +61,7 @@ class Corridor:
         return s[near], d[near]
 
     def _corner_offsets(self, points: np.ndarray, vertex: np.ndarray) -> np.ndarray:
-        """
-        Return the signed distance of points whose nearest route point is a corner (vertex).
-
-        Beyond a corner on its outer side the offset lines of the route wrap around the corner,
-        so the lateral distance is the distance to the corner, on the side of the point (the
-        larger cross product with the two segments: one of them is 0 on a segment's extension).
-        """
+        """Return the signed distance of points whose nearest route point is a corner (vertex)."""
         route = self.route
         rel = points - route.xy[vertex]
         side = np.zeros(len(points))
@@ -92,13 +74,7 @@ class Corridor:
     def free_distances(
         self, s_pts, d_pts, s_robot: float, offsets, extra=0.0, passing: bool = False
     ) -> np.ndarray:
-        """
-        Return the free distance ahead of the front edge per offset; 0 when blocked beside.
-
-        passing: a point beside the body blocks an offset only when the body touches it
-        (ALLOWANCE_M): the robot passes it parallel and never comes closer, which the motion
-        guard and the protective field allow too. Without it, the clearance band beside counts.
-        """
+        """Return the free distance ahead of the front edge per offset; 0 when blocked beside."""
         offsets = np.atleast_1d(np.asarray(offsets, dtype=float))
         free = np.full(offsets.shape, math.inf)
         if np.size(s_pts) == 0:
@@ -119,13 +95,7 @@ class Corridor:
     def bounds(
         self, s_pts, d_pts, s_robot: float, at: float, ahead_gap=None, beside_gap=None
     ) -> tuple[float, float]:
-        """
-        Return the offsets (low, high) around at that keep a gap to the nearest points.
-
-        ahead_gap: to the nearest point ahead (to look_ahead) on either side of at; beside_gap:
-        to the nearest point beside the body (None: those points do not count). An open side
-        is -inf / inf; low > high: nothing fits (something is in the way).
-        """
+        """Return the offsets (low, high) around at that keep a gap to the nearest points."""
         low, high = -math.inf, math.inf
         if np.size(s_pts) == 0:
             return low, high

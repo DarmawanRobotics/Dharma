@@ -125,12 +125,7 @@ class Supervisor:
         return None
 
     def blocked(self, pose: Pose2D | None, counts: bool, dt: float) -> bool:
-        """
-        Return True once the robot stood still for blocked_timeout_sec while meant to move.
-
-        The measured pose decides, not the command: a robot held by the control mux (field
-        stop, disarmed) is BLOCKED too, so the planner can replan.
-        """
+        """Return True once the robot stood still for blocked_timeout_sec while meant to move."""
         seconds = self.stall.update(pose, dt, counts)
         return seconds >= self.config.safety.blocked_timeout_sec
 

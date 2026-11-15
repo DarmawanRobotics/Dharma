@@ -24,14 +24,7 @@ class ProfileLimits:
 
 
 def speed_profile(route: Route, limits: ProfileLimits) -> np.ndarray:
-    """
-    Return the speed limit at every route point.
-
-    The curvature cap v <= sqrt(a_lat / |k|) (floored at min_speed), approach speed at stop
-    points and the end, a backward pass v[i] <= sqrt(v[i+1]^2 + 2 a_dec ds), the stopping model
-    of dharma_utils.safety (reaction time included) before every stop, and a forward pass
-    v[i+1] <= sqrt(v[i]^2 + 2 a_acc ds) out of the start and every stop.
-    """
+    """Return the speed limit at every route point: curvature, stops, braking, acceleration."""
     kappa = np.abs(route.curvature)
     with np.errstate(divide='ignore'):
         curve = np.where(kappa > 1e-6, np.sqrt(limits.lateral_accel / kappa), np.inf)

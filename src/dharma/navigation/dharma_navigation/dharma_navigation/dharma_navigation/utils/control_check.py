@@ -10,12 +10,7 @@ POLL_SEC = 5.0
 
 
 class ControlFieldCheck:
-    """
-    Ask the control mux for its field parameters and log every mismatch with the guard.
-
-    Best effort: the mux may start later or run under another name (control_node, '' turns
-    the check off); the check repeats every POLL_SEC until the mux answered once.
-    """
+    """Ask the control mux for its field parameters and log every mismatch with the guard."""
 
     def __init__(
         self,

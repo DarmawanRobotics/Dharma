@@ -1,13 +1,4 @@
-"""
-Plan a walkable path on a costmap from the robot's pose to a goal pose.
-
-A* on the inflated costmap; a start inside the inflation escapes to the nearest free cell; a
-goal inside it snaps to the nearest cell within the tolerance where the robot fits at the goal
-heading; line-of-sight shortcuts that never get closer to a wall than the search did; waypoints
-every spacing metres, smoothed when that stays clear. Every pose of the path is checked with
-the oriented footprint at the heading the follower will use (along the path, the goal heading
-at the end); where it does not fit, the cells there are blocked and the search runs again.
-"""
+"""Plan a walkable path on a costmap from the robot's pose to a goal pose."""
 
 from __future__ import annotations
 

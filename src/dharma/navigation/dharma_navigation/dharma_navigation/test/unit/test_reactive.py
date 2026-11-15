@@ -27,8 +27,7 @@ def holonomic():
 
 @pytest.mark.parametrize('offset', [-0.6, 0.4])
 def test_strafing_controller_drives_the_avoidance_heading(offset):
-    """E4 reactive: off the route the carrot pulled the course back by atan(0.4 / 0.6); the
-    heading the policy chose (robot frame) is now the direction of travel."""
+    """E4: the strafing controller drives the policy's heading, not back to the carrot."""
     route = route_of(straight_route(0.0, 20.0))
     request = TrackRequest(route, 2.0, Pose2D(2.0, -0.4, 0.0), 0.4, 0.05, bias=Bias(offset))
     command = holonomic().update(request)
@@ -37,8 +36,7 @@ def test_strafing_controller_drives_the_avoidance_heading(offset):
 
 
 def test_held_pull_back_goes_on_parallel_to_the_route():
-    """After the policy let go beside a person, the pull back toward the route was held by the
-    guard for good; the robot keeps its offset and goes on until the way back is clear."""
+    """A pull back held beside a person goes on parallel until the way is clear."""
     rig = Rig(route_of(straight_route(0.0, 10.0)), REACTIVE, pose=Pose2D(3.4, 0.55, 0.0))
     rig.sectors = 72
     rig.obstacles = person(4.0, -0.15, n=72)
@@ -73,8 +71,7 @@ def test_reactive_avoidance_passes_a_person_on_the_route(y):
 
 
 def test_policy_reacting_inside_the_guard_stopping_reach_cannot_pass():
-    """The old safe_distance (1.0 m): VFH sees the person only once the guard has stopped (the
-    policy alone: no detour)."""
+    """With safe_distance 1.0 m VFH sees the person only after the guard stopped."""
     config = FollowerConfig(**{**vars(REACTIVE), 'detour': DetourConfig(enabled=False)})
     rig = drive_past(0.0, AvoidanceShared(safe_distance=1.0, body_margin=0.10), config=config)
     assert rig.state is S.BLOCKED and rig.pose.x < 3.5
