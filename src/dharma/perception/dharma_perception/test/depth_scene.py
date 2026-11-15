@@ -31,12 +31,7 @@ def render(
     seed: int = 0,
     floor: bool = True,
 ) -> np.ndarray:
-    """
-    Return the points the camera sees, in its optical frame (z: depth).
-
-    boxes: (x_min, x_max, y_min, y_max, top) in base_link, top above the floor (m); the floor is
-    base_height below base_link. noise: depth error std per metre squared of depth (stereo).
-    """
+    """Return the points the camera sees in its optical frame; boxes (x0, x1, y0, y1, top)."""
     fx = (WIDTH / 2.0) / math.tan(HFOV / 2.0)
     fy = (HEIGHT / 2.0) / math.tan(VFOV / 2.0)
     u, v = np.meshgrid(np.arange(WIDTH) + 0.5, np.arange(HEIGHT) + 0.5)

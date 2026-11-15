@@ -32,11 +32,7 @@ class Frame:
 
 @dataclass(frozen=True)
 class ScanResult:
-    """
-    Ranges of both scans, the obstacle points and why the scans are BLOCKED (if they are).
-
-    depth: the safety sector ranges of the depth camera alone (empty: no depth cloud merged).
-    """
+    """Both scans' ranges, the obstacle points, why BLOCKED, the depth camera's ranges."""
 
     front: np.ndarray
     safety: np.ndarray
@@ -47,16 +43,7 @@ class ScanResult:
 
 
 class SectorPipeline:
-    """
-    Noise and self filter, blindness, leveling, band, k-th binning and obstacle memory.
-
-    A usable depth cloud (core.depth) joins both scans: its points passed their own filters, so
-    one point makes a sector's range (k = 1). With depth.required, a missing or unusable one
-    BLOCKS every sector; otherwise the scans come from the LiDAR alone. Camera obstacles have a
-    memory of their own (depth.memory_sec, odom frame): merged into the safety scan while they
-    are below the LiDAR's view and outside the camera's (a low box beside the robot as it
-    passes); where the camera sees, the camera decides.
-    """
+    """LiDAR and depth camera to sector scans: filters, blindness, band, binning, memories."""
 
     def __init__(self, config: PerceptionConfig, robot: RobotProfile):
         self.config = config

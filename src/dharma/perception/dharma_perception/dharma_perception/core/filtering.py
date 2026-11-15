@@ -1,10 +1,4 @@
-"""
-Which LiDAR points are obstacles: self filter, leveling, height band above the floor, ground.
-
-The height band is applied in a level frame: origin at base_link, x along the robot heading,
-z up against gravity (roll and pitch of base in the gravity-aligned odom frame removed). In
-base_link itself a 2 deg pitch of the gait lifts the floor into the band 1.4-2.9 m ahead.
-"""
+"""Which LiDAR points are obstacles: self filter, leveling, height band, ground."""
 
 from __future__ import annotations
 
@@ -38,13 +32,7 @@ def self_mask(points: np.ndarray, footprint: Footprint, margin: float) -> np.nda
 
 
 def ground_offsets(xy: np.ndarray, heights: np.ndarray, cell: float, max_step: float):
-    """
-    Return the local floor height under every point (0 where the floor is not seen).
-
-    The floor of a cell is its lowest point when that lies within +-max_step of the expected
-    floor (ramps, thresholds, a small leveling error); otherwise the expected floor (0) is kept,
-    so an obstacle without floor returns around it can never lift its own floor.
-    """
+    """Return the local floor height under every point (0 where the floor is not seen)."""
     xy = np.asarray(xy, dtype=float).reshape(-1, 2)
     heights = np.asarray(heights, dtype=float).reshape(-1)
     if len(heights) == 0:
@@ -78,12 +66,7 @@ def obstacle_points(
     config,
     tilt: np.ndarray | None,
 ) -> Obstacles:
-    """
-    Return the base_link points that can block the robot, in the level frame.
-
-    config is a FilterConfig: points on the robot are dropped, the rest is leveled and kept
-    between height_min and height_max above the floor (base_link is base_height above it).
-    """
+    """Return the points that can block the robot, leveled and within the height band."""
     points = np.asarray(points, dtype=float).reshape(-1, 3)
     points = points[~self_mask(points, footprint, config.self_margin)]
     leveled = level(points, tilt)

@@ -184,12 +184,7 @@ def passed_box(pipeline):
 
 
 def test_depth_memory_keeps_a_passed_box_beside_the_robot():
-    """
-    The box, below the LiDAR and out of the camera's view, stays in the safety scan.
-
-    The LiDAR memory is off (as on Pashupati). Remembered points only join the safety scan;
-    after depth.memory_sec (6 s) without seeing the box it is gone.
-    """
+    """A box below the LiDAR and out of the camera's view stays in the safety scan for 6 s."""
     config = PerceptionConfig(depth=DepthConfig(enabled=True), memory=MemoryConfig(enabled=False))
     pipeline = SectorPipeline(config, ROBOT)
     beside = passed_box(pipeline)
@@ -224,12 +219,7 @@ def test_depth_memory_forgets_what_the_camera_sees_free():
 
 
 def test_a_low_box_stays_in_the_safety_scan_while_the_robot_passes_it():
-    """
-    End to end with a synthetic L1W camera: driving past a 15 cm box beside the path.
-
-    The camera sees it from about 2 m, loses it when it is 0.3 m ahead of the body; the memory
-    keeps it beside the robot until it is behind. The LiDAR (a level ring of walls) never sees it.
-    """
+    """Driving past a 15 cm box beside the path with a synthetic L1W camera."""
     config = PerceptionConfig(
         depth=DepthConfig(enabled=True),
         filter=FilterConfig(level_source='none'),

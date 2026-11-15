@@ -1,12 +1,4 @@
-"""
-image_throttle_node: pass a camera stream on at a lower rate, as serialized bytes.
-
-The fiducial detector processes every frame it receives, but localization only needs a tag pose
-a few times per second. Every camera info is passed on, so each forwarded image finds the info
-with its stamp (image_transport pairs them by exact time). Outputs are reliable: the detector
-reads camera_info reliable and would get nothing from a best-effort publisher; best-effort
-readers still receive them.
-"""
+"""image_throttle_node: a camera stream passed on at a lower rate, as serialized bytes."""
 
 from __future__ import annotations
 

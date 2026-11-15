@@ -61,12 +61,7 @@ class SectorLayout:
 
 
 def kth_ranges(layout: SectorLayout, xy: np.ndarray, k: int = 1) -> np.ndarray:
-    """
-    Return the k-th nearest range per sector; range_max where a sector has fewer than k points.
-
-    k > 1 ignores single spurious returns (dust, a stray reflection) at the cost of needing k
-    points on an obstacle; k = 1 is the plain nearest point.
-    """
+    """Return the k-th nearest range per sector; range_max with fewer than k points."""
     ranges = layout.free()
     _, idx, r = layout.locate(xy)
     if r.size < k:

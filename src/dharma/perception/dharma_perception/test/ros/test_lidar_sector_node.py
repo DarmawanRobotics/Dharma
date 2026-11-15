@@ -245,12 +245,7 @@ def test_invalid_configuration_refuses_to_start():
 
 
 def test_depth_camera_joins_the_scans_and_its_silence_falls_back():
-    """
-    A low box only the camera sees is in both scans; a silent camera leaves the LiDAR alone.
-
-    The front scan then comes from the LiDAR alone; the safety scan keeps the box from the
-    camera's memory (it is below the LiDAR, and the camera cannot say it left).
-    """
+    """A box only the camera sees is in both scans; a silent camera leaves the LiDAR alone."""
     r = Rig(**{'depth.enabled': True, 'depth.topic': '/test/depth', 'memory.enabled': False})
     try:
         _, safety = r.livox(room())

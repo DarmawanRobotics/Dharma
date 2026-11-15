@@ -19,13 +19,7 @@ class Blindness:
 def check_blind(
     xyz: np.ndarray, min_points: int, regions: int = 1, min_region_points: int = 0
 ) -> Blindness:
-    """
-    Check a cloud (sensor frame): min_points in total and min_region_points per region.
-
-    regions are equal azimuth sectors around the sensor z axis.
-    A covered window, a failed laser block or a cable fault shows up as a missing region long
-    before the total count drops; a 360 deg sensor indoors always sees the floor or walls.
-    """
+    """Check a cloud (sensor frame): min_points in total, min_region_points per azimuth region."""
     xyz = np.asarray(xyz, dtype=float).reshape(-1, 3)
     if len(xyz) < min_points:
         return Blindness(True, f'{len(xyz)} points (min {min_points})')

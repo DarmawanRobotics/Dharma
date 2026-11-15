@@ -30,6 +30,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- Tidy-up: one-line docstrings (details in this README, the Livox CDR layout as a comment), one
+  helper for the respawning nodes of the launch file. No change in behaviour.
 - `ThrottleConfig` moved to `core/config.py` (importable without ROS).
 - `from __future__ import annotations` in every module; ruff targets Python 3.8.
 - Launch uses `dharma_utils.ros.launch.node`: `--log-level` on every distro, respawn where supported.

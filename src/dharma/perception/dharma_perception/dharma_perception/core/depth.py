@@ -1,25 +1,4 @@
-"""
-A depth camera's cloud as obstacles: the low objects near the robot a high LiDAR does not see.
-
-A Mid-360 on top of the body sees the floor only a few metres away: a box, a bag or a step near
-the robot is below its lowest beam. A depth camera pitched down sees exactly there. Its cloud
-is filtered like the LiDAR's (self filter, leveling, the same height band above the floor), plus
-what a stereo camera needs:
-
-- points farther than depth.range_max from the camera are dropped: the depth error grows with
-  the square of the range;
-- the floor is fitted in every cloud and the heights are measured above it, so an error of a
-  few degrees in the mount pitch, or the body pitching, does not lift the far floor into the
-  band (ghost obstacles). A fit that is not clearly the floor (too few points, on a line, more
-  than floor_max_tilt_deg or floor_max_offset off the nominal floor) keeps the nominal floor;
-- an obstacle needs depth.cell_points points in one depth.cell_size cell: a stereo speckle is a
-  single point, a real object stacks its points above the floor;
-- and such a cell within depth.confirm_radius in the previous cloud too (at most
-  CONFIRM_MAX_GAP_SEC before): a wrong depth lasts one frame, an object stays. The radius covers
-  the motion of the robot and of the object between two frames.
-
-The surviving points join the LiDAR's in both scans (pipeline.SectorPipeline.process).
-"""
+"""A depth camera's cloud as obstacles: range, fitted floor, cell density, confirmation."""
 
 from __future__ import annotations
 
@@ -63,24 +42,12 @@ class Floor:
 
     @property
     def mount_error_deg(self) -> tuple[float, float]:
-        """
-        Return how far the camera mount looks off its TF: (pitch, roll) to add, in deg.
-
-        The floor rising ahead means the camera is pitched further down than its TF says; the
-        floor rising to the left, rolled to the left (negative roll).
-        """
+        """Return how far the mount looks off its TF: (pitch, roll) in deg to add."""
         return math.degrees(math.atan(self.a)), -math.degrees(math.atan(self.b))
 
 
 def fit_floor(xy: np.ndarray, height: np.ndarray, max_tilt: float, max_offset: float) -> Floor:
-    """
-    Fit the floor to level points near it; return the nominal floor when no clear fit exists.
-
-    height: above the nominal floor (m). Least squares on the points within FLOOR_WINDOWS of the
-    nominal floor, then of each fit in turn: points of obstacles near the floor drop out. The
-    fit must hold FLOOR_MIN_POINTS points spread FLOOR_MIN_SPREAD across, tilt at most max_tilt
-    (rad) and lie within max_offset (m) of the nominal floor under the robot (base_link).
-    """
+    """Fit the floor to the points near it; the nominal floor when no clear fit exists."""
     xy = np.asarray(xy, dtype=float).reshape(-1, 2)
     x, y = np.ascontiguousarray(xy[:, 0]), np.ascontiguousarray(xy[:, 1])
     height = np.asarray(height, dtype=float).reshape(-1)
@@ -118,12 +85,7 @@ def dense(xy: np.ndarray, cell: float, min_points: int) -> np.ndarray:
 
 @dataclass(frozen=True)
 class View:
-    """
-    Where one cloud saw (level base frame): azimuths and distances of its points from the camera.
-
-    Inside, the camera decides whether there is an obstacle; outside (beside the robot, right
-    under the camera, beyond its range) only the memory knows.
-    """
+    """Where one cloud saw: azimuths and distances from the camera (level base frame)."""
 
     x: float
     y: float
@@ -230,12 +192,7 @@ class DepthFilter:
         tilt: np.ndarray | None,
         stamp: float = 0.0,
     ) -> DepthCloud:
-        """
-        Return the obstacles of one cloud (camera frame); tilt: roll/pitch of the base.
-
-        stamp: when the cloud came (s, a clock that only goes forward); the confirmation looks
-        back at the cloud before it, CONFIRM_MAX_GAP_SEC at most.
-        """
+        """Return the obstacles of one cloud (camera frame); tilt: base roll/pitch, stamp: s."""
         d, f = self.config.depth, self.config.filter
         xyz = np.asarray(xyz, dtype=float).reshape(-1, 3)
         squared = np.einsum('ij,ij->i', xyz, xyz)
