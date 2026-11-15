@@ -1,14 +1,4 @@
-"""
-Occupancy maps on disk in the map_server format (PGM + YAML) and as numpy grids.
-
-Grid data uses the nav_msgs/OccupancyGrid values (-1 unknown, 0 free, 100 occupied) with row 0
-at the origin (lowest y); images have row 0 at the top (highest y), as map_server reads them.
-
-Saving is crash safe: the new pair is written into a temporary directory next to the map and
-fsynced, the previous pair is kept as map.pgm.bak + map.yaml.bak (a loadable pair), then the
-image and the YAML are renamed into place. The YAML records the image size and CRC, so a pair
-torn by a crash between the two renames is detected on load instead of being used.
-"""
+"""Occupancy maps in the map_server format (PGM + YAML), saved crash safe with a .bak pair."""
 
 from __future__ import annotations
 

@@ -1,11 +1,4 @@
-"""
-route_recorder_node: teach a route by driving it; saved as a CSV route of the active site.
-
-route/start begins a recording into <sites_dir>/<site>/routes/<date>_<time>.csv (refused
-unless localization is LOCALIZED), the map->base pose is sampled every min_spacing_m while
-localized, route/mark_stop_point adds a stop point, route/stop writes it and announces the
-path on route/saved. The file is rewritten atomically while recording (core.routes).
-"""
+"""route_recorder_node: teach a route by driving it, saved as a CSV route of the site."""
 
 from __future__ import annotations
 

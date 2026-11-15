@@ -1,9 +1,4 @@
-"""
-2D free-space rays: from the sensor to the nearest hit of each angular bin.
-
-Bins without a hit carve nothing: an open doorway or glass gives no evidence that the space
-behind it is free.
-"""
+"""2D free-space rays from the sensor to the nearest hit per bin (no hit: nothing carved)."""
 
 from __future__ import annotations
 

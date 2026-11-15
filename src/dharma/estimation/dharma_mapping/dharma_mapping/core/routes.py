@@ -1,12 +1,4 @@
-"""
-Route teaching: sample the localized pose into a route CSV of the active site, with stop points.
-
-The recording is rewritten atomically (dharma_utils.io.write_route) at most every flush_sec and
-at every stop point, so a crash loses seconds, never the route. Samples are taken only while
-localization is LOCALIZED (a TF that exists is not a localized robot). A recording ends when
-the site changes or its routes/ directory disappears (archived by a reset): it is never
-written into another site or a re-created directory.
-"""
+"""Route teaching: the localized pose sampled into a route CSV, rewritten atomically."""
 
 from __future__ import annotations
 

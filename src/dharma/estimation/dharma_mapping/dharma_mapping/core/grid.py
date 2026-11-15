@@ -1,11 +1,4 @@
-"""
-Log-odds occupancy grid in the map frame (pure numpy).
-
-Every integrated scan marks the cells of its hits occupied and carves free space along 2D rays
-(core.raycast). The grid grows in whole cells when hits land outside it, so its cells never
-move, but never beyond max_size_m per side: hits outside the capped grid are dropped, so a pose
-jump cannot allocate an unbounded array.
-"""
+"""Log-odds occupancy grid in the map frame that grows in whole cells up to max_size_m."""
 
 from __future__ import annotations
 

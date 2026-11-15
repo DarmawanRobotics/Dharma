@@ -1,11 +1,4 @@
-"""
-mapping/start, mapping/stop and mapping/save of site_manager_node.
-
-mapping/start follows core.session.plan_start: every service it will need is checked before
-anything changes on disk (a reset archives only once the session can start), a reset always
-archives the old map, tags and routes into a new backup-<time>/, and continuing a site needs
-the robot localized in that site's frame.
-"""
+"""mapping/start, mapping/stop and mapping/save of site_manager_node."""
 
 from __future__ import annotations
 
