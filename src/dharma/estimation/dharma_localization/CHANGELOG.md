@@ -7,6 +7,11 @@ follow [SemVer](https://semver.org).
 
 Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
+### Added
+
+- `console.py` (entry point `dharma.console`): the nodes and their configurations for the
+  Dharma console's menuconfig (dharma_console).
+
 ### Changed
 
 - `from __future__ import annotations` in every module; ruff targets Python 3.8.
