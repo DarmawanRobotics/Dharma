@@ -28,5 +28,6 @@ setup(
             'wait_still = dharma_odometry.wait_still:main',
             'odometry_monitor_node = dharma_odometry.odometry_monitor_node:main',
         ],
+        'dharma.console': ['dharma_odometry = dharma_odometry.console:nodes'],
     },
 )
