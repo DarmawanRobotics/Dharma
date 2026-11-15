@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from dharma_console.core.monitor.text import Line, constants, enum_label, field_names, fmt
@@ -31,9 +32,14 @@ def diagnostics(msg: Any) -> list[Line]:
 
 def generic(msg: Any, prefix: str = '') -> list[Line]:
     """Return 'field: value' lines of any message; nested messages are flattened."""
+    names = field_names(msg)
+    if names == ['data'] and isinstance(msg.data, str):
+        parsed = _json(msg.data)
+        if isinstance(parsed, dict):
+            return json_lines(parsed)
     lines = []
     enums = _enum_fields(msg)
-    for name in field_names(msg):
+    for name in names:
         if name == 'header':
             continue
         value = getattr(msg, name)
@@ -44,6 +50,28 @@ def generic(msg: Any, prefix: str = '') -> list[Line]:
             text = _value(msg, name, value, name in enums)
             lines.append(Line(f'{label}: {text}'))
     return lines
+
+
+def json_lines(data: dict, prefix: str = '') -> list[Line]:
+    """Return 'key: value' lines of a JSON object (a std_msgs/String status)."""
+    lines = []
+    for key, value in data.items():
+        if isinstance(value, dict):
+            lines += json_lines(value, f'{prefix}{key}.')
+        elif isinstance(value, list):
+            shown = ', '.join(str(v) for v in value[:MAX_ITEMS])
+            more = ', ...' if len(value) > MAX_ITEMS else ''
+            lines.append(Line(f'{prefix}{key}: [{shown}{more}]'))
+        else:
+            lines.append(Line(f'{prefix}{key}: {fmt(value)}'))
+    return lines
+
+
+def _json(text: str) -> Any:
+    try:
+        return json.loads(text)
+    except ValueError:
+        return None
 
 
 def _enum_fields(msg: Any) -> set[str]:

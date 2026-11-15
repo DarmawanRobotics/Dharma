@@ -81,6 +81,13 @@ def test_generic_lines_of_any_message():
                      'pose.y: 2.00']  # fmt: skip
 
 
+def test_json_strings_become_key_value_lines():
+    msg = SimpleNamespace(data='{"queue": 2, "model": {"name": "qwen"}, "last": [1, 2]}')
+    texts = [line.text for line in generic(msg)]
+    assert texts == ['queue: 2', 'model.name: qwen', 'last: [1, 2]']
+    assert generic(SimpleNamespace(data='plain text'))[0].text == 'data: plain text'
+
+
 def test_formatting_helpers():
     assert fmt(float('inf')) == 'inf' and fmt(None) == '-' and fmt(0.123) == '0.12'
     assert worst(['ok', 'warn', 'info']) == 'warn'
