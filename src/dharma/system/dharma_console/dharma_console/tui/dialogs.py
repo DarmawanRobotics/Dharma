@@ -126,7 +126,10 @@ def text_input(canvas: Canvas, title: str, lines: list[str], initial: str) -> st
             canvas.put(row, x + 2, text[start : start + field].ljust(field), 'select')
             canvas.put(y + height - 2, x + 2, '<Enter> ok   <Esc> cancel', 'tag')
             canvas.win.move(row, x + 2 + pos - start)
-            key = canvas.win.get_wch()
+            try:
+                key = canvas.win.get_wch()
+            except curses.error:  # no key within the screen's refresh timeout
+                continue
             if key in ('\n', '\r') or key in KEY_ENTER:
                 return text
             if key in ('\x1b', KEY_ESC):
