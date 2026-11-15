@@ -1,10 +1,4 @@
-"""
-Where a site lives on disk and its fiducial file.
-
-    <sites_dir>/<site>/map.yaml, map.pgm   occupancy map (map_server format)
-    <sites_dir>/<site>/tags.json           fiducial poses in the map frame
-    <sites_dir>/<site>/routes/*.csv        taught routes
-"""
+"""Where a site lives on disk: <site>/map.yaml + map.pgm, tags.json, routes/*.csv."""
 
 from __future__ import annotations
 

@@ -38,13 +38,7 @@ AUTHORITY = 'default_authority'
 
 
 class GlobalTfListener:
-    """
-    Feed a tf2 buffer from /tf and /tf_static, also for a node in a namespace.
-
-    Same subscriptions as tf2_ros.TransformListener of Galactic+ (QoS depth 100, static
-    transient local, a reentrant group); Foxy's listener subscribes to the relative 'tf' /
-    'tf_static', so a namespaced node would hear /<ns>/tf instead of the broadcasters' /tf.
-    """
+    """Feed a tf2 buffer from /tf and /tf_static, also for a node in a namespace."""
 
     def __init__(self, buffer, node, depth: int = 100):
         self.buffer = buffer

@@ -18,20 +18,7 @@ SIGNALS = (signal.SIGINT, signal.SIGTERM)
 
 
 class _StopRequest:
-    """
-    SIGINT / SIGTERM handler.
-
-    While the node is created it raises KeyboardInterrupt (a constructor may block). Once the
-    node spins it only records the request: a Python signal handler runs wherever the main
-    thread executes Python code, also inside rclpy's message conversion while a message is
-    taken, and an exception raised there surfaces as an rclpy RuntimeError ("Unable to convert
-    call argument") instead of KeyboardInterrupt. Later signals (launch forwarding Ctrl-C after
-    the terminal sent it) are absorbed the same way while the node stops.
-
-    The first signal also arms the exit deadline: a node stuck in a callback, a shutdown hook or
-    a thread the interpreter waits for at exit prints the stack of every thread and exits with 1
-    instead of hanging until SIGKILL.
-    """
+    """SIGINT / SIGTERM handler: raises while the node is built, then only records."""
 
     def __init__(self, exit_deadline_sec: float | None):
         self.requested = False
@@ -39,6 +26,8 @@ class _StopRequest:
         self.exit_deadline_sec = exit_deadline_sec
 
     def __call__(self, signum, frame):
+        # Raising while spinning could surface inside rclpy's message conversion as a
+        # RuntimeError, so once spinning the request is only recorded (interrupt False).
         if not self.requested and self.exit_deadline_sec:
             # a C watchdog thread: it fires even when the main thread is stuck holding the GIL
             faulthandler.dump_traceback_later(self.exit_deadline_sec, exit=True)
@@ -48,12 +37,7 @@ class _StopRequest:
 
 
 def run(node_factory, *, threads: int = 1, args=None, exit_deadline_sec=EXIT_DEADLINE_SEC):
-    """
-    Create the node, spin it and stop it cleanly on Ctrl-C or SIGTERM.
-
-    exit_deadline_sec: after the first stop signal the process must exit within this time, else
-    the stacks of its threads are printed and it exits with 1 (None or 0: no deadline).
-    """
+    """Create the node, spin it and stop it cleanly on Ctrl-C or SIGTERM."""
     compat.init(args=args)
     stop = _StopRequest(exit_deadline_sec)
     for signum in SIGNALS:
