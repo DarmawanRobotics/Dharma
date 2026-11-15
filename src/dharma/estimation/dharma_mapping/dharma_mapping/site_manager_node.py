@@ -1,12 +1,4 @@
-"""
-site_manager_node: the active site (map, fiducials, routes) and mapping sessions.
-
-The only publisher of /map (latched): the site map, or the live grid while mapping. Publishes
-site/status, serves site/list, site/load and mapping/start|stop|save (utils.mapping_services),
-and hands localization the active site's tags file (localization/load_tags, a path inside
-sites_dir). Site files are read tolerantly: a broken file is a note in the status, never a
-crash. The active site is remembered across restarts in state_file.
-"""
+"""site_manager_node: the active site (map, fiducials, routes), /map and mapping sessions."""
 
 from __future__ import annotations
 

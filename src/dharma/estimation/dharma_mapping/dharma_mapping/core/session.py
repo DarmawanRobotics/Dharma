@@ -1,12 +1,4 @@
-"""
-Mapping sessions: which site a grid belongs to, and how mapping/start reaches a site's frame.
-
-A site's map frame is anchored by its fiducials. Continuing a site that already has a map or
-fiducials needs the robot localized in that frame: from one of its tags (tag:<frame>) or an
-operator pose estimate on its map. Any other localization (origin at boot, another site) does
-not count; localization/start must find one of the site's tags first. A new site, or a reset
-one, takes the current map frame (or the current pose as origin when not localized).
-"""
+"""Mapping sessions: which site a grid belongs to and how mapping/start reaches its frame."""
 
 from __future__ import annotations
 
@@ -66,11 +58,7 @@ def plan_start(
     loc: Localization,
     frame_site: str = '',
 ) -> StartPlan:
-    """Return the steps that map site in its own frame.
-
-    frame_site: the site whose frame the current localization was adopted for in this run
-    (a new or reset site), so its own 'origin' frame counts until localization is lost.
-    """
+    """Return the steps that map site in its own frame."""
     if reset or not has_content:
         return StartPlan(
             archive=reset and has_content, activate=True, assume_origin=not loc.localized

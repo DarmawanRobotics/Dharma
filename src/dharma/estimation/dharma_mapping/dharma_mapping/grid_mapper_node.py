@@ -1,12 +1,4 @@
-"""
-grid_mapper_node: 2D occupancy grid of a site from the odometry's deskewed scans.
-
-The scans are subscribed only while mapping. The newest scan with TF (at most rate_hz) goes
-through core.integrator (height band in the level map frame, self filter, correction and jump
-gates, optional refinement). The grid belongs to one site (core.session): grid_mapper/save
-writes only into that site, grid_mapper/load only reads a site by name inside sites_dir.
-Driven by site_manager_node (mapping/start, mapping/stop, mapping/save).
-"""
+"""grid_mapper_node: the 2D occupancy grid of a site from the odometry's deskewed scans."""
 
 from __future__ import annotations
 

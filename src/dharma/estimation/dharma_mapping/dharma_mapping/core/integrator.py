@@ -1,21 +1,4 @@
-"""
-Scan -> grid: which scans and points are integrated, at which pose.
-
-- Height band: points are kept between height_min and height_max above the floor, measured in
-  the map frame (floor = base_link height in the map minus robot.base_height). This needs a
-  level map frame: localization levels odom with the IMU, so map and odom are gravity aligned
-  and a pitching body never turns the floor into walls.
-- Self filter: points inside the robot footprint (grown by self_margin) are the robot.
-- Correction gate: a scan is skipped while map->odom changes around it (a localization
-  correction in flight: the TF pose of the scan may be the old, the new or a blend of both).
-- Jump gate: a sensor that moved more than max_jump_m (+ max speed * dt) since the previous
-  scan jumped (odometry reset, bad correction). Integration then holds until a scan agrees with
-  the map at its pose again, so a jump never smears the map or grows the grid.
-- Optional refinement: the TF pose is matched on the current grid (gated; see RefineConfig).
-
-The pose stays the TF pose otherwise: there is no loop closure. A pose graph over scan matches
-is future work (README).
-"""
+"""Scan -> grid: height band in the level map frame, self filter, correction and jump gates."""
 
 from __future__ import annotations
 

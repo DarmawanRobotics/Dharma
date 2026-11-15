@@ -1,14 +1,4 @@
-"""
-Sites on disk: one directory per mapped place (dharma_utils.io.SiteLayout).
-
-    <sites_dir>/<site>/map.yaml + map.pgm   occupancy map (+ .bak: the previous one)
-    <sites_dir>/<site>/tags.json            fiducial poses in the map frame (localization)
-    <sites_dir>/<site>/routes/*.csv         taught routes
-    <sites_dir>/<site>/backup-<time>/       what a reset archived
-
-Loads are tolerant: a broken file is reported in the returned problems, never raised, so a
-corrupt site cannot crash a node at every boot. A broken map falls back to its .bak pair.
-"""
+"""Sites on disk (map, tags, routes, backups), loaded tolerantly: problems, never raises."""
 
 from __future__ import annotations
 

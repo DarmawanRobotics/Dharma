@@ -130,6 +130,7 @@ Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one repository pe
 **mapping** ·
 [navigation](https://github.com/DarmawanRobotics/dharma_navigation) ·
 [health](https://github.com/DarmawanRobotics/dharma_health) ·
+[console](https://github.com/DarmawanRobotics/dharma_console) ·
 [rviz](https://github.com/DarmawanRobotics/dharma_rviz) ·
 [sim](https://github.com/DarmawanRobotics/dharma_sim).
 
