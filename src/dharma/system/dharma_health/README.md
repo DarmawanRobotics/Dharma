@@ -89,6 +89,9 @@ Defaults in the dataclasses (`dharma_health/core/config.py`), the stack's values
 [config/health_params.yaml](config/health_params.yaml). All are validated on start and on
 `ros2 param set`; the node also reads the shared `robot.*` profile (frames).
 
+The Dharma console's menuconfig ([dharma_console](https://github.com/DarmawanRobotics/dharma_console))
+lists these parameters, typed and checked (`console.py`, entry point `dharma.console`).
+
 <details>
 <summary><b>health_monitor_node</b></summary>
 

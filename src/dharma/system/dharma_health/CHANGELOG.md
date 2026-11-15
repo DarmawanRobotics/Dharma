@@ -9,6 +9,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `console.py` (entry point `dharma.console`): the nodes and their configurations for the
+  Dharma console's menuconfig (dharma_console).
 - README: how the `clock:ntp` check is turned on and what it needs (chrony from the Dharma
   template's `scripts/setup.sh install timesync`).
 
