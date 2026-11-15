@@ -30,5 +30,6 @@ setup(
         'console_scripts': [
             'sim_robot_node = dharma_sim.sim_robot_node:main',
         ],
+        'dharma.console': ['dharma_sim = dharma_sim.console:nodes'],
     },
 )

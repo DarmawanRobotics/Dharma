@@ -9,6 +9,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `console.py` (entry point `dharma.console`): the nodes and their configurations for the
+  Dharma console's menuconfig (dharma_console).
 - A charging dock: a tag camera (`camera.*`) publishes the world's dock tags in view as TF
   `base_link -> <tag>` (field of view, range, incidence, walls hide them, noise), the world's
   `dock` (contacts `distance` in front of its tag) and the services `sim/sit`, `sim/stand`,
