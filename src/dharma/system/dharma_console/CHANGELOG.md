@@ -5,6 +5,17 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- monitor: one line per part of the robot (state badge, the worst problem else what it does),
+  a tap or `Enter` shows its details; `[Details]`, `[Menuconfig]`, `[Report]`, `[Quit]` and
+  `[Back]` buttons instead of key hints; redrawn once a second, processes scanned only for
+  System's details and the report; the CPU share averaged over 3 s, the load shown against the
+  cores. A JSON status may carry its `level`.
+- menuconfig: a tap selects a line, a second tap opens or edits it; `[Save]`, `[Find]`, `[Help]`,
+  `[Default]`, `[Back]`, `[Monitor]`, `[Quit]` buttons; dialogs take taps. Phones' SSH apps work
+  without arrow or Tab keys.
+
 ## [0.2.0] - 2026-11-15
 
 ### Added
