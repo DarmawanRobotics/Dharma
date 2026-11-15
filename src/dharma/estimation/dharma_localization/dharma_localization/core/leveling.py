@@ -1,16 +1,4 @@
-"""
-Gravity alignment of odom from the IMU (finding O1).
-
-Standing still, the accelerometer measures the reaction to gravity: a vector pointing up, in
-the IMU axes. Expressed in base_link at the estimator start it is
-
-    u_start = R_base_imu * R_camera_init_body(t) * f_imu(t)
-
-(camera_init is the IMU frame at start, so the rotation since start is undone). The level
-rotation L = rotation_aligning(u_start, z) is the roll and pitch of base_link at start; the
-bridge puts it under camera_init so odom has z up. Only the direction is used: accelerometer
-units (m/s^2 or g, as the Livox IMU reports) do not matter.
-"""
+"""Gravity alignment of odom: the IMU's up direction at start gives the base roll and pitch."""
 
 from __future__ import annotations
 

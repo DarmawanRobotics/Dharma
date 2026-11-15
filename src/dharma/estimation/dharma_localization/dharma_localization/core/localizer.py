@@ -1,11 +1,4 @@
-"""
-Localization policy around the estimator: which measurement sets, corrects or is refused.
-
-- explicit (localization/start, a pose estimate, assume_origin): sets map->odom, no gate
-- automatic (a tag in view, scan matching): fused through the chi-square gate; while not
-  localized, a tag in view localizes (auto_localize)
-- every change of map->odom is stamped through the timeline (no tf2 interpolation ramps)
-"""
+"""Localization policy: explicit sets map->odom, automatic goes through the chi-square gate."""
 
 from __future__ import annotations
 

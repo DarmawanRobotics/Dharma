@@ -25,11 +25,7 @@ def planar_points(
     points_body: np.ndarray, m_odom_body: np.ndarray, m_odom_base: np.ndarray,
     base_height: float, band: ScanBand,
 ) -> np.ndarray:  # fmt: skip
-    """Return (N, 2) points in the planar base frame, height band taken in the level odom.
-
-    The cloud is put into odom (gravity-aligned) with the full 3D pose, so a pitching body
-    never brings the floor into the band; the points are then expressed in (x, y, yaw) of base.
-    """
+    """Return (N, 2) planar base points, the height band taken in the level odom frame."""
     points = transform_points(m_odom_body, np.asarray(points_body, dtype=float).reshape(-1, 3))
     floor = m_odom_base[2, 3] - base_height
     base = Pose2D.from_matrix(m_odom_base)

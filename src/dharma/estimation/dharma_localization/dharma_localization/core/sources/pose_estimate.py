@@ -1,10 +1,4 @@
-"""
-Operator source: an RViz 2D Pose Estimate (large trust, applied without gate).
-
-RViz sends a fixed UI covariance (0.5 m, 15 deg) whatever the operator meant; the operator is
-trusted instead (TRUSTED_SIGMA_*). A tighter covariance from another client (a simulator with
-the true pose) is used as given.
-"""
+"""Operator source: an RViz 2D Pose Estimate, trusted and applied without the gate."""
 
 from __future__ import annotations
 
