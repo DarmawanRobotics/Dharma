@@ -21,6 +21,7 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- Tidy-up: one-line docstrings (the details are in this README). No change in behaviour.
 - Every module starts with `from __future__ import annotations`; ruff targets Python 3.8.
 - Launch uses `dharma_utils.ros.launch.node` (`--log-level` as ROS arguments on every distro).
 - Seeded generators from `dharma_utils.math.default_rngs` (the three sensor streams are children
