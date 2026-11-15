@@ -107,6 +107,9 @@ kidnapping, a wrong 2D Pose Estimate) therefore still relocalizes through `local
 A correction is published as the previous `map → odom` 1 ms before the new one, so tf2 never
 interpolates a ramp across it: lookups before the correction see the old value, after it the new.
 
+The Dharma console's menuconfig ([dharma_console](https://github.com/DarmawanRobotics/dharma_console))
+lists these parameters, typed and checked (`console.py`, entry point `dharma.console`).
+
 ## Launch
 
 ```bash
