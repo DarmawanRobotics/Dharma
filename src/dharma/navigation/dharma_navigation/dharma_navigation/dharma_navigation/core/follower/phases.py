@@ -98,6 +98,8 @@ class Phases:
         return step.command, message
 
     def _joining(self, inputs: Inputs, pose: Pose2D):
+        if self.backtrack.active:
+            return self._backtracking(inputs, pose)
         if self.reverse.active:
             return self._reversing(inputs, pose)
         rejoining = self._rejoining(inputs, pose)

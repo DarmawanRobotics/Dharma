@@ -48,6 +48,12 @@ class RouteProgress:
         self.s = min(max(best, self.s), self.s + max(0.0, max_advance))
         return self.s
 
+    def back(self, pose: Pose2D, distance: float) -> float:
+        """Put the progress back at the robot's projection, at most distance behind it."""
+        lo = max(0.0, self.s - max(distance, 0.0))
+        self.s, _ = self._best(pose, lo, self.s, 0.0, TRACK_HEADING_WEIGHT_M)
+        return self.s
+
     def lateral(self, pose: Pose2D) -> float:
         """Signed distance (+left) of the robot from the route at the progress."""
         return self.route.lateral(pose, self.s)
