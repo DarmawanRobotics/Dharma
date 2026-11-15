@@ -136,6 +136,10 @@ For a RealSense D400: `enable_depth`, `pointcloud.enable` with `pointcloud.strea
 robot comes from the shared `robot.*` profile (`frames`, `footprint`, `base_height`, `limits`).
 Defaults: [config/perception_params.yaml](config/perception_params.yaml).
 
+The Dharma console's menuconfig ([dharma_console](https://github.com/DarmawanRobotics/dharma_console))
+lists every node as launched (`console.py`, entry point `dharma.console`), `apriltag` with the
+parameters found in the files.
+
 | Parameter                                                                 | Default                                       |                                                                                                                      |
 | ------------------------------------------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `input.type`                                                              | `livox`                                       | `livox` (raw CustomMsg on `input.livox_topic`) or `pointcloud2` (`input.pointcloud_topic`, frame fixed to the robot) |
