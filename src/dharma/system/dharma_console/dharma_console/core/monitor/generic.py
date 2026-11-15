@@ -8,6 +8,7 @@ from typing import Any
 from dharma_console.core.monitor.text import Line, constants, enum_label, field_names, fmt
 
 DIAG_LEVELS = {0: 'ok', 1: 'warn', 2: 'error', 3: 'warn'}
+LEVELS = ('ok', 'warn', 'error', 'info', 'dim')
 MAX_ITEMS = 6
 
 
@@ -36,7 +37,11 @@ def generic(msg: Any, prefix: str = '') -> list[Line]:
     if names == ['data'] and isinstance(msg.data, str):
         parsed = _json(msg.data)
         if isinstance(parsed, dict):
-            return json_lines(parsed)
+            level = parsed.pop('level', None)  # a status may carry its own severity
+            lines = json_lines(parsed)
+            if level in LEVELS:
+                lines = [Line(line.text, level) for line in lines]
+            return lines
     lines = []
     enums = _enum_fields(msg)
     for name in names:
