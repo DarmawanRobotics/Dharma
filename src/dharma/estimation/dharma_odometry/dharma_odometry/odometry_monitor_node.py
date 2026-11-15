@@ -28,11 +28,7 @@ def robot_speed_limit(robot) -> float:
 
 
 class OdometryMonitorNode(DharmaNode):
-    """
-    odometry/status (OdometryStatus, latched) and odometry/restarted from /Odometry.
-
-    With trip.enabled also odometry/trip (TripStatus, latched) and odometry/trip_reset.
-    """
+    """odometry/status, odometry/restarted and odometry/trip from /Odometry."""
 
     def __init__(self, **kwargs):
         super().__init__('odometry_monitor_node', **kwargs)

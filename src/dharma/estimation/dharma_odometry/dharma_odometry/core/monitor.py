@@ -1,10 +1,4 @@
-"""
-OdometryMonitor: whether the estimator's odometry can be trusted (pure, time passed in).
-
-LOST: no odometry for stale_sec, or a jump / restart within hold_sec. DEGRADED: z drift on a
-flat floor, the odometry frame tilted against gravity while standing still, or the estimator
-speed disagreeing with the robot odometry (chi^2 CUSUM). Otherwise OK.
-"""
+"""OdometryMonitor: whether the estimator's odometry can be trusted (LOST, DEGRADED, OK)."""
 
 from __future__ import annotations
 
