@@ -29,5 +29,6 @@ setup(
             'site_manager_node = dharma_mapping.site_manager_node:main',
             'route_recorder_node = dharma_mapping.route_recorder_node:main',
         ],
+        'dharma.console': ['dharma_mapping = dharma_mapping.console:nodes'],
     },
 )
