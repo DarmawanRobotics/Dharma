@@ -90,6 +90,9 @@ Typed parameters with ranges and descriptions (`ros2 param describe /sim_robot_n
 the robot (kinematics, footprint, base_height, limits, frames) comes from the shared `robot.*`
 profile. Defaults: [config/sim.yaml](config/sim.yaml).
 
+The Dharma console's menuconfig ([dharma_console](https://github.com/DarmawanRobotics/dharma_console))
+lists these parameters, typed and checked (`console.py`, entry point `dharma.console`).
+
 | Parameter                                            | Default                                 |                                                    |
 | ---------------------------------------------------- | --------------------------------------- | -------------------------------------------------- |
 | `world_file` / `scenario_file`                       | `''` / `''`                             | path or name in `config/worlds` (`''`: mall_loop)  |
