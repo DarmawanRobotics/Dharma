@@ -27,5 +27,6 @@ setup(
         'console_scripts': [
             'localization_node = dharma_localization.localization_node:main',
         ],
+        'dharma.console': ['dharma_localization = dharma_localization.console:nodes'],
     },
 )
