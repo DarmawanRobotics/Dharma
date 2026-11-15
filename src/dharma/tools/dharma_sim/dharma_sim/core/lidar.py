@@ -1,12 +1,4 @@
-"""
-Livox Mid-360 model: rings over the vertical field of view, cast from the mount height.
-
-A ray at elevation e leaves the sensor h = base_height + mount z above the floor. At the
-horizontal distance d of an object it is at height h + d tan(e): the object returns it when
-that height lies between the floor and the object top. Rays pointing down that miss everything
-closer hit the floor at d = h / tan(-e). Returns closer than range_min or beyond range_max are
-lost, as are a random point_dropout fraction; range noise is Gaussian along the ray.
-"""
+"""Livox Mid-360 model: rings over the vertical field of view, cast from the mount height."""
 
 from __future__ import annotations
 

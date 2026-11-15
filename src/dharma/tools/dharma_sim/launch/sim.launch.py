@@ -1,13 +1,4 @@
-"""
-Launch the simulated robot; optionally draw a site from its world and start RViz.
-
-    ros2 launch dharma_sim sim.launch.py robot_params:=robot.yaml
-    ros2 launch dharma_sim sim.launch.py scenario:=person_crossing site:=mall_loop
-    ros2 topic pub --once /sim/obstacles geometry_msgs/msg/PoseArray \
-        "{poses: [{position: {x: 2.0, y: -3.0}}]}"
-
-A product starts it from its own bringup next to the stack (odometry external).
-"""
+"""Launch the simulated robot; optionally draw a site from its world and start RViz."""
 
 from __future__ import annotations
 

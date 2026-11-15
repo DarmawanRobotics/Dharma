@@ -1,10 +1,4 @@
-"""
-Kinematic robot body: follows velocity commands with acceleration limits and stops on contact.
-
-The body integrates the measured time since its last step (clamped to max_dt, so a stalled
-process does not jump), brakes to a stop when the command is stale (CommandQueue returns zero)
-and latches a collision when its footprint would touch the world: it then stays where it was.
-"""
+"""Kinematic robot body: velocity commands, acceleration limits, a stop on contact."""
 
 from __future__ import annotations
 
@@ -116,10 +110,7 @@ class Body:
         return dt
 
     def _blocked(self, candidate: Pose2D, extra) -> bool:
-        """Return True when the move enters an obstacle.
-
-        An obstacle placed onto the robot is a contact too, but the body may move out of it.
-        """
+        """Return True when the move enters an obstacle (moving out of one is allowed)."""
         if self.world is None or self.footprint is None:
             return False
         lo, hi = self.footprint
