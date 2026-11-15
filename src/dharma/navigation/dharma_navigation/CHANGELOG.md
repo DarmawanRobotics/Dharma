@@ -9,6 +9,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `console.py` (entry point `dharma.console`): the nodes and their configurations for the
+  Dharma console's menuconfig (dharma_console).
 - Detours (`detour.*`): stuck while following (slower than 0.1 m/s for `detour.after_sec`,
   1.5 s, not near a stop point), the robot turns in place toward a gap and drives a straight
   run through it, the body turned onto the heading checked with the guard's model (rotation

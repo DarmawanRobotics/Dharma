@@ -9,6 +9,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `console.py` (entry point `dharma.console`): the nodes and their configurations for the
+  Dharma console's menuconfig (dharma_console).
 - ISO/TS 15066 separation term in the protective field: `field.human_speed` (0.5 m/s), the
   distance a person walking toward the robot covers until it stands (translation and arc).
 
