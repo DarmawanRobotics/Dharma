@@ -9,6 +9,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- Backing up when stuck (`backtrack.*`, on): no progress along the route (0.3 m) for 30 s
+  while following, the robot backs up 1 m along the way it drove (around corners too, keeping
+  its heading there; straight back without a trail) at 0.15 m/s, guarded on the 360° safety
+  scan, then follows again with the room path shift and detours lacked; reported `JOINING`
+  with the attempt. After 3 attempts at one place it stays `BLOCKED` and waits. Field (L1W):
+  wedged where it could neither slide nor turn, it stood until someone moved it.
 - `console.py` (entry point `dharma.console`): the nodes and their configurations for the
   Dharma console's menuconfig (dharma_console).
 - Detours (`detour.*`): stuck while following (slower than 0.1 m/s for `detour.after_sec`,
