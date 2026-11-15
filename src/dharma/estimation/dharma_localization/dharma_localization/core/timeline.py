@@ -1,11 +1,4 @@
-"""
-Stamps of map->odom on /tf, so tf2 never interpolates across a correction.
-
-tf2 interpolates between the two samples around a lookup time. If map->odom changed between two
-periodic samples, lookups in that interval would see a blend of the old and the new value (a
-ramp that maps scans to poses that never existed). A correction is therefore sent as the old
-value at t - epsilon followed by the new one at t: the step happens within epsilon.
-"""
+"""Stamps of map->odom on /tf: a correction is the old value at t - epsilon, the new at t."""
 
 from __future__ import annotations
 

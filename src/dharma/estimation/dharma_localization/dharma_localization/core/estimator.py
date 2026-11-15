@@ -1,11 +1,4 @@
-"""
-SE(2) extended Kalman filter over map->odom.
-
-The state is T_map_odom = (x, y, yaw) with a 3x3 covariance P. Measurements observe map->base;
-the innovation is taken on map->base (where the robot is), so a fix far from the odom origin is
-judged by how far it moves the robot, not by the lever arm of map->odom. Uncertainty grows with
-odometry motion (per metre and per radian), never with time.
-"""
+"""SE(2) EKF over map->odom; innovations on map->base, uncertainty grows with motion only."""
 
 from __future__ import annotations
 

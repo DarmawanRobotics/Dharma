@@ -1,13 +1,4 @@
-"""
-Fiducial source: map->base from a tag whose map pose is known.
-
-    T_map_base = T_map_tag * inv(T_base_cam * T_cam_tag)
-
-T_cam_tag comes from the detector in the camera optical frame (z forward, x right, y down), so
-the rotation of T_base_cam is never planar: the full SE(3) product is taken before the result is
-flattened to (x, y, yaw). The noise grows with distance (position ~ d^2, heading ~ d) and with
-the view angle, and a heading error of the tag moves the robot sideways around it (lever arm).
-"""
+"""Fiducial source: map->base from a tag of known pose; noise grows with distance and angle."""
 
 from __future__ import annotations
 

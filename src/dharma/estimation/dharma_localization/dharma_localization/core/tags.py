@@ -80,11 +80,7 @@ def average(samples: list[np.ndarray]) -> TagAverage:
 
 
 def recordable(localized: bool, contributors: set[str], frames) -> tuple[tuple[str, ...], str]:
-    """Return (frames that may be recorded, reason when none may).
-
-    Recording writes the site anchors: only from a trusted map frame, and never a tag the
-    current map->odom was derived from (that would record the tag from itself).
-    """
+    """Return (frames that may be recorded, reason when none may): never a tag from itself."""
     if not localized:
         return (), 'not localized: localize from a tag, a pose estimate or assume_origin first'
     allowed = tuple(f for f in frames if f'tag:{f}' not in contributors)

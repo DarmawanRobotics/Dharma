@@ -1,10 +1,4 @@
-"""
-The tags file services: load_tags (inside sites_dir) and record_tags.
-
-record_tags never sleeps on the executor that publishes TF: it starts a session, the node's
-timers collect detections and end it, and the service (in its own callback group, on another
-executor thread) only waits for that result. Tag state is shared behind the node lock.
-"""
+"""The tags file services load_tags and record_tags (never sleeping on the TF executor)."""
 
 from __future__ import annotations
 

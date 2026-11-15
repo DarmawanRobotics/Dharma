@@ -83,11 +83,7 @@ def occupancy(msg, threshold: int) -> tuple[np.ndarray, GridSpec] | str:
 
 
 class StaticTransforms:
-    """Latched /tf_static of this node that can be replaced (the bridge after a restart).
-
-    StaticTransformBroadcaster keeps the first transform per child frame on Jazzy, so an
-    updated bridge would never reach listeners; this publishes the whole set each time.
-    """
+    """Latched /tf_static that can be replaced (Jazzy keeps the first per child frame)."""
 
     def __init__(self, node):
         self.node = node
