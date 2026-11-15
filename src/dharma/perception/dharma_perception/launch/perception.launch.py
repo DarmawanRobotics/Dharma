@@ -14,6 +14,8 @@ from launch import LaunchDescription
 
 PACKAGE = 'dharma_perception'
 DETECTORS = ('apriltag', 'aruco')
+TAG_IMAGE = 'perception/apriltag/image_rect'
+TAG_INFO = 'perception/apriltag/camera_info'
 
 
 def _parameter_files(context) -> list:
@@ -36,6 +38,21 @@ def _overrides(context) -> dict:
     return {'use_sim_time': sim_time == 'true'} if sim_time else {}
 
 
+def _node(name: str, executable: str, params, log: list, package: str = PACKAGE, **extra):
+    """Return a respawning node with its parameter files and the log level."""
+    return dl.node(
+        package=package,
+        executable=executable,
+        name=name,
+        output='screen',
+        parameters=params(name),
+        ros_arguments=log,
+        respawn=True,
+        respawn_delay=1.0,
+        **extra,
+    )
+
+
 def _nodes(context):
     files = _parameter_files(context)
     overrides = _overrides(context)
@@ -51,70 +68,41 @@ def _nodes(context):
     detector = LaunchConfiguration('fiducials_detector').perform(context).strip().lower()
     if detector not in DETECTORS:
         raise ValueError(f'fiducials_detector: {detector!r}, use one of {DETECTORS}')
-    fiducials = IfCondition(LaunchConfiguration('fiducials'))
     on = LaunchConfiguration('fiducials').perform(context).strip().lower() == 'true'
-    apriltag = IfCondition('true' if on and detector == 'apriltag' else 'false')
-    aruco = IfCondition('true' if on and detector == 'aruco' else 'false')
+    tags = [('image_rect', TAG_IMAGE), ('camera_info', TAG_INFO)]
     return [
-        dl.node(
-            package=PACKAGE,
-            executable='lidar_sector_node',
-            name='lidar_sector_node',
-            output='screen',
-            parameters=params('lidar_sector_node'),
-            ros_arguments=log,
-            respawn=True,
-            respawn_delay=1.0,
-        ),
+        _node('lidar_sector_node', 'lidar_sector_node', params, log),
         # the tag detector sees the camera at rate_hz only (localization needs a few poses/s)
-        dl.node(
-            package=PACKAGE,
-            executable='image_throttle_node',
-            name='apriltag_throttle',
-            output='screen',
-            parameters=params('apriltag_throttle'),
-            ros_arguments=log,
-            respawn=True,
-            respawn_delay=1.0,
+        _node(
+            'apriltag_throttle',
+            'image_throttle_node',
+            params,
+            log,
             remappings=[
                 ('in/image', image),
                 ('in/camera_info', info),
-                ('out/image', 'perception/apriltag/image_rect'),
-                ('out/camera_info', 'perception/apriltag/camera_info'),
+                ('out/image', TAG_IMAGE),
+                ('out/camera_info', TAG_INFO),
             ],
-            condition=fiducials,
+            condition=IfCondition(LaunchConfiguration('fiducials')),
         ),
-        dl.node(
+        _node(
+            'apriltag',
+            'apriltag_node',
+            params,
+            log,
             package='apriltag_ros',
-            executable='apriltag_node',
-            name='apriltag',
-            output='screen',
-            parameters=params('apriltag'),
-            ros_arguments=log,
-            respawn=True,
-            respawn_delay=1.0,
-            remappings=[
-                ('image_rect', 'perception/apriltag/image_rect'),
-                ('camera_info', 'perception/apriltag/camera_info'),
-                ('detections', 'perception/apriltag/detections'),
-            ],
-            condition=apriltag,
+            remappings=[*tags, ('detections', 'perception/apriltag/detections')],
+            condition=IfCondition(str(on and detector == 'apriltag').lower()),
         ),
         # ArUco markers on the same throttled camera, published on TF like apriltag_ros
-        dl.node(
-            package=PACKAGE,
-            executable='aruco_detector_node',
-            name='aruco_detector_node',
-            output='screen',
-            parameters=params('aruco_detector_node'),
-            ros_arguments=log,
-            respawn=True,
-            respawn_delay=1.0,
-            remappings=[
-                ('image', 'perception/apriltag/image_rect'),
-                ('camera_info', 'perception/apriltag/camera_info'),
-            ],
-            condition=aruco,
+        _node(
+            'aruco_detector_node',
+            'aruco_detector_node',
+            params,
+            log,
+            remappings=[('image', TAG_IMAGE), ('camera_info', TAG_INFO)],
+            condition=IfCondition(str(on and detector == 'aruco').lower()),
         ),
         dl.node(
             package='apriltag_draw',
