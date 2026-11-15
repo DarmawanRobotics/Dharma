@@ -10,12 +10,7 @@ POLL_SEC = 0.05
 
 
 def wait_for_pose(node, get_pose, wait_sec: float, give_up=None):
-    """
-    Return get_pose(), polling it for up to wait_sec while it is None.
-
-    Blocks the calling thread: call it from a callback group the node's TF, status and cancel
-    callbacks do not share. give_up() True ends the wait early (None returned).
-    """
+    """Return get_pose(), polling for up to wait_sec while it is None (blocks the thread)."""
     began = monotonic()
     deadline = began + wait_sec
     pose = get_pose()

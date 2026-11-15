@@ -1,15 +1,4 @@
-"""
-Protective field: limit a command to what the robot can still stop within.
-
-Translation: the free distance of the footprint swept along the commanded direction (at its own
-orientation, widened across the motion by lateral_margin, core.sweep) bounds the speed
-(d = v t_r + v^2 / 2a, dharma_utils.safety) plus the distance a person walking toward the robot
-at human_speed covers until it stands (ISO/TS 15066 speed and separation, core.separation).
-Rotation: the free angle of the footprint turning in place bounds the yaw rate (same model with
-the yaw deceleration). Combined motion: the footprint is checked along the commanded arc until
-it stops (core.arc), with the margin grown by the person's distance, and the command is scaled
-down until that arc is clear. Commands are clamped to the envelope before they get here.
-"""
+"""Protective field: limit a command to what the robot can still stop within."""
 
 from __future__ import annotations
 
@@ -144,12 +133,7 @@ class ProtectiveField:
 
 
 def _toward_blocked(cmd: Command, view: ScanView) -> bool:
-    """
-    Return True when the translation has a component toward a blocked sector.
-
-    A blocked sector is an obstacle at the robot in that direction. When every sector is blocked
-    (a blind sensor) there is no direction to go by and REMOTE only creeps.
-    """
+    """Return True when the translation heads toward a blocked sector."""
     angles = view.blocked_angles
     total = round(2.0 * math.pi / view.sector_width) if view.sector_width > 0.0 else 0
     if cmd.speed <= EPS or angles.size == 0 or angles.size >= total:

@@ -1,13 +1,4 @@
-"""
-docking_node: dock onto a charger marked by a fiducial tag, sit down and start charging.
-
-The tag detector (apriltag_ros, an ArUco detector, ...) publishes the dock tag as a TF frame
-(tag.frame, default charging_dock). docking/dock centres the robot on the tag, walks it to
-goal.distance in front of the tag, checks the pose, then calls the robot's sit and charge
-hooks (std_srvs/Trigger) and waits for the battery to report charging. docking/undock stops
-charging, stands up and backs away. Commands go to control/nav_cmd_vel like the follower's
-(the control mux and its protective field still apply); the follower is stopped first.
-"""
+"""docking_node: dock onto a charger marked by a fiducial tag, sit down and start charging."""
 
 from __future__ import annotations
 

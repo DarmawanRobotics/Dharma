@@ -9,12 +9,7 @@ from std_srvs.srv import Trigger
 
 
 class AsyncCall:
-    """
-    Call a service and report the outcome once: callback(ok, message).
-
-    The answer, a failure, or the timeout (on a timer of the node) ends the call; whichever
-    comes first wins and later ones are ignored.
-    """
+    """Call a service and report the outcome once: callback(ok, message)."""
 
     def __init__(self, node, client, request, timeout_sec: float, callback: Callable):
         self.node, self.client, self.callback = node, client, callback
@@ -79,11 +74,7 @@ class TriggerHooks:
 
 
 def call_and_wait(client, request, timeout_sec: float):
-    """
-    Call a service and wait for the answer: (response or None, error).
-
-    Only from a callback group other than the client's, on a multi-threaded executor.
-    """
+    """Call a service and wait: (response or None, error); not from the client's group."""
     if not client.wait_for_service(timeout_sec=min(timeout_sec, 2.0)):
         return None, f'{client.srv_name} not available'
     done = threading.Event()

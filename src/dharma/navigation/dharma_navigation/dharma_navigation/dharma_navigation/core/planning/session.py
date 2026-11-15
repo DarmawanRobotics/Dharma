@@ -1,10 +1,4 @@
-"""
-One goal of the planner, from planning to arrival: what to do when the follower reports.
-
-Arrival is tested against the goal the plan really ends at (a goal snapped out of an obstacle
-moves). The follower BLOCKED for replan_after_sec or OFF_PATH asks for a new plan, up to
-max_replans; a follower that failed or was stopped by someone else ends the goal.
-"""
+"""One goal of the planner, from planning to arrival: what to do when the follower reports."""
 
 from __future__ import annotations
 

@@ -138,8 +138,7 @@ def course_clearance(heading: float, scan: SectorScanData, horizon: float) -> fl
 @pytest.mark.parametrize('name', ['vfh', 'follow_gap'])
 @pytest.mark.parametrize('y', [-0.1, 0.0, 0.15])
 def test_chosen_heading_is_a_collision_free_course(name, y):
-    """E4 reactive 1: a gap heading -14 deg past a person 1 m ahead hit the body; the course
-    keeps the half width plus body_margin from every obstacle within safe_distance."""
+    """E4: the chosen heading keeps half width plus body_margin from every obstacle."""
     shared = AvoidanceShared(
         safe_distance=1.5, emergency_distance=0.5, smoothing=0.0, body_margin=MARGIN
     )

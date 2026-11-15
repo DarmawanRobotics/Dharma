@@ -15,12 +15,7 @@ JOIN_YAW = math.radians(20.0)
 
 
 class Phases:
-    """
-    Phase steps of Follower; each returns (target command or None, message).
-
-    An emergency holds a path-shifting robot that follows the route only forward
-    (_slides_on_emergency, _hold_forward): it may still slide out of the cone, guarded.
-    """
+    """Phase steps of Follower; each returns (target command or None, message)."""
 
     def _following(self, inputs: Inputs, pose: Pose2D):
         tracker, route = self.tracker, self.tracker.route
@@ -66,12 +61,7 @@ class Phases:
         return following and self.config.path_shift.emergency_slide
 
     def _hold_forward(self, command: Command, inputs: Inputs):
-        """
-        Stop the forward motion at once, keep the sideways slide and the turn, guarded again.
-
-        vx is 0, not only <= 0: the robot never backs up into the scan behind, and the avoidance
-        node keeps its emergency cone ahead (a backward command turns it around).
-        """
+        """Stop the forward motion at once, keep the sideways slide and the turn, guarded again."""
         self.shaper.hold_forward()
         scan = inputs.scan
         return self.guard.limit(

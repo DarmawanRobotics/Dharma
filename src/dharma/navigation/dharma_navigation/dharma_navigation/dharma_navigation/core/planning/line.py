@@ -6,12 +6,7 @@ import numpy as np
 
 
 def line_cells(a: tuple[int, int], b: tuple[int, int]) -> tuple[np.ndarray, np.ndarray]:
-    """
-    Return (rows, cols) of every cell a line between the centres of cells a and b touches.
-
-    Where the line passes a cell corner both side cells are included, so a line never slips
-    between two diagonal obstacles (a pinch the robot cannot pass either).
-    """
+    """Return (rows, cols) of every cell a line between the centres of cells a and b touches."""
     (r0, c0), (r1, c1) = a, b
     n = 4 * max(abs(r1 - r0), abs(c1 - c0)) + 1
     t = np.linspace(0.0, 1.0, n + 1)
@@ -34,12 +29,7 @@ def line_ok(cost: np.ndarray, a, b, max_cost: float) -> bool:
 
 
 def shortcut(cost: np.ndarray, path: list[tuple[int, int]]) -> list[tuple[int, int]]:
-    """
-    Replace runs of the path by straight lines where nothing is in the way.
-
-    A line may not cross a cell costlier than the most expensive cell of the stretch it
-    replaces, so shortcuts never bring the robot closer to a wall than the search did.
-    """
+    """Replace runs of the path by straight lines where nothing is in the way."""
     if len(path) < 3:
         return list(path)
     out = [path[0]]

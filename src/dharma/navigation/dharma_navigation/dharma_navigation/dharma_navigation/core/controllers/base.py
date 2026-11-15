@@ -1,12 +1,4 @@
-"""
-Path controllers: one interface, every implementation registered by name.
-
-A controller turns where the robot is on a route into a body velocity command. The tracker
-owns the progress along the route; a controller only reads it. Every controller tracks the
-line offset metres beside the route (path shift) and applies the avoidance biases the same
-way: heading_offset (rad, +left) rotates the commanded direction of travel, yaw_rate_bias
-(rad/s, +left) is added to the commanded yaw rate.
-"""
+"""Path controllers: one interface, every implementation registered by name."""
 
 from __future__ import annotations
 
@@ -116,13 +108,7 @@ CONTROLLERS: Registry[PathController] = Registry('dharma.controllers', PathContr
 
 
 def steered(command: Command, offset: float) -> Command:
-    """
-    Return a strafing command that drives the avoidance heading (robot frame), same speed.
-
-    The avoidance policy chose heading_offset as a clear course relative to the direction of
-    travel (forward, or backward while reversing); the translation goes exactly there, so the
-    pull back toward the route (the carrot) cannot bend it into the obstacle.
-    """
+    """Return a strafing command that drives the avoidance heading (robot frame), same speed."""
     speed = math.hypot(command.vx, command.vy)
     travel = math.pi if command.vx < 0.0 else 0.0
     heading = travel + offset

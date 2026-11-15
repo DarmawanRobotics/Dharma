@@ -1,16 +1,4 @@
-"""
-Dock geometry: the tag as a planar pose, the docked pose in front of it and the errors to it.
-
-The tag pose is planar in the odometry frame: its position and the horizontal direction of the
-plate normal **toward the robot** (yaw). Detectors disagree on the tag axes (AprilTag and ArUco
-both put the plate in the tag's x-y plane but not the same sign of z), so the normal is the
-configured axis with the sign that points at the robot, which always sees the front of the tag.
-
-The goal is the pose of base_link when docked. Facing the tag (forward docking) it lies on the
-normal at goal.distance and looks back along it; backing in (backward) it looks away from the
-tag. Errors are the robot in the goal frame: remaining (m still to walk toward the dock),
-lateral (+left of the approach line, robot frame of the goal) and yaw (robot minus goal).
-"""
+"""Dock geometry: the tag as a planar pose, the docked pose in front of it and the errors to it."""
 
 from __future__ import annotations
 
@@ -43,12 +31,7 @@ class DockErrors:
 
 
 def tag_pose(tag_in_frame: np.ndarray, robot_xy, axis: str = 'z') -> Pose2D | None:
-    """
-    Return the tag as a planar pose (yaw: normal toward the robot) from its 4x4 transform.
-
-    tag_in_frame is the tag in the planar frame of robot_xy (odom or base_link). None when the
-    normal lies too far out of the floor plane (a tag on the floor or ceiling, a bad fix).
-    """
+    """Return the tag as a planar pose (yaw: normal toward the robot) from its 4x4 transform."""
     m = np.asarray(tag_in_frame, dtype=float)
     if m.shape != (4, 4) or not np.all(np.isfinite(m)):
         return None
@@ -95,12 +78,7 @@ def blend(estimate: Pose2D, new: Pose2D, weight: float) -> Pose2D:
 
 
 class DockEstimate:
-    """
-    The docked pose in the odometry frame, smoothed over detections, outliers rejected.
-
-    Detections arrive in odom (odometry moves little during a docking), so the estimate holds
-    while the tag is briefly out of view and once frozen close to the dock.
-    """
+    """The docked pose in the odometry frame, smoothed over detections, outliers rejected."""
 
     def __init__(self, smoothing: float, max_jump: float, max_outliers: int):
         self.smoothing, self.max_jump, self.max_outliers = smoothing, max_jump, max_outliers
@@ -135,12 +113,7 @@ class DockEstimate:
 def field_problems(
     goal: GoalConfig, robot: RobotProfile, speed: float, margin: float, human_speed: float
 ) -> list[str]:
-    """
-    Return why the control mux field would stop the robot before the docked pose.
-
-    The tag plate (and the dock below it) is in the safety scan: walking toward it at speed,
-    the field keeps margin plus the protective distance between the leading edge and the plate.
-    """
+    """Return why the control mux field would stop the robot before the docked pose."""
     fp, lim = robot.footprint, robot.limits
     side, edge = ('front', fp.front) if goal.direction == 'forward' else ('rear', fp.rear)
     clearance = goal.distance - edge

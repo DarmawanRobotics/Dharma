@@ -26,8 +26,7 @@ NO_STRAFE = RobotProfile(
 
 
 def pocket(box_y: float = 0.30):
-    """Walls 0.25 m beside both sides (too close to slide, room to turn), a box ahead on the
-    route, open ahead-left past the end of the left wall."""
+    """Walls 0.25 m beside both sides, a box ahead on the route, open ahead-left."""
     return np.vstack(
         [block(2.0, 4.1, 0.53, 1.2), block(2.0, 5.6, -1.2, -0.53), block(5.0, 6.0, -0.53, box_y)]
     )
@@ -70,8 +69,7 @@ def test_a_run_never_ends_further_from_the_route_than_the_limit():
 
 
 def test_no_room_to_turn_no_detour():
-    """Walls 0.12 m beside the whole body: the corners cannot swing (only the 0 deg run is
-    free, and it is blocked ahead)."""
+    """Walls 0.12 m beside the whole body: no room to turn, so no detour."""
     tight = np.vstack(
         [block(2.0, 4.1, 0.40, 1.2), block(2.0, 5.6, -1.2, -0.40), block(5.0, 6.0, -0.4, 0.25)]
     )
@@ -85,8 +83,7 @@ def test_a_run_must_take_the_robot_along_the_route():
 
 
 def test_in_a_pocket_the_robot_turns_toward_the_gap_and_drives_through():
-    """Field (L1W): too close to the walls to slide, room to turn: it turns in place, drives
-    the gap ahead-left past the box and returns to the route (it stood BLOCKED)."""
+    """Field (L1W): too close to slide, room to turn: it turns, drives the gap, returns."""
     rig = Rig(ROUTE, pose=Pose2D(4.0, 0.0, 0.0))
     rig.obstacles = pocket()
     assert rig.follower.start(rig.pose)[0]

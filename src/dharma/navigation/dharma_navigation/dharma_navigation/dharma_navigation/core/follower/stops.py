@@ -1,11 +1,4 @@
-"""
-Stop points along the route: when to approach the next one and when it was missed.
-
-Detection uses the progress along the route, not the distance in the map: a stop point on a
-later leg that passes close to the robot never triggers early. The robot's distance to the
-stop counts minus its offset from the route, so a robot sliding around an obstacle still
-reaches the stop. A stop is skipped only once the progress passed it by skip_margin.
-"""
+"""Stop points along the route: when to approach the next one and when it was missed."""
 
 from __future__ import annotations
 
@@ -81,12 +74,7 @@ class StopPoints:
 
 
 class Inspection:
-    """
-    The inspections of the current stop point (Trigger hooks the node calls asynchronously).
-
-    Every stop starts a new round; answers of an earlier round (the robot left, the route was
-    restarted or replaced) are dropped.
-    """
+    """The inspections of the current stop point (Trigger hooks the node calls asynchronously)."""
 
     def __init__(self):
         self.round = 0

@@ -82,13 +82,7 @@ class StopEvent:
 
 @dataclass(frozen=True)
 class ScanInput:
-    """
-    The 360 deg safety scan: obstacle points (robot frame), blocked sectors, age (s).
-
-    points: every hit, also at both edges of its sector (path shift); centres: one point per
-    hit at its sector centre, the point model of the control mux field, which the motion guard
-    uses so it refuses no more than the field (None: points).
-    """
+    """The 360 deg safety scan: obstacle points (robot frame), blocked sectors, age (s)."""
 
     points: np.ndarray
     blocked: bool

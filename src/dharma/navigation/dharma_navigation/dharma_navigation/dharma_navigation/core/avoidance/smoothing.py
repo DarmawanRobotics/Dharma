@@ -6,13 +6,7 @@ from dataclasses import replace
 
 
 class AsymmetricSmoother:
-    """
-    Exponential smoothing that never delays a stop.
-
-    velocity_scale drops at once and only rises through the filter; the emergency flag is
-    never filtered; steering and pushes are smoothed both ways (alpha is the weight of the
-    previous value, 0 disables smoothing).
-    """
+    """Exponential smoothing that never delays a stop."""
 
     def __init__(self, alpha: float):
         self.alpha = alpha

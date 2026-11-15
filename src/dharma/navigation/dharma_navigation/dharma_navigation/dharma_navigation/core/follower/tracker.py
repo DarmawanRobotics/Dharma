@@ -123,12 +123,7 @@ class Tracker:
         forward: bool = True,
         last: Command | None = None,
     ) -> TrackOut:
-        """
-        Return the target command; hold_route keeps the robot on the route (near stops).
-
-        forward: False holds the forward motion (speed 0); path shift still slides. last: the
-        command sent the tick before; slower along the route, path shift counts its patience.
-        """
+        """Return the target command; hold_route keeps the robot on the route (near stops)."""
         s = self.progress.s
         speed = speed_at(self.route, self.profile, s) if forward else 0.0
         if slow:
@@ -184,13 +179,7 @@ class Tracker:
         return command.vx * math.cos(yaw) + command.vy * math.sin(yaw)
 
     def held_parallel(self, pose: Pose2D, target: Command) -> Command | None:
-        """
-        Return the part of a held command along the route (or None): keep the offset, go on.
-
-        A strafing robot beside an obstacle it is passing (after reactive avoidance let go, or
-        joining) is held when the controller pulls it back toward the route; moving parallel
-        to the route at its current offset passes the obstacle first.
-        """
+        """Return the part of a held command along the route (or None): keep the offset, go on."""
         if not (self.robot.can_strafe and self.controller.strafes):
             return None
         yaw = self.route.segment_yaw[self.route.segment_at(self.progress.s)] - pose.yaw

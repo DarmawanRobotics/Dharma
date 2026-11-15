@@ -44,6 +44,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- Tidy-up: one-line docstrings (the details are in the README), the detour planner split into
+  one run per angle. No change in behaviour.
 - Path shift passes things beside it parallel: a point beside the body only holds the robot
   when the body touches it (the guard's and the field's rule), so with no offset that has its
   clearance the robot keeps driving its own line while nothing is ahead on it. Field (L1W): a

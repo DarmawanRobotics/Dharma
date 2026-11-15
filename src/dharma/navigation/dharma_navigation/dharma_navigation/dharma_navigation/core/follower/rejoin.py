@@ -1,17 +1,4 @@
-"""
-Where to walk back onto the route after backing up, and whether to turn in place first.
-
-The candidates are the route points from the first one past the stop on, while they are within
-reach of the robot. A point is reachable when its straight approach is clear from where the
-robot stands: an omni robot more than turn_yaw off the point's heading turns in place onto it
-first (when the turn has room) and then walks straight to the point at that heading; otherwise
-it walks there directly, which must be clear at its heading and at the point's. A differential
-robot turns toward the point and drives (forward or backward, as the final approach does).
-Clear: the footprint swept along the way (core.sweep, the guard's point model) reaches the
-point with the room the guard still needs there to move at the approach's slowest speed. The
-first reachable point wins; with none, the plan names the first point and how far its way is
-free, so the follower reports BLOCKED with the reason.
-"""
+"""Where to walk back onto the route after backing up, and whether to turn in place first."""
 
 from __future__ import annotations
 

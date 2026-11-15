@@ -1,40 +1,4 @@
-"""
-Path shift for holonomic robots: slide sideways around obstacles, keep the heading.
-
-The offset nearest the route whose corridor is clear and that the robot reaches from where it
-is without sliding through a point beside it wins, with a cost on changing it so the
-robot keeps its side; a way back toward the route is taken only after it stayed proposed for
-return_delay_sec. The robot never leaves the route by more than max_offset: with no clear
-offset it slows and stops short of the obstacle. The speed limit uses the stopping model of
-dharma_utils.safety on the free distance of the target offset, the committed offset and the
-offset the robot really is at. A blind scan (blocked sectors) stops the robot.
-
-The committed offset (the one the robot executes and the off-path check compares with) moves
-toward the target at offset_rate but never more than max_lead ahead of the robot: a robot that
-is held does not leave its offset behind. When the speed limit holds the forward motion (or the
-caller does: forward=False), the robot still slides sideways toward the committed offset
-(slide, m/s); the motion guard on the 360 deg scan checks that the slide direction is clear.
-
-Passing parallel: points beside the body are passed, not approached, so for the speed limit
-they only count when the body touches them (the motion guard and the protective field allow the
-same). With no offset that has its clearance, the reachable line with nothing ahead wins: the
-robot drives on along a person or a bench beside it until it can slide again.
-
-Reach: the robot slides from where it is up to the clearance of the nearest point beside it on
-either side; away from a point it always may. The current target, also off the grid (a lane's
-middle), is a candidate of its own and keeps its offset with the clearance alone.
-
-Lanes: bounded ahead on both sides (a narrow corridor, between a person and a wall), the lane
-is where the robot drives on with the clearance to the nearest points ahead and the touching
-allowance to those beside. Less than centre_room beside the body, it drives in its middle, at
-once and to the centimetre; with more room, or a side open, the offsets above apply.
-
-Patience: held for patience_sec with no clear offset (a person or a box wider than max_offset
-allows; held by the speed limit, by an emergency or by the caller's motion guard: held), path
-shift searches the offsets up to search_offset with the same rules. The search ends once a
-clear offset within max_offset is the target again and the committed offset is back within
-max_offset; near a stop point (hold) it ends at once.
-"""
+"""Path shift for holonomic robots: slide sideways around obstacles, keep the heading."""
 
 from __future__ import annotations
 
@@ -148,15 +112,7 @@ class PathShift:
         forward: bool = True,
         held: bool = False,
     ) -> ShiftOutput:
-        """
-        Advance one tick.
-
-        s_robot: progress (m); lateral: measured signed distance of the robot from the route;
-        points: obstacle points in the map frame; blind: the scan has blocked sectors; hold:
-        go back onto the route and wait for obstacles there (near a stop point); forward: False
-        holds the forward motion (speed limit 0, an emergency ahead), the slide goes on; held:
-        the robot is not going forward (the guard holds it), for the patience.
-        """
+        """Advance one tick (s_robot: progress, lateral: signed offset, points: map frame)."""
         if blind:
             return ShiftOutput(
                 self.offset, self.target, 0.0, 0.0, False, True, 0.0, self.searching
@@ -184,13 +140,7 @@ class PathShift:
         )
 
     def _lane_centre(self, s_pts, d_pts, s_robot: float, lateral: float) -> float | None:
-        """
-        Return the middle of the tight lane the robot drives in, or None.
-
-        A lane is bounded ahead on both sides (a corridor, between a person and a wall): the
-        clearance to the nearest points ahead, the touching allowance to those beside. Wider
-        than centre_room beside the body, or open on a side, it is no lane to keep to.
-        """
+        """Return the middle of the tight lane the robot drives in, or None."""
         cfg, fp = self.config, self.robot.footprint
         bounds = self.corridor.bounds
         low, high = bounds(s_pts, d_pts, s_robot, lateral, ahead_gap=fp.half_width + cfg.clearance)

@@ -1,11 +1,4 @@
-"""
-The path follower as a pure state machine: Follower.tick(inputs) -> Decision.
-
-The node feeds it the pose, scans and avoidance once per control tick and publishes the
-decision; services and status topics call its methods. It never publishes by itself, so every
-path through it can be tested without ROS. Zero commands: once on entering INACTIVE or a final
-state, every tick while paused, held by a stale input or an emergency (see Phases, detour).
-"""
+"""The path follower as a pure state machine: Follower.tick(inputs) -> Decision."""
 
 from __future__ import annotations
 
@@ -210,12 +203,7 @@ class Follower(Phases, ReverseSteps, DetourSteps):
         return self._decision(command, S.BLOCKED if blocked else self.phase, message, pose)
 
     def _guard(self, target: Command, inputs: Inputs, pose: Pose2D):
-        """
-        Guard the target; a held command still slides toward its offset, or goes on parallel.
-
-        Path shift slides first; when the guard holds that slide too (someone beside, on the
-        way to the offset), the robot goes on parallel to the route at its own offset.
-        """
+        """Guard the target; a held command still slides toward its offset, or goes on parallel."""
         scan = inputs.scan
         guarded = self.guard.limit(target, scan.guard_points, scan.blocked)
         if not guarded.stalled or self.phase is not S.FOLLOWING or self.detour.active:

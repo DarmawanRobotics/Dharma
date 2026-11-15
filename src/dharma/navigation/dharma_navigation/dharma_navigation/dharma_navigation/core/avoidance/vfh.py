@@ -31,14 +31,7 @@ def runs(mask: np.ndarray) -> list[tuple[int, int]]:
 
 @POLICIES.register('vfh')
 class VfhAvoidance(AvoidancePolicy):
-    """
-    Only when the frontal cone holds an obstacle, take the free heading nearest ahead.
-
-    Headings are free when the body (half width + body_margin) passes every obstacle within
-    safe_distance (angular inflation, base class); only runs of free headings at least
-    min_gap_width_deg wide count, and a heading beyond max_heading_offset_deg is no way out
-    (the robot slows to a stop instead of steering into a clipped collision course).
-    """
+    """Only when the frontal cone holds an obstacle, take the free heading nearest ahead."""
 
     Config = VfhConfig
 

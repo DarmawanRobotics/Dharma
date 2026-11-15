@@ -129,8 +129,7 @@ def wall_stop_rig(sectors: int = 72) -> Rig:
 
 
 def test_rejoin_after_backing_up_from_a_wall_is_not_held():
-    """E5 free: the rejoin walked diagonally toward the wall and the guard held it 0.23 m short
-    until join.timeout_sec; it turns in place onto the route heading first, then walks on."""
+    """E5: the rejoin turns onto the route heading first, not held short of the wall."""
     rig = wall_stop_rig()
     rig.run(120.0, until=lambda d: d.report.state is S.GOAL_REACHED)
     assert rig.state is S.GOAL_REACHED
@@ -143,8 +142,7 @@ def test_rejoin_after_backing_up_from_a_wall_is_not_held():
 
 
 def test_rejoin_aims_past_something_on_the_way():
-    """The way to the point 1 m past the stop is blocked, a later point's is clear: no BLOCKED
-    (before: BLOCKED at once, a loaded route waited for the way to clear)."""
+    """A blocked way to the first point past the stop takes a later clear point."""
     rig = wall_stop_rig()
     rig.run(60.0, until=lambda d: d.report.state is S.DWELLING)
     rig.obstacles = np.vstack((rig.obstacles, person(4.7, 0.5, r=0.1, n=12)))

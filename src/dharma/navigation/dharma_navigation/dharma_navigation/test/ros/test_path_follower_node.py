@@ -48,8 +48,7 @@ def start_rig(world_name, hidden=False):
 
 
 def test_follow_pause_estop_resume_and_shutdown(ros):
-    """F2/F14/F16/F18: commands go to control/nav_cmd_vel; every hold publishes zero; a
-    disarmed follower streams neutral commands until the mux arms it."""
+    """F2/F14/F16/F18: nav_cmd_vel commands, zero on every hold, neutral until armed."""
     follower, world, cmds, status, spinner = start_rig('follower_world_a')
     try:
         node = world.node

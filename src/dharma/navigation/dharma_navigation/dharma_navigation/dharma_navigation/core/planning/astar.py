@@ -1,10 +1,4 @@
-"""
-Grid search on a costmap: A* and the nearest free cell.
-
-Pure Python on flat lists (fast enough for a few hundred thousand cells). Cells are (row, col);
-cost is per cell length, inf is lethal. Diagonal steps never cut a corner: both orthogonal
-neighbours must be passable.
-"""
+"""Grid search on a costmap: A* and the nearest free cell."""
 
 from __future__ import annotations
 

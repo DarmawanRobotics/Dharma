@@ -41,16 +41,7 @@ class HolonomicConfig:
 
 @CONTROLLERS.register('holonomic')
 class HolonomicController(PathController):
-    """
-    Walk toward a carrot on the (offset) route in any body direction, heading along the route.
-
-    Translation heads for the carrot lookahead metres further along the route, so a
-    cross-track error closes sideways without turning; the heading follows the route
-    direction heading_lookahead ahead with a proportional yaw rate, independent of the
-    cross-track error, so it cannot weave. Sideways and backward speeds are capped keeping the
-    direction of travel, and translation slows while the heading is far off. A robot that
-    cannot strafe turns toward the carrot and walks forward.
-    """
+    """Walk toward a carrot on the (offset) route in any direction, heading along the route."""
 
     Config = HolonomicConfig
     strafes = True

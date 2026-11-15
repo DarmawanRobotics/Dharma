@@ -29,14 +29,7 @@ class FollowGapConfig:
 
 @POLICIES.register('follow_gap')
 class FollowGapAvoidance(AvoidancePolicy):
-    """
-    Only while the frontal cone holds an obstacle, steer to the widest gap's centre.
-
-    Every obstacle within safe_distance is inflated by the body (half width + body_margin) and
-    the nearest one by bubble_radius when that is larger, so the gap is a course the body
-    passes. A centre beyond max_heading_offset_deg is moved to the nearest heading of the gap
-    within it; a gap entirely beyond it is no way out (slow to a stop).
-    """
+    """Only while the frontal cone holds an obstacle, steer to the widest gap's centre."""
 
     Config = FollowGapConfig
 

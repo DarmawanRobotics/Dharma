@@ -1,15 +1,4 @@
-"""
-The docking control law: centre on the approach line, then walk along it to the docked pose.
-
-Velocities are chosen in the goal frame (x along the line toward the dock for forward docking,
-away from it when backing in) and rotated into the robot frame.
-
-- omni (and legged): the heading and the lateral offset are corrected together, sideways and
-  turning in place; the robot walks toward the dock only while it is centred.
-- diff: centring turns the robot toward a point look_ahead along the line; walking follows the
-  line by steering (pure pursuit on a straight line); within blind_distance it keeps the goal
-  heading, a residual lateral offset is left to the settle check.
-"""
+"""The docking control law: centre on the approach line, then walk along it to the docked pose."""
 
 from __future__ import annotations
 

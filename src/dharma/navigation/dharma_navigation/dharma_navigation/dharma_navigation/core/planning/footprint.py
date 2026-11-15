@@ -12,12 +12,7 @@ from dharma_utils.robot import Footprint
 
 
 class FootprintChecker:
-    """
-    Does the robot fit at a pose: the footprint at that heading against the obstacle cells.
-
-    Cells closer than the lethal radius always collide and cells beyond the circumscribed
-    radius never do, so only poses in between look at the obstacle cells around them.
-    """
+    """Does the robot fit at a pose: the footprint at that heading against the obstacle cells."""
 
     def __init__(self, costmap: Costmap, footprint: Footprint, margin: float):
         self.costmap = costmap
