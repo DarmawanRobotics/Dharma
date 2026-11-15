@@ -48,5 +48,6 @@ setup(
             'dharma_navigation.core.avoidance.potential_field:PotentialFieldAvoidance',
             'follow_gap = dharma_navigation.core.avoidance.follow_gap:FollowGapAvoidance',
         ],
+        'dharma.console': ['dharma_navigation = dharma_navigation.console:nodes'],
     },
 )
