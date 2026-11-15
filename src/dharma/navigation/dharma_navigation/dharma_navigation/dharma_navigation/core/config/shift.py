@@ -1,4 +1,4 @@
-"""Configuration of path shift: sliding sideways around obstacles (path_follower_node)."""
+"""Configuration of getting past obstacles: path shift, detours and backing up when stuck."""
 
 from __future__ import annotations
 
@@ -67,3 +67,25 @@ class DetourConfig:
         0.3, min=0.0, max=5.0, unit='m', doc='a run must take the robot this far along the route'
     )
     speed: float = param(0.25, min=0.05, max=1.0, unit='m/s', doc='speed on the run')
+
+
+@dataclass(frozen=True)
+class BacktrackConfig:
+    """Backing up along the driven path when the robot gets no further along the route."""
+
+    enabled: bool = param(True, doc='back up along the driven path when stuck, then try again')
+    after_sec: float = param(
+        30.0, min=5.0, max=600.0, unit='s', doc='no progress along the route this long: back up'
+    )
+    min_progress: float = param(
+        0.3, min=0.05, max=5.0, unit='m', doc='less progress than this counts as no progress'
+    )
+    distance: float = param(
+        1.0, min=0.2, max=5.0, unit='m', doc='how far back along the driven path'
+    )
+    speed: float = param(
+        0.15, min=0.05, max=0.5, unit='m/s', doc='backing-up speed (360 deg guard, rear sectors)'
+    )
+    max_attempts: int = param(
+        3, min=1, max=20, doc='attempts at one place, then it stays BLOCKED (waits)'
+    )

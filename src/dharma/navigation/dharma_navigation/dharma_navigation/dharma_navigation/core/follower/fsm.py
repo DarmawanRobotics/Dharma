@@ -7,6 +7,7 @@ import math
 from dharma_navigation.core.config.follower import FollowerConfig
 from dharma_navigation.core.controllers.base import Command, PathController
 from dharma_navigation.core.follower.approach import FinalApproach
+from dharma_navigation.core.follower.backtrack import Backtrack, BacktrackSteps
 from dharma_navigation.core.follower.command import CommandShaper
 from dharma_navigation.core.follower.detour import Detour, DetourSteps
 from dharma_navigation.core.follower.guard import MotionGuard
@@ -33,7 +34,7 @@ from dharma_utils.robot import RobotProfile
 S = FollowerState
 
 
-class Follower(Phases, ReverseSteps, DetourSteps):
+class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps):
     """Follow a route: join it, follow it, stop at its stop points, reach its end."""
 
     def __init__(self, config: FollowerConfig, robot: RobotProfile, controller: PathController):
@@ -52,6 +53,7 @@ class Follower(Phases, ReverseSteps, DetourSteps):
         self.zero_pending = False
         self.forward_held = False  # this tick: an emergency holds the forward motion only
         self.reverse, self.detour, self.block_note = Reverse(), Detour(), ''
+        self.backtrack = Backtrack()
         self.message = 'no route: call navigation/set_path or navigation/load_path'
         self.events, self.debug, self.inspect = [], {}, None
 
@@ -113,6 +115,7 @@ class Follower(Phases, ReverseSteps, DetourSteps):
         """End the run; returns the zero command to publish now."""
         self.inspection.cancel()
         self.reverse.end()
+        self.backtrack.reset()
         self._finish(S.INACTIVE, message)
         self.zero_pending = False
         return self.shaper.stop()
@@ -157,11 +160,15 @@ class Follower(Phases, ReverseSteps, DetourSteps):
             self.zero_pending = False
             return self._decision(command, self.phase, self.message)
         if self.pauses.active:
+            self.backtrack.watch.reset()
             return self._hold(S.PAUSED, f'paused: {", ".join(self.pauses.names())}', False)
         check = self.supervisor.pose(inputs)
         problem = check.problem or self.supervisor.scan(inputs)
+        if problem is None:
+            self._watch_stuck(inputs, check.pose)
         # avoidance holds neither a standing (dwelling) nor a backing-up robot
-        if problem is None and self.phase is not S.DWELLING and not self.reverse.active:
+        backing = self.reverse.active or self.backtrack.active
+        if problem is None and self.phase is not S.DWELLING and not backing:
             required = self.config.avoidance_mode != 'off'
             problem = self.supervisor.avoidance(inputs, required)
             if problem is Problem.EMERGENCY and self._slides_on_emergency():
@@ -266,6 +273,7 @@ class Follower(Phases, ReverseSteps, DetourSteps):
     def _restart(self, s: float):
         self.reverse.end()
         self.detour.end()
+        self.backtrack.reset()
         self.tracker.restart(s)
         self.stops.reset(s)
         self.inspection.cancel()

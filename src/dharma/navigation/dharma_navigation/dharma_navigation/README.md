@@ -128,6 +128,21 @@ follower starts over on a new route from where the robot is.
   Sliding stays first: a slide is motion, not stuck. For a gap the robot passes only facing it
   (a diagonal opening narrower than the body is long, sides too close for the guard to let it
   slide, a robot that cannot strafe).
+- **Backing up when stuck** (`backtrack.*`, on by default): no progress along the route
+  (less than `backtrack.min_progress`, 0.3 m) for `backtrack.after_sec` (30 s) while following,
+  held or not (an emergency, the guard, failed detours; pauses do not count), the robot backs
+  up `backtrack.distance` (1 m) along the way it drove (the poses it followed through, around
+  corners too; straight back along its heading without one) at `backtrack.speed` (0.15 m/s),
+  keeping the heading it had there (a robot that cannot strafe drives it backward), then
+  follows again from there: path shift and detours get the room the robot lacked where it
+  stood (no slide, no turn). Reported `JOINING` with the message
+  `stuck 30 s: backing up along the driven path 0.40 / 1.00 m (attempt 1/3)`. Reactive
+  avoidance (its emergency cone looks ahead) is not applied; the motion guard checks the way
+  back on the 360° safety scan (rear sectors, footprint) and the mux field too: a rear blocked
+  for 3 s, the timeout, or the robot moved away from the way (driven in REMOTE) ends it. After
+  `backtrack.max_attempts` (3) at one place it stays `BLOCKED` and waits
+  (`stuck: backed up 3 times, waiting for a clear way`); getting past that place counts the
+  attempts anew.
 - **Lanes** (path shift): bounded ahead on both sides (a narrow corridor, between a person and
   a wall), with less than `path_shift.centre_room` (0.25 m) beside the body, the robot drives
   in the middle of the lane, to the centimetre (the 10 cm offset steps and the switch margin
@@ -192,7 +207,7 @@ follower starts over on a new route from where the robot is.
 | State          | Meaning                                                                                           |
 | -------------- | ------------------------------------------------------------------------------------------------- |
 | `INACTIVE`     | not running; one zero command on entering it                                                      |
-| `JOINING`      | walking onto the route (also backing up after a stop point)                                       |
+| `JOINING`      | walking onto the route (also backing up after a stop point or, stuck, along the driven path)      |
 | `FOLLOWING`    | following                                                                                         |
 | `APPROACHING`  | final x, y, yaw approach to a stop point or the goal                                              |
 | `DWELLING`     | at a stop point (dwell and inspections; the timer is frozen while paused)                         |
@@ -402,6 +417,8 @@ nodes with the configurations they declare (entry point `dharma.console`).
 | `path_shift.centre_room`                                    | 0.25               | m beside the body: a tighter lane is driven in its middle |
 | `detour.after_sec`, `detour.speed`                          | 1.5, 0.25          | s stuck before a detour (0.5 at least), m/s on its run    |
 | `detour.max_angle_deg`, `detour.length`                     | 75, 2.0            | deg off the route direction, m of one straight run        |
+| `backtrack.after_sec`, `backtrack.distance`                 | 30, 1.0            | s without progress, m back along the driven path          |
+| `backtrack.speed`, `backtrack.max_attempts`                 | 0.15, 3            | m/s backing up, attempts at one place (then BLOCKED)      |
 | `control_node`                                              | `control_mux_node` | mux whose field the guard is checked against ("": off)    |
 | `approach.radius`, `approach.position_tolerance`            | 0.5, 0.05          | m                                                         |
 | `join.max_distance`                                         | 3.0                | m (0: never join)                                         |
