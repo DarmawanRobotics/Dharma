@@ -11,7 +11,7 @@ import time
 
 from console_fixture import write_files
 
-KEYS_DOWN, KEY_ENTER = '\x1bOB', '\r'
+KEY_ENTER = '\r'
 
 
 def run_console(args: list[str], keys: list[str], env: dict) -> tuple[int, str]:
@@ -58,11 +58,11 @@ def test_menuconfig_toggles_and_saves_in_a_terminal(tmp_path):
     files = write_files(tmp_path)
     args = ['menuconfig', '--no-monitor', '--site', files['site'], '--env', files['env']]
     args += ['--env-example', files['example'], '--layer', files['stack']]
-    keys = [KEYS_DOWN, KEY_ENTER, KEYS_DOWN, KEY_ENTER, ' ', 's', KEY_ENTER, KEY_ENTER]
-    keys += ['q', 'q', 'q']
+    # search, so the menu around it (installed providers) does not matter
+    keys = ['/', *'extrinsic_est_en', KEY_ENTER, ' ', 's', KEY_ENTER, KEY_ENTER, 'q', 'q']
     code, output = run_console(args, keys, {})
     assert code == 0, output[-2000:]
-    assert 'Other nodes' in output
+    assert 'Search: extrinsic_est_en' in output
     with open(files['site'], encoding='utf-8') as f:
         assert 'extrinsic_est_en: true' in f.read()
     assert os.path.exists(files['site'] + '.bak')
