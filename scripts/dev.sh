@@ -70,7 +70,8 @@ repos_entries() {
     ' "$1"
 }
 
-# The same import with plain git (macOS rarely has vcstool): versions are branches or tags.
+# The same import with plain git (macOS rarely has vcstool): a version is a branch, a tag or
+# a commit.
 git_import() {
     local file="$1" update="$2" path url version
     while read -r path url version; do
@@ -83,7 +84,9 @@ git_import() {
             continue
         fi
         mkdir -p "src/$(dirname "$path")"
-        git clone -q --recurse-submodules --branch "$version" "$url" "src/$path"
+        git clone -q --no-checkout "$url" "src/$path"
+        git -C "src/$path" checkout -q "$version"
+        git -C "src/$path" submodule update -q --init --recursive
         echo "=== src/$path ($version)"
     done < <(repos_entries "$file")
 }
