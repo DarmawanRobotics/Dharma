@@ -53,8 +53,8 @@ bringup starts both). The defaults are for a Livox Mid-360 indoors.
 | `DEGRADED`     | \|z\| above `max_z_drift_m` on a flat floor; odom tilted against gravity by more than `tilt.max_deg` while standing still; the speed test in alarm  |
 | `OK`           | otherwise                                                                                                                                           |
 
-- **Jump and restart.** `odometry/restarted` is sent whenever the odom frame is no longer the
-  one before, because `map → odom` is void then:
+- **Jump and restart.** `odometry/restarted` is sent for the breaks of the odom frame that two
+  consecutive poses show, because `map → odom` is void after them:
 
   - a **jump**: a step longer than `jump.min_step_m` that the robot cannot have made in the time
     between the two stamps, at `jump.speed_factor` × its speed limit (`robot.limits`), wherever
@@ -70,6 +70,15 @@ bringup starts both). The defaults are for a Livox Mid-360 indoors.
   never counts, so turning in place next to the start pose is not a restart. After either, the
   speed test starts over. A restart also forgets the tilt; a jump keeps it until the next
   standstill measures it again, since a step of the pose does not level the frame.
+
+  Not every break shows in the poses. No signal is sent for:
+
+  - an estimator that starts over **away from the origin** after a silence, at a pose the robot
+    can have reached meanwhile (within `jump.speed_factor` × its speed limit × the length of the
+    silence): it looks like motion;
+  - a monitor that **starts together with the estimator**: its first pose is no event;
+  - a **stamp that leaps forward**: the allowed step grows with the time between the two stamps
+    and can hide a jump at that moment.
 
 - **Speed test.** `r = v_lio − v_leg` (planar speeds), `χ² = r² / (σ_lio² + σ_leg²)`, one-sided
   CUSUM `s = max(0, s + χ² − κ)`, alarm while `s > h`. σ are the sensor standard deviations
