@@ -54,6 +54,24 @@ def test_config_binding(ros):
     node.destroy_node()
 
 
+def test_the_robot_profile_is_set_at_start_only(ros):
+    """Two nodes must never hold different brake models: robot.* is read-only once declared."""
+    overrides = [Parameter('robot.limits.max_decel', value=1.2)]
+    node = DharmaNode('profile', parameter_overrides=overrides)
+    robot = node.declare_robot()
+    assert robot.limits.max_decel == pytest.approx(1.2)
+    for name, value in (
+        ('robot.limits.max_decel', 20.0),
+        ('robot.footprint.front', 0.1),
+        ('robot.base_height', 1.0),
+        ('robot.kinematics', 'diff'),
+        ('robot.frames.base', 'body'),
+    ):
+        assert not node.set_parameters([Parameter(name, value=value)])[0].successful, name
+    assert robot.limits.max_decel == pytest.approx(1.2) and robot.frames.base == 'base_link'
+    node.destroy_node()
+
+
 def test_invalid_override_fails_at_start(ros):
     node = None
     with pytest.raises((ConfigError, Exception)):

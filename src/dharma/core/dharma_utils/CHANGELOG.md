@@ -44,6 +44,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- `robot.*` could be changed with `ros2 param set` in every node but the control mux, so two
+  nodes could hold different footprints or brake models. Every field of `RobotProfile` is now
+  read-only after start (`robot.profile.fixed`): change the robot's parameter file and restart.
 - ruff skipped `dharma_utils/log` (exclude pattern `log` matched the package): anchored.
 - `safety.sector_points` no longer warns about NaN ranges on old numpy.
 - `TfCache` (`DharmaNode.tf`) subscribes to `/tf` and `/tf_static` on every distro: Foxy's
