@@ -44,6 +44,10 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- The stack is checked out by layer: `dharma.repos` puts each repository in
+  `src/dharma/<layer>/` (`core`, `estimation`, `perception`, `navigation`, `system`, `tools`)
+  instead of eleven folders side by side. Move an existing workspace with
+  `scripts/dev.sh import` after removing `src/dharma`, then rebuild.
 - VS Code dev containers: one folder per distro (`.devcontainer/foxy/`, `humble/`, `jazzy/`).
   The Humble one moved out of `.devcontainer/devcontainer.json` and Jazzy is new, so VS Code
   asks which distro to open instead of taking Humble. `scripts/init_project.py` renames the
