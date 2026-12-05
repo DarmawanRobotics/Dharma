@@ -35,8 +35,8 @@ def launch(monkeypatch):
     return module
 
 
-def effective(launch, **values) -> dict:
-    """Return the parameters rcl gives localization_node for the launch arguments."""
+def effective(launch, namespace: str = '', **values) -> dict:
+    """Return the parameters rcl gives localization_node in namespace for the launch arguments."""
     context = LaunchContext()
     context.launch_configurations.update({**ARGS, **values})
     (action,) = launch.launch_node(context)
@@ -47,7 +47,10 @@ def effective(launch, **values) -> dict:
     compat.init()
     try:
         probe = rclpy.create_node(
-            launch.NODE, cli_args=args, automatically_declare_parameters_from_overrides=True
+            launch.NODE,
+            namespace=namespace,
+            cli_args=args,
+            automatically_declare_parameters_from_overrides=True,
         )
         found = {n: probe.get_parameter(n).value for n in NAMES if probe.has_parameter(n)}
         probe.destroy_node()
@@ -67,3 +70,22 @@ def test_empty_arguments_keep_the_defaults(launch):
     values = effective(launch, use_sim_time='true')
     assert values['sites_dir'] == '~/dharma/map' and values['tags_file'] == ''
     assert values['use_sim_time'] is True
+
+
+def test_set_arguments_reach_a_node_in_a_namespace(launch):
+    """They also travel in a /** file: the one under the plain node name misses a namespace."""
+    values = effective(launch, namespace='/robot1', sites_dir='/srv/sites', use_sim_time='true')
+    assert values['sites_dir'] == '/srv/sites' and values['use_sim_time'] is True
+
+
+@pytest.mark.parametrize(
+    ('key', 'arrives'),
+    [('/**', True), ('/robot1/localization_node', True), ('localization_node', False)],
+    ids=['wildcard', 'full name', 'plain name'],
+)
+def test_the_key_of_a_params_file_decides_what_reaches_a_namespace(launch, tmp_path, key, arrives):
+    """rcl matches the full node name: /** and /<ns>/<node> arrive, the plain node name not."""
+    product = tmp_path / 'product.yaml'
+    product.write_text(f'{key}:\n  ros__parameters:\n    tags_file: /srv/sites/a/tags.json\n')
+    values = effective(launch, namespace='/robot1', params_file=str(product))
+    assert (values.get('tags_file') == '/srv/sites/a/tags.json') is arrives

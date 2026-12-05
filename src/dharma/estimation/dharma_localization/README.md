@@ -78,6 +78,20 @@ pose estimate, its tag markers and the map it matches scans against:
 | tags display          | `/localization/tag_markers`    | `/<ns>/localization/tag_markers` |
 | map display           | `/map`                         | `/<ns>/map`                      |
 
+Two more things need care in a namespace:
+
+- **Parameter files.** rcl matches the key of a parameter file against the full node name. A
+  file keyed `localization_node:` does not reach `/<ns>/localization_node`, and nothing warns
+  about it: rcl drops the values before the node sees them. Key `robot_params` and `params_file`
+  with `/**` or with the full name `/<ns>/localization_node`. The launch arguments (`sites_dir`,
+  `tags_file`, `use_sim_time`) arrive in any namespace. `config/localization.yaml` is keyed by
+  the plain node name too, so in a namespace the node starts from the defaults in the code;
+  today these are the same values.
+- **FAST-LIO** publishes its cloud on the absolute name `/cloud_registered_body`, whatever its
+  namespace. For scan matching in a namespace, remap that name on FAST-LIO to
+  `/<ns>/cloud_registered_body`. With one robot only, a `scan_match.cloud_topic` with a leading
+  slash (`/cloud_registered_body`) does the same without a remap.
+
 <details>
 <summary><b>Parameters</b></summary>
 
@@ -144,7 +158,8 @@ ros2 topic echo /localization/status
 
 Arguments: `params_file`, `robot_params`, `use_sim_time`, `log_level`, `tags_file`, `sites_dir`.
 Parameters are `[package defaults, robot_params, params_file, non-empty arguments]`: an empty
-argument never overrides a params file. The node respawns (Humble and Jazzy; Foxy's launch
+argument never overrides a params file. In a namespace the key of a params file decides whether
+it arrives, see [Namespace](#namespace). The node respawns (Humble and Jazzy; Foxy's launch
 cannot respawn).
 
 ## Build
