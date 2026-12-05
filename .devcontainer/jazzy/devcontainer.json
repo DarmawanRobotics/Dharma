@@ -1,8 +1,8 @@
 {
-  "name": "dharma (humble)",
-  "dockerComposeFile": ["../compose.yaml"],
-  "service": "dev-humble",
-  "runServices": ["dev-humble"],
+  "name": "dharma (jazzy)",
+  "dockerComposeFile": ["../../compose.yaml"],
+  "service": "dev-jazzy",
+  "runServices": ["dev-jazzy"],
   "workspaceFolder": "/home/robot/ws",
   "remoteUser": "robot",
   "shutdownAction": "none",
@@ -16,7 +16,7 @@
         "redhat.vscode-yaml"
       ],
       "settings": {
-        "python.analysis.extraPaths": ["/opt/ros/humble/lib/python3.10/site-packages"],
+        "python.analysis.extraPaths": ["/opt/ros/jazzy/lib/python3.12/site-packages"],
         "[python]": { "editor.defaultFormatter": "charliermarsh.ruff" }
       }
     }

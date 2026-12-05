@@ -96,7 +96,7 @@ scripts/dev.sh vnc                 # the desktop: vnc://localhost:5901 or noVNC 
 
 Foxy, Humble and Jazzy run side by side (`--distro foxy`: ports 5903 / 6082, `--distro jazzy`:
 5902 / 6081), each with its own build, install and log volumes. VS Code: _Reopen in Container_
-(`.devcontainer/`, `.devcontainer/foxy/`). **macOS** (Apple Silicon or Intel): Docker Desktop,
+and pick the distro (`.devcontainer/foxy/`, `humble/`, `jazzy/`). **macOS** (Apple Silicon or Intel): Docker Desktop,
 OrbStack or colima with at least 8 GB of memory; the images build natively for arm64, vcstool
 is optional and `dev.sh` runs on the bash 3.2 of macOS; see
 [Getting Started](docs/guide/Getting-Started.md#1-get-the-workspace).

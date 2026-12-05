@@ -103,7 +103,9 @@ EDITS = (
     ('compose.yaml', r'(?m)^name: .*$', 'name: {slug}'),
     ('compose.yaml', r'dharma-dev', '{slug}-dev'),
     ('compose.yaml', r'hostname: dharma-', 'hostname: {slug}-'),
-    ('.devcontainer/devcontainer.json', r'"name": "dharma', '"name": "{slug}'),
+    ('.devcontainer/foxy/devcontainer.json', r'"name": "dharma', '"name": "{slug}'),
+    ('.devcontainer/humble/devcontainer.json', r'"name": "dharma', '"name": "{slug}'),
+    ('.devcontainer/jazzy/devcontainer.json', r'"name": "dharma', '"name": "{slug}'),
     (f'{PKG}/package.xml', r'<version>[^<]*</version>', f'<version>{VERSION}</version>'),
     (f'{PKG}/setup.py', r"version='[^']*'", f"version='{VERSION}'"),
 )  # fmt: skip

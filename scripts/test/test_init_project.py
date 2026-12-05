@@ -71,6 +71,10 @@ def test_edits():
     assert init.edit('compose.yaml', compose, o) == (
         'name: my_robot\n    image: my_robot-dev:humble\n    hostname: my_robot-humble\n'
     )
+    for distro in ('foxy', 'humble', 'jazzy'):
+        path = f'.devcontainer/{distro}/devcontainer.json'
+        text = init.edit(path, f'"name": "dharma ({distro})"', o)
+        assert text == f'"name": "my_robot ({distro})"'
     assert 'MyRobot' in init.edit('README.md', '# Dharma', o)
     assert '[Unreleased]' in init.edit('CHANGELOG.md', '', o)
 
