@@ -107,6 +107,11 @@ versions follow [SemVer](https://semver.org).
   its first lint run. The rename pushed one docstring of `experiments/common/worlds.py` over the
   line limit (ruff `E501`), which `pre-commit` does not rewrite. The guide says what to do when a
   longer name does the same.
+- A product can measure its braking limits: `brake_test.py` moved from `docs/manual/tools/` to
+  `scripts/brake_test.py`. `scripts/init_project.py` deleted it with `docs/manual`, although
+  `max_decel`, `max_yaw_accel` and `reaction_time` of the robot profile are measured with it.
+  It is executable, its analysis has tests, and the README of a new product points to the
+  procedure (guide, Robot Profile).
 
 ## [0.2.0] - 2026-10-23
 

@@ -35,7 +35,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.8" # the oldest Python of the stack (Foxy)
-      - run: pip install pytest pyyaml
+      - run: pip install pytest pyyaml numpy # numpy: scripts/brake_test.py
       - name: Shell syntax
         run: for f in scripts/*.sh docker/entrypoint.sh; do bash -n "$f"; done
       - name: Scripts tests

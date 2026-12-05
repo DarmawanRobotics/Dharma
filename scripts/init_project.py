@@ -162,6 +162,9 @@ ros2 launch {o.package} robot.launch.py robot_driver:=<driver_pkg>  # on the rob
 On the robot: `scripts/setup.sh install`, then `scripts/setup.sh install service`.
 The robot driver runs in the namespace `/{o.robot_ns}` (`/{o.robot_ns}/cmd_vel`, `/{o.robot_ns}/odom`).
 
+Before the robot drives on its own, measure the braking limits of `config/robot.yaml` with
+`scripts/brake_test.py`: [procedure]({GUIDE}/Robot-Profile.md#measure-the-braking-limits).
+
 CI clones the private Dharma repositories with the repository secret `DHARMA_TOKEN`:
 [how to create it]({GUIDE}/New-Product-from-Template.md#2-give-ci-access-to-the-stack).
 

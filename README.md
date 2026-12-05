@@ -129,13 +129,14 @@ Details in the [package README](src/robot_bringup/README.md).
 
 ## Scripts
 
-| Script                    |                                                                                                                           |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `scripts/dev.sh`          | dev container: `up`, `shell`, `build`, `test`, `vnc`, `down`, `clean`, `import`, `doctor`; `--distro foxy\|humble\|jazzy` |
-| `scripts/setup.sh`        | robot / dev machine: `check`, `install ros tools repos livox rosdep build service`                                        |
-| `scripts/start_tmux.sh`   | tmux session with one window per subsystem (`robot` or `sim` layout in `scripts/tmux/`)                                   |
-| `scripts/init_project.py` | turn the template into a product                                                                                          |
-| `scripts/sync_tooling.sh` | maintainers: copy `tooling/` (lint configuration, per-repository CI) into every `dharma_*` checkout                       |
+| Script                    |                                                                                                                                                                                       |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scripts/dev.sh`          | dev container: `up`, `shell`, `build`, `test`, `vnc`, `down`, `clean`, `import`, `doctor`; `--distro foxy\|humble\|jazzy`                                                             |
+| `scripts/setup.sh`        | robot / dev machine: `check`, `install ros tools repos livox rosdep build service`                                                                                                    |
+| `scripts/start_tmux.sh`   | tmux session with one window per subsystem (`robot` or `sim` layout in `scripts/tmux/`)                                                                                               |
+| `scripts/brake_test.py`   | commissioning: measure the braking limits of the robot profile (`drive` on the robot, `analyze`, `demo`), see [Robot Profile](docs/guide/Robot-Profile.md#measure-the-braking-limits) |
+| `scripts/init_project.py` | turn the template into a product                                                                                                                                                      |
+| `scripts/sync_tooling.sh` | maintainers: copy `tooling/` (lint configuration, per-repository CI) into every `dharma_*` checkout                                                                                   |
 
 ## CI
 

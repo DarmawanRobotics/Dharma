@@ -1,9 +1,11 @@
+#!/usr/bin/env python3
 """Measure the braking limits of a robot: reaction time and deceleration from step-to-zero runs."""
 
-# brake_test.py drive --speed 0.5 --out run1.csv   on the robot (rclpy), mux in REMOTE first
-# brake_test.py analyze run1.csv run2.csv ...      anywhere (numpy only)
-# brake_test.py demo --out demo.csv                a run of the dharma_sim body model
-# The procedure and the analysis are in the manual (chapter 3, braking limits).
+# scripts/brake_test.py drive --speed 0.5 --out run1.csv   on the robot (rclpy), mux in REMOTE
+# scripts/brake_test.py analyze run1.csv run2.csv ...      anywhere (numpy only)
+# scripts/brake_test.py demo --out demo.csv                a run of the dharma_sim body model
+# The procedure is in the guide of the Dharma hub (docs/guide/Robot-Profile.md, "Measure the
+# braking limits") and, with the analysis, in the manual (chapter 3).
 
 from __future__ import annotations
 
