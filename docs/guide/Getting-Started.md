@@ -19,7 +19,8 @@ scripts/dev.sh vnc       # desktop: vnc://localhost:5901 or http://localhost:608
 ```
 
 Foxy, Humble and Jazzy run side by side (`--distro foxy`: ports 5903 / 6082, `--distro jazzy`:
-5902 / 6081) with separate build, install and log volumes. VS Code: _Reopen in Container_.
+5902 / 6081) with separate build, install and log volumes. VS Code: _Reopen in Container_ and
+pick the distro: `.devcontainer/` has one folder each (`foxy/`, `humble/`, `jazzy/`).
 
 **On a Mac** (Apple Silicon or Intel), the same commands:
 

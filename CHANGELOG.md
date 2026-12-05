@@ -44,6 +44,10 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- VS Code dev containers: one folder per distro (`.devcontainer/foxy/`, `humble/`, `jazzy/`).
+  The Humble one moved out of `.devcontainer/devcontainer.json` and Jazzy is new, so VS Code
+  asks which distro to open instead of taking Humble. `scripts/init_project.py` renames the
+  three.
 - Tidy-up: one-line docstrings; the experiment protocols moved to `experiments/README.md`,
   the usage lines of the tools and launch files are comments. No change in behaviour.
 - Documentation as plain Markdown in the repository: the GitHub wiki pages moved to `docs/guide/`
