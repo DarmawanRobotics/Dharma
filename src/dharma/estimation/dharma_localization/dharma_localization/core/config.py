@@ -94,11 +94,11 @@ class TagConfig:
 
 @dataclass(frozen=True)
 class ScanMatchConfig:
-    """Optional scan-to-map corrections against /map."""
+    """Optional scan-to-map corrections against the map topic."""
 
-    enabled: bool = param(False, live=False, doc='match the registered cloud against /map')
+    enabled: bool = param(False, live=False, doc='match the registered cloud against the map')
     cloud_topic: str = param(
-        '/cloud_registered_body', live=False, doc='deskewed cloud in the LIO body frame'
+        'cloud_registered_body', live=False, doc='deskewed cloud in the LIO body frame'
     )
     rate_hz: float = param(1.0, min=0.05, max=10.0, unit='Hz', doc='matches per second, at most')
     min_height_m: float = param(0.1, min=-1.0, max=5.0, unit='m', doc='band above the floor')
@@ -124,7 +124,7 @@ class LevelingConfig:
     """Gravity alignment of odom from the IMU while the robot stands still."""
 
     enabled: bool = param(True, live=False, doc='level odom with the IMU (off: odom = base)')
-    imu_topic: str = param('/livox/imu', live=False, doc='IMU in the LIO body frame axes')
+    imu_topic: str = param('livox/imu', live=False, doc='IMU in the LIO body frame axes')
     window_sec: float = param(1.0, min=0.1, max=10.0, unit='s', doc='still window')
     max_rate_deg_s: float = param(
         3.0, min=0.1, max=90.0, unit='deg/s', doc='still: gyro rate below this'

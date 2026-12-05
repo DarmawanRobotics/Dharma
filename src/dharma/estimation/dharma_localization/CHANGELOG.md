@@ -25,6 +25,13 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- Topic names are relative, so the node runs in a namespace: it subscribed to `/map` and
+  `/initialpose` and, by default, to `/livox/imu` and `/cloud_registered_body` whatever its
+  namespace, so two robots shared one map, one pose estimate, one IMU and one cloud. The names
+  are now `map` and `initialpose`, and the defaults of `leveling.imu_topic` and
+  `scan_match.cloud_topic` are `livox/imu` and `cloud_registered_body`. In the root namespace
+  nothing changes. `/tf` and `/tf_static` stay global. The README lists what a bringup remaps for
+  RViz.
 - Foxy: `sites_dir:=`, `tags_file:=` and `use_sim_time:=` lost against the node's section of
   config/localization.yaml; the launch passes them with `dharma_utils.ros.launch.node_overrides`.
 

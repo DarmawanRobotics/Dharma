@@ -83,7 +83,7 @@ def occupancy(msg, threshold: int) -> tuple[np.ndarray, GridSpec] | str:
 
 
 class StaticTransforms:
-    """Latched /tf_static that can be replaced (Jazzy keeps the first per child frame)."""
+    """Latched global /tf_static that can be replaced (Jazzy keeps the first per child frame)."""
 
     def __init__(self, node):
         self.node = node
