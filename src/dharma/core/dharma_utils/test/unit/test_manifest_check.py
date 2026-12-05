@@ -170,6 +170,40 @@ def test_imports_guarded_by_import_error_are_optional(tmp_path):
     ]
 
 
+REQUIRED = """
+    def read(path):
+        try:
+            import cv2
+        except ImportError as error:
+            raise RuntimeError(f'{path}: needs OpenCV') from error
+        return cv2.imread(path)
+
+
+    try:
+        import scipy
+    except ModuleNotFoundError:
+        print('scipy is missing')
+        raise
+
+    try:
+        import yaml
+    except ImportError:
+        if strict:
+            raise
+        yaml = None
+"""
+
+
+def test_a_guard_that_raises_again_is_a_required_import(tmp_path):
+    root = _package(tmp_path, files={'demo/pgm.py': REQUIRED})
+    assert check_manifest(root) == [
+        'demo/pgm.py:3 imports cv2: package.xml does not declare python3-opencv',
+        'demo/pgm.py:10 imports scipy: package.xml does not declare python3-scipy',
+    ]
+    _package(tmp_path, ['exec_depend python3-opencv', 'exec_depend python3-scipy'])
+    assert check_manifest(root) == []
+
+
 def test_known_keys_that_nothing_imports_are_reported(tmp_path):
     depends = (
         'exec_depend python3-scipy', 'exec_depend python3-numpy', 'test_depend python3-opencv',
@@ -187,25 +221,41 @@ def test_known_keys_that_nothing_imports_are_reported(tmp_path):
 
 
 EXCEPTION = '    <undeclared_import module="{module}">{reason}</undeclared_import>'
+REASON = 'no rosdep key: apt install python3-loguru'
+GUARDED = """
+    try:
+        from loguru import logger
+    except ImportError:
+        logger = None
+"""
 
 
 def test_a_module_without_rosdep_key_is_named_with_its_reason(tmp_path):
-    files = {'demo/sinks.py': 'from loguru import logger\n'}
-    root = _package(tmp_path, files=files)
-    assert check_manifest(root) == [
-        'demo/sinks.py:1 imports loguru: package.xml does not declare loguru'
-    ]
-    reason = 'no rosdep key: apt install python3-loguru'
-    _package(tmp_path, files=files, export=EXCEPTION.format(module='loguru', reason=reason))
+    files = {'demo/sinks.py': GUARDED}
+    export = EXCEPTION.format(module='loguru', reason=REASON)
+    root = _package(tmp_path, files=files, export=export)
     assert check_manifest(root) == []
     _package(tmp_path, files=files, export=EXCEPTION.format(module='loguru', reason=' '))
     assert check_manifest(root) == [
         'package.xml: undeclared_import of loguru gives no reason (how is it installed?)'
     ]
-    _package(tmp_path, export=EXCEPTION.format(module='loguru', reason=reason))
+    _package(tmp_path, export=export)
     (root / 'demo' / 'sinks.py').unlink()
     assert check_manifest(root) == [
         'package.xml: undeclared_import of loguru, which nothing imports'
+    ]
+
+
+def test_such_a_module_is_excused_only_where_its_import_is_guarded(tmp_path):
+    files = {'demo/sinks.py': GUARDED, 'demo/console.py': 'from loguru import logger\n'}
+    root = _package(tmp_path, files=files)
+    assert check_manifest(root) == [
+        'demo/console.py:1 imports loguru: package.xml does not declare loguru'
+    ]
+    _package(tmp_path, files=files, export=EXCEPTION.format(module='loguru', reason=REASON))
+    assert check_manifest(root) == [
+        'demo/console.py:1 imports loguru: an undeclared_import must be guarded by'
+        ' except ImportError'
     ]
 
 

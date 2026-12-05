@@ -22,6 +22,7 @@ TEST_RUNNER = 'python3-pytest'  # needed by a package with tests, whether a test
 RUNTIME_TAGS = ('depend', 'exec_depend')
 TEST_TAGS = ('depend', 'exec_depend', 'test_depend')
 EXCEPTION = 'undeclared_import'  # tag under <export>: a module without rosdep key, and why
+UNGUARDED = f'an {EXCEPTION} must be guarded by except ImportError'
 IMPORT_ERRORS = {'ImportError', 'ModuleNotFoundError'}
 SKIPPED = ('build', 'install', 'log')
 
@@ -40,7 +41,10 @@ def check_manifest(root: Path) -> list[str]:
         imported.add(top)
         key = ROSDEP_KEYS.get(top, top)
         accepted = {key, f'python3-{top}'}
-        if optional or top in reasons or accepted & (test if rel.parts[0] == 'test' else runtime):
+        if optional or accepted & (test if rel.parts[0] == 'test' else runtime):
+            continue
+        if top in reasons:  # rosdep cannot install it: the package has to work without it
+            problems.append(f'{rel}:{line} imports {module}: {UNGUARDED}')
             continue
         note = ' (test_depend only)' if accepted & test else ''
         problems.append(f'{rel}:{line} imports {module}: package.xml does not declare {key}{note}')
@@ -96,7 +100,7 @@ def _is_sibling(top: str, directory: Path) -> bool:
 
 
 def _imports(node: ast.AST, optional: bool = False):
-    """Yield (module, line, optional); optional is an import guarded by 'except ImportError'."""
+    """Yield (module, line, optional); optional is an import with a fallback when it fails."""
     if isinstance(node, ast.Import):
         for alias in node.names:
             yield alias.name, node.lineno, optional
@@ -104,7 +108,7 @@ def _imports(node: ast.AST, optional: bool = False):
         if node.level == 0 and node.module:
             yield node.module, node.lineno, optional
     elif isinstance(node, ast.Try):
-        guarded = optional or any(_catches_import_error(h) for h in node.handlers)
+        guarded = optional or _has_fallback(node)
         for child in node.body:
             yield from _imports(child, guarded)
         for child in (*node.handlers, *node.orelse, *node.finalbody):
@@ -112,6 +116,14 @@ def _imports(node: ast.AST, optional: bool = False):
     else:
         for child in ast.iter_child_nodes(node):
             yield from _imports(child, optional)
+
+
+def _has_fallback(node: ast.Try) -> bool:
+    """Return True when 'except ImportError' goes on without the module (it does not raise)."""
+    for handler in node.handlers:
+        if _catches_import_error(handler):
+            return not isinstance(handler.body[-1], ast.Raise)
+    return False
 
 
 def _catches_import_error(handler: ast.ExceptHandler) -> bool:
