@@ -37,3 +37,6 @@ sim_robot_node:
       range_min: 0.25
       range_max: 4.0
     charge_per_hour: 1.0 # battery gained per hour while sim/charge/start is on
+    # > 0: the true pose on initialpose (Hz) while localization is NONE. Off: the stack
+    # localizes as on the robot, and a localization problem shows.
+    initial_pose_hz: 0.0

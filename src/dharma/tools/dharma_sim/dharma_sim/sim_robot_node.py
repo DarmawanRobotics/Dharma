@@ -60,7 +60,8 @@ class SimRobotNode(DharmaNode):
         self._battery_pub = self.create_publisher(BatteryState, driver('battery'), 5)
         self._truth_pub = self.create_publisher(PoseStamped, 'sim/ground_truth', 10)
         self._collision_pub = self.latched(Bool, 'sim/collision')
-        self._initial_pub = self.create_publisher(PoseWithCovarianceStamped, '/initialpose', 1)
+        if cfg.initial_pose_hz > 0.0:  # off by default: the true pose hides localization faults
+            self._initial_pub = self.create_publisher(PoseWithCovarianceStamped, 'initialpose', 1)
         self.create_subscription(Twist, driver('cmd_vel'), self.on_cmd, 10)
         self.create_subscription(PoseArray, 'sim/obstacles', self.on_obstacles, 10)
         self.create_subscription(
@@ -107,7 +108,7 @@ class SimRobotNode(DharmaNode):
         self.log.info('dynamic obstacles set', count=len(xy))
 
     def on_localization(self, msg: LocalizationStatus):
-        """Send /initialpose only while the stack is not localized (again after a reset)."""
+        """Send initialpose only while the stack is not localized (again after a reset)."""
         self.localization = int(msg.state)
 
     def on_inspect(self, _request, response):
@@ -189,7 +190,7 @@ class SimRobotNode(DharmaNode):
             self.tf_out.send(matrix, self.cfg.camera.frame, frame, stamp)
 
     def publish_initial_pose(self):
-        """Send the true pose as /initialpose while localization is NONE (or silent)."""
+        """Send the true pose on initialpose while localization is NONE (or silent)."""
         if self.localization not in (None, LocalizationStatus.NONE):
             return
         pose = self.sim.body.pose

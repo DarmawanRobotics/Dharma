@@ -27,6 +27,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - Seeded generators from `dharma_utils.math.default_rngs` (the three sensor streams are children
   of one `SeedSequence`; on numpy < 1.17 other values, same guarantees).
 - CI matrix Foxy, Humble and Jazzy.
+- `initial_pose_hz` defaults to 0: the true pose is no longer sent to localization unless a
+  bringup asks for it, because it hides localization problems (the stack localizes from a tag
+  in view, `localization/start` or a 2D Pose Estimate, as on the robot). The topic is the
+  relative `initialpose` (was `/initialpose`), so in a namespace it reaches the localization
+  of that namespace, and its publisher exists only while the parameter is above 0.
 
 ### Fixed
 

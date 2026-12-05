@@ -162,12 +162,12 @@ class SimConfig:
         1.0, min=0.0, max=100.0, live=False, doc='charge gained per hour on the dock'
     )
     initial_pose_hz: float = param(
-        1.0,
+        0.0,
         min=0.0,
         max=10.0,
         unit='Hz',
         live=False,
-        doc='/initialpose at the true pose while localization is NONE; 0: off',
+        doc='true pose on initialpose while localization is NONE (hides its faults); 0: off',
     )
     lio_odom_frame: str = param('camera_init', live=False, doc='FAST-LIO world frame')
     lio_body_frame: str = param('body', live=False, doc='FAST-LIO body frame (the IMU)')

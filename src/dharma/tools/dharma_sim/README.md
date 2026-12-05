@@ -31,7 +31,7 @@ robot; its end-to-end tests run the same way in CI.
 | driver                     | subscribes `/<ns>/cmd_vel`; publishes `/<ns>/odom` (twist, `robot.frames.odom` -> `base`) and `/<ns>/battery`                |
 | Livox Mid-360 + FAST-LIO2  | `/cloud_registered_body` (PointCloud2 in `body`), `/Odometry` and TF `camera_init -> body`, `/livox/imu` (Imu, in g)         |
 | URDF                       | static TF `base_link -> livox_frame -> livox_imu_frame` and `base_link -> <camera.frame>` (the mount of the tag camera)      |
-| a tag in view              | `/initialpose` at the true pose while `localization/status` (LocalizationStatus) is `NONE` or not yet published              |
+| a pose estimate (optional) | `initialpose` at the true pose while `localization/status` is `NONE` or not yet published; off unless `initial_pose_hz` > 0  |
 | inspection at a stop point | `sim/inspect` (`std_srvs/Trigger`) answers `clear`                                                                           |
 | camera + tag detector      | TF `<camera.frame> -> charging_dock` (`camera.tags`), stamped like its image, while in view, in range, not hidden by a wall  |
 | charging dock              | `sim/sit`, `sim/stand`, `sim/charge/start` (sitting on the world's `dock` contacts), `sim/charge/stop`; `battery` charges    |
@@ -49,6 +49,12 @@ URDF (`camera.mount_xyz`, `camera.yaw_deg`). dharma_localization's tag input
 (`tag.camera_frame`) and dharma_navigation's `docking_node` find the tags there. A detection
 arrives `latency.camera_sec` after its image; keep that above the odometry period plus
 `latency.odometry_sec`, so the odometry of the image time is out before the detection.
+
+The simulator does not tell localization where the robot is: the stack localizes as on the
+robot, from a tag in view, `localization/start` or a 2D Pose Estimate. `initial_pose_hz` > 0
+sends the true pose on `initialpose` (relative, so `/<namespace>/initialpose` in a namespace)
+while localization is `NONE`. That starts a run without a tag in view, and it hides
+localization problems: use it for tests that are not about localization.
 
 ## Models
 
@@ -117,7 +123,7 @@ lists these parameters, typed and checked (`console.py`, entry point `dharma.con
 | `latency.lidar_sec` / `odometry_sec` / `command_sec` | `0.05` / `0.01` / `0.02`                | s                                                  |
 | `latency.camera_sec`                                 | `0.08`                                  | s, the age of a tag when it is published           |
 | `obstacle_radius` / `obstacle_height`                | `0.25` / `1.7`                          | `sim/obstacles` circles (live)                     |
-| `initial_pose_hz`                                    | `1.0`                                   | `/initialpose` while NONE (0: off)                 |
+| `initial_pose_hz`                                    | `0`                                     | true pose on `initialpose` while NONE (0: off)     |
 | `camera.rate_hz` / `tags` / `fov_deg` / `range_max`  | `10` / `[charging_dock]` / `80` / `4.0` | tag camera (0 Hz: off)                             |
 | `camera.frame`                                       | `camera_color_optical_frame`            | optical frame the tags are under                   |
 | `camera.mount_xyz` / `yaw_deg`                       | `[0.30, 0, 0.25]` / `0`                 | camera in `base_link`, `yaw_deg: 180`: rear        |

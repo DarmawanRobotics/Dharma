@@ -50,11 +50,12 @@ def world_facing_the_dock(tmp_path) -> str:
 class Rig:
     """The node under test and a probe node, spun in the background."""
 
-    def __init__(self, **params):
+    def __init__(self, namespace: str = '', **params):
         compat.init()
-        values = {'world_file': WORLD, 'initial_pose_hz': 5.0, **params}
+        values = {'world_file': WORLD, **params}
         self.node = SimRobotNode(
-            parameter_overrides=[Parameter(k, value=v) for k, v in values.items()]
+            parameter_overrides=[Parameter(k, value=v) for k, v in values.items()],
+            namespace=namespace,
         )
         self.probe = DharmaNode(f'sim_test_probe_{next(NAMES)}')
         p = self.probe
@@ -65,7 +66,7 @@ class Rig:
         self.battery = Collector(p, BatteryState, '/robot/battery')
         self.truth = Collector(p, PoseStamped, 'sim/ground_truth', 50)
         self.collision = Collector(p, Bool, 'sim/collision', LATCHED)
-        self.initial = Collector(p, PoseWithCovarianceStamped, '/initialpose')
+        self.initial = Collector(p, PoseWithCovarianceStamped, 'initialpose')
         self.cmd_pub = p.create_publisher(Twist, '/robot/cmd_vel', 10)
         self.obstacle_pub = p.create_publisher(PoseArray, 'sim/obstacles', 10)
         self.status_pub = p.latched(LocalizationStatus, 'localization/status')
@@ -139,20 +140,44 @@ def test_commands_move_the_robot_and_odometry_follows(rig):
     assert rig.truth.last.pose.position.x == pytest.approx(x, abs=1e-3)
 
 
-def test_initial_pose_only_while_not_localized(rig):
-    """/initialpose at the true pose while localization is silent or NONE, not while LOCALIZED."""
-    assert rig.initial.wait(1, 3.0)
-    msg = rig.initial.last
-    assert msg.header.frame_id == 'map' and msg.pose.pose.position.x == pytest.approx(-4.5)
-    assert msg.pose.covariance[0] > 0.0
-    rig.status_pub.publish(LocalizationStatus(state=LocalizationStatus.LOCALIZED))
-    assert wait_for(lambda: rig.node.localization == LocalizationStatus.LOCALIZED, 3.0)
-    time.sleep(0.2)  # one may still be on its way
-    count = len(rig.initial.messages)
-    time.sleep(0.6)
-    assert len(rig.initial.messages) == count
-    rig.status_pub.publish(LocalizationStatus(state=LocalizationStatus.NONE))
-    assert rig.initial.wait(count + 1, 3.0)
+def test_no_true_initial_pose_by_default(rig):
+    """A13: the true pose is not handed to localization unless initial_pose_hz asks for it."""
+    assert rig.node.cfg.initial_pose_hz == 0.0
+    assert wait_for(lambda: rig.probe.count_publishers('sim/ground_truth') == 1, 5.0)
+    assert rig.probe.count_publishers('initialpose') == 0  # RViz alone publishes there
+    assert rig.truth.wait(1, 5.0) and not rig.initial.messages
+
+
+def test_initial_pose_only_while_not_localized():
+    """initialpose at the true pose while localization is silent or NONE, not while LOCALIZED."""
+    rig = Rig(initial_pose_hz=5.0)
+    try:
+        assert rig.initial.wait(1, 3.0)
+        msg = rig.initial.last
+        assert msg.header.frame_id == 'map' and msg.pose.pose.position.x == pytest.approx(-4.5)
+        assert msg.pose.covariance[0] > 0.0
+        rig.status_pub.publish(LocalizationStatus(state=LocalizationStatus.LOCALIZED))
+        assert wait_for(lambda: rig.node.localization == LocalizationStatus.LOCALIZED, 3.0)
+        time.sleep(0.2)  # one may still be on its way
+        count = len(rig.initial.messages)
+        time.sleep(0.6)
+        assert len(rig.initial.messages) == count
+        rig.status_pub.publish(LocalizationStatus(state=LocalizationStatus.NONE))
+        assert rig.initial.wait(count + 1, 3.0)
+    finally:
+        rig.close()
+
+
+def test_initial_pose_topic_is_relative():
+    """In a namespace the pose goes to the localization of that namespace, like its status."""
+    r = Rig(namespace='robot1', initial_pose_hz=5.0)
+    try:
+        own = Collector(r.probe, PoseWithCovarianceStamped, '/robot1/initialpose')
+        assert own.wait(1, 3.0)
+        assert own.last.pose.pose.position.x == pytest.approx(-4.5)
+        assert r.probe.count_publishers('/initialpose') == 0 and not r.initial.messages
+    finally:
+        r.close()
 
 
 def test_collision_latches_and_stops(rig):
