@@ -61,8 +61,7 @@ class DharmaNode(Node):
     def create_publisher(self, *args, **kwargs):
         """Create a publisher whose publish() is a no-op once the node is destroyed."""
         publisher = super().create_publisher(*args, **kwargs)
-        publisher.publish = self._guarded_publish(publisher.publish)
-        return publisher
+        return compat.wrap_publish(publisher, self._guarded_publish)
 
     def _guarded_publish(self, publish):
         def guarded(msg):
@@ -121,8 +120,7 @@ class DharmaNode(Node):
 
     def _warn_unknown_params(self):
         self._param_check.cancel()
-        overrides = getattr(self, '_parameter_overrides', {}) or {}
-        declared = set(self._parameters)
-        unknown = sorted(n for n in overrides if n not in declared and not n.startswith('qos_'))
+        given = compat.parameter_overrides(self)
+        unknown = sorted(n for n in given if not (self.has_parameter(n) or n.startswith('qos_')))
         if unknown:
             self.log.warning('unknown parameters ignored (typo?)', names=','.join(unknown))
