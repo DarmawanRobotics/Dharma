@@ -36,6 +36,14 @@ class ScanSample:
     points: np.ndarray
 
 
+@dataclass(frozen=True)
+class TagSample:
+    """The tags in view (frame: 4x4 camera -> tag) in the image taken at stamp."""
+
+    stamp: float
+    tags: dict[str, np.ndarray]
+
+
 class Simulation:
     """Everything the simulated robot does, without ROS."""
 
@@ -126,11 +134,13 @@ class Simulation:
             return None
         return ScanSample(stamp, self.lidar.scan(self.world, pose, self.obstacles(now)))
 
-    def tag_detections(self, now: float) -> dict[str, np.ndarray]:
-        """Return the dock tags in view now (base_link -> tag); none in an `all` dropout."""
+    def tag_detections(self, now: float) -> TagSample | None:
+        """Return the tags published at now (seen at now - latency), None in an `all` dropout."""
         if self.silent('all', now):
-            return {}
-        return self.camera.detections(self.body.pose)
+            return None
+        stamp = sensor_stamp(now, self.config.latency.camera_sec)
+        pose = self.truth.at(stamp)
+        return None if pose is None else TagSample(stamp, self.camera.detections(pose))
 
     def imu(self, now: float) -> tuple[np.ndarray, np.ndarray] | None:
         """Return (accelerometer in g, gyro in rad/s) at now, None while silent."""

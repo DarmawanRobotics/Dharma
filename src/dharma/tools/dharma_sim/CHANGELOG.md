@@ -12,7 +12,7 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - `console.py` (entry point `dharma.console`): the nodes and their configurations for the
   Dharma console's menuconfig (dharma_console).
 - A charging dock: a tag camera (`camera.*`) publishes the world's dock tags in view as TF
-  `base_link -> <tag>` (field of view, range, incidence, walls hide them, noise), the world's
+  `<camera.frame> -> <tag>` (field of view, range, incidence, walls hide them, noise), the world's
   `dock` (contacts `distance` in front of its tag) and the services `sim/sit`, `sim/stand`,
   `sim/charge/start`, `sim/charge/stop`; sitting ignores commands, charging needs the robot
   sitting on the contacts and fills the battery (`charge_per_hour`), and `battery` reports
@@ -35,6 +35,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   `dharma_utils.ros.launch.node_overrides`.
 - Python 3.8: no `itertools.pairwise`, no `zip(strict=)`.
 - Node test fixtures use `compat.init` / `compat.try_shutdown`.
+- The tag camera publishes its tags like a detector on a real camera: under the optical frame
+  `camera.frame` (default `camera_color_optical_frame`), with the static
+  `base_link -> <camera.frame>` of its mount and the stamp of the image (`latency.camera_sec`,
+  default 0.08 s, before it is published). The tags were `base_link -> <tag>` stamped at the
+  publication, where dharma_localization's tag input never looks, so fiducial localization
+  did not run on the simulator.
 
 ## [0.2.0] - 2026-10-23
 

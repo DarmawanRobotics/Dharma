@@ -10,8 +10,9 @@ import numpy as np
 import pytest
 
 from dharma_sim.core.body import Twist
-from dharma_sim.core.config import CameraConfig, SimConfig
+from dharma_sim.core.config import CameraConfig, LatencyConfig, SimConfig
 from dharma_sim.core.dock import DockSpec, DockStation, TagCamera
+from dharma_sim.core.scenario import scenario_from_dict
 from dharma_sim.core.simulation import Simulation
 from dharma_sim.core.world import World
 from dharma_utils.math import Pose2D, compose, default_rng
@@ -27,11 +28,28 @@ def camera(config=EXACT):
 
 def test_camera_sees_the_dock_tag_in_front_with_the_world_convention():
     pose = Pose2D(-4.5, 0.0, math.pi)  # 1.5 m in front of the west wall, facing it
-    seen = camera().detections(pose)
+    cam = camera()
+    seen = cam.detections(pose)
     assert set(seen) == {'charging_dock'}
-    tag_in_map = compose(pose.to_matrix(), seen['charging_dock'])
+    tag_in_map = compose(pose.to_matrix(), cam.base_camera, seen['charging_dock'])
     assert tag_in_map[:3, 3] == pytest.approx([-6.0, 0.0, 0.3], abs=1e-9)
     assert tag_in_map[:2, 2] == pytest.approx([1.0, 0.0], abs=1e-9)  # z toward the viewer
+
+
+def test_camera_reports_the_tag_in_its_optical_frame_like_a_detector():
+    cam = camera()
+    assert cam.base_camera[:3, 3] == pytest.approx([0.30, 0.0, 0.25])  # camera.mount_xyz
+    assert cam.base_camera[:3, 0] == pytest.approx([0.0, -1.0, 0.0], abs=1e-12)  # x: right
+    assert cam.base_camera[:3, 1] == pytest.approx([0.0, 0.0, -1.0], abs=1e-12)  # y: down
+    assert cam.base_camera[:3, 2] == pytest.approx([1.0, 0.0, 0.0], abs=1e-12)  # z: ahead
+    seen = cam.detections(Pose2D(-4.5, 0.0, math.pi))['charging_dock']
+    # the lens is 0.30 m ahead of base_link (1.5 m from the wall) and 0.05 m below the plate
+    assert seen[:3, 3] == pytest.approx([0.0, -0.05, 1.2], abs=1e-9)
+    assert seen[:3, :3] == pytest.approx(np.diag([-1.0, 1.0, -1.0]), abs=1e-9)  # head-on
+    rear = camera(replace(EXACT, yaw_deg=180.0))
+    assert rear.base_camera[:3, 2] == pytest.approx([-1.0, 0.0, 0.0], abs=1e-12)
+    behind = rear.detections(Pose2D(-4.5, 0.0, 0.0))['charging_dock']
+    assert behind[:3, 3] == pytest.approx([0.0, -0.05, 1.8], abs=1e-9)
 
 
 def test_camera_misses_tags_behind_out_of_range_too_close_or_hidden():
@@ -43,6 +61,31 @@ def test_camera_misses_tags_behind_out_of_range_too_close_or_hidden():
     assert not camera(replace(EXACT, range_max=20.0)).detections(Pose2D(4.5, 0.0, math.pi))
     rear = replace(EXACT, yaw_deg=180.0)
     assert set(camera(rear).detections(Pose2D(-4.5, 0.0, 0.0))) == {'charging_dock'}
+
+
+def test_tags_carry_the_stamp_and_the_view_of_the_image():
+    latency = replace(LatencyConfig(), camera_sec=0.2)
+    sim = Simulation(replace(SimConfig(), camera=EXACT, latency=latency), RobotProfile(), WORLD)
+    assert sim.tag_detections(0.0) is None  # no image before the first step
+    sim.body.pose = Pose2D(-4.5, 0.0, math.pi)  # facing the dock tag
+    sim.step(0.0)
+    sim.step(0.5)
+    sim.body.pose = Pose2D(-4.5, 0.0, 0.0)  # turned away
+    sim.step(0.6)
+    sample = sim.tag_detections(0.7)  # the image of 0.5: the tag was still in view
+    assert sample.stamp == pytest.approx(0.5) and set(sample.tags) == {'charging_dock'}
+    late = sim.tag_detections(0.8)
+    assert late.stamp == pytest.approx(0.6) and not late.tags
+    blind = scenario_from_dict({'dropouts': [{'start': 0.0, 'duration': 9.0, 'sensor': 'all'}]})
+    silent = Simulation(SimConfig(), RobotProfile(), WORLD, blind)
+    silent.step(0.0)
+    assert silent.tag_detections(0.5) is None
+
+
+def test_default_camera_latency_leaves_time_for_the_odometry_of_the_image():
+    # a detection arrives after the odometry of its stamp: usable at once, never extrapolated
+    config = SimConfig()
+    assert config.latency.camera_sec > 1.0 / config.odom_rate_hz + config.latency.odometry_sec
 
 
 def test_station_charges_only_sitting_on_the_contacts():

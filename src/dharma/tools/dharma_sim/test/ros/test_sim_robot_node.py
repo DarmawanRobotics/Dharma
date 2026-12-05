@@ -23,6 +23,7 @@ from rclpy.parameter import Parameter
 from sensor_msgs.msg import BatteryState, Imu, PointCloud2
 from std_msgs.msg import Bool
 from std_srvs.srv import Trigger
+import yaml
 
 from dharma_interfaces.msg import LocalizationStatus
 from dharma_sim.sim_robot_node import SimRobotNode
@@ -33,7 +34,17 @@ from dharma_utils.ros.time import to_sec
 from dharma_utils.testing import Collector, Spinner, wait_for
 
 WORLD = str(Path(__file__).resolve().parents[2] / 'config' / 'worlds' / 'mall_loop.yaml')
+CAMERA = 'camera_color_optical_frame'  # dharma_localization's tag.camera_frame
 NAMES = itertools.count()
+
+
+def world_facing_the_dock(tmp_path) -> str:
+    """Return the mall world starting 1.5 m in front of the dock tag, facing it."""
+    data = yaml.safe_load(Path(WORLD).read_text(encoding='utf-8'))
+    data['start'] = [-4.5, 0.0, 180.0]
+    world = tmp_path / 'facing_the_dock.yaml'
+    world.write_text(yaml.safe_dump(data), encoding='utf-8')
+    return str(world)
 
 
 class Rig:
@@ -170,7 +181,7 @@ def test_service_inspect_answers_clear(rig):
 
 
 def test_dock_services_and_the_dock_tag_on_tf(rig):
-    """The tag camera publishes base_link -> charging_dock; sit and charge as a driver would."""
+    """The dock tag is on TF from base_link (through the camera); sit and charge like a driver."""
     station = rig.node.sim.station
     rig.node.sim.body.pose = Pose2D(-4.5, 0.0, math.pi)  # facing the dock tag on the west wall
     tf = rig.probe.tf
@@ -192,6 +203,37 @@ def test_dock_services_and_the_dock_tag_on_tf(rig):
     assert call('charge/stop').success and call('stand').success and not station.sitting
 
 
+def test_tags_are_under_the_camera_frame_like_a_detector(tmp_path):
+    """A13: TF camera -> tag as a detector publishes it, the camera on the URDF (static)."""
+    r = Rig(world_file=world_facing_the_dock(tmp_path), **{'camera.noise_m': 0.0})
+    try:
+        tf = r.probe.tf
+        assert wait_for(lambda: tf.lookup(CAMERA, 'charging_dock') is not None, 5.0)
+        edges = tf.edge_ages()  # the dynamic edges: child -> (parent, age)
+        assert edges['charging_dock'][0] == CAMERA  # where the tag input looks it up
+        assert CAMERA not in edges  # static, like a URDF joint
+        base_camera = tf.static('base_link', CAMERA)
+        assert base_camera[:3, 3] == pytest.approx([0.30, 0.0, 0.25], abs=1e-6)
+        assert base_camera[:3, 2] == pytest.approx([1.0, 0.0, 0.0], abs=1e-6)  # optical z: ahead
+        seen = tf.lookup(CAMERA, 'charging_dock').matrix
+        assert seen[:3, 3] == pytest.approx([0.0, -0.05, 1.2], abs=1e-6)
+        assert seen[:3, :3] == pytest.approx(np.diag([-1.0, 1.0, -1.0]), abs=1e-6)  # head-on
+    finally:
+        r.close()
+
+
+def test_camera_frame_is_a_parameter(tmp_path):
+    """camera.frame names the frame of the product's camera."""
+    r = Rig(world_file=world_facing_the_dock(tmp_path), **{'camera.frame': 'rear_optical'})
+    try:
+        tf = r.probe.tf
+        assert wait_for(lambda: tf.lookup('rear_optical', 'charging_dock') is not None, 5.0)
+        assert tf.static('base_link', 'rear_optical') is not None
+        assert tf.lookup(CAMERA, 'charging_dock') is None
+    finally:
+        r.close()
+
+
 def test_stamps_carry_the_latency():
     """S1: cloud and odometry stamps are the receipt time minus the configured latency."""
     r = Rig(**{'latency.lidar_sec': 0.3, 'latency.odometry_sec': 0.2})
@@ -200,6 +242,17 @@ def test_stamps_carry_the_latency():
         now = r.probe.get_clock().now().nanoseconds * 1e-9
         assert 0.3 <= now - to_sec(r.cloud.last.header.stamp) < 0.3 + 0.3
         assert 0.2 <= now - to_sec(r.lio.last.header.stamp) < 0.2 + 0.3
+    finally:
+        r.close()
+
+
+def test_tag_stamps_are_the_image_time(tmp_path):
+    """A detection carries the stamp of its image, latency.camera_sec before it is published."""
+    r = Rig(world_file=world_facing_the_dock(tmp_path), **{'latency.camera_sec': 0.4})
+    try:
+        tf = r.probe.tf
+        assert wait_for(lambda: tf.lookup(CAMERA, 'charging_dock') is not None, 5.0)
+        assert tf.lookup(CAMERA, 'charging_dock').age >= 0.4
     finally:
         r.close()
 
