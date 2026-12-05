@@ -22,6 +22,18 @@ such as `tuple[str, ...]` and `float | None` are resolved on 3.8 too), and rclpy
 differences go through `dharma_utils.ros.compat` and `dharma_utils.ros.launch`, never through
 checks of `ROS_DISTRO`.
 
+rclpy keeps three things to itself that the stack needs. They are taken in
+`dharma_utils/ros/compat.py` and nowhere else:
+
+| Helper                                        | What it takes from rclpy                                                                                                                                                  |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `compat.parameter_overrides(node)`            | the parameters a node was given at start (files, command line, constructor), declared or not. `DharmaNode` warns once about the ones it never declared (a typo in a file) |
+| `compat.wrap_publish(publisher, wrap)`        | replaces `publish` on the publisher (Foxy's `create_publisher` takes no `publisher_class`). `DharmaNode` uses it to drop publications after `destroy_node()`              |
+| `compat.stop_executor(executor, timeout_sec)` | the thread pool of a multi-threaded executor and its worker threads, to wait a bounded time for the running callbacks                                                     |
+
+`test/ros/test_rclpy_internals.py` fails when an rclpy release moves one of them, and when a
+module other than `compat.py` reads an underscore name it does not define itself.
+
 ## Modules
 
 | Module    |                                                                                                                                                                                                                                                                                                  |

@@ -9,6 +9,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `ros.compat.parameter_overrides(node)`: the parameters a node was given at start (files,
+  command line, constructor) as name and value, declared or not.
+- `ros.compat.wrap_publish(publisher, wrap)`: puts a wrapper in front of a publisher's
+  `publish`.
 - `ros.launch.boolean(value, name)`, `sim_time(value)`, `parameter_files(defaults, files)` and
   `parameters(node, defaults, files, overrides, use_sim_time=)`: one way to read a boolean
   launch argument (`true` / `1` / `yes` / `on`, `false` / `0` / `no` / `off`, any case; another
@@ -53,6 +57,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- `DharmaNode` reads no private attribute of rclpy any more. The check for unknown parameters
+  asks `has_parameter()`; what rclpy offers no public way for (the parameters given at start,
+  the replaced `publish`, the thread pool of a multi-threaded executor) is taken in
+  `ros/compat.py` only. `test/ros/test_rclpy_internals.py` fails when an rclpy release moves
+  one of them, and when another module reads a private name. No behaviour change.
 - One-line docstrings everywhere; the rationale that mattered kept as short comments.
 - Every module starts with `from __future__ import annotations`; ruff targets py38 (rule `FA`,
   required import).

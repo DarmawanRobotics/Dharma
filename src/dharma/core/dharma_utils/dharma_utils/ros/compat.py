@@ -83,14 +83,24 @@ def make_executor(threads: int = 1, context=None):
     return SingleThreadedExecutor(context=context)
 
 
+def _thread_pool(executor):
+    """Return the ThreadPoolExecutor of a MultiThreadedExecutor, None for a single-threaded one."""
+    return getattr(executor, '_executor', None)  # rclpy has no public name for it
+
+
+def _workers(pool) -> list:
+    """Return the threads of a ThreadPoolExecutor (its shutdown waits for them without timeout)."""
+    return list(getattr(pool, '_threads', ()))
+
+
 def stop_executor(executor, timeout_sec: float = 2.0) -> bool:
     """Stop an executor; running callbacks get timeout_sec to finish; return True if all did."""
     deadline = time.monotonic() + max(timeout_sec, 0.0)
-    pool = getattr(executor, '_executor', None)  # MultiThreadedExecutor's ThreadPoolExecutor
+    pool = _thread_pool(executor)
     finished = True
     if pool is not None:
         pool.shutdown(wait=False)  # queued handlers still run (and take), new ones are refused
-        for thread in list(getattr(pool, '_threads', ())):
+        for thread in _workers(pool):
             thread.join(max(deadline - time.monotonic(), 0.0))
             finished = finished and not thread.is_alive()
     kwargs = {}
@@ -129,6 +139,21 @@ def parameter_value(node, name: str):
         return node.get_parameter(name).value
     except ParameterUninitializedException:
         return None
+
+
+def parameter_overrides(node) -> dict:
+    """Return name -> value of the parameters node was given at start, declared or not."""
+    # From the parameter files, the command line and the constructor. rclpy has no public
+    # reader for them on any distro (rclcpp has get_parameter_overrides).
+    given = getattr(node, '_parameter_overrides', None) or {}
+    return {name: parameter.value for name, parameter in given.items()}
+
+
+def wrap_publish(publisher, wrap):
+    """Replace publisher.publish by wrap(publisher.publish) and return the publisher."""
+    # Foxy's create_publisher takes no publisher_class, so the instance is changed on every distro.
+    publisher.publish = wrap(publisher.publish)
+    return publisher
 
 
 class _CacheTime(Duration):
@@ -173,9 +198,11 @@ __all__ = [
     'init',
     'make_executor',
     'parameter_descriptor',
+    'parameter_overrides',
     'parameter_value',
     'resolve_topic_name',
     'stop_executor',
     'tf_buffer',
     'try_shutdown',
+    'wrap_publish',
 ]
