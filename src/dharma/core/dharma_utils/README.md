@@ -35,7 +35,7 @@ checks of `ROS_DISTRO`.
 | `plugins` | `Registry`: named implementations of an interface, extensible through entry points                                                                                                                                                                                                               |
 | `log`     | structured logging (`log.info('scan', points=n)`, `throttle=`, `once=`, `event()`), colored console through loguru, rotated JSON lines files with `DHARMA_LOG_DIR`                                                                                                                               |
 | `ros`     | `DharmaNode` (typed parameters with live validation, logger, TF on `/tf` also in a namespace, guarded timers, shutdown hooks), `run()`, QoS profiles, message conversions, validated PointCloud2, markers, diagnostics; `ros.compat` and `ros.launch` hide the Foxy / Humble / Jazzy differences |
-| `testing` | in-process node tests (`Spinner`, `Collector`, `wait_for`) and `check_package` (module size, pure `core/`, no shadowed Node members)                                                                                                                                                             |
+| `testing` | in-process node tests (`Spinner`, `Collector`, `wait_for`), `check_package` (module size, pure `core/`, no shadowed Node members) and `check_manifest` (imports against `package.xml`)                                                                                                           |
 
 ## Example
 
@@ -91,6 +91,77 @@ sudo apt install python3-loguru      # optional: colored console and compressed 
                                      # (Foxy / Ubuntu 20.04: pip3 install loguru)
 colcon build && colcon test
 ```
+
+loguru is the one module rosdep cannot install: it has no rosdep key on Ubuntu 20.04, 22.04 or
+24.04, so `package.xml` names it under `<export>` (see [Package checks](#package-checks)) and it
+is installed by hand as shown above. It is optional: dharma_utils and its tests work without it.
+
+## Package checks
+
+Every package of the stack runs two checks in its `test/test_style.py`:
+
+```python
+from __future__ import annotations
+
+from pathlib import Path
+
+from dharma_utils.testing import check_manifest, check_package
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_package_conventions():
+    problems = check_package(ROOT)
+    assert not problems, '\n'.join(problems)
+
+
+def test_manifest_declares_what_is_imported():
+    problems = check_manifest(ROOT)
+    assert not problems, '\n'.join(problems)
+```
+
+`check_package(root)` reports files that are too long, ROS imports under `core/`, members that
+shadow rclpy's `Node`, docstrings of more than one line and, when ruff targets Python 3.8, what
+breaks on Foxy.
+
+`check_manifest(root)` compares what the Python files under `root` import with what
+`root/package.xml` declares, so that `rosdep install` brings everything the package needs. It
+reports `<file>:<line> imports <module>: package.xml does not declare <key>`, by these rules:
+
+- The standard library, the package itself and helper modules next to a test, a script or a
+  launch file are not dependencies. `setup.py` is not read.
+- A ROS package is declared under its own name: `from sensor_msgs.msg import LaserScan` needs
+  `sensor_msgs`.
+- A Python module is declared by its rosdep key:
+
+  | Module   | rosdep key            |
+  | -------- | --------------------- |
+  | `cv2`    | `python3-opencv`      |
+  | `numpy`  | `python3-numpy`       |
+  | `pytest` | `python3-pytest`      |
+  | `ruamel` | `python3-ruamel.yaml` |
+  | `scipy`  | `python3-scipy`       |
+  | `yaml`   | `python3-yaml`        |
+
+  A module that is not in the table may be declared as `python3-<module>` (`serial` as
+  `python3-serial`). Add a module to the table (`ROSDEP_KEYS` in
+  `dharma_utils/testing/manifest.py`) when its key has another name.
+
+- Files under `test/` may be covered by a `test_depend`; every other file needs a `depend` or an
+  `exec_depend`. A dependency with a `condition` attribute counts as declared.
+- An import inside `try: ... except ImportError:` is optional and needs no declaration.
+- For the keys of the table, a declared key that nothing imports is reported as
+  `package.xml declares <key>: nothing imports <module>`. `python3-pytest` is kept by every
+  package that has a `test/` directory.
+- A module that has no rosdep key is named under `<export>`, with the reason and how it gets
+  installed. An entry without a reason, or for a module that nothing imports, is reported.
+
+  ```xml
+  <export>
+    <build_type>ament_python</build_type>
+    <undeclared_import module="loguru">rosdep has no key for it: pip3 install loguru</undeclared_import>
+  </export>
+  ```
 
 ## Dharma
 

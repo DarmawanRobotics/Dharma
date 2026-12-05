@@ -28,5 +28,7 @@
 
   <export>
     <build_type>ament_python</build_type>
+    <!-- Read by dharma_utils.testing.check_manifest: imported modules that have no rosdep key. -->
+    <undeclared_import module="loguru">optional (colored console, compressed log rotation), rosdep has no key for it: apt install python3-loguru, or pip3 install loguru on Ubuntu 20.04</undeclared_import>
   </export>
 </package>
