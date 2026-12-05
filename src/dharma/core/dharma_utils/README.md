@@ -95,6 +95,7 @@ colcon build && colcon test
 loguru is the one module rosdep cannot install: it has no rosdep key on Ubuntu 20.04, 22.04 or
 24.04, so `package.xml` names it under `<export>` (see [Package checks](#package-checks)) and it
 is installed by hand as shown above. It is optional: dharma_utils and its tests work without it.
+CI installs it, so one test writes through the console and file sinks with loguru blocked.
 
 ## Package checks
 
@@ -149,12 +150,18 @@ reports `<file>:<line> imports <module>: package.xml does not declare <key>`, by
 
 - Files under `test/` may be covered by a `test_depend`; every other file needs a `depend` or an
   `exec_depend`. A dependency with a `condition` attribute counts as declared.
-- An import inside `try: ... except ImportError:` is optional and needs no declaration.
+- An import inside `try: ... except ImportError:` is optional and needs no declaration, unless
+  the handler ends in `raise`: then the code does not work without the module, and it is
+  declared like any other.
 - For the keys of the table, a declared key that nothing imports is reported as
   `package.xml declares <key>: nothing imports <module>`. `python3-pytest` is kept by every
   package that has a `test/` directory.
 - A module that has no rosdep key is named under `<export>`, with the reason and how it gets
-  installed. An entry without a reason, or for a module that nothing imports, is reported.
+  installed. `rosdep install` does not bring it, so the package has to work without it: the
+  entry covers only imports that are optional by the rule above. Any other import of the module
+  is reported as
+  `<file>:<line> imports <module>: an undeclared_import must be guarded by except ImportError`.
+  An entry without a reason, or for a module that nothing imports, is reported too.
 
   ```xml
   <export>
