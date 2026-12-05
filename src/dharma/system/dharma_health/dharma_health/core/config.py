@@ -102,7 +102,7 @@ class TfConfig:
 
     enabled: bool = param(True, live=False, doc='listen to TF')
     edges: tuple[str, ...] = param(
-        (), doc='"parent->child" dynamic edges that must exist (every dynamic edge is watched)'
+        (), doc='"parent->child" dynamic edges that must stay published (others may end)'
     )
     max_age_sec: float = param(0.5, min=0.01, max=60.0, unit='s', doc='newest transform age')
     max_future_sec: float = param(

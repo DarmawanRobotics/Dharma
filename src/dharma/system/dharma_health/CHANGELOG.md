@@ -25,6 +25,13 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- A TF edge that stopped being published warned until the node restarted: with the rule
+  `tf:*=0.5` a tag frame that left the camera view halved the speed for good. A stopped or
+  missing edge is now a finding for the edges of `tf.edges` only; other edges are watched
+  while they are published.
+- The `tf:chain <odom>-><base>` check only asked whether a transform existed. It now warns
+  when the transform is older than `tf.max_age_sec`, so a stopped odometry is reported
+  without listing its edge.
 - Foxy: launch arguments win over entries under the node's name in params files (Foxy's rcl
   applies those over the `/**` dict of the launch file); `dharma_utils.ros.launch.node_overrides`.
 - Foxy: watched topics resolve without `Node.resolve_topic_name`

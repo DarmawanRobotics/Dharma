@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
+import math
 
 from dharma_health.core.checks.base import Check, Issue, Level, fmt
 from dharma_health.core.config import TfConfig
@@ -56,42 +57,52 @@ def diagnose(label: str, history: EdgeHistory, config: TfConfig) -> Issue:
 
 
 class TfCheck(Check):
-    """One finding per dynamic edge (and per required edge), plus the robot's odom->base chain."""
+    """Required edges and the odom->base chain must stay fresh; other edges may come and go."""
 
     def __init__(self, config: TfConfig, chain: tuple[str, str] | None = None):
         self.config = config
         self.chain = chain
         self.history: dict[tuple[str, str], EdgeHistory] = {}
         self.current: set[tuple[str, str]] = set()
-        self.chain_ok: bool | None = None
+        self.chain_age: float | None = None
 
     def configure(self, config: TfConfig):
         """Apply live changes."""
         self.config = config
 
-    def observe(self, t: float, edges: dict, chain_ok: bool | None = None):
-        """Add edge ages at clock time t: edges is child -> (parent, age) (TfCache.edge_ages)."""
+    def observe(self, t: float, edges: dict, chain_age: float | None = None):
+        """Add edge ages at clock time t and the age of the chain (inf: none, None: not read)."""
         self.current = set()
         for child, (parent, age) in edges.items():
             key = (parent.strip('/'), child.strip('/'))
             self.current.add(key)
             self.history.setdefault(key, EdgeHistory()).add(t, age, self.config.window_sec)
-        self.chain_ok = chain_ok
+        self.chain_age = chain_age
 
     def run(self, now: float) -> list[Issue]:
-        """Return one finding per known edge, required edge and the chain."""
+        """Return the findings of the required edges, the edges still published and the chain."""
         out = []
         required = {parse_edge(e) for e in self.config.edges if e.strip()}
         for key in sorted(set(self.history) | required):
             label = f'{key[0]}->{key[1]}'
             if key not in self.history:
-                out.append(Issue(Level.WARN, f'tf:{label}', f'{label}: no transform'))
+                issue, ended = Issue(Level.WARN, f'tf:{label}', f'{label}: no transform'), True
             elif key not in self.current:
-                out.append(Issue(Level.WARN, f'tf:{label}', f'{label} gone (publisher stopped?)'))
+                text = f'{label} gone (publisher stopped?)'
+                issue, ended = Issue(Level.WARN, f'tf:{label}', text), True
             else:
-                out.append(diagnose(label, self.history[key], self.config))
-        if self.chain is not None and self.chain_ok is not None:
-            label = f'{self.chain[0]}->{self.chain[1]}'
-            level, text = (Level.OK, label) if self.chain_ok else (Level.WARN, f'no TF {label}')
-            out.append(Issue(level, f'tf:chain {label}', text))
+                issue = diagnose(label, self.history[key], self.config)
+                ended = issue.values.get('cause') == 'stopped'
+            if key in required or not ended:  # an optional edge may end: a tag out of view
+                out.append(issue)
+        if self.chain is not None and self.chain_age is not None:
+            out.append(self._chain_issue(self.chain_age))
         return out
+
+    def _chain_issue(self, age: float) -> Issue:
+        label = f'{self.chain[0]}->{self.chain[1]}'
+        if age == math.inf:
+            return Issue(Level.WARN, f'tf:chain {label}', f'no TF {label}')
+        if age > self.config.max_age_sec:
+            return Issue(Level.WARN, f'tf:chain {label}', f'{label} {fmt(age)} s old')
+        return Issue(Level.OK, f'tf:chain {label}', label)

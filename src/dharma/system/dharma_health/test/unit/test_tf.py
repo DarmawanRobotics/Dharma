@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import math
+
 from dharma_health.core.checks.base import Level
 from dharma_health.core.checks.clock import ClockCheck, parse_chrony_tracking
 from dharma_health.core.checks.tf import TfCheck
-from dharma_health.core.config import ClockConfig, TfConfig
+from dharma_health.core.config import ClockConfig, DegradationConfig, TfConfig
+from dharma_health.core.report import aggregate
 
 CHRONY = """Reference ID    : C0A80001 (gateway)
 Stratum         : 3
@@ -44,15 +47,37 @@ def test_growing_ages_are_load():
     assert 'varying 0.1-1.5 s (system load?)' in issue.message
 
 
-def test_stopped_publisher():
-    tf = TfCheck(TfConfig())
-    tf.observe(100.0, {'body': ('camera_init', 0.05)})
-    tf.observe(101.0, {'body': ('camera_init', 1.05)})  # same stamp, one second later
+def stopped(config=None, parent='camera_init', child='body'):
+    """Return a check whose edge was fresh and then is not updated for one second."""
+    tf = TfCheck(config or TfConfig())
+    tf.observe(100.0, {child: (parent, 0.05)})
+    tf.observe(101.0, {child: (parent, 1.05)})  # same stamp, one second later
+    return tf
+
+
+def test_a_required_edge_that_stops_warns_and_then_is_gone():
+    tf = stopped(TfConfig(edges=('camera_init->body',)))
     (issue,) = tf.run(0.0)
     assert issue.values['cause'] == 'stopped' and 'not updated' in issue.message
     tf.observe(102.0, {})
     (gone,) = tf.run(0.0)
     assert gone.level is Level.WARN and 'gone' in gone.message
+
+
+def test_an_optional_edge_that_stops_keeps_the_speed():
+    """A tag frame that leaves the camera view ends: no finding for a degradation rule."""
+    tf = stopped(parent='camera', child='tag_2')
+    assert tf.run(0.0) == []
+    assert aggregate(tf.run(0.0), DegradationConfig(rules=('tf:*=0.5',))).speed_scale == 1.0
+    tf.observe(102.0, {})  # no longer in TF at all
+    assert tf.run(0.0) == []
+
+
+def test_an_optional_edge_is_watched_again_when_it_returns():
+    tf = stopped(parent='camera', child='tag_2')
+    tf.observe(102.0, {'tag_2': ('camera', 0.02)})
+    (issue,) = tf.run(0.0)
+    assert issue.ok and issue.name == 'tf:camera->tag_2'
 
 
 def test_future_stamps_and_few_samples():
@@ -71,12 +96,12 @@ def test_window_forgets_old_samples():
 
 def test_required_edges_and_chain():
     tf = TfCheck(TfConfig(edges=('map->odom',)), chain=('odom', 'base_link'))
-    tf.observe(1.0, {'/body': ('/camera_init', 0.01)}, chain_ok=False)
+    tf.observe(1.0, {'/body': ('/camera_init', 0.01)}, chain_age=math.inf)
     issues = {i.name: i for i in tf.run(0.0)}
     assert issues['tf:map->odom'].message == 'map->odom: no transform'
     assert issues['tf:camera_init->body'].ok  # leading slashes stripped
     assert issues['tf:chain odom->base_link'].level is Level.WARN
-    tf.observe(2.0, {'odom': ('map', 0.0)}, chain_ok=None)  # chain not checked
+    tf.observe(2.0, {'odom': ('map', 0.0)}, chain_age=None)  # chain not checked
     assert 'tf:chain odom->base_link' not in {i.name for i in tf.run(0.0)}
 
 
@@ -119,3 +144,15 @@ def test_missing_command_fails_cleanly():
 
     assert run_command('/nonexistent/chronyc tracking', 1.0) is None
     assert run_command('', 1.0) is None
+
+
+def test_a_stale_chain_warns_whatever_edge_stopped():
+    """The odometry chain must stay fresh, also when its edges are not listed."""
+    tf = TfCheck(TfConfig(), chain=('odom', 'base_link'))
+    tf.observe(1.0, {}, chain_age=1.2)
+    (issue,) = tf.run(0.0)
+    assert issue.level is Level.WARN and issue.message == 'odom->base_link 1.2 s old'
+    assert aggregate([issue], DegradationConfig(rules=('tf:*=0.5',))).speed_scale == 0.5
+    tf.observe(2.0, {}, chain_age=0.1)
+    (issue,) = tf.run(0.0)
+    assert issue.ok
