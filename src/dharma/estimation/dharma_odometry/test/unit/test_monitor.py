@@ -118,19 +118,31 @@ def test_jump_back_to_the_origin_is_a_restart():
     assert [e.kind for e in sim.events] == [EventKind.RESTART]
 
 
-def test_jump_away_from_the_origin_starts_a_new_frame():
-    """A jump breaks the odom frame wherever it ends: what was measured in the old one is void."""
+def test_jump_away_from_the_origin_keeps_the_measured_tilt():
+    """A step of the pose does not level the frame: only a new still window measures it again."""
     sim = Sim()
-    sim.run(3.0, dx=0.1)
+    tilted = quat(roll=math.radians(7.0))
     sim.imu(1.5, up_body=(0.0, 0.0, 1.0))
-    sim.odom(dx=0.0, orientation=quat(roll=math.radians(7.0)))
+    sim.odom(orientation=tilted)  # standing still: odom is tilted 7 deg
     assert sim.monitor.frame_tilt > 0.1
-    status = sim.odom(dx=5.0)  # 5 m from the last pose, 8 m from the origin
+    sim.imu(10.0, up_body=(0.0, 0.0, 1.0), gyro=0.5)  # moving from here on: no still window
+    sim.run(3.0, dx=0.1, orientation=tilted)
+    status = sim.odom(dx=5.0, orientation=tilted)  # 5 m from the last pose, 8 m from the origin
     assert [e.kind for e in sim.events] == [EventKind.JUMP]
     assert status.state is OdometryState.LOST and status.message.startswith('jumped 5.00 m')
-    assert sim.monitor.frame_tilt == 0.0 and sim.monitor.tilt == 0.0
-    sim.run(1.0, dx=0.05)
+    assert math.degrees(status.tilt) == pytest.approx(7.0, abs=0.05)
+    status = sim.run(MonitorConfig().hold_sec + 0.2, dx=0.05, orientation=tilted)
     assert len(sim.events) == 1  # motion goes on from the new pose
+    assert status.state is OdometryState.DEGRADED and 'odom tilted 7.0 deg' in status.message
+
+
+@pytest.mark.parametrize('step', [{'dx': 5.0}, {'x': 0.0, 'dt': 6.0}], ids=['jump', 'restart'])
+def test_break_of_the_frame_starts_the_speed_test_over(step):
+    """The speed across a jump or a restart means nothing: it is measured from the new pose on."""
+    sim = Sim()
+    assert sim.run(3.0, dx=0.05).speed == pytest.approx(0.5)
+    assert sim.odom(**step).speed == 0.0 and len(sim.events) == 1
+    assert sim.odom(dx=0.05).speed == pytest.approx(0.5)
 
 
 def test_first_pose_far_from_the_origin_is_no_event():
@@ -222,6 +234,7 @@ def test_restart_clears_the_tilt():
     sim.odom(dx=0.0, orientation=quat(roll=math.radians(7.0)))
     assert sim.monitor.frame_tilt > 0.1
     sim.odom(x=0.0, dt=6.0)
+    assert [e.kind for e in sim.events] == [EventKind.RESTART]
     assert sim.monitor.frame_tilt == 0.0 and sim.monitor.tilt == 0.0
 
 

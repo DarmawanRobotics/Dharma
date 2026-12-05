@@ -83,9 +83,10 @@ class OdometryMonitor:
             return None  # the same pose again (republished)
         self.last_rx, self.last = now, pose
         event = None if prev is None else self._break(prev, pose)
-        if event is not None:  # what was measured in the old frame means nothing in this one
-            self.residual.reset()
-            self.tilt = self.frame_tilt = 0.0
+        if event is not None:
+            self.residual.reset()  # the speed across the break means nothing
+            if event.kind is EventKind.RESTART:  # a new frame; a jump does not level the old one
+                self.tilt = self.frame_tilt = 0.0
             self._flag(now, event)
         self._track(now, pose)
         return event

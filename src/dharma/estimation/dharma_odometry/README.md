@@ -68,7 +68,8 @@ bringup starts both). The defaults are for a Livox Mid-360 indoors.
   meanwhile is motion, not a jump. The first pose has nothing to be judged against, and a
   non-finite pose is skipped: the next one is judged against the last finite one. Yaw alone
   never counts, so turning in place next to the start pose is not a restart. After either, the
-  tilt and the speed test start over.
+  speed test starts over. A restart also forgets the tilt; a jump keeps it until the next
+  standstill measures it again, since a step of the pose does not level the frame.
 
 - **Speed test.** `r = v_lio − v_leg` (planar speeds), `χ² = r² / (σ_lio² + σ_leg²)`, one-sided
   CUSUM `s = max(0, s + χ² − κ)`, alarm while `s > h`. σ are the sensor standard deviations
