@@ -22,11 +22,13 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - `testing.check_manifest(root)`: compares the imports of a package with its `package.xml`.
   It reports every import that is not declared (a ROS package under its own name, a Python
   module by its rosdep key, `test/` may use `test_depend`, imports guarded by
-  `except ImportError` are optional) and, for the rosdep keys it knows, declared keys that
-  nothing imports. A module without rosdep key is named under `<export>` as
-  `<undeclared_import module="...">reason</undeclared_import>`.
+  `except ImportError` are optional unless the handler raises again) and, for the rosdep keys
+  it knows, declared keys that nothing imports. A module without rosdep key is named under
+  `<export>` as `<undeclared_import module="...">reason</undeclared_import>`; an import of it
+  that is not optional is reported, because rosdep cannot install the module.
 - `package.xml` names loguru as such a module: rosdep has no key for it on Ubuntu 20.04, 22.04
-  or 24.04, it stays optional and is installed by hand (README, Build).
+  or 24.04, it stays optional and is installed by hand (README, Build). A test writes through
+  the console and file sinks with loguru blocked, so CI covers the path without it.
 - `testing.check_package` reports docstrings of more than one line: the convention is a
   one-line docstring, details belong in the README or a short comment.
 - `ros.compat`: `init` / `try_shutdown` (repeatable on Foxy), `ExternalShutdownException`,
