@@ -35,25 +35,62 @@ measured by the IMU while standing still. So `odom` is **gravity-aligned** (z up
 heading) and starts at `base_link`. After `odometry/restarted` it is leveled again for the new
 start. `map → odom` is broadcast on `/tf` at `publish_hz`.
 
-| Interface                        | Type                                            |                                                                               |
-| -------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------- |
-| `localization/start`             | `std_srvs/Trigger`                              | localize from a tag in view, **explicitly** (no gate)                         |
-| `localization/reset`             | `std_srvs/Trigger`                              | forget `map → odom`; tags in view localize again                              |
-| `localization/assume_origin`     | `std_srvs/Trigger`                              | `map → odom` = identity: a new map starts at the odometry origin              |
-| `localization/record_tags`       | `std_srvs/Trigger`                              | average the map pose of the visible `tag.frames` and merge them into the file |
-| `localization/load_tags`         | `dharma_interfaces/LoadFile`                    | switch the tags file (inside `sites_dir`); `create` starts an empty one       |
-| `localization/status`            | `dharma_interfaces/LocalizationStatus`, latched | `NONE` / `LOCALIZED` / `UNCERTAIN`, source, sigma_xy, sigma_yaw               |
-| `localization/pose`              | `geometry_msgs/PoseWithCovarianceStamped`       | `map → base_link` with its planar covariance, while localized                 |
-| `localization/tag_markers`       | `visualization_msgs/MarkerArray`, latched       | the known tags                                                                |
-| `odometry/restarted`             | `std_msgs/Empty`                                | the odometry started over: `map → odom` and the level are void                |
-| `/initialpose`                   | `geometry_msgs/PoseWithCovarianceStamped`       | RViz 2D Pose Estimate (operator, trusted, no gate)                            |
-| `/livox/imu`                     | `sensor_msgs/Imu`                               | leveling (`leveling.imu_topic`)                                               |
-| `/map`, `/cloud_registered_body` | `OccupancyGrid`, `PointCloud2`                  | scan matching, only with `scan_match.enabled`                                 |
+| Interface                      | Type                                            |                                                                               |
+| ------------------------------ | ----------------------------------------------- | ----------------------------------------------------------------------------- |
+| `localization/start`           | `std_srvs/Trigger`                              | localize from a tag in view, **explicitly** (no gate)                         |
+| `localization/reset`           | `std_srvs/Trigger`                              | forget `map → odom`; tags in view localize again                              |
+| `localization/assume_origin`   | `std_srvs/Trigger`                              | `map → odom` = identity: a new map starts at the odometry origin              |
+| `localization/record_tags`     | `std_srvs/Trigger`                              | average the map pose of the visible `tag.frames` and merge them into the file |
+| `localization/load_tags`       | `dharma_interfaces/LoadFile`                    | switch the tags file (inside `sites_dir`); `create` starts an empty one       |
+| `localization/status`          | `dharma_interfaces/LocalizationStatus`, latched | `NONE` / `LOCALIZED` / `UNCERTAIN`, source, sigma_xy, sigma_yaw               |
+| `localization/pose`            | `geometry_msgs/PoseWithCovarianceStamped`       | `map → base_link` with its planar covariance, while localized                 |
+| `localization/tag_markers`     | `visualization_msgs/MarkerArray`, latched       | the known tags                                                                |
+| `odometry/restarted`           | `std_msgs/Empty`                                | the odometry started over: `map → odom` and the level are void                |
+| `initialpose`                  | `geometry_msgs/PoseWithCovarianceStamped`       | RViz 2D Pose Estimate (operator, trusted, no gate)                            |
+| `livox/imu`                    | `sensor_msgs/Imu`                               | leveling (`leveling.imu_topic`)                                               |
+| `map`, `cloud_registered_body` | `OccupancyGrid`, `PointCloud2`                  | scan matching, only with `scan_match.enabled` (`scan_match.cloud_topic`)      |
 
 `record_tags` writes site anchors, so it refuses unless the state is `LOCALIZED`, and it never
 records a tag the current `map → odom` was derived from (circular). It runs as a session over the
 node's timers: `map → odom` keeps flowing while it records. A corrupt tags file is reported
 (`success: false`) and left untouched; a `.bak` is kept on every write.
+
+### Namespace
+
+Every topic and service name above is relative. In the root namespace they are `/map`,
+`/initialpose`, `/localization/status` and so on. In a namespace the node hears and serves them
+inside it: under `robot1` that is `/robot1/map`, `/robot1/initialpose`, `/robot1/livox/imu`,
+`/robot1/cloud_registered_body` and `/robot1/localization/...`, so two robots share none of them.
+`leveling.imu_topic` and `scan_match.cloud_topic` resolve like any name: a relative value follows
+the namespace, a value with a leading slash stays global.
+
+`/tf` and `/tf_static` stay global on purpose (as everywhere in the stack, see `dharma_utils`):
+all robots share one TF tree, so two robots need different frame names (`robot.frames.*`,
+`lio_odom_frame`, `lio_body_frame`, `imu_frame`, `tag.camera_frame`, `tag.frames`).
+
+RViz uses absolute names. A bringup that runs the stack in a namespace `<ns>` remaps them on
+RViz, or gives it a configuration with the names of the namespace. For this node these are its
+pose estimate, its tag markers and the map it matches scans against:
+
+| RViz                  | Name in the RViz configuration | Remapped to                      |
+| --------------------- | ------------------------------ | -------------------------------- |
+| 2D Pose Estimate tool | `/initialpose`                 | `/<ns>/initialpose`              |
+| tags display          | `/localization/tag_markers`    | `/<ns>/localization/tag_markers` |
+| map display           | `/map`                         | `/<ns>/map`                      |
+
+Two more things need care in a namespace:
+
+- **Parameter files.** rcl matches the key of a parameter file against the full node name. A
+  file keyed `localization_node:` does not reach `/<ns>/localization_node`, and nothing warns
+  about it: rcl drops the values before the node sees them. Key `robot_params` and `params_file`
+  with `/**` or with the full name `/<ns>/localization_node`. The launch arguments (`sites_dir`,
+  `tags_file`, `use_sim_time`) arrive in any namespace. `config/localization.yaml` is keyed by
+  the plain node name too, so in a namespace the node starts from the defaults in the code;
+  today these are the same values.
+- **FAST-LIO** publishes its cloud on the absolute name `/cloud_registered_body`, whatever its
+  namespace. For scan matching in a namespace, remap that name on FAST-LIO to
+  `/<ns>/cloud_registered_body`. With one robot only, a `scan_match.cloud_topic` with a leading
+  slash (`/cloud_registered_body`) does the same without a remap.
 
 <details>
 <summary><b>Parameters</b></summary>
@@ -77,9 +114,9 @@ parameter has a description, a unit and a range: `ros2 param describe /localizat
 | `tag.max_distance_m`, `tag.max_view_angle_deg`           | `4.0`, `60`                                               | farther or more oblique detections are ignored          |
 | `tag.sigma_xy_at_1m`, `tag.sigma_yaw_deg_at_1m`          | `0.02`, `1.0`                                             | detection noise, growing with d² (position) and d (yaw) |
 | `tag.record_duration_sec`, `record_min_samples`          | `2.0`, `5`                                                | `record_tags`; noisier recordings are refused           |
-| `leveling.enabled`, `leveling.imu_topic`                 | `true`, `/livox/imu`                                      | gravity alignment of odom                               |
+| `leveling.enabled`, `leveling.imu_topic`                 | `true`, `livox/imu`                                       | gravity alignment of odom                               |
 | `leveling.timeout_sec`                                   | `15`                                                      | then the bridge goes up unleveled (warning)             |
-| `scan_match.enabled`                                     | `false`                                                   | scan-to-map corrections against `/map`                  |
+| `scan_match.enabled`, `scan_match.cloud_topic`           | `false`, `cloud_registered_body`                          | scan-to-map corrections against `map`                   |
 
 Defaults that differ from the code: [config/localization.yaml](config/localization.yaml).
 
@@ -121,7 +158,8 @@ ros2 topic echo /localization/status
 
 Arguments: `params_file`, `robot_params`, `use_sim_time`, `log_level`, `tags_file`, `sites_dir`.
 Parameters are `[package defaults, robot_params, params_file, non-empty arguments]`: an empty
-argument never overrides a params file. The node respawns (Humble and Jazzy; Foxy's launch
+argument never overrides a params file. In a namespace the key of a params file decides whether
+it arrives, see [Namespace](#namespace). The node respawns (Humble and Jazzy; Foxy's launch
 cannot respawn).
 
 ## Build

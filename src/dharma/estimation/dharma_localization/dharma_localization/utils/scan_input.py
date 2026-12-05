@@ -1,4 +1,4 @@
-"""Scan-to-map input of the node: /map and the registered cloud, throttled to rate_hz."""
+"""Scan-to-map input of the node: the map and the registered cloud, throttled to rate_hz."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ class ScanInput:
             config.covariance_scale,
         )
         self.last = -1e9
-        node.create_subscription(OccupancyGrid, '/map', self.on_map, LATCHED, callback_group=group)
+        node.create_subscription(OccupancyGrid, 'map', self.on_map, LATCHED, callback_group=group)
         node.create_subscription(
             PointCloud2, config.cloud_topic, self.on_cloud, SENSOR, callback_group=group
         )

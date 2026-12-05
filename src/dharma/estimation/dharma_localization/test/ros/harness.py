@@ -29,7 +29,7 @@ TAG_IN_MAP = make_transform((2.5, 0.4, 0.5), quat_from_rpy(-math.pi / 2, 0.0, ma
 class FakeRobot(Node):
     """Publishes what the robot, FAST-LIO and the detector would; the robot moves in the map."""
 
-    def __init__(self, name: str):
+    def __init__(self, name: str, imu_topic: str):
         super().__init__(name)
         self.static = tf2_ros.StaticTransformBroadcaster(self)
         self.dynamic = tf2_ros.TransformBroadcaster(self)
@@ -40,7 +40,7 @@ class FakeRobot(Node):
                 transform_stamped(BASE_CAM, 'base_link', 'camera_color_optical_frame', stamp),
             ]
         )
-        self.imu = self.create_publisher(Imu, '/livox/imu', 50)
+        self.imu = self.create_publisher(Imu, imu_topic, 50)
         self.lock = threading.Lock()
         tilt = make_transform(quat=quat_from_rpy(*START_TILT, 0.0))
         self.world_start = compose(make_transform((0.0, 0.0, BASE_HEIGHT)), tilt)  # base at start
@@ -74,13 +74,15 @@ class FakeRobot(Node):
 class Harness:
     """The node under test, the fake robot and a probe node, spinning in the background."""
 
-    def __init__(self, name: str, overrides: dict):
+    def __init__(self, name: str, overrides: dict, namespace: str = ''):
         compat.init()
+        self.namespace = namespace
         params = [Parameter(k, value=v) for k, v in overrides.items()]
-        self.node = LocalizationNode(parameter_overrides=params)
-        self.robot = FakeRobot(f'{name}_robot')
-        self.probe = Node(f'{name}_probe')
-        self.status = Collector(self.probe, LocalizationStatus, 'localization/status', LATCHED)
+        self.node = LocalizationNode(parameter_overrides=params, namespace=namespace)
+        self.robot = FakeRobot(f'{name}_robot', self.topic('livox/imu'))
+        self.probe = Node(f'{name}_probe')  # in the root namespace, like RViz
+        status = self.topic('localization/status')
+        self.status = Collector(self.probe, LocalizationStatus, status, LATCHED)
         self.buffer = tf2_ros.Buffer()
         self.listener = tf2_ros.TransformListener(self.buffer, self.probe)
         self.executor = MultiThreadedExecutor(num_threads=6)
@@ -88,8 +90,12 @@ class Harness:
             self.executor.add_node(node)
         self.spinner = Spinner(self.executor)
 
+    def topic(self, name: str) -> str:
+        """Return the full name of a topic or service of the node under test."""
+        return f'{self.namespace}/{name}'
+
     def client(self, srv_type, name: str):
-        return self.probe.create_client(srv_type, name)
+        return self.probe.create_client(srv_type, self.topic(name))
 
     def call(self, srv_type, name: str, request, timeout: float = 10.0):
         return self.spinner.call(self.client(srv_type, name), request, timeout)

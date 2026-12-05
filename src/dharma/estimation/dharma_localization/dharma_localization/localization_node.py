@@ -69,12 +69,15 @@ class LocalizationNode(DharmaNode):
         self.create_subscription(
             Empty, 'odometry/restarted', self.on_restart, 10, callback_group=main
         )
-        self.create_subscription(PoseWithCovarianceStamped, '/initialpose', self.on_pose_estimate,
+        self.create_subscription(PoseWithCovarianceStamped, 'initialpose', self.on_pose_estimate,
                                  10, callback_group=main)  # fmt: skip
         if lv.enabled:
             self.create_subscription(Imu, lv.imu_topic, self.on_imu, SENSOR, callback_group=main)
-        if cfg.scan_match.enabled:
+        self.scan_input = (
             ScanInput(self, cfg.scan_match, self.odom, self.base, main)
+            if cfg.scan_match.enabled
+            else None
+        )
         for name, callback in (('start', self.srv_start), ('reset', self.srv_reset),
                                ('assume_origin', self.srv_assume_origin)):  # fmt: skip
             self.create_service(Trigger, f'localization/{name}', callback, callback_group=services)
