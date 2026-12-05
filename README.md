@@ -141,13 +141,20 @@ Details in the [package README](src/robot_bringup/README.md).
 
 [ci.yml](.github/workflows/ci.yml) runs on every pull request and on `main`:
 
-| Job            |                                                                                            |
-| -------------- | ------------------------------------------------------------------------------------------ |
-| `lint`         | the pre-commit hooks on every file                                                         |
-| `scripts`      | shell syntax, the tests in `scripts/test`, the compose file                                |
-| `DHARMA_TOKEN` | stops the run with the reason when the secret below is missing                             |
-| `experiments`  | the experiment smoke tests on the stack of `dharma.repos`                                  |
-| `build-test`   | on Foxy, Humble and Jazzy: the stack of `dharma.repos` built, the tests of the bringup run |
+| Job            |                                                                                                                                                                                                         |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lint`         | the pre-commit hooks on every file                                                                                                                                                                      |
+| `scripts`      | shell syntax, the tests in `scripts/test`, the compose file                                                                                                                                             |
+| `DHARMA_TOKEN` | stops the run with the reason when the secret below is missing                                                                                                                                          |
+| `experiments`  | the experiment smoke tests on the stack of `dharma.repos`                                                                                                                                               |
+| `build-test`   | on Foxy, Humble and Jazzy: the stack of `dharma.repos` built, the tests of the bringup run                                                                                                              |
+| `dev-image`    | the Jazzy dev image built from `docker/Dockerfile`, then `scripts/dev.sh import`, `up`, `build` and `test` in it: `dharma.repos` and `external.repos` built, the tests of the stack and the bringup run |
+
+`dev-image` is the dev container of the [quick start](#quick-start) on a clean checkout: a
+Dockerfile that does not build, third-party code that does not compile (FAST_LIO) or a failing
+test of the stack turns it red. Only Jazzy is built there. The image layers are kept in the
+GitHub Actions cache ([compose.ci.yaml](.github/compose.ci.yaml)), so a run rebuilds only the
+layers that changed.
 
 The stack repositories are private. CI clones them with the repository secret `DHARMA_TOKEN`: a
 fine-grained personal access token with the organization as resource owner and _Contents:

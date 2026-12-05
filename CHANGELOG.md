@@ -47,6 +47,12 @@ versions follow [SemVer](https://semver.org).
   job for the stack repositories that have a `deps.repos`. The guide (New Product from Template,
   section 2) and the README say what the token is, where it is stored and what a missing or a
   wrong one looks like; the README of a new product points there.
+- CI: the job `dev-image` builds the Jazzy dev image from `docker/Dockerfile` and runs
+  `scripts/dev.sh import`, `up`, `build` and `test` in it: the pinned set of `dharma.repos` and
+  `external.repos` is built and the tests of the stack and the bringup run. Before, no job built
+  the Dockerfile or the third-party code (this is how a FAST_LIO that did not compile on Jazzy
+  got in), the hub ran the tests of the bringup only and `dev.sh` got a syntax check. The image
+  layers are kept in the GitHub Actions cache (`.github/compose.ci.yaml`).
 
 ### Changed
 

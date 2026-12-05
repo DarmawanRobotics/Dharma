@@ -111,3 +111,11 @@ def test_the_guide_says_what_the_token_is_and_where_it_goes():
         'Authentication failed',
     ):
         assert fact in text, fact
+
+
+def test_the_guide_names_every_job_a_missing_secret_skips():
+    text = (ROOT / GUIDE).read_text(encoding='utf-8')
+    waiting = [name for name, job in jobs(HUB).items() if 'token' in str(job.get('needs', ''))]
+    assert len(waiting) > 1
+    for name in waiting:
+        assert f'`{name}`' in text, name

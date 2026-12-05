@@ -58,10 +58,10 @@ every repository with a `deps.repos` file (all but `dharma_utils` and `dharma_in
 What a missing or wrong token looks like:
 
 - **No secret**: the job `DHARMA_TOKEN` fails in a few seconds with the annotation
-  `DHARMA_TOKEN is not set`, and the jobs that need the stack (`experiments`, `build-test`) are
-  skipped. GitHub may already have run CI once when it created the repository from the template:
-  that run had no secret and ends this way. A pull request from a fork or from Dependabot never
-  receives the secret either.
+  `DHARMA_TOKEN is not set`, and the jobs that need the stack (`experiments`, `build-test`,
+  `dev-image`) are skipped. GitHub may already have run CI once when it created the repository
+  from the template: that run had no secret and ends this way. A pull request from a fork or from
+  Dependabot never receives the secret either.
 - **A token GitHub does not accept** (mistyped, expired, revoked): the step that clones the stack
   fails with
 
