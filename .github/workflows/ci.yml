@@ -191,6 +191,7 @@ jobs:
     env:
       BRANCH: ${{ github.head_ref || github.ref_name }}
       COMPOSE_FILE: compose.yaml:.github/compose.ci.yaml # adds the layer cache of the image
+      VNC: "0" # no desktop: Xvnc and XFCE would take CPU from the timed ROS tests
     defaults:
       run:
         shell: bash

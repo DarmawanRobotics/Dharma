@@ -52,7 +52,8 @@ versions follow [SemVer](https://semver.org).
   `external.repos` is built and the tests of the stack and the bringup run. Before, no job built
   the Dockerfile or the third-party code (this is how a FAST_LIO that did not compile on Jazzy
   got in), the hub ran the tests of the bringup only and `dev.sh` got a syntax check. The image
-  layers are kept in the GitHub Actions cache (`.github/compose.ci.yaml`).
+  layers are kept in the GitHub Actions cache (`.github/compose.ci.yaml`). The container starts
+  without the VNC desktop (`VNC=0`), which would take CPU from the timed ROS tests.
 
 ### Changed
 
