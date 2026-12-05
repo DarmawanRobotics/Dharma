@@ -6,7 +6,8 @@
 #   up             import the stack if missing, build the image if needed, start the container
 #   shell          interactive shell inside (ROS and the workspace sourced)
 #   build [args]   colcon build inside (args go to colcon, e.g. --packages-up-to robot_bringup)
-#   test [args]    colcon test + colcon test-result inside
+#   test [args]    colcon test + colcon test-result inside: the stack and the bringup, not the
+#                  third-party code of src/external (--base-paths src tests that too)
 #   vnc            print the VNC / noVNC addresses (opens Screen Sharing on macOS)
 #   down           stop and remove the container (build/install/log volumes are kept)
 #   clean          down, then delete this distro's build/install/log volumes
@@ -153,7 +154,13 @@ case "${1:-}" in
     build) shift; in_container colcon build "$@" ;;
     test)
         shift
-        in_container colcon test "$@"
+        paths=(--base-paths)
+        for dir in src/*/; do
+            [[ "$dir" == src/external/ ]] || paths+=("${dir%/}")
+        done
+        case " $* " in *" --base-paths "*) paths=() ;; esac
+        in_container colcon test-result --delete-yes # the result is that of this run only
+        in_container colcon test ${paths[@]+"${paths[@]}"} "$@"
         in_container colcon test-result --verbose
         ;;
     vnc)

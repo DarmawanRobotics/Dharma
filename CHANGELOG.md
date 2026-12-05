@@ -83,6 +83,10 @@ versions follow [SemVer](https://semver.org).
   git when vcstool is missing; the image builds with a host gid that the image already has
   (macOS gid 20, `dialout` in Ubuntu) and on Linux the container user gets the caller's uid /
   gid by default.
+- `scripts/dev.sh test` tests the stack and the bringup and leaves out the third-party code of
+  `src/external`: the lint failures of `livox_ros_driver2` made it red on a clean workspace.
+  It deletes older result files first, so the result is that of the run. `--base-paths src`
+  tests everything.
 
 ## [0.2.0] - 2026-10-23
 
