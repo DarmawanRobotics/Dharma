@@ -118,6 +118,61 @@ def test_jump_back_to_the_origin_is_a_restart():
     assert [e.kind for e in sim.events] == [EventKind.RESTART]
 
 
+def test_jump_away_from_the_origin_starts_a_new_frame():
+    """A jump breaks the odom frame wherever it ends: what was measured in the old one is void."""
+    sim = Sim()
+    sim.run(3.0, dx=0.1)
+    sim.imu(1.5, up_body=(0.0, 0.0, 1.0))
+    sim.odom(dx=0.0, orientation=quat(roll=math.radians(7.0)))
+    assert sim.monitor.frame_tilt > 0.1
+    status = sim.odom(dx=5.0)  # 5 m from the last pose, 8 m from the origin
+    assert [e.kind for e in sim.events] == [EventKind.JUMP]
+    assert status.state is OdometryState.LOST and status.message.startswith('jumped 5.00 m')
+    assert sim.monitor.frame_tilt == 0.0 and sim.monitor.tilt == 0.0
+    sim.run(1.0, dx=0.05)
+    assert len(sim.events) == 1  # motion goes on from the new pose
+
+
+def test_first_pose_far_from_the_origin_is_no_event():
+    """The monitor may start after the estimator: there is nothing to judge the pose against."""
+    sim = Sim()
+    status = sim.odom(x=40.0)
+    assert status.state is OdometryState.OK and not sim.events
+
+
+def test_step_after_silence_is_judged_against_the_whole_gap():
+    sim = Sim()
+    sim.run(1.0, dx=0.05)
+    sim.odom(dx=4.0, dt=6.0)  # 4 m in 6 s: the robot can have walked it
+    assert not sim.events
+    sim.odom(dx=40.0, dt=6.0)  # 40 m in 6 s at 1 m/s: it cannot
+    assert [e.kind for e in sim.events] == [EventKind.JUMP]
+
+
+def test_non_finite_pose_neither_hides_nor_makes_a_jump():
+    """A NaN pose is no pose: the next one is judged against the last finite one."""
+    sim = Sim()
+    sim.run(1.0, dx=0.05)
+    sim.odom(x=math.nan)
+    status = sim.odom(x=0.6)  # 0.1 m in 0.2 s from the last finite pose
+    assert status.state is OdometryState.OK and not sim.events
+    assert math.isfinite(status.speed)
+    sim.odom(x=math.nan)
+    sim.odom(x=5.0)  # 4.4 m in 0.2 s
+    assert [e.kind for e in sim.events] == [EventKind.JUMP]
+
+
+def test_time_going_back_is_a_restart_once():
+    """A simulation that starts over: the stamps go back, then run on from there."""
+    sim = Sim()
+    sim.run(3.0, dx=0.1)
+    status = sim.odom(dx=0.0, dt=-90.0)
+    assert [e.kind for e in sim.events] == [EventKind.RESTART]
+    assert status.state is OdometryState.LOST and 'time went back' in status.message
+    sim.run(1.0, dx=0.05)
+    assert len(sim.events) == 1
+
+
 def test_z_drift_is_degraded():
     sim = Sim()
     status = sim.run(1.0, dx=0.05, z=0.8)

@@ -22,7 +22,7 @@ class OdometryState(Enum):
 
 
 class EventKind(Enum):
-    """One-off problems of a single pose."""
+    """How a pose breaks the odom frame: map -> odom is void after either."""
 
     JUMP = 'jump'
     RESTART = 'restart'
@@ -30,7 +30,7 @@ class EventKind(Enum):
 
 @dataclass(frozen=True)
 class Event:
-    """A jump or a restart found on a pose."""
+    """A break of the odom frame found on a pose: a jump or a restart."""
 
     kind: EventKind
     message: str
@@ -75,27 +75,30 @@ class OdometryMonitor:
         self.residual.add_leg(now, vx, vy)
 
     def on_odometry(self, now: float, pose: PoseSample) -> Event | None:
-        """Check a new estimator pose received at now; return a jump or restart, if any."""
+        """Check a new estimator pose received at now; return the break of the frame, if any."""
         prev = self.last
+        if not pose.finite:
+            return None  # no pose: the next one is judged against the last finite one
         if prev is not None and pose.stamp == prev.stamp:
             return None  # the same pose again (republished)
         self.last_rx, self.last = now, pose
-        if prev is None:
-            self._track(now, pose)
-            return None
+        event = None if prev is None else self._break(prev, pose)
+        if event is not None:  # what was measured in the old frame means nothing in this one
+            self.residual.reset()
+            self.tilt = self.frame_tilt = 0.0
+            self._flag(now, event)
+        self._track(now, pose)
+        return event
+
+    def _break(self, prev: PoseSample, pose: PoseSample) -> Event | None:
         dt = pose.stamp - prev.stamp
         step = step_of(prev, pose)
         jumped = dt >= 0.0 and is_jump(step, dt, self.max_speed_mps, self.config.jump)
         reason = restart_reason(prev, pose, jumped, self.config.restart)
         if reason:
-            self.residual.reset()
-            self.tilt = self.frame_tilt = 0.0
-            self._track(now, pose)
-            return self._flag(now, Event(EventKind.RESTART, f'restarted: {reason}'))
+            return Event(EventKind.RESTART, f'restarted: {reason}')
         if jumped:
-            self.residual.reset()  # the speed over the jump means nothing
-            return self._flag(now, Event(EventKind.JUMP, f'jumped {step:.2f} m in {dt:.2f} s'))
-        self._track(now, pose)
+            return Event(EventKind.JUMP, f'jumped {step:.2f} m in {dt:.2f} s')
         return None
 
     def status(self, now: float) -> MonitorStatus:

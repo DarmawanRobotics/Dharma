@@ -23,6 +23,12 @@ class PoseSample:
         """Yaw (rad)."""
         return yaw_from_quat(*self.orientation)
 
+    @property
+    def finite(self) -> bool:
+        """True when the stamp, the position and the orientation hold no NaN and no infinity."""
+        values = (self.stamp, *self.position, *self.orientation)
+        return all(math.isfinite(v) for v in values)
+
 
 def step_of(prev: PoseSample, cur: PoseSample) -> float:
     """Return the translation (m) between two poses."""
