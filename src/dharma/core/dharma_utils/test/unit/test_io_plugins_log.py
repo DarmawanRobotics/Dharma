@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 
 import pytest
 
@@ -122,5 +124,27 @@ def test_jsonl_sink(tmp_path):
     sink = JsonlSink(str(path))
     Logger('n', [sink]).warning('blind', points=12)
     sink.close()
+    line = json.loads(path.read_text().splitlines()[0])
+    assert line['message'] == 'blind' and line['points'] == 12 and line['level'] == 'warning'
+
+
+WITHOUT_LOGURU = """
+import sys
+
+sys.modules['loguru'] = None  # 'import loguru' raises ImportError from here on
+from dharma_utils.log import ConsoleSink, JsonlSink, Logger
+
+sink = JsonlSink(sys.argv[1])
+Logger('n', [ConsoleSink('info'), sink]).warning('blind', points=12)
+sink.close()
+"""
+
+
+def test_sinks_work_without_loguru(tmp_path):
+    path = tmp_path / 'logs' / 'n.jsonl'
+    command = [sys.executable, '-c', WITHOUT_LOGURU, str(path)]
+    done = subprocess.run(command, capture_output=True, text=True, timeout=60, check=False)
+    assert done.returncode == 0, done.stderr
+    assert 'blind points=12' in done.stderr
     line = json.loads(path.read_text().splitlines()[0])
     assert line['message'] == 'blind' and line['points'] == 12 and line['level'] == 'warning'
