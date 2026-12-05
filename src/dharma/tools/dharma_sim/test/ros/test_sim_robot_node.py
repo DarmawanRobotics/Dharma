@@ -81,6 +81,11 @@ class Rig:
             self.cmd_pub.publish(Twist(linear=Vector3(x=vx, y=vy)))
             time.sleep(0.05)
 
+    def place(self, pose: Pose2D):
+        """Put the body at pose between two callbacks: a write from this thread races a step."""
+        task = self.spinner.executor.create_task(setattr, self.node.sim.body, 'pose', pose)
+        assert wait_for(task.done, 5.0)
+
     def close(self):
         """Stop spinning and shut down."""
         self.spinner.stop()
@@ -180,27 +185,30 @@ def test_service_inspect_answers_clear(rig):
     assert response.success and response.message.startswith('clear')
 
 
-def test_dock_services_and_the_dock_tag_on_tf(rig):
+def test_dock_services_and_the_dock_tag_on_tf(tmp_path):
     """The dock tag is on TF from base_link (through the camera); sit and charge like a driver."""
-    station = rig.node.sim.station
-    rig.node.sim.body.pose = Pose2D(-4.5, 0.0, math.pi)  # facing the dock tag on the west wall
-    tf = rig.probe.tf
-    assert wait_for(lambda: tf.lookup('base_link', 'charging_dock') is not None, 5.0)
-    seen = tf.lookup('base_link', 'charging_dock').matrix
-    assert seen[0, 3] == pytest.approx(1.5 - 0.0, abs=0.02)  # 1.5 m ahead
-    call = lambda name: rig.spinner.call(  # noqa: E731
-        rig.probe.create_client(Trigger, f'sim/{name}'), Trigger.Request()
-    )
-    assert not call('charge/start').success  # standing
-    assert call('sit').success and station.sitting
-    assert not call('charge/start').success  # not on the contacts
-    rig.node.sim.body.pose = station.contact
-    assert call('charge/start').success
-    charging = BatteryState.POWER_SUPPLY_STATUS_CHARGING
-    last = lambda: rig.battery.last  # noqa: E731
-    assert wait_for(lambda: last() is not None and last().power_supply_status == charging, 3.0)
-    assert not call('stand').success  # charging
-    assert call('charge/stop').success and call('stand').success and not station.sitting
+    rig = Rig(world_file=world_facing_the_dock(tmp_path))  # no jump: an image shows a real pose
+    try:
+        station = rig.node.sim.station
+        tf = rig.probe.tf
+        assert wait_for(lambda: tf.lookup('base_link', 'charging_dock') is not None, 5.0)
+        seen = tf.lookup('base_link', 'charging_dock').matrix
+        assert seen[0, 3] == pytest.approx(1.5 - 0.0, abs=0.02)  # 1.5 m ahead
+        call = lambda name: rig.spinner.call(  # noqa: E731
+            rig.probe.create_client(Trigger, f'sim/{name}'), Trigger.Request()
+        )
+        assert not call('charge/start').success  # standing
+        assert call('sit').success and station.sitting
+        assert not call('charge/start').success  # not on the contacts
+        rig.place(station.contact)
+        assert call('charge/start').success
+        charging = BatteryState.POWER_SUPPLY_STATUS_CHARGING
+        last = lambda: rig.battery.last  # noqa: E731
+        assert wait_for(lambda: last() is not None and last().power_supply_status == charging, 3.0)
+        assert not call('stand').success  # charging
+        assert call('charge/stop').success and call('stand').success and not station.sitting
+    finally:
+        rig.close()
 
 
 def test_tags_are_under_the_camera_frame_like_a_detector(tmp_path):
