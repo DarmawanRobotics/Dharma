@@ -28,6 +28,13 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- A jump of the estimator that did not end at the origin never sent `odometry/restarted`, so
+  localization kept a `map → odom` of the old frame. A step the robot cannot have made
+  (`jump.*`, against `robot.limits` and the time between the two stamps) sends it now, wherever
+  it ends; a pose back at the origin after a gap and a stamp going back send it as before. A
+  jump keeps the measured tilt, as before: only a restart forgets it. Still not seen: an
+  estimator that starts over away from the origin after a silence, at a pose the robot can have
+  reached meanwhile (the README lists the breaks without a signal under "Jump and restart").
 - Foxy: `save_map:=` (FAST-LIO `pcd_save.pcd_save_en`), `leg_odom_topic:=` and `use_sim_time:=`
   lost against the node sections of the defaults files; the launch passes them with
   `dharma_utils.ros.launch.node_overrides`.

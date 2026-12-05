@@ -91,7 +91,7 @@ class OdometryMonitorNode(DharmaNode):
         pose = PoseSample(
             to_sec(msg.header.stamp), np.array([p.x, p.y, p.z]), (q.x, q.y, q.z, q.w)
         )
-        if not (np.all(np.isfinite(pose.position)) and all(map(math.isfinite, pose.orientation))):
+        if not pose.finite:
             self.log.warning('non-finite odometry pose ignored', throttle=5.0)
             return
         event = self.monitor.on_odometry(time.monotonic(), pose)
@@ -105,9 +105,9 @@ class OdometryMonitorNode(DharmaNode):
             return
         if event.kind is EventKind.RESTART:
             self.log.error('odometry restarted: odom frame reset', reason=event.message)
-            self.restart_pub.publish(Empty())
         else:
-            self.log.error('odometry jumped', reason=event.message)
+            self.log.error('odometry jumped: odom frame broken', reason=event.message)
+        self.restart_pub.publish(Empty())  # either way map -> odom is void
         self.publish_status()
 
     def publish_status(self):

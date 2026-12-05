@@ -22,6 +22,13 @@ def test_yaw_of_pose():
     assert abs(pose(0.0, yaw_deg=30.0).yaw - math.radians(30.0)) < 1e-9
 
 
+def test_pose_with_a_nan_or_inf_is_not_finite():
+    assert pose(1.0, x=2.0, yaw_deg=30.0).finite
+    assert not pose(1.0, z=math.nan).finite
+    assert not pose(math.inf).finite
+    assert not PoseSample(1.0, np.zeros(3), (0.0, 0.0, math.nan, 1.0)).finite
+
+
 def test_turn_in_place_near_the_start_is_no_restart():
     """#7: the old check called yaw 90 -> 0 deg at 2 cm from the start a restart."""
     prev = pose(10.0, x=0.02, yaw_deg=90.0)

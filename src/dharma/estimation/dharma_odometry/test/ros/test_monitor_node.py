@@ -46,6 +46,12 @@ class Rig:
         while time.monotonic() < end:
             self.executor.spin_once(timeout_sec=0.005)
 
+    def spin_until(self, condition, timeout: float = 2.0) -> bool:
+        end = time.monotonic() + timeout
+        while not condition() and time.monotonic() < end:
+            self.executor.spin_once(timeout_sec=0.005)
+        return bool(condition())
+
     def wait_matched(self):
         end = time.monotonic() + 5.0
         while time.monotonic() < end and not (
@@ -96,6 +102,28 @@ def test_status_is_typed_and_restart_needs_gap_and_origin():
         assert rig.restarts.wait(1, timeout=2.0)
         assert rig.status.last.state == OdometryStatus.LOST
         assert rig.status.last.message.startswith('restarted')
+    finally:
+        rig.close()
+        compat.try_shutdown()
+
+
+def test_jump_away_from_the_origin_raises_restarted():
+    """A jump that does not end at the origin leaves map -> odom wrong just the same."""
+    compat.init()
+    rig = Rig('monitor_jump')
+    try:
+        rig.wait_matched()
+        for k in range(10):
+            rig.odom(x=0.05 * k)
+        assert rig.status.last.state == OdometryStatus.OK
+        assert not rig.restarts.messages
+        rig.odom(x=5.45)  # 5 m in 0.1 s, 5.45 m from the origin
+        assert rig.spin_until(lambda: rig.restarts.messages)
+        assert rig.spin_until(lambda: rig.status.last.message.startswith('jumped'))
+        assert rig.status.last.state == OdometryStatus.LOST
+        for k in range(1, 6):  # the robot walks on from there: no second signal
+            rig.odom(x=5.45 + 0.05 * k)
+        assert len(rig.restarts.messages) == 1
     finally:
         rig.close()
         compat.try_shutdown()

@@ -40,7 +40,7 @@ bringup starts both). The defaults are for a Livox Mid-360 indoors.
 | leg odometry (`leg_odom_topic`) | `nav_msgs/Odometry`                         | the robot's own speed, optional (input)                                                |
 | IMU (`imu_topic`)               | `sensor_msgs/Imu`                           | stillness and tilt (input)                                                             |
 | `odometry/status`               | `dharma_interfaces/OdometryStatus`, latched | `state` (`INITIALIZING`, `OK`, `DEGRADED`, `LOST`), `speed` m/s, `tilt` rad, `message` |
-| `odometry/restarted`            | `std_msgs/Empty`                            | the odom frame was reset: `map → odom` must be re-estimated                            |
+| `odometry/restarted`            | `std_msgs/Empty`                            | the odom frame broke (a jump or a restart): `map → odom` must be re-estimated          |
 | `odometry/trip`                 | `dharma_interfaces/TripStatus`, latched     | distance, moving time, speed now, average and top speed since the last reset           |
 | `odometry/trip_reset`           | `std_srvs/Trigger` (service)                | start the trip again from zero                                                         |
 
@@ -53,10 +53,33 @@ bringup starts both). The defaults are for a Livox Mid-360 indoors.
 | `DEGRADED`     | \|z\| above `max_z_drift_m` on a flat floor; odom tilted against gravity by more than `tilt.max_deg` while standing still; the speed test in alarm  |
 | `OK`           | otherwise                                                                                                                                           |
 
-- **Restart.** A fresh estimator starts at the identity pose. A restart is a pose back at the
-  origin after a message gap of `restart.gap_sec` (respawn, wait_still) or after a translation
-  jump the robot cannot have made, or a stamp going back. Yaw alone never counts, so turning in
-  place next to the start pose is not a restart.
+- **Jump and restart.** `odometry/restarted` is sent for the breaks of the odom frame that two
+  consecutive poses show, because `map → odom` is void after them:
+
+  - a **jump**: a step longer than `jump.min_step_m` that the robot cannot have made in the time
+    between the two stamps, at `jump.speed_factor` × its speed limit (`robot.limits`), wherever
+    the step ends;
+  - a pose **back at the origin** (`restart.origin_radius_m`, `restart.origin_yaw_deg`) after a
+    message gap of `restart.gap_sec`: an estimator that starts over at the identity pose
+    (respawn, wait_still);
+  - a **stamp going back**: a simulation or a bag that starts over.
+
+  After a silence the step is judged against the whole gap, so a pose the robot can have reached
+  meanwhile is motion, not a jump. The first pose has nothing to be judged against, and a
+  non-finite pose is skipped: the next one is judged against the last finite one. Yaw alone
+  never counts, so turning in place next to the start pose is not a restart. After either, the
+  speed test starts over. A restart also forgets the tilt; a jump keeps it until the next
+  standstill measures it again, since a step of the pose does not level the frame.
+
+  Not every break shows in the poses. No signal is sent for:
+
+  - an estimator that starts over **away from the origin** after a silence, at a pose the robot
+    can have reached meanwhile (within `jump.speed_factor` × its speed limit × the length of the
+    silence): it looks like motion;
+  - a monitor that **starts together with the estimator**: its first pose is no event;
+  - a **stamp that leaps forward**: the allowed step grows with the time between the two stamps
+    and can hide a jump at that moment.
+
 - **Speed test.** `r = v_lio − v_leg` (planar speeds), `χ² = r² / (σ_lio² + σ_leg²)`, one-sided
   CUSUM `s = max(0, s + χ² − κ)`, alarm while `s > h`. σ are the sensor standard deviations
   (`speed.sigma_*`), κ and h `speed.cusum_drift` / `speed.cusum_threshold`; no per-robot speed
@@ -121,7 +144,7 @@ lists these parameters, typed and checked (`console.py`, entry point `dharma.con
 | `hold_sec`                                                                          | `5.0`                       | a jump or restart stays LOST this long [s]                   |
 | `max_z_drift_m`                                                                     | `0.5`                       | \|z\| above this is DEGRADED (flat floor); 0: off [m]        |
 | `restart.gap_sec`                                                                   | `2.0`                       | a message gap this long followed by the origin [s]           |
-| `restart.origin_radius_m`                                                           | `0.05`                      | a fresh estimator starts this close to the origin [m]        |
+| `restart.origin_radius_m`                                                           | `0.05`                      | a pose this close to the origin is at the origin [m]         |
 | `restart.origin_yaw_deg`                                                            | `1.0`                       | and with this little yaw [deg]                               |
 | `jump.speed_factor`                                                                 | `3.0`                       | a step faster than this times the robot speed limit …        |
 | `jump.min_step_m`                                                                   | `0.3`                       | … and longer than this is a jump [m]                         |

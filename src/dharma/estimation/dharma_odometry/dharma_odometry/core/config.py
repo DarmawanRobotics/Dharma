@@ -32,13 +32,13 @@ class StillConfig:
 
 @dataclass(frozen=True)
 class RestartConfig:
-    """When a pose means the estimator restarted (its frame was reset)."""
+    """When a pose back at the origin means the estimator started over there."""
 
     gap_sec: float = param(
         2.0, min=0.1, max=60.0, unit='s', doc='a message gap this long followed by the origin'
     )
     origin_radius_m: float = param(
-        0.05, min=0.0, max=1.0, unit='m', doc='a fresh estimator starts this close to the origin'
+        0.05, min=0.0, max=1.0, unit='m', doc='a pose this close to the origin is at the origin'
     )
     origin_yaw_deg: float = param(
         1.0, min=0.0, max=180.0, unit='deg', doc='and with this little yaw'
@@ -47,7 +47,7 @@ class RestartConfig:
 
 @dataclass(frozen=True)
 class JumpConfig:
-    """When a step between two poses is impossible for the robot."""
+    """When a step between two poses is impossible for the robot, wherever it ends."""
 
     speed_factor: float = param(
         3.0, min=1.0, max=100.0, doc='a step faster than this times the robot speed limit'
