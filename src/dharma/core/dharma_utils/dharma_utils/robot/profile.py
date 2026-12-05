@@ -12,13 +12,18 @@ from dharma_utils.config import nested, param
 KINEMATICS = ('omni', 'diff')
 
 
+def fixed(default, **spec):
+    """Declare a profile field: read at start, read-only afterwards (one model in every node)."""
+    return param(default, live=False, **spec)
+
+
 @dataclass(frozen=True)
 class Footprint:
     """Rectangular footprint around base_link (x forward, y left)."""
 
-    front: float = param(0.40, min=0.01, max=5.0, unit='m', doc='base_link to the front edge')
-    rear: float = param(0.40, min=0.01, max=5.0, unit='m', doc='base_link to the rear edge')
-    half_width: float = param(0.28, min=0.01, max=5.0, unit='m', doc='half of the body width')
+    front: float = fixed(0.40, min=0.01, max=5.0, unit='m', doc='base_link to the front edge')
+    rear: float = fixed(0.40, min=0.01, max=5.0, unit='m', doc='base_link to the rear edge')
+    half_width: float = fixed(0.28, min=0.01, max=5.0, unit='m', doc='half of the body width')
 
     @property
     def inscribed_radius(self) -> float:
@@ -49,13 +54,13 @@ class Footprint:
 class Limits:
     """Motion limits and the braking model shared by every safety check."""
 
-    max_vx: float = param(0.8, min=0.0, max=10.0, unit='m/s', doc='forward / backward speed')
-    max_vy: float = param(0.4, min=0.0, max=10.0, unit='m/s', doc='sideways speed (omni only)')
-    max_wz: float = param(1.0, min=0.0, max=10.0, unit='rad/s', doc='yaw rate')
-    max_accel: float = param(0.5, min=0.01, max=20.0, unit='m/s^2', doc='linear acceleration')
-    max_decel: float = param(0.6, min=0.05, max=20.0, unit='m/s^2', doc='braking deceleration')
-    max_yaw_accel: float = param(1.5, min=0.05, max=50.0, unit='rad/s^2', doc='yaw braking')
-    reaction_time: float = param(
+    max_vx: float = fixed(0.8, min=0.0, max=10.0, unit='m/s', doc='forward / backward speed')
+    max_vy: float = fixed(0.4, min=0.0, max=10.0, unit='m/s', doc='sideways speed (omni only)')
+    max_wz: float = fixed(1.0, min=0.0, max=10.0, unit='rad/s', doc='yaw rate')
+    max_accel: float = fixed(0.5, min=0.01, max=20.0, unit='m/s^2', doc='linear acceleration')
+    max_decel: float = fixed(0.6, min=0.05, max=20.0, unit='m/s^2', doc='braking deceleration')
+    max_yaw_accel: float = fixed(1.5, min=0.05, max=50.0, unit='rad/s^2', doc='yaw braking')
+    reaction_time: float = fixed(
         0.25, min=0.0, max=2.0, unit='s', doc='command to braking delay (sensing + transport)'
     )
 
@@ -64,18 +69,18 @@ class Limits:
 class Frames:
     """TF frame names (REP-105)."""
 
-    map: str = param('map', doc='global, fixed frame')
-    odom: str = param('odom', doc='continuous odometry frame')
-    base: str = param('base_link', doc='robot body frame')
+    map: str = fixed('map', doc='global, fixed frame')
+    odom: str = fixed('odom', doc='continuous odometry frame')
+    base: str = fixed('base_link', doc='robot body frame')
 
 
 @dataclass(frozen=True)
 class RobotProfile:
     """One description of the robot, shared by every node through the robot.* parameters."""
 
-    name: str = param('robot', doc='robot model, for logs')
-    kinematics: str = param('omni', choices=KINEMATICS, doc='omni: vx, vy, wz; diff: vx, wz')
-    base_height: float = param(
+    name: str = fixed('robot', doc='robot model, for logs')
+    kinematics: str = fixed('omni', choices=KINEMATICS, doc='omni: vx, vy, wz; diff: vx, wz')
+    base_height: float = fixed(
         0.35, min=0.01, max=3.0, unit='m', doc='base_link above the floor when standing'
     )
     footprint: Footprint = nested(Footprint)
