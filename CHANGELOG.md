@@ -97,6 +97,10 @@ versions follow [SemVer](https://semver.org).
   `src/external`: the lint failures of `livox_ros_driver2` made it red on a clean workspace.
   It deletes older result files first, so the result is that of the run. `--base-paths src`
   tests everything.
+- `scripts/init_project.py`: a product with the names of the guide (`my_robot_bringup`) passes
+  its first lint run. The rename pushed one docstring of `experiments/common/worlds.py` over the
+  line limit (ruff `E501`), which `pre-commit` does not rewrite. The guide says what to do when a
+  longer name does the same.
 
 ## [0.2.0] - 2026-10-23
 

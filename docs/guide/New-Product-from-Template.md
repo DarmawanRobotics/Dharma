@@ -20,7 +20,8 @@ git add -A && git commit -m "chore: init from the Dharma template"
 `init_project.py` renames the `robot_bringup` placeholder everywhere, sets the robot namespace and
 the container names, removes what only the hub needs (`tooling/`, the tooling sync, the script
 itself; the manual, paper, diagrams, PDFs and guide unless `--keep-docs`), resets the version to 0.1.0
-and rewrites `README.md` and `CHANGELOG.md`.
+and rewrites `README.md` and `CHANGELOG.md`. A long package name can push a comment or a docstring
+over the line limit: `pre-commit` then names the line (ruff `E501`), shorten it by hand.
 
 ## 2. Give CI access to the stack
 
