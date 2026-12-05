@@ -9,6 +9,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `ros.launch.boolean(value, name)`, `sim_time(value)`, `parameter_files(defaults, files)` and
+  `parameters(node, defaults, files, overrides, use_sim_time=)`: one way to read a boolean
+  launch argument (`true` / `1` / `yes` / `on`, `false` / `0` / `no` / `off`, any case; another
+  word raises `ValueError`) and to assemble a node's parameters (defaults, the set files, then
+  the launch arguments; an empty argument overrides nothing; a set file that is missing raises
+  `FileNotFoundError`). Launch files no longer need to parse `use_sim_time` themselves.
 - `testing.check_manifest(root)`: compares the imports of a package with its `package.xml`.
   It reports every import that is not declared (a ROS package under its own name, a Python
   module by its rosdep key, `test/` may use `test_depend`, imports guarded by
