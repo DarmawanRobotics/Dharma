@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 
 from diagnostic_msgs.msg import DiagnosticArray
@@ -77,6 +78,13 @@ class HealthMonitorNode(DharmaNode):
     def _chain(self) -> tuple[str, str]:
         frames = self.robot.frames
         return frames.odom, frames.base
+
+    def _chain_age(self) -> float:
+        """Return the age of the odom->base transform: inf without one, 0 for static frames."""
+        result = self.tf.lookup(*self._chain())
+        if result is None:
+            return math.inf
+        return result.age if result.stamp > 0.0 else 0.0  # static transforms carry no stamp
 
     def _resolve(self, topic: str) -> str:
         """Return the fully qualified name of a watched topic as this node sees it."""
@@ -164,8 +172,7 @@ class HealthMonitorNode(DharmaNode):
             self.node_check.update(self.get_node_names_and_namespaces())
         if self.tf_check is not None:
             self.tf_check.chain = self._chain()
-            chain_ok = self.tf.lookup(*self.tf_check.chain) is not None
-            self.tf_check.observe(self.clock_now(), self.tf.edge_ages(), chain_ok)
+            self.tf_check.observe(self.clock_now(), self.tf.edge_ages(), self._chain_age())
 
     def _checks(self) -> list[Check]:
         checks = [self.sensor_check, self.system_check, self.node_check, self.state_check]

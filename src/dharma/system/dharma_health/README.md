@@ -48,8 +48,8 @@ The control mux scales every command by `speed_scale` with `use_health_limit: tr
 | `state:control`                                              | no or stale status                                                                                                            | e-stop engaged; field `STALE` or `BLIND` |
 | `state:safety_scan`                                          | some sectors blocked; none received during the start-up grace                                                                 | stale, blind (every sector blocked)      |
 | `node:<fully qualified name>`                                | not running yet (start-up grace); running twice                                                                               | not running                              |
-| `tf:<parent>-><child>`                                       | late (cause: `clock`, `load`, `stopped`), ahead of the clock, gone; a required edge missing                                   |                                          |
-| `tf:chain <odom>-><base>`                                    | no transform                                                                                                                  |                                          |
+| `tf:<parent>-><child>`                                       | late (cause: `clock`, `load`), ahead of the clock; a required edge stopped, gone or missing                                   |                                          |
+| `tf:chain <odom>-><base>`                                    | no transform, or older than `tf.max_age_sec`                                                                                  |                                          |
 | `system:temperature`, `memory`, `disk`, `load`, `cpu`, `gpu` | above (disk: below) the limit; **unreadable** (never silently OK)                                                             |                                          |
 | `clock:ntp` (optional)                                       | `chronyc tracking` offset above `max_offset_sec`, not synchronised, command failed                                            |                                          |
 
@@ -60,6 +60,10 @@ The control mux scales every command by `speed_scale` with `use_health_limit: tr
   with fresh updates are a clock offset of the source, e.g. a LiDAR on its own clock:
   `camera_init->body 1.8 s old, steady (source clock offset?)`. Ages that vary or grow are
   late delivery (`system load?`); a stamp that stops advancing is a stopped publisher.
+- **Required and optional edges.** A stopped publisher is a finding for the edges of `tf.edges`
+  only. Any other edge may end, like a tag frame that leaves the camera view: it is dropped
+  from the report and is watched again when it returns. The `odom->base` chain must stay
+  fresh whatever its edges are called: a transform older than `tf.max_age_sec` is a warning.
 - **Clock.** `clock:ntp` is off by default; a robot turns it on with `clock.enabled: true` (the
   Dharma template's `config/stack.yaml` does, its `sim.yaml` does not). It needs chrony, which
   the template's `scripts/setup.sh install timesync` installs, together with PTP for the LiDAR
@@ -95,42 +99,42 @@ lists these parameters, typed and checked (`console.py`, entry point `dharma.con
 <details>
 <summary><b>health_monitor_node</b></summary>
 
-| Parameter                               | Default                                                                              |                                                                    |
-| --------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| `period_sec`                            | `1.0`                                                                                | health/status and diagnostics period [s]                           |
-| `startup_grace_sec`                     | `30.0`                                                                               | missing nodes and inputs only warn this long [s]                   |
-| `diagnostics_prefix`                    | `health`                                                                             | `<prefix>: <item>` in rqt_robot_monitor                            |
-| `extra_checks`                          | `[]`                                                                                 | registered checks to add (entry points `dharma_health.checks`)     |
-| `sensors.topics`                        | `/livox/lidar:5.0`, `/Odometry:8.0`                                                  | `topic:min_hz[:max_age_sec]` (max_age_sec 0: no stamp check)       |
-| `sensors.rate_tolerance`                | `0.8`                                                                                | a rate below this share of min_hz is an issue                      |
-| `sensors.window_sec`                    | `5.0`                                                                                | rate window [s]                                                    |
-| `sensors.max_age_sec`                   | `0.5`                                                                                | stamp age limit of entries without one; 0: off [s]                 |
-| `sensors.max_future_sec`                | `0.1`                                                                                | stamps further ahead of the clock: clock offset [s]                |
-| `sensors.discover_period_sec`           | `2.0`                                                                                | look for unsubscribed topics [s]                                   |
-| `system.thermal_zones`                  | `cpu*`, `gpu*`, `tj*`, `x86_pkg_temp`                                                | thermal zone types read (fnmatch, any case)                        |
-| `system.max_temp_c`                     | `85.0`                                                                               | hottest zone [°C]                                                  |
-| `system.max_memory_percent`             | `92.0`                                                                               | memory in use [%]                                                  |
-| `system.min_disk_free_gb`               | `5.0`                                                                                | free at `disk_path` [GB]                                           |
-| `system.disk_path`                      | `~`                                                                                  | file system to watch (`~` and `$VAR` expanded)                     |
-| `system.max_load_per_cpu`               | `2.0`                                                                                | 1 min load average / CPUs                                          |
-| `system.max_cpu_percent`                | `0.0`                                                                                | CPU busy share [%]                                                 |
-| `system.max_gpu_percent`                | `0.0`                                                                                | Jetson GPU load [%]                                                |
-| `nodes.expected`                        | `[]`                                                                                 | `/namespace/name` of every node that must run                      |
-| `state.*_topic`                         | `odometry/status`, `localization/status`, `control/status`, `perception/safety_scan` | status inputs; empty: off                                          |
-| `state.timeout_sec`                     | `3.0`                                                                                | a status older than this is stale [s]                              |
-| `state.scan_timeout_sec`                | `1.0`                                                                                | a safety scan older than this is stale [s]                         |
-| `tf.enabled`                            | `true`                                                                               | listen to TF                                                       |
-| `tf.edges`                              | `[]`                                                                                 | `parent->child` dynamic edges that must exist (all are watched)    |
-| `tf.max_age_sec`                        | `0.5`                                                                                | newest transform age [s]                                           |
-| `tf.max_future_sec`                     | `0.1`                                                                                | stamps further ahead of the clock: clock offset [s]                |
-| `tf.window_sec`                         | `5.0`                                                                                | age history per edge [s]                                           |
-| `tf.offset_jitter_sec`                  | `0.2`                                                                                | late ages steadier than this: a clock offset [s]                   |
-| `clock.enabled`                         | `false`                                                                              | run `clock.command` (chrony)                                       |
-| `clock.command`                         | `chronyc tracking`                                                                   | prints `System time : x seconds fast/slow`                         |
-| `clock.period_sec`, `clock.timeout_sec` | `10.0`, `1.0`                                                                        | [s]                                                                |
-| `clock.max_offset_sec`                  | `0.05`                                                                               | \|offset\| limit [s]                                               |
-| `degradation.rules`                     | see [above](#speed-scale)                                                            | `<issue name pattern>=<scale>` for warnings; the lowest match wins |
-| `degradation.warn_scale`                | `1.0`                                                                                | scale of warnings without a rule                                   |
+| Parameter                               | Default                                                                              |                                                                         |
+| --------------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| `period_sec`                            | `1.0`                                                                                | health/status and diagnostics period [s]                                |
+| `startup_grace_sec`                     | `30.0`                                                                               | missing nodes and inputs only warn this long [s]                        |
+| `diagnostics_prefix`                    | `health`                                                                             | `<prefix>: <item>` in rqt_robot_monitor                                 |
+| `extra_checks`                          | `[]`                                                                                 | registered checks to add (entry points `dharma_health.checks`)          |
+| `sensors.topics`                        | `/livox/lidar:5.0`, `/Odometry:8.0`                                                  | `topic:min_hz[:max_age_sec]` (max_age_sec 0: no stamp check)            |
+| `sensors.rate_tolerance`                | `0.8`                                                                                | a rate below this share of min_hz is an issue                           |
+| `sensors.window_sec`                    | `5.0`                                                                                | rate window [s]                                                         |
+| `sensors.max_age_sec`                   | `0.5`                                                                                | stamp age limit of entries without one; 0: off [s]                      |
+| `sensors.max_future_sec`                | `0.1`                                                                                | stamps further ahead of the clock: clock offset [s]                     |
+| `sensors.discover_period_sec`           | `2.0`                                                                                | look for unsubscribed topics [s]                                        |
+| `system.thermal_zones`                  | `cpu*`, `gpu*`, `tj*`, `x86_pkg_temp`                                                | thermal zone types read (fnmatch, any case)                             |
+| `system.max_temp_c`                     | `85.0`                                                                               | hottest zone [°C]                                                       |
+| `system.max_memory_percent`             | `92.0`                                                                               | memory in use [%]                                                       |
+| `system.min_disk_free_gb`               | `5.0`                                                                                | free at `disk_path` [GB]                                                |
+| `system.disk_path`                      | `~`                                                                                  | file system to watch (`~` and `$VAR` expanded)                          |
+| `system.max_load_per_cpu`               | `2.0`                                                                                | 1 min load average / CPUs                                               |
+| `system.max_cpu_percent`                | `0.0`                                                                                | CPU busy share [%]                                                      |
+| `system.max_gpu_percent`                | `0.0`                                                                                | Jetson GPU load [%]                                                     |
+| `nodes.expected`                        | `[]`                                                                                 | `/namespace/name` of every node that must run                           |
+| `state.*_topic`                         | `odometry/status`, `localization/status`, `control/status`, `perception/safety_scan` | status inputs; empty: off                                               |
+| `state.timeout_sec`                     | `3.0`                                                                                | a status older than this is stale [s]                                   |
+| `state.scan_timeout_sec`                | `1.0`                                                                                | a safety scan older than this is stale [s]                              |
+| `tf.enabled`                            | `true`                                                                               | listen to TF                                                            |
+| `tf.edges`                              | `[]`                                                                                 | `parent->child` dynamic edges that must stay published (others may end) |
+| `tf.max_age_sec`                        | `0.5`                                                                                | newest transform age [s]                                                |
+| `tf.max_future_sec`                     | `0.1`                                                                                | stamps further ahead of the clock: clock offset [s]                     |
+| `tf.window_sec`                         | `5.0`                                                                                | age history per edge [s]                                                |
+| `tf.offset_jitter_sec`                  | `0.2`                                                                                | late ages steadier than this: a clock offset [s]                        |
+| `clock.enabled`                         | `false`                                                                              | run `clock.command` (chrony)                                            |
+| `clock.command`                         | `chronyc tracking`                                                                   | prints `System time : x seconds fast/slow`                              |
+| `clock.period_sec`, `clock.timeout_sec` | `10.0`, `1.0`                                                                        | [s]                                                                     |
+| `clock.max_offset_sec`                  | `0.05`                                                                               | \|offset\| limit [s]                                                    |
+| `degradation.rules`                     | see [above](#speed-scale)                                                            | `<issue name pattern>=<scale>` for warnings; the lowest match wins      |
+| `degradation.warn_scale`                | `1.0`                                                                                | scale of warnings without a rule                                        |
 
 </details>
 
