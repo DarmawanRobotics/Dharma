@@ -1,48 +1,54 @@
 # The Dharma stack: vcs import src < dharma.repos   (scripts/dev.sh import, scripts/setup.sh install repos)
-# A product pins released versions here (a tag or a commit with the release in a comment).
+# One folder per layer under src/dharma/. A product pins released versions here (a tag or a
+# commit with the release in a comment).
 repositories:
-  dharma/dharma_utils:
+  # core: messages and the shared library
+  dharma/core/dharma_utils:
     type: git
     url: https://github.com/DarmawanRobotics/dharma_utils.git
     version: main
-  dharma/dharma_interfaces:
+  dharma/core/dharma_interfaces:
     type: git
     url: https://github.com/DarmawanRobotics/dharma_interfaces.git
     version: main
-  dharma/dharma_odometry:
+  # estimation: odometry, localization and maps
+  dharma/estimation/dharma_odometry:
     type: git
     url: https://github.com/DarmawanRobotics/dharma_odometry.git
     version: main
-  dharma/dharma_localization:
+  dharma/estimation/dharma_localization:
     type: git
     url: https://github.com/DarmawanRobotics/dharma_localization.git
     version: main
-  dharma/dharma_perception:
-    type: git
-    url: https://github.com/DarmawanRobotics/dharma_perception.git
-    version: main
-  dharma/dharma_mapping:
+  dharma/estimation/dharma_mapping:
     type: git
     url: https://github.com/DarmawanRobotics/dharma_mapping.git
     version: main
-  # dharma_navigation and dharma_control
-  dharma/dharma_navigation:
+  # perception: sensors to sector scans
+  dharma/perception/dharma_perception:
+    type: git
+    url: https://github.com/DarmawanRobotics/dharma_perception.git
+    version: main
+  # navigation: dharma_navigation and dharma_control
+  dharma/navigation/dharma_navigation:
     type: git
     url: https://github.com/DarmawanRobotics/dharma_navigation.git
     version: main
-  dharma/dharma_health:
+  # system: health and the console
+  dharma/system/dharma_health:
     type: git
     url: https://github.com/DarmawanRobotics/dharma_health.git
     version: main
-  dharma/dharma_console:
+  dharma/system/dharma_console:
     type: git
     url: https://github.com/DarmawanRobotics/dharma_console.git
     version: main
-  dharma/dharma_rviz:
+  # tools: RViz panels and the simulator
+  dharma/tools/dharma_rviz:
     type: git
     url: https://github.com/DarmawanRobotics/dharma_rviz.git
     version: main
-  dharma/dharma_sim:
+  dharma/tools/dharma_sim:
     type: git
     url: https://github.com/DarmawanRobotics/dharma_sim.git
     version: main

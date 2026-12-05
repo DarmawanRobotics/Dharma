@@ -18,9 +18,11 @@ PACKAGES = (
 
 
 def roots() -> list[Path]:
-    """Return the directories searched for checkouts: $DHARMA_SRC, src/dharma, the hub's parent."""
+    """Return the search path: $DHARMA_SRC, src/dharma (its layers first), the hub's parent."""
     found = [Path(p) for p in os.environ.get('DHARMA_SRC', '').split(os.pathsep) if p]
-    return [*found, HUB / 'src' / 'dharma', HUB.parent]
+    stack = HUB / 'src' / 'dharma'
+    layers = sorted(p for p in stack.glob('*') if p.is_dir())
+    return [*found, *layers, stack, HUB.parent]
 
 
 def add_paths():
