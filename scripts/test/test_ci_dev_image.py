@@ -171,3 +171,10 @@ def test_the_image_layers_go_through_the_actions_cache():
     assert {'docker/setup-buildx-action', 'crazy-max/ghaction-github-runtime'} <= set(
         uses[:first_run]
     )
+
+
+def test_the_container_starts_without_the_desktop():
+    """CI needs no VNC desktop: Xvnc and XFCE would take the CPU of the timed ROS tests."""
+    assert str(job()['env']['VNC']) == '0'
+    base = yaml.safe_load((ROOT / 'compose.yaml').read_text(encoding='utf-8'))
+    assert base['services']['dev-jazzy']['environment']['VNC'] == '${VNC:-1}'
