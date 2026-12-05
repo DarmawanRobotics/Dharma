@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import os
 import tempfile
 
 from launch.actions import GroupAction
@@ -19,6 +20,8 @@ def _accepts(cls: type, name: str) -> bool:
     return False
 
 
+TRUE_WORDS = ('true', '1', 'yes', 'on')
+FALSE_WORDS = ('false', '0', 'no', 'off', '')  # an empty launch argument is off
 RESPAWN = _accepts(Node, 'respawn')
 """Processes can be respawned after a crash (Galactic+; on Foxy a crashed node stays down)."""
 ROS_ARGUMENTS = _accepts(Node, 'ros_arguments')
@@ -52,6 +55,48 @@ def group(actions: list, *, scoped: bool = True, forwarding: bool = True) -> Gro
     if FORWARDING:
         return GroupAction(actions, scoped=scoped, forwarding=forwarding)  # foxy: ok
     return GroupAction(actions, scoped=scoped)
+
+
+def boolean(value, name: str = 'launch argument') -> bool:
+    """Return a launch argument as a bool: true / 1 / yes / on or false / 0 / no / off."""
+    word = str(value).strip().lower()
+    if word in TRUE_WORDS:
+        return True
+    if word in FALSE_WORDS:
+        return False
+    raise ValueError(f'{name}: {value!r} is not a boolean, use true or false')
+
+
+def sim_time(value) -> dict:
+    """Return {'use_sim_time': bool} for a set argument, {} for an empty one (the files decide)."""
+    return {'use_sim_time': boolean(value, 'use_sim_time')} if str(value).strip() else {}
+
+
+def parameter_files(defaults: str, files=()) -> list:
+    """Return [defaults, *files] without the empty and repeated ones; a set file must exist."""
+    found = [defaults]
+    for path in (os.path.expanduser(str(f).strip()) for f in files):
+        if not path or path in found:
+            continue
+        if not os.path.isfile(path):
+            raise FileNotFoundError(f'parameter file {path} does not exist')
+        found.append(path)
+    return found
+
+
+def parameters(
+    node: str, defaults: str, files=(), overrides: dict | None = None, *, use_sim_time=''
+) -> list:
+    """Return a node's parameters: defaults, the set files, then the launch arguments."""
+    values = {name: _stripped(value) for name, value in (overrides or {}).items()}
+    # an empty argument overrides nothing: the files keep their value
+    values = {name: value for name, value in values.items() if value not in (None, '')}
+    values.update(sim_time(use_sim_time))
+    return parameter_files(defaults, files) + node_overrides(node, values)
+
+
+def _stripped(value):
+    return value.strip() if isinstance(value, str) else value
 
 
 def node_overrides(node: str, values: dict) -> list:

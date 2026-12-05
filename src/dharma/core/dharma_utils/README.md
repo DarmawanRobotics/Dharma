@@ -81,6 +81,61 @@ also arms an exit deadline (`run(..., exit_deadline_sec=8.0)`): a node still ali
 a callback, a shutdown hook or a thread the interpreter waits for) prints the stack of every
 thread to stderr and exits with 1, before ros2 launch would SIGKILL it without a trace.
 
+## Launch files
+
+A package launch file evaluates its arguments in an `OpaqueFunction` and leaves the rest to
+`dharma_utils.ros.launch`, which behaves the same on Foxy, Humble and Jazzy. No launch file
+parses a boolean or assembles the parameter list itself:
+
+```python
+from __future__ import annotations
+
+import os
+
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.substitutions import LaunchConfiguration
+
+import dharma_utils.ros.launch as dl
+
+NODE = 'greeter'
+ARGUMENTS = ('robot_params', 'params_file', 'use_sim_time', 'greeting')
+
+
+def launch_setup(context):
+    arg = lambda name: LaunchConfiguration(name).perform(context)  # noqa: E731
+    defaults = os.path.join(get_package_share_directory('greeter'), 'config', 'greeter.yaml')
+    files = [arg('robot_params'), arg('params_file')]
+    extra = {'name': arg('greeting')}
+    return [
+        dl.node(
+            package='greeter',
+            executable=NODE,
+            name=NODE,
+            parameters=dl.parameters(
+                NODE, defaults, files, extra, use_sim_time=arg('use_sim_time')
+            ),
+            respawn=True,
+        )
+    ]
+
+
+def generate_launch_description():
+    declared = [DeclareLaunchArgument(name, default_value='') for name in ARGUMENTS]
+    return LaunchDescription([*declared, OpaqueFunction(function=launch_setup)])
+```
+
+| Helper                                                        |                                                                                                                                                                                                  |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `boolean(value, name)`                                        | `true`, `1`, `yes` and `on` are True; `false`, `0`, `no`, `off` and an empty argument are False; any case. Another word raises `ValueError` with the argument's name                             |
+| `sim_time(value)`                                             | `{'use_sim_time': bool}` for a set argument, `{}` for an empty one: then the parameter files decide                                                                                              |
+| `parameter_files(defaults, files)`                            | the defaults file, then the set files in order. Empty and repeated ones are skipped, `~` is expanded, a set file that does not exist raises `FileNotFoundError`                                  |
+| `parameters(node, defaults, files, overrides, use_sim_time=)` | the `parameters` of a node: `parameter_files`, then the launch arguments, which win over every file (`node_overrides`). An override that is empty or None is dropped: the files keep their value |
+| `node_overrides(node, values)`                                | the entries that put `values` over the node's section of the defaults file, on Foxy too                                                                                                          |
+| `node(...)`                                                   | a `launch_ros` `Node`; `respawn` and `ros_arguments` are applied the way the distro can (Foxy cannot respawn)                                                                                    |
+| `group(actions, scoped=, forwarding=)`                        | a `GroupAction`; `forwarding=False` where the distro supports it                                                                                                                                 |
+
 ## Build
 
 ```bash
