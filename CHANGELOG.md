@@ -67,6 +67,9 @@ versions follow [SemVer](https://semver.org).
 
 ### Fixed
 
+- Jazzy: FAST_LIO builds on a fresh clone. `external.repos` takes the DarmawanRobotics fork
+  (upstream `ROS2` with C++17 from ROS 2 Iron on; Foxy and Humble keep C++14) at a pinned
+  commit, and `scripts/dev.sh import` without vcstool accepts a commit as the version.
 - Bringup: package launches see only their explicit arguments on Foxy too (no
   `GroupAction(forwarding=False)` there: the scope unsets the bringup's arguments).
 - `test_init_project` registers the module before running it (dataclasses with postponed
