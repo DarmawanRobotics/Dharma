@@ -227,20 +227,23 @@ def test_the_foxy_copies_check_the_files_against_the_full_name(monkeypatch, tmp_
 
 
 @pytest.mark.parametrize('rewrite', [False, True])
-def test_a_params_file_override_reaches_the_node_under_a_namespace(monkeypatch, tmp_path, rewrite):
-    """README: '/**' overrides sim.yaml and robot.yaml under r1; a plain name does not."""
+@pytest.mark.parametrize(
+    ('section', 'seed', 'max_vx'),
+    [
+        ('/**', 7, 0.3),  # laid over the robot profile's '/**': wins for every key
+        ('/r1/sim_robot_node', 7, 0.3),  # a name first seen after '/**' is applied after it
+        ('/**/sim_robot_node', 7, 0.8),  # applied first (config/sim.yaml): robot.* loses
+        ('sim_robot_node', 0, 0.8),  # the plain name is /sim_robot_node: not this node
+    ],
+)
+def test_where_a_params_file_override_wins(monkeypatch, tmp_path, rewrite, section, seed, max_vx):
+    """README: which params_file section beats config/robot.yaml (robot.limits.max_vx: 0.8)."""
     if not rewrite and not dl.WILDCARD_SECTIONS:
         pytest.skip("Foxy's rcl reads no '/**/<node>' section: the launch always rewrites")
     monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', not rewrite)
     extra = tmp_path / 'extra.yaml'
-    extra.write_text(
-        yaml.safe_dump(
-            {
-                '/**': {'ros__parameters': {'seed': 7, 'robot': {'limits': {'max_vx': 0.3}}}},
-                'sim_robot_node': {'ros__parameters': {'rate_hz': 50.0}},
-            }
-        )
-    )
+    values = {'seed': 7, 'robot': {'limits': {'max_vx': 0.3}}}
+    extra.write_text(yaml.safe_dump({section: {'ros__parameters': values}}))
     params, _ = configured(monkeypatch, params_file=str(extra), ros_namespace='r1')
     compat.init()
     try:
@@ -251,9 +254,8 @@ def test_a_params_file_override_reaches_the_node_under_a_namespace(monkeypatch, 
             automatically_declare_parameters_from_overrides=True,
         )
         try:
-            assert probe.get_parameter('seed').value == 7
-            assert probe.get_parameter('robot.limits.max_vx').value == 0.3  # robot.yaml: 0.8
-            assert probe.get_parameter('rate_hz').value == 100.0  # plain name: root node only
+            assert probe.get_parameter('seed').value == seed
+            assert probe.get_parameter('robot.limits.max_vx').value == max_vx
         finally:
             probe.destroy_node()
     finally:
