@@ -77,7 +77,12 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    grown by `filter.self_margin`, or the scan's `range_min`) out to its `range_max`, lies
    within the rays. A sector partly outside them is BLOCKED: behind a 270° scanner, and beside
    the robot behind a scanner mounted at the front edge. So is a sector whose every part lies
-   in a run of NaN or 0 rays (a cover on the window); a single invalid ray blocks nothing. A package adds an adapter without a
+   in a run of NaN or 0 rays (a cover on the window); a single invalid ray blocks nothing.
+   **A scanner that does not see all around holds AUTO today:** `path_follower_node` and
+   `planner_node` of dharma_navigation treat any BLOCKED safety sector as a blind scan, so with
+   one 180° or 270° scanner (or a front scanner whose sides are unseen) the follower holds and
+   the planner uses no live obstacles. How the stack should treat the unseen sectors of such a
+   scanner is an open decision; until then a 2D-only robot needs scanners that cover 360°. A package adds an adapter without a
    fork: an `InputAdapter` subclass as an entry point in the group `dharma_perception.inputs`.
    An unknown `input.type` stops the node at start with the installed names; an adapter whose
    message package is missing logs an error and the scans stay BLOCKED.

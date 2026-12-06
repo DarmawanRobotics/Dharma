@@ -26,7 +26,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   that stays in it out to `safety.range_max`), is blind and blocks every sector with a reason
   naming the band. A 2D scan gives one point per ray, so `k` 2 would lose a thin obstacle one
   ray hits: with `input.type: laserscan` the node refuses to start unless `front.k` and
-  `safety.k` are 1. The README states that the node takes exactly one LiDAR input and that merging
+  `safety.k` are 1. A scanner that does not see all around publishes BLOCKED safety sectors
+  on every scan, which dharma_navigation's follower and planner take for a blind scan: such a
+  robot holds AUTO until the stack decides how to treat unseen sectors. The README states that the node takes exactly one LiDAR input and that merging
   several LiDARs is the robot's job.
 - `aruco_detector_node` detects the AprilTag families `tag16h5`, `tag25h9`, `tag36h10` and
   `tag36h11` (OpenCV's AprilTag dictionaries) next to the ArUco ones, with the camera -> tag
