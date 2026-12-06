@@ -23,7 +23,12 @@ def parameters(context) -> list:
     use_sim_time = LaunchConfiguration('use_sim_time').perform(context)
     defaults = config_file('health_params.yaml')
     namespace = dl.node_namespace(context)  # the one PushRosNamespace set, '' at the root
-    return dl.parameters(NODE, defaults, files, use_sim_time=use_sim_time, namespace=namespace)
+    if namespace:
+        return dl.parameters(NODE, defaults, files, use_sim_time=use_sim_time, namespace=namespace)
+    # Foxy at the root: the arguments go under the bare node name, so they still win over a file
+    # section 'health_monitor_node' (rcl keeps it apart from '/health_monitor_node')
+    defaults = dl.defaults_file(defaults)
+    return dl.parameters(NODE, defaults, files, use_sim_time=use_sim_time)
 
 
 def launch_setup(context):

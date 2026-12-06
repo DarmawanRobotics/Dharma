@@ -58,7 +58,7 @@ def test_order_and_sim_time(launch_module, tmp_path):
     params = launch_module.parameters(ctx)
     assert params[1:3] == [str(robot), str(extra)] and params[-1] == {'use_sim_time': True}
     named = yaml.safe_load(Path(params[3]).read_text())  # Foxy: node-name entries win over /**
-    assert named == {'/health_monitor_node': {'ros__parameters': {'use_sim_time': True}}}
+    assert named == {'health_monitor_node': {'ros__parameters': {'use_sim_time': True}}}
 
 
 def effective(parameters: list, node: str, names: tuple, tmp_path, namespace: str = '') -> dict:
@@ -85,12 +85,25 @@ def effective(parameters: list, node: str, names: tuple, tmp_path, namespace: st
         compat.try_shutdown()
 
 
-def test_set_arguments_win_over_node_entries_of_params_files(launch_module, tmp_path):
-    """Foxy: use_sim_time:=true beats `health_monitor_node: use_sim_time: false` of a file."""
+@pytest.mark.parametrize(
+    ('namespace', 'key'),
+    [
+        ('', 'health_monitor_node'),
+        ('', '/health_monitor_node'),
+        ('robot1', '/robot1/health_monitor_node'),
+    ],
+)
+def test_set_arguments_win_over_node_entries_of_params_files(
+    launch_module, tmp_path, namespace, key
+):
+    """Foxy: use_sim_time:=true beats `<node>: use_sim_time: false` of a file."""
     extra = tmp_path / 'extra.yaml'
-    extra.write_text('health_monitor_node:\n  ros__parameters:\n    use_sim_time: false\n')
-    params = launch_module.parameters(context(params_file=str(extra), use_sim_time='true'))
-    assert effective(params, 'health_monitor_node', ('use_sim_time',), tmp_path) == {
+    extra.write_text(f'{key}:\n  ros__parameters:\n    use_sim_time: false\n')
+    ctx = context(params_file=str(extra), use_sim_time='true')
+    ctx.launch_configurations['ros_namespace'] = namespace
+    params = launch_module.parameters(ctx)
+    names = ('use_sim_time',)
+    assert effective(params, 'health_monitor_node', names, tmp_path, namespace) == {
         'use_sim_time': True
     }
 

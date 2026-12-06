@@ -173,9 +173,9 @@ The defaults key the node's section `/**/health_monitor_node`, so the launch fil
 them. Foxy matches only `/**` and a node's full name, so there the launch file passes a copy of the
 defaults in which the section is named `/<namespace>/health_monitor_node`. On Foxy, entries under
 a node's name win over `/**` entries whatever the file order: to change a value of
-`config/health_params.yaml` in `params_file`, write it under the node's full name
-(`/health_monitor_node`, or `/<namespace>/health_monitor_node`); Humble and Jazzy also accept
-`/**/health_monitor_node`.
+`config/health_params.yaml` in `params_file`, write it under `health_monitor_node` at the root
+and under `/<namespace>/health_monitor_node` in a namespace; Humble and Jazzy also accept
+`/**/health_monitor_node`. The launch arguments still win over such a section.
 
 ## Build
 
