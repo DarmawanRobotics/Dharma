@@ -57,6 +57,7 @@ table below):
 ```yaml
 robot_ns: acme
 odometry: fast_lio
+docking: true # the robot has a dock: off unless the product turns it on
 sim:
   site: mall_loop
   rviz: true
@@ -106,7 +107,7 @@ ros2 launch my_robot_bringup sim.launch.py rviz:=true scenario:=person_crossing
 | `fiducials_detector`           | `aruco`                                                              | `aruco`: dharma_perception `aruco_detector_node`, markers from `site/tags`; `apriltag`: apriltag_ros                                        |
 | `camera_image` / `camera_info` |                                                                      | empty: the perception defaults                                                                                                              |
 | `health`                       | `true`                                                               | start the health monitor                                                                                                                    |
-| `docking`                      | `true`                                                               | navigation's `docking_node`; `false`: not started, and health does not expect it; another word: an error                                    |
+| `docking`                      | `false`                                                              | navigation's `docking_node`; `false`: not started, and health does not expect it; another word: an error                                    |
 | `world` / `scenario` / `rviz`  | / / `false`                                                          | `sim` only                                                                                                                                  |
 
 The environment variables are read by `robot` only; `sim` ignores them. Each default and

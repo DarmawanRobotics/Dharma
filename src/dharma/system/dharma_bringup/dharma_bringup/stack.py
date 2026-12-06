@@ -54,7 +54,7 @@ class Options:
     camera_image: str = param('', doc='camera image topic; empty: the perception default')
     camera_info: str = param('', doc='camera info topic; empty: the perception default')
     health: bool = param(True, doc='start the health monitor')
-    docking: bool = param(True, doc='start docking_node (navigation)')
+    docking: bool = param(False, doc='start docking_node (navigation); the product turns it on')
 
 
 # component -> (package, launch file, nodes it starts, by node name)

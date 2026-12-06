@@ -98,7 +98,6 @@ def test_default_fiducial_nodes():
     names = stack.node_names(o)
     assert {'/apriltag_throttle', '/aruco_detector_node'} <= set(names)
     assert '/apriltag' not in names
-    assert '/docking_node' in names
 
 
 def test_perception_apriltag_ros_detector():
@@ -150,10 +149,17 @@ def test_the_manifest_declares_every_started_package():
 
 def test_docking_node_is_expected_only_with_docking():
     """Navigation starts docking_node only when asked; health then expects it, else not."""
-    assert stack.Options.docking is True
-    on, off = options(), options(docking=False)
+    on, off = options(docking=True), options(docking=False)
     assert by_package(stack.compose(on))['dharma_navigation'].arguments['docking'] == 'true'
     assert by_package(stack.compose(off))['dharma_navigation'].arguments['docking'] == 'false'
     assert '/docking_node' in stack.node_names(on)
     assert '/docking_node' not in stack.node_names(off)
     assert 'docking_node' in stack.known_sections()
+
+
+def test_docking_is_off_by_default():
+    """A product turns docking on (config/bringup.yaml); without it navigation gets false."""
+    assert stack.Options.docking is False
+    o = options()
+    assert by_package(stack.compose(o))['dharma_navigation'].arguments['docking'] == 'false'
+    assert '/docking_node' not in stack.node_names(o)

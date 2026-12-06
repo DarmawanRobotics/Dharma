@@ -59,6 +59,11 @@ versions follow [SemVer](https://semver.org).
   instead of the product's `config/robot.yaml`, so the simulator runs before the product's robot
   is measured. `robot()` still reads the product's file.
 
+- **Breaking:** docking is off unless the product turns it on: `Options.docking` and the launch
+  argument `docking` default to `false`, so navigation gets `docking:=false`, no `docking_node`
+  starts and health does not expect it. A product with a dock sets `docking: true` in its
+  `config/bringup.yaml` (or `sim: {docking: true}` for the simulator only).
+
 ### Removed
 
 - `Include.remappings`: no component used it, and a remapping set by the composition would hide a
