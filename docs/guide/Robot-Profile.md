@@ -216,7 +216,9 @@ Both launch files take the driver topics from `robot.driver`: the control mux pu
 `cmd_vel_topic`, navigation reads `battery_topic` and `odom_topic`, the odometry monitor
 `odom_topic`, health watches `battery_topic`, and `robot_driver` is started with
 `namespace:=<driver.namespace>`. A set `robot_ns` argument (or `ROBOT_NS`) replaces
-`driver.namespace`; relative topics move with it. An empty `cmd_vel_topic` stops the launch. An
+`driver.namespace`; relative topics move with it, and every node and the simulator get a robot
+file with that namespace, so nodes that read `robot.driver` (health's driver check) agree. An
+empty `cmd_vel_topic` stops the launch. An
 empty `odom_topic` or `battery_topic` means none: navigation subscribes the hidden topic
 `/_none/odom` or `/_none/battery`, which nothing publishes, and health watches no battery. The
 tmux layouts (`scripts/start_tmux.sh`) take the same namespace and topics from the robot file

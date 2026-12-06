@@ -50,8 +50,8 @@ What the launch does:
    reason); the start line names the described LiDARs and odometry method. A field that must be
    measured (`base_height`, the footprint and the limits, `bringup.MEASURED`) and is missing from
    `robot_params` stops the launch too; the error names every missing one. The driver topics
-   come from `robot.driver` (a set `robot_ns` replaces its namespace; relative topics move with
-   it). The launch still follows a set `odometry`: it warns when `robot_ns` or
+   come from `robot.driver` (a set `robot_ns` replaces its namespace, also in the robot file the
+   nodes get; relative topics move with it). The launch still follows a set `odometry`: it warns when `robot_ns` or
    `robot.odometry.method` differ from the robot file (empty method equals `external`; the
    simulator's odometry is not compared), and it names every set parameter of the `bringup`
    section as not used yet (start those drivers elsewhere, e.g. with `robot_driver`). The template's

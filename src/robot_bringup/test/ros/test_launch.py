@@ -185,6 +185,20 @@ def test_health_watches_the_battery_of_robot_ns(packages):
         assert not [t for t in topics if t.startswith('/robot/battery')], name
 
 
+def test_nodes_read_the_namespace_of_robot_ns(packages):
+    # Health's driver check and the simulator read robot.driver from robot_params.
+    launch = load_launch('sim.launch.py')
+    sim = {**launch.SIM_DEFAULTS, 'world': '', 'scenario': '', 'rviz': 'false'}
+    for name, extra in (('robot.launch.py', {}), ('sim.launch.py', sim)):
+        actions = load_launch(name).launch_setup(context(**extra, robot_ns='fleet/r1'))
+        for package in ('dharma_health', 'dharma_control', *(['dharma_sim'] if extra else [])):
+            robot_params = include_arguments(actions, package)['robot_params']
+            robot = bringup.load_params(robot_params)['/**']['ros__parameters']['robot']
+            assert robot['driver']['namespace'] == 'fleet/r1', (name, package)
+        notes = [text(a.msg) for a in actions if isinstance(a, LogInfo)]
+        assert any('robot_ns:=fleet/r1' in n for n in notes), notes  # still named
+
+
 def test_a_listed_battery_entry_is_kept(packages, tmp_path):
     extra = tmp_path / 'site.yaml'
     topics = ['/livox/lidar:5.0', '/robot/battery:0.2:0']

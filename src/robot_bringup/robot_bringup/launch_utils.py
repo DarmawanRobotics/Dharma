@@ -107,6 +107,11 @@ def resolve(arg, sim: bool = False):
         files.append(share(PACKAGE, 'config', 'sim.yaml'))
     files.append(bringup.existing_file('params_file', arg('params_file')))
     options = _options(arg, robot_params, sim, profile.driver)
+    described = profile  # the robot file as written: what the warnings compare with
+    if options.robot_ns != profile.driver.namespace.strip('/'):
+        # Nodes that read robot.driver (health's driver check, the simulator) see robot_ns too.
+        robot = wiring.robot_with_namespace(bringup.load_params(robot_params), options.robot_ns)
+        options = replace(options, robot_params=bringup.write_params(robot))
     if options.start_mapping and not options.site:
         raise bringup.BringupError('start_mapping:=true needs site:=<name>')
     written = bringup.merge_files(files)
@@ -146,7 +151,7 @@ def resolve(arg, sim: bool = False):
     options = replace(options, params_file=bringup.write_params(data))
     used = ', '.join(f for f in files if f)
     odometry = None if sim else options.odometry  # sim: the simulator is the odometry
-    conflicts = bringup.description_conflicts(profile, options.robot_ns, odometry)
+    conflicts = bringup.description_conflicts(described, options.robot_ns, odometry)
     unused = bringup.unused_bringup(bringup.load_params(robot_params))
     notes = [
         LogInfo(

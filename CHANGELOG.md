@@ -95,7 +95,8 @@ versions follow [SemVer](https://semver.org).
   empty), and `robot_driver` starts with the described namespace. The namespace may be empty and a
   topic absolute (`/cmd_vel`). The `robot_ns` argument (`ROBOT_NS`) now defaults to empty, meaning
   the robot file's namespace, instead of `robot`; a set value replaces it, with a warning when it
-  differs. An empty `cmd_vel_topic` stops the launch, since the control mux would publish
+  differs, and every node (and the simulator) gets a robot file whose `robot.driver.namespace` is
+  that value, so health's driver check watches the topics the mux publishes. An empty `cmd_vel_topic` stops the launch, since the control mux would publish
   `/cmd_vel` instead. An empty `odom_topic` or `battery_topic` means the driver has none:
   navigation subscribes the hidden topic `/_none/odom` or `/_none/battery`, which nothing
   publishes, instead of falling back to `/odom` or `/battery`. `scripts/provision.sh` writes
