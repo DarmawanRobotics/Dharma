@@ -141,6 +141,17 @@ versions follow [SemVer](https://semver.org).
 - `docs/guide/Safety.md` follows dharma_control (dharma_navigation #18): in REMOTE a sector
   without fresh data counts as blocked, so with one of several LiDARs dead the robot creeps only
   toward the sectors it sees, and a stale or fully blind scan allows turning in place only.
+- `docs/guide/Safety.md` follows dharma_control (dharma_navigation #23 and #24): in REMOTE
+  turning is limited toward sectors without data as well, and a stale or fully blind scan allows
+  no motion at all, not even turning in place. It documents the per-robot switch
+  `field.in_remote` (REMOTE obstacle avoidance, default true): off, for robots without rear
+  coverage, REMOTE ignores the safety scan, the e-stop and the speed limits stay, and
+  `diagnostics` shows a lasting WARN.
+- `docs/guide/FAQ.md` and the manual follow the same change: the FAQ answer for a covered LiDAR
+  no longer promises a creep speed in REMOTE, the manual's protective field section describes
+  the turning limit, the no-motion rule and the runtime switch, `params_control.tex` is
+  regenerated against dharma_navigation #24 (`field.in_remote` is live), and the safety case
+  cites the tests of the no-motion rule and of the WARN.
 - The template's `config/robot.yaml` has no value for the fields that must be measured
   (`base_height`, the footprint and the limits): it lists each in a comment marked `# measured`,
   so `robot.launch.py` with the template alone stops and names all eleven, instead of driving a
