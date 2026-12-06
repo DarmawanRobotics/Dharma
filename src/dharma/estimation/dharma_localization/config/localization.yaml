@@ -12,6 +12,8 @@ localization_node:
     imu_frame: livox_imu_frame # the same physical frame in the URDF
 
     leveling: # odom gravity-aligned: roll/pitch of base_link at start removed
+      # The IMU header frame must be on TF: samples are turned into imu_frame by it, and a sample
+      # with no TF is ignored. livox_ros_driver2 stamps its IMU livox_frame: keep it in the URDF.
       imu_topic: livox/imu
 
     tag:

@@ -30,6 +30,7 @@ class BridgeInput:
         self.relevel = True  # (re)compute the bridge: at start and after an odometry restart
         self.static = StaticTransforms(node)
         self.imu_rotations: dict[str, np.ndarray] = {}  # header frame -> into imu_frame axes
+        self.no_tf = ''  # header frame of the last IMU sample ignored for lack of TF
         if lv.enabled:
             node.create_subscription(Imu, lv.imu_topic, self.on_imu, SENSOR, callback_group=group)
 
@@ -60,6 +61,8 @@ class BridgeInput:
             )
             return False
         level, decided, reason = self.leveler.level(base_imu, lio.matrix, node.now())
+        if reason and self.no_tf:
+            reason = f'{reason}; IMU frame {self.no_tf!r} has no TF to {cfg.imu_frame!r}'
         if not decided:
             node.log.info('waiting to level odom', reason=reason, throttle=5.0)
             return False
@@ -84,6 +87,7 @@ class BridgeInput:
             return
         frame = msg.header.frame_id
         rotation = self.imu_rotation(frame)
+        self.no_tf = '' if rotation is not None else frame
         if rotation is None:
             imu_frame = self.node.config.value.imu_frame
             self.node.log.warning(

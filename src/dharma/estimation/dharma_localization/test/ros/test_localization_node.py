@@ -196,3 +196,29 @@ def test_imu_mounted_on_its_side_levels_through_its_tf(tmp_path):
         assert tilt_of(lookup(harness, 'odom', 'base_link')) == pytest.approx(START_TILT, abs=0.01)
     finally:
         harness.close()
+
+
+def test_imu_frame_without_tf_is_not_used_unrotated(tmp_path):
+    """An IMU whose header frame has no TF is ignored: with timeout 0 the bridge waits."""
+    values = {'sites_dir': str(tmp_path), 'leveling.window_sec': 0.3, 'leveling.timeout_sec': 0.0}
+    harness = Harness('lost_imu', values, imu_header='imu_nowhere')
+    try:  # its samples would level (no mount): only dropping them keeps the bridge down
+        assert not harness.bridge_up(3.0)
+        ignored = harness.records.find('IMU sample ignored: no TF to its frame')
+        assert ignored and ignored[0].fields['frame'] == 'imu_nowhere'
+        assert ignored[0].fields['to'] == 'livox_imu_frame'
+    finally:
+        harness.close()
+
+
+def test_imu_frame_without_tf_is_named_when_not_leveled(tmp_path):
+    """After the timeout the bridge goes up unleveled and the warning names the missing frame."""
+    values = {'sites_dir': str(tmp_path), 'leveling.window_sec': 0.3, 'leveling.timeout_sec': 1.0}
+    harness = Harness('lost_imu_timeout', values, imu_header='imu_nowhere')
+    try:
+        assert harness.bridge_up()
+        assert not harness.node.odometry.bridge.leveled
+        warned = harness.records.find('odom not gravity-aligned')
+        assert warned and 'imu_nowhere' in warned[0].fields['reason']
+    finally:
+        harness.close()
