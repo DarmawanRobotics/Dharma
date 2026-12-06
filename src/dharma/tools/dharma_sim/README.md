@@ -42,6 +42,20 @@ With dharma_localization's bridge (`odom -> camera_init`, `body -> base_link`) t
 `odom -> base_link`; the IMU lets the bridge level at once, and the cloud is dense enough for
 dharma_perception (well above `blind.min_points` in the height band).
 
+The topics and frames above are the defaults. The robot description (`robot.*`, see
+[dharma_utils](https://github.com/DarmawanRobotics/dharma_utils)) replaces them where it sets a
+value:
+
+| Described                                                      | Replaces                                                                             |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `robot.odometry.topic` / `cloud_topic`                         | `Odometry` / `cloud_registered_body`                                                 |
+| `robot.odometry.world_frame` / `body_frame`                    | `lio_odom_frame` / `lio_body_frame` (`camera_init` / `body`)                         |
+| the IMU `robot.odometry.imu` names, else the first listed one  | `imu_topic` and `lidar.imu_frame` (an IMU without a `frame` keeps `lidar.imu_frame`) |
+| any `robot.driver.*` parameter: its namespace, topics and type | `robot_ns`; an empty driver topic is not used; `twist_stamped` takes `TwistStamped`  |
+
+Without a description the node behaves as before. The LiDAR sections (`robot.sensors.lidar.*`)
+are declared but not simulated: the scan is the estimator's cloud.
+
 The tag camera publishes what a detector on a real camera does (dharma_perception's
 `aruco_detector_node`, apriltag_ros): each tag under the optical frame of the camera
 (`camera.frame`: z ahead, x right, y down) with the stamp of its image, and the camera on the

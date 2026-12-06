@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from geometry_msgs.msg import PoseArray, PoseStamped, PoseWithCovarianceStamped, Twist
+from geometry_msgs.msg import (
+    PoseArray,
+    PoseStamped,
+    PoseWithCovarianceStamped,
+    Twist,
+    TwistStamped,
+)
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import BatteryState, Imu, PointCloud2
 from std_msgs.msg import Bool
@@ -10,6 +16,7 @@ from std_srvs.srv import Trigger
 
 from dharma_interfaces.msg import LocalizationStatus
 from dharma_sim.core.config import SimConfig
+from dharma_sim.core.interfaces import interfaces
 from dharma_sim.core.odometry import lio_transform, point_velocity
 from dharma_sim.core.scenario import Scenario, load_scenario
 from dharma_sim.core.simulation import Simulation
@@ -17,12 +24,9 @@ from dharma_sim.core.world import World
 from dharma_sim.utils import conversions as conv
 from dharma_sim.utils.files import scenario_file, world_file
 from dharma_utils.math import make_transform
-from dharma_utils.ros import LATCHED, DharmaNode, run
+from dharma_utils.ros import LATCHED, DharmaNode, compat, run
 from dharma_utils.ros.pointcloud import xyz_cloud
 from dharma_utils.ros.time import to_stamp
-
-LIO_ODOMETRY_TOPIC = 'Odometry'  # FAST-LIO's outputs, relative: /<namespace>/Odometry
-LIO_CLOUD_TOPIC = 'cloud_registered_body'
 
 
 class SimRobotNode(DharmaNode):
@@ -32,6 +36,8 @@ class SimRobotNode(DharmaNode):
         super().__init__('sim_robot_node', **kwargs)
         self.live = self.declare_config(SimConfig)
         self.robot = self.declare_robot().value
+        given = compat.parameter_overrides(self)
+        driver_given = any(name.startswith('robot.driver.') for name in given)
         world_path = world_file(self.live.world_file)
         world = World.from_yaml(world_path)
         path = scenario_file(self.live.scenario_file)
@@ -39,6 +45,7 @@ class SimRobotNode(DharmaNode):
         self.sim = Simulation(self.live.value, self.robot, world, scenario)
         self.cfg = cfg = self.sim.config
         self.frames = self.robot.frames
+        self.io = interfaces(cfg, self.robot, self.declare_sensors(), driver_given)
         self.base_imu = make_transform(cfg.lidar.imu_in_base)
         self.localization: int | None = None  # LocalizationStatus.state, None: never heard
         self._collision_sent: bool | None = None
@@ -48,21 +55,26 @@ class SimRobotNode(DharmaNode):
         self.log.info(
             'sim ready', world=world_path, scenario=path or 'none', seed=cfg.seed,
             walls=len(world.segments), pillars=len(world.circles), start=str(world.start),
+            cmd_vel=self.io.cmd_vel or 'none', odometry=self.io.lio_topic, imu=self.io.imu_topic,
         )  # fmt: skip
 
     def _create_interfaces(self, cfg: SimConfig):
-        ns = cfg.robot_ns.strip('/')
-        driver = (lambda name: f'/{ns}/{name}') if ns else (lambda name: name)
-        self._lio_pub = self.create_publisher(Odometry, LIO_ODOMETRY_TOPIC, 20)
-        self._cloud_pub = self.create_publisher(PointCloud2, LIO_CLOUD_TOPIC, 5)
-        self._imu_pub = self.create_publisher(Imu, cfg.imu_topic, 50)
-        self._odom_pub = self.create_publisher(Odometry, driver('odom'), 20)
-        self._battery_pub = self.create_publisher(BatteryState, driver('battery'), 5)
+        io = self.io
+        self._lio_pub = self.create_publisher(Odometry, io.lio_topic, 20)
+        self._cloud_pub = self.create_publisher(PointCloud2, io.cloud_topic, 5)
+        self._imu_pub = self.create_publisher(Imu, io.imu_topic, 50)
+        self._odom_pub = self.create_publisher(Odometry, io.odom, 20) if io.odom else None
+        self._battery_pub = (
+            self.create_publisher(BatteryState, io.battery, 5) if io.battery else None
+        )
         self._truth_pub = self.create_publisher(PoseStamped, 'sim/ground_truth', 10)
         self._collision_pub = self.latched(Bool, 'sim/collision')
         if cfg.initial_pose_hz > 0.0:  # off by default: the true pose hides localization faults
             self._initial_pub = self.create_publisher(PoseWithCovarianceStamped, 'initialpose', 1)
-        self.create_subscription(Twist, driver('cmd_vel'), self.on_cmd, 10)
+        if io.cmd_vel:
+            stamped = io.cmd_vel_type == 'twist_stamped'
+            command = (TwistStamped, self.on_cmd_stamped) if stamped else (Twist, self.on_cmd)
+            self.create_subscription(command[0], io.cmd_vel, command[1], 10)
         self.create_subscription(PoseArray, 'sim/obstacles', self.on_obstacles, 10)
         self.create_subscription(
             LocalizationStatus, 'localization/status', self.on_localization, LATCHED
@@ -100,6 +112,10 @@ class SimRobotNode(DharmaNode):
     def on_cmd(self, msg: Twist):
         """Take a velocity command like the robot driver does."""
         self.sim.command(self.now(), conv.twist_from_msg(msg))
+
+    def on_cmd_stamped(self, msg: TwistStamped):
+        """Take a stamped velocity command (robot.driver.cmd_vel_type twist_stamped)."""
+        self.on_cmd(msg.twist)
 
     def on_obstacles(self, msg: PoseArray):
         """Replace the dynamic obstacles (people, boxes) with circles at these map positions."""
@@ -151,9 +167,11 @@ class SimRobotNode(DharmaNode):
         lio = lio_transform(sample.odom_base.to_matrix(), self.base_imu)
         imu_xy = (float(self.base_imu[0, 3]), float(self.base_imu[1, 3]))
         velocity = (*point_velocity(sample.twist, imu_xy), sample.twist.wz)
-        parent, body = self.cfg.lio_odom_frame, self.cfg.lio_body_frame
+        parent, body = self.io.world_frame, self.io.body_frame
         self._lio_pub.publish(conv.odometry_msg(sample.stamp, parent, body, lio, velocity))
         self.tf_out.send(lio, parent, body, to_stamp(sample.stamp))
+        if self._odom_pub is None:
+            return
         twist = (sample.twist.vx, sample.twist.vy, sample.twist.wz)
         self._odom_pub.publish(
             conv.odometry_msg(sample.stamp, self.frames.odom, self.frames.base, None, twist)
@@ -165,7 +183,7 @@ class SimRobotNode(DharmaNode):
         if scan is None:
             return
         points = scan.points - self.cfg.lidar.imu_xyz  # livox_frame -> IMU: a pure offset
-        header = conv.header(scan.stamp, self.cfg.lio_body_frame)
+        header = conv.header(scan.stamp, self.io.body_frame)
         self._cloud_pub.publish(xyz_cloud(header, points))
 
     def publish_imu(self):
@@ -173,10 +191,12 @@ class SimRobotNode(DharmaNode):
         now = self.now()
         sample = self.sim.imu(now)
         if sample is not None:
-            self._imu_pub.publish(conv.imu_msg(now, self.cfg.lidar.imu_frame, *sample))
+            self._imu_pub.publish(conv.imu_msg(now, self.io.imu_frame, *sample))
 
     def publish_battery(self):
         """Publish the battery once a second."""
+        if self._battery_pub is None:
+            return
         charging = self.sim.station.charging
         self._battery_pub.publish(conv.battery_msg(self.now(), self.sim.battery, charging))
 
@@ -201,7 +221,7 @@ class SimRobotNode(DharmaNode):
         lidar, base = self.cfg.lidar, self.frames.base
         transforms = [
             (make_transform(lidar.mount_xyz), base, lidar.frame),
-            (make_transform(lidar.imu_xyz), lidar.frame, lidar.imu_frame),
+            (make_transform(lidar.imu_xyz), lidar.frame, self.io.imu_frame),
         ]
         if self.camera_on:
             transforms.append((self.sim.camera.base_camera, base, self.cfg.camera.frame))

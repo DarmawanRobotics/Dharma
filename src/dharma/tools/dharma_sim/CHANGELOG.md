@@ -18,6 +18,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   sitting on the contacts and fills the battery (`charge_per_hour`), and `battery` reports
   `power_supply_status` (charging, full, discharging). mall_loop has `charging_dock` on the
   west wall, so dharma_navigation's `docking_node` docks in the simulator.
+- Topics and frames from the robot description: `robot.odometry` (`topic`, `cloud_topic`,
+  `world_frame`, `body_frame`) names the estimator outputs, the IMU that `robot.odometry.imu`
+  names (else the first in `robot.sensors.imus`) gives the IMU topic and frame, and any
+  `robot.driver.*` parameter makes the driver topics, namespace and command type
+  (`twist_stamped`) those of the description instead of `robot_ns`. A described empty driver
+  topic is not used. Without a description the topics and frames are unchanged.
 
 ### Changed
 
