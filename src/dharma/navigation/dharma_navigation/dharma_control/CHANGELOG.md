@@ -39,7 +39,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   counts those sectors as blocked too: the yaw rate is limited as if an obstacle filled the ring
   the turning body sweeps in each sector without data, so the robot turns only while no corner
   swings into one (turning away from a silent side is allowed). With `field.in_remote: false`
-  REMOTE stays capped only.
+  REMOTE stays capped only. `field.in_remote` is read only at start: to drive a robot whose
+  scan is stale or fully blind, relaunch with `field.in_remote:=false`.
 - The launch file builds the parameters with `dharma_utils.ros.launch.parameters` (`boolean`,
   `sim_time`, `parameter_files`) instead of parsing `use_sim_time` and assembling the list
   itself. Two behaviour changes come with it: `use_sim_time:=` with a word that is not a

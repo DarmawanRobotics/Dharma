@@ -102,7 +102,9 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   obstacle filled the ring the turning body sweeps there). With one of two LiDARs silent it
   creeps toward the side the other one covers and does not turn when a corner would swing
   into the silent side; with a fully blind or a stale scan it does not move at all. With
-  `field.in_remote: false` REMOTE is only capped.
+  `field.in_remote: false` REMOTE is only capped. `field.in_remote` is read only at start, so
+  driving a robot with a stale or fully blind scan in REMOTE needs a relaunch with
+  `field.in_remote:=false`.
 - **Command type.** `cmd_vel` is a `geometry_msgs/Twist` by default. With
   `robot.driver.cmd_vel_type: twist_stamped` it is a `geometry_msgs/TwistStamped`, stamped with
   the node clock at publishing and in `robot.frames.base`, for drivers that take only stamped
