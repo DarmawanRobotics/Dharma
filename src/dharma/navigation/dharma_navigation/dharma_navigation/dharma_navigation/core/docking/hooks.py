@@ -7,7 +7,7 @@ from dharma_navigation.core.docking.state import BUSY, D, DockInputs, HookReques
 HOOK_GROUPS = ('engage', 'start_charge', 'stop_charge', 'release')
 
 
-class SeatedPhases:
+class HookPhases:
     """Mixin of Docking: the states driven by the robot's Trigger hooks."""
 
     answer: tuple[bool, str] | None = None
@@ -32,7 +32,7 @@ class SeatedPhases:
         self.answer = (bool(ok), message)
         return True
 
-    def _start_seated(self):
+    def _start_on_dock(self):
         """Stop on the dock (one zero), then call the engage hooks (none: start charging)."""
         self.zero_once = True
         if self._has('engage'):
@@ -84,7 +84,7 @@ class SeatedPhases:
             self._fail(f'{what} failed: {message or "no reason given"}')
         return ok
 
-    def _seated(self, inputs: DockInputs, dt: float):
+    def _hook_phases(self, inputs: DockInputs, dt: float):
         """Run one tick of ENGAGING, CHARGING, DOCKED or the hook steps of UNDOCKING."""
         self.clock.run(dt)
         handler = {

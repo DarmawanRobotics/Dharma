@@ -60,7 +60,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   `hooks.release` (was `hooks.stand`), with `hooks.engage_settle_sec` and
   `hooks.release_settle_sec`. An old name stops `docking_node` with an error that names the new
   one, instead of being ignored as an unknown parameter (a legged robot would then dock
-  without sitting down or charging). Rename the keys in the product's configuration.
+  without sitting down or charging). Rename the keys in the product's configuration. The
+  `APPROACHING` status message reads `approaching the dock` (was `walking to the dock`), and
+  the hook phases live in `core/docking/hooks.py` (`HookPhases`, was `seated.py`).
 - Docking: `charge.confirm_timeout_sec` defaults to 0 (charging is not confirmed), because the
   driver contract does not promise `power_supply_status`; a robot whose battery reports
   charging sets it (30 s was the default). A hook group without services now skips its step
@@ -210,9 +212,6 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
-- `navigation.launch.py` takes a `docking` argument (default true, so nothing changes):
-  `docking:=false` starts no `docking_node`, for a robot without a dock. A word that is not a
-  boolean stops the launch.
 - `core/` packages of pure Python (config, planning, path, controllers, avoidance, shift,
   follower) with unit tests; nodes on `DharmaNode` with typed, validated parameters.
 - Controller and avoidance registries, open to entry points `dharma.controllers` and
@@ -262,9 +261,6 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
-- `navigation.launch.py` takes a `docking` argument (default true, so nothing changes):
-  `docking:=false` starts no `docking_node`, for a robot without a dock. A word that is not a
-  boolean stops the launch.
 - CI builds and tests on ROS 2 Humble and Jazzy.
 - `docs/` with a short overview.
 
@@ -276,9 +272,6 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
-- `navigation.launch.py` takes a `docking` argument (default true, so nothing changes):
-  `docking:=false` starts no `docking_node`, for a robot without a dock. A word that is not a
-  boolean stops the launch.
 - Split out of Molly (with the Pashupati history it grew from) as part of the Dharma stack.
 
 ### Changed
