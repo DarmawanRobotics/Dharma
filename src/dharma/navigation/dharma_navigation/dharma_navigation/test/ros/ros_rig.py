@@ -80,15 +80,20 @@ def call(spinner, node, srv_type, name: str, timeout: float = 10.0, **fields):
     return spinner.call(node.create_client(srv_type, name), request, timeout)
 
 
+def listen(node, msg_type, topic: str, callback, qos=10):
+    """Subscribe without QoS event handlers: they busy-wake the executor the tested node is on."""
+    return node.create_subscription(
+        msg_type, topic, callback, qos, event_callbacks=compat.no_event_handlers()
+    )
+
+
 class Inbox:
-    """Keep every message on a topic, without QoS event handlers (they busy-wake the executor)."""
+    """Keep every message on a topic (listen(), not the Collector of dharma_utils)."""
 
     def __init__(self, node, msg_type, topic: str, qos=10):
         self.messages: list = []
         self._lock = threading.Lock()
-        node.create_subscription(
-            msg_type, topic, self._on_msg, qos, event_callbacks=compat.no_event_handlers()
-        )
+        listen(node, msg_type, topic, self._on_msg, qos)
 
     def _on_msg(self, msg):
         with self._lock:

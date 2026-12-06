@@ -9,14 +9,14 @@ from geometry_msgs.msg import Twist, Vector3
 import pytest
 import rclpy
 from rclpy.parameter import Parameter
-from ros_rig import spin
+from ros_rig import Inbox, spin
 from visualization_msgs.msg import MarkerArray
 
 from dharma_interfaces.msg import AvoidanceCommand, SectorScan
 from dharma_navigation.core.avoidance import POLICIES, AvoidanceOut, AvoidancePolicy
 from dharma_navigation.obstacle_avoidance_node import ObstacleAvoidanceNode
 from dharma_utils.config import param
-from dharma_utils.testing import Collector, wait_for
+from dharma_utils.testing import wait_for
 
 
 def scan(value: float) -> SectorScan:
@@ -30,7 +30,7 @@ def test_blind_scan_is_an_emergency(ros):
     """F1: all sectors BLOCKED (0) or NaN: emergency, speed 0."""
     node = ObstacleAvoidanceNode()
     helper = rclpy.create_node('avoidance_helper')
-    out = Collector(helper, AvoidanceCommand, 'navigation/avoidance')
+    out = Inbox(helper, AvoidanceCommand, 'navigation/avoidance')
     pub = helper.create_publisher(SectorScan, 'perception/sector_scan', 10)
     spinner = spin(node, helper)
     try:
@@ -64,7 +64,7 @@ def test_reversing_looks_behind_on_a_360_scan(ros):
     """360 deg avoidance: an obstacle behind matters only while navigation reverses."""
     node = ObstacleAvoidanceNode()
     helper = rclpy.create_node('avoidance_helper_360')
-    out = Collector(helper, AvoidanceCommand, 'navigation/avoidance')
+    out = Inbox(helper, AvoidanceCommand, 'navigation/avoidance')
     pub = helper.create_publisher(SectorScan, 'perception/sector_scan', 10)
     cmd = helper.create_publisher(Twist, 'control/nav_cmd_vel', 10)
     spinner = spin(node, helper)
@@ -131,7 +131,7 @@ def test_safe_distance_inside_the_emergency_reach_is_refused(ros):
 def test_the_emergency_marker_shows_the_reach_in_the_direction_of_travel(ros):
     node = ObstacleAvoidanceNode()
     helper = rclpy.create_node('avoidance_helper_markers')
-    markers = Collector(helper, MarkerArray, 'navigation/avoidance_markers')
+    markers = Inbox(helper, MarkerArray, 'navigation/avoidance_markers')
     pub = helper.create_publisher(SectorScan, 'perception/sector_scan', 10)
     cmd = helper.create_publisher(Twist, 'control/nav_cmd_vel', 10)
     spinner = spin(node, helper)
