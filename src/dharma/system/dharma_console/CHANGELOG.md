@@ -36,6 +36,11 @@ versions follow [SemVer](https://semver.org).
   section under any other namespace, such as `/front/lidar` beside `/rear/lidar`, stays a node of
   its own. A site file edit given a slashed node name (`/<node>`, `/**/<node>`) now finds the
   existing section instead of replacing it with a new one that dropped its other values.
+- menuconfig: a parameter file with two sections of one node (for example `<node>` and
+  `/**/<node>`) is refused with an error naming both keys. Until now their values were merged,
+  so the menu could show a value the robot does not get, and an edit or a reset reached only one
+  of the two sections. A product or package file of that kind is reported and left out; a site
+  file of that kind stops menuconfig.
 
 ## [0.2.0] - 2026-11-15
 

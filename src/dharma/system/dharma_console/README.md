@@ -57,7 +57,9 @@ In every one of these files a node's section may be keyed `<node>`, `/<node>`, `
 applies to every node. On Foxy a section in a product or site file reaches a node under a
 namespace only by its full name, so write such sections by hand as `/<namespace>/<node>`. A
 section under any other namespace (`/front/lidar`, `/rear/lidar`) is a node of its own. A
-section that already exists in the site file keeps its key when menuconfig edits it.
+section that already exists in the site file keeps its key when menuconfig edits it. A file may
+hold only one section per node: menuconfig refuses a file with two (say `<node>` and
+`/**/<node>`), because which one wins differs between distros and an edit would reach only one.
 
 A tap selects a line, a second tap on it opens or edits it (`Enter`); the buttons are
 `[Save]`, `[Find]`, `[Help]`, `[Default]`, `[Back]`, `[Monitor]` and `[Quit]`. Dialogs take taps

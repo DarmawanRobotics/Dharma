@@ -52,11 +52,17 @@ def parse_params(data: Any, source: str = '', namespace: str = '') -> dict[str, 
     if not isinstance(data, dict):
         raise ParamsError(f'{source}: expected a mapping of node names')
     out: dict[str, dict[str, Any]] = {}
+    keys: dict[str, str] = {}
     for name, section in data.items():
         params = section.get('ros__parameters') if isinstance(section, dict) else None
         if not isinstance(params, dict):
             raise ParamsError(f'{source}: "{name}" needs a ros__parameters mapping')
-        out.setdefault(node_key(name, namespace), {}).update(flatten(params))
+        node = node_key(name, namespace)
+        if node in keys:
+            # Which one wins differs between distros, and an edit could reach only one of them.
+            raise ParamsError(f'{source}: "{keys[node]}" and "{name}" are both sections of {node}')
+        keys[node] = name
+        out[node] = flatten(params)
     return out
 
 

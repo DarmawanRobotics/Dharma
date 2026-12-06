@@ -79,10 +79,26 @@ def test_layers_flatten_files_and_prefer_the_node_section(tmp_path):
 
 
 def test_a_wildcard_namespace_section_belongs_to_its_node():
-    data = parse_params(
-        {'/**/n': {'ros__parameters': {'a': 1}}, 'n': {'ros__parameters': {'b': 2}}}
-    )
-    assert data == {'n': {'a': 1, 'b': 2}}
+    assert parse_params({'/**/n': {'ros__parameters': {'a': 1}}}) == {'n': {'a': 1}}
+
+
+def test_two_sections_of_one_node_in_a_file_are_refused():
+    with pytest.raises(ParamsError, match='"/\\*\\*/n" and "n" are both sections of n'):
+        parse_params({'/**/n': {'ros__parameters': {'a': 1}}, 'n': {'ros__parameters': {'b': 2}}})
+    with pytest.raises(ParamsError, match='both sections of n'):
+        parse_params(
+            {'/**/n': {'ros__parameters': {'a': 1}}, '/m20/n': {'ros__parameters': {'b': 2}}},
+            namespace='m20',
+        )
+
+
+def test_a_site_file_with_two_sections_of_one_node_is_not_opened(tmp_path):
+    files = write_files(tmp_path)
+    with open(files['site'], 'w', encoding='utf-8') as f:
+        f.write('/**/n:\n  ros__parameters: {a: 1}\n/m20/n:\n  ros__parameters: {b: 2}\n')
+    product = Product(site_file=files['site'], namespace='m20')
+    with pytest.raises(ParamsError, match='both sections of n'):
+        open_session(product, lambda pkg: files['share'], [FakeEntry('demo', provider)])
 
 
 def test_a_full_name_section_belongs_to_its_node_in_the_robot_namespace():
