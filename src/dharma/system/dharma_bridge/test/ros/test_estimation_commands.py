@@ -64,7 +64,8 @@ def test_trip_reset_offered_with_trip_meter(rig):
 @pytest.mark.parametrize('name', sorted(SERVICES))
 def test_commands_call_their_service(rig, name):
     FakeMux(rig)
-    stack = FakeEstimation(rig.helper)
+    with rig.paused():
+        stack = FakeEstimation(rig.helper)
     pad, _ = rig.connect()
     assert run(rig, pad, 1, name) == (True, f'{SERVICES[name]} done')
     assert stack.calls == [SERVICES[name]]
