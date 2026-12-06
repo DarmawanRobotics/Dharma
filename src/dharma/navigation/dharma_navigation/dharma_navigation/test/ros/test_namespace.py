@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import fields
+from pathlib import Path
+import re
+
 from nav_msgs.msg import OccupancyGrid
 import pytest
 import rclpy
@@ -9,11 +13,13 @@ from rclpy.expand_topic_name import expand_topic_name
 from ros_rig import spin
 from test_planner_node import room_map
 
+from dharma_navigation.core.config.docking import DockHookConfig
 from dharma_navigation.docking_node import DockingNode
 from dharma_navigation.obstacle_avoidance_node import ObstacleAvoidanceNode
 from dharma_navigation.path_follower_node import PathFollowerNode
 from dharma_navigation.path_loader_node import PathLoaderNode
 from dharma_navigation.planner_node import PlannerNode
+from dharma_utils.config.spec import SPEC_KEY
 from dharma_utils.ros import LATCHED
 from dharma_utils.testing import wait_for
 
@@ -60,3 +66,12 @@ def test_planner_reads_the_map_of_its_namespace(ros):
         spinner.stop()
         planner.destroy_node()
         other.destroy_node()
+
+
+def test_hook_examples_are_relative_names():
+    """An absolute example name makes two robots that copy it call each other's hooks."""
+    docs = [f.metadata[SPEC_KEY].doc for f in fields(DockHookConfig)]
+    assert not [d for d in docs if 'e.g. /' in d]
+    text = (Path(__file__).parents[2] / 'config' / 'navigation_params.yaml').read_text()
+    comments = [line for line in text.splitlines() if line.strip().startswith('#')]
+    assert not [line for line in comments if re.search(r'hooks\.\w+: \[/', line)]

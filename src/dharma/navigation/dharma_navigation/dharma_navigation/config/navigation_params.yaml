@@ -37,7 +37,7 @@ path_follower_node:
     inspection.reverse_speed: 0.1 # m/s
     # hooks.start / hooks.stop / hooks.inspection: std_srvs/Trigger services called on start
     # (the robot moves only when all succeeded), on stop and at every stop point, e.g.
-    # hooks.inspection: [/camera/snapshot]
+    # hooks.inspection: [camera/snapshot]
 
 obstacle_avoidance_node:
   ros__parameters:
@@ -68,6 +68,6 @@ docking_node:
     goal.direction: forward
     approach.speed: 0.12 # m/s
     # Robot driver services (std_srvs/Trigger), called in order; empty: skipped, e.g.
-    # hooks.sit: [/robot/sit], hooks.charge: [/robot/charge/start],
-    # hooks.stop_charge: [/robot/charge/stop], hooks.stand: [/robot/stand]
+    # hooks.sit: [robot/sit], hooks.charge: [robot/charge/start],
+    # hooks.stop_charge: [robot/charge/stop], hooks.stand: [robot/stand]
     charge.confirm_timeout_sec: 30.0 # s for battery power_supply_status CHARGING (0: off)
