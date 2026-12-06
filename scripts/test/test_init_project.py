@@ -137,6 +137,15 @@ def test_conversion(copy):
         init.main(['--name', 'MyRobot', '--package', 'mr_bringup', '--root', str(copy)])
 
 
+def test_init_writes_the_namespace_in_one_file(copy):
+    init.main(['--name', 'MyRobot', '--package', 'mr_bringup', '--robot-ns', 'lite3',
+               '--root', str(copy)])  # fmt: skip
+    files = [p.relative_to(copy) for p in copy.rglob('*') if p.is_file() and p.suffix != '.md'
+             and 'lite3' in p.read_text(encoding='utf-8', errors='ignore')]  # fmt: skip
+    assert files == [Path('src/mr_bringup/config/bringup.yaml')]  # the README names it too
+    assert [e[0] for e in init.EDITS if '{ns}' in e[2]] == [f'{init.PKG}/config/bringup.yaml']
+
+
 def test_the_names_of_the_guide_keep_the_line_limit(copy):
     """The first lint run of a product is green: the rename pushes no line over ruff's limit."""
     init.main(['--name', 'MyRobot', '--package', 'my_robot_bringup', '--root', str(copy)])

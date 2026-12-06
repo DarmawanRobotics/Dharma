@@ -183,6 +183,14 @@ versions follow [SemVer](https://semver.org).
 
 ### Fixed
 
+- The boot service starts with the launch defaults: the environment template of
+  `scripts/provision.sh` (`/etc/<service>/robot.env`) no longer writes `ROBOT_NS=robot`,
+  `ODOMETRY=fast_lio` and `SITES_DIR=$HOME/sites`, only commented examples. A set variable wins
+  over the launch default, so the service ignored the product's namespace in
+  `config/bringup.yaml` and kept its maps in `~/sites` while a hand launch used `~/dharma/map`.
+  `scripts/setup.sh check service` warns when an existing file still sets one of them (no
+  automatic edit of `/etc`). `init_project.py` writes the namespace into `config/bringup.yaml`
+  only.
 - `scripts/start_tmux.sh robot` keeps the camera throttle and the tag detector:
   `scripts/tmux/robot.yaml` starts perception with `fiducials:=true` instead of relying on
   `perception.launch.py`'s default, which dharma_perception #6 turns off. A test checks that

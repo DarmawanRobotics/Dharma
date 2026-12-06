@@ -34,7 +34,11 @@ until the robot is measured; `sim.launch.py` uses dharma_sim's simulated robot u
 `robot_params` is set.
 
 Precedence of an argument, first wins: the command line, a set environment variable (`robot`
-only), `config/bringup.yaml`, the default of `dharma_bringup`.
+only), `config/bringup.yaml`, the default of `dharma_bringup`. The boot service
+(`scripts/setup.sh install service`) reads `/etc/<service>/robot.env`, which sets only
+`ROBOT_DRIVER` and `SITE` (empty counts as unset): the namespace comes from `config/bringup.yaml`,
+the odometry and the sites directory from the launch defaults. `scripts/setup.sh check service`
+warns when that file sets `ROBOT_NS`, `ODOMETRY` or `SITES_DIR`.
 
 ## Tests
 

@@ -167,3 +167,7 @@ A product made from the template before the composition moved to
    `add_action()` appends to it.
 7. In `config/stack.yaml`, remove the entries that restate a package default:
    `test/ros/test_composition.py` names them.
+8. On a robot already installed, delete the `ROBOT_NS`, `ODOMETRY` and `SITES_DIR` lines of
+   `/etc/<service>/robot.env` (`scripts/setup.sh check service` names them), so the service starts
+   with the launch defaults. If the maps live in `~/sites`, keep `SITES_DIR` there on purpose or
+   move them to `~/dharma/map`.

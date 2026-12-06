@@ -39,7 +39,10 @@ long loops.
 
 **Where are the maps?**
 In sites under `sites_dir` (`~/dharma/map` by default; the bringup's `sites_dir` argument sets it
-for localization, mapping and navigation together). See [Mapping and Sites](Mapping-and-Sites.md).
+for localization, mapping and navigation together). The boot service uses the same default: its
+`/etc/<service>/robot.env` no longer sets `SITES_DIR`. A robot installed before still has
+`SITES_DIR=$HOME/sites` there, and `scripts/setup.sh check service` names it: delete the line, or
+keep it on purpose. See [Mapping and Sites](Mapping-and-Sites.md).
 
 **How do I check a parameter's unit and range?**
 `ros2 param describe /<node> <name>`, the Tuning panel, or the manual's parameter tables.
