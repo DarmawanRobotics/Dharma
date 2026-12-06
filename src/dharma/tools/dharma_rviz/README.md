@@ -48,7 +48,10 @@ and fail with a message after a timeout instead of leaving buttons disabled.
   mouse wheel only once focused; ranges come from `describe_parameters` and read-only
   parameters are disabled; choices listed in a description (`(a | b)`) become a combo box;
   arrays are edited one item per line; `controller` / `policy` select which implementation
-  section is shown. **Save YAML** writes every shown value at full precision.
+  section is shown. The node list comes from the running graph (↻ lists it again), so it holds
+  the nodes under their real namespace. **Save YAML** writes every shown value at full precision,
+  keyed by the full node name (`/robot/planner_node:`), so the file matches that node under its
+  namespace.
 
 ## Usage
 

@@ -29,6 +29,12 @@ follow [SemVer](https://semver.org).
   with no stale hint, unlike the Safety panel.
 - Mission: the goal topic is relative (`goal_pose`, was `/goal_pose`), like every other panel
   topic, so a remap or a namespace now reaches it.
+- Tuning: Save YAML keys the file by the full node name (`/robot/planner_node:`, was
+  `planner_node:`); rcl reads a bare key as a root-namespace node, so a saved file did not match
+  the node when the stack runs under a namespace.
+- Tuning: the node list is filled from the running graph instead of a hard-coded list of
+  root-namespace names (`/planner_node`, ...), which failed with "not running" under the bringup
+  namespace and duplicated node names owned by other packages.
 - Build with GCC 15 (no `-include cstdint` needed): `<cstdint>` included where fixed-width
   integers are used and before the ROS headers in `tuning/param_yaml.hpp` (Humble's generated
   messages rely on it); the vendored gtest targets get it as a precompiled header.
