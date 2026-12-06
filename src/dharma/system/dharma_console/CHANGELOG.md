@@ -22,6 +22,13 @@ versions follow [SemVer](https://semver.org).
   `[Default]`, `[Back]`, `[Monitor]`, `[Quit]` buttons; dialogs take taps. Phones' SSH apps work
   without arrow or Tab keys.
 
+### Fixed
+
+- menuconfig: a parameter file section keyed `/**/<node>` (the node under any namespace, the
+  form the packages' defaults move to) counts as that node's section. Until now such a section
+  was not matched to its node, so the menu showed the dataclass default; a site file section of
+  that form is edited in place.
+
 ## [0.2.0] - 2026-11-15
 
 ### Added
