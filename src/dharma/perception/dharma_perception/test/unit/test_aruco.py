@@ -2,49 +2,38 @@
 
 from __future__ import annotations
 
+from marker_scene import SIZE, K, aruco_bitmap, facing, render
 import numpy as np
 import pytest
 
 from dharma_perception.core.aruco import ArucoConfig, ArucoDetector, to_gray
+from dharma_utils.io.sites import SiteTag
 
 cv2 = pytest.importorskip('cv2')
-K = np.array([[600.0, 0.0, 320.0], [0.0, 600.0, 240.0], [0.0, 0.0, 1.0]])
-SIZE = 0.15
+DOCK = SiteTag('dock_4', id=4, family='aruco_4x4_50', size=SIZE)
 
 
-def marker_image(marker_id: int, pixels: int = 200, pad: int = 50) -> np.ndarray:
-    aruco = cv2.aruco
-    dictionary = aruco.getPredefinedDictionary(aruco.DICT_4X4_50)
-    if hasattr(aruco, 'generateImageMarker'):
-        img = aruco.generateImageMarker(dictionary, marker_id, pixels)
-    else:  # OpenCV < 4.7
-        img = aruco.drawMarker(dictionary, marker_id, pixels)
-    return cv2.copyMakeBorder(img, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=255)
+def marker(marker_id: int, angle_deg: float = 0.0, t=(0.0, 0.0, 1.0)) -> np.ndarray:
+    bitmap = aruco_bitmap(marker_id, cv2.aruco.DICT_4X4_50)
+    return render(bitmap, facing(angle_deg), np.asarray(t))
 
 
-def render(marker_id: int, rotation: np.ndarray, t: np.ndarray) -> np.ndarray:
-    """Return a 640x480 mono8 image of the marker at rotation, t (OpenCV marker frame)."""
-    h = SIZE / 2.0
-    corners = np.array([[-h, h, 0.0], [h, h, 0.0], [h, -h, 0.0], [-h, -h, 0.0]])
-    cam = corners @ rotation.T + t
-    pix = (cam @ K.T)[:, :2] / cam[:, 2:3]
-    src = np.array([[50, 50], [250, 50], [250, 250], [50, 250]], dtype=np.float32)
-    warp = cv2.getPerspectiveTransform(src, pix.astype(np.float32))
-    return cv2.warpPerspective(marker_image(marker_id), warp, (640, 480), borderValue=255)
+def detector(*tags: SiteTag, **config) -> ArucoDetector:
+    out = ArucoDetector(ArucoConfig(**config))
+    out.set_tags(tags)
+    return out
 
 
-def yaw_rotation(angle: float) -> np.ndarray:
-    """A marker facing the camera (x right, y up, z toward it), turned about the image y axis."""
-    facing = np.diag([1.0, -1.0, -1.0])
-    c, s = np.cos(angle), np.sin(angle)
-    return np.array([[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]]) @ facing
+def test_without_tags_nothing_is_detected():
+    bare = ArucoDetector(ArucoConfig())
+    assert not bare.has_tags
+    assert bare.detect(marker(4), K, None) == []
 
 
-def test_pose_of_a_configured_marker_in_the_stack_convention():
+def test_id_4_of_aruco_4x4_50_gives_its_frame_in_the_stack_convention():
     t = np.array([0.10, -0.05, 1.2])
-    image = render(4, yaw_rotation(np.radians(20.0)), t)
-    poses = ArucoDetector(ArucoConfig()).detect(image, K, np.zeros(5))
-    assert len(poses) == 1 and poses[0].frame == 'charging_dock'
+    poses = detector(DOCK).detect(marker(4, 20.0, t), K, np.zeros(5))
+    assert len(poses) == 1 and poses[0].frame == 'dock_4' and poses[0].id == 4
     m = poses[0].matrix
     assert m[:3, 3] == pytest.approx(t, abs=0.01)
     z = m[:3, 2]  # normal toward the viewer (the camera looks along +z)
@@ -53,12 +42,49 @@ def test_pose_of_a_configured_marker_in_the_stack_convention():
     assert m[0, 0] < -0.9 and m[1, 1] > 0.9  # x to the viewer's left, y down
 
 
-def test_unconfigured_ids_and_far_markers_are_dropped():
-    image = render(7, yaw_rotation(0.0), np.array([0.0, 0.0, 1.0]))
-    assert ArucoDetector(ArucoConfig()).detect(image, K, None) == []
-    near = render(4, yaw_rotation(0.0), np.array([0.0, 0.0, 1.0]))
-    close_only = ArucoConfig(max_distance=0.5)
-    assert ArucoDetector(close_only).detect(near, K, None) == []
+def test_the_declared_size_scales_the_distance():
+    half = SiteTag('dock_4', id=4, family='aruco_4x4_50', size=SIZE / 2.0)
+    (pose,) = detector(half).detect(marker(4, t=(0.0, 0.0, 1.0)), K, None)
+    assert pose.matrix[2, 3] == pytest.approx(0.5, abs=0.01)
+
+
+def test_a_second_table_replaces_the_first():
+    found = detector(DOCK)
+    found.set_tags([SiteTag('base_map', id=7, family='aruco_4x4_50', size=SIZE)])
+    assert found.frames == ['base_map']
+    assert found.detect(marker(4), K, None) == []
+    (pose,) = found.detect(marker(7), K, None)
+    assert pose.frame == 'base_map'
+    found.set_tags([])
+    assert found.has_tags and found.detect(marker(7), K, None) == []
+
+
+def test_undeclared_ids_and_far_markers_are_dropped():
+    assert detector(DOCK).detect(marker(7), K, None) == []
+    assert detector(DOCK, max_distance=0.5).detect(marker(4), K, None) == []
+
+
+def test_incomplete_or_unknown_tags_are_skipped_and_named():
+    found = ArucoDetector(ArucoConfig())
+    skipped = found.set_tags(
+        [
+            DOCK,
+            SiteTag('no_id', family='aruco_4x4_50', size=SIZE),
+            SiteTag('no_size', id=1, family='aruco_4x4_50'),
+            SiteTag('no_family', id=2, size=SIZE),
+            SiteTag('odd_family', id=3, family='qr_code', size=SIZE),
+            SiteTag('twin', id=4, family='aruco_4x4_50', size=SIZE),
+        ]
+    )
+    assert [s.split(':')[0] for s in skipped] == [
+        'no_id',
+        'no_size',
+        'no_family',
+        'odd_family',
+        'twin',
+    ]
+    (pose,) = found.detect(marker(4), K, None)
+    assert pose.frame == 'dock_4'
 
 
 def test_to_gray_reads_ros_encodings_with_row_padding():
@@ -71,8 +97,3 @@ def test_to_gray_reads_ros_encodings_with_row_padding():
     assert to_gray(np.full(6, 9, np.uint8).tobytes(), 3, 2, 3, 'mono8').max() == 9
     with pytest.raises(ValueError, match='unsupported'):
         to_gray(b'', 1, 1, 2, 'mono16')
-
-
-def test_config_needs_one_frame_and_size_per_id():
-    assert ArucoConfig(ids=(1, 2), frames=('a',), sizes=(0.1,)).validate()
-    assert not ArucoConfig().validate()

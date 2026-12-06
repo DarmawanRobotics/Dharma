@@ -76,11 +76,9 @@ apriltag:
       frames: [base_map, charging_dock]
       sizes: [0.15, 0.15]
 
-# fiducials_detector:=aruco: ArUco markers instead of apriltag_ros, on the same throttled camera,
-# published on TF in the apriltag_ros tag convention (docking and localization use the frames).
+# fiducials_detector:=aruco: the markers the active site declares on site/tags (id, family,
+# size per TF frame in its tags.json), on the same throttled camera, published on TF in the
+# apriltag_ros tag convention (docking and localization use the frames).
 aruco_detector_node:
   ros__parameters:
-    dictionary: DICT_4X4_50 # cv2.aruco predefined dictionary of the printed markers
-    ids: [4]
-    frames: [charging_dock]
-    sizes: [0.15] # m, black square edge length
+    max_distance: 6.0 # m, poses further than this are dropped
