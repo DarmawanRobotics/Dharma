@@ -214,3 +214,36 @@ def test_a_node_under_a_namespace_reads_the_defaults_file(
             probe.destroy_node()
     finally:
         compat.try_shutdown()
+
+
+@pytest.mark.parametrize('rewrite', [False, True])
+def test_a_params_file_override_reaches_the_node_under_a_namespace(monkeypatch, tmp_path, rewrite):
+    """README: '/**/sim_robot_node' overrides config/sim.yaml under r1; a plain name does not."""
+    if not rewrite and not dl.WILDCARD_SECTIONS:
+        pytest.skip("Foxy's rcl reads no '/**/<node>' section: the launch always rewrites")
+    monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', not rewrite)
+    extra = tmp_path / 'extra.yaml'
+    extra.write_text(
+        yaml.safe_dump(
+            {
+                '/**/sim_robot_node': {'ros__parameters': {'seed': 7}},
+                'sim_robot_node': {'ros__parameters': {'rate_hz': 50.0}},
+            }
+        )
+    )
+    params, _ = configured(monkeypatch, params_file=str(extra), ros_namespace='r1')
+    compat.init()
+    try:
+        probe = rclpy.create_node(
+            'sim_robot_node',
+            namespace='r1',
+            cli_args=ros_args(params, tmp_path),
+            automatically_declare_parameters_from_overrides=True,
+        )
+        try:
+            assert probe.get_parameter('seed').value == 7
+            assert probe.get_parameter('rate_hz').value == 100.0  # plain name: root node only
+        finally:
+            probe.destroy_node()
+    finally:
+        compat.try_shutdown()

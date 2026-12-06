@@ -196,10 +196,13 @@ ros2 topic pub --once /sim/obstacles geometry_msgs/msg/PoseArray "{poses: [{posi
 | `rviz`                       | `false`                 | RViz with the [dharma_rviz](https://github.com/DarmawanRobotics/dharma_rviz) layout (a boolean word) |
 
 [config/routes/mall_loop.csv](config/routes/mall_loop.csv) is a taught loop of the mall world
-with one stop point; `site:=` copies it into the site's `routes/`. On Foxy, entries under a
-node's name win over `/**` entries whatever the file order: to change a value of `config/sim.yaml`
-in `params_file`, write it under `sim_robot_node`. Foxy's rclpy matches only `/**` and the exact
-node name, so on Foxy the launch hands the node its own copy of `config/sim.yaml` (and of each
+with one stop point; `site:=` copies it into the site's `routes/`. To change a value of
+`config/sim.yaml` in `params_file`, write it under `/**/sim_robot_node` (or `/**`): such a section
+reaches the node under any namespace and applies in file order on Foxy, Humble and Jazzy. A
+section under the plain name `sim_robot_node` reaches only the node at the root, so under a
+namespace (`/r1/sim_robot_node`) it is ignored. On Foxy a section under the full name
+(`/r1/sim_robot_node`) beats every `/**` section whatever the file order. Foxy's rclpy matches
+only `/**` and the exact node name, so on Foxy the launch hands the node its own copy of `config/sim.yaml` (and of each
 parameter file with a `/**` section) with the values under `/**`, resolved as Humble and Jazzy
 resolve them. It writes the launch arguments under the node's full name (`/sim_robot_node`, or
 `/r1/sim_robot_node` under a namespace pushed with `PushRosNamespace`), so that they still win
