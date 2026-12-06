@@ -88,7 +88,10 @@ versions follow [SemVer](https://semver.org).
   publishes `cmd_vel_topic`, navigation reads `battery_topic` and `odom_topic`, the odometry
   monitor's speed test `odom_topic`, health watches `battery_topic` (no entry when it is empty),
   and `robot_driver` starts with the described namespace. The namespace may be empty and a topic
-  absolute (`/cmd_vel`). The `robot_ns` argument (`ROBOT_NS`) now defaults to empty, meaning the
+  absolute (`/cmd_vel`). An empty `cmd_vel_topic` stops the launch, since the control mux would
+  publish `/cmd_vel` instead. An empty `odom_topic` or `battery_topic` means the driver has none:
+  navigation subscribes the hidden topic `/_none/odom` or `/_none/battery`, which nothing
+  publishes, instead of falling back to `/odom` or `/battery`. The `robot_ns` argument (`ROBOT_NS`) now defaults to empty, meaning the
   robot file's namespace; a set value replaces it, with a warning when it differs. The template's
   values give the previous topics (`/robot/cmd_vel`, `/robot/odom`, `/robot/battery`).
 - `robot.launch.py` derives package parameters from the robot file (`robot_bringup/wiring.py`):

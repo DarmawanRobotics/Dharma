@@ -8,6 +8,9 @@ HEALTH_NODE = 'health_monitor_node'
 ROUTE_NODE = 'path_loader_node'  # loads taught routes from sites_dir
 # Health watches the driver's battery: below 0.5 Hz (or never) is a warning; 0: no stamp check.
 BATTERY_HEALTH = '0.5:0'
+# Navigation always subscribes battery and odom: a driver without one gets a hidden topic nobody
+# publishes ('/_none/<name>'), since an empty argument falls back to '<name>' in the root.
+NO_TOPIC = '/_none/{}'
 
 
 @dataclass(frozen=True)
@@ -117,7 +120,10 @@ def component_arguments(o: Options) -> dict:
             'site': o.site,
             'start_mapping': 'true' if o.start_mapping else '',
         },
-        'navigation': {'battery_topic': o.battery_topic, 'odom_topic': o.odom_topic},
+        'navigation': {
+            'battery_topic': o.battery_topic or NO_TOPIC.format('battery'),
+            'odom_topic': o.odom_topic or NO_TOPIC.format('odom'),
+        },
         'control': {'cmd_vel_topic': o.cmd_vel_topic},  # the mux drives the robot
         'health': {},
     }

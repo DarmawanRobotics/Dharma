@@ -23,6 +23,7 @@ from launch_ros.actions import SetRemap
 from dharma_utils.robot import Driver
 from dharma_utils.ros.launch import group
 from robot_bringup import bringup, stack, wiring
+from robot_bringup.driver import topics as driver_topics
 
 PACKAGE = 'robot_bringup'
 PRESETS = ('dharma_odometry', 'config', 'presets')  # <method>.yaml: an estimator preset
@@ -189,14 +190,14 @@ def package_file(value: str) -> str:
 
 def _options(arg, robot_params: str, sim: bool, driver: Driver) -> stack.Options:
     """Return the validated bringup arguments (params_file is set once the files are merged)."""
-    namespace = bringup.resolve_namespace(arg('robot_ns'), driver.namespace)
+    described = driver_topics(arg('robot_ns'), driver)
     return stack.Options(
         robot_params=robot_params,
         params_file='',
-        robot_ns=namespace,
-        cmd_vel_topic=Driver.resolve(namespace, driver.cmd_vel_topic),
-        odom_topic=Driver.resolve(namespace, driver.odom_topic),
-        battery_topic=Driver.resolve(namespace, driver.battery_topic),
+        robot_ns=described.namespace,
+        cmd_vel_topic=described.cmd_vel,
+        odom_topic=described.odom,
+        battery_topic=described.battery,
         odometry='external'
         if sim
         else bringup.resolve_odometry(arg('odometry'), bringup.described_method(robot_params)),

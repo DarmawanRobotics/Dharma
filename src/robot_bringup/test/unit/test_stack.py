@@ -71,9 +71,16 @@ def test_driver_without_namespace_or_battery():
     assert includes['dharma_odometry'].arguments['leg_odom_topic'] == '/wheel/odom'
     nav = includes['dharma_navigation'].arguments
     assert nav['odom_topic'] == '/wheel/odom'
-    assert 'battery_topic' not in nav
+    # navigation remaps its 'battery' to battery_topic; left out, it would read /battery
+    assert nav['battery_topic'] == '/_none/battery'
     assert includes['dharma_control'].arguments['cmd_vel_topic'] == '/cmd_vel'
     assert stack.battery_health(o) == ''
+
+
+def test_a_driver_without_odometry_gives_navigation_a_topic_nobody_publishes():
+    includes = by_package(stack.compose(options(odom_topic='')))
+    assert includes['dharma_navigation'].arguments['odom_topic'] == '/_none/odom'
+    assert 'leg_odom_topic' not in includes['dharma_odometry'].arguments  # the speed test is off
 
 
 def test_mapping_site_and_odometry():

@@ -79,7 +79,11 @@ What the launch does:
    `GroupAction(forwarding=False)`: the scope unsets this launch's arguments instead).
 5. Points the control mux's `cmd_vel` at the driver's `cmd_vel_topic` (the only publisher);
    navigation reads its `battery_topic` and `odom_topic`, the odometry monitor its `odom_topic`
-   (relative names under the driver namespace, `/x` as written, empty: not passed).
+   (relative names under the driver namespace, `/x` as written). An empty `cmd_vel_topic` stops
+   the launch. An empty `odom_topic` or `battery_topic` means the driver has none: navigation
+   subscribes the hidden topic `/_none/odom` or `/_none/battery`, which nothing publishes
+   (navigation always subscribes both, and without the argument it would read `/odom` or
+   `/battery`), the odometry monitor's speed test stays off and health watches no battery.
 
 A robot driver package provides `launch/bringup.launch.py` (or the file named) accepting
 `namespace`; it publishes `/<ns>/odom`, `/<ns>/battery`, the LiDAR and IMU, the URDF TF, and

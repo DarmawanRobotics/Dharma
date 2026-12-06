@@ -191,9 +191,24 @@ def test_driver_topics_follow_the_robot_file(packages, tmp_path):
     assert include_arguments(actions, 'dharma_control')['cmd_vel_topic'] == '/cmd_vel'
     navigation = include_arguments(actions, 'dharma_navigation')
     assert navigation['odom_topic'] == '/wheel/odom'
-    assert 'battery_topic' not in navigation
+    assert navigation['battery_topic'] == '/_none/battery'  # a hidden topic, never /battery
     assert include_arguments(actions, 'dharma_odometry')['leg_odom_topic'] == '/wheel/odom'
     assert not [t for t in health_topics(actions) if 'battery' in t]
+
+
+def test_an_empty_driver_command_topic_stops_the_launch(packages, tmp_path):
+    # control.launch.py would publish cmd_vel in its own namespace (/cmd_vel) without a word
+    data = bringup.load_params(str(ROOT / 'config' / 'robot.yaml'))
+    data['/**']['ros__parameters']['robot']['driver']['cmd_vel_topic'] = ''
+    robot = tmp_path / 'robot.yaml'
+    robot.write_text(yaml.safe_dump(data))
+    launch = load_launch('robot.launch.py')
+    with pytest.raises(bringup.BringupError, match=r'robot\.driver\.cmd_vel_topic'):
+        launch.launch_setup(context(robot_params=str(robot)))
+    data['/**']['ros__parameters']['robot']['driver']['cmd_vel_type'] = ''
+    robot.write_text(yaml.safe_dump(data))
+    with pytest.raises(bringup.BringupError, match=r'robot\.driver\.cmd_vel_type'):
+        launch.launch_setup(context(robot_params=str(robot)))
 
 
 def test_invalid_arguments_stop_the_launch(packages):
