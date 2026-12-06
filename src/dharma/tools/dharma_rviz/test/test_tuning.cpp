@@ -11,6 +11,7 @@
 #include <QSpinBox>
 #include <QWheelEvent>
 
+#include <rcl_interfaces/srv/describe_parameters.hpp>
 #include <rcl_interfaces/srv/get_parameter_types.hpp>
 #include <rcl_interfaces/srv/get_parameters.hpp>
 #include <rcl_interfaces/srv/list_parameters.hpp>
@@ -230,7 +231,8 @@ TEST_F(TuningTest, SelectorSwitchReportsDiscardedEdits)
   EXPECT_DOUBLE_EQ(target_->get_parameter("gain").as_double(), 0.1);
 }
 
-// The client is ready only when describe_parameters answers too (Foxy: a separate client).
+// The client is ready only when describe_parameters answers too. It checks the change only on
+// Foxy, where describe is a separate client; since Galactic service_is_ready() includes describe.
 TEST_F(PanelTest, ParametersClientWaitsForDescribe)
 {
   using namespace rcl_interfaces::srv;  // NOLINT
@@ -251,11 +253,27 @@ TEST_F(PanelTest, ParametersClientWaitsForDescribe)
     base + "list_parameters",
     [](std::shared_ptr<ListParameters::Request>, std::shared_ptr<ListParameters::Response>) {});
   auto partial = std::make_shared<compat::ParametersClient>(server_, "/tuning_no_describe");
-  auto full =
-    std::make_shared<compat::ParametersClient>(server_, server_->get_fully_qualified_name());
-  ASSERT_TRUE(waitFor([&full]() { return full->ready(); }));
-  settle(0.5);  // the four services of the partial node are discovered meanwhile
+  // Evidence that the four services are discovered, so a false ready() is not slow discovery.
+  const std::vector<rclcpp::ClientBase::SharedPtr> plain{
+    server_->create_client<GetParameters>(base + "get_parameters"),
+    server_->create_client<GetParameterTypes>(base + "get_parameter_types"),
+    server_->create_client<SetParameters>(base + "set_parameters"),
+    server_->create_client<ListParameters>(base + "list_parameters")};
+  ASSERT_TRUE(waitFor([&plain]() {
+    for (const auto & client : plain) {
+      if (!client->service_is_ready()) {
+        return false;
+      }
+    }
+    return true;
+  }));
   EXPECT_FALSE(partial->ready());
+
+  using Describe = DescribeParameters;
+  auto describe = fake->create_service<Describe>(
+    base + "describe_parameters",
+    [](std::shared_ptr<Describe::Request>, std::shared_ptr<Describe::Response>) {});
+  EXPECT_TRUE(waitFor([&partial]() { return partial->ready(); }));
 }
 
 // Finding #15: the YAML export keeps every digit and the types.

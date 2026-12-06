@@ -27,9 +27,11 @@ follow [SemVer](https://semver.org).
 
 ### Fixed
 
-- Mission: the Go To box refuses a 2D Goal Pose in any frame other than `map` (empty counts as
-  map) instead of sending its x, y and yaw to `planner/go_to`, which reads them as map
-  coordinates; with a fixed frame of `odom` the robot drove to the wrong place without a warning.
+- Mission: the Go To box refuses a 2D Goal Pose in any frame other than the planner's map frame
+  (the `planner/status` header frame, `map` until the first status; empty counts as the map
+  frame, a leading `/` is ignored) instead of sending its x, y and yaw to `planner/go_to`, which
+  reads them as map coordinates; with a fixed frame of `odom` the robot drove to the wrong place
+  without a warning.
 - Mission: a grey banner says when `control/status` has not arrived yet or is older than 3 s
   (the e-stop state is unknown); before, the panel looked clear and kept the last e-stop banner
   with no stale hint, unlike the Safety panel.
