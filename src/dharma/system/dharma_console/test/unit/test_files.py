@@ -80,10 +80,22 @@ def test_a_new_section_is_keyed_for_the_node_under_any_namespace():
 def test_a_new_section_of_a_node_outside_the_namespace_keeps_its_name():
     site = SiteFile('', 'm20')
     site.set('/k', 'a', 1)
-    site.set('front/lidar', 'b', 2)
+    site.set('/front/lidar', 'b', 2)
     assert site.text() == (
         '/k:\n  ros__parameters:\n    a: 1\n/front/lidar:\n  ros__parameters:\n    b: 2\n'
     )
+
+
+def test_a_sub_node_of_the_robot_is_keyed_by_its_full_name():
+    site = SiteFile('/front/lidar:\n  ros__parameters:\n    a: 1\n', 'm20')
+    site.set('front/lidar', 'b', 2)
+    assert site.text() == (
+        '/front/lidar:\n  ros__parameters:\n    a: 1\n'
+        '/m20/front/lidar:\n  ros__parameters:\n    b: 2\n'
+    )
+    wild = SiteFile('/**/front/lidar:\n  ros__parameters:\n    a: 1\n', 'm20')
+    wild.set('front/lidar', 'a', 3)
+    assert wild.text() == '/**/front/lidar:\n  ros__parameters:\n    a: 3\n'
 
 
 def test_a_slashed_node_name_finds_its_section():

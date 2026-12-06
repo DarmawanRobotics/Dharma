@@ -26,25 +26,28 @@ class Layer:
 
 
 def node_key(name: str, namespace: str = '') -> str:
-    """Return the node of a section key; /** as WILDCARD, /<node> if it misses the namespace."""
+    """Return the node of a section key; /** as WILDCARD, /<key> if it misses the namespace."""
     key = str(name).strip().lstrip('/')
     wild = key.startswith('**/')
     key = key[3:] if wild else key
     ns = namespace.strip().strip('/')
     if ns and key.startswith(f'{ns}/'):
         key = key[len(ns) + 1 :]
-    elif ns and not wild and key != '**' and '/' not in key:
-        # ROS reads <node> and /<node> as the node outside any namespace.
+    elif ns and not wild and key != '**':
+        # ROS reads <node>, /<node> and /<other>/<node> as nodes outside the robot's namespace.
         return f'/{key}'
     return WILDCARD if key == '**' else key
 
 
-def section_name(node: str) -> str:
-    """Return the key of a new section of a node: /**/<node>, as the package defaults use."""
+def section_name(node: str, namespace: str = '') -> str:
+    """Return the key of a new section: /**/<node>, else the full name of a slashed node."""
     if node == WILDCARD:
         return '/**'
+    if node.startswith('/'):
+        return node
     if '/' in node:
-        return node if node.startswith('/') else f'/{node}'
+        ns = namespace.strip().strip('/')
+        return f'/{ns}/{node}' if ns else f'/{node}'
     return f'/**/{node}'
 
 

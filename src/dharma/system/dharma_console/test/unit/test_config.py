@@ -111,7 +111,19 @@ def test_a_full_name_section_belongs_to_its_node_in_the_robot_namespace():
         },
         namespace='/m20/',
     )
-    assert data == {'n': {'a': 1}, 'k': {'b': 2}, 'other/n': {'c': 3}, '*': {'d': 4}}
+    assert data == {'n': {'a': 1}, 'k': {'b': 2}, '/other/n': {'c': 3}, '*': {'d': 4}}
+
+
+def test_a_slashed_wildcard_section_is_the_robot_sub_node_under_a_namespace():
+    data = parse_params(
+        {
+            '/**/front/lidar': {'ros__parameters': {'a': 1}},
+            '/front/lidar': {'ros__parameters': {'b': 2}},
+            '/m20/rear/lidar': {'ros__parameters': {'c': 3}},
+        },
+        namespace='m20',
+    )
+    assert data == {'front/lidar': {'a': 1}, '/front/lidar': {'b': 2}, 'rear/lidar': {'c': 3}}
 
 
 def test_a_bare_section_is_not_the_node_under_a_namespace():

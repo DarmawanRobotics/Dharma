@@ -32,8 +32,9 @@ versions follow [SemVer](https://semver.org).
   `/**/<namespace>/<node>`, where `<namespace>` is the product's `namespace` (`--ns`), counts as
   that node's section, and `/<namespace>/**` as the section for every node. Until now such a
   section was not matched to its node, so the menu showed the value of a lower file or the
-  dataclass default. A section under any other namespace, such as `/front/lidar` beside
-  `/rear/lidar`, stays a node of its own.
+  dataclass default. A section under any other namespace stays a node of its own. Under the
+  namespace, `/**/front/lidar` and `/<namespace>/front/lidar` are the robot's `front/lidar` and
+  `/front/lidar` is a node outside it; a new section of such a node gets its full name.
 - menuconfig: for a robot under a namespace, a `<node>` or `/<node>` section no longer counts as
   that node's section. ROS reads such a key as a node outside any namespace, so the section is
   not applied to the robot's node; until now the menu showed its values as the node's values.

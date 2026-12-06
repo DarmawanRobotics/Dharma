@@ -57,9 +57,12 @@ namespace) or by the node's full name `/<namespace>/<node>`, where `<namespace>`
 namespace, `<node>` and `/<node>` name the node too. Under a namespace they do not: ROS reads them
 as a node outside any namespace, so such a section is not applied to the robot's node. The menu
 never shows its values as the node's values and warns with the section's key and the key to use
-instead, `/**/<node>`. A section under any other namespace (`/front/lidar`, `/rear/lidar`) is a
+instead, `/**/<node>`. The same holds for a node in a sub-namespace of the robot: under the
+namespace `m20`, `/**/front/lidar` and `/m20/front/lidar` are the robot's `front/lidar`, while
+`/front/lidar` is a node outside the robot's namespace. A section under any other namespace is a
 node of its own. A new section menuconfig writes is keyed `/**/<node>`, as the packages' default
-files are; a section that already exists in the site file keeps its key when menuconfig edits it.
+files are, and a node in a sub-namespace by its full name (`/m20/front/lidar`); a section that
+already exists in the site file keeps its key when menuconfig edits it.
 A file may hold only one section per node: menuconfig refuses a file with two (say `<node>` and
 `/**/<node>`), because which one wins differs between distros and an edit would reach only one.
 

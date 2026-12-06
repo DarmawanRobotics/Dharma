@@ -71,7 +71,7 @@ class SiteFile:
         if key is None:
             if not create:
                 return None
-            key = node if node.startswith('/') else section_name(node)
+            key = section_name(node, self.namespace)
             self.data[key] = CommentedMap()
         section = self.data[key]
         if not isinstance(section, dict):
