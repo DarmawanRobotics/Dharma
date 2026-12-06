@@ -13,7 +13,6 @@ planner_node:
 
 path_loader_node:
   ros__parameters:
-    sites_dir: ~/dharma/map # routes are loaded from inside this directory only
     route: "" # route CSV loaded at start ("" : the remembered one)
 
 path_follower_node:

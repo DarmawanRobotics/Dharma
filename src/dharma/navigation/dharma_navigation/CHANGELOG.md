@@ -50,6 +50,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- `navigation.launch.py` takes a `sites_dir` argument and passes it to `path_loader_node`, so
+  the composition hands one sites directory to localization, mapping and navigation. The
+  default of `sites_dir` is `dharma_utils.io.SITES_DIR` (still `~/dharma/map`); the package
+  defaults file no longer restates it.
 - The launch file builds the parameters with `dharma_utils.ros.launch.parameters` (`boolean`,
   `sim_time`, `parameter_files`) instead of parsing `use_sim_time` and assembling the list
   itself. Two behaviour changes come with it: `use_sim_time:=` with a word that is not a

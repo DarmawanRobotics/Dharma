@@ -132,3 +132,24 @@ def test_arguments_of_the_launch_contract():
     names = {a.name for a in load_launch().generate_launch_description().get_launch_arguments()}
     assert {'params_file', 'robot_params', 'use_sim_time', 'log_level'} <= names
     assert {'battery_topic', 'odom_topic'} <= names
+
+
+def test_sites_dir_argument_reaches_the_route_loader(tmp_path):
+    """sites_dir:=/s is the directory path_loader_node loads routes from."""
+    files = launched(load_launch(), {'sites_dir': '/s'})
+    values = effective('path_loader_node', files['path_loader_node'], ('sites_dir',))
+    assert values == {'sites_dir': '/s'}
+
+
+def test_sites_dir_default_is_the_one_of_dharma_utils():
+    """The default lives in dharma_utils.io only: the dataclass uses it, no file restates it."""
+    from dharma_navigation.core.config.loader import LoaderConfig
+    from dharma_utils.io import SITES_DIR
+
+    assert LoaderConfig().sites_dir is SITES_DIR
+    defaults = yaml.safe_load((ROOT / 'config' / 'navigation_params.yaml').read_text())
+    assert 'sites_dir' not in defaults['path_loader_node']['ros__parameters']
+    argument = {
+        a.name: a for a in load_launch().generate_launch_description().get_launch_arguments()
+    }['sites_dir']
+    assert argument.default_value[0].text == ''  # empty: the node's default

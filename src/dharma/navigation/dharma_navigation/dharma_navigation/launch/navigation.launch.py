@@ -28,6 +28,7 @@ def _nodes(context):
         'path_follower_node': [('battery', arg('battery_topic')), ('odom', arg('odom_topic'))],
         'docking_node': [('battery', arg('battery_topic'))],
     }
+    overrides = {'path_loader_node': {'sites_dir': arg('sites_dir')}}
     return [
         dl.node(
             package='dharma_navigation',
@@ -36,9 +37,11 @@ def _nodes(context):
             output='screen',
             respawn=True,
             respawn_delay=1.0,
-            # [defaults, robot_params, params_file, use_sim_time]; the argument also goes under
+            # [defaults, robot_params, params_file, set arguments]; the arguments also go under
             # the node's name: on Foxy only that beats the defaults file's section
-            parameters=dl.parameters(name, defaults, files, use_sim_time=arg('use_sim_time')),
+            parameters=dl.parameters(
+                name, defaults, files, overrides.get(name), use_sim_time=arg('use_sim_time')
+            ),
             remappings=remaps.get(name, []),
             ros_arguments=['--log-level', arg('log_level') or 'info'],
         )
@@ -56,6 +59,9 @@ def generate_launch_description():
             ),
             DeclareLaunchArgument('use_sim_time', default_value='', description='true | false'),
             DeclareLaunchArgument('log_level', default_value='info'),
+            DeclareLaunchArgument(
+                'sites_dir', default_value='', description='routes directory; empty: the default'
+            ),
             DeclareLaunchArgument(
                 'battery_topic', default_value='battery', description='sensor_msgs/BatteryState'
             ),

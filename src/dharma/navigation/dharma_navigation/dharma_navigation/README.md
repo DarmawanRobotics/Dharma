@@ -466,8 +466,8 @@ nodes with the configurations they declare (entry point `dharma.console`).
 | `monitor.arrival_tolerance`, `monitor.replan_after_sec`, `monitor.max_replans` | 0.35, 3.0, 5  |     |
 | `use_live_obstacles`, `tf_timeout_sec`, `pose_wait_sec`                        | true, 0.5, 2  |     |
 
-`path_loader_node`: `sites_dir` (`~/dharma/map`), `route`, `remember_file`, `process`,
-`processing.*`. `obstacle_avoidance_node`: `policy` (`vfh`), `shared.safe_distance`,
+`path_loader_node`: `sites_dir` (`dharma_utils.io.SITES_DIR`, `~/dharma/map`), `route`,
+`remember_file`, `process`, `processing.*`. `obstacle_avoidance_node`: `policy` (`vfh`), `shared.safe_distance`,
 `shared.emergency_distance` (0.35 m from the leading edge of the footprint: the front, the rear
 while reversing), `shared.emergency_cone_deg`, `shared.smoothing` (filters steering
 and speeding up, never braking), `shared.body_margin` (0.15 m beside the body on a chosen
@@ -483,8 +483,9 @@ ros2 service call /planner/go_to dharma_interfaces/srv/GoTo "{x: 8.0, y: 4.0, ya
 ```
 
 Arguments: `params_file`, `robot_params`, `use_sim_time`, `log_level`, `battery_topic`,
-`odom_topic`. Parameters are passed as `[package defaults, robot_params, params_file]` (empty
-arguments are skipped), then the set launch arguments (`use_sim_time`), which win on every
+`odom_topic`, `sites_dir` (the routes directory of `path_loader_node`; empty: its default).
+Parameters are passed as `[package defaults, robot_params, params_file]` (empty arguments are
+skipped), then the set launch arguments (`use_sim_time`, `sites_dir`), which win on every
 distro. `use_sim_time` takes true / 1 / yes / on or false / 0 / no / off; another word, or a
 `robot_params` or `params_file` that does not exist, stops the launch with an error; every node respawns (Humble and Jazzy; on Foxy a crashed node stays down and health
 reports it). On Foxy, entries under a node's name win over `/**` entries whatever the file
