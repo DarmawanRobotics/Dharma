@@ -364,7 +364,8 @@ def test_tag_problems_at_runtime_are_reported_and_a_torn_file_keeps_the_tags(mak
     assert set(frames_of(rig.tags.last)) == {'base_map', 'dock_7'}
     write_text_atomic(tags, DECLARED % '0.1')
     assert wait_for(lambda: '(' not in rig.status.last.message, 5.0)  # no notes left
-    assert frames_of(rig.tags.last)['dock_7'][3] == 'dock'
+    # site/status and site/tags arrive on separate subscriptions, in either order
+    assert wait_for(lambda: frames_of(rig.tags.last)['dock_7'][3] == 'dock', 5.0)
 
 
 def test_map_is_published_under_the_namespace(make_rig):
