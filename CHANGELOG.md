@@ -62,9 +62,10 @@ versions follow [SemVer](https://semver.org).
 ### Changed
 
 - Simulator bringup: `config/sim.yaml` sets `initial_pose_hz: 1.0` under `sim_robot_node`, so
-  the simulator sends its true pose as the initial pose while localization is `NONE`. dharma_sim
-  turns this off by default, and the start pose of `mall_loop` has no tag in view; without it
-  localization never starts and the end-to-end route run stops.
+  the simulator sends its true pose as the initial pose while localization is `NONE`. A later
+  dharma_sim release turns this off by default, and the start pose of `mall_loop` has no tag in
+  view yet; without it localization never starts and the end-to-end route run stops. The override
+  is temporary: it goes once the default world has a tag in view of the start pose.
 - The stack is checked out by layer: `dharma.repos` puts each repository in
   `src/dharma/<layer>/` (`core`, `estimation`, `perception`, `navigation`, `system`, `tools`)
   instead of eleven folders side by side. Move an existing workspace with
