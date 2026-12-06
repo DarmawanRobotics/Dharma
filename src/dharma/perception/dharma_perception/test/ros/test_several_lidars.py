@@ -233,6 +233,21 @@ def test_the_scan_stamp_is_the_oldest_used(make):
     )
 
 
+def test_a_silent_optional_lidar_leaves_the_side_only_it_saw_blocked(make):
+    """front sees only ahead, an optional rear goes silent: the rear sectors read BLOCKED."""
+    r = make(**two(required=False))
+    ahead = room()[room()[:, 0] > 0.5]  # the front LiDAR has returns ahead only
+    r.feed(1, r.cloud(room(), 'rear_lidar'))
+    assert sector(r.feed(0, r.cloud(ahead, 'front_lidar')), math.pi) > 2.5  # rear sees there
+    wait_for(lambda: False, 0.7)
+    scan = r.feed(0, r.cloud(ahead, 'front_lidar'))
+    assert r.node.slots[1].state == slots.MISSING
+    assert not blocked(scan)
+    assert sector(scan, 0.0) > 2.5
+    assert sector(scan, math.pi) <= SectorScan.BLOCKED
+    assert sector(scan, math.radians(135.0)) <= SectorScan.BLOCKED
+
+
 def test_an_optional_lidar_dropping_out_keeps_the_memory(make):
     """rear (newer stamps) leaves the merge: the older front cloud alone keeps the memory."""
     r = make(**two(required=False))

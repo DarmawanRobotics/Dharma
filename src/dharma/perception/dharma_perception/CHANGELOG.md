@@ -28,9 +28,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   `perception: lidar scans`, is ERROR while every sector is BLOCKED (and before the first
   scan), so the health monitor sees blocked scans also when only optional LiDARs or none are
   described. A sector that no
-  usable LiDAR covers is BLOCKED instead of free: a cloud whose adapter reports a field of view
-  covers only that azimuth interval, so a LiDAR that is left out no longer frees the side only
-  it sees. The 3D adapters report no field of view and still count as the full circle.
+  usable LiDAR covers is BLOCKED instead of free, so a LiDAR that is left out no longer frees
+  the side only it sees: while a configured LiDAR is left out, each merged cloud covers the
+  sectors it had returns in (points off the robot body, the floor included), and every other
+  sector is BLOCKED. A frame that carries a field of view (the `laserscan` adapter's frames)
+  covers only that azimuth interval, always. With every configured LiDAR merged, and with one
+  LiDAR, a sector without returns is free as before.
 - `laserscan` input adapter (`input.type: laserscan`, on `input.pointcloud_topic`): a 2D
   `sensor_msgs/LaserScan` becomes points in its scan plane, so a robot with a 2D safety scanner
   gets front and safety scans. `-inf` (REP 117: too close to measure) and ranges below

@@ -32,14 +32,29 @@ class Coverage:
         return np.mod(angle - self.angle_min, FULL_CIRCLE) <= span
 
 
-def unseen(layout: SectorLayout, coverages: Sequence[Coverage | None]) -> np.ndarray:
-    """Return True for the sectors that no coverage sees whole (None: the full circle)."""
-    if not coverages or any(c is None for c in coverages):
+def returned(layout: SectorLayout, azimuth: np.ndarray) -> np.ndarray:
+    """Return True for the sectors that hold at least one of the base frame azimuths (rad)."""
+    rel = np.mod(np.asarray(azimuth, dtype=float) - layout.angle_min, FULL_CIRCLE)
+    rel = rel[rel < layout.fov]
+    idx = np.minimum((rel / layout.increment).astype(np.int64), layout.num_sectors - 1)
+    return np.bincount(idx, minlength=layout.num_sectors) > 0
+
+
+def unseen(
+    layout: SectorLayout,
+    coverages: Sequence[Coverage | None],
+    returns: Sequence[np.ndarray] | None = None,
+) -> np.ndarray:
+    """Return True for the sectors no set sees (no coverage: all, or with returns its returns)."""
+    if not coverages or (returns is None and any(c is None for c in coverages)):
         return np.zeros(layout.num_sectors, dtype=bool)
     start = layout.angle_min + np.arange(layout.num_sectors) * layout.increment
     width = layout.increment
     samples = np.stack((start + EDGE, start + width / 2.0, start + width - EDGE), axis=-1)
-    seen = np.zeros(samples.shape, dtype=bool)
-    for coverage in coverages:
-        seen |= coverage.contains(samples)
+    seen = np.zeros(samples.shape, dtype=bool)  # per sample: a sector split between sensors
+    for i, coverage in enumerate(coverages):
+        if coverage is None:
+            seen |= returned(layout, returns[i])[:, None]
+        else:
+            seen |= coverage.contains(samples)
     return ~seen.all(axis=-1)

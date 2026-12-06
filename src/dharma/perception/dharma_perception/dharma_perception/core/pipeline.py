@@ -89,8 +89,10 @@ class SectorPipeline:
         if len(remembered):
             safety = np.minimum(safety, kth_ranges(self.safety, remembered, 1))
         coverages = [s.coverage for s in sets]
-        front[unseen(self.front, coverages)] = BLOCKED  # no usable LiDAR sees there
-        safety[unseen(self.safety, coverages)] = BLOCKED
+        # a configured LiDAR left out: a set without a field of view sees where it had returns
+        returns = [s.returns for s in sets] if len(sets) < self.sources else None
+        front[unseen(self.front, coverages, returns)] = BLOCKED  # no usable LiDAR sees there
+        safety[unseen(self.safety, coverages, returns)] = BLOCKED
         return ScanResult(front, safety, obstacles, remembered, depth=camera)
 
     def _safety(self, obstacles: Obstacles) -> tuple[np.ndarray, Obstacles]:

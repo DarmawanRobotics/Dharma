@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 import math
 
 import numpy as np
@@ -42,6 +42,7 @@ class Filtered:
     view: NearField
     reason: str = ''  # why this cloud blocks the scans; empty: usable
     coverage: Coverage | None = None  # the azimuths the sensor sees; None: the full circle
+    returns: np.ndarray = field(default_factory=lambda: np.empty(0))  # base azimuths (rad)
 
 
 def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) -> Filtered:
@@ -67,7 +68,8 @@ def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) ->
     missed = _plane_missed(config, robot, frame, len(obstacles.xy)) if frame.planar else ''
     if missed:
         return replace(unusable, reason=f'{BLIND_PREFIX}{missed}')
-    return Filtered(obstacles, frame.stamp, frame.odom_base, view, '', coverage)
+    returns = np.unique(np.round(np.arctan2(base[~on_robot, 1], base[~on_robot, 0]), 3))
+    return Filtered(obstacles, frame.stamp, frame.odom_base, view, '', coverage, returns)
 
 
 def _plane_missed(config: PerceptionConfig, robot: RobotProfile, frame: Frame, kept: int) -> str:
