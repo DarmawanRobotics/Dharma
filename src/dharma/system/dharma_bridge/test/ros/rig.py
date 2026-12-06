@@ -173,6 +173,8 @@ class FakeMux:
         h.create_subscription(String, 'control/estop_request', self._on_request, EVENTS)
         h.create_service(Trigger, 'control/estop/engage', self._on_engage)
         h.create_service(SetMode, 'control/set_mode', self._on_set_mode)
+        h.create_service(Trigger, 'control/estop/release', self._on_release)
+        self.release_calls = 0
         self.set_modes: list = []
         self.sources = ('handheld', 'dashboard')
         self._timer = h.create_timer(0.5, self.publish)
@@ -207,6 +209,14 @@ class FakeMux:
             return response
         self.publish()
         response.success, response.message = True, f'mode {request.mode}'
+        return response
+
+    def _on_release(self, _request, response):
+        self.release_calls += 1
+        self.reasons.clear()
+        self.armed = False
+        self.publish()
+        response.success, response.message = True, 'e-stop released'
         return response
 
     def _on_engage(self, _request, response):

@@ -8,7 +8,7 @@ from std_srvs.srv import Trigger
 
 from dharma_bridge.core.commands import Ledger
 from dharma_bridge.core.drive import mode_refusal
-from dharma_bridge.core.estop import DONE, ENGAGE, FAILED, EstopJob
+from dharma_bridge.core.estop import DONE, ENGAGE, FAILED, EstopJob, release_refusal
 from dharma_bridge.utils.clients import Chain, Clients, Step
 from dharma_interfaces.srv import SetMode
 from dharma_utils.ros import COMMAND, EVENTS
@@ -30,7 +30,11 @@ class Commands:
             Twist, f'control/remote/{self.source}/cmd_vel', COMMAND
         )
         self._estop_pub = node.create_publisher(String, 'control/estop_request', EVENTS)
-        self._handlers = {'estop': self._estop, 'set_mode': self._set_mode}
+        self._handlers = {
+            'estop': self._estop,
+            'estop_release': self._estop_release,
+            'set_mode': self._set_mode,
+        }
 
     def offered(self) -> list:
         """Return the command names for the welcome."""
@@ -143,3 +147,16 @@ class Commands:
         elif step == FAILED:
             self.finish(job.cid, False, 'e-stop not confirmed by control/status')
         return step in (DONE, FAILED)
+
+    def _estop_release(self, command, now: float):
+        control = self._inputs.control  # fresh: checked before every handler but estop
+        if not control.estop:
+            self.finish(command.id, True, 'e-stop was not engaged')
+            return
+        refusal = release_refusal(control.estop_reasons, self.source)
+        if refusal is not None:
+            self.finish(command.id, False, refusal)
+            return
+        self._node.log.warning('e-stop release requested by the handheld', id=command.id)
+        step = Step(Trigger, 'control/estop/release', Trigger.Request())
+        self.chain(command.id, [step], now)

@@ -39,6 +39,7 @@ sends the robot state to the live session at `telemetry.state_hz` (10 Hz).
 | `control/remote/<drive.source>/cmd_vel` | `geometry_msgs/Twist`                      | sticks and zeros (output)                           |
 | `control/estop_request`                 | `std_msgs/String`                          | reason `<drive.source>` on `estop` (output)         |
 | `control/estop/engage`                  | `std_srvs/Trigger`                         | when the request is not confirmed in 0.2 s (client) |
+| `control/estop/release`                 | `std_srvs/Trigger`                         | `estop_release`, own e-stop only (client)           |
 | `control/set_mode`                      | `dharma_interfaces/SetMode`                | `set_mode` (client)                                 |
 | `navigation/pause`                      | `std_srvs/Trigger`                         | before entering REMOTE (client, optional)           |
 
@@ -69,7 +70,7 @@ State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav
 - **Commands.** Answered once per id and cached for the session (200 answers); a repeat of a
   running command is answered "running" again and never runs it twice. An unknown command fails
   with `unknown command`. Every command except `estop` is refused while `control/status` is
-  missing or stale. Offered today: `estop`, `set_mode`.
+  missing or stale. Offered today: `estop`, `estop_release`, `set_mode`.
 - **Discovery.** `{"t":"discover"}` is answered with a clear-text beacon (name, model, battery,
   mode, who drives) while `link.discovery` is true. A v1 `hello` is answered with the v1
   `denied`, at most once per second per address. The bridge speaks v2 only.
@@ -109,6 +110,15 @@ the reason `<drive.source>` on `control/estop_request`, and answers "running". W
 `control/status` does not report the e-stop within 0.2 s it also calls `control/estop/engage`.
 The answer is positive only once `control/status.estop` is true, negative
 (`e-stop not confirmed by control/status`) after 1 s.
+
+`estop_release` releases only the bridge's own e-stop: it calls `control/estop/release` only
+when every reason in `control/status.estop_reasons` is `<drive.source>`. Any other reason (the
+RViz panel, the health monitor, an internal error, the engage service, the hardware e-stop)
+refuses it with `e-stop also engaged by: <reasons>; release it there`. A release while nothing
+is engaged answers positive without a call. After a release every source must re-arm and the
+follower stays paused until `nav_resume`. Known limit: the mux release clears every reason, so
+a reason added between the check and the call is cleared too; a per-owner release needs the mux
+to support it.
 
 A handheld that was told `busy` has no session and cannot stop the robot: that is the hardware
 e-stop's job.

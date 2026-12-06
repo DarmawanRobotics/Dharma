@@ -29,3 +29,16 @@ def test_engage_even_when_polled_late():
     job = EstopJob(7, 10.0)
     assert job.poll(10.5, engaged=False) == ENGAGE
     assert job.poll(11.0, engaged=False) == FAILED
+
+
+def test_release_only_own_reasons():
+    from dharma_bridge.core.estop import release_refusal
+
+    assert release_refusal(('handheld',), 'handheld') is None
+    assert release_refusal((), 'handheld') is None
+    assert release_refusal(('handheld', 'service'), 'handheld') == (
+        'e-stop also engaged by: service; release it there'
+    )
+    assert release_refusal(('hardware e-stop',), 'handheld') == (
+        'e-stop also engaged by: hardware e-stop; release it there'
+    )
