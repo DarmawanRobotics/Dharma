@@ -55,10 +55,11 @@ def restart_reason(prev: PoseSample | None, cur: PoseSample, jumped: bool, resta
     dt = cur.stamp - prev.stamp
     if dt < 0.0:
         return f'time went back {-dt:.2f} s'
-    if not at_origin(cur, restart):
-        return ''
-    if dt > restart.gap_sec:
-        return f'back at the origin after {dt:.1f} s without odometry'
-    if jumped:
-        return f'jumped {step_of(prev, cur):.2f} m back to the origin'
+    if restart.at_origin and at_origin(cur, restart):
+        if dt > restart.gap_sec:
+            return f'back at the origin after {dt:.1f} s without odometry'
+        if jumped:
+            return f'jumped {step_of(prev, cur):.2f} m back to the origin'
+    if restart.after_gap and dt > restart.gap_sec:
+        return f'a pose after {dt:.1f} s without odometry'
     return ''

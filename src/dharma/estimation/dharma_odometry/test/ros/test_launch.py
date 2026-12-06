@@ -234,6 +234,13 @@ def test_fast_lio_preset_names_only_known_parameters(launch_module):
     assert set(flatten(monitor)) <= {e.name for e in entries(MonitorConfig)}
 
 
+def test_fast_lio_preset_keeps_the_origin_restart_rule(launch_module):
+    """FAST-LIO starts over at the identity pose: its preset turns the origin rule on."""
+    preset = yaml.safe_load((ROOT / PRESET).read_text())
+    monitor = preset[launch_module.MONITOR]['ros__parameters']
+    assert monitor['restart'] == {'at_origin': True, 'after_gap': False}
+
+
 def flatten(values: dict, prefix: str = '') -> list[str]:
     """Return the dotted names of a nested parameter dict."""
     names = []

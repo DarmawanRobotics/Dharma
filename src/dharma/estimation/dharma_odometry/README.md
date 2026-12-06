@@ -59,9 +59,12 @@ bringup starts both). The defaults are for a Livox Mid-360 indoors.
   - a **jump**: a step longer than `jump.min_step_m` that the robot cannot have made in the time
     between the two stamps, at `jump.speed_factor` × its speed limit (`robot.limits`), wherever
     the step ends;
-  - a pose **back at the origin** (`restart.origin_radius_m`, `restart.origin_yaw_deg`) after a
-    message gap of `restart.gap_sec`: an estimator that starts over at the identity pose
-    (respawn, wait_still);
+  - with `restart.at_origin` (default on), a pose **back at the origin**
+    (`restart.origin_radius_m`, `restart.origin_yaw_deg`) after a message gap of
+    `restart.gap_sec` or after a jump: an estimator that starts over at the identity pose
+    (FAST-LIO: respawn, wait_still);
+  - with `restart.after_gap` (default off), **any pose after a gap** of `restart.gap_sec`: an
+    estimator that starts over wherever it is after a silence;
   - a **stamp going back**: a simulation or a bag that starts over.
 
   After a silence the step is judged against the whole gap, so a pose the robot can have reached
@@ -73,8 +76,8 @@ bringup starts both). The defaults are for a Livox Mid-360 indoors.
 
   Not every break shows in the poses. No signal is sent for:
 
-  - an estimator that starts over **away from the origin** after a silence, at a pose the robot
-    can have reached meanwhile (within `jump.speed_factor` × its speed limit × the length of the
+  - with `restart.after_gap` off, an estimator that starts over **away from the origin** after a
+    silence, at a pose the robot can have reached meanwhile (within `jump.speed_factor` × its speed limit × the length of the
     silence): it looks like motion;
   - a monitor that **starts together with the estimator**: its first pose is no event;
   - a **stamp that leaps forward**: the allowed step grows with the time between the two stamps
@@ -143,7 +146,9 @@ lists these parameters, typed and checked (`console.py`, entry point `dharma.con
 | `stale_sec`                                                                         | `0.5`                       | no odometry this long: LOST [s]                              |
 | `hold_sec`                                                                          | `5.0`                       | a jump or restart stays LOST this long [s]                   |
 | `max_z_drift_m`                                                                     | `0.5`                       | \|z\| above this is DEGRADED (flat floor); 0: off [m]        |
-| `restart.gap_sec`                                                                   | `2.0`                       | a message gap this long followed by the origin [s]           |
+| `restart.at_origin`                                                                 | `true`                      | the origin after a gap or a jump is a restart (FAST-LIO)     |
+| `restart.after_gap`                                                                 | `false`                     | any pose after a gap is a restart, wherever it is            |
+| `restart.gap_sec`                                                                   | `2.0`                       | a message gap this long counts as a gap [s]                  |
 | `restart.origin_radius_m`                                                           | `0.05`                      | a pose this close to the origin is at the origin [m]         |
 | `restart.origin_yaw_deg`                                                            | `1.0`                       | and with this little yaw [deg]                               |
 | `jump.speed_factor`                                                                 | `3.0`                       | a step faster than this times the robot speed limit …        |
@@ -202,8 +207,9 @@ FAST-LIO runs with `extrinsic_est_en: false`: the Mid-360 IMU is built in and fa
 [config/presets/fast_lio.yaml](config/presets/fast_lio.yaml) holds FAST-LIO's facts for a
 bringup: the node and parameters that take the LiDAR and IMU topics, the input type of
 `config/fast_lio.yaml`, one LiDAR and an IMU needed, and the `robot.odometry` values of its output
-(`/Odometry` at 10 Hz, `camera_init -> body`, `/cloud_registered_body`). This launch file does not
-read it.
+(`/Odometry` at 10 Hz, `camera_init -> body`, `/cloud_registered_body`), and the restart rules of
+`odometry_monitor_node` (`restart.at_origin` on, `restart.after_gap` off). This launch file does
+not read it.
 
 ## Leg-KILO
 
