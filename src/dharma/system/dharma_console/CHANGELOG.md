@@ -5,6 +5,12 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- monitor: the Robot panel names who drives: `Mode: REMOTE (<remote_source>)` as before, and
+  `Mode: AUTO (<docking_source>)` while docking drives (the `docking_source` field of
+  `ControlStatus`). A `ControlStatus` built before that field shows `Mode: AUTO` as before.
+
 ### Changed
 
 - monitor: one line per part of the robot (state badge, the worst problem else what it does),

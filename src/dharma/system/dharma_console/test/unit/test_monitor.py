@@ -26,7 +26,8 @@ class Nav(SimpleNamespace):
 
 
 def control(**kw):
-    values = {'mode': 0, 'remote_source': '', 'estop': False, 'estop_reasons': []}
+    values = {'mode': 0, 'remote_source': '', 'docking_source': '', 'estop': False}
+    values['estop_reasons'] = []
     values.update(armed=True, field=1)
     values.update(clearance=float('inf'), speed_scale=1.0)
     values.update(kw)
@@ -46,6 +47,17 @@ def test_control_lines_flag_the_estop():
     assert lines[0].text == 'Mode: REMOTE (handheld)'
     assert lines[1] == Line('E-STOP engaged: no reason given', 'error')
     assert 'clearance inf m' in lines[-1].text
+
+
+def test_control_mode_names_the_docking_source():
+    assert status.control(control(docking_source='docking'))[0].text == 'Mode: AUTO (docking)'
+    assert status.control(control())[0].text == 'Mode: AUTO'
+
+
+def test_control_without_docking_source_field():
+    msg = control()
+    del msg.docking_source
+    assert status.control(msg)[0].text == 'Mode: AUTO'
 
 
 def test_navigation_progress_and_pauses():

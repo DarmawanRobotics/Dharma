@@ -34,9 +34,12 @@ def message_line(msg: Any) -> list[Line]:
 
 
 def control(msg: Any) -> list[Line]:
-    """Return mode, e-stop, arming and the protective field."""
+    """Return mode (with who drives), e-stop, arming and the protective field."""
     mode = enum_label(msg, 'mode', msg.mode)
-    source = f' ({msg.remote_source})' if mode == 'REMOTE' and msg.remote_source else ''
+    # docking_source is newer than ControlStatus itself: an older build has no such field
+    docking = getattr(msg, 'docking_source', '')
+    driver = msg.remote_source if mode == 'REMOTE' else docking
+    source = f' ({driver})' if driver else ''
     lines = [Line(f'Mode: {mode}{source}', 'info')]
     if msg.estop:
         reasons = ', '.join(msg.estop_reasons) or 'no reason given'
