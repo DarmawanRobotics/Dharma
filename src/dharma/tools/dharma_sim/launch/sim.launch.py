@@ -8,6 +8,7 @@ from ament_index_python.packages import PackageNotFoundError, get_package_share_
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+import yaml
 
 from dharma_sim.core.site_fixture import write_site
 from dharma_sim.core.world import World
@@ -50,6 +51,38 @@ def rviz_node(ns: str) -> Node:
     )
 
 
+def _keys(section) -> set[str]:
+    """Return the dotted parameter names a YAML section's ros__parameters set."""
+    names, todo = set(), [('', (section or {}).get('ros__parameters') or {})]
+    while todo:
+        prefix, values = todo.pop()
+        for name, value in values.items():
+            key = f'{prefix}{name}'
+            if isinstance(value, dict):
+                todo.append((f'{key}.', value))
+            else:
+                names.add(key)
+    return names
+
+
+def check_node_sections(paths) -> None:
+    """Raise when a '/**/<node>' key of a file is also set under '/**' there or earlier."""
+    # rcl applies config/sim.yaml's '/**/<node>' section first, so '/**' would hide the key
+    under_all = set()
+    for file in (os.path.expanduser(p.strip()) for p in paths):
+        if not os.path.isfile(file):
+            continue  # an empty one is not set; dl.parameters refuses a missing one
+        with open(file) as f:
+            data = {str(k): v for k, v in (yaml.safe_load(f) or {}).items()}
+        under_all |= _keys(data.get('/**'))
+        hidden = sorted(under_all & _keys(data.get(f'/**/{NODE}')))
+        if hidden:
+            raise ValueError(
+                f"{file}: {', '.join(hidden)} under '/**/{NODE}' would lose to the '/**' value"
+                f" of this or an earlier file; write them under '/**' or '/<namespace>/{NODE}'"
+            )
+
+
 def launch_setup(context):
     """Build the actions from the evaluated launch arguments."""
     arg = lambda name: LaunchConfiguration(name).perform(context).strip()  # noqa: E731
@@ -63,6 +96,7 @@ def launch_setup(context):
         get_package_share_directory(PACKAGE), 'config', ROBOT_FILE
     )
     files = (robot, arg('params_file'))
+    check_node_sections(files)
     rviz = dl.boolean(arg('rviz'), 'rviz')
     actions = [
         dl.node(

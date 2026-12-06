@@ -82,6 +82,14 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- A `params_file:=` or `robot_params:=` key under `/**/sim_robot_node` that a `/**` section of
+  the same or an earlier file also sets (every measured `robot.*` key of the robot profile) stops
+  the launch with a `ValueError` naming the keys. rcl applies `config/sim.yaml`'s
+  `/**/sim_robot_node` section first, so such an override, a lowered `robot.limits.max_vx` for
+  example, silently lost to the profile. Write overrides under `/**` or the full name
+  `/<namespace>/sim_robot_node`. Behaviour change for existing parameter files: a `robot.*`
+  value under `/**/sim_robot_node` won before this release and is now refused, and the old Foxy
+  advice (a plain `sim_robot_node` section) reaches only a node in the root namespace.
 - `config/sim.yaml` keys its node section as `/**/sim_robot_node` instead of `sim_robot_node`.
   A plain node name matches only a node without namespace, so a simulator pushed into a namespace
   (`/r1/sim_robot_node`) silently ran on its declared defaults instead of the package's file.

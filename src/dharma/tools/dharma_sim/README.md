@@ -204,16 +204,18 @@ Where a `params_file` override wins. The node gets, in this order, `config/sim.y
 name across all the files: a later file's values are laid over the section of the same name, and
 the sections are applied in the order their names first appear. The last applied value wins.
 
-| Section in `params_file` | Applied                | `sim.yaml` keys | `robot.*` keys               |
-| ------------------------ | ---------------------- | --------------- | ---------------------------- |
-| `/**`                    | the profile's, last    | wins            | wins                         |
-| `/r1/sim_robot_node`     | after `/**`            | wins            | wins (only under `r1`)       |
-| `/**/sim_robot_node`     | first, before `/**`    | wins            | ignored: the profile's value |
-| `sim_robot_node`         | only for the root node | ignored in `r1` | ignored in `r1`              |
+| Section in `params_file` | Applied                | `sim.yaml` keys | `robot.*` keys            |
+| ------------------------ | ---------------------- | --------------- | ------------------------- |
+| `/**`                    | the profile's, last    | wins            | wins                      |
+| `/r1/sim_robot_node`     | after `/**`            | wins            | wins (only under `r1`)    |
+| `/**/sim_robot_node`     | first, before `/**`    | wins            | refused: the launch stops |
+| `sim_robot_node`         | only for the root node | ignored in `r1` | ignored in `r1`           |
 
-So write overrides under `/**`, or change `robot.*` values in the robot profile itself. An
-override under `/**/sim_robot_node` is silently ignored for every key the profile sets under
-`/**`: every measured `robot.*` key, the limits included. Foxy's rclpy matches only `/**` and
+So write overrides under `/**`, or change `robot.*` values in the robot profile itself. rcl
+would ignore a key under `/**/sim_robot_node` that the profile (or any `/**` section of the same
+or an earlier file) also sets: every measured `robot.*` key, the limits included. So the launch
+stops with a `ValueError` that names those keys instead of running on the profile's values; a
+key no `/**` section sets (`seed` above) still works there. Foxy's rclpy matches only `/**` and
 the exact full name, and applies the full name over `/**` whatever the file order. So on Foxy the
 launch hands the node its own copy of each parameter file with a `/**` or `/**/` section, the
 values resolved as above and put under `/**` (`dharma_utils.ros.launch.parameters`), so the
