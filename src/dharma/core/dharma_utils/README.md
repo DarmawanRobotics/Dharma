@@ -332,7 +332,9 @@ file it passes on, the defaults and each robot, site or product file in `files`,
 place in the list. Foxy puts a section named after the node over `/**` whatever the file
 order, so on Foxy `parameters` also renames the `/**` section of each file to the node's full
 name, merged with that file's section for the node (inside one file the node's own values win
-over `/**`). A later file then still wins over an earlier one and the launch arguments over
+over `/**`). Without `namespace=` the `/**` section also stays in the copy, first, so it
+still reaches a node pushed into a namespace (`PushRosNamespace`); with `namespace=` it is
+only renamed. A later file then still wins over an earlier one and the launch arguments over
 every file, on Foxy too, whether a file uses `/**`, `/**/<node>` or the full name. A launch
 that hands a file to a node without `parameters` passes it through `defaults_file` itself,
 which leaves `/**` alone.

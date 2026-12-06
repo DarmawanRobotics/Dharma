@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import inspect
 import os
 import tempfile
@@ -114,7 +115,7 @@ def parameters(
     values.update(sim_time(use_sim_time))
     # without a namespace the node sits at the root: Foxy still needs '/**/<node>' as '/<node>';
     # every file is rewritten in place in the list, so a later file still wins over an earlier
-    found = [_node_file(f, node, namespace or '') for f in parameter_files(defaults, files)]
+    found = [_node_file(f, node, namespace) for f in parameter_files(defaults, files)]
     if namespace is None:
         return found + node_overrides(node, values)
     return found + node_overrides(full_name(node, namespace), values)
@@ -146,20 +147,24 @@ def defaults_file(path: str, namespace: str = '') -> str:
     return _written(_named(data, path, namespace), path)
 
 
-def _node_file(path: str, node: str, namespace: str) -> str:
-    """Return defaults_file(path, namespace); on Foxy with '/**' renamed to the node's name."""
+def _node_file(path: str, node: str, namespace: str | None) -> str:
+    """Return defaults_file(path, namespace); on Foxy with '/**' also under the node's name."""
     if WILDCARD_SECTIONS:
         return path
     data = _sections_of(path)
     if ALL not in data:
-        return defaults_file(path, namespace)
+        return defaults_file(path, namespace or '')
     # Foxy puts a node's own section over '/**' whatever the file order, so each file speaks
-    # to the node under its full name only: the later file then wins, as from Galactic on.
+    # to the node under its full name: the later file then wins, as from Galactic on.
     # The file's own section for the node wins over its '/**', as on every distro.
-    sections = _named(data, path, namespace)
-    name = full_name(node, namespace)
-    sections[name] = _merged(sections.pop(ALL), sections.get(name))
-    return _written(sections, path)
+    sections = _named(data, path, namespace or '')
+    name = full_name(node, namespace or '')
+    plain = sections.pop(ALL)
+    named = {name: _merged(plain, sections.pop(name, None))}
+    # without namespace= the node may sit under a pushed namespace, which only '/**' reaches;
+    # it comes first so that an rcl reading the file in order still lets the node's section win
+    head = {ALL: copy.deepcopy(plain)} if namespace is None else {}
+    return _written({**head, **named, **sections}, path)
 
 
 ALL = '/**'
