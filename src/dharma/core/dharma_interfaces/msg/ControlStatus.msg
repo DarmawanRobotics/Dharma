@@ -19,3 +19,4 @@ bool armed                # false after a release until the source sent a neutra
 uint8 field
 float32 clearance         # m, free distance along the commanded motion (inf: clear)
 float32 speed_scale       # 0..1, applied to the commanded speed
+string docking_source     # the docking source while docking drives in MODE_AUTO ('': none)
