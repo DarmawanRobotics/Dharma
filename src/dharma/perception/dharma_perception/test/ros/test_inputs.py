@@ -105,6 +105,7 @@ def test_laserscan_adapter_reports_its_rays_and_its_plane():
     rays = cloud.rays
     assert (rays.angle_min, rays.angle_max) == pytest.approx((-0.875 * math.pi, 0.875 * math.pi))
     np.testing.assert_allclose(rays.gaps, [[-0.625 * math.pi, -0.125 * math.pi]])
+    assert rays.reach == 10.0  # the scanner's range_max: no free space is seen beyond it
 
 
 def test_3d_adapters_report_no_rays():

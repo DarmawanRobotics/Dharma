@@ -70,7 +70,9 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    `range_min` are a point at `range_min`, so an object against the scanner is not free (the
    self filter still drops that point when it lies on the footprint). NaN (REP 117: invalid)
    and a range of exactly 0 (no return, for several 2D drivers) give no point and are no
-   evidence of free space; `+inf` and ranges beyond `range_max` give no point and are free. A
+   evidence of free space; `+inf` and ranges beyond `range_max` give no point and are free. Free
+   space is seen out to the scan's own `range_max` only: a sector without an obstacle reads at
+   most that range (a 4 m scanner gives free front sectors of 4 m, not `front.range_max`). A
    scan with no rays is blind and blocks. The scan's rays cover `angle_min..angle_max`,
    half an increment wider on each side, seen from the sensor's mount (position and
    rotation): a sector is seen only when all of it, from the robot body (`robot.footprint`

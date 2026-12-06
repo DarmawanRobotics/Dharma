@@ -234,3 +234,14 @@ def test_rays_on_the_robot_body_leave_the_sectors_behind_it_blocked():
     assert sector(pipeline.safety, result.safety, 160.0) == BLOCKED
     assert sector(pipeline.safety, result.safety, 0.0) == pytest.approx(3.0)
     assert sector(pipeline.safety, result.safety, 140.0) == pytest.approx(3.0)
+
+
+def test_free_space_reaches_no_farther_than_the_scanner():
+    """A scanner with range_max 2 m sees every ray +inf: the sectors are free out to 2 m only."""
+    a = angles(360.0)
+    rays = Rays.of_scan(a, np.ones(len(a), dtype=bool), np.zeros(len(a), dtype=bool), reach=2.0)
+    result = SectorPipeline(PerceptionConfig(), ROBOT).process(
+        planar(rays=rays, xyz=np.empty((0, 3)))
+    )
+    assert not result.blocked_reason
+    assert (result.safety == np.float32(2.0)).all() and (result.front == np.float32(2.0)).all()

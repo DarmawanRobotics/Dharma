@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+import math
 
 import numpy as np
 
@@ -21,16 +22,22 @@ class Rays:
     angles: np.ndarray
     seen: np.ndarray  # a range: a point, or free space up to range_max (evidence)
     hit: np.ndarray  # a point: the scan's points are those of these rays, in ray order
+    reach: float = math.inf  # the scanner's range_max (m): no free space is seen beyond it
 
     @staticmethod
-    def of_scan(angles: np.ndarray, seen: np.ndarray, hit: np.ndarray | None = None):
+    def of_scan(
+        angles: np.ndarray,
+        seen: np.ndarray,
+        hit: np.ndarray | None = None,
+        reach: float = math.inf,
+    ):
         """Return the Rays of a scan (hit: the seen ones by default); None: no ray."""
         angles = np.asarray(angles, dtype=float)
         if len(angles) == 0:
             return None
         seen = np.asarray(seen, dtype=bool)
         hit = seen if hit is None else np.asarray(hit, dtype=bool)
-        return Rays(angles, seen, hit)
+        return Rays(angles, seen, hit, float(reach))
 
     @property
     def half(self) -> float:
