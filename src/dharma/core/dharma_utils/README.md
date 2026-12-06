@@ -59,6 +59,50 @@ makes a `MultiThreadedExecutor` wake 7,000 to 17,000 times a second once a publi
 holds the GIL and delays every other callback. A node that spins a multi-threaded executor should
 create its own subscriptions with `event_callbacks=compat.no_event_handlers()` for the same reason.
 
+## Sites
+
+A site lives in `<sites_dir>/<site>/`: `map.yaml` and `map.pgm`, `tags.json`, `routes/*.csv`
+(`io.SiteLayout`). `io.SITES_DIR` (`~/dharma/map`) is the one default of the sites directory;
+packages import it instead of writing their own.
+
+`tags.json` is keyed by TF frame. Each entry declares the tag and, once it is surveyed, holds its
+pose in the map:
+
+```json
+{
+  "dock_7": {
+    "id": 7,
+    "family": "tag36h11",
+    "size": 0.16,
+    "role": "dock",
+    "x": 3.0,
+    "y": 1.5,
+    "z": 0.4,
+    "qx": 0.0,
+    "qy": 0.0,
+    "qz": 0.0,
+    "qw": 1.0
+  }
+}
+```
+
+| Key                                   | Meaning                                                                                                                                                                            |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                                  | marker id within the family                                                                                                                                                        |
+| `family`                              | a neutral name from `io.TAG_FAMILIES`: `tag16h5`, `tag25h9`, `tag36h10`, `tag36h11`, `aruco_<n>x<n>_<k>`, `aruco_original`, `aruco_mip_36h12`; the detector maps it to its library |
+| `size`                                | edge of the black square, in m                                                                                                                                                     |
+| `role`                                | empty, or `dock`                                                                                                                                                                   |
+| `x`, `y`, `z`, `qx`, `qy`, `qz`, `qw` | pose in the map; all seven or none (not surveyed yet)                                                                                                                              |
+
+- `io.read_site_tags(path)` returns every entry as a `SiteTag` (undeclared fields: `id` -1,
+  `family` and `role` empty, `size` 0; `pose` None when not surveyed) and the problems it found
+  (unknown family or role, a wrong type, a partial pose); a bad field is left undeclared.
+- `io.read_tags(path)` returns the poses of the surveyed tags only; an entry without pose is
+  skipped without a problem.
+- `io.write_tags(path, tags)` takes poses or `SiteTag`s and writes the given poses. Every key
+  that is not a pose key stays, also for entries it was not given, so a writer of poses never
+  erases a declaration. The previous file is kept as `tags.json.bak`.
+
 ## Example
 
 ```python

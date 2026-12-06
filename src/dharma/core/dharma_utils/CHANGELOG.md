@@ -54,6 +54,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - `run(..., exit_deadline_sec=8.0)`: the first stop signal arms a deadline; a node still alive
   then (stuck in a callback, a shutdown hook or a thread the interpreter waits for at exit)
   prints the stack of every thread and exits with 1 instead of hanging until SIGKILL.
+- `io.SITES_DIR` (`~/dharma/map`): the one default of the sites directory.
+- `io.SiteTag`, `io.read_site_tags(path)`, `io.TAG_FAMILIES`, `io.TAG_ROLES`: the tags file of a
+  site declares each tag's `id`, neutral `family`, `size` (m) and `role` (`dock`); the pose keys
+  are optional until the tag is surveyed. Unknown families and roles, wrong types and partial
+  poses are reported as problems.
 - `ros.compat.no_event_handlers()`: `event_callbacks` for `create_subscription` that add no QoS
   event handler, on Foxy, Humble and Jazzy.
 
@@ -68,6 +73,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - Every module starts with `from __future__ import annotations`; ruff targets py38 (rule `FA`,
   required import).
 - `io.write_tags` checks the pose length itself (no `zip(strict=)`).
+- `io.write_tags` keeps every key of the file that is not a pose key, also for entries it was
+  not given, and also takes `SiteTag`s. Before, it rewrote the file with the poses only and
+  dropped every declaration.
+- `io.read_tags` skips an entry without any pose key silently (declared, not surveyed); it was
+  reported as broken.
 
 ### Removed
 
