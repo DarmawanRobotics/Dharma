@@ -110,6 +110,11 @@ versions follow [SemVer](https://semver.org).
 - rosdep no longer skips `python3-loguru` (Dockerfile, CI, `tooling/ci-package.yml`,
   `scripts/setup.sh`): no `package.xml` declares it, so rosdep never looked for it. loguru stays
   an optional import of dharma_utils that these files install by hand.
+- The per-package CI (`tooling/ci-package.yml`) skips only `fast_lio` in rosdep, the one vendor
+  package that a stack manifest declares (dharma_odometry). `livox_ros_driver2` and `legkilo`
+  are gone from the skip list: no package of the stack declares them, and Leg-KILO is dropped.
+  Each repository picks the change up with `scripts/sync_tooling.sh`. The CI diagram
+  (`docs/diagrams/ci.drawio` and its SVG) and the manual name the same skip key.
 - Simulator bringup: `config/sim.yaml` sets `initial_pose_hz: 0` under `sim_robot_node`, so the
   simulator never sends its true pose as the initial pose. The stack localizes from the tag in
   view of the start pose of `mall_loop` (`patrol_start`, added by dharma_sim together with its
