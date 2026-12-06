@@ -55,7 +55,7 @@ def test_bridge_levels_odom_and_reset_clears(loc):
     """O1: odom is gravity-aligned; base_link at start sits at the odom origin."""
     assert wait_for(lambda: loc.state() == NONE, 5.0)
     assert loc.bridge_up()
-    assert loc.node.bridge.leveled
+    assert loc.node.odometry.bridge.leveled
     assert wait_for(lambda: lookup(loc, 'odom', 'base_link') is not None, 5.0)
     odom_base = lookup(loc, 'odom', 'base_link')
     assert np.allclose(odom_base[:3, 3], 0.0, atol=1e-3)
@@ -176,7 +176,7 @@ def test_assume_start_origin_only_at_the_first_start(tmp_path):
         assert harness.status.last.source == 'origin'
         harness.node.on_restart(None)
         assert wait_for(lambda: harness.state() == NONE, 3.0)
-        assert wait_for(lambda: not harness.node.relevel, 5.0)  # bridge leveled again
+        assert wait_for(lambda: not harness.node.odometry.relevel, 5.0)  # bridge leveled again
         time.sleep(0.3)
         assert harness.state() == NONE
     finally:

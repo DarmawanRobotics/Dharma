@@ -1,0 +1,123 @@
+"""How odometry reaches the node (robot.odometry.mode): the leveled bridge, or odom->base on TF."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+from sensor_msgs.msg import Imu
+
+from dharma_localization.core.bridge import Bridge, make_bridge
+from dharma_localization.core.leveling import Leveler, StillLimits
+from dharma_localization.core.tags import describe
+from dharma_localization.utils.conversions import StaticTransforms, imu_vectors
+from dharma_utils.config import ConfigError
+from dharma_utils.ros import SENSOR
+
+MODES = ('bridge', 'tf')
+
+
+class BridgeInput:
+    """Mode bridge: two static transforms over the estimator's own TF edge, leveled by the IMU."""
+
+    def __init__(self, node, group):
+        self.node = node
+        lv = node.config.value.leveling
+        limits = StillLimits(lv.window_sec, math.radians(lv.max_rate_deg_s),
+                             lv.max_accel_spread, math.radians(lv.max_tilt_deg))  # fmt: skip
+        self.leveler = Leveler(limits, lv.timeout_sec, lv.enabled)
+        self.bridge: Bridge | None = None
+        self.relevel = True  # (re)compute the bridge: at start and after an odometry restart
+        self.static = StaticTransforms(node)
+        if lv.enabled:
+            node.create_subscription(Imu, lv.imu_topic, self.on_imu, SENSOR, callback_group=group)
+
+    @property
+    def ready(self) -> bool:
+        """Return True once the bridge is up."""
+        return self.bridge is not None
+
+    def odom_base(self, stamp=None) -> np.ndarray | None:
+        """Return the 4x4 odom->base through the bridge (latest, or at stamp), or None."""
+        cfg = self.node.config.value
+        lio = self.node.tf.lookup(cfg.lio_odom_frame, cfg.lio_body_frame, stamp)
+        return None if lio is None or self.bridge is None else self.bridge.odom_base(lio.matrix)
+
+    def poll(self) -> bool:
+        """Bring the bridge up when due; return True only the first time it comes up."""
+        first = self.bridge is None
+        return self.relevel and self.try_bridge() and first
+
+    def try_bridge(self) -> bool:
+        """Publish the static bridge once the URDF and the IMU allow it (leveled odom)."""
+        node, cfg = self.node, self.node.config.value
+        base_imu = node.tf.static(node.base, cfg.imu_frame)
+        lio = node.tf.lookup(cfg.lio_odom_frame, cfg.lio_body_frame)
+        if base_imu is None or lio is None:
+            node.log.info(
+                'waiting for the URDF and the odometry', error=node.tf.error, throttle=10.0
+            )
+            return False
+        level, decided, reason = self.leveler.level(base_imu, lio.matrix, node.now())
+        if not decided:
+            node.log.info('waiting to level odom', reason=reason, throttle=5.0)
+            return False
+        if reason and self.leveler.enabled:
+            node.log.warning('odom not gravity-aligned', reason=reason)
+        self.bridge, self.relevel = make_bridge(base_imu, level), False
+        self.static.send([(self.bridge.odom_init, node.odom, cfg.lio_odom_frame),
+                          (self.bridge.body_base, cfg.lio_body_frame, node.base)])  # fmt: skip
+        node.log.event(
+            'bridge_up', leveled=self.bridge.leveled, tilt=describe(self.bridge.odom_init)
+        )
+        return True
+
+    def restart(self):
+        """Level again for the new start; the old bridge stays up meanwhile."""
+        self.leveler.restart()
+        self.relevel = True
+
+    def on_imu(self, msg: Imu):
+        """Collect IMU samples for leveling (only needed until the bridge is up)."""
+        if self.relevel:
+            self.leveler.add(*imu_vectors(msg))
+
+
+class TfInput:
+    """Mode tf: odom->base is already on TF (the robot's own odometry); nothing to publish."""
+
+    ready = True
+
+    def __init__(self, node):
+        self.node = node
+        self.seen = False
+
+    def odom_base(self, stamp=None) -> np.ndarray | None:
+        """Return the 4x4 odom->base from TF (latest, or at stamp), or None."""
+        found = self.node.tf.lookup(self.node.odom, self.node.base, stamp)
+        return None if found is None else found.matrix
+
+    def poll(self) -> bool:
+        """Return True only the first time odom->base is on TF."""
+        if self.seen:
+            return False
+        if self.odom_base() is None:
+            self.node.log.info('waiting for odom->base on TF', error=self.node.tf.error,
+                               throttle=10.0)  # fmt: skip
+            return False
+        self.seen = True
+        self.node.log.event('odometry_up', mode='tf')
+        return True
+
+    def restart(self):
+        """Nothing to redo: the driver's odom->base carries on."""
+
+
+def odom_input(node, group) -> BridgeInput | TfInput:
+    """Return the odometry input of robot.odometry.mode; raise ConfigError for another mode."""
+    mode = node.robot.odometry.mode
+    if mode == 'tf':
+        return TfInput(node)
+    if mode != 'bridge':
+        raise ConfigError([f'robot.odometry.mode: {mode!r} is not supported yet, use {MODES}'])
+    return BridgeInput(node, group)

@@ -51,7 +51,7 @@ class TagInput:
 
     def _context(self):
         node = self.node
-        if node.bridge is None:
+        if not node.odometry.ready:
             return None
         return node.tf.static(node.base, self.camera)
 
@@ -90,7 +90,7 @@ class TagInput:
         node, loc = self.node, self.node.localizer
         base_cam = self._context()
         if base_cam is None:
-            return False, f'frame bridge or URDF {node.base}->{self.camera} not ready'
+            return False, f'odometry or URDF {node.base}->{self.camera} not ready'
         if not loc.tags:
             return False, 'no tags loaded'
         best, reasons = None, []

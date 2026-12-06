@@ -101,7 +101,7 @@ class Harness:
         return self.spinner.call(self.client(srv_type, name), request, timeout)
 
     def bridge_up(self, timeout: float = 10.0) -> bool:
-        return wait_for(lambda: self.node.bridge is not None, timeout)
+        return wait_for(lambda: self.node.odometry.ready, timeout)
 
     def state(self) -> int:
         last = self.status.last

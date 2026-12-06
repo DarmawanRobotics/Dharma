@@ -2,38 +2,28 @@
 
 from __future__ import annotations
 
-import math
 import threading
 
 from geometry_msgs.msg import PoseWithCovarianceStamped
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
-from sensor_msgs.msg import Imu
 from std_msgs.msg import Empty
 from std_srvs.srv import Trigger
 from visualization_msgs.msg import MarkerArray
 
 from dharma_interfaces.msg import LocalizationStatus
-from dharma_localization.core.bridge import Bridge, make_bridge
 from dharma_localization.core.config import LocalizationConfig
 from dharma_localization.core.estimator import MapOdomEstimator
-from dharma_localization.core.leveling import Leveler, StillLimits
 from dharma_localization.core.localizer import Localizer
 from dharma_localization.core.sources import PoseEstimateSource
-from dharma_localization.core.tags import describe
-from dharma_localization.utils.conversions import (
-    StaticTransforms,
-    imu_vectors,
-    initial_pose,
-    pose_msg,
-    status_msg,
-)
+from dharma_localization.utils.conversions import initial_pose, pose_msg, status_msg
 from dharma_localization.utils.markers import tag_markers
+from dharma_localization.utils.odom_input import odom_input
 from dharma_localization.utils.scan_input import ScanInput
 from dharma_localization.utils.tag_input import TagInput
 from dharma_localization.utils.tag_services import TagServices
 from dharma_utils.io import expand
 from dharma_utils.math import Pose2D
-from dharma_utils.ros import SENSOR, DharmaNode, run
+from dharma_utils.ros import DharmaNode, run
 from dharma_utils.ros.time import to_stamp
 
 
@@ -49,17 +39,11 @@ class LocalizationNode(DharmaNode):
         self.lock = threading.RLock()
         self.localizer = Localizer(MapOdomEstimator(cfg.estimator), cfg.tag)
         self.config.on_change(self.on_config)
-        lv = cfg.leveling
-        limits = StillLimits(lv.window_sec, math.radians(lv.max_rate_deg_s),
-                             lv.max_accel_spread, math.radians(lv.max_tilt_deg))  # fmt: skip
-        self.leveler = Leveler(limits, lv.timeout_sec, lv.enabled)
-        self.bridge: Bridge | None = None
-        self.relevel = True  # (re)compute the bridge: at start and after an odometry restart
-        self.static = StaticTransforms(self)
         self.status_pub = self.latched(LocalizationStatus, 'localization/status')
         self.pose_pub = self.create_publisher(PoseWithCovarianceStamped, 'localization/pose', 10)
         self.markers_pub = self.latched(MarkerArray, 'localization/tag_markers')
         main, services = MutuallyExclusiveCallbackGroup(), MutuallyExclusiveCallbackGroup()
+        self.odometry = odom_input(self, main)  # robot.odometry.mode
         self.tag_input = TagInput(self, cfg.tag.camera_frame)
         self.every(1.0 / cfg.publish_hz, self.tick, group=main)
         self.every(1.0 / cfg.tag.update_hz, self.tag_input.poll, group=main)
@@ -71,8 +55,6 @@ class LocalizationNode(DharmaNode):
         )
         self.create_subscription(PoseWithCovarianceStamped, 'initialpose', self.on_pose_estimate,
                                  10, callback_group=main)  # fmt: skip
-        if lv.enabled:
-            self.create_subscription(Imu, lv.imu_topic, self.on_imu, SENSOR, callback_group=main)
         self.scan_input = (
             ScanInput(self, cfg.scan_match, self.odom, self.base, main)
             if cfg.scan_match.enabled
@@ -92,24 +74,21 @@ class LocalizationNode(DharmaNode):
         return self.get_clock().now().nanoseconds * 1e-9
 
     def odom_base(self, stamp=None) -> Pose2D | None:
-        """Return odom->base through the bridge (latest, or at stamp), or None."""
-        if self.bridge is None:
-            return None
-        cfg = self.config.value
-        lio = self.tf.lookup(cfg.lio_odom_frame, cfg.lio_body_frame, stamp)
-        return None if lio is None else Pose2D.from_matrix(self.bridge.odom_base(lio.matrix))
+        """Return odom->base (latest, or at stamp), or None."""
+        matrix = self.odometry.odom_base(stamp)
+        return None if matrix is None else Pose2D.from_matrix(matrix)
 
     def odom_base_matrix(self, stamp):
         """Return the 4x4 odom->base at stamp (full 3D, for recording), or None."""
-        cfg = self.config.value
-        lio = self.tf.lookup(cfg.lio_odom_frame, cfg.lio_body_frame, stamp)
-        return None if lio is None or self.bridge is None else self.bridge.odom_base(lio.matrix)
+        return self.odometry.odom_base(stamp)
 
     def tick(self):
-        """Bring the bridge up, follow odometry, publish map->odom, end recordings."""
-        if self.relevel:
-            self.try_bridge()
-        if self.bridge is None:
+        """Bring odometry up, follow it, publish map->odom, end recordings."""
+        if self.odometry.poll() and self.config.value.assume_start_origin:
+            with self.lock:  # first start only, never after an odometry restart
+                self.send(self.localizer.assume_origin(self.now()))
+            self.publish_status()
+        if not self.odometry.ready:
             return
         odom_base = self.odom_base()
         with self.lock:
@@ -127,45 +106,11 @@ class LocalizationNode(DharmaNode):
         for pose, stamp in samples:
             self.tf_out.send(pose.to_matrix(), self.map, self.odom, to_stamp(stamp))
 
-    def try_bridge(self):
-        """Publish the static bridge once the URDF and the IMU allow it (leveled odom)."""
-        cfg = self.config.value
-        base_imu = self.tf.static(self.base, cfg.imu_frame)
-        lio = self.tf.lookup(cfg.lio_odom_frame, cfg.lio_body_frame)
-        if base_imu is None or lio is None:
-            self.log.info(
-                'waiting for the URDF and the odometry', error=self.tf.error, throttle=10.0
-            )
-            return
-        level, decided, reason = self.leveler.level(base_imu, lio.matrix, self.now())
-        if not decided:
-            self.log.info('waiting to level odom', reason=reason, throttle=5.0)
-            return
-        if reason and self.leveler.enabled:
-            self.log.warning('odom not gravity-aligned', reason=reason)
-        first = self.bridge is None
-        self.bridge, self.relevel = make_bridge(base_imu, level), False
-        self.static.send([(self.bridge.odom_init, self.odom, cfg.lio_odom_frame),
-                          (self.bridge.body_base, cfg.lio_body_frame, self.base)])  # fmt: skip
-        self.log.event(
-            'bridge_up', leveled=self.bridge.leveled, tilt=describe(self.bridge.odom_init)
-        )
-        if cfg.assume_start_origin and first:  # never after an odometry restart
-            with self.lock:
-                self.send(self.localizer.assume_origin(self.now()))
-            self.publish_status()
-
-    def on_imu(self, msg: Imu):
-        """Collect IMU samples for leveling (only needed until the bridge is up)."""
-        if self.relevel:
-            self.leveler.add(*imu_vectors(msg))
-
     def on_restart(self, _msg: Empty):
         """Forget map->odom and the level: the odometry restarted at a new origin."""
         with self.lock:
             self.send(self.localizer.reset(self.now(), 'odometry restarted: localize again'))
-        self.leveler.restart()
-        self.relevel = True  # the old bridge (and map->odom = identity) stay up meanwhile
+        self.odometry.restart()  # bridge: level again; the old bridge stays up meanwhile
         self.log.error('odometry restarted, map->odom invalid: show a tag or set a pose estimate')
         self.publish_status()
 
@@ -197,7 +142,7 @@ class LocalizationNode(DharmaNode):
             return
         odom_base = self.odom_base()
         if odom_base is None:
-            self.log.error('pose estimate ignored: odometry or bridge not ready')
+            self.log.error('pose estimate ignored: odometry not ready')
             return
         pose, cov, _ = initial_pose(msg)
         measurement = PoseEstimateSource().measure(pose, cov, self.now())
@@ -236,9 +181,9 @@ class LocalizationNode(DharmaNode):
 
     def srv_assume_origin(self, _request, response):
         """Take the current odometry frame as the map (a new map starts here)."""
-        if self.bridge is None or self.odom_base() is None:
+        if not self.odometry.ready or self.odom_base() is None:
             response.success = False
-            response.message = 'frame bridge not ready (URDF, odometry or leveling)'
+            response.message = 'odometry not ready (URDF, odometry or leveling)'
             return response
         with self.lock:
             self.send(self.localizer.assume_origin(self.now()))
@@ -259,7 +204,7 @@ class LocalizationNode(DharmaNode):
         with self.lock:
             est = self.localizer.estimator
             pose, cov = est.base_pose(), est.base_covariance()
-        if pose is not None and self.bridge is not None:
+        if pose is not None and self.odometry.ready:
             self.pose_pub.publish(pose_msg(pose, cov, self.get_clock().now().to_msg(), self.map))
 
     def publish_markers(self):
