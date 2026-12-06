@@ -40,8 +40,9 @@
         odom_topic: odom
         battery_topic: battery
       # The sensors by name, each with its own section robot.sensors.lidar.<name> /
-      # robot.sensors.imu.<name>. No sensor: [""]. One LiDAR: the stack reads one cloud topic;
-      # merge several LiDARs into one topic on the robot side (driver or vendor).
+      # robot.sensors.imu.<name>. No IMU: [""]. One LiDAR: the stack reads one cloud topic, so
+      # none stops robot.launch.py; merge several LiDARs into one topic on the robot side (driver
+      # or vendor).
       sensors:
         lidars: [main]
         lidar:

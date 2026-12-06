@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 
 import pytest
 
@@ -65,3 +66,17 @@ def test_example_robots_write_what_the_estimator_publishes_only_without_a_preset
     assert (ouster.odometry.topic, ouster.odometry.urdf_frame) == ('/lio/odometry', 'os_imu')
     livox, _ = bringup.robot_description(str(DATA / 'livox3.yaml'))
     assert (livox.driver.topic('odom'), livox.driver.topic('battery')) == ('/wheel/odom', '')
+
+
+def test_the_livox_example_reads_topics_that_are_published():
+    # livox_ros_driver2 does not merge: multi_topic:=0 puts every sensor's scan and IMU on one
+    # shared topic, multi_topic:=1 gives each its own livox/lidar_<ip> and livox/imu_<ip>.
+    data = bringup.load_params(str(DATA / 'livox3.yaml'))
+    run = data['bringup']['ros__parameters']['run']
+    driver = next(line for line in run if line.startswith('livox_ros_driver2 '))
+    assert '-p multi_topic:=1' in driver
+    _, sensors = bringup.robot_description(str(DATA / 'livox3.yaml'))
+    for _, imu in sensors.imus:
+        assert re.fullmatch(r'/livox/imu_\d+_\d+_\d+_\d+', imu.topic), imu.topic
+    for _, lidar in sensors.lidars:  # the robot's merge node publishes the one cloud
+        assert any(f'output:={lidar.topic}' in line for line in run if line != driver), lidar
