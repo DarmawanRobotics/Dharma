@@ -6,7 +6,6 @@ import inspect
 import os
 import tempfile
 
-from launch import Substitution
 from launch.actions import GroupAction
 from launch_ros.actions import Node
 import yaml
@@ -113,11 +112,11 @@ def parameters(
     # an empty argument overrides nothing: the files keep their value
     values = {name: value for name, value in values.items() if value not in (None, '')}
     values.update(sim_time(use_sim_time))
-    # every file is rewritten in place in the list, so a later file still wins over an earlier
-    found = [_file(f, node, namespace) for f in parameter_files(defaults, files)]
+    # without a namespace the node sits at the root: Foxy still needs '/**/<node>' as '/<node>'
+    defaults = defaults_file(defaults, namespace or '')
     if namespace is None:
-        return found + node_overrides(node, values)
-    return found + node_overrides(full_name(node, namespace), values)
+        return parameter_files(defaults, files) + node_overrides(node, values)
+    return parameter_files(defaults, files) + node_overrides(full_name(node, namespace), values)
 
 
 def full_name(node: str, namespace: str = '') -> str:
@@ -137,103 +136,25 @@ def node_namespace(context, namespace: str = '') -> str:
 
 
 def defaults_file(path: str, namespace: str = '') -> str:
-    """Return a parameter file, or on Foxy a copy that names each '/**/<node>' section in full."""
+    """Return path, or on Foxy a copy with each '/**/<node>' section under the node's full name."""
     if WILDCARD_SECTIONS:
         return path
-    data = _sections_of(path)
-    if not any(key.startswith(WILDCARD) for key in data):
-        return path
-    return _written(_named(data, path, namespace), path)
-
-
-def _file(path: str, node: str, namespace: str | None):
-    """Return a parameters entry for path: as it is, its Foxy copy, or one written at launch."""
-    if WILDCARD_SECTIONS:
-        return path
-    if namespace is not None:
-        return _node_file(path, node, namespace)
-    if not any(key == ALL or key.startswith(WILDCARD) for key in _sections_of(path)):
-        return path
-    # without namespace= only the launch context knows the namespace (PushRosNamespace)
-    return _NodeFile(path, node)
-
-
-class _NodeFile(Substitution):
-    """A parameter file that Foxy gets as a copy named after the node when the node starts."""
-
-    def __init__(self, path: str, node: str) -> None:
-        super().__init__()
-        self.path = path
-        self.node = node
-
-    def describe(self) -> str:
-        """Return the file and the node, for launch's own messages."""
-        return f'_NodeFile({self.path!r}, {self.node!r})'
-
-    def perform(self, context) -> str:
-        """Return the copy for the namespace the launch context pushes, at the root without one."""
-        return _node_file(self.path, self.node, node_namespace(context))
-
-
-def _node_file(path: str, node: str, namespace: str) -> str:
-    """Return defaults_file(path, namespace); on Foxy with '/**' also under the node's name."""
-    if WILDCARD_SECTIONS:
-        return path
-    data = _sections_of(path)
-    if ALL not in data:
-        return defaults_file(path, namespace)
-    # Foxy puts a node's own section over '/**' whatever the file order, so each file speaks
-    # to the node under its full name: the later file then wins, as from Galactic on.
-    # The file's own section for the node wins over its '/**', as on every distro.
-    # '/**' stays too: a node namespaced another way (its own namespace=, a remap) still gets it.
-    sections = _named(data, path, namespace)
-    name = full_name(node, namespace)
-    plain = sections.pop(ALL)
-    return _written({ALL: plain, name: _merged(plain, sections.pop(name, None)), **sections}, path)
-
-
-ALL = '/**'
-
-
-def _sections_of(path: str) -> dict:
     with open(path) as f:
-        return {str(key): section for key, section in (yaml.safe_load(f) or {}).items()}
-
-
-def _named(data: dict, path: str, namespace: str) -> dict:
-    """Return the sections with each '/**/<node>' key named in full under namespace."""
+        data = yaml.safe_load(f) or {}
+    if not any(str(key).startswith(WILDCARD) for key in data):
+        return path
     sections = {}
     names = {}
-    for key, section in data.items():
+    for raw, section in data.items():
+        key = str(raw)
         name = full_name(key[len(WILDCARD) :], namespace) if key.startswith(WILDCARD) else key
         if name in names:
             raise ValueError(f'{path}: {names[name]!r} and {key!r} both name {name}')
         names[name] = key
         sections[name] = section
-    return sections
-
-
-def _merged(base, over):
-    """Return over laid on base, dict by dict (a parameter of over wins)."""
-    if not isinstance(base, dict) or not isinstance(over, dict):
-        return base if over is None else over
-    merged = dict(base)
-    for key, value in over.items():
-        merged[key] = _merged(base.get(key), value)
-    return merged
-
-
-class _NoAliases(yaml.SafeDumper):
-    """A YAML dumper that writes a shared section out in full (rcl refuses YAML aliases)."""
-
-    def ignore_aliases(self, data) -> bool:
-        return True
-
-
-def _written(sections: dict, path: str) -> str:
     stem = os.path.splitext(os.path.basename(path))[0]
     with tempfile.NamedTemporaryFile('w', prefix=f'{stem}_', suffix='.yaml', delete=False) as f:
-        yaml.dump(sections, f, Dumper=_NoAliases, sort_keys=False)
+        yaml.safe_dump(sections, f, sort_keys=False)
     return f.name
 
 
