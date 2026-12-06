@@ -131,11 +131,13 @@ def test_sim_sends_the_true_initial_pose():
     assert data['sim_robot_node']['ros__parameters']['initial_pose_hz'] > 0.0
 
 
-def test_health_watches_the_driver_battery():
+def test_health_watches_the_battery_of_robot_ns():
     """A driver that never publishes its battery is a health warning, not silence."""
-    battery = f'/{bringup.DEFAULT_ROBOT_NS}/battery'
-    for name in ('stack.yaml', 'sim.yaml'):
-        data = bringup.merge_files([str(CONFIG / 'stack.yaml'), str(CONFIG / name)])
-        params = data[stack.HEALTH_NODE]['ros__parameters']
-        topics = [t.split(':')[0] for t in params['sensors']['topics']]
-        assert battery in topics, name
+    assert stack.battery_health(options(robot_ns='foo')) == '/foo/battery:0.5:0'
+    topic, min_hz, max_age = stack.battery_health(options()).split(':')
+    assert topic == f'/{bringup.DEFAULT_ROBOT_NS}/battery'
+    assert float(min_hz) > 0.0 and float(max_age) == 0.0
+    for name in ('stack.yaml', 'sim.yaml'):  # the bringup adds it; the files do not hard-code it
+        data = bringup.load_params(str(CONFIG / name))
+        topics = data[stack.HEALTH_NODE]['ros__parameters']['sensors']['topics']
+        assert not [t for t in topics if 'battery' in t], name
