@@ -79,13 +79,16 @@ or `AvoidancePolicy` (with a `Config` dataclass) and register it under the entry
 4. `navigation/set_path`, then `navigation/start`. Arrival is tested against the goal the plan
    really ends at. `BLOCKED` for `monitor.replan_after_sec` or `OFF_PATH` plans again with the
    obstacles of the safety scan, up to `monitor.max_replans`; a blind or stale safety scan is
-   never read as clear (the goal fails). Every failure after `set_path` stops the follower.
+   never read as clear (the goal fails). A replan waits up to `pose_wait_sec` for a fresh robot
+   pose, as `go_to` does. Every failure after `set_path` stops the follower.
 5. `planner/cancel` has its own callback group and is never blocked by a plan in progress; a
    cancel flag is checked between planning, `set_path` and `start`. `planner/plan` previews a
    plan without moving. The robot pose is used only when TF is younger than `tf_timeout_sec`;
    `go_to` and `plan` wait up to `pose_wait_sec` for one (TF may lag right after LOCALIZED)
    before refusing, on the services' thread (TF, status and cancel keep running); a parameter
-   change rebuilds the costmap.
+   change rebuilds the costmap. Each input has a mutually exclusive callback group of its own
+   and no QoS event handlers: on Jazzy either one makes the multi-threaded executor busy-wake
+   and delays TF and services.
 
 ## Follower
 
@@ -256,7 +259,9 @@ future), `SCAN_STALE`, `SCAN_BLIND` (blocked sectors), `AVOIDANCE_STALE`, `EMERG
 `path_shift.emergency_slide`). Stop, shutdown and a failing control tick publish zero.
 
 All state-changing callbacks and the control loop share one mutually exclusive callback group
-and a lock; service calls to hooks are asynchronous.
+and a lock; service calls to hooks are asynchronous. The inputs of the follower, the docking node
+and the avoidance node have no QoS event handlers (`utils/inputs.py`), as the planner's: on Jazzy
+they make the multi-threaded executor busy-wake and delay TF, timers and services.
 
 ## Reactive avoidance
 

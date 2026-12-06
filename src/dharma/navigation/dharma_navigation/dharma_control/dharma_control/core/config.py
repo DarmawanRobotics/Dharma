@@ -1,4 +1,4 @@
-"""Configuration of the control mux: arbitration and protective field (read-only at runtime)."""
+"""Configuration of the control mux: arbitration and protective field (read-only but one)."""
 
 from __future__ import annotations
 
@@ -94,7 +94,10 @@ class MuxConfig:
 class FieldConfig:
     """Protective field: margins, minimum speeds, scan freshness and degraded REMOTE driving."""
 
-    in_remote: bool = param(True, live=False, doc='apply the field in REMOTE too (remote_margin)')
+    in_remote: bool = param(
+        True,
+        doc='REMOTE obstacle avoidance: the field in REMOTE too (false: capped only; changeable)',
+    )
     margin: float = param(
         0.15, min=0.0, max=2.0, unit='m', live=False, doc='gap kept to an obstacle in AUTO'
     )

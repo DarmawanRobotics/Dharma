@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from functools import reduce
 import math
+import threading
 
 from geometry_msgs.msg import TransformStamped
 import rclpy
@@ -13,6 +14,7 @@ from tf2_ros import TransformBroadcaster
 
 from dharma_interfaces.msg import AvoidanceCommand, SectorScan
 from dharma_utils.robot import MEASURED, RobotProfile
+from dharma_utils.ros import compat
 from dharma_utils.testing import Spinner
 
 
@@ -76,3 +78,24 @@ def call(spinner, node, srv_type, name: str, timeout: float = 10.0, **fields):
     for key, value in fields.items():
         setattr(request, key, value)
     return spinner.call(node.create_client(srv_type, name), request, timeout)
+
+
+class Inbox:
+    """Keep every message on a topic, without QoS event handlers (they busy-wake the executor)."""
+
+    def __init__(self, node, msg_type, topic: str, qos=10):
+        self.messages: list = []
+        self._lock = threading.Lock()
+        node.create_subscription(
+            msg_type, topic, self._on_msg, qos, event_callbacks=compat.no_event_handlers()
+        )
+
+    def _on_msg(self, msg):
+        with self._lock:
+            self.messages.append(msg)
+
+    @property
+    def last(self):
+        """The newest message, or None."""
+        with self._lock:
+            return self.messages[-1] if self.messages else None
