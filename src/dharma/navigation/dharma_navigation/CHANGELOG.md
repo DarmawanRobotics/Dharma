@@ -50,6 +50,16 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- **Breaking:** `shared.emergency_distance` of `obstacle_avoidance_node` is measured from the
+  leading edge of the footprint (`robot.footprint.front`, the rear while reversing), no
+  longer from `base_link`; the default is 0.35 m instead of 0.75 m, the same reach for the
+  default body (front 0.40 m). Before, a longer body had its emergency distance inside it.
+  Migration: subtract the front (or rear) of the footprint from a configured value.
+- The tuning values of path shift, detours and backing up are parameters instead of module
+  constants, with the old values as defaults: `path_shift.slide_gain`, `slide_min_speed`,
+  `slide_tolerance`; `detour.kp_yaw`, `max_yaw_rate`, `held_sec`, `stuck_speed`,
+  `stuck_turn_deg`, `angle_step_deg`; `backtrack.kp_yaw`, `max_yaw_rate`, `look_ahead`,
+  `slow_distance`, `rear_hold_sec`. No change in behaviour.
 - **Breaking:** `controller` and `avoidance_mode` default to empty, which means "from
   `robot.kinematics`": `holonomic` and `path_shift` on an omni robot (as before),
   `pure_pursuit` and `reactive` on a diff robot. `avoidance_mode: path_shift` on a diff robot

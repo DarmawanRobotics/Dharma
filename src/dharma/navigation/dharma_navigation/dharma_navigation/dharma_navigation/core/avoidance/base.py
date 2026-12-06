@@ -47,7 +47,11 @@ class AvoidanceShared:
         doc='obstacles closer than this shape the command (beyond the guard stopping reach)',
     )
     emergency_distance: float = param(
-        0.75, min=0.0, max=10.0, unit='m', doc='obstacle in the cone closer than this: stop'
+        0.35,
+        min=0.0,
+        max=10.0,
+        unit='m',
+        doc='obstacle in the cone closer than this to the leading footprint edge: stop',
     )
     emergency_cone_deg: float = param(
         60.0, min=1.0, max=360.0, unit='deg', doc='frontal cone of the emergency stop'
@@ -125,8 +129,11 @@ class AvoidancePolicy(ABC):
         return rel[order], scan.cleaned()[order]
 
     def emergency(self, angles: np.ndarray, ranges: np.ndarray) -> bool:
-        """Return True when something in the frontal cone is closer than emergency_distance."""
-        return bool(np.any(self.in_cone(angles) & (ranges < self.shared.emergency_distance)))
+        """Return True when something in the cone is within emergency_distance of the body."""
+        fp = self.robot.footprint
+        edge = fp.front if math.cos(self.direction) >= 0.0 else fp.rear  # the leading edge
+        reach = edge + self.shared.emergency_distance
+        return bool(np.any(self.in_cone(angles) & (ranges < reach)))
 
     def in_cone(self, angles: np.ndarray) -> np.ndarray:
         """Return the mask of sectors inside the frontal cone."""

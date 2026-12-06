@@ -49,6 +49,15 @@ class PathShiftConfig:
         unit='m',
         doc='a lane with less room beside the body is driven in its middle (<= clearance: off)',
     )
+    slide_gain: float = param(
+        1.5, min=0.1, max=10.0, unit='1/s', doc='slide speed per metre from the offset'
+    )
+    slide_min_speed: float = param(
+        0.05, min=0.0, max=1.0, unit='m/s', doc='slowest slide (beats the robot deadband)'
+    )
+    slide_tolerance: float = param(
+        0.02, min=0.0, max=0.5, unit='m', doc='this close to the offset needs no slide'
+    )
 
 
 @dataclass(frozen=True)
@@ -67,6 +76,22 @@ class DetourConfig:
         0.3, min=0.0, max=5.0, unit='m', doc='a run must take the robot this far along the route'
     )
     speed: float = param(0.25, min=0.05, max=1.0, unit='m/s', doc='speed on the run')
+    kp_yaw: float = param(1.5, min=0.1, max=10.0, unit='1/s', doc='turn rate per rad of error')
+    max_yaw_rate: float = param(
+        0.6, min=0.05, max=5.0, unit='rad/s', doc='fastest turn onto the run heading'
+    )
+    held_sec: float = param(
+        2.0, min=0.1, max=60.0, unit='s', doc='held this long (guard or emergency): run ends'
+    )
+    stuck_speed: float = param(
+        0.1, min=0.0, max=1.0, unit='m/s', doc='slower on average over after_sec: stuck'
+    )
+    stuck_turn_deg: float = param(
+        15.0, min=0.0, max=180.0, unit='deg', doc='turned less than this over after_sec: stuck'
+    )
+    angle_step_deg: float = param(
+        5.0, min=1.0, max=45.0, unit='deg', doc='spacing of the candidate run headings'
+    )
 
 
 @dataclass(frozen=True)
@@ -88,4 +113,19 @@ class BacktrackConfig:
     )
     max_attempts: int = param(
         3, min=1, max=20, doc='attempts at one place, then it stays BLOCKED (waits)'
+    )
+    kp_yaw: float = param(
+        1.5, min=0.1, max=10.0, unit='1/s', doc='turn rate per rad off the driven heading'
+    )
+    max_yaw_rate: float = param(
+        0.5, min=0.05, max=5.0, unit='rad/s', doc='fastest turn while backing up'
+    )
+    look_ahead: float = param(
+        0.3, min=0.05, max=2.0, unit='m', doc='point followed behind the robot on the way back'
+    )
+    slow_distance: float = param(
+        0.3, min=0.0, max=5.0, unit='m', doc='slower over this last part of the way back'
+    )
+    rear_hold_sec: float = param(
+        3.0, min=0.1, max=60.0, unit='s', doc='held this long by the guard (rear): back-up ends'
     )

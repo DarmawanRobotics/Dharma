@@ -138,10 +138,10 @@ def test_near_a_stop_point_it_waits_instead():
 
 @pytest.mark.parametrize('seconds', [0.5, 1.0])
 def test_creeping_counts_as_stuck_a_slide_does_not(seconds):
-    creeping, sliding = Detour(), Detour()
+    creeping, sliding, config = Detour(), Detour(), DetourConfig(after_sec=seconds)
     n = round(seconds / 0.05)
     for k in range(n + 1):
         t = 0.05 * k
-        stuck = creeping.stuck(t, Pose2D(0.05 * t, 0.0, 0.0), seconds)  # 5 cm/s on: creeping
+        stuck = creeping.stuck(t, Pose2D(0.05 * t, 0.0, 0.0), config)  # 5 cm/s on: creeping
         assert stuck is (k == n)
-        assert not sliding.stuck(t, Pose2D(0.0, 0.25 * t, 0.0), seconds)  # 25 cm/s sideways
+        assert not sliding.stuck(t, Pose2D(0.0, 0.25 * t, 0.0), config)  # 25 cm/s sideways

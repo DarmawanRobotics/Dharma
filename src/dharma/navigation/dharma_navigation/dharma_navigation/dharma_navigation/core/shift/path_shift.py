@@ -30,9 +30,6 @@ class ShiftOutput:
 
 
 HOLD_SPEED = 0.05  # m/s: a lower speed limit holds the forward motion (slide only)
-SLIDE_TOLERANCE = 0.02  # m: closer to the committed offset needs no slide
-SLIDE_GAIN = 1.5  # 1/s: slide speed per metre from the committed offset
-SLIDE_MIN = 0.05  # m/s: slowest slide (beats the robot deadband)
 
 
 class PathShift:
@@ -167,10 +164,10 @@ class PathShift:
 
     def slide(self, lateral: float) -> float:
         """Return the sideways speed (m/s, +left) toward the committed offset."""
-        error = self.offset - lateral
-        if abs(error) <= SLIDE_TOLERANCE:
+        cfg, error = self.config, self.offset - lateral
+        if abs(error) <= cfg.slide_tolerance:
             return 0.0
-        speed = min(self.config.offset_rate, max(SLIDE_MIN, SLIDE_GAIN * abs(error)))
+        speed = min(cfg.offset_rate, max(cfg.slide_min_speed, cfg.slide_gain * abs(error)))
         return math.copysign(speed, error)
 
     def _commit(self, lateral: float, dt: float):
