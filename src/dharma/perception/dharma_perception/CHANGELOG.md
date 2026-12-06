@@ -23,7 +23,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   far as it reaches level). A scan whose `range_max` is not finite or not above its `range_min`
   (NaN, `+inf`, 0, negative) blocks every sector at once, with a throttled error
   `input blind, scans BLOCKED` naming the limits, instead of reading free out to
-  `safety.range_max`. A scan without rays (an empty `ranges[]`) is blind whatever `blind.min_points` says. The sectors the
+  `safety.range_max`. So does a scan whose `angle_min` or `angle_increment` is not finite, whose
+  `angle_increment` is 0, or whose rays span more than a full turn: its rays have no azimuth,
+  and it read every sector free before. A scan without rays (an empty `ranges[]`) is blind whatever `blind.min_points` says. The sectors the
   rays do not cover, seen from the sensor's mount position and rotation from the robot body out
   to the sector's `range_max` (behind a 270° scanner, beside the robot behind a scanner at the
   front edge), and the sectors wholly inside a run of rays without

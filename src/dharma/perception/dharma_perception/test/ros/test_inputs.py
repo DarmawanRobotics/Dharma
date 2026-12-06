@@ -107,6 +107,29 @@ def test_laserscan_adapter_refuses_a_scan_without_a_valid_range_max(range_max):
         INPUTS.create('laserscan', PerceptionConfig()).read(scan)
 
 
+BAD_ANGLES = [
+    ('angle_increment', math.nan), ('angle_increment', math.inf), ('angle_increment', -math.inf),
+    ('angle_increment', 0.0), ('angle_increment', 1e6), ('angle_min', math.nan),
+    ('angle_min', math.inf),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(('field', 'value'), BAD_ANGLES)
+def test_laserscan_adapter_refuses_a_scan_without_valid_angles(field, value):
+    """A non-finite or zero increment, a span past a full turn or a bad angle_min is blind."""
+    scan = laser([1.0, math.inf, 2.0, math.inf])
+    setattr(scan, field, value)
+    with pytest.raises(BlindInputError, match='angle'):
+        INPUTS.create('laserscan', PerceptionConfig()).read(scan)
+
+
+def test_laserscan_adapter_accepts_a_full_turn_with_both_ends():
+    """A 360 deg scan that repeats its first azimuth at the end is a valid scan."""
+    n = 721
+    scan = laser([2.0] * n, angle_min=-math.pi, increment=2.0 * math.pi / (n - 1))
+    assert INPUTS.create('laserscan', PerceptionConfig()).read(scan).xyz.shape == (n, 3)
+
+
 def test_laserscan_adapter_puts_too_close_returns_at_range_min():
     """-inf (REP 117: too close to measure) and a range below range_min give a point there."""
     cloud = INPUTS.create('laserscan', PerceptionConfig()).read(

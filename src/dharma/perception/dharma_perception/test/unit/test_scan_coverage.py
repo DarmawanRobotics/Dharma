@@ -92,6 +92,17 @@ def test_a_sector_inside_a_gap_is_unseen_a_single_invalid_ray_is_not():
     assert not Coverage(Rays.of_scan(a, seen), np.eye(4)).unseen(CIRCLE).any()
 
 
+def test_rays_without_finite_azimuths_leave_every_sector_unseen():
+    """A NaN azimuth (a bad angle_increment) sees nothing: every sector is unseen, not free."""
+    a = angles(360.0)
+    a[[0, 400]] = math.nan
+    assert Coverage(Rays.of_scan(a, np.ones(len(a), dtype=bool)), np.eye(4)).unseen(CIRCLE).all()
+    nan = np.full(720, math.nan)
+    rays = Rays.of_scan(nan, np.ones(720, dtype=bool), reach=10.0)
+    result = SectorPipeline(PerceptionConfig(), ROBOT).process(planar(rays=rays))
+    assert (result.safety == BLOCKED).all() and (result.front == BLOCKED).all()
+
+
 def test_the_pipeline_blocks_what_the_rays_do_not_cover():
     """A 270 deg scan: the safety sectors behind are BLOCKED, the box ahead is in both scans."""
     xyz = scan(270.0)

@@ -26,6 +26,18 @@ class LaserScanInput(InputAdapter):
             limits = f'range_min {msg.range_min}, range_max {msg.range_max}'
             raise BlindInputError(f'{limits}: range_max must be finite and above range_min')
         ranges = np.asarray(msg.ranges, dtype=float)
+        step = abs(msg.angle_increment)
+        span = step * max(len(ranges) - 2, 0)  # a full turn may repeat its first azimuth
+        if not (math.isfinite(msg.angle_min) and math.isfinite(step) and step > 0.0):
+            raise BlindInputError(
+                f'angle_min {msg.angle_min}, angle_increment {msg.angle_increment}: '
+                'the angles must be finite and the increment not 0'
+            )
+        if span > 2.0 * math.pi + 1e-6:
+            raise BlindInputError(
+                f'angle_increment {msg.angle_increment} over {len(ranges)} ranges: '
+                'the angles span more than a full turn'
+            )
         angles = msg.angle_min + msg.angle_increment * np.arange(len(ranges))
         with np.errstate(invalid='ignore'):  # NaN compares false: dropped
             near = ranges < msg.range_min  # -inf (REP 117) or too close: an object at range_min
