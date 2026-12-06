@@ -87,8 +87,25 @@ def test_laserscan_adapter_puts_too_close_returns_at_range_min():
         ranges=[-math.inf, 0.01, 0.0, math.inf],
     )
     cloud = INPUTS.create('laserscan', PerceptionConfig()).read(scan)
-    near = [[0.05, 0.0, 0.0], [0.0, 0.05, 0.0], [-0.05, 0.0, 0.0]]
+    near = [[0.05, 0.0, 0.0], [0.0, 0.05, 0.0]]  # 0.0 is no return, not an object
     np.testing.assert_allclose(cloud.xyz, near, atol=1e-6)
+
+
+@pytest.mark.parametrize('range_min', [0.05, 0.0])
+def test_laserscan_adapter_drops_a_range_of_zero(range_min):
+    """Several 2D drivers report no return as 0.0: no point, so an all-zero scan is blind."""
+    scan = LaserScan(
+        header=Header(frame_id='laser'),
+        angle_min=0.0,
+        angle_increment=math.pi / 2.0,
+        range_min=range_min,
+        range_max=10.0,
+        ranges=[0.0, 0.0, -0.5, 0.0],
+    )
+    adapter = INPUTS.create('laserscan', PerceptionConfig())
+    np.testing.assert_allclose(adapter.read(scan).xyz, [[-range_min, 0.0, 0.0]], atol=1e-6)
+    scan.ranges = [0.0] * 4
+    assert adapter.read(scan).xyz.shape == (0, 3)
 
 
 def test_malformed_pointcloud2_raises_an_input_error():

@@ -13,7 +13,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   `sensor_msgs/LaserScan` becomes points in its scan plane, so a robot with a 2D safety scanner
   gets front and safety scans. `-inf` (REP 117: too close to measure) and ranges below
   `range_min` become a point at `range_min`, so an object against the scanner is not free;
-  `+inf`, NaN and ranges beyond `range_max` are dropped; a scan with no valid range is blind and
+  `+inf`, NaN, a range of exactly 0 (no return, for several 2D drivers) and ranges beyond
+  `range_max` are dropped; a scan with no valid range is blind and
   every sector is BLOCKED.
 - `aruco_detector_node` detects the AprilTag families `tag16h5`, `tag25h9`, `tag36h10` and
   `tag36h11` (OpenCV's AprilTag dictionaries) next to the ArUco ones, with the camera -> tag

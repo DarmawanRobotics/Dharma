@@ -23,7 +23,8 @@ class LaserScanInput(InputAdapter):
         angles = msg.angle_min + msg.angle_increment * np.arange(len(ranges))
         with np.errstate(invalid='ignore'):  # NaN compares false: dropped
             near = ranges < msg.range_min  # -inf (REP 117) or too close: an object at range_min
-            valid = near | (ranges <= msg.range_max)
+            seen = ranges != 0.0  # several 2D drivers report no return as 0.0: not a point
+            valid = seen & (near | (ranges <= msg.range_max))
         r = np.where(near, msg.range_min, ranges)[valid]
         a = angles[valid]
         xyz = np.column_stack((r * np.cos(a), r * np.sin(a), np.zeros(len(r))))

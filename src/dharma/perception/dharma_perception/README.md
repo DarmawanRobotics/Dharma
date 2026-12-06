@@ -54,9 +54,10 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    `pointcloud2`: `dharma_utils.ros.pointcloud.read_xyz`, without all-zero points (the missing
    returns of an organised cloud). `laserscan`: a 2D `sensor_msgs/LaserScan`, each range up to
    its `range_max` a point in the scan plane (z = 0 in the scan frame). `-inf` (REP 117: too
-   close to measure) and ranges below `range_min` (0 included) are a point at `range_min`, so an
+   close to measure) and other ranges below `range_min` are a point at `range_min`, so an
    object against the scanner is not free (the self filter still drops that point when it lies
-   on the footprint); a driver must report a missing return as `+inf` or NaN. A scan with no
+   on the footprint). A range of exactly 0 is no return, as several 2D drivers report it, and is
+   dropped like `+inf` and NaN. A scan with no
    valid range is blind and blocks. A package adds an adapter without a fork: an `InputAdapter`
    subclass as an entry point in the group `dharma_perception.inputs`.
    An unknown `input.type` stops the node at start with the installed names; an adapter whose
