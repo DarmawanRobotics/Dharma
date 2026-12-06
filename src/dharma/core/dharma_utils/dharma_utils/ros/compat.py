@@ -38,6 +38,11 @@ ParameterUninitializedException = getattr(
 """Raised when reading a statically typed parameter without a value (Humble+)."""
 
 try:
+    from rclpy.event_handler import SubscriptionEventCallbacks  # Iron+
+except ImportError:  # Foxy, Humble
+    from rclpy.qos_event import SubscriptionEventCallbacks
+
+try:
     from rclpy.signals import SignalHandlerOptions  # foxy: ok
 except ImportError:  # Foxy: rclpy only wakes executors on SIGINT and chains to Python
     SignalHandlerOptions = None
@@ -108,6 +113,16 @@ def stop_executor(executor, timeout_sec: float = 2.0) -> bool:
         kwargs['wait_for_threads'] = False
     remaining = max(deadline - time.monotonic(), 0.0)
     return bool(executor.shutdown(timeout_sec=remaining, **kwargs)) and finished
+
+
+def no_event_handlers() -> SubscriptionEventCallbacks:
+    """Return event_callbacks for create_subscription that add no QoS event handler."""
+    # Each event handler is a waitable; on Jazzy any of them makes a MultiThreadedExecutor wake
+    # thousands of times a second once a publisher is matched. Without use_default_callbacks
+    # (older rclpy) a callback that is not set adds no handler.
+    if 'use_default_callbacks' in inspect.signature(SubscriptionEventCallbacks).parameters:
+        return SubscriptionEventCallbacks(use_default_callbacks=False)
+    return SubscriptionEventCallbacks()
 
 
 def create_timer(node, period: float, callback, *, group=None, clock=None):
@@ -197,6 +212,7 @@ __all__ = [
     'declare_parameter',
     'init',
     'make_executor',
+    'no_event_handlers',
     'parameter_descriptor',
     'parameter_overrides',
     'parameter_value',

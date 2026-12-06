@@ -54,6 +54,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - `run(..., exit_deadline_sec=8.0)`: the first stop signal arms a deadline; a node still alive
   then (stuck in a callback, a shutdown hook or a thread the interpreter waits for at exit)
   prints the stack of every thread and exits with 1 instead of hanging until SIGKILL.
+- `ros.compat.no_event_handlers()`: `event_callbacks` for `create_subscription` that add no QoS
+  event handler, on Foxy, Humble and Jazzy.
 
 ### Changed
 
@@ -77,6 +79,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - `TfCache` (`DharmaNode.tf`) subscribes to `/tf` and `/tf_static` on every distro: Foxy's
   `TransformListener` used the relative `tf`, so a namespaced node never saw any transform.
 - `check_package` reports `np.random.SeedSequence` and `.resolve_topic_name`.
+- `GlobalTfListener` (`DharmaNode.tf`) made a Jazzy `MultiThreadedExecutor` wake 7,000 to
+  17,000 times a second once `/tf` had a publisher: rclpy's default QoS event handlers on its
+  reentrant subscriptions kept the wait set ready, the executor thread held the GIL and other
+  callbacks ran late. Its subscriptions now have no event handlers and one mutually exclusive
+  callback group of their own (about 200 wakeups a second with a 50 Hz `/tf`).
 - Crashes at shutdown: `run()` raised KeyboardInterrupt from the signal handler wherever the
   main thread was, also inside rclpy's message conversion (`take_message` RuntimeError "Unable
   to convert call argument '0'"); worker threads of a multi-threaded executor kept running
