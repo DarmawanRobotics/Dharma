@@ -42,7 +42,7 @@ RUN if [ "${ROS_DISTRO}" = foxy ]; then \
 # python3-loguru (both from pip there), and Python 3.8 is too old for the pre-commit hooks
 # (python3.9 runs pre-commit there).
 RUN case "${ROS_DISTRO}" in \
-        foxy) release_packages="tigervnc-common python3.9 python3.9-venv" ;; \
+        foxy) release_packages="tigervnc-common python3.9 python3.9-venv python3-venv" ;; \
         *) release_packages="tigervnc-tools pipx python3-loguru" ;; \
     esac \
     && apt-get update && apt-get install -y --no-install-recommends \
