@@ -50,6 +50,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- Docking: `charge.confirm_timeout_sec` defaults to 0 (charging is not confirmed), because the
+  driver contract does not promise `power_supply_status`; a robot whose battery reports
+  charging sets it (30 s was the default). A hook group without services now skips its step
+  and its settle time: with no hooks a wheeled robot on a contact dock goes `SETTLING`,
+  `DOCKED` instead of passing through `SITTING` and `CHARGING`, and undocking backs away at
+  once.
 - `navigation.launch.py` takes a `sites_dir` argument and passes it to `path_loader_node`, so
   the composition hands one sites directory to localization, mapping and navigation. The
   default of `sites_dir` is `dharma_utils.io.SITES_DIR` (still `~/dharma/map`); the package

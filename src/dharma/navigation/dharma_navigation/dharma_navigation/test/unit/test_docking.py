@@ -13,7 +13,15 @@ from dharma_navigation.core.docking.state import D
 from dharma_utils.config import ConfigError, build
 from dharma_utils.math import Pose2D
 
-CFG = DockingConfig()
+CFG = DockingConfig()  # no hooks, charging not confirmed: a wheeled contact dock
+LEGGED = replace(
+    CFG,
+    hooks=replace(
+        CFG.hooks, sit=('robot/sit',), charge=('robot/charge',),
+        stop_charge=('robot/charge_stop',), stand=('robot/stand',),
+    ),
+    charge=replace(CFG.charge, confirm_timeout_sec=30.0),
+)  # fmt: skip
 
 
 def at_goal(rig, config=CFG, tol=0.04):
@@ -31,7 +39,7 @@ def is_zero(c) -> bool:
 
 def test_omni_centres_first_then_docks_sits_and_charges():
     """D1: offset and turned away, the robot centres, walks in, settles, sits, charges."""
-    rig = DockRig(Pose2D(1.2, 0.35, math.radians(15.0)))
+    rig = DockRig(Pose2D(1.2, 0.35, math.radians(15.0)), LEGGED)
     rig.charging_after = 2.0
     assert rig.docking.dock()[0]
     decision = rig.run(90.0, until=docked)
@@ -49,7 +57,7 @@ def test_omni_centres_first_then_docks_sits_and_charges():
 
 def test_commands_stop_once_seated():
     """D2: one zero when the robot stops on the dock, then nothing while hooks run."""
-    rig = DockRig(Pose2D(1.5, 0.0, 0.0))
+    rig = DockRig(Pose2D(1.5, 0.0, 0.0), LEGGED)
     rig.charging_after = 0.0
     rig.docking.dock()
     rig.run(60.0, until=lambda d: d.report.state is D.SITTING)
@@ -157,14 +165,14 @@ def test_held_robot_backs_off_and_retries():
 
 
 def test_sit_hook_failure_fails_and_charge_not_confirmed_fails():
-    rig = DockRig(Pose2D(1.5, 0.0, 0.0))
+    rig = DockRig(Pose2D(1.5, 0.0, 0.0), LEGGED)
     rig.hook_answers['sit'] = (False, 'motor fault')
     rig.docking.dock()
     decision = rig.run(60.0, until=docked)
     assert decision.report.state is D.FAILED and 'motor fault' in decision.report.message
     assert rig.hooks == ['sit'] and not rig.docking.seated
 
-    config = replace(CFG, charge=replace(CFG.charge, confirm_timeout_sec=2.0))
+    config = replace(LEGGED, charge=replace(LEGGED.charge, confirm_timeout_sec=2.0))
     rig = DockRig(Pose2D(1.5, 0.0, 0.0), config)  # the battery never charges
     rig.docking.dock()
     decision = rig.run(60.0, until=docked)
@@ -174,7 +182,7 @@ def test_sit_hook_failure_fails_and_charge_not_confirmed_fails():
 
 def test_undock_stops_charging_stands_and_backs_away():
     """D10: from DOCKED: stop_charge, stand, back away undock.distance, IDLE."""
-    rig = DockRig(Pose2D(1.5, 0.0, 0.0))
+    rig = DockRig(Pose2D(1.5, 0.0, 0.0), LEGGED)
     rig.charging_after = 0.0
     rig.docking.dock()
     assert rig.run(60.0, until=docked).report.state is D.DOCKED
@@ -189,7 +197,7 @@ def test_undock_stops_charging_stands_and_backs_away():
 
 
 def test_cancel_drops_late_hook_answers():
-    rig = DockRig(Pose2D(1.5, 0.0, 0.0))
+    rig = DockRig(Pose2D(1.5, 0.0, 0.0), LEGGED)
     rig.docking.dock()
     rig.run(60.0, until=lambda d: d.hooks is not None)
     ticket = rig.decisions[-1].hooks.ticket
@@ -209,3 +217,34 @@ def test_config_validation():
     with pytest.raises(ConfigError, match='realign_lateral'):
         build(DockingConfig, bad)
     assert tag_matrix(TAG).shape == (4, 4)
+
+
+def test_wheeled_contact_dock_docks_without_hooks():
+    """A robot with no hooks and no charging report docks: no SITTING, no CHARGING, no wait."""
+    rig = DockRig(Pose2D(1.2, 0.1, 0.0))  # the battery never reports charging
+    assert rig.docking.dock()[0]
+    decision = rig.run(90.0, until=docked)
+    assert decision.report.state is D.DOCKED, decision.report.message
+    assert rig.states() == [D.CENTERING, D.APPROACHING, D.SETTLING, D.DOCKED]
+    assert rig.hooks == [] and at_goal(rig)
+    assert not rig.docking.dock()[0]  # on the dock: undock first
+    assert rig.docking.undock()[0]
+    decision = rig.run(30.0, until=lambda d: d.report.state is D.IDLE)
+    assert decision.report.message == 'undocked' and rig.hooks == []
+    assert goal_pose(CFG).x - rig.pose.x >= CFG.undock.distance - 0.01
+
+
+def test_only_the_groups_with_hooks_are_called():
+    """An empty group skips its step and its settle time; the others run in order."""
+    hooks = replace(CFG.hooks, charge=('robot/charge',), stand=('robot/stand',))
+    config = replace(CFG, hooks=hooks, settle=replace(CFG.settle, time_sec=0.0))
+    rig = DockRig(Pose2D(1.5, 0.0, 0.0), config)
+    rig.docking.dock()
+    assert rig.run(60.0, until=docked).report.state is D.DOCKED
+    assert rig.hooks == ['charge']
+    assert rig.states()[-3:] == [D.SETTLING, D.CHARGING, D.DOCKED]
+    settled = next(i for i, d in enumerate(rig.decisions) if d.report.state is D.CHARGING)
+    assert rig.decisions[settled - 1].report.state is D.SETTLING  # no sit_settle_sec wait
+    rig.docking.undock()
+    assert rig.run(30.0, until=lambda d: d.report.state is D.IDLE).report.message == 'undocked'
+    assert rig.hooks == ['charge', 'stand']

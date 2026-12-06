@@ -84,6 +84,7 @@ def start_rig(name):
         Parameter('hooks.sit_settle_sec', value=0.2),
         Parameter('hooks.stand_settle_sec', value=0.2),
         Parameter('settle.time_sec', value=0.3),
+        Parameter('charge.confirm_timeout_sec', value=30.0),  # off by default
     ]
     docking = DockingNode(parameter_overrides=params)
     world = DockWorld(name)

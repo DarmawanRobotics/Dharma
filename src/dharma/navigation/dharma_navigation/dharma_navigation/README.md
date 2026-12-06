@@ -333,6 +333,7 @@ has been silent for `nav_timeout_sec`.
 SEARCHING ─► CENTERING ◄─► APPROACHING ─► SETTLING ─► SITTING ─► CHARGING ─► DOCKED
     └─── failed attempt: BACKING_OFF ─► SEARCHING (retry.max_retries), then FAILED
 UNDOCKING: hooks.stop_charge ─► hooks.stand ─► back away undock.distance ─► IDLE
+(a step whose hook group is empty is skipped: no hooks and no confirmation, SETTLING ─► DOCKED)
 ```
 
 - **Tag geometry.** The tag's `normal_axis` (z for apriltag_ros and ArUco) gives the plate
@@ -356,10 +357,12 @@ UNDOCKING: hooks.stop_charge ─► hooks.stand ─► back away undock.distance
   robot commanded but not moving for `stall_timeout_sec`) backs off `retry.backoff_distance` and
   starts over, `retry.max_retries` times, then `FAILED`.
 - **Hooks** (`std_srvs/Trigger`, every service of a group in parallel, `hooks.timeout_sec`):
-  `sit`, after `sit_settle_sec` `charge`, then the battery must report
-  `POWER_SUPPLY_STATUS_CHARGING` or `FULL` within `charge.confirm_timeout_sec` (0: not checked).
-  A failing hook ends in `FAILED`; while sitting, `docking/dock` is refused (undock first).
-  Undocking: `stop_charge`, `stand`, `stand_settle_sec`, back away `undock.distance`.
+  `sit`, after `sit_settle_sec` `charge`, then, when `charge.confirm_timeout_sec` is above 0
+  (default 0: not checked), the battery must report `POWER_SUPPLY_STATUS_CHARGING` or `FULL`
+  within it. An empty group skips its step and its settle time, so a wheeled robot on a contact
+  dock with no hooks goes from `SETTLING` straight to `DOCKED`. A failing hook ends in `FAILED`;
+  on the dock, `docking/dock` is refused (undock first). Undocking: `stop_charge`, `stand`,
+  `stand_settle_sec`, back away `undock.distance`.
 - **Safety.** The e-stop or REMOTE ends an attempt (`FAILED`, one zero); while the mux has not
   armed navigation the node sends neutral commands (`pause_reasons: [disarmed]`) and its clocks
   stop. Leaving a moving state publishes one zero, then nothing. **The field still applies**: the
@@ -377,7 +380,7 @@ UNDOCKING: hooks.stop_charge ─► hooks.stand ─► back away undock.distance
 | `settle.distance_tolerance`, `lateral_tolerance`, `yaw_tolerance_deg` | 0.04, 0.03, 4.0           | m, m, deg                            |
 | `retry.max_retries`, `retry.backoff_distance`                         | 2, 0.4                    | attempts after the first, m          |
 | `hooks.sit`, `hooks.charge`, `hooks.stop_charge`, `hooks.stand`       | `[]`                      | the robot driver's Trigger services  |
-| `charge.confirm_timeout_sec`, `undock.distance`                       | 30.0, 0.5                 | s (0: no check), m                   |
+| `charge.confirm_timeout_sec`, `undock.distance`                       | 0.0, 0.5                  | s (0: no check), m                   |
 
 ## Topics and services
 
