@@ -6,10 +6,17 @@
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QGroupBox>
+#include <QLabel>
 #include <QPlainTextEdit>
 #include <QSpinBox>
 #include <QWheelEvent>
 
+#include <rcl_interfaces/srv/get_parameter_types.hpp>
+#include <rcl_interfaces/srv/get_parameters.hpp>
+#include <rcl_interfaces/srv/list_parameters.hpp>
+#include <rcl_interfaces/srv/set_parameters.hpp>
+
+#include "dharma_rviz/compat.hpp"
 #include "dharma_rviz/tuning/param_yaml.hpp"
 #include "dharma_rviz/tuning_panel.hpp"
 #include "panel_fixture.hpp"
@@ -188,6 +195,67 @@ TEST_F(TuningTest, SavedYamlKeysTheFullNodeName)
   const std::string yaml = *panel_->parametersFile(error);
   EXPECT_EQ(yaml.rfind("/tuning_ns/tuning_target_yaml:\n  ros__parameters:\n", 0), 0u) << yaml;
   EXPECT_NE(yaml.find("    gain: 0.5\n"), std::string::npos) << yaml;
+}
+
+// Switching the implementation rebuilds the form: edits waiting for Apply are reported dropped.
+TEST_F(TuningTest, SelectorSwitchReportsDiscardedEdits)
+{
+  target_ = std::make_shared<rclcpp::Node>("tuning_target_selector");
+  rcl_interfaces::msg::ParameterDescriptor choices;
+  choices.description = "which one (a | b)";
+  target_->declare_parameter("controller", std::string("a"), choices);
+  target_->declare_parameter("gain", 0.1);
+  executor_->add_node(target_);
+  panel_ = std::make_unique<TuningPanel>();
+  panel_->onInitialize();
+  load(panel_.get(), "/tuning_target_selector");
+  ASSERT_TRUE(waitFor([this]() { return gainSpin() != nullptr; }));
+  gainSpin()->setValue(0.2);  // pending, not applied
+  QComboBox * selector = nullptr;
+  for (auto * box : panel_->findChildren<QComboBox *>()) {
+    selector = box->objectName() != "node" && box->findText("b") >= 0 ? box : selector;
+  }
+  ASSERT_NE(selector, nullptr);
+  Q_EMIT selector->activated(selector->findText("b"));
+  EXPECT_TRUE(
+    waitFor([this]() { return target_->get_parameter("controller").as_string() == "b"; }));
+  EXPECT_TRUE(waitFor([this]() {
+    for (auto * label : panel_->findChildren<QLabel *>()) {
+      if (label->text().contains("1 pending change(s) discarded")) {
+        return true;
+      }
+    }
+    return false;
+  }));
+  EXPECT_DOUBLE_EQ(target_->get_parameter("gain").as_double(), 0.1);
+}
+
+// The client is ready only when describe_parameters answers too (Foxy: a separate client).
+TEST_F(PanelTest, ParametersClientWaitsForDescribe)
+{
+  using namespace rcl_interfaces::srv;  // NOLINT
+  auto fake = std::make_shared<rclcpp::Node>(
+    "tuning_no_describe", rclcpp::NodeOptions().start_parameter_services(false));
+  const std::string base = "/tuning_no_describe/";
+  auto get = fake->create_service<GetParameters>(
+    base + "get_parameters",
+    [](std::shared_ptr<GetParameters::Request>, std::shared_ptr<GetParameters::Response>) {});
+  auto types = fake->create_service<GetParameterTypes>(
+    base + "get_parameter_types",
+    [](std::shared_ptr<GetParameterTypes::Request>, std::shared_ptr<GetParameterTypes::Response>) {
+    });
+  auto set = fake->create_service<SetParameters>(
+    base + "set_parameters",
+    [](std::shared_ptr<SetParameters::Request>, std::shared_ptr<SetParameters::Response>) {});
+  auto list = fake->create_service<ListParameters>(
+    base + "list_parameters",
+    [](std::shared_ptr<ListParameters::Request>, std::shared_ptr<ListParameters::Response>) {});
+  auto partial = std::make_shared<compat::ParametersClient>(server_, "/tuning_no_describe");
+  auto full =
+    std::make_shared<compat::ParametersClient>(server_, server_->get_fully_qualified_name());
+  ASSERT_TRUE(waitFor([&full]() { return full->ready(); }));
+  settle(0.5);  // the four services of the partial node are discovered meanwhile
+  EXPECT_FALSE(partial->ready());
 }
 
 // Finding #15: the YAML export keeps every digit and the types.

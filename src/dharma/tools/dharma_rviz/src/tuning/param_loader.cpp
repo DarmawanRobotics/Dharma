@@ -30,7 +30,7 @@ void ParamLoader::awaitReady(std::weak_ptr<Client> weak, int generation, int att
   if (!client || generation != generation_) {
     return;
   }
-  if (client->service_is_ready()) {
+  if (client->ready()) {
     list(client, generation);
     return;
   }

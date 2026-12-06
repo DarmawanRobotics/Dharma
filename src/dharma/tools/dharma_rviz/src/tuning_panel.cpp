@@ -15,22 +15,14 @@
 namespace dharma_rviz
 {
 
-namespace
-{
-QPushButton * button(const QString & text, QWidget * parent = nullptr)
-{
-  return new QPushButton(text, parent);
-}
-}  // namespace
-
 TuningPanel::TuningPanel(QWidget * parent) : RosPanel("tuning", 380, parent)
 {
   node_combo_ = new QComboBox;
   node_combo_->setObjectName("node");
   node_combo_->setEditable(true);
-  refresh_button_ = button("↻");
+  refresh_button_ = new QPushButton("↻");
   refresh_button_->setToolTip("List the running nodes");
-  load_button_ = button("Load");
+  load_button_ = new QPushButton("Load");
   auto * node_row = new QHBoxLayout;
   node_row->addWidget(node_combo_, 1);
   node_row->addWidget(refresh_button_);
@@ -53,8 +45,8 @@ TuningPanel::TuningPanel(QWidget * parent) : RosPanel("tuning", 380, parent)
   scroll_ = new QScrollArea;
   scroll_->setWidgetResizable(true);
   scroll_->setMinimumHeight(250);
-  apply_button_ = button("Apply");
-  save_button_ = button("Save YAML...");
+  apply_button_ = new QPushButton("Apply");
+  save_button_ = new QPushButton("Save YAML...");
   auto * action_row = new QHBoxLayout;
   action_row->addWidget(apply_button_);
   action_row->addWidget(save_button_);
@@ -232,13 +224,19 @@ void TuningPanel::send(const std::vector<rclcpp::Parameter> & params, bool reren
           dirty_.erase(name);
         }
       }
+      // Rebuilding the form drops edits still waiting for Apply: say so, never silently.
+      std::string discarded;
       if (current && rerender) {
+        if (!dirty_.empty()) {
+          discarded = "; " + std::to_string(dirty_.size()) + " pending change(s) discarded";
+        }
         render();
       }
       if (failures.empty()) {
         setStatus(
-          status_label_, "applied " + std::to_string(params.size()) + " parameter(s) to " + target,
-          Tone::Good);
+          status_label_,
+          "applied " + std::to_string(params.size()) + " parameter(s) to " + target + discarded,
+          discarded.empty() ? Tone::Good : Tone::Warn);
       } else {
         setStatus(status_label_, target + " rejected:\n" + failures, Tone::Bad);
       }
