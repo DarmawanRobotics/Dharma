@@ -44,6 +44,7 @@ The control mux scales every command by `speed_scale` with `use_health_limit: tr
 | Item (diagnostic name)                                       | WARN                                                                                                                          | ERROR                                                                    |
 | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
 | `sensor:<topic>`                                             | not published; below `rate_tolerance` × `min_hz`; header stamps older than `max_age_sec` or ahead of the clock (clock offset) |                                                                          |
+| `sensor:none`                                                | `sensors.topics` is empty: no sensor is watched (also logged at start-up)                                                     |                                                                          |
 | `state:odometry`                                             | `INITIALIZING`, `DEGRADED`; no or stale status                                                                                | `LOST`                                                                   |
 | `state:localization`                                         | `NONE` (not localized), `UNCERTAIN`; no or stale status                                                                       |                                                                          |
 | `state:control`                                              | no or stale status                                                                                                            | e-stop engaged; field `STALE` or `BLIND`                                 |
@@ -96,8 +97,10 @@ The control mux scales every command by `speed_scale` with `use_health_limit: tr
 lowest matching `degradation.rules` entry (`<issue name pattern>=<scale>`, fnmatch on the item
 name) or `degradation.warn_scale` (1). The defaults halve the speed while a TF edge is late. No
 sensor is watched by default: the Dharma bringup derives `sensors.topics` and one
-`sensor:<topic>=0.5` rule per LiDAR from the robot description. A product without that bringup
-sets them itself, for example:
+`sensor:<topic>=0.5` rule per LiDAR from the robot description. Without any watched topic the
+node logs a warning at start-up and reports `sensor:none` as a warning; it has no rule, so it keeps
+the speed (with the default `warn_scale` 1). A product without that bringup sets them itself, for
+example:
 
 ```yaml
 sensors:

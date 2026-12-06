@@ -9,6 +9,8 @@ from dharma_health.core.config import SensorsConfig
 from dharma_health.core.specs import TopicSpec, parse_topics
 from dharma_utils.math import RateMeter
 
+NONE_WATCHED = 'no sensor watched: set sensors.topics or use the Dharma bringup'
+
 
 class TopicMonitor:
     """Arrivals of one topic and the stamp age of its newest message."""
@@ -54,7 +56,9 @@ class SensorCheck(Check):
         self.topics[topic].on_message(now, age_sec)
 
     def run(self, now: float) -> list[Issue]:
-        """Return one finding per topic."""
+        """Return one finding per topic, or a sensor:none warning when no topic is watched."""
+        if not self.topics:
+            return [Issue(Level.WARN, 'sensor:none', NONE_WATCHED)]
         return [self._check(m, now) for m in self.topics.values()]
 
     def _check(self, monitor: TopicMonitor, now: float) -> Issue:

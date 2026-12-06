@@ -289,6 +289,16 @@ def test_parameters_are_validated_and_live():
         compat.try_shutdown()
 
 
+def test_default_config_reports_that_no_sensor_is_watched():
+    compat.init()
+    node = HealthMonitorNode(namespace='/health_none', parameter_overrides=QUIET_SYSTEM)
+    try:
+        assert 'sensor:none' in {f.name for f in node.evaluate().findings}
+    finally:
+        node.destroy_node()
+        compat.try_shutdown()
+
+
 def test_core_states_match_the_messages():
     assert [s.value for s in OdometryState] == [
         OdometryStatus.INITIALIZING,

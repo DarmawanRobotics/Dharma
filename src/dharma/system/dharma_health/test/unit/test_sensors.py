@@ -7,7 +7,8 @@ import struct
 
 from dharma_health.core.checks.base import Level
 from dharma_health.core.checks.sensors import SensorCheck
-from dharma_health.core.config import SensorsConfig
+from dharma_health.core.config import DegradationConfig, SensorsConfig
+from dharma_health.core.report import aggregate
 from dharma_health.core.stamp import cdr_stamp, starts_with_header
 
 
@@ -84,6 +85,14 @@ def test_unpublished_and_single_message_topics():
     a, b = sensors.run(10.0)
     assert a.level is Level.WARN and a.message == '/a not published'
     assert b.level is Level.WARN and b.values['hz'] == 0.0
+
+
+def test_no_watched_sensor_warns_without_slowing_down():
+    """An empty sensors.topics is named in health/status, but keeps the speed (HE2 review)."""
+    (issue,) = SensorCheck(SensorsConfig(topics=())).run(10.0)
+    assert issue.level is Level.WARN and issue.name == 'sensor:none'
+    assert 'sensors.topics' in issue.message
+    assert aggregate([issue], DegradationConfig()).speed_scale == 1.0
 
 
 def test_rate_tolerance():

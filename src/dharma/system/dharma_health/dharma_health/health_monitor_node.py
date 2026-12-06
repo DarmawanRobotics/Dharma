@@ -13,7 +13,7 @@ from dharma_health.core.checks.clock import ClockCheck
 from dharma_health.core.checks.driver import DriverCheck, contracts
 from dharma_health.core.checks.nodes import NodesCheck
 from dharma_health.core.checks.scan import SafetyScanCheck
-from dharma_health.core.checks.sensors import SensorCheck
+from dharma_health.core.checks.sensors import NONE_WATCHED, SensorCheck
 from dharma_health.core.checks.state import StateCheck
 from dharma_health.core.checks.system import SystemCheck
 from dharma_health.core.checks.tf import TfCheck
@@ -79,6 +79,8 @@ class HealthMonitorNode(DharmaNode):
             tf=c.tf.enabled,
             ntp=c.clock.enabled,
         )
+        if not self.sensor_check.topics:
+            self.log.warning(NONE_WATCHED)
 
     def _chain(self) -> tuple[str, str]:
         frames = self.robot.frames
