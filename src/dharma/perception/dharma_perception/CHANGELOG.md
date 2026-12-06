@@ -24,7 +24,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   LiDARs configured, not the sets of one merge: when an optional LiDAR with newer stamps is
   left out, the older cloud of the other one alone no longer clears the memories. Each
   LiDAR's state is published every second on `diagnostics` as `perception: lidar <name>`: OK,
-  ERROR for a required LiDAR that is not `OK`, WARN for an optional one.
+  ERROR for a required LiDAR that is not `OK`, WARN for an optional one. A sector that no
+  usable LiDAR covers is BLOCKED instead of free: a cloud whose adapter reports a field of view
+  covers only that azimuth interval, so a LiDAR that is left out no longer frees the side only
+  it sees. The 3D adapters report no field of view and still count as the full circle.
 - `laserscan` input adapter (`input.type: laserscan`, on `input.pointcloud_topic`): a 2D
   `sensor_msgs/LaserScan` becomes points in its scan plane, so a robot with a 2D safety scanner
   gets front and safety scans. `-inf` (REP 117: too close to measure) and ranges below

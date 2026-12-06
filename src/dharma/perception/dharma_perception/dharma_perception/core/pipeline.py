@@ -9,11 +9,12 @@ from typing import Sequence
 import numpy as np
 
 from dharma_perception.core.config import PerceptionConfig
+from dharma_perception.core.coverage import unseen
 from dharma_perception.core.depth import DepthCloud
 from dharma_perception.core.filtering import Obstacles
 from dharma_perception.core.fusion import REWIND_SEC, Timeline, newest, unite, unmergeable
 from dharma_perception.core.memory import ObstacleMemory
-from dharma_perception.core.sectors import SectorLayout, kth_ranges
+from dharma_perception.core.sectors import BLOCKED, SectorLayout, kth_ranges
 from dharma_perception.core.stage import Filtered, Frame, filter_cloud
 from dharma_utils.robot import RobotProfile
 
@@ -87,6 +88,9 @@ class SectorPipeline:
         remembered = self._remember(sets, confirmed, depth)
         if len(remembered):
             safety = np.minimum(safety, kth_ranges(self.safety, remembered, 1))
+        coverages = [s.coverage for s in sets]
+        front[unseen(self.front, coverages)] = BLOCKED  # no usable LiDAR sees there
+        safety[unseen(self.safety, coverages)] = BLOCKED
         return ScanResult(front, safety, obstacles, remembered, depth=camera)
 
     def _safety(self, obstacles: Obstacles) -> tuple[np.ndarray, Obstacles]:
