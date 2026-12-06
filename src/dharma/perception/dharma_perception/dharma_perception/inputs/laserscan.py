@@ -8,7 +8,7 @@ import numpy as np
 from sensor_msgs.msg import LaserScan
 
 from dharma_perception.core.coverage import Rays
-from dharma_perception.inputs.base import INPUTS, Cloud, InputAdapter, InputError
+from dharma_perception.inputs.base import INPUTS, BlindInputError, Cloud, InputAdapter
 from dharma_utils.ros.time import to_sec
 
 
@@ -24,7 +24,7 @@ class LaserScanInput(InputAdapter):
         """Return frame, stamp, the points of the ranges (none: blind, not free) and the rays."""
         if not (math.isfinite(msg.range_max) and msg.range_max > max(msg.range_min, 0.0)):
             limits = f'range_min {msg.range_min}, range_max {msg.range_max}'
-            raise InputError(f'{limits}: range_max must be finite and above range_min')
+            raise BlindInputError(f'{limits}: range_max must be finite and above range_min')
         ranges = np.asarray(msg.ranges, dtype=float)
         angles = msg.angle_min + msg.angle_increment * np.arange(len(ranges))
         with np.errstate(invalid='ignore'):  # NaN compares false: dropped

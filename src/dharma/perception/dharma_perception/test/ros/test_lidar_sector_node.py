@@ -380,3 +380,18 @@ def test_laserscan_plane_outside_the_height_band_blocks():
         assert blocked(safety) and blocked(front)
     finally:
         r.close()
+
+
+def test_laserscan_without_a_valid_range_max_blocks_at_once():
+    """A range_max of NaN or inf blocks every sector on that scan, not after input.timeout_sec."""
+    r = scanner(**{'input.timeout_sec': 10.0})
+    try:
+        pub = r.helper.create_publisher(LaserScan, '/test/scan', 10)
+        for range_max in (math.nan, math.inf):
+            assert not blocked(r._next(lambda: pub.publish(laserscan()))[1])
+            scan = laserscan(ranges=np.full(720, math.inf))
+            scan.range_max = range_max
+            pub.publish(scan)
+            assert wait_for(lambda: blocked(r.safety.last) and blocked(r.front.last), 2.0)
+    finally:
+        r.close()

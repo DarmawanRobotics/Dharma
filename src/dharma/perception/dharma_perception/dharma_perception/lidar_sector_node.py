@@ -16,6 +16,7 @@ from dharma_perception.core.pipeline import Frame, ScanResult, SectorPipeline
 from dharma_perception.inputs import (
     INPUTS,
     AdapterUnavailableError,
+    BlindInputError,
     Cloud,
     InputAdapter,
     InputError,
@@ -99,6 +100,11 @@ class LidarSectorNode(DharmaNode):
         """Process one message of the input topic (serialized bytes for a raw adapter)."""
         try:
             cloud = self.input.read(msg)
+        except BlindInputError as error:  # the sensor says it sees nothing: fail closed now
+            self.log.error('input blind, scans BLOCKED', reason=str(error), throttle=2.0)
+            now = self.get_clock().now().nanoseconds * 1e-9
+            self._publish(now, self.pipeline.blocked(f'input blind: {error}'))
+            return
         except InputError as error:
             self.log.error('cloud dropped', reason=str(error), throttle=2.0)
             return

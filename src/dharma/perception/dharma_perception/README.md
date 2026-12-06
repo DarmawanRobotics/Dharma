@@ -54,7 +54,8 @@ unknown and consumers treat it as an obstacle at the robot. **Every sector is BL
 - with `depth.required`, no usable depth cloud (see [Depth camera](#depth-camera)).
 
 A malformed message (truncated CDR, wrong encapsulation, bad PointCloud2 layout) is dropped
-with a throttled error; the node keeps running, and launch sets `respawn: true` anyway (Humble
+with a throttled error (a well-formed message that says its sensor measures nothing, such as a
+LaserScan without a valid `range_max`, blocks at once instead); the node keeps running, and launch sets `respawn: true` anyway (Humble
 and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
 
 ## Pipeline
@@ -76,9 +77,9 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    most that range (a 4 m scanner gives free front sectors of 4 m, not `front.range_max`),
    measured from the sensor's mount: a 4 m scanner 0.4 m ahead of `base_link` reads at most
    3.6 m behind the robot, and a tilted scan plane only as far as it reaches level. A scan
-   whose `range_max` is not finite or not above its `range_min` (NaN, `+inf`, 0, negative) is
-   dropped with a logged error, so the scans turn BLOCKED after `input.timeout_sec`; it never
-   reads free out to `front.range_max` or `safety.range_max`. A scan with no rays is blind and
+   whose `range_max` is not finite or not above its `range_min` (NaN, `+inf`, 0, negative)
+   blocks every sector at once, with a throttled error `input blind, scans BLOCKED` naming the
+   limits; it never reads free out to `front.range_max` or `safety.range_max`. A scan with no rays is blind and
    blocks. The scan's rays cover `angle_min..angle_max`,
    half an increment wider on each side, seen from the sensor's mount (position and
    rotation): a sector is seen only when all of it, from the robot body (`robot.footprint`

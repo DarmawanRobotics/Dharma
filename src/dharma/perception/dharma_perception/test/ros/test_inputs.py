@@ -15,7 +15,13 @@ from std_msgs.msg import Header
 
 from dharma_perception.core.config import FilterConfig, PerceptionConfig
 from dharma_perception.core.pipeline import Frame, SectorPipeline
-from dharma_perception.inputs import INPUTS, AdapterUnavailableError, InputAdapter, InputError
+from dharma_perception.inputs import (
+    INPUTS,
+    AdapterUnavailableError,
+    BlindInputError,
+    InputAdapter,
+    InputError,
+)
 from dharma_utils.math import Pose2D, make_transform
 from dharma_utils.robot import RobotProfile
 from dharma_utils.ros.pointcloud import xyz_cloud
@@ -94,10 +100,10 @@ def test_laserscan_adapter_counts_finite_ranges_beyond_range_max_as_no_evidence(
 
 @pytest.mark.parametrize('range_max', [math.nan, math.inf, -2.0, 0.05, 0.0])
 def test_laserscan_adapter_refuses_a_scan_without_a_valid_range_max(range_max):
-    """A range_max that is not finite or not above range_min (0.05) raises InputError."""
+    """A range_max that is not finite or not above range_min (0.05) raises BlindInputError."""
     scan = laser([1.0, math.inf, 2.0, math.inf])
     scan.range_max = range_max
-    with pytest.raises(InputError, match='range_max'):
+    with pytest.raises(BlindInputError, match='range_max'):
         INPUTS.create('laserscan', PerceptionConfig()).read(scan)
 
 

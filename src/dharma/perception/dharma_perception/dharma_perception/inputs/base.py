@@ -15,6 +15,10 @@ class InputError(ValueError):
     """The message gives no usable cloud (malformed, truncated, wrong layout)."""
 
 
+class BlindInputError(InputError):
+    """The message is well formed but says its sensor measures nothing: scans BLOCKED at once."""
+
+
 class AdapterUnavailableError(RuntimeError):
     """The message package an adapter subscribes is not installed."""
 
