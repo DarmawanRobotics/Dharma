@@ -134,6 +134,10 @@ versions follow [SemVer](https://semver.org).
 
 ### Fixed
 
+- `scripts/start_tmux.sh robot` keeps the camera throttle and the tag detector:
+  `scripts/tmux/robot.yaml` starts perception with `fiducials:=true` instead of relying on
+  `perception.launch.py`'s default, which dharma_perception #6 turns off. A test checks that
+  every tmux layout that starts perception passes `fiducials`.
 - `scripts/setup.sh check` asks for a rebuild after any checkout moved: the build stamp records the
   commit of the hub and of every repository of `dharma.repos` and `external.repos`, not the hub's
   commit only, and `check` names the checkouts that changed.
