@@ -259,7 +259,9 @@ future), `SCAN_STALE`, `SCAN_BLIND` (blocked sectors), `AVOIDANCE_STALE`, `EMERG
 `path_shift.emergency_slide`). Stop, shutdown and a failing control tick publish zero.
 
 All state-changing callbacks and the control loop share one mutually exclusive callback group
-and a lock; service calls to hooks are asynchronous.
+and a lock; service calls to hooks are asynchronous. The inputs of the follower, the docking node
+and the avoidance node have no QoS event handlers (`utils/inputs.py`), as the planner's: on Jazzy
+they make the multi-threaded executor busy-wake and delay TF, timers and services.
 
 ## Reactive avoidance
 
