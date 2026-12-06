@@ -40,6 +40,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- Relative topic names: the FAST-LIO outputs are `Odometry` and `cloud_registered_body` (were
+  `/Odometry` and `/cloud_registered_body`) and the `imu_topic` default is `livox/imu` (was
+  `/livox/imu`). In the root namespace nothing changes; in a namespace the simulator publishes
+  under `/<namespace>/`, so two simulated robots no longer share one odometry, cloud and IMU.
+  The driver topics already follow `robot_ns` (absolute when set, relative when empty).
 - Foxy: `world:=`, `scenario:=` and `robot_ns:=` win over `config/sim.yaml` (Foxy's rcl applies
   entries under the node's name over the `/**` dict of the launch file);
   `dharma_utils.ros.launch.node_overrides`.

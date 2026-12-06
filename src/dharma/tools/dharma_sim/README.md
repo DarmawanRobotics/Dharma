@@ -29,7 +29,7 @@ robot; its end-to-end tests run the same way in CI.
 | On the robot               | In the simulator                                                                                                              |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | driver                     | subscribes `/<ns>/cmd_vel`; publishes `/<ns>/odom` (twist, `robot.frames.odom` -> `base`) and `/<ns>/battery`                 |
-| Livox Mid-360 + FAST-LIO2  | `/cloud_registered_body` (PointCloud2 in `body`), `/Odometry` and TF `camera_init -> body`, `/livox/imu` (Imu, in g)          |
+| Livox Mid-360 + FAST-LIO2  | `cloud_registered_body` (PointCloud2 in `body`), `Odometry` and TF `camera_init -> body`, `livox/imu` (Imu, in g)             |
 | URDF                       | static TF `base_link -> livox_frame -> livox_imu_frame` and `base_link -> <camera.frame>` (the mount of the tag camera)       |
 | a pose estimate (optional) | `initialpose` at the true pose while `localization/status` is `NONE` or not yet published; off unless `initial_pose_hz` > 0   |
 | inspection at a stop point | `sim/inspect` (`std_srvs/Trigger`) answers `clear`                                                                            |
@@ -57,6 +57,16 @@ stack with the drawn site's tags localizes without help. `initial_pose_hz` > 0 s
 pose on `initialpose` (relative, so `/<namespace>/initialpose` in a namespace) while
 localization is `NONE`. That starts a run without a tag in view, and it hides
 localization problems: use it for tests that are not about localization.
+
+Every topic and service name is relative, so in a namespace the node publishes
+`/<namespace>/Odometry`, `/<namespace>/cloud_registered_body`, `/<namespace>/livox/imu`,
+`/<namespace>/sim/ground_truth` and so on. Only TF (`/tf`, `/tf_static`) stays global, as in
+the whole stack. The driver topics follow `robot_ns`: a name there is absolute
+(`/<robot_ns>/cmd_vel`), and an empty `robot_ns` makes them relative too (`cmd_vel`, `odom`,
+`battery` in the node's namespace). To run the simulator in the namespace of the stack, start it
+there (`PushRosNamespace` in the including launch file) with `robot_ns: ""` in a parameter file:
+an empty `robot_ns:=` launch argument means "from the parameter files". A product that wants a
+global name sets it with a leading slash (`imu_topic`) or remaps it.
 
 ## Models
 
@@ -114,7 +124,7 @@ lists these parameters, typed and checked (`console.py`, entry point `dharma.con
 | `world_file` / `scenario_file`                       | `''` / `''`                                           | path or name in `config/worlds` (`''`: mall_loop)  |
 | `robot_ns`                                           | `robot`                                               | driver namespace                                   |
 | `seed`                                               | `0`                                                   | RNG seed (a scenario's seed wins)                  |
-| `rate_hz` / `odom_rate_hz` / `imu_rate_hz`           | `100` / `20` / `50`                                   | physics, `/Odometry`, IMU (0: off)                 |
+| `rate_hz` / `odom_rate_hz` / `imu_rate_hz`           | `100` / `20` / `50`                                   | physics, `Odometry`, IMU (0: off)                  |
 | `max_dt` / `cmd_timeout_sec`                         | `0.1` / `0.5`                                         | longest physics step, stale command                |
 | `lidar.rate_hz` / `rings` / `azimuth_rays`           | `10` / `16` / `360`                                   |                                                    |
 | `lidar.fov_min_deg` / `fov_max_deg`                  | `-7` / `52`                                           | vertical field of view                             |
