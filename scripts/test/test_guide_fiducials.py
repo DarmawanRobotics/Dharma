@@ -43,3 +43,24 @@ def test_the_localization_and_navigation_guides_name_aruco_as_the_default():
         text = flat((GUIDE / name).read_text(encoding='utf-8'))
         assert 'aruco_detector_node' in text, name
         assert '`fiducials_detector:=apriltag`' in text, name
+
+
+def chapter(name: str) -> str:
+    """Return one chapter of the LaTeX manual with whitespace flattened."""
+    return flat((ROOT / 'docs' / 'manual' / 'chapters' / name).read_text(encoding='utf-8'))
+
+
+def test_the_manual_names_aruco_as_the_default_and_apriltag_as_the_option():
+    for name in ('localization.tex', 'navigation.tex', 'perception.tex'):
+        text = chapter(name)
+        assert 'aruco_detector_node' in text, name
+        assert '\\code{fiducials_detector:=apriltag}' in text, name
+    assert 'apriltag_ros} today' not in chapter('localization.tex')
+    assert 'drop-in for' not in chapter('perception.tex')
+
+
+def test_the_manual_describes_the_aruco_markers_from_the_site_tags():
+    text = chapter('perception.tex')
+    assert '\\topic{site/tags}' in text
+    for removed in ('\\param{ids}', '\\param{dictionary}', '\\param{sizes}'):
+        assert removed not in text, removed
