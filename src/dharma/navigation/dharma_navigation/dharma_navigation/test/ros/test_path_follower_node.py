@@ -114,13 +114,17 @@ def test_start_waits_for_the_robot_pose(ros):
     try:
         node = world.node
         assert call(spinner, node, SetPath, 'navigation/set_path', waypoints=line()).success
-        client = node.create_client(Trigger, 'navigation/start')
-        assert client.wait_for_service(timeout_sec=3.0)
-        future = client.call_async(Trigger.Request())
+        # Every client is discovered before start, so discovery does not use up the pose wait.
+        start, pause, resume = (
+            node.create_client(Trigger, f'navigation/{name}')
+            for name in ('start', 'pause', 'resume')
+        )
+        assert all(c.wait_for_service(timeout_sec=3.0) for c in (start, pause, resume))
+        future = start.call_async(Trigger.Request())
         time.sleep(1.0)
         assert not future.done(), 'refused without waiting for the pose'
-        assert call(spinner, node, Trigger, 'navigation/pause').success, 'state services blocked'
-        assert call(spinner, node, Trigger, 'navigation/resume').success
+        assert spinner.call(pause, Trigger.Request()).success, 'state services blocked'
+        assert spinner.call(resume, Trigger.Request()).success
         world.hidden = False
         assert wait_for(future.done, 5.0)
         assert future.result().success, future.result().message
