@@ -100,7 +100,9 @@ versions follow [SemVer](https://semver.org).
   hook name in the shipped files, and one checks that simulator docking has a charging
   confirmation; the check that docking is on in the simulator runs in the template only, so a
   product may turn it off. The Navigation and Getting Started guides name the state
-  ENGAGING, the new hooks and the optional charging confirmation.
+  ENGAGING, the new hooks and the optional charging confirmation. The product guide's migration
+  section tells a product that docks to rename its hooks and to set `docking: true` in
+  `config/bringup.yaml`.
 - The template's `config/stack.yaml` holds only what differs from the package defaults:
   `remote_sources`, `nodes.expected: [""]`, the docking section (`tag.frame`, `goal.distance` and
   the `hooks.*` placeholders) and, in `config/sim.yaml`, `initial_pose_hz: 0.0` are gone; a
