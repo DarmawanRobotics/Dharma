@@ -65,5 +65,6 @@ def test_the_guide_names_the_required_fields_and_what_a_missing_one_does():
     required = section(GUIDE, 'Required fields')
     for name in MEASURED:
         assert f'`robot.{name}`' in required, name
-    assert 'does not start' in required
+    assert 'the bringup does not launch' in required
     assert 'names every missing field' in required
+    assert 'node that moves the robot does not start' not in required  # not on main yet

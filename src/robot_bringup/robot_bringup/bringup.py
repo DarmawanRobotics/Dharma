@@ -22,6 +22,20 @@ DRIVER_RE = re.compile(
 DEFAULT_DRIVER_LAUNCH = 'bringup.launch.py'
 WILDCARD = '/**'
 ROBOT_PREFIX = 'robot.'
+# The body and the brakes: no default fits another robot (docs/guide/Robot-Profile.md).
+MEASURED = (
+    'robot.base_height',
+    'robot.footprint.front',
+    'robot.footprint.rear',
+    'robot.footprint.half_width',
+    'robot.limits.max_vx',
+    'robot.limits.max_vy',
+    'robot.limits.max_wz',
+    'robot.limits.max_accel',
+    'robot.limits.max_decel',
+    'robot.limits.max_yaw_accel',
+    'robot.limits.reaction_time',
+)
 
 
 class BringupError(ValueError):
@@ -118,16 +132,21 @@ def robot_profile(path: str) -> RobotProfile:
     data = load_params(path)
     params = flatten(data.get(WILDCARD, {}).get('ros__parameters', {}))
     values = {k: v for k, v in params.items() if k.startswith(ROBOT_PREFIX)}
-    if not values:
-        raise BringupError(f'{path}: no robot.* parameters under "{WILDCARD}"')
     known = {entry.name for entry in entries(RobotProfile, ROBOT_PREFIX)}
     unknown = sorted(set(values) - known)
     if unknown:
         raise BringupError(f'{path}: unknown robot parameters {", ".join(unknown)} (typo?)')
     try:
-        return build(RobotProfile, values, ROBOT_PREFIX)
+        profile = build(RobotProfile, values, ROBOT_PREFIX)
     except ConfigError as error:
         raise BringupError(f'{path}: {error}') from error
+    missing = [name for name in MEASURED if name not in values]
+    if missing:
+        raise BringupError(
+            f'{path}: set under "{WILDCARD}" what must be measured on the robot: '
+            + ', '.join(missing)
+        )
+    return profile
 
 
 def unknown_sections(data: dict, nodes: list[str]) -> list[str]:

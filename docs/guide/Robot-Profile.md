@@ -49,11 +49,12 @@ must be measured on it:
 The template's `config/robot.yaml` sets every one of them and marks each with `# measured`.
 The values are those of the template's example robot, not of yours.
 
-When one of them is missing from the robot file, a node that moves the robot does not start.
-It stops with an error that names every missing field, so one launch lists all that is still
-to measure. Nodes that do not move the robot still start, with the package default
-(placeholder) for a missing field. The other fields (`name`, `kinematics`, `frames`, the
-driver, the sensors and the odometry source) are not required: a missing one takes its default.
+When one of them is missing from the robot file, the bringup does not launch
+(`robot.launch.py` and `sim.launch.py`): it stops with an error that names every missing field,
+so one launch lists all that is still to measure. A node started without the bringup (its
+package launch or `ros2 run`) still takes the package default, a placeholder, for a missing
+field. The other fields (`name`, `kinematics`, `frames`, the driver, the sensors and the
+odometry source) are not required: a missing one takes its default.
 
 ## What is derived from it
 

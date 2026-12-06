@@ -8,8 +8,8 @@
       name: robot # model, for logs
       kinematics: omni # omni: vx, vy, wz (legged, mecanum); diff: vx, wz (max_vy must be 0)
       # Every field marked "measured" must be measured on this robot: the values below are the
-      # template's example robot, not yours. A node that moves the robot does not start while
-      # one of them is missing. The three braking values come from the brake test
+      # template's example robot, not yours. The bringup does not launch while one of them is
+      # missing, and names every missing one. The three braking values come from the brake test
       # (scripts/brake_test.py, docs/guide/Robot-Profile.md#measure-the-braking-limits).
       base_height: 0.35 # measured: m, base_link above the floor when standing
       footprint: # m, base_link to the edges (x forward, y left), from the body outline

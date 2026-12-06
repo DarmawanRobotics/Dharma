@@ -77,8 +77,12 @@ versions follow [SemVer](https://semver.org).
 - The template's `config/robot.yaml` marks every field that must be measured on the robot
   (`base_height`, the footprint and the limits) with `# measured`, and points the three braking
   values to the brake test (`scripts/brake_test.py`). The Robot Profile guide has a "Required
-  fields" section: which fields they are, how to get each, and that a node that moves the robot
-  does not start while one is missing, with an error that names every missing field.
+  fields" section: which fields they are and how to get each.
+- The bringup (`robot.launch.py`, `sim.launch.py`) does not launch while the robot file lacks
+  one of those fields: the error names every missing one, so a robot nobody measured no longer
+  drives with the placeholder body and brakes. An empty robot file now gets this error instead
+  of `no robot.* parameters`. A node started without the bringup still takes the package
+  default.
 - `scripts/setup.sh` is split: `scripts/provision.sh` holds the components of the computer
   (`ros`, `tools`, `livox`, `service`, `timesync`, `ptp`) and reads no checkout, `setup.sh` keeps
   the workspace bootstrap (`repos`, `rosdep`, `build`) and the same commands for every component.
