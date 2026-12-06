@@ -15,6 +15,7 @@ from std_msgs.msg import Header
 
 from dharma_interfaces.msg import SectorScan
 from dharma_perception.core import slots
+from dharma_perception.core.memory import NearField
 from dharma_perception.lidar_sector_node import LidarSectorNode
 from dharma_utils.config import ConfigError
 from dharma_utils.math import make_transform, quat_from_rpy
@@ -247,6 +248,16 @@ def test_each_lidar_has_its_status_on_diagnostics(make):
     assert rear.level == DiagnosticStatus.ERROR and 'WAITING' in rear.message
     values = {v.key: v.value for v in rear.values}
     assert values['state'] == 'WAITING' and values['required'] == 'True'
+
+
+def test_each_lidars_lowest_beam_reaches_its_filter(make):
+    """front -15 deg, rear -30 deg: each cloud's near-field view is its own mount and beam."""
+    r = make(**two(lowest_beam_deg=-30.0), **{'robot.sensors.lidar.front.lowest_beam_deg': -15.0})
+    r.feed(0, r.cloud(room(), 'front_lidar'))
+    r.feed(1, r.cloud(room(), 'rear_lidar'))
+    for slot, frame, beam in zip(r.node.slots, MOUNTS, (-15.0, -30.0)):
+        expected = NearField.of_mount(MOUNTS[frame], BASE_HEIGHT, math.radians(beam))
+        assert slot.state == slots.OK and slot.filtered.view == expected
 
 
 def test_no_lidar_described_blocks_and_names_the_parameter(make):
