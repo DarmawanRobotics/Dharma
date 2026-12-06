@@ -13,7 +13,7 @@ DharmaController app, as one remote source of the control mux.**
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 [Node](#node) · [Session](#session) · [Driving](#driving) · [Navigation](#navigation) ·
-[E-stop](#e-stop) · [Security](#security) · [Parameters](#parameters) ·
+[Routes](#routes) · [E-stop](#e-stop) · [Security](#security) · [Parameters](#parameters) ·
 [Launch](#launch) · [Build](#build) · [Docs](docs/README.md)
 
 </div>
@@ -44,6 +44,12 @@ sends the robot state to the live session at `telemetry.state_hz` (10 Hz).
 | `control/set_mode`                                          | `dharma_interfaces/SetMode`                | `set_mode` (client)                                   |
 | `navigation/start`, `stop`, `pause`, `resume`               | `std_srvs/Trigger`                         | `nav_*`; `pause` also before entering REMOTE (client) |
 | `<commands.follower_node>/get_parameters`, `set_parameters` | `rcl_interfaces`                           | `speed` and `nav_speed`, `speed.cruise` only (client) |
+| `site/status`                                               | `dharma_interfaces/SiteStatus`, latched    | active site of the route commands (input)             |
+| `navigation/waypoints`                                      | `dharma_interfaces/WaypointPath`, latched  | the route stream (input)                              |
+| `route/saved`                                               | `std_msgs/String`                          | ends `recording` (input)                              |
+| `route/start`, `route/stop`                                 | `std_srvs/Trigger`                         | `record_start`, `record_stop` (client)                |
+| `route/mark_stop_point`                                     | `dharma_interfaces/MarkStopPoint`          | `mark_stop` (client)                                  |
+| `navigation/load_path`                                      | `dharma_interfaces/LoadPath`               | `load_route` (client)                                 |
 
 State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav_msg`,
 `localization`, `battery`, `cmd`, `health`, `speed`, `trip`, `recording`. Added for a later app:
@@ -67,8 +73,8 @@ State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav
 - **Session open.** A waiting channel becomes the live session when its session open carries
   the password (compared in constant time); a wrong password is answered `denied`. Another IP
   address is answered `busy` while the driver was heard in the last 3 s; the same IP address (an
-  app restart) replaces its session. The welcome lists the commands the bridge offers (none
-  yet), the robot's speed limits and no video.
+  app restart) replaces its session. The welcome lists the commands the bridge offers, the
+  robot's speed limits and no video. A new session then gets the loaded route.
 - **Keep-alive.** The live session ends after `link.session_timeout_sec` (3 s) without an
   authentic APDU, on a STOPDT act, or when the node stops (it sends a STOPDT act first).
 - **Test.** A test ASDU is echoed with the handheld's time.
@@ -76,7 +82,8 @@ State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav
   running command is answered "running" again and never runs it twice. An unknown command fails
   with `unknown command`. Every command except `estop` is refused while `control/status` is
   missing or stale. Offered today: `estop`, `estop_release`, `set_mode`, `nav_start`, `nav_stop`,
-  `nav_pause`, `nav_resume`, `nav_speed`.
+  `nav_pause`, `nav_resume`, `nav_speed`, `record_start`, `record_stop`, `mark_stop`,
+  `list_routes`, `route_info`, `load_route`, `get_route`.
 - **Discovery.** `{"t":"discover"}` is answered with a clear-text beacon (name, model, battery,
   mode, who drives) while `link.discovery` is true. A v1 `hello` is answered with the v1
   `denied`, at most once per second per address. The bridge speaks v2 only.
@@ -116,6 +123,30 @@ envelope, protective field, watchdog and e-stop latch.
 - `nav_speed {speed}` sets `speed.cruise` of `commands.follower_node`, the only parameter the
   bridge ever sets, and only inside the `speed` range of the state. Anything else, or a follower
   that does not answer, is refused.
+
+## Routes
+
+Routes are the files `<commands.sites_dir>/<site>/routes/*.csv` of the active site, the one
+`site/status` names. The stack has no route list service, so the bridge reads the directory
+itself: it must run on the computer that holds the sites, with the same `sites_dir` as the path
+loader.
+
+- `record_start`, `record_stop` call `route/start`, `route/stop`. The recorder has no status
+  topic, so the state's `recording` is kept by the bridge: true after a started recording,
+  false after any answer to `record_stop`, a `route/saved` event or a change of site.
+- `mark_stop {dwell}` calls `route/mark_stop_point` with the dwell in seconds; a dwell that is
+  not a finite number above 0 is refused.
+- `list_routes` answers `[{file, created}]`, newest first, as many as fit in one answer.
+  `route_info {file}` answers `{file, points, created}`, the points `[x, y, dwell]` in metres
+  thinned until the answer fits, stop points kept.
+- `load_route {file}` calls `navigation/load_path` with `<site>/routes/<file>`. `file` must be a
+  route name such as `20261015_093012.csv`; a path, or any name outside the site, is refused
+  before a file is read. Without an active site both are refused with
+  `no active site: load a site first`.
+- The route stream (`M_RP_NA_1`, `{"t":"route","points":[[x, y, dwell], ...]}`, map frame,
+  at most `telemetry.route_max_points` with every stop point kept) is sent from
+  `navigation/waypoints`: to a new session, on every change, and on `get_route`.
+- Not reported yet: `mission` (route name and laps), which `navigation/status` does not carry.
 
 ## E-stop
 

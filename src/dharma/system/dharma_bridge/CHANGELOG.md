@@ -88,3 +88,8 @@ follow [SemVer](https://semver.org).
   `navigation/*` services) and `nav_speed`, which sets `speed.cruise` of the path follower
   inside the range the state reports. The state's `speed` is read from the follower once a
   second.
+- Route commands `record_start`, `record_stop`, `mark_stop` (the `route/*` services),
+  `list_routes` and `route_info` (read from `<commands.sites_dir>/<site>/routes/` of the site
+  that `site/status` names), `load_route` (a route name only, loaded through
+  `navigation/load_path`) and `get_route`. The state's `recording` is tracked by the bridge. The
+  route stream is sent from `navigation/waypoints` to a new session and on every change.

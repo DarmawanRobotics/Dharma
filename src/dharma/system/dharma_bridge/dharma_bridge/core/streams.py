@@ -46,10 +46,14 @@ def lidar_payload(points, max_points: int) -> bytes:
     return struct.pack(f'<{len(values)}h', *values)
 
 
-def route_payload(points, max_points: int) -> bytes:
-    """Return the route JSON, (x, y, dwell) in metres; thinned with every stop point kept."""
+def route_rows(points, max_points: int) -> list:
+    """Return [x, y, dwell] rows in metres, thinned to max_points with every stop point kept."""
     stops = [i for i, p in enumerate(points) if p[2] > 0.0]
     others = max(2, max_points - len(stops))
     kept = sorted(set(evenly(len(points), others)) | set(stops))
-    rows = [[round(points[i][0], 3), round(points[i][1], 3), round(points[i][2], 1)] for i in kept]
-    return encode_json({'t': 'route', 'points': rows})
+    return [[round(points[i][0], 3), round(points[i][1], 3), round(points[i][2], 1)] for i in kept]
+
+
+def route_payload(points, max_points: int) -> bytes:
+    """Return the route JSON, (x, y, dwell) in metres; thinned with every stop point kept."""
+    return encode_json({'t': 'route', 'points': route_rows(points, max_points)})

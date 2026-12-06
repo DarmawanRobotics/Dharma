@@ -11,6 +11,7 @@ from dharma_bridge.core.drive import mode_refusal
 from dharma_bridge.core.estop import DONE, ENGAGE, FAILED, EstopJob, release_refusal
 from dharma_bridge.utils import navigation
 from dharma_bridge.utils.clients import Chain, Clients, Step
+from dharma_bridge.utils.routes import Routes
 from dharma_interfaces.srv import SetMode
 from dharma_utils.ros import COMMAND, EVENTS
 
@@ -41,6 +42,8 @@ class Commands:
             self._clients, cmd_cfg.follower_node, drive.limits[0], cmd_cfg.call_timeout_sec
         )
         self._handlers.update(navigation.handlers(self, self.speed))
+        self.routes = Routes(node, self, link, config)
+        self._handlers.update(self.routes.handlers())
 
     def offered(self) -> list:
         """Return the command names for the welcome."""
@@ -96,14 +99,16 @@ class Commands:
         """Send and remember the termination of a command."""
         self._link.send(self.ledger.finish(cid, ok, msg, data))
 
-    def chain(self, cid: int, steps: list, now: float, data=None):
-        """Run service calls one after another and answer with the result of the last."""
+    def chain(self, cid: int, steps: list, now: float, data=None, done=None):
+        """Run service calls in turn; answer with the last result, first passed to done(ok, resp)."""
         timeout = self._cfg.commands.call_timeout_sec
 
         def poll(job: Chain, at: float) -> bool:
             result = job.poll(at)
             if result is not None:
-                ok, message = result[0], result[1]
+                ok, message, response = result
+                if done is not None:
+                    done(ok, response)
                 self.finish(cid, ok, message, data if ok else None)
             return result is not None
 

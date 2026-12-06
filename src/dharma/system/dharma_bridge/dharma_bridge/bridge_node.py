@@ -143,6 +143,8 @@ class BridgeNode(DharmaNode):
                 'session opened', handheld=event.name, address=self._link.live.address[0]
             )
         self._send(TypeId.C_SO_NA_1, Cause.ACTIVATION_CON, encode_json(self._welcome()))
+        if event.fresh:
+            self._commands.routes.send_route(Cause.REQUEST)
 
     def _welcome(self) -> dict:
         return welcome_json(
@@ -186,8 +188,12 @@ class BridgeNode(DharmaNode):
         if self._link.live is None:
             return
         self._seq += 1
+        commands = self._commands
         snapshot = self._inputs.snapshot(
-            self._seq, self._cfg.drive.source, speed=self._commands.speed.speed
+            self._seq,
+            self._cfg.drive.source,
+            speed=commands.speed.speed,
+            recording=commands.routes.recording,
         )
         self._send(TypeId.M_RS_NA_1, Cause.PERIODIC, encode_json(state_json(snapshot)))
         self._flush()
