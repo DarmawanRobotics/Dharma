@@ -42,13 +42,13 @@ def arguments(**values):
 
 
 def test_sim_without_robot_params_takes_the_simulated_robot(shares):
-    options, _ = launch_utils.resolve(arguments(), PRODUCT, sim=True)
+    options, _, _ = launch_utils.resolve(arguments(), PRODUCT, sim=True)
     assert options.robot_params == str(shares[(stack.SIM[0], 'config', 'robot.yaml')])
     assert "dharma_sim's simulated robot" in launch_utils.ARGUMENTS['robot_params'][2]
 
 
 def test_robot_without_robot_params_takes_the_product_file(shares):
-    options, _ = launch_utils.resolve(arguments(), PRODUCT)
+    options, _, _ = launch_utils.resolve(arguments(), PRODUCT)
     assert options.robot_params == str(PRODUCT_ROOT / 'config' / 'robot.yaml')
 
 

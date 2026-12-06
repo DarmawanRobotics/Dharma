@@ -19,10 +19,12 @@ from launch.launch_description_sources import (
 )
 from launch.substitutions import LaunchConfiguration
 
-from dharma_bringup import bringup, stack
+from dharma_bringup import bringup, driver, params, stack, wiring
 from dharma_utils.config import entries
+from dharma_utils.ros import launch as dl
 from dharma_utils.ros.launch import group
 
+PRESETS = ('dharma_odometry', 'config', 'presets')  # <method>.yaml: an estimator preset
 # argument -> the environment variable robot() takes its default from
 ENVIRONMENT = {
     'robot_ns': 'ROBOT_NS',
@@ -81,53 +83,158 @@ def default_robot_params(package: str, sim: bool) -> str:
     return share(package, 'config', 'robot.yaml')
 
 
+def root_sections(data: dict, nodes=stack.PARAMETER_ONLY) -> dict:
+    """Return data plus the root names dl.defaults_file gives the sections of nodes (Foxy)."""
+    # wait_still reads the merged file without a per-node copy and runs at the root
+    own = {k: v for k, v in data.items() if k != params.WILDCARD and params.node_name(k) in nodes}
+    named = bringup.load_params(dl.defaults_file(bringup.write_params(own))) if own else {}
+    return {**data, **named}
+
+
 def resolve(arg, package: str, sim: bool = False):
-    """Validate the arguments and merge the product's files; return (Options, log actions)."""
+    """Validate the arguments and merge the product's files; return (Options, Wired, notes)."""
     robot_params = bringup.existing_file('robot_params', arg('robot_params'))
     robot_params = robot_params or default_robot_params(package, sim)
-    profile = bringup.robot_profile(robot_params)
+    profile, sensors = bringup.robot_description(robot_params)
     files = [share(package, 'config', 'stack.yaml')]
     if sim:
         files.append(share(package, 'config', 'sim.yaml'))
     files.append(bringup.existing_file('params_file', arg('params_file')))
-    options = _options(arg, robot_params, sim)
+    namespace, wired = driver.topics(arg('robot_ns'), profile.driver)
+    method = bringup.described_method(robot_params)
+    options = replace(_options(arg, robot_params, sim, method), robot_ns=namespace)
+    if namespace != profile.driver.namespace.strip('/'):
+        # Nodes that read robot.driver (health's driver check, the simulator) see robot_ns too.
+        robot = driver.robot_with_namespace(bringup.load_params(robot_params), namespace)
+        options = replace(options, robot_params=bringup.write_params(robot))
     if options.start_mapping and not options.site:
         raise bringup.BringupError('start_mapping:=true needs site:=<name>')
-    data = bringup.merge_files(files)
+    written = bringup.merge_files(files)
+    data, derived, wired_params = written, [], None
+    if not sim:  # the simulator is described by its own parameters
+        options, wired, wired_params, preset_nodes = wire(options, wired)
+        derived = wiring.overridden(wired_params.params, written)
+        data = bringup.merge(bringup.merge(preset_nodes, wired_params.params), written)
     unknown = bringup.unknown_sections(data, stack.known_sections())
     if options.health:
         names = stack.node_names(options, sim=sim)
         data = bringup.with_expected_nodes(data, stack.HEALTH_NODE, names)
-        health_package = stack.COMPONENTS['health'][0]
-        health = bringup.load_params(share(health_package, 'config', 'health_params.yaml'))
-        defaults = bringup.sensor_topics(health, stack.HEALTH_NODE) or []
-        battery = stack.battery_health(options)
-        data = bringup.with_sensor_topic(data, stack.HEALTH_NODE, battery, defaults)
-    options = replace(options, params_file=bringup.write_params(data))
+        data = with_health(data, written, wired, wired_params)
+    written_file = bringup.write_params(root_sections(params.wildcard_sections(data)))
+    options = replace(options, params_file=written_file)
     used = ', '.join(f for f in files if f)
+    odometry = None if sim else options.odometry  # sim: the simulator is the odometry
+    conflicts = bringup.description_conflicts(profile, options.robot_ns, odometry)
+    unused = bringup.unused_bringup(bringup.load_params(robot_params))
     notes = [
         LogInfo(
             msg=f'{package}: robot {profile.name} ({profile.kinematics}), ns /{options.robot_ns}, '
+            f'lidars {", ".join(name for name, _ in sensors.lidars) or "none"}, '
+            f'described odometry {profile.odometry.method or "none"}, '
             f'odometry {options.odometry}, site {options.site or "(from files)"}, '
             f'parameters {robot_params}, {used}'
         ),
         *[LogInfo(msg=f'WARNING no node is called "{n}" (typo?)') for n in unknown],
+        *[LogInfo(msg=f'WARNING {c} (the launch value counts)') for c in conflicts],
+        *[
+            LogInfo(msg=f'WARNING {w}')
+            for w in (wired_params.warnings if wired_params and options.health else [])
+        ],
+        *[
+            LogInfo(msg=f'WARNING {name}: a parameter file replaces the value of the robot file')
+            for name in derived
+        ],
+        *[
+            LogInfo(msg=f'WARNING robot file "bringup" {name}: not used yet, start it elsewhere')
+            for name in unused
+        ],
         *[
             LogInfo(msg=f'WARNING "/**" {name}: on Foxy a node section of the defaults wins')
             for name in bringup.shared_parameters(data)
         ],
     ]
-    return options, notes
+    return options, wired, notes
 
 
-def _options(arg, robot_params: str, sim: bool) -> stack.Options:
-    """Return the validated bringup arguments (params_file is set once the files are merged)."""
+def with_health(data: dict, written: dict, wired: stack.Wired, out) -> dict:
+    """Return data with the health topics, rules and TF edges of the robot file (out: Wiring)."""
+    # The package keys its defaults '<node>' or '/**/<node>': one section either way.
+    package = stack.COMPONENTS['health'][0]
+    health = params.node_sections(
+        bringup.load_params(share(package, 'config', 'health_params.yaml'))
+    )
+    defaults = bringup.sensor_topics(health, stack.HEALTH_NODE) or []
+    if out is not None:
+        product = written.get(stack.HEALTH_NODE, {}).get('ros__parameters', {})
+        package_values = health.get(stack.HEALTH_NODE, {}).get('ros__parameters', {})
+        defaults, rules = wiring.health_lists(
+            {**product.get('sensors', {}), **product.get('degradation', {})},
+            package_values.get('degradation', {}),
+            out,
+        )
+        lists = {'sensors': {'topics': defaults}, 'degradation': {'rules': rules}}
+        edges = product.get('tf', {}).get('edges') or []
+        edges = wiring.unite([e for e in edges if e], out.tf_edges, str)
+        if edges:  # an empty list has no parameter type
+            lists['tf'] = {'edges': edges}
+        data = bringup.merge(data, {stack.HEALTH_NODE: {'ros__parameters': lists}})
+    battery = stack.battery_health(wired)
+    if battery:
+        data = bringup.with_sensor_topic(data, stack.HEALTH_NODE, battery, defaults)
+    return data
+
+
+def wire(options: stack.Options, wired: stack.Wired):
+    """Return (options, wired, Wiring, preset node sections) of the robot file and its preset."""
+    # The estimator's preset sits under the robot file, which is written once more with it, so
+    # every node reads what the estimator publishes from robot.odometry.
+    robot = bringup.load_params(options.robot_params)
+    path = share(*PRESETS, f'{options.odometry}.yaml')
+    preset = bringup.load_params(path) if os.path.isfile(path) else None
+    robot_params = options.robot_params
+    if preset is not None:
+        robot_params = bringup.write_params(wiring.robot_with_preset(robot, preset))
+    profile, sensors = bringup.robot_description(robot_params)
+    if preset is None and options.odometry != 'external':
+        no_preset(profile.odometry, options.odometry, path)
+    spec = wiring.read_preset(preset) if preset is not None else None
+    wiring.check(profile, sensors, spec)
+    out = wiring.derive(profile, sensors, spec)
+    arguments = dict(out.odometry_arguments)
+    if spec is not None and spec.params_argument in arguments:
+        arguments[spec.params_argument] = package_file(arguments[spec.params_argument])
+    options = replace(options, robot_params=robot_params)
+    wired = replace(wired, odometry_arguments=tuple(arguments.items()))
+    return options, wired, out, wiring.preset_nodes(preset) if preset else {}
+
+
+def no_preset(odometry, method: str, path: str) -> None:
+    """Raise BringupError unless the robot file writes what an estimator without a preset does."""
+    # Without them health watches no odometry and localization gets no estimator frames.
+    names = ('topic', 'world_frame', 'body_frame') if odometry.mode == 'bridge' else ('topic',)
+    missing = [n for n in names if not getattr(odometry, n)]
+    if missing:
+        raise bringup.BringupError(
+            f'odometry {method}: {path} does not exist, so set robot.odometry.'
+            f'{", ".join(missing)} in the robot file'
+        )
+
+
+def package_file(value: str) -> str:
+    """Return '<package>/<path>' as a file of the package's share, or an absolute path."""
+    path = value if os.path.isabs(value) else share(*value.split('/', 1))
+    if not os.path.isfile(path):
+        raise bringup.BringupError(f'robot.odometry.params_file: {path} does not exist')
+    return path
+
+
+def _options(arg, robot_params: str, sim: bool, method: str | None = None) -> stack.Options:
+    """Return the validated arguments (method: the robot file's; robot_ns, params_file: later)."""
     return stack.Options(
         robot_params=robot_params,
         params_file='',
-        robot_ns=bringup.resolve_namespace(arg('robot_ns')),
         robot_driver='' if sim else arg('robot_driver').strip(),
-        odometry='external' if sim else bringup.resolve_odometry(arg('odometry')),
+        odometry='external' if sim else bringup.resolve_odometry(arg('odometry'), method),
         use_sim_time=arg('use_sim_time').strip(),
         log_level=arg('log_level').strip() or stack.Options.log_level,
         site=bringup.resolve_site(arg('site')),
@@ -159,7 +266,7 @@ def include_action(include: stack.Include) -> GroupAction:
 
 
 def driver_action(options: stack.Options) -> GroupAction | None:
-    """Return the robot driver launch with namespace:=<robot_ns>, or None when unset."""
+    """Return the robot driver launch with namespace:=<driver namespace>, or None when unset."""
     driver = bringup.resolve_driver(options.robot_driver)
     if driver is None:
         return None
@@ -167,7 +274,11 @@ def driver_action(options: stack.Options) -> GroupAction | None:
     path = share(package, 'launch', launch_file)
     if not os.path.isfile(path):
         raise bringup.BringupError(f'robot_driver: {path} does not exist')
-    args = stack.non_empty({'namespace': options.robot_ns, 'use_sim_time': options.use_sim_time})
+    # namespace always reaches the driver, even empty: dropped, its own default would apply.
+    args = {
+        'namespace': options.robot_ns,
+        **stack.non_empty({'use_sim_time': options.use_sim_time}),
+    }
     source = AnyLaunchDescriptionSource(path)
     launch = IncludeLaunchDescription(source, launch_arguments=args.items())
     return isolated([launch])

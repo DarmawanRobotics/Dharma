@@ -58,6 +58,54 @@ versions follow [SemVer](https://semver.org).
 - `sim()` without `robot_params` reads dharma_sim's simulated robot (its `config/robot.yaml`)
   instead of the product's `config/robot.yaml`, so the simulator runs before the product's robot
   is measured. `robot()` still reads the product's file.
+- A node section keyed `/**/<node>` (the key of the package defaults, so that a node runs under
+  any namespace) or `/<node>` counts as `<node>`: `merge_files()` merges the three keys of one
+  node into one `<node>` section, the typo check does not report them, and
+  `testing.package_defaults()` and `restated()` read them. The helpers live in the new pure module
+  `params.py`. The merged parameter file the launch writes keys every node section `/**/<node>`
+  (`params.wildcard_sections()`), because rcl matches a bare `<node>` to `/<node>` only: the
+  sections reach the nodes when a product starts the stack under a pushed namespace. Foxy's rcl
+  skips `/**/<node>`: there a node reads such a section only through the per-node copy that
+  `dharma_utils.ros.launch.parameters()` makes in its package launch. `wait_still` (node
+  `odometry_gate`) gets the file from `dharma_odometry`'s launch without such a copy and runs at
+  the root, so the written file also names its section `/odometry_gate`, as
+  `dharma_utils.ros.launch.defaults_file()` names it on Foxy (from Galactic on it adds nothing).
+  A process that reads the file outside `parameters()`, other than `wait_still`, is not covered
+  on Foxy.
+- **Breaking:** the robot file describes the robot's inputs (`robot.driver`, `robot.sensors`,
+  `robot.odometry` of `dharma_utils.robot`), and `bringup.robot_description(path)` returns the
+  profile and the sensors (`robot_profile(path)` still returns the profile). The launch stops,
+  naming the parameter, on: more than one LiDAR in `robot.sensors.lidars` (the stack reads one
+  LiDAR topic: merge several on the robot side), a section of an unlisted sensor, an unknown
+  sensor field, a LiDAR without `topic` or `frame`, `robot.odometry.lidars` or `imu` naming an
+  unlisted sensor, a section besides `/**` and `bringup` in the robot file (node overrides go into
+  the stack file), and in `bringup` a parameter other than `urdf` (a string), `launch` and `run`
+  (lists of strings). The start line names the LiDAR and the described odometry method; the launch
+  warns when `robot.driver.namespace` or `robot.odometry.method` differ from what it uses, and for
+  every set parameter of the `bringup` section, which no launch reads yet.
+- **Breaking:** the driver's namespace and topics come from `robot.driver` of the robot file.
+  `robot_ns` (`ROBOT_NS`) defaults to empty, which means `robot.driver.namespace`; a set value
+  replaces it, also in the robot file the nodes and the simulator get, and the launch warns that
+  it differs. Relative topics sit under the namespace, absolute ones (`/cmd_vel`, `/wheel/odom`)
+  stay as written. `stack.Wired` carries the resolved topics to `compose()` and
+  `battery_health()`, and `launch_utils.resolve()` returns `(Options, Wired, notes)`. An empty
+  `cmd_vel_topic` stops the launch; an empty `odom_topic` or `battery_topic` gives navigation
+  `/_none/odom` or `/_none/battery` (nothing publishes them) and health no battery entry. The
+  robot driver always gets `namespace:=`, an empty one too.
+- **Breaking:** `odometry` (`ODOMETRY`) defaults to empty, which means `robot.odometry.method` of
+  the robot file: an empty method starts no estimator (as `external`), a robot file that does not
+  set it starts `fast_lio` as before. A set value replaces the method, with a warning.
+- **Breaking:** `robot()` derives the package parameters from the robot file and the estimator
+  preset (`wiring.py`, pure): health's `sensors.topics`, `degradation.rules` and `tf.edges`, the
+  estimator's LiDAR and IMU topics, the odometry monitor, gate and leveling IMU, localization's
+  frames and cloud, the mapper's cloud and the sector node's input. The preset of
+  `dharma_odometry/config/presets/<method>.yaml` sits under the robot file passed as
+  `robot_params`. A parameter file that sets a derived parameter wins, with a warning. A stack
+  file without `sensors.topics` now watches the described sensors, not `dharma_health`'s
+  defaults, and one without `degradation.rules` keeps the package's rules without its sensor
+  rules. The launch stops when the description does not fit the preset, when the robot file lists
+  no LiDAR, and for an estimator without a preset whose outputs the robot file does not write.
+  `dharma_health`'s defaults are read under any of their node keys. `sim()` derives nothing.
 
 - **Breaking:** docking is off unless the product turns it on: `Options.docking` and the launch
   argument `docking` default to `false`, so navigation gets `docking:=false`, no `docking_node`
