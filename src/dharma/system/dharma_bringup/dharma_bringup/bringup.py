@@ -22,6 +22,8 @@ DRIVER_RE = re.compile(
 DEFAULT_DRIVER_LAUNCH = 'bringup.launch.py'
 WILDCARD = '/**'
 ROBOT_PREFIX = 'robot.'
+TRUE_WORDS = ('1', 'true', 'yes', 'on')
+FALSE_WORDS = ('0', 'false', 'no', 'off')
 SIM_BLOCK = 'sim'  # the block of config/bringup.yaml that only sim() reads
 
 
@@ -31,7 +33,17 @@ class BringupError(ValueError):
 
 def truthy(value) -> bool:
     """Interpret a launch argument as a bool."""
-    return str(value).strip().lower() in ('1', 'true', 'yes', 'on')
+    return str(value).strip().lower() in TRUE_WORDS
+
+
+def resolve_flag(name: str, value: str) -> bool:
+    """Return the bool of a flag argument (empty: its default); an unknown word is an error."""
+    word = str(value).strip().lower()
+    if not word:
+        return next(e.default for e in entries(Options) if e.name == name)
+    if word not in (*TRUE_WORDS, *FALSE_WORDS):
+        raise BringupError(f'{name}:={value!r}, use true or false')
+    return word in TRUE_WORDS
 
 
 def resolve_namespace(value: str) -> str:

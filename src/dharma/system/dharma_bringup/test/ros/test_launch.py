@@ -309,9 +309,8 @@ def test_the_simulator_keeps_its_own_site(product_file):
     product_file({'site': 'lobby', 'sites_dir': '~/dharma/map', 'fiducials': True})
     robot_args = declared(product_launch.robot(PRODUCT))
     assert (robot_args['site'], robot_args['sites_dir']) == ('lobby', '~/dharma/map')
-    sim_args = declared(product_launch.sim(PRODUCT))
-    for name in ('site', 'sites_dir', 'fiducials'):
-        assert sim_args[name] == product_launch.sim_defaults()[name]
+    sim_args, simulator = declared(product_launch.sim(PRODUCT)), product_launch.sim_defaults()
+    assert all(sim_args[n] == simulator[n] for n in ('site', 'sites_dir', 'fiducials'))
 
 
 def test_empty_environment_keeps_the_file_value(product_file, monkeypatch):
@@ -391,3 +390,10 @@ def test_a_stack_file_without_sensor_topics_keeps_the_health_defaults(packages, 
 
     monkeypatch.setattr(launch_utils, 'share', share)
     assert health_topics(robot()) == [*HEALTH['sensors']['topics'], '/robot/battery:0.5:0']
+
+
+def test_docking_false_reaches_navigation_and_health(packages):
+    actions = robot(docking='false')
+    assert include_arguments(actions)['dharma_navigation']['docking'] == 'false'
+    expected = merged_parameters(actions)[stack.HEALTH_NODE]['ros__parameters']['nodes']
+    assert '/docking_node' not in expected['expected']
