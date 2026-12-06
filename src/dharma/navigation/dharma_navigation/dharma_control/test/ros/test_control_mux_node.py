@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 
 from conftest import N, twist
@@ -181,8 +182,14 @@ def test_blind_scan_stops_auto_and_creeps_remote(make_rig):
     assert not moving(drive(rig, rig.nav))
     rig.mode('remote', 'handheld')
     rearm(rig, rig.remote['handheld'])
+    out = drive(rig, rig.remote['handheld'], twist(0.5, wz=0.5))
+    assert out and out[-1].linear.x == 0.0 and out[-1].angular.z > 0.0  # S9: sees nothing
+    rig.ranges = [4.0 if abs(i + 0.5 - N / 2) < N * 100 / 360 else math.nan for i in range(N)]
+    time.sleep(0.3)  # the rear LiDAR is silent: its sectors have no data
     out = drive(rig, rig.remote['handheld'], twist(0.5))
-    assert out and out[-1].linear.x == pytest.approx(0.15, abs=1e-3)  # blind sensor: creep
+    assert out and out[-1].linear.x == pytest.approx(0.15, abs=1e-3)  # creeps toward the front
+    out = drive(rig, rig.remote['handheld'], twist(-0.5))
+    assert out and out[-1].linear.x == 0.0  # not toward the side it cannot see
     rig.ranges = [4.0] * N
     rig.ranges[N // 2] = 0.0  # one blocked sector straight ahead
     time.sleep(0.3)
@@ -204,8 +211,8 @@ def test_invalid_or_stale_scan_is_stale(make_rig):
     assert rig.wait_status(lambda s: s.field == ControlStatus.FIELD_STALE)
     rig.mode('remote', 'handheld')
     rearm(rig, rig.remote['handheld'])
-    out = drive(rig, rig.remote['handheld'], twist(0.5))
-    assert out and out[-1].linear.x == pytest.approx(0.15, abs=1e-3)
+    out = drive(rig, rig.remote['handheld'], twist(0.5, wz=0.5))
+    assert out and out[-1].linear.x == 0.0 and out[-1].angular.z > 0.0  # S9: turn only
 
 
 def test_non_finite_and_envelope(make_rig):
@@ -300,8 +307,8 @@ def test_watchdog_and_hold_run_on_steady_time_with_sim_time(make_rig):
     assert rig.mode('remote', 'handheld').success  # scan stamps are "future" for sim time 0
     assert rig.wait_status(lambda s: s.field == ControlStatus.FIELD_STALE)
     rearm(rig, rig.remote['handheld'])
-    out = drive(rig, rig.remote['handheld'], twist(0.5))
-    assert out and out[-1].linear.x == pytest.approx(0.15, abs=1e-3)  # creeps: stale scan
+    out = drive(rig, rig.remote['handheld'], twist(wz=0.5))
+    assert out and out[-1].angular.z > 0.0  # turns at a creep: stale scan (S9: no translation)
     start = len(rig.out.messages)
     time.sleep(0.6)
     after = rig.outputs_since(start)

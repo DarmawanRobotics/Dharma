@@ -9,7 +9,7 @@ from dharma_control.core.arc import ArcCheck, arc_poses
 from dharma_control.core.command import ZERO, Command
 from dharma_control.core.config import FieldConfig
 from dharma_control.core.field import FieldState, ProtectiveField
-from dharma_control.core.scan import ScanState, ScanView
+from dharma_control.core.scan import ScanData, ScanMonitor, ScanState, ScanView
 from dharma_utils.robot import RobotProfile
 from dharma_utils.safety import rotation_room, stopping_distance
 
@@ -17,6 +17,7 @@ ROBOT = RobotProfile()
 CFG = FieldConfig(human_speed=0.0)  # the braking model alone; the person term: test_separation
 FIELD = ProtectiveField(ROBOT, CFG)
 LIM = ROBOT.limits
+FASTEST = ROBOT.footprint.circumscribed_radius  # m/s of the body per rad/s of yaw
 
 
 def ok(points) -> ScanView:
@@ -128,21 +129,22 @@ def test_blind_scan_stops_auto():
     assert result.command == ZERO and result.state is FieldState.BLIND
 
 
-def test_stale_scan_stops_auto_and_caps_remote():
+def test_stale_scan_stops_auto_and_lets_remote_only_turn():
+    """S9: a stale scan has no fresh sector at all: REMOTE does not translate, it may turn."""
     view = ScanView(ScanState.STALE, np.empty((0, 2)))
     assert FIELD.limit(Command(0.4, 0.0, 0.0), view, remote=False).command == ZERO
     result = FIELD.limit(Command(0.6, 0.0, 1.0), view, remote=True)
     assert result.state is FieldState.STALE
     out = result.command
-    fastest = out.speed + abs(out.wz) * ROBOT.footprint.circumscribed_radius
-    assert fastest == pytest.approx(CFG.remote_degraded_speed)
-    assert out.wz / out.vx == pytest.approx(1.0 / 0.6)
-    slow = Command(0.05, 0.0, 0.0)
-    assert FIELD.limit(slow, view, remote=True).command == slow
+    assert out.vx == out.vy == 0.0
+    assert out.wz == pytest.approx(1.0 * CFG.remote_degraded_speed / (0.6 + FASTEST))  # capped
+    assert FIELD.limit(Command(0.05, 0.0, 0.0), view, remote=True).command == ZERO
 
 
 def test_blind_remote_creeps_and_still_respects_seen_obstacles():
-    view = ScanView(ScanState.BLIND, np.array(wall(0.5)), blocked=3)
+    width = 2 * math.pi / 72
+    ahead = np.array([(i - 1) * width for i in range(3)])  # three sectors ahead, unseen
+    view = ScanView(ScanState.BLIND, np.array(wall(0.5)), 3, 'x', ahead, width)
     result = FIELD.limit(Command(0.5, 0.0, 0.0), view, remote=True)
     assert result.state is FieldState.BLIND and result.command == ZERO
     away = FIELD.limit(Command(-0.5, 0.0, 0.0), view, remote=True)
@@ -183,5 +185,23 @@ def test_partly_blind_remote_does_not_translate_toward_blocked_sectors():
     assert away.speed == pytest.approx(CFG.remote_degraded_speed)
     blind = np.array([-math.pi + (i + 0.5) * width for i in range(72)])
     fully = ScanView(ScanState.BLIND, np.empty((0, 2)), 72, 'x', blind, width)
-    out = FIELD.limit(Command(0.3, 0.0, 0.0), fully, remote=True).command
-    assert out.vx == pytest.approx(CFG.remote_degraded_speed)  # blind sensor: creep only
+    out = FIELD.limit(Command(0.3, 0.0, 0.5), fully, remote=True).command
+    assert out.vx == out.vy == 0.0 and out.wz > 0.0  # S9: sees no side, may only turn
+    unknown = ScanView(ScanState.BLIND, np.empty((0, 2)), blocked=3)  # which sectors: unknown
+    assert FIELD.limit(Command(-0.3, 0.0, 0.0), unknown, remote=True).command.speed == 0.0
+
+
+def test_remote_creeps_only_toward_what_it_sees_with_one_of_two_lidars_silent():
+    """S9: the rear LiDAR is silent, so its sectors have no data: REMOTE creeps forward only."""
+    width = 2 * math.pi / 72
+    centres = -math.pi + (np.arange(72) + 0.5) * width
+    ranges = np.where(np.abs(centres) < math.radians(100.0), 4.0, np.nan)  # front +-100 deg
+    monitor = ScanMonitor('base_link', CFG)
+    assert monitor.update(ScanData('base_link', 0.0, -math.pi, width, 10.0, ranges), 0.0) == ''
+    view = monitor.view(0.0, 0.0)
+    assert view.state is ScanState.BLIND
+    ahead = FIELD.limit(Command(0.3, 0.0, 0.0), view, remote=True).command
+    assert ahead.vx == pytest.approx(CFG.remote_degraded_speed)
+    for vx, vy in ((-0.3, 0.0), (0.0, 0.3), (0.0, -0.3), (-0.2, 0.2)):
+        assert FIELD.limit(Command(vx, vy, 0.0), view, remote=True).command.speed == 0.0
+    assert FIELD.limit(Command(0.3, 0.0, 0.0), view, remote=False).command == ZERO

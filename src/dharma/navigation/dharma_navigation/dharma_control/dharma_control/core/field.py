@@ -120,24 +120,26 @@ class ProtectiveField:
         return math.copysign(allowed, wz)
 
     def _degraded(self, cmd: Command, view: ScanView, remote: bool) -> FieldResult:
-        """STALE or BLIND: AUTO stops; REMOTE creeps (and keeps the field on what is seen)."""
+        """STALE or BLIND: AUTO stops; REMOTE creeps, translating only toward seen sectors."""
         state = FieldState.STALE if view.state is ScanState.STALE else FieldState.BLIND
         if not remote:
             return FieldResult(ZERO, state, 0.0, 0.0)
         out = self.capped(cmd, self.config.remote_degraded_speed)
-        if state is FieldState.BLIND and self.config.in_remote:
-            out = self.apply(out, view.points, self.config.remote_margin)
-            if _toward_blocked(out, view):
+        if self.config.in_remote:
+            if state is FieldState.BLIND:
+                out = self.apply(out, view.points, self.config.remote_margin)
+            if _toward_unseen(out, view):
                 out = Command(0.0, 0.0, out.wz)
         return FieldResult(out, state, 0.0, speed_ratio(cmd, out))
 
 
-def _toward_blocked(cmd: Command, view: ScanView) -> bool:
-    """Return True when the translation heads toward a blocked sector."""
-    angles = view.blocked_angles
-    total = round(2.0 * math.pi / view.sector_width) if view.sector_width > 0.0 else 0
-    if cmd.speed <= EPS or angles.size == 0 or angles.size >= total:
+def _toward_unseen(cmd: Command, view: ScanView) -> bool:
+    """Return True when the translation heads toward a sector without fresh data (S9)."""
+    if cmd.speed <= EPS:
         return False
+    angles = view.blocked_angles
+    if view.state is ScanState.STALE or (view.blocked and angles.size == 0):
+        return True  # no sector is known to be seen: every one counts as blocked
     heading = math.atan2(cmd.vy, cmd.vx)
     return bool(np.any(np.cos(angles - heading) > -math.sin(0.5 * view.sector_width)))
 
