@@ -144,6 +144,19 @@ def test_driver_include(packages):
     assert includes(actions)[0] == 'my_driver'
 
 
+def test_the_driver_gets_an_empty_namespace_too(packages, tmp_path):
+    # Dropped, the driver launch would fall back to its own default namespace (often robot).
+    driver = packages / 'share' / 'my_driver' / 'launch' / 'bringup.launch.py'
+    driver.parent.mkdir(parents=True, exist_ok=True)
+    driver.write_text(STUB)
+    robot = one_lidar_robot(tmp_path, 'livox3')  # robot.driver.namespace ""
+    launch = load_launch('robot.launch.py')
+    actions = launch.launch_setup(context(robot_driver='my_driver', robot_params=str(robot)))
+    assert include_arguments(actions, 'my_driver')['namespace'] == ''
+    actions = launch.launch_setup(context(robot_driver='my_driver', robot_ns='fleet/r1'))
+    assert include_arguments(actions, 'my_driver')['namespace'] == 'fleet/r1'
+
+
 def test_sim_launch_adds_the_simulator(packages):
     launch = load_launch('sim.launch.py')
     defaults = {**launch.SIM_DEFAULTS, 'world': '', 'scenario': '', 'rviz': 'false'}

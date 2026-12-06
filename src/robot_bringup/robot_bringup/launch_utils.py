@@ -276,7 +276,11 @@ def driver_action(value: str, options: stack.Options) -> GroupAction | None:
     path = share(package, 'launch', launch_file)
     if not os.path.isfile(path):
         raise bringup.BringupError(f'robot_driver: {path} does not exist')
-    args = stack.non_empty({'namespace': options.robot_ns, 'use_sim_time': options.use_sim_time})
+    # namespace always reaches the driver, even empty: dropped, its own default would apply.
+    args = {
+        'namespace': options.robot_ns,
+        **stack.non_empty({'use_sim_time': options.use_sim_time}),
+    }
     source = AnyLaunchDescriptionSource(path)
     launch = IncludeLaunchDescription(source, launch_arguments=args.items())
     return isolated([launch])

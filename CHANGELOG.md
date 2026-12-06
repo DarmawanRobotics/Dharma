@@ -92,20 +92,21 @@ versions follow [SemVer](https://semver.org).
 - **Breaking:** the bringup takes the driver topics from `robot.driver` of the robot file: the
   control mux publishes `cmd_vel_topic`, navigation reads `battery_topic` and `odom_topic`, the
   odometry monitor's speed test `odom_topic`, health watches `battery_topic` (no entry when it is
-  empty), and `robot_driver` starts with the described namespace. The namespace may be empty and a
-  topic absolute (`/cmd_vel`). The `robot_ns` argument (`ROBOT_NS`) now defaults to empty, meaning
-  the robot file's namespace, instead of `robot`; a set value replaces it, with a warning when it
-  differs, and every node (and the simulator) gets a robot file whose `robot.driver.namespace` is
-  that value, so health's driver check watches the topics the mux publishes. An empty `cmd_vel_topic` stops the launch, since the control mux would publish
-  `/cmd_vel` instead. An empty `odom_topic` or `battery_topic` means the driver has none:
-  navigation subscribes the hidden topic `/_none/odom` or `/_none/battery`, which nothing
-  publishes, instead of falling back to `/odom` or `/battery`. `scripts/provision.sh` writes
-  `ROBOT_NS=` into a new service environment (an existing one with `ROBOT_NS=robot` keeps
-  replacing the file's namespace), the tmux layouts leave it empty and take the driver namespace
-  and topics from the robot file (`python3 -m robot_bringup.driver`) instead of building
-  `/${ROBOT_NS}/...`, and `scripts/init_project.py --robot-ns` writes the namespace into the
-  product's robot file. The template's values give the previous topics (`/robot/cmd_vel`,
-  `/robot/odom`, `/robot/battery`).
+  empty), and `robot_driver` starts with the described namespace, an empty one too (`namespace:=`,
+  as in the tmux layout), so the driver never falls back to its own default namespace. The namespace
+  may be empty and a topic absolute (`/cmd_vel`). The `robot_ns` argument (`ROBOT_NS`) now defaults
+  to empty, meaning the robot file's namespace, instead of `robot`; a set value replaces it, with a
+  warning when it differs, and every node (and the simulator) gets a robot file whose
+  `robot.driver.namespace` is that value, so health's driver check watches the topics the mux
+  publishes. An empty `cmd_vel_topic` stops the launch, since the control mux would publish
+  `/cmd_vel` instead. An empty `odom_topic` or `battery_topic` means the driver has none: navigation
+  subscribes the hidden topic `/_none/odom` or `/_none/battery`, which nothing publishes, instead of
+  falling back to `/odom` or `/battery`. `scripts/provision.sh` writes `ROBOT_NS=` into a new
+  service environment (an existing one with `ROBOT_NS=robot` keeps replacing the file's namespace),
+  the tmux layouts leave it empty and take the driver namespace and topics from the robot file
+  (`python3 -m robot_bringup.driver`) instead of building `/${ROBOT_NS}/...`, and
+  `scripts/init_project.py --robot-ns` writes the namespace into the product's robot file. The
+  template's values give the previous topics (`/robot/cmd_vel`, `/robot/odom`, `/robot/battery`).
 - `robot.launch.py` derives package parameters from the robot file (`robot_bringup/wiring.py`):
   health watches every described LiDAR at half its rate and the estimator's odometry at 0.8 of
   its rate, each with a `sensor:<topic>=0.5` rule; the estimator, `odometry_gate` and
