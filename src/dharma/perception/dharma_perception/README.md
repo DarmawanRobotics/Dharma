@@ -201,6 +201,10 @@ ros2 topic hz /perception/safety_scan
 | `camera_image` / `camera_info` | `/camera/camera/color/...` | camera topics                                                    |
 | `draw_tags`                    | `false`                    | `apriltag_draw_node` (debug, needs that package)                 |
 
+`fiducials`, `draw_tags` and `use_sim_time` take `true` / `1` / `yes` / `on` or `false` / `0` /
+`no` / `off`; any other word stops the launch with an error. A set `params_file` or
+`robot_params` that does not exist stops it too.
+
 ## Build
 
 Needs [`dharma_utils`](https://github.com/DarmawanRobotics/dharma_utils) and

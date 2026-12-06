@@ -18,24 +18,24 @@ TAG_IMAGE = 'perception/apriltag/image_rect'
 TAG_INFO = 'perception/apriltag/camera_info'
 
 
-def _parameter_files(context) -> list:
-    """Return [package defaults, robot_params?, params_file?] (set files must exist)."""
-    share = get_package_share_directory(PACKAGE)
-    default = os.path.join(share, 'config', 'perception_params.yaml')
-    files = [default]
-    for name in ('robot_params', 'params_file'):
-        path = LaunchConfiguration(name).perform(context).strip()
-        if path and path != default:
-            if not os.path.isfile(path):
-                raise FileNotFoundError(f'{name}: {path} does not exist')
-            files.append(path)
-    return files
+def _arg(context, name: str) -> str:
+    return LaunchConfiguration(name).perform(context)
 
 
-def _overrides(context) -> dict:
-    """Return the non-empty launch argument overrides (an empty argument overrides nothing)."""
-    sim_time = LaunchConfiguration('use_sim_time').perform(context).strip().lower()
-    return {'use_sim_time': sim_time == 'true'} if sim_time else {}
+def _parameters(context):
+    """Return node -> [defaults, robot_params?, params_file?, arguments]; set files must exist."""
+    defaults = os.path.join(
+        get_package_share_directory(PACKAGE), 'config', 'perception_params.yaml'
+    )
+    files = [_arg(context, 'robot_params'), _arg(context, 'params_file')]
+    sim_time = _arg(context, 'use_sim_time')
+
+    def params(node: str) -> list:
+        # the launch arguments also go under the node's name: on Foxy they beat its section of
+        # the defaults file only there
+        return dl.parameters(node, defaults, files, use_sim_time=sim_time)
+
+    return params
 
 
 def _node(name: str, executable: str, params, log: list, package: str = PACKAGE, **extra):
@@ -54,21 +54,15 @@ def _node(name: str, executable: str, params, log: list, package: str = PACKAGE,
 
 
 def _nodes(context):
-    files = _parameter_files(context)
-    overrides = _overrides(context)
-
-    def params(node: str) -> list:
-        # the overrides also go under the node's name: on Foxy they beat its section of the
-        # defaults file only there
-        return files + dl.node_overrides(node, overrides)
-
-    log = ['--log-level', LaunchConfiguration('log_level').perform(context)]
-    image = LaunchConfiguration('camera_image').perform(context)
-    info = LaunchConfiguration('camera_info').perform(context)
-    detector = LaunchConfiguration('fiducials_detector').perform(context).strip().lower()
+    params = _parameters(context)
+    log = ['--log-level', _arg(context, 'log_level')]
+    image = _arg(context, 'camera_image')
+    info = _arg(context, 'camera_info')
+    detector = _arg(context, 'fiducials_detector').strip().lower()
     if detector not in DETECTORS:
         raise ValueError(f'fiducials_detector: {detector!r}, use one of {DETECTORS}')
-    on = LaunchConfiguration('fiducials').perform(context).strip().lower() == 'true'
+    on = dl.boolean(_arg(context, 'fiducials'), 'fiducials')
+    draw = dl.boolean(_arg(context, 'draw_tags'), 'draw_tags')
     tags = [('image_rect', TAG_IMAGE), ('camera_info', TAG_INFO)]
     return [
         _node('lidar_sector_node', 'lidar_sector_node', params, log),
@@ -84,7 +78,7 @@ def _nodes(context):
                 ('out/image', TAG_IMAGE),
                 ('out/camera_info', TAG_INFO),
             ],
-            condition=IfCondition(LaunchConfiguration('fiducials')),
+            condition=IfCondition(str(on).lower()),
         ),
         _node(
             'apriltag',
@@ -114,7 +108,7 @@ def _nodes(context):
                 ('image', image),
                 ('image_tags', 'perception/apriltag/image_tags'),
             ],
-            condition=IfCondition(LaunchConfiguration('draw_tags')),
+            condition=IfCondition(str(draw).lower()),
         ),
     ]
 

@@ -38,6 +38,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - Tests use `dharma_utils.ros.compat.init` / `try_shutdown` and `dharma_utils.math.default_rng`.
 - No `zip(strict=)`; the Livox parser ignores numpy's NaN comparison warning (numpy < 1.15).
 - CI: Foxy in the build and test matrix.
+- Launch reads its booleans and assembles the parameters with `dharma_utils.ros.launch`
+  (`boolean`, `sim_time`, `parameter_files`, `parameters`). Two behaviour changes come with it: a
+  word that is not a boolean in `fiducials`, `draw_tags` or `use_sim_time` raises (before,
+  `use_sim_time:=yes` or a typo was silently false), while `yes` / `on` / `no` / `off` / `1` / `0`
+  now work like `true` / `false`; a set `params_file` or `robot_params` that does not exist raises
+  (as before), and a leading `~` in it is now expanded.
 
 ### Fixed
 
