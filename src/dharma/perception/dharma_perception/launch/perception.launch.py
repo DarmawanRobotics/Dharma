@@ -125,7 +125,7 @@ def generate_launch_description():
             DeclareLaunchArgument('use_sim_time', default_value=''),
             DeclareLaunchArgument('log_level', default_value='info'),
             DeclareLaunchArgument(
-                'fiducials', default_value='true', description='camera throttle + apriltag_ros'
+                'fiducials', default_value='false', description='camera throttle + apriltag_ros'
             ),
             DeclareLaunchArgument(
                 'fiducials_detector',
