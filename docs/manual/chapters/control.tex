@@ -144,7 +144,15 @@ Any blocked or NaN sector makes it \code{BLIND} (review B1: an all-zero scan was
   \item AUTO: \code{STALE} or \code{BLIND} $\to$ zero; no scan at all $\to$ zero.
   \item REMOTE: the fastest point of the body ($v + |\omega| r_{\mathrm{c}}$) is capped at
     \param{field.remote_degraded_speed}; with a partly blind scan the field still applies to the
-    points it sees, and a translation toward a blocked sector is refused.
+    points it sees, and a sector without fresh data counts as blocked. The robot translates only
+    toward the sectors it sees, and it turns in place only while no corner of the body swings
+    into such a sector. A stale or fully blind scan allows no motion at all.
+  \item REMOTE obstacle avoidance is a per-robot switch, \param{field.in_remote} (default true,
+    changeable at runtime). Off (robots without rear coverage), REMOTE ignores the safety scan
+    and is only capped at \param{field.remote_degraded_speed} on a stale or blind scan; the
+    e-stop, the speed limits and AUTO stay. Every change is logged as a warning, and while it is
+    off \topic{diagnostics} carries \texttt{control\_mux: remote obstacle avoidance} at WARN
+    once a second.
 \end{itemize}
 \code{control/status} reports the field state (\code{CLEAR}, \code{LIMITED}, \code{STOP},
 \code{STALE}, \code{BLIND}, \code{OFF}), the clearance and the applied speed scale.
@@ -153,9 +161,9 @@ Any blocked or NaN sector makes it \code{BLIND} (review B1: an all-zero scan was
 
 An exception in any callback engages the e-stop with the reason \texttt{internal error} and
 publishes zero (review \#6); on shutdown the node publishes zero three times. Safety parameters
-are read-only at runtime and validated at start (decelerations $> 0$, timeouts $> 0$, margins
-$\ge 0$, finite values): the node refuses to start on a bad value (review \#5:
-\texttt{max\_decel: 0} raised \code{ZeroDivisionError}).
+other than the \param{field.in_remote} switch are read-only at runtime and validated at start
+(decelerations $> 0$, timeouts $> 0$, margins $\ge 0$, finite values): the node refuses to start
+on a bad value (review \#5: \texttt{max\_decel: 0} raised \code{ZeroDivisionError}).
 
 \section{Safety case}
 \label{sec:safety-case}
@@ -183,9 +191,11 @@ the stack does not have.
   H3 & collision along a curved motion & stopping-arc check of combined motion &
     u/\code{test_field::test_combined_motion_checks_the_arc} \\
   H4 & blind LiDAR read as free space & BLOCKED sectors at the source, BLIND $\to$ zero in AUTO,
-    creep in REMOTE (B1, F1) & u/\code{test_pipeline::test_blind_lidar_blocks_every_sector},
+    no motion in REMOTE (B1, F1, S9) &
+    u/\code{test_pipeline::test_blind_lidar_blocks_every_sector},
     u/\code{test_scan::test_all_sectors_zero_is_blind_not_clear},
-    u/\code{test_field::test_blind_scan_stops_auto}, sim E2 (Section~\ref{sec:eval-protocol}) \\
+    u/\code{test_field::test_blind_scan_stops_auto},
+    u/\code{test_field::test_stale_scan_stops_auto_and_remote}, sim E2 (Section~\ref{sec:eval-protocol}) \\
   H5 & perception stops publishing or lags & receive and stamp age checks, STALE $\to$ zero; BLOCKED
     watchdog in perception; respawn & u/\code{test_scan::test_receive_age_on_monotonic_time},
     u/\code{test_scan::test_header_age_old_and_future},
@@ -264,7 +274,7 @@ the stack does not have.
 
 \section{Parameters}
 
-All parameters of the mux are read-only at runtime. Measure \param{robot.limits.max_decel},
+All parameters of the mux but \param{field.in_remote} are read-only at runtime. Measure \param{robot.limits.max_decel},
 \param{max_yaw_accel} and \param{reaction_time} on the robot before it drives on its own.
 
 \input{generated/params_control}

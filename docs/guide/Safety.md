@@ -68,10 +68,18 @@ A scan that says nothing is never read as free:
   otherwise the field is **STALE**; any blocked or NaN sector makes it **BLIND**;
 - AUTO: STALE or BLIND gives zero. REMOTE: the fastest point of the body is capped at a creep
   speed (`field.remote_degraded_speed`, 0.15 m/s), and a sector without fresh data counts as
-  blocked (with `field.in_remote`, the default). With one of several LiDARs dead, the robot
-  creeps only toward the sectors it sees; a stale or fully blind scan allows no translation, only
-  turning in place at the creep cap, so an operator cannot drive away a robot that sees nothing
-  until perception sees again;
+  blocked (with `field.in_remote`, the default). The robot translates only toward the sectors it
+  sees, and it turns in place only while no corner of the body swings into such a sector. With
+  one of several LiDARs dead, it creeps toward the side the others cover; a stale or fully blind
+  scan allows no motion at all, so an operator cannot drive a robot that sees nothing until
+  perception sees again;
+- REMOTE obstacle avoidance is a per-robot switch: `field.in_remote` of `control_mux_node`
+  (default true, set in the product's `config/stack.yaml`, changeable while the mux runs). Set
+  it to false only on robots without rear coverage, which could otherwise not back up or turn in
+  REMOTE. Off, REMOTE ignores the safety scan (obstacles and sectors without data); the e-stop
+  and the speed limits stay, a stale or blind scan still caps the creep speed, and AUTO is
+  unchanged. Every change is logged as a warning, and while it is off `diagnostics` carries
+  `control_mux: remote obstacle avoidance` at WARN once a second;
 - an exception in any mux callback engages the e-stop; on shutdown it publishes zero.
 
 ## Navigation's own guards

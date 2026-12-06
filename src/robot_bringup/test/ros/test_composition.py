@@ -20,9 +20,6 @@ PACKAGE = ROOT.name  # the product package: robot_bringup until init_project.py 
 CONFIG = ROOT / 'config'
 # Shipped overrides that restate a package default on purpose (file, 'node:parameter').
 RESTATED_ON_PURPOSE = {
-    # The health topics and rules are this robot's (A2 empties the package defaults).
-    ('stack.yaml', 'health_monitor_node:sensors.topics'),
-    ('stack.yaml', 'health_monitor_node:degradation.rules'),
     # Pairs the simulated robot with the world's contact distance (mall_loop.yaml), so a change
     # of the navigation default cannot make the simulator miss its contacts.
     ('sim.yaml', 'docking_node:goal.distance'),

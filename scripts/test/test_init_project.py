@@ -10,6 +10,7 @@ import shutil
 import sys
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location('init_project', ROOT / 'scripts' / 'init_project.py')
@@ -125,6 +126,9 @@ def test_conversion(copy):
     assert 'robot_bringup' not in all_text(copy)
     assert 'robot_ns: lite3 ' in (package / 'config' / 'bringup.yaml').read_text()
     assert "robot('mr_bringup')" in (package / 'launch' / 'robot.launch.py').read_text()
+    # the driver namespace lives in the robot file too, so robot_ns does not replace it
+    robot = yaml.safe_load((package / 'config' / 'robot.yaml').read_text())
+    assert robot['/**']['ros__parameters']['robot']['driver']['namespace'] == 'lite3'
     assert '<version>0.1.0</version>' in (package / 'package.xml').read_text()
     assert '# MyRobot' in (copy / 'README.md').read_text()
     assert 'name: my_robot' in (copy / 'compose.yaml').read_text()
@@ -142,8 +146,10 @@ def test_init_writes_the_namespace_in_one_file(copy):
                '--root', str(copy)])  # fmt: skip
     files = [p.relative_to(copy) for p in copy.rglob('*') if p.is_file() and p.suffix != '.md'
              and 'lite3' in p.read_text(encoding='utf-8', errors='ignore')]  # fmt: skip
-    assert files == [Path('src/mr_bringup/config/bringup.yaml')]  # the README names it too
-    assert [e[0] for e in init.EDITS if '{ns}' in e[2]] == [f'{init.PKG}/config/bringup.yaml']
+    # the launch default and the robot file's driver namespace; the README names it too
+    expected = [f'{init.PKG}/config/bringup.yaml', f'{init.PKG}/config/robot.yaml']
+    assert sorted(files) == [Path(e.replace(init.PKG, 'src/mr_bringup')) for e in expected]
+    assert [e[0] for e in init.EDITS if '{ns}' in e[2]] == expected
 
 
 def test_the_names_of_the_guide_keep_the_line_limit(copy):
