@@ -220,3 +220,17 @@ def test_a_laserscan_input_needs_k_1_for_one_ray_obstacles():
     pipeline = SectorPipeline(config, ROBOT)
     result = pipeline.process(planar(xyz=xyz, rays=Rays.of_scan(a, np.ones(len(a), dtype=bool))))
     assert sector(pipeline.safety, result.safety, 0.0) == pytest.approx(1.5)
+
+
+def test_rays_on_the_robot_body_leave_the_sectors_behind_it_blocked():
+    """Rays 150 .. 210 deg hit the body 0.1 m away: the sectors behind it are BLOCKED, not free."""
+    a = angles(360.0)
+    r = np.where(np.abs(a) >= math.radians(150.0), 0.1, 3.0)
+    xyz = np.column_stack((r * np.cos(a), r * np.sin(a), np.zeros(len(a))))
+    pipeline = SectorPipeline(PerceptionConfig(), ROBOT)
+    result = pipeline.process(planar(xyz=xyz))
+    assert not result.blocked_reason
+    assert sector(pipeline.safety, result.safety, 180.0) == BLOCKED
+    assert sector(pipeline.safety, result.safety, 160.0) == BLOCKED
+    assert sector(pipeline.safety, result.safety, 0.0) == pytest.approx(3.0)
+    assert sector(pipeline.safety, result.safety, 140.0) == pytest.approx(3.0)

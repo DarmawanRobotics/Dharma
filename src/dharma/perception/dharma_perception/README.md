@@ -44,7 +44,7 @@ unknown and consumers treat it as an obstacle at the robot. **Every sector is BL
   says), its plane lies outside `filter.height_min..height_max` above the floor, or fewer than
   `blind.min_points` of its rays give evidence in the band. A ray gives evidence when its point
   lies in the band or, with no point (`+inf`, beyond `range_max`), when its line stays in the
-  band out to `safety.range_max`; the rays on the robot body do not count. A scan that sees
+  band out to `safety.range_max`; the rays on the robot body give no evidence. A scan that sees
   nothing within range (open space) is therefore free, not blind. The rays without evidence (a
   pitched body tips them onto the floor or above the band) count like NaN rays (see Parse);
 - the sensor mount TF (`robot.frames.base <- sensor`) or, with `filter.level_source: tf`, the
@@ -77,7 +77,9 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    grown by `filter.self_margin`, or the scan's `range_min`) out to its `range_max`, lies
    within the rays. A sector partly outside them is BLOCKED: behind a 270° scanner, and beside
    the robot behind a scanner mounted at the front edge. So is a sector whose every part lies
-   in a run of NaN or 0 rays (a cover on the window); a single invalid ray blocks nothing.
+   in a run of NaN or 0 rays (a cover on the window), or of rays that hit the robot body (a
+   mast or a handle in the scan plane hides what lies behind it); a single invalid ray blocks
+   nothing.
    **A scanner that does not see all around holds AUTO today:** `path_follower_node` and
    `planner_node` of dharma_navigation treat any BLOCKED safety sector as a blind scan, so with
    one 180° or 270° scanner (or a front scanner whose sides are unseen) the follower holds and

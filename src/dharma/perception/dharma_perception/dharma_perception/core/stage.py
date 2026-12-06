@@ -88,10 +88,12 @@ def _filter_scan(
     off = ~on_robot
     xy, heights, keep = in_band(base[off], robot.base_height, config.filter, frame.tilt)
     lost = np.zeros(len(rays.angles), dtype=bool)
-    lost[np.flatnonzero(rays.hit)[off][~keep]] = True  # a return out of the band: floor, above
+    hits = np.flatnonzero(rays.hit)
+    lost[hits[on_robot]] = True  # a return on the body: the space behind it is not seen
+    lost[hits[off][~keep]] = True  # a return out of the band: floor, above
     lost |= ~rays.hit & _leaves_band(config, frame.sensor_to_base, tilt, height, rays.angles)
     rays = rays.losing(lost)
-    evidence = int(rays.seen.sum()) - int(on_robot.sum())  # free rays and points in the band
+    evidence = int(rays.seen.sum())  # free rays and points in the band, off the body
     least = config.blind.min_points
     if evidence < least or not rays.seen.any():
         reason = f'{evidence} rays with a range in the height band (min {least})'

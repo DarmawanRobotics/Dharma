@@ -20,7 +20,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   rays do not cover, seen from the sensor's mount position and rotation from the robot body out
   to the sector's `range_max` (behind a 270° scanner, beside the robot behind a scanner at the
   front edge), and the sectors wholly inside a run of rays without
-  evidence (NaN or 0, or tipped out of the band by a pitched body) are BLOCKED, not free. A scan
+  evidence (NaN or 0, tipped out of the band by a pitched body, or hitting the robot body, which
+  hides what lies behind it) are BLOCKED, not free. A scan
   plane outside `filter.height_min..height_max` above the floor, or one where fewer than
   `blind.min_points` rays give evidence in the band (a point in it, or free space along a line
   that stays in it out to `safety.range_max`), is blind and blocks every sector with a reason
