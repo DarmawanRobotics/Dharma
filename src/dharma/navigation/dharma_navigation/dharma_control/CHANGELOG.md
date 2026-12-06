@@ -19,6 +19,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   `nav_timeout_sec`. Docking is disarmed by a release and re-arms like navigation. Before,
   `docking_node` published on the follower's `control/nav_cmd_vel`, and the mux could not tell
   the two apart.
+- `control/status` names the docking source: `docking_source` is `docking` while docking is
+  the AUTO source that commands, and empty when navigation drives, when docking has been
+  silent for `nav_timeout_sec`, and in REMOTE. Before, the status could not tell whether the
+  follower or docking was driving. Needs the `ControlStatus.docking_source` field of
+  dharma_interfaces.
 - The mux counts the publishers on the topic of its own `cmd_vel` publisher once a second, so
   a remapped `cmd_vel` is counted on Foxy too. More than one is logged as an error and reported
   on `diagnostics` (`control_mux: cmd_vel publishers`, ERROR, with the count); none (the mux

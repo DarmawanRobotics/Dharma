@@ -253,3 +253,19 @@ def test_docking_is_disarmed_by_a_release_and_rearms_like_navigation():
     arb.release(t + 1.0)
     arb.tick(t + 1.0 + CFG.nav_timeout_sec + 0.01)
     assert arb.on_command(DOCK, MOVE, t + 2.0) == MOVE  # silence re-arms docking too
+
+
+def test_state_names_the_docking_source_only_while_docking_drives():
+    """S6: control/status names docking while it is the AUTO source that commands."""
+    arb = armed_auto()
+    assert arb.state().docking_source == ''
+    assert arb.on_command(NAV, MOVE, 1.0) == MOVE
+    assert arb.state().docking_source == ''
+    t = 1.0 + CFG.nav_timeout_sec + 0.01
+    assert arb.on_command(DOCK, MOVE, t) == MOVE
+    assert arb.state().docking_source == DOCK
+    assert arb.tick(t + CFG.nav_timeout_sec + 0.01)  # docking went silent: one zero
+    assert arb.state().docking_source == ''
+    assert arb.on_command(DOCK, MOVE, t + 1.0) == MOVE
+    assert arb.set_mode('remote', 'handheld', t + 1.1).changed
+    assert arb.state().docking_source == ''

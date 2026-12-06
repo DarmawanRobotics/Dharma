@@ -46,6 +46,17 @@ def test_docking_drives_in_auto_and_navigation_waits_for_it(make_rig):
     assert speeds(rig.outputs_since(start)) == {0.3}, 'navigation drove while docking did'
 
 
+def test_control_status_names_docking_while_it_drives(make_rig):
+    """S6: control/status names the docking source while docking drives, and only then."""
+    rig = make_rig()
+    assert rig.wait_status(lambda s: s.docking_source == '')
+    rig.stream(rig.dock, twist(0.3), 0.3)
+    assert rig.wait_status(lambda s: s.docking_source == 'docking')
+    assert rig.wait_status(lambda s: s.docking_source == '')  # docking went silent
+    rig.stream(rig.nav, twist(0.1), 0.3)
+    assert rig.last_status().docking_source == ''
+
+
 def report(collector) -> DiagnosticStatus | None:
     for array in reversed(collector.messages):
         for status in array.status:

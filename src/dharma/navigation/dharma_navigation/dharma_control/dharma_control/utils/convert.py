@@ -61,6 +61,7 @@ def status_msg(
     msg.header.frame_id = frame
     msg.mode = MODE[state.mode]
     msg.remote_source = state.remote_source
+    msg.docking_source = state.docking_source
     msg.estop = state.estop
     msg.estop_reasons = list(state.estop_reasons)
     msg.armed = state.armed
