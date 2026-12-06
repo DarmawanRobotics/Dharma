@@ -28,7 +28,6 @@ ALLOWED = {
     # The fields to measure: require_measured reads it inside robot; the template's test reads it
     # (tests are skipped here) since the hub's own bringup.py went to dharma_bringup.
     'robot.MEASURED': 'fields to measure, read by the template test',
-    'robot.Driver': 'section of RobotProfile',
     'robot.Frames': 'section of RobotProfile',
     'robot.OdometrySource': 'section of RobotProfile',
     'math.LegacyGenerator': 'what default_rng returns on numpy < 1.17 (Foxy)',
