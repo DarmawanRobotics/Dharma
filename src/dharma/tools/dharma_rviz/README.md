@@ -35,9 +35,11 @@ and fail with a message after a timeout instead of leaving buttons disabled.
 
 - **Mission**: Start, Resume and Go are disabled while `control/status` reports the e-stop
   (navigation refuses them anyway); Stop is always available. RViz's _2D Goal Pose_ tool
-  (`goal_pose`) only fills in the Go To pose, Go sends it. `planner/go_to` takes map poses, so a
-  goal in any other frame (an RViz fixed frame of `odom`, for example) is refused with a message
-  and the pose stays as it was; an empty frame counts as `map`.
+  (`goal_pose`) only fills in the Go To pose, Go sends it. `planner/go_to` takes poses in the
+  planner's map frame (the robot profile's `frames.map`, read from the `planner/status` header;
+  `map` until the first status). A goal in any other frame (an RViz fixed frame of `odom`, for
+  example) is refused with a message naming both frames and the pose stays as it was; an empty
+  frame counts as the map frame, and a leading `/` is ignored.
 - **Safety**: the E-STOP button is never disabled and sends both the Trigger service and the
   `control/estop_request` topic on every press. The mode names who drives: the remote source in
   REMOTE (`REMOTE (joy)`), the docking source in AUTO while docking drives
