@@ -157,8 +157,10 @@ A product made from the template before the composition moved to
    `<exec_depend>dharma_bringup</exec_depend>` (it declares the stack packages it starts).
 3. Replace `launch/robot.launch.py` and `launch/sim.launch.py` with the thin ones of the template,
    with your package name in `robot('<package>')` and `sim('<package>')`.
-4. Write `config/bringup.yaml` with the namespace of your `bringup.py` (`DEFAULT_ROBOT_NS`), for
-   example `robot_ns: my_robot`.
+4. Write the namespace of your `bringup.py` (`DEFAULT_ROBOT_NS`) into `robot.driver.namespace`
+   of `config/robot.yaml`, for example `namespace: my_robot`. Copy the template's
+   `config/bringup.yaml` and write no `robot_ns` in it: a set `robot_ns` replaces the robot
+   file's namespace.
 5. Delete `<package>/stack.py`, `bringup.py`, `launch_utils.py` and `__init__.py`,
    `test/unit/test_stack.py`, `test/unit/test_bringup.py` and `test/ros/test_launch.py`; in
    `setup.py`, set `packages=[]`. Copy the template's `test/ros/test_composition.py`: its
@@ -172,9 +174,16 @@ A product made from the template before the composition moved to
 7. If you changed your `stack.py`, add your own launch actions after `robot(...)` in your launch
    file instead: `generate_launch_description()` returns a `LaunchDescription`, and
    `add_action()` appends to it.
-7. In `config/stack.yaml`, remove the entries that restate a package default:
+8. In `config/stack.yaml`, remove the entries that restate a package default:
    `test/ros/test_composition.py` names them.
-8. On a robot already installed, delete the `ROBOT_NS`, `ODOMETRY` and `SITES_DIR` lines of
+9. On a robot already installed, delete the `ROBOT_NS`, `ODOMETRY` and `SITES_DIR` lines of
    `/etc/<service>/robot.env` (`scripts/setup.sh check service` names them), so the service starts
    with the launch defaults. If the maps live in `~/sites`, keep `SITES_DIR` there on purpose or
    move them to `~/dharma/map`.
+10. If the robot docks, rename the docking hooks in `config/stack.yaml` (and `config/sim.yaml`):
+    `hooks.sit`, `hooks.charge` and `hooks.stand` become `hooks.engage`, `hooks.start_charge` and
+    `hooks.release`, `hooks.sit_settle_sec` and `hooks.stand_settle_sec` become
+    `hooks.engage_settle_sec` and `hooks.release_settle_sec`; `docking_node` refuses to start
+    with an old name. Then set `docking: true` at the top of `config/bringup.yaml` (both launch
+    files read it), so the stack keeps starting `docking_node` once `dharma_bringup` leaves
+    docking off by default.

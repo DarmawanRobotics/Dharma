@@ -65,9 +65,9 @@ def test_rename_and_removed():
 
 def test_edits():
     o = options()
-    bringup = 'robot_ns: robot # driver namespace\n'
-    assert init.edit('src/robot_bringup/config/bringup.yaml', bringup, o) == (
-        'robot_ns: lite3 # driver namespace\n'
+    driver = '      driver:\n        namespace: robot\n        cmd_vel_topic: cmd_vel\n'
+    assert init.edit('src/robot_bringup/config/robot.yaml', driver, o) == (
+        '      driver:\n        namespace: lite3\n        cmd_vel_topic: cmd_vel\n'
     )
     compose = 'name: dharma\n    image: dharma-dev:humble\n    hostname: dharma-humble\n'
     assert init.edit('compose.yaml', compose, o) == (
@@ -124,9 +124,10 @@ def test_conversion(copy):
     assert not (copy / 'docs' / 'pdf').exists()
     assert (copy / 'ruff.toml').is_file()  # the lint configuration stays
     assert 'robot_bringup' not in all_text(copy)
-    assert 'robot_ns: lite3 ' in (package / 'config' / 'bringup.yaml').read_text()
+    # the robot file carries the namespace; a robot_ns in bringup.yaml would replace it
+    product = yaml.safe_load((package / 'config' / 'bringup.yaml').read_text()) or {}
+    assert 'robot_ns' not in product
     assert "robot('mr_bringup')" in (package / 'launch' / 'robot.launch.py').read_text()
-    # the driver namespace lives in the robot file too, so robot_ns does not replace it
     robot = yaml.safe_load((package / 'config' / 'robot.yaml').read_text())
     assert robot['/**']['ros__parameters']['robot']['driver']['namespace'] == 'lite3'
     assert '<version>0.1.0</version>' in (package / 'package.xml').read_text()
@@ -146,8 +147,8 @@ def test_init_writes_the_namespace_in_one_file(copy):
                '--root', str(copy)])  # fmt: skip
     files = [p.relative_to(copy) for p in copy.rglob('*') if p.is_file() and p.suffix != '.md'
              and 'lite3' in p.read_text(encoding='utf-8', errors='ignore')]  # fmt: skip
-    # the launch default and the robot file's driver namespace; the README names it too
-    expected = [f'{init.PKG}/config/bringup.yaml', f'{init.PKG}/config/robot.yaml']
+    # robot.driver.namespace of the robot file; the README names it too
+    expected = [f'{init.PKG}/config/robot.yaml']
     assert sorted(files) == [Path(e.replace(init.PKG, 'src/mr_bringup')) for e in expected]
     assert [e[0] for e in init.EDITS if '{ns}' in e[2]] == expected
 

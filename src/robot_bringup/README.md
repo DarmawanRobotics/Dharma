@@ -13,7 +13,7 @@ launch argument and what the launch does.
 | `config/robot.yaml`            | the robot profile, `/**: ros__parameters: robot: {...}` (kinematics, footprint, limits, frames; driver, sensors, odometry) |
 | `config/stack.yaml`            | per-node overrides for this robot (only what differs from the package defaults)                                            |
 | `config/sim.yaml`              | on top of `stack.yaml` in `sim.launch.py` (PointCloud2 input, sim topics, no true initial pose)                            |
-| `config/bringup.yaml`          | this product's defaults of the launch arguments, for example `robot_ns`                                                    |
+| `config/bringup.yaml`          | this product's defaults of the launch arguments, for example `fiducials_detector`                                          |
 | `launch/robot.launch.py`       | `dharma_bringup.launch.robot('robot_bringup')`: the robot driver (optional) and the stack                                  |
 | `launch/sim.launch.py`         | `dharma_bringup.launch.sim('robot_bringup')`: dharma_sim and the stack (odometry external)                                 |
 | `test/ros/test_composition.py` | the launch files, the node names of the composition and the shipped files against the stack                                |
@@ -40,11 +40,12 @@ description that does not fit the estimator preset, or that
 lists no LiDAR or more than one, stops the launch.
 
 Precedence of an argument, first wins: the command line, a set environment variable (`robot`
-only), `config/bringup.yaml`, the default of `dharma_bringup`. The boot service
+only), `config/bringup.yaml`, the default of `dharma_bringup`. The driver namespace is
+`robot.driver.namespace` of the robot file; `config/bringup.yaml` sets no `robot_ns`, because a
+set `robot_ns` replaces the robot file's namespace. The boot service
 (`scripts/setup.sh install service`) reads `/etc/<service>/robot.env`, which sets only
-`ROBOT_DRIVER` and `SITE` (empty counts as unset): the namespace comes from `config/bringup.yaml`
-and the robot file, the odometry from the robot file and the sites directory from the launch
-defaults. `scripts/setup.sh check service`
+`ROBOT_DRIVER` and `SITE` (empty counts as unset): the namespace and the odometry come from the
+robot file and the sites directory from the launch defaults. `scripts/setup.sh check service`
 warns when that file sets `ROBOT_NS`, `ODOMETRY` or `SITES_DIR`.
 
 ## Tests

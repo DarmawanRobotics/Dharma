@@ -135,7 +135,8 @@ install_livox() {
 
 # A set variable wins over the launch default of its argument (robot_ns, robot_driver, odometry,
 # site, sites_dir). The namespace, the odometry and the sites directory are left to the launch
-# (config/bringup.yaml of the bringup, then dharma_bringup), so the template only shows them.
+# (the robot file and config/bringup.yaml of the bringup, then dharma_bringup), so the template
+# only shows them.
 LAUNCH_DEFAULTS=(ROBOT_NS ODOMETRY SITES_DIR)
 env_template() {
     printf '%s\n' \

@@ -121,8 +121,15 @@ def test_shipped_files_use_no_old_docking_name(name):
 
 
 def sim_docking(bringup_file: Path) -> bool:
-    """Return whether bringup_file turns docking on for sim.launch.py."""
-    return (yaml.safe_load(bringup_file.read_text()) or {}).get('sim', {}).get('docking') is True
+    """Return whether sim.launch.py starts docking_node with bringup_file, as sim() resolves it."""
+    try:
+        from dharma_bringup.product import product_defaults
+    except ImportError:  # dharma_bringup before product.py
+        from dharma_bringup.bringup import product_defaults
+    sim_own = {name: type(default) for name, (default, _) in launch.SIM_OWN.items()}
+    shared, block = product_defaults(str(bringup_file), launch.SIM_ARGUMENTS, sim_own)
+    value = {**shared, **block}.get('docking', stack.Options().docking)
+    return bringup.truthy(value)
 
 
 def check_sim_docking(bringup_file: Path, sim_file: Path) -> None:
@@ -142,10 +149,19 @@ def test_simulator_docking_has_its_charging_confirmation():
     check_sim_docking(CONFIG / 'bringup.yaml', CONFIG / 'sim.yaml')
 
 
-def test_a_product_may_turn_docking_off_on_the_simulator(tmp_path):
+@pytest.mark.parametrize(
+    ('text', 'docks'),
+    [
+        ('fiducials_detector: aruco\n', stack.Options().docking),  # dharma_bringup's default
+        ('docking: false\n', False),  # the top-level key reaches the simulator too
+        ('docking: false\nsim:\n  docking: true\n', True),  # the sim block wins
+        ('sim:\n  docking: false\n', False),
+    ],
+)
+def test_the_simulator_docks_as_the_launch_resolves_it(tmp_path, text, docks):
     product = tmp_path / 'bringup.yaml'
-    product.write_text('robot_ns: robot\nsim:\n  docking: false\n')
-    check_sim_docking(product, CONFIG / 'sim.yaml')  # a product's choice keeps its CI green
+    product.write_text(text)
+    assert sim_docking(product) is docks
 
 
 def test_the_shipped_files_configure_only_known_nodes():
