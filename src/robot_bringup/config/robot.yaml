@@ -7,19 +7,23 @@
     robot:
       name: robot # model, for logs
       kinematics: omni # omni: vx, vy, wz (legged, mecanum); diff: vx, wz (max_vy must be 0)
-      base_height: 0.35 # m, base_link above the floor when standing
-      footprint: # m, base_link to the edges (x forward, y left)
-        front: 0.40
-        rear: 0.40
-        half_width: 0.28
-      limits:
-        max_vx: 0.8 # m/s
-        max_vy: 0.4 # m/s
-        max_wz: 1.0 # rad/s
-        max_accel: 0.5 # m/s^2
-        max_decel: 0.6 # m/s^2, braking: the protective field and avoidance assume it
-        max_yaw_accel: 1.5 # rad/s^2
-        reaction_time: 0.25 # s, command to braking (sensing + transport)
+      # Every field marked "measured" must be measured on this robot: the values below are the
+      # template's example robot, not yours. A node that moves the robot does not start while
+      # one of them is missing. The three braking values come from the brake test
+      # (scripts/brake_test.py, docs/guide/Robot-Profile.md#measure-the-braking-limits).
+      base_height: 0.35 # measured: m, base_link above the floor when standing
+      footprint: # m, base_link to the edges (x forward, y left), from the body outline
+        front: 0.40 # measured
+        rear: 0.40 # measured
+        half_width: 0.28 # measured
+      limits: # below what the driver accepts
+        max_vx: 0.8 # measured: m/s
+        max_vy: 0.4 # measured: m/s
+        max_wz: 1.0 # measured: rad/s
+        max_accel: 0.5 # measured: m/s^2
+        max_decel: 0.6 # measured (brake test): m/s^2, the protective field and avoidance assume it
+        max_yaw_accel: 1.5 # measured (brake test): rad/s^2
+        reaction_time: 0.25 # measured (brake test): s, command to braking (sensing + transport)
       frames:
         map: map
         odom: odom
