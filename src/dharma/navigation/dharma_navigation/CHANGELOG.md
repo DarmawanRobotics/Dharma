@@ -60,8 +60,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   front-only scanner drives forward and refuses to back up; a scan without data in every
   sector, or a stale one, still stops it. Directions a scan does not cover count as without
   data. A replan with such sectors goes on unless the path starts into one. Before, any blocked
-  sector held the follower (`SCAN_BLIND`) and failed every replan. The control mux still
-  stops AUTO on such a scan (field `BLIND`); that is a change of its own.
+  sector held the follower (`SCAN_BLIND`) and failed every replan. Only the braking arc of the
+  whole command is checked against them, so a forward arc keeps its turn; a command whose arc
+  enters one stops as a whole. The control mux still stops AUTO on such a scan (field `BLIND`);
+  that is a change of its own.
 
 - **Breaking:** `path_follower_node` and `docking_node` refuse to start on a robot nobody
   measured (S1). They declare the robot profile with `declare_robot(measured=True)`

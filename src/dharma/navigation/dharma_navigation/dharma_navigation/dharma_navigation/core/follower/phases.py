@@ -64,9 +64,7 @@ class Phases:
         """Stop the forward motion at once, keep the sideways slide and the turn, guarded again."""
         self.shaper.hold_forward()
         scan = inputs.scan
-        return self.guard.limit(
-            Command(0.0, command.vy, command.wz), scan.guard_points, scan.blocked, scan.unseen
-        )
+        return self.guard.scan_limit(Command(0.0, command.vy, command.wz), scan)
 
     def _route_end(self):
         route = self.tracker.route

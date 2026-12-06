@@ -223,10 +223,13 @@ follower starts over on a new route from where the robot is.
   cautious.
 - **Sectors without data** (blocked, NaN, or a scan that does not cover the full circle) count
   as obstacles from the body edge outward in their direction, so in AUTO only the motion toward
-  them stops: a robot whose rear is not seen drives forward and refuses to back up. Turning is
-  limited by the sweep of the body into them, and a command whose braking arc (driving and
-  turning together) would take the body into one is refused. A rectangular body whose corners
-  lie in such sectors cannot turn there. With no sector with data the scan is blind.
+  them stops: a robot whose rear is not seen drives forward and refuses to back up. They do not
+  limit the speed or the turn on their own: only the braking arc of the whole command (driving
+  and turning together) counts, and a command whose arc would take the body into one stops as a
+  whole, since a slower one would still creep into it. A forward arc keeps its turn while the
+  rear corners stay clear of a blind rear; turning in place swings the corners of a rectangular
+  body into it, so such a robot does not turn in place there. With no sector with data the scan
+  is blind.
 - **Command shaper**: robot envelope (x and y scaled together, `vy = 0` for diff robots),
   smoothing of yaw rate and sideways speed, slew limits from `robot.limits`, non-finite -> 0.
 

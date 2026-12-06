@@ -7,7 +7,7 @@ import math
 import numpy as np
 import pytest
 from rig import ROBOT, Rig, S, darken, is_zero, sector_scan
-from sim import route_of, straight_route
+from sim import noisy_route, route_of, straight_route
 
 from dharma_navigation.core.config.follower import FollowerConfig, SafetyConfig
 from dharma_navigation.core.controllers.base import Command
@@ -27,8 +27,7 @@ def scan_input(unseen, sectors: int = 72) -> ScanInput:
 
 
 def guarded(command: Command, unseen, guard: MotionGuard = GUARD) -> Command:
-    scan = scan_input(unseen)
-    return guard.limit(command, scan.guard_points, scan.blocked, scan.unseen).command
+    return guard.scan_limit(command, scan_input(unseen)).command
 
 
 def follow(unseen, seconds: float = 3.0) -> Rig:
@@ -50,6 +49,33 @@ def test_a_blind_rear_lets_auto_drive_forward():
     rig = follow(REAR)
     assert rig.state is S.FOLLOWING, rig.decisions[-1].report.message
     assert rig.commands[-1].vx > 0.1 and rig.pose.x > 0.5
+
+
+def test_a_forward_arc_away_from_a_blind_rear_keeps_its_turn():
+    """The rear corners swing toward the blind rear, but the braking arc never reaches it."""
+    arc = Command(0.5, 0.0, 0.3)
+    kept = guarded(arc, REAR)
+    assert kept.wz > 0.0
+    assert kept.wz / kept.vx == pytest.approx(arc.wz / arc.vx)
+
+
+@pytest.mark.parametrize('controller', ['holonomic', 'pure_pursuit'])
+def test_a_blind_rear_never_leaves_a_route_with_a_corner(controller):
+    """The turn the route needs is never dropped while the robot drives on off the route."""
+    route = route_of(noisy_route([(0, 0), (3, 0), (3, 3)], noise=0.0))
+    rig = Rig(route, FollowerConfig(require_localization=False), controller=controller)
+    rig.sectors, rig.unseen = 72, REAR
+    assert rig.follower.start(rig.pose)[0]
+    worst = 0.0
+    for _ in range(int(40.0 / rig.dt)):
+        state = rig.tick().report.state
+        worst = max(worst, float(np.min(np.hypot(*(route.xy - (rig.pose.x, rig.pose.y)).T))))
+        if state in (S.GOAL_REACHED, S.OFF_PATH, S.BLOCKED):
+            break
+    assert rig.state in (S.GOAL_REACHED, S.BLOCKED), rig.decisions[-1].report.message
+    assert worst < 0.25
+    if controller == 'pure_pursuit':  # it drives the forward arc round the corner
+        assert rig.pose.y > 2.5
 
 
 def test_a_blind_rear_refuses_reversing_only():

@@ -9,6 +9,7 @@ import numpy as np
 
 from dharma_navigation.core.config.follower import SafetyConfig
 from dharma_navigation.core.controllers.base import Command
+from dharma_navigation.core.follower.state import ScanInput
 from dharma_navigation.core.separation import separation_speed
 from dharma_navigation.core.sweep import swept_clearance
 from dharma_utils.math import Pose2D
@@ -90,9 +91,14 @@ class MotionGuard:
             return Guarded(Command(), 0.0, True)
         guarded = self._limit(command, points)
         if unseen is not None and self.sweeps(guarded.command, unseen):
+            # the whole command stops: a slower one would still creep into the unseen direction
             stalled = math.hypot(command.vx, command.vy) > STALL_SPEED
-            return Guarded(Command(), 0.0, stalled)  # the arc enters a direction without data
+            return Guarded(Command(), 0.0, stalled)
         return guarded
+
+    def scan_limit(self, command: Command, scan: ScanInput) -> Guarded:
+        """Return the command limited by the scan; directions without data only on its arc."""
+        return self.limit(command, scan.seen_points, scan.blocked, scan.unseen)
 
     def _limit(self, command: Command, points: np.ndarray) -> Guarded:
         fp, limits = self.robot.footprint, self.robot.limits
