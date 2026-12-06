@@ -94,12 +94,16 @@ The control mux scales every command by `speed_scale` with `use_health_limit: tr
 
 `speed_scale` is the lowest scale any finding asks for: an error asks for 0, a warning for the
 lowest matching `degradation.rules` entry (`<issue name pattern>=<scale>`, fnmatch on the item
-name) or `degradation.warn_scale` (1). The defaults halve the speed while the LiDAR or the
-estimator is slow or late, or a TF edge is late:
+name) or `degradation.warn_scale` (1). The defaults halve the speed while a TF edge is late. No
+sensor is watched by default: the Dharma bringup derives `sensors.topics` and one
+`sensor:<topic>=0.5` rule per LiDAR from the robot description. A product without that bringup
+sets them itself, for example:
 
 ```yaml
+sensors:
+  topics: ["/lidar/points:5.0", "/Odometry:8.0"]
 degradation:
-  rules: ["sensor:/livox/lidar=0.5", "sensor:/Odometry=0.5", "tf:*=0.5"]
+  rules: ["sensor:/lidar/points=0.5", "sensor:/Odometry=0.5", "tf:*=0.5"]
 ```
 
 ## Parameters
@@ -120,7 +124,7 @@ lists these parameters, typed and checked (`console.py`, entry point `dharma.con
 | `startup_grace_sec`                     | `30.0`                                                                               | missing nodes and inputs only warn this long [s]                        |
 | `diagnostics_prefix`                    | `health`                                                                             | `<prefix>: <item>` in rqt_robot_monitor                                 |
 | `extra_checks`                          | `[]`                                                                                 | registered checks to add (entry points `dharma_health.checks`)          |
-| `sensors.topics`                        | `/livox/lidar:5.0`, `/Odometry:8.0`                                                  | `topic:min_hz[:max_age_sec]` (max_age_sec 0: no stamp check)            |
+| `sensors.topics`                        | `[]`                                                                                 | `topic:min_hz[:max_age_sec]` (max_age_sec 0: no stamp check)            |
 | `sensors.rate_tolerance`                | `0.8`                                                                                | a rate below this share of min_hz is an issue                           |
 | `sensors.window_sec`                    | `5.0`                                                                                | rate window [s]                                                         |
 | `sensors.max_age_sec`                   | `0.5`                                                                                | stamp age limit of entries without one; 0: off [s]                      |

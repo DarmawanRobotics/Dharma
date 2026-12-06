@@ -24,7 +24,9 @@ def test_nothing_to_report():
 
 
 def test_lidar_rate_low_or_tf_late_halves_the_speed():
-    assert aggregate([OK, LIDAR_SLOW], DegradationConfig()).speed_scale == 0.5
+    derived = DegradationConfig(rules=('sensor:/livox/lidar=0.5', 'tf:*=0.5'))  # by the bringup
+    assert aggregate([OK, LIDAR_SLOW], derived).speed_scale == 0.5
+    assert aggregate([OK, LIDAR_SLOW], DegradationConfig()).speed_scale == 1.0  # no sensor rule
     report = aggregate([TF_LATE], DegradationConfig())
     assert report.level is Level.WARN and report.speed_scale == 0.5
 

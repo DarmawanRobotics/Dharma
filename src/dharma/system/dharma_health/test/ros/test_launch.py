@@ -123,3 +123,12 @@ def test_default_config_is_valid():
     unknown = set(values) - {e.name for e in entries(HealthConfig)}
     assert not unknown
     build(HealthConfig, values)
+
+
+def test_default_config_watches_nothing():
+    """The stack's file names no sensor: the bringup derives topics and rules from the robot."""
+    data = yaml.safe_load((ROOT / 'config' / 'health_params.yaml').read_text())
+    (section,) = data.values()
+    config = build(HealthConfig, dict(flatten('', section['ros__parameters'])))
+    assert not [t for t in config.sensors.topics if t.strip()]
+    assert all(not r.startswith('sensor:') for r in config.degradation.rules)

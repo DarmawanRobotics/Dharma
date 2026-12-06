@@ -27,6 +27,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- Breaking: nothing is watched by default. `sensors.topics` is empty and `degradation.rules` is
+  only `tf:*=0.5`, in the dataclasses and in `config/health_params.yaml`: the defaults named a
+  Livox topic and the FAST-LIO odometry topic, which most robots do not have. The Dharma bringup
+  derives the topics and one `sensor:<topic>=0.5` rule per LiDAR from the robot description; a
+  product without it sets both itself.
 - Tidy-up: one-line docstrings (the details are in this README). No change in behaviour.
 - Every module starts with `from __future__ import annotations`; ruff targets Python 3.8.
 - Launch uses `dharma_utils.ros.launch.node`: respawn and `--log-level` where the distro has them
