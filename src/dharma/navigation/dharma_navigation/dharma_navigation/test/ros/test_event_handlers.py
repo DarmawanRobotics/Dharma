@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from ros_rig import measured_robot
+from test_path_follower_node import start_rig
 
 from dharma_navigation.docking_node import DockingNode
 from dharma_navigation.obstacle_avoidance_node import ObstacleAvoidanceNode
@@ -24,16 +27,17 @@ INPUTS = {
 }
 
 
+def topic_of(subscription) -> str:
+    return getattr(subscription, 'topic_name', None) or subscription.topic
+
+
 @pytest.mark.parametrize('node_type', list(INPUTS), ids=lambda t: t.__name__)
 def test_inputs_have_no_qos_event_handlers(ros, node_type):
     # On Jazzy a matched input with event handlers wakes the executor thousands of times a second.
     node = node_type(parameter_overrides=measured_robot())
     try:
-        handlers = {
-            getattr(s, 'topic_name', None) or s.topic: s.event_handlers for s in node.subscriptions
-        }
-        for topic in INPUTS[node_type]:
-            assert not handlers[topic], topic
+        assert set(INPUTS[node_type]) <= {topic_of(s) for s in node.subscriptions}
+        assert not [topic_of(s) for s in node.subscriptions if s.event_handlers]
     finally:
         node.destroy_node()
 
@@ -42,11 +46,33 @@ def test_inputs_have_no_qos_event_handlers(ros, node_type):
 def test_inputs_stay_in_the_state_group(ros, node_type):
     node = node_type(parameter_overrides=measured_robot())
     try:
-        groups = {
-            getattr(s, 'topic_name', None) or s.topic: s.callback_group for s in node.subscriptions
-        }
-        state = {groups[topic] for topic in INPUTS[node_type]}
+        assert set(INPUTS[node_type]) <= {topic_of(s) for s in node.subscriptions}
+        state = {s.callback_group for s in node.subscriptions}
         assert len(state) == 1
         assert state != {node.default_callback_group}
     finally:
         node.destroy_node()
+
+
+def test_the_test_rigs_record_without_qos_event_handlers():
+    # A recorder spun next to the node under test busy-wakes the same executor and delays its TF.
+    here = Path(__file__).parent
+    noisy = [
+        f'{source.name}: {word}'
+        for source in sorted(here.glob('*.py'))
+        if source.name not in ('ros_rig.py', Path(__file__).name)
+        for word in ('Collector', 'create_subscription(')
+        if word in source.read_text()
+    ]
+    assert not noisy, 'use ros_rig.Inbox: ' + ', '.join(noisy)
+
+
+def test_the_follower_rig_records_without_qos_event_handlers(ros):
+    follower, world, _, _, spinner = start_rig('follower_world_quiet')
+    try:
+        assert world.node.subscriptions
+        assert not [topic_of(s) for s in world.node.subscriptions if s.event_handlers]
+    finally:
+        spinner.stop()
+        follower.destroy_node()
+        world.node.destroy_node()
