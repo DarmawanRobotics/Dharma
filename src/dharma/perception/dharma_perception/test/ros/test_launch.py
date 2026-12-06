@@ -133,6 +133,17 @@ def test_a_word_that_is_not_a_boolean_raises(launch, name):
         nodes(launch, **{name: 'maybe'})
 
 
-def test_a_missing_parameter_file_raises(launch, tmp_path):
-    with pytest.raises(FileNotFoundError):
-        nodes(launch, params_file=str(tmp_path / 'missing.yaml'))
+@pytest.mark.parametrize('argument', ['params_file', 'robot_params'])
+def test_a_missing_parameter_file_raises(launch, tmp_path, argument):
+    with pytest.raises(FileNotFoundError, match='does not exist'):
+        nodes(launch, **{argument: str(tmp_path / 'missing.yaml')})
+
+
+@pytest.mark.parametrize('argument', ['params_file', 'robot_params'])
+def test_a_leading_tilde_in_a_parameter_file_is_the_home_directory(
+    launch, tmp_path, monkeypatch, argument
+):
+    monkeypatch.setenv('HOME', str(tmp_path))
+    node_sections(tmp_path / 'site.yaml', {'rate_hz': 2.0}, ('apriltag_throttle',))
+    action = nodes(launch, **{argument: '~/site.yaml'})['apriltag_throttle']
+    assert effective(action, 'apriltag_throttle', ('rate_hz',)) == {'rate_hz': 2.0}
