@@ -29,3 +29,21 @@ def test_perception_pane_passes_fiducials(name, value):
     assert commands, name
     for command in commands:
         assert re.findall(r'\bfiducials:=(\S+)', command) == [value], command
+
+
+def test_robot_layout_starts_what_the_robot_file_describes():
+    # robot_bringup.tmux resolves the robot file, the estimator and the derived parameters as
+    # robot.launch.py does, so no pane gets the plain robot or stack file or a fixed estimator.
+    layout = yaml.safe_load((TMUX / 'robot.yaml').read_text())
+    assert layout['environment']['ODOMETRY'] == ''  # empty: robot.odometry.method of the file
+    assert 'python3 -m robot_bringup.tmux' in layout['setup']
+    assert 'robot.yaml' not in layout['setup'] and 'stack.yaml' not in layout['setup']
+    commands = [
+        pane['shell_command']
+        for window in layout['windows']
+        for pane in window['panes']
+        if 'ros2 launch dharma_' in pane.get('shell_command', '')
+    ]
+    assert commands and all('$BRINGUP_ARGS' in c for c in commands), commands
+    odometry = next(c for c in commands if 'odometry.launch.py' in c)
+    assert '$ODOMETRY_ARGS' in odometry and 'method:=' not in odometry, odometry

@@ -142,5 +142,5 @@ def test_health_watches_the_battery_of_robot_ns():
     assert float(min_hz) > 0.0 and float(max_age) == 0.0
     for name in ('stack.yaml', 'sim.yaml'):  # the bringup adds it; the files do not hard-code it
         data = bringup.load_params(str(CONFIG / name))
-        topics = data[stack.HEALTH_NODE]['ros__parameters']['sensors']['topics']
+        topics = bringup.sensor_topics(data, stack.HEALTH_NODE) or []
         assert not [t for t in topics if 'battery' in t], name

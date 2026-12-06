@@ -38,6 +38,7 @@ class Options:
     camera_image: str = ''
     camera_info: str = ''
     health: bool = True
+    odometry_arguments: tuple = ()  # (name, value) pairs derived from the robot file
 
 
 # component -> (package, launch file, nodes it starts, by node name)
@@ -100,6 +101,7 @@ def component_arguments(o: Options) -> dict:
             'save_map': flag(o.start_mapping),
             'leg_odom_topic': f'{driver}/odom',
             'site_config': o.params_file,  # the estimator reads it too (FAST-LIO overrides)
+            **dict(o.odometry_arguments),
         },
         'localization': {'sites_dir': o.sites_dir},
         'perception': {

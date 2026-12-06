@@ -154,7 +154,8 @@ robot: # under /**: ros__parameters:, next to the profile above
 | `driver.namespace`                                    | `robot`                      | namespace of the driver topics; may be empty                                  |
 | `driver.cmd_vel_topic`, `odom_topic`, `battery_topic` | `cmd_vel`, `odom`, `battery` | relative: under the namespace; `/x`: as written; empty: none                  |
 | `driver.cmd_vel_type`                                 | `twist`                      | `twist` or `twist_stamped`                                                    |
-| `sensors.lidars`, `sensors.imus`                      | none                         | names; one LiDAR (several: merge them on the robot); no sensor: `[""]`        |
+| `sensors.lidars`                                      | none                         | the LiDAR's name: exactly one on `robot.launch.py` (none or several stop it)  |
+| `sensors.imus`                                        | none                         | names; no IMU: `[""]`                                                         |
 | `sensors.lidar.<name>.topic`, `frame`                 | required                     | cloud topic as the driver publishes it, TF frame of the points                |
 | `sensors.lidar.<name>.type`                           | `pointcloud2`                | input adapter (`pointcloud2`, `livox_custom`)                                 |
 | `sensors.lidar.<name>.frame_policy`                   | `check`                      | `check`: another header frame is rejected; `override`: the header is ignored  |
@@ -176,23 +177,53 @@ Rules the bringup checks at launch (each stops the launch and names the paramete
 - Every listed sensor has its section with `topic` (and `frame` for a LiDAR); a section of a
   name that is not listed, and an unknown field, are errors.
 - `odometry.lidars` and `odometry.imu` name listed sensors.
-- `sensors.lidars` names one LiDAR at most: the stack reads one cloud topic. Merging several
-  LiDARs into one topic (and publishing the robot model) is the robot's or vendor's job.
+- `sensors.lidars` names one LiDAR: the stack reads one cloud topic, so more than one stops the
+  launch, and on `robot.launch.py` none stops it too (perception has no input without it).
+  Merging several LiDARs into one topic (and publishing the robot model) is the robot's or
+  vendor's job.
 - The robot file holds the `/**` section and, for launch-only facts, a `bringup` section; node
   overrides go into the stack file.
 - The `bringup` section holds `urdf` (a string), `launch` and `run` (lists of strings) only.
 
-No node acts on these blocks yet: the package parameters (perception input, health topics,
-localization frames, the driver topics through `robot_ns`) still decide, and the template's
-values equal them. The launch warns at start where it does not follow the file: when
-`driver.namespace` differs from `robot_ns`, when a driver topic differs from
-`/<robot_ns>/cmd_vel`, `odom` or `battery`, when `odometry.method` differs from the `odometry`
-argument (empty equals `external`), and for every set parameter of the `bringup` section,
-which no launch reads yet: the drivers and launch files written there are not started, start
-them elsewhere (for example with `robot_driver`). `cmd_vel_type` draws no warning: the control
-mux publishes `cmd_vel` as `Twist` or `TwistStamped`, as the file says. Until the bringup reads
-the FAST-LIO preset, the template also writes what FAST-LIO publishes (`mode`, `topic`,
-`rate_hz`, `world_frame`, `body_frame`, `cloud_topic`).
+`robot.launch.py` derives package parameters from the description and writes them into the
+merged parameter file, below `config/stack.yaml` and `params_file` (a file that sets one of them
+wins, and the launch warns naming it):
+
+| From the description                                    | To                                                                                                        |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| the LiDAR's `topic`, `rate_hz`, `stamp`                 | health `sensors.topics` and `degradation.rules` (see [Health](Health.md))                                 |
+| `odometry.topic`, `rate_hz`                             | the same, and `odometry_monitor_node` `odom_topic`                                                        |
+| `odometry.world_frame`, `body_frame` (`mode: bridge`)   | `localization_node` `lio_odom_frame`, `lio_body_frame`; health `tf.edges` `"<world_frame>-><body_frame>"` |
+| `odometry.urdf_frame`, else the frame of `odometry.imu` | `localization_node` `imu_frame`                                                                           |
+| the IMU of `odometry.imu`                               | `odometry_gate` and `odometry_monitor_node` `imu_topic`, `leveling.imu_topic`, estimator                  |
+| no IMU (`odometry.imu: ""`)                             | `wait_still:=false`, `leveling.enabled: false`, monitor `imu_topic: ""`                                   |
+| the LiDAR of `odometry.lidars`                          | the estimator's cloud topic (FAST-LIO `common.lid_topic`)                                                 |
+| `odometry.cloud_topic`, else a `pointcloud2` LiDAR      | `grid_mapper_node` `cloud_topic`, `localization_node` `scan_match.cloud_topic`                            |
+| `odometry.params_file`                                  | the estimator's file argument (FAST-LIO `fast_lio_params_file`)                                           |
+| the LiDAR                                               | `lidar_sector_node` `input.type`, its topic, `input.frame`, `memory.lower_fov_deg`                        |
+
+The odometry method is `robot.odometry.method`: empty starts no estimator (as `external`), and a
+robot file that does not set it starts `fast_lio` as before. A set `odometry` argument (or
+`ODOMETRY`) replaces it, with a warning. The estimator's preset,
+`dharma_odometry/config/presets/<method>.yaml`, says what the
+estimator publishes (`mode`, `topic`, `rate_hz`, `world_frame`, `body_frame`, `cloud_topic`) and
+what it reads. The bringup puts it under the robot file (the robot file wins), passes the result
+to every node as `robot_params`, and stops the launch when the description does not fit it: a
+number of `odometry.lidars` other than the preset's, no IMU for an estimator that needs one, or
+a LiDAR `type` other than the one the preset is tuned for while `odometry.params_file` is
+empty. For an estimator without a preset (`leg_kilo`, `external`), write its outputs in
+`robot.odometry`: for a method other than `external` the launch stops, naming the missing
+preset file, when `topic` (and for `mode: bridge` `world_frame` and `body_frame`) is empty. The
+robot file describes one LiDAR (see the rules above). `sim.launch.py` derives nothing; the
+simulator has its own parameters.
+
+The driver topics still follow `robot_ns`. The launch warns at start where it does not follow
+the file: when `driver.namespace` differs from `robot_ns`, when a driver topic differs from
+`/<robot_ns>/cmd_vel`, `odom` or `battery`, when a set `odometry` argument differs from
+`odometry.method` (empty equals `external`), and for every set parameter of the `bringup`
+section, which no launch reads yet: the drivers and launch files written there are not started,
+start them elsewhere (for example with `robot_driver`). `cmd_vel_type` draws no warning: the
+control mux publishes `cmd_vel` as `Twist` or `TwistStamped`, as the file says.
 Robots with two RoboSense Airy or three Livox Mid-360 (each merged into one topic by a node of
 the robot) or one Ouster are described in `src/robot_bringup/test/unit/data/`. The Livox driver
 does not merge: with `multi_topic:=0` it puts every sensor's scans and IMU on the shared
