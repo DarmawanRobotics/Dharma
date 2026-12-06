@@ -14,8 +14,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   scanner gets front and safety scans. `-inf` (REP 117: too close to measure) and ranges below
   `range_min` become a point at `range_min`, so an object against the scanner is not free;
   `+inf`, NaN, a range of exactly 0 (no return, for several 2D drivers) and ranges beyond
-  `range_max` give no point. NaN and 0 are no evidence; `+inf` and ranges beyond `range_max`
-  are free, so a scan that sees nothing within range (open space) is free, not blind. Free space
+  `range_max` give no point. NaN, 0 and a finite range above `range_max` (an error code of
+  several drivers, discarded by the LaserScan definition) are no evidence; `+inf` is free, so
+  a scan that sees nothing within range (open space) is free, not blind. Free space
   reaches no farther than the scan's own `range_max`: a sector without an obstacle reads at most
   that range, not `front.range_max` or `safety.range_max`. A scan
   without rays (an empty `ranges[]`) is blind whatever `blind.min_points` says. The sectors the

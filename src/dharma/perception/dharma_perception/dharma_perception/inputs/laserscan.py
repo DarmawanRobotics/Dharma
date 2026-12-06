@@ -24,8 +24,11 @@ class LaserScanInput(InputAdapter):
         angles = msg.angle_min + msg.angle_increment * np.arange(len(ranges))
         with np.errstate(invalid='ignore'):  # NaN compares false: dropped
             near = ranges < msg.range_min  # -inf (REP 117) or too close: an object at range_min
-            seen = ~np.isnan(ranges) & (ranges != 0.0)  # NaN (REP 117: invalid), 0: no return
-            valid = seen & (near | (ranges <= msg.range_max))
+            inside = near | (ranges <= msg.range_max)
+            valid = inside & (ranges != 0.0)  # NaN (REP 117: invalid), 0: no return
+        # +inf (REP 117): nothing within range, free; a finite range above range_max is
+        # discarded (sensor_msgs/LaserScan), often a driver's error code: no evidence
+        seen = valid | np.isposinf(ranges)
         r = np.where(near, msg.range_min, ranges)[valid]
         a = angles[valid]
         xyz = np.column_stack((r * np.cos(a), r * np.sin(a), np.zeros(len(r))))

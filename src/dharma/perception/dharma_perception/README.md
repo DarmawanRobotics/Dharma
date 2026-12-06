@@ -43,7 +43,7 @@ unknown and consumers treat it as an obstacle at the robot. **Every sector is BL
 - a 2D scan (`laserscan`) has no rays (an empty `ranges[]`, whatever `blind.min_points`
   says), its plane lies outside `filter.height_min..height_max` above the floor, or fewer than
   `blind.min_points` of its rays give evidence in the band. A ray gives evidence when its point
-  lies in the band or, with no point (`+inf`, beyond `range_max`), when its line stays in the
+  lies in the band or, with no point (`+inf`), when its line stays in the
   band out to `safety.range_max`; the rays on the robot body give no evidence. A scan that sees
   nothing within range (open space) is therefore free, not blind. The rays without evidence (a
   pitched body tips them onto the floor or above the band) count like NaN rays (see Parse);
@@ -68,9 +68,10 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    `input.pointcloud_topic`, each range up to its `range_max` a point in the scan plane (z = 0
    in the scan frame). `-inf` (REP 117: too close to measure) and other ranges below
    `range_min` are a point at `range_min`, so an object against the scanner is not free (the
-   self filter still drops that point when it lies on the footprint). NaN (REP 117: invalid)
-   and a range of exactly 0 (no return, for several 2D drivers) give no point and are no
-   evidence of free space; `+inf` and ranges beyond `range_max` give no point and are free. Free
+   self filter still drops that point when it lies on the footprint). NaN (REP 117: invalid), a
+   range of exactly 0 (no return, for several 2D drivers) and a finite range above `range_max`
+   (discarded by the LaserScan definition; several drivers put error codes such as 65.5 there)
+   give no point and are no evidence of free space; `+inf` gives no point and is free. Free
    space is seen out to the scan's own `range_max` only: a sector without an obstacle reads at
    most that range (a 4 m scanner gives free front sectors of 4 m, not `front.range_max`). A
    scan with no rays is blind and blocks. The scan's rays cover `angle_min..angle_max`,

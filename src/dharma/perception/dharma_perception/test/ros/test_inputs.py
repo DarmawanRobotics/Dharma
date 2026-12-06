@@ -14,7 +14,10 @@ from sensor_msgs.msg import LaserScan, PointCloud2
 from std_msgs.msg import Header
 
 from dharma_perception.core.config import FilterConfig, PerceptionConfig
+from dharma_perception.core.pipeline import Frame, SectorPipeline
 from dharma_perception.inputs import INPUTS, AdapterUnavailableError, InputAdapter, InputError
+from dharma_utils.math import Pose2D, make_transform
+from dharma_utils.robot import RobotProfile
 from dharma_utils.ros.pointcloud import xyz_cloud
 from dharma_utils.ros.time import to_stamp
 
@@ -75,6 +78,18 @@ def test_laserscan_adapter_turns_ranges_into_points():
     np.testing.assert_allclose(cloud.xyz, [[0.0, -1.0, 0.0], [0.0, 2.0, 0.0]], atol=1e-6)
     scan.ranges = [math.inf] * 5
     assert adapter.read(scan).xyz.shape == (0, 3)  # nothing seen: blind, not free
+
+
+def test_laserscan_adapter_counts_finite_ranges_beyond_range_max_as_no_evidence():
+    """Error codes above range_max (65.5) are not seen, +inf is; an all-65.5 scan is blind."""
+    adapter = INPUTS.create('laserscan', PerceptionConfig())
+    rays = adapter.read(laser([65.5, 12.0, math.inf, 1.0])).rays
+    assert rays.seen.tolist() == [False, False, True, True]
+    cloud = adapter.read(laser([65.5] * 8, increment=math.pi / 4.0))
+    frame = Frame(cloud.xyz, make_transform((0.0, 0.0, 0.2)), cloud.stamp, np.eye(3), Pose2D(),
+                  rays=cloud.rays, planar=True)  # fmt: skip
+    result = SectorPipeline(PerceptionConfig(), RobotProfile(base_height=0.35)).process(frame)
+    assert 'blind' in result.blocked_reason and not result.safety.any()
 
 
 def test_laserscan_adapter_puts_too_close_returns_at_range_min():
