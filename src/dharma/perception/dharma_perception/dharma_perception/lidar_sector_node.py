@@ -26,6 +26,7 @@ from dharma_perception.core.slots import (
     sources,
 )
 from dharma_perception.inputs import INPUTS, AdapterUnavailableError, InputAdapter, InputError
+from dharma_perception.inputs.base import Cloud
 from dharma_perception.utils.conversions import sector_scan
 from dharma_perception.utils.diagnostics import PERIOD_SEC, lidar_statuses
 from dharma_perception.utils.markers import scan_markers
@@ -132,7 +133,7 @@ class LidarSectorNode(DharmaNode):
             slot.fail(WRONG_FRAME if problem else state, problem or detail, time.monotonic())
             self._fuse(stamp)
             return
-        self._guarded(slot, frame_id, stamp, cloud.xyz)
+        self._guarded(slot, frame_id, stamp, cloud)
 
     def on_depth(self, msg: PointCloud2):
         """Filter one depth camera cloud into obstacles: the next LiDAR scan merges the newest."""
@@ -195,15 +196,15 @@ class LidarSectorNode(DharmaNode):
             floor_m=round(floor.c, 3),
         )
 
-    def _guarded(self, slot: Slot, frame_id: str, stamp: float, xyz):
+    def _guarded(self, slot: Slot, frame_id: str, stamp: float, cloud: Cloud):
         try:
-            self._process(slot, frame_id, stamp, xyz)
+            self._process(slot, frame_id, stamp, cloud)
         except Exception:
             self.log.exception('cloud processing failed, scans BLOCKED', throttle=2.0)
             slot.fail(MALFORMED, 'internal error', time.monotonic())
             self._publish(stamp, self.pipeline.blocked('internal error'))
 
-    def _process(self, slot: Slot, frame_id: str, stamp: float, xyz):
+    def _process(self, slot: Slot, frame_id: str, stamp: float, cloud: Cloud):
         mount = self.tf.static(self.base, frame_id)
         if mount is None:
             self.log.warning(
@@ -216,7 +217,8 @@ class LidarSectorNode(DharmaNode):
         odom_base = self._odom_base(stamp)
         tilt = None if odom_base is None else tilt_rotation(odom_base)
         pose = None if odom_base is None else Pose2D.from_matrix(odom_base)
-        frame = Frame(xyz, mount, stamp, tilt, pose, slot.source.lowest_beam_deg)
+        beam = slot.source.lowest_beam_deg
+        frame = Frame(cloud.xyz, mount, stamp, tilt, pose, beam, cloud.fov, cloud.planar)
         slot.accept(self.pipeline.filter(frame), time.monotonic())
         self._fuse(stamp)
 

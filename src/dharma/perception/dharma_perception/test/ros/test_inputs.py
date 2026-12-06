@@ -108,6 +108,24 @@ def test_laserscan_adapter_drops_a_range_of_zero(range_min):
     assert adapter.read(scan).xyz.shape == (0, 3)
 
 
+def test_laserscan_adapter_reports_its_field_of_view_and_its_plane():
+    """The cloud is planar and covers its rays, each half an increment wide on either side."""
+    adapter = INPUTS.create('laserscan', PerceptionConfig())
+    scan = LaserScan(
+        header=Header(frame_id='laser'),
+        angle_min=-0.75 * math.pi,
+        angle_increment=math.pi / 4.0,
+        range_min=0.05,
+        range_max=10.0,
+        ranges=[1.0] * 7,
+    )
+    cloud = adapter.read(scan)
+    assert cloud.planar
+    assert cloud.fov == pytest.approx((-0.875 * math.pi, 0.875 * math.pi))
+    scan.angle_min, scan.angle_increment, scan.ranges = 0.5, -0.25, [1.0] * 3  # clockwise
+    assert adapter.read(scan).fov == pytest.approx((-0.125, 0.625))
+
+
 def test_malformed_pointcloud2_raises_an_input_error():
     """A PointCloud2 whose data is shorter than its layout raises InputError."""
     bad = xyz_cloud(Header(frame_id='lidar_front'), WALL)

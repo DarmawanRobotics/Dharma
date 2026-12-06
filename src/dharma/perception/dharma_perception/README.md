@@ -64,7 +64,7 @@ binned once. Each LiDAR has a state, logged when it changes:
 | `CLOCK`       | `stamp: header` and the stamp is more than 0.1 s ahead of the node clock                       |
 | `WRONG_FRAME` | `frame_policy: check` and the header names another frame than `frame`                          |
 | `NO_TF`       | no TF `robot.frames.base <- frame`, or no roll/pitch of the base for `filter.level_source: tf` |
-| `BLIND`       | too few points ([blindness](#nodes))                                                           |
+| `BLIND`       | too few points ([blindness](#nodes)), or a 2D scan plane outside the height band               |
 | `MALFORMED`   | the message gives no cloud                                                                     |
 | `UNAVAILABLE` | the adapter's message package is not installed                                                 |
 
@@ -107,7 +107,13 @@ sector is BLOCKED and the reason names `robot.sensors.lidars`.
    object against the scanner is not free (the self filter still drops that point when it lies
    on the footprint). A range of exactly 0 is no return, as several 2D drivers report it, and is
    dropped like `+inf` and NaN. A scan with no
-   valid range is blind and blocks. A package adds an adapter without a fork: an `InputAdapter`
+   valid range is blind and blocks. The scan covers its rays from the first to the last angle
+   (half an increment wider on each side): the sectors outside, such as the 90° behind a 270°
+   scanner, are BLOCKED ([Several LiDARs](#several-lidars)). Mount a 2D scanner so its plane
+   lies inside `filter.height_min..height_max` above the floor (TF mount z plus
+   `robot.base_height`, after leveling): a plane outside the band, or fewer than
+   `blind.min_points` of its points left in the band (a pitch that tips the plane into the
+   floor), is blind and blocks, the reason naming the band. A package adds an adapter without a fork: an `InputAdapter`
    subclass as an entry point in the group `dharma_perception.inputs`.
    An unknown `input.type` stops the node at start with the installed names; an adapter whose
    message package is missing logs an error and the scans stay BLOCKED.

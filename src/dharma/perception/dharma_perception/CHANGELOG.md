@@ -34,7 +34,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   `range_min` become a point at `range_min`, so an object against the scanner is not free;
   `+inf`, NaN, a range of exactly 0 (no return, for several 2D drivers) and ranges beyond
   `range_max` are dropped; a scan with no valid range is blind and
-  every sector is BLOCKED.
+  every sector is BLOCKED. The scan reports its field of view (first to last ray, half an
+  increment wider on each side), so the sectors a 270° scanner does not see are BLOCKED, not
+  free. A scan plane outside `filter.height_min..height_max` above the floor, or one with fewer
+  than `blind.min_points` points left in the band, is blind and blocks every sector instead of
+  reading free.
 - `aruco_detector_node` detects the AprilTag families `tag16h5`, `tag25h9`, `tag36h10` and
   `tag36h11` (OpenCV's AprilTag dictionaries) next to the ArUco ones, with the camera -> tag
   transform apriltag_ros gives (x right, y up, z out of the printed tag), proven on the

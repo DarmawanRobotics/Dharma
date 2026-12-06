@@ -25,6 +25,8 @@ class Cloud:
     frame_id: str
     stamp: float
     xyz: np.ndarray
+    fov: tuple[float, float] | None = None  # azimuths the sensor sees (rad); None: all around
+    planar: bool = False  # True: every point lies in the sensor's z = 0 plane (a 2D scanner)
 
 
 class InputAdapter:

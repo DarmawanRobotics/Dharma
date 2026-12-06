@@ -29,6 +29,7 @@ class Frame:
     odom_base: Pose2D | None = None
     lowest_beam_deg: float | None = None  # of the sensor; None: memory.lower_fov_deg
     fov: tuple[float, float] | None = None  # azimuths seen (rad, sensor frame); None: all
+    planar: bool = False  # True: a 2D scanner, every point in the sensor's z = 0 plane
 
 
 @dataclass(frozen=True)
@@ -63,4 +64,24 @@ def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) ->
     obstacles = obstacle_points(
         base[~on_robot], robot.footprint, robot.base_height, config.filter, frame.tilt
     )
+    missed = _plane_missed(config, robot, frame, len(obstacles.xy)) if frame.planar else ''
+    if missed:
+        return replace(unusable, reason=f'{BLIND_PREFIX}{missed}')
     return Filtered(obstacles, frame.stamp, frame.odom_base, view, '', coverage)
+
+
+def _plane_missed(config: PerceptionConfig, robot: RobotProfile, frame: Frame, kept: int) -> str:
+    """Return why a 2D scan cannot see obstacles: plane outside the band, too few in it."""
+    f, origin = config.filter, frame.sensor_to_base[:3, 3]
+    tilt = np.eye(3) if frame.tilt is None else np.asarray(frame.tilt, dtype=float)
+    height = float((tilt @ origin)[2]) + robot.base_height
+    if not f.height_min <= height <= f.height_max:
+        side = 'filter.height_min' if height < f.height_min else 'filter.height_max'
+        return (
+            f'scan plane {height:.2f} m above the floor, outside the height band ({side}; '
+            f'filter.height_min..height_max {f.height_min:g}..{f.height_max:g} m)'
+        )
+    least = config.blind.min_points
+    if kept < least:
+        return f'{kept} points of the scan plane in the height band (min {least})'
+    return ''

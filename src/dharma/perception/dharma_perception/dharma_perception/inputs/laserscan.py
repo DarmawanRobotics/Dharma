@@ -11,7 +11,7 @@ from dharma_utils.ros.time import to_sec
 
 @INPUTS.register('laserscan')
 class LaserScanInput(InputAdapter):
-    """Reads the ranges of a LaserScan up to range_max as z = 0 points; too close: range_min."""
+    """Reads a LaserScan up to range_max as z = 0 points (too close: range_min) and its fov."""
 
     def message_type(self) -> type:
         """Return sensor_msgs/LaserScan."""
@@ -28,4 +28,12 @@ class LaserScanInput(InputAdapter):
         r = np.where(near, msg.range_min, ranges)[valid]
         a = angles[valid]
         xyz = np.column_stack((r * np.cos(a), r * np.sin(a), np.zeros(len(r))))
-        return Cloud(msg.header.frame_id, to_sec(msg.header.stamp), xyz)
+        return Cloud(msg.header.frame_id, to_sec(msg.header.stamp), xyz, fov(angles), True)
+
+
+def fov(angles: np.ndarray) -> tuple[float, float] | None:
+    """Return the azimuths the rays cover, half an increment beyond the first and the last."""
+    if len(angles) == 0:
+        return None
+    half = abs(angles[1] - angles[0]) / 2.0 if len(angles) > 1 else 0.0
+    return float(angles.min() - half), float(angles.max() + half)
