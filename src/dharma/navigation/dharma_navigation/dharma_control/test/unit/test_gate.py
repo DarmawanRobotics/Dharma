@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import math
 
 import numpy as np
@@ -8,7 +9,7 @@ import pytest
 from dharma_control.core.command import ZERO, Command
 from dharma_control.core.config import FieldConfig, MuxConfig
 from dharma_control.core.field import FieldState
-from dharma_control.core.gate import Gate
+from dharma_control.core.gate import Gate, GateResult
 from dharma_control.core.scan import ScanData
 from dharma_utils.config import build
 from dharma_utils.robot import RobotProfile
@@ -58,7 +59,13 @@ def test_health_scale_applies_to_every_axis():
     g.update_scan(scan(), received=10.0)
     g.health.update(0.5, now=10.0)
     out = g.apply(Command(0.4, 0.2, 1.0), remote=False, received_now=10.0, now=10.0)
-    assert out.command == Command(0.2, 0.1, 0.5) and out.health_scale == 0.5
+    assert out.command == Command(0.2, 0.1, 0.5) and out.speed_scale == pytest.approx(0.5)
+
+
+def test_speed_scale_is_the_only_scale_in_the_result():
+    """T9: speed_scale already includes health; no separate health_scale field."""
+    names = {f.name for f in dataclasses.fields(GateResult)}
+    assert 'health_scale' not in names and 'speed_scale' in names
 
 
 def test_stale_health_stops_and_is_reported_when_idle():
@@ -66,14 +73,14 @@ def test_stale_health_stops_and_is_reported_when_idle():
     g = gate(use_health_limit=True)
     g.update_scan(scan(), received=10.0)
     out = g.apply(Command(0.4, 0.2, 1.0), remote=False, received_now=10.0, now=10.0)
-    assert out.command == ZERO and out.health_scale == 0.0
+    assert out.command == ZERO and out.speed_scale == 0.0
     assert g.idle_state(False, 10.0, 10.0).scale == 0.0
     g.health.update(1.0, now=10.0)
     assert g.idle_state(False, 10.0, 10.0).scale == 1.0
     creep = gate(use_health_limit=True, health_stale_scale=0.5)
     creep.update_scan(scan(), received=10.0)
     out = creep.apply(Command(0.4, 0.0, 0.0), remote=False, received_now=10.0, now=10.0)
-    assert out.command == Command(0.2, 0.0, 0.0) and out.health_scale == 0.5
+    assert out.command == Command(0.2, 0.0, 0.0) and out.speed_scale == pytest.approx(0.5)
 
 
 def test_blind_scan_reported_when_idle():

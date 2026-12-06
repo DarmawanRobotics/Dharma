@@ -47,6 +47,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - A person walking at 0.2 m/s brushed the robot with the static model (E4 `beside_route`
   seed 15).
 
+### Removed
+
+- `GateResult.health_scale`: nothing read it, and `speed_scale` already includes the health
+  scale because it is computed after the health scaling. No change in behaviour.
+
 ## [0.2.0] - 2026-10-23
 
 ### Added

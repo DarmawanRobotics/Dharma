@@ -23,7 +23,6 @@ class GateResult:
     speed_scale: float = 1.0
     finite: bool = True
     clipped: bool = False
-    health_scale: float = 1.0
 
 
 class Gate:
@@ -54,9 +53,7 @@ class Gate:
         limited = env.command.scaled(health) if health < 1.0 else env.command
         result: FieldResult = self.field.limit(limited, self.view(received_now, now), remote)
         scale = speed_ratio(cmd, result.command)
-        return GateResult(
-            result.command, result.state, result.clearance, scale, True, env.clipped, health
-        )
+        return GateResult(result.command, result.state, result.clearance, scale, True, env.clipped)
 
     def idle_state(self, remote: bool, received_now: float, now: float) -> FieldResult:
         """Return the field state for a robot standing still (status while nothing drives)."""
