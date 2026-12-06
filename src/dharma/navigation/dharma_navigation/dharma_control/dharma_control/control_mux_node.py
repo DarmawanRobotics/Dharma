@@ -15,6 +15,7 @@ from dharma_control.core.command import ZERO, Command
 from dharma_control.core.config import FieldConfig, MuxConfig
 from dharma_control.core.field import FieldState
 from dharma_control.core.gate import Gate
+from dharma_control.utils.avoidance import RemoteAvoidance
 from dharma_control.utils.convert import status_msg, to_command, to_scan
 from dharma_control.utils.log import node_logger
 from dharma_control.utils.output import CommandPublisher
@@ -38,10 +39,10 @@ class ControlMuxNode(DharmaNode):
         self.log = node_logger(self.get_name(), self.get_logger())
         self._robot = self.declare_robot(measured=True).value
         self._mux = self.declare_config(MuxConfig).value
-        self._field_cfg = self.declare_config(FieldConfig, 'field.').value
+        field_cfg = self.declare_config(FieldConfig, 'field.')
         self.add_on_set_parameters_callback(self._freeze_robot)
         self._arb = Arbiter(self._mux, time.monotonic())
-        self._gate = Gate(self._robot, self._mux, self._field_cfg)
+        self._gate = Gate(self._robot, self._mux, field_cfg.value)
         self._field = (FieldState.STALE, 0.0, 0.0)
         self._field_time: float | None = None
         self._reported = None
@@ -50,6 +51,7 @@ class ControlMuxNode(DharmaNode):
         self._sources = SourceWatch(self, self.log, self._arb, self._cmd_pub)
         self._status_pub = self.latched(ControlStatus, 'control/status')
         self._wire()
+        self._avoidance = RemoteAvoidance(self, self.log, field_cfg, self._gate, self._fail)
         self.add_shutdown_hook(self._stop_on_shutdown)
         self._publish_zero()
         self._publish_status(force=True)
@@ -59,7 +61,7 @@ class ControlMuxNode(DharmaNode):
             sources=','.join(self._mux.remote_sources),
             robot=self._robot.name,
             cmd_vel_type=self._robot.driver.cmd_vel_type,
-            field_in_remote=self._field_cfg.in_remote,
+            field_in_remote=field_cfg.in_remote,
         )
 
     def _wire(self):
@@ -82,11 +84,9 @@ class ControlMuxNode(DharmaNode):
         self.create_service(Trigger, 'control/estop/engage', self._service(self._on_engage))
         self.create_service(Trigger, 'control/estop/release', self._service(self._on_release))
         self.every(WATCHDOG_PERIOD_SEC, self._watchdog, steady=True, on_error=self._fail)
-        hold = 1.0 / self._mux.estop_hold_hz
-        self.every(hold, self._hold, steady=True, on_error=self._fail)
+        self.every(1.0 / self._mux.estop_hold_hz, self._hold, steady=True, on_error=self._fail)
         self.every(1.0 / self._mux.status_hz, self._status_tick, steady=True, on_error=self._fail)
-        watch = self._sources.check_publishers
-        self.every(PERIOD_SEC, watch, steady=True, on_error=self._fail)
+        self.every(PERIOD_SEC, self._sources.check_publishers, steady=True, on_error=self._fail)
 
     # inputs -------------------------------------------------------------------------------
 

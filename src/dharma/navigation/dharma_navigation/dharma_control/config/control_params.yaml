@@ -21,6 +21,8 @@ control_mux_node:
     # Protective field on perception/safety_scan (360 deg, in robot.frames.base). AUTO always;
     # REMOTE when field.in_remote. Stale or blind scan: AUTO stops, REMOTE creeps; a sector
     # without data counts as blocked for driving and turning (stale or fully blind: no motion).
+    # field.in_remote: REMOTE obstacle avoidance; false (robots without rear coverage) makes
+    # REMOTE ignore the scan, logged and reported as a WARN; changeable while running.
     field.in_remote: true
     field.margin: 0.15 # m, gap kept to an obstacle in AUTO
     field.remote_margin: 0.10 # m, gap kept in REMOTE

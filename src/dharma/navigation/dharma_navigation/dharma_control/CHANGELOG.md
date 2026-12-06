@@ -9,6 +9,13 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `field.in_remote` (REMOTE obstacle avoidance, default true) can be changed while the mux
+  runs, for robots without rear coverage that must still be driven in REMOTE. False makes
+  REMOTE ignore the safety scan (obstacles, blind and stale sectors; a stale or blind scan is
+  still capped at `field.remote_degraded_speed`); the e-stop, the speed envelope, the health
+  limit, the operator watchdog and AUTO are unchanged. Each change is logged as a warning, and
+  while it is off `diagnostics` carries `control_mux: remote obstacle avoidance` at WARN once a
+  second (OK while on). Before, the parameter was read only at start.
 - `cmd_vel` as `geometry_msgs/TwistStamped` with `robot.driver.cmd_vel_type: twist_stamped`
   (default `twist`, unchanged): stamped with the node clock and in `robot.frames.base`, for
   drivers that take only stamped commands. Every command, zero, e-stop zero and shutdown zero
@@ -53,8 +60,7 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   counts those sectors as blocked too: the yaw rate is limited as if an obstacle filled the ring
   the turning body sweeps in each sector without data, so the robot turns only while no corner
   swings into one (turning away from a silent side is allowed). With `field.in_remote: false`
-  REMOTE stays capped only. `field.in_remote` is read only at start: to drive a robot whose
-  scan is stale or fully blind, relaunch with `field.in_remote:=false`.
+  REMOTE stays capped only.
 - The launch file builds the parameters with `dharma_utils.ros.launch.parameters` (`boolean`,
   `sim_time`, `parameter_files`) instead of parsing `use_sim_time` and assembling the list
   itself. Two behaviour changes come with it: `use_sim_time:=` with a word that is not a
