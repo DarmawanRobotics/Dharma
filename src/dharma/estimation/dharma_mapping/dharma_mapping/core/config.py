@@ -5,8 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from dharma_utils.config import nested, param
-
-SITES_DIR = '~/dharma/map'
+from dharma_utils.io import SITES_DIR
 
 
 @dataclass(frozen=True)
