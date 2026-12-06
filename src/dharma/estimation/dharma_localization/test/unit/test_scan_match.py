@@ -66,7 +66,8 @@ def test_match_recovers_the_pose_and_reports_a_covariance():
     m = source.measure(base_xy, Pose2D(3.15, 2.4, 0.45), stamp=5.0)
     assert not isinstance(m, str), m
     assert m.z.to_array() == pytest.approx(truth.to_array(), abs=0.06)
-    assert m.valid() and m.source == 'scan_match' and m.stamp == 5.0
+    assert np.all(np.linalg.eigvalsh(m.covariance) > 0.0)
+    assert m.source == 'scan_match' and m.stamp == 5.0
     sigma = np.sqrt(np.diag(m.covariance))
     assert np.all(sigma[:2] < 0.2) and sigma[2] < math.radians(5)
 
