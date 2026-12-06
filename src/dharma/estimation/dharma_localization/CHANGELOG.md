@@ -14,6 +14,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- The default of `sites_dir` is `dharma_utils.io.SITES_DIR`, the one place that names
+  `~/dharma/map` for localization, mapping and navigation, and config/localization.yaml no
+  longer restates it. The value is unchanged.
 - Tidy-up: one-line docstrings (the details are in this README). No change in behaviour.
 - `from __future__ import annotations` in every module; ruff targets Python 3.8.
 - `Samples` alias with `typing.List` / `typing.Tuple` (runtime generics need Python 3.9).
