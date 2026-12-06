@@ -24,6 +24,9 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/StopPointEvent.msg"
   "msg/Waypoint.msg"
   "msg/WaypointPath.msg"
+  # site
+  "msg/SiteTag.msg"
+  "msg/SiteTags.msg"
   # services
   "srv/GoTo.srv"
   "srv/ListSites.srv"
