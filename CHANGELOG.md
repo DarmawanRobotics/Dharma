@@ -98,9 +98,12 @@ versions follow [SemVer](https://semver.org).
   (`dharma_odometry/config/presets/<method>.yaml`) sits under the robot file and reaches every
   node as `robot_params`, so `config/robot.yaml` no longer restates what FAST-LIO publishes.
   `config/stack.yaml` no longer sets health's `sensors.topics` and `degradation.rules`:
-  `robot.launch.py` derives them, and the tmux robot layout, which starts health without the
-  bringup, keeps `dharma_health`'s defaults. A stack or `params_file` entry for a derived
-  parameter still wins, with a warning. A node section keyed `/**/<node>` or `/<node>` (as the
+  `robot.launch.py` derives them. The tmux robot layout starts what `robot.launch.py` would:
+  `python3 -m robot_bringup.tmux` resolves the robot file with the estimator preset, the merged
+  parameter file with the derived parameters and the estimator of `robot.odometry.method` with
+  its arguments (`ODOMETRY` is empty by default and means the file's method), and every pane
+  starts with them; a robot file the launch refuses stops the panes with the same message. A
+  stack or `params_file` entry for a derived parameter still wins, with a warning. A node section keyed `/**/<node>` or `/<node>` (as the
   namespaced presets write it) is merged into the section `<node>`, so it is neither reported as
   a typo nor escapes that warning. For `mode: bridge` health also watches the estimator's TF edge
   `<world_frame>-><body_frame>` (`tf.edges`, united with the edges of the files). `dharma_health`'s

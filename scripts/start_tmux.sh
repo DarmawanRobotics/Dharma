@@ -6,9 +6,8 @@
 # Layouts live in scripts/tmux/: session_name, environment (defaults, the caller's environment
 # wins), setup (run in every pane first), windows -> panes -> shell_command; a pane with
 # `when: VAR` runs only when VAR is set, otherwise it shows its `otherwise` hint. ${VAR} is
-# replaced from the environment. Each pane runs one package launch with the bringup's robot
-# profile and stack file; for exactly what the robot runs use `ros2 launch robot_bringup
-# robot.launch.py`. Env: ROBOT_NS, ROBOT_DRIVER, ODOMETRY, SITE, SITES_DIR, DETACH=1 (do not
+# replaced from the environment. Each pane runs one package launch; the robot layout gets the
+# files and the estimator robot.launch.py would use from `python3 -m robot_bringup.tmux`. Env: ROBOT_NS, ROBOT_DRIVER, ODOMETRY, SITE, SITES_DIR, DETACH=1 (do not
 # attach), ROS_DISTRO (the one in /opt/ros, else humble).
 set -euo pipefail
 

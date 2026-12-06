@@ -45,13 +45,13 @@ ros2 run rqt_robot_monitor rqt_robot_monitor
   `rate_hz` (`:0` appended for `stamp: arrival`, no stamp check), the estimator's odometry
   `robot.odometry.topic` at 0.8 of its `rate_hz` (none when the rate is 0), each with a rule
   `sensor:<topic>=0.5`, and for `mode: bridge` the estimator's TF edge
-  `<world_frame>-><body_frame>` in `tf.edges` (united with the edges of your files). One Mid-360 at 10 Hz and FAST-LIO give `/livox/lidar:5.0` and
-  `/Odometry:8.0`. An entry of your stack file or `params_file` for the same topic (or rule
-  pattern) wins; a file without `sensors.topics` watches only the described sensors, one without
-  `degradation.rules` keeps `dharma_health`'s rules except its sensor rules. The template's
-  `config/stack.yaml` sets neither list, so the tmux robot layout, which starts health without
-  the bringup, keeps `dharma_health`'s defaults. `sim.launch.py` keeps the lists of
-  `config/sim.yaml`.
+  `<world_frame>-><body_frame>` in `tf.edges` (united with the edges of your files). One Mid-360
+  at 10 Hz and FAST-LIO give `/livox/lidar:5.0` and `/Odometry:8.0`. An entry of your stack file
+  or `params_file` for the same topic (or rule pattern) wins; a file without `sensors.topics`
+  watches only the described sensors, one without `degradation.rules` keeps `dharma_health`'s
+  rules except its sensor rules. The tmux robot layout gets the same lists: it starts every
+  package with the files `python3 -m robot_bringup.tmux` resolves as `robot.launch.py` does.
+  `sim.launch.py` keeps the lists of `config/sim.yaml`.
 - **Battery.** The bringup adds the driver's battery to `sensors.topics`,
   `/<robot_ns>/battery:0.5:0` (`/robot/battery` by default): a driver that never publishes it, or
   below 0.4 Hz, is a warning `sensor:/<robot_ns>/battery` at full speed instead of a silent

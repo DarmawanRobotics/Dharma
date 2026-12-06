@@ -14,7 +14,7 @@ from launch.utilities import normalize_to_list_of_substitutions, perform_substit
 import pytest
 import yaml
 
-from robot_bringup import bringup, launch_utils, stack
+from robot_bringup import bringup, launch_utils, stack, tmux
 
 ROOT = Path(__file__).resolve().parents[2]
 # Every measured field set; the template's config/robot.yaml has none, so it does not launch.
@@ -358,10 +358,19 @@ def test_a_robot_without_an_imu_starts_the_estimator_without_the_still_gate(pack
 
 
 def test_an_estimator_without_a_preset_needs_its_outputs_in_the_robot_file(packages):
-    # ouster1 writes them, so it starts leg_kilo (test_the_robot_file_picks_the_estimator).
     gap = r'presets/leg_kilo\.yaml.*robot\.odometry\.topic, world_frame, body_frame'
     with pytest.raises(bringup.BringupError, match=gap):
         load_launch('robot.launch.py').launch_setup(context(odometry='leg_kilo'))
+
+
+def test_the_tmux_layout_gets_the_files_and_estimator_of_the_launch(packages):
+    robot = ROOT / 'test' / 'unit' / 'data' / 'ouster1.yaml'  # method "": none started
+    lines, _ = tmux.exports(context(robot_params=str(robot)).launch_configurations.get)
+    shell = {k: v.strip("'") for k, v in (line.split('=', 1) for line in lines)}
+    assert 'method:=external' in shell['ODOMETRY_ARGS'].split(), shell
+    files = dict(a.split(':=', 1) for a in shell['BRINGUP_ARGS'].split())
+    lidar = bringup.load_params(files['params_file'])['lidar_sector_node']['ros__parameters']
+    assert lidar['input']['type'] == 'pointcloud2'  # derived from the robot file
 
 
 def test_several_lidars_stop_the_robot_launch(packages):
