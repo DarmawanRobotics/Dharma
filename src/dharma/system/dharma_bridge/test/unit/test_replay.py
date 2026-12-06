@@ -37,3 +37,20 @@ def test_large_jump_clears_the_bitmap():
     window.mark(1 + 10 * WINDOW)
     assert window.fresh(1 + 10 * WINDOW - 1)
     assert not window.fresh(1 + 10 * WINDOW)
+
+
+def test_reorder_guard():
+    from dharma_bridge.core.replay import ReorderGuard
+
+    guard = ReorderGuard(0.25)
+    assert guard.allows(5, 0.0)
+    guard.note(5, 0.0)
+    guard.note(8, 0.2)
+    assert guard.allows(4, 0.24)  # 5 arrived 0.24 s ago
+    assert not guard.allows(4, 0.26)
+    assert guard.allows(6, 0.44)  # 8 is the first above 6, it arrived 0.24 s ago
+    assert not guard.allows(6, 0.46)
+    guard.note(9, 5.0)
+    assert not guard.allows(8, 5.3)
+    assert len(guard._tops) <= 2
+    assert guard.allows(10, 60.0)  # above the top: always
