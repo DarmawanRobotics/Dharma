@@ -5,7 +5,7 @@
 #
 #     def generate_launch_description():
 #         return robot('my_robot_bringup')
-# Its config/robot.yaml, stack.yaml and sim.yaml are read from the share of that package.
+# Its config/robot.yaml (robot() only), stack.yaml and sim.yaml are read from its share.
 
 from __future__ import annotations
 

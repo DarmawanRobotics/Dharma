@@ -94,9 +94,54 @@ def profile_file(tmp_path, robot: dict) -> str:
     return write(tmp_path / 'robot.yaml', {'/**': {'ros__parameters': {'robot': robot}}})
 
 
+MEASURED = (
+    'robot.base_height',
+    'robot.footprint.front',
+    'robot.footprint.rear',
+    'robot.footprint.half_width',
+    'robot.limits.max_vx',
+    'robot.limits.max_vy',
+    'robot.limits.max_wz',
+    'robot.limits.max_accel',
+    'robot.limits.max_decel',
+    'robot.limits.max_yaw_accel',
+    'robot.limits.reaction_time',
+)
+
+
+def measured_robot() -> dict:
+    """Return the robot block of the stub product, which sets every measured field."""
+    return bringup.load_params(str(CONFIG / 'robot.yaml'))['/**']['ros__parameters']['robot']
+
+
+def test_an_empty_robot_file_stops_the_launch_naming_every_measured_field(tmp_path):
+    empty = tmp_path / 'empty.yaml'
+    empty.write_text('')
+    no_robot = write(tmp_path / 'r.yaml', {'n': {'ros__parameters': {}}})
+    template = profile_file(tmp_path, {'name': 'robot', 'kinematics': 'omni'})
+    for path in (str(empty), no_robot, template):
+        with pytest.raises(BringupError, match='measured') as error:
+            bringup.robot_profile(path)
+        for name in MEASURED:
+            assert name in str(error.value), (path, name)
+
+
+def test_one_missing_measured_field_is_named_alone(tmp_path):
+    robot = measured_robot()
+    del robot['limits']['max_decel']
+    with pytest.raises(BringupError, match='measured') as error:
+        bringup.robot_profile(profile_file(tmp_path, robot))
+    assert [name for name in MEASURED if name in str(error.value)] == ['robot.limits.max_decel']
+
+
+def test_the_other_fields_take_their_default(tmp_path):
+    robot = measured_robot()
+    for key in ('name', 'frames'):
+        robot.pop(key, None)
+    assert bringup.robot_profile(profile_file(tmp_path, robot)).frames.base == 'base_link'
+
+
 def test_robot_profile_errors(tmp_path):
-    with pytest.raises(BringupError, match='no robot'):
-        bringup.robot_profile(write(tmp_path / 'r.yaml', {'n': {'ros__parameters': {}}}))
     with pytest.raises(BringupError, match=r'footprint\.frnt'):
         bringup.robot_profile(profile_file(tmp_path, {'footprint': {'frnt': 0.3}}))
     with pytest.raises(BringupError, match='max_vx'):

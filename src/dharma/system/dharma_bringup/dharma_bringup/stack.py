@@ -32,7 +32,9 @@ class Options:
     """The bringup arguments: each field is a launch argument, its default the launch default."""
 
     robot_params: str = param(
-        '', doc='robot profile (robot.* parameters); empty: config/robot.yaml'
+        '',
+        doc='robot profile (robot.* parameters); empty: config/robot.yaml, '
+        "on the simulator dharma_sim's simulated robot",
     )
     params_file: str = param('', doc='parameters on top of config/stack.yaml; empty: none')
     use_sim_time: str = param('', doc='true | false; empty: from the parameter files')

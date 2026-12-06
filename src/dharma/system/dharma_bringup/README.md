@@ -45,7 +45,7 @@ def generate_launch_description():
 
 | File in the product's share | Read by           |                                                                                        |
 | --------------------------- | ----------------- | -------------------------------------------------------------------------------------- |
-| `config/robot.yaml`         | `robot` and `sim` | the robot profile, `/**: ros__parameters: robot: {...}` (unless `robot_params` is set) |
+| `config/robot.yaml`         | `robot`           | the robot profile, `/**: ros__parameters: robot: {...}` (unless `robot_params` is set) |
 | `config/stack.yaml`         | `robot` and `sim` | per-node overrides of the package defaults for this robot                              |
 | `config/sim.yaml`           | `sim`             | on top of `stack.yaml` (PointCloud2 input, simulator topics)                           |
 | `config/bringup.yaml`       | `robot` and `sim` | the product's launch argument defaults (optional)                                      |
@@ -94,7 +94,7 @@ ros2 launch my_robot_bringup sim.launch.py rviz:=true scenario:=person_crossing
 
 | Argument                       | Default (env)                                                        |                                                                                                                                             |
 | ------------------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `robot_params`                 | `config/robot.yaml`                                                  | robot profile file                                                                                                                          |
+| `robot_params`                 | `config/robot.yaml`; `sim`: dharma_sim's `config/robot.yaml`         | robot profile file; `sim` without it runs on dharma_sim's simulated robot                                                                   |
 | `params_file`                  |                                                                      | parameters on top of `config/stack.yaml`                                                                                                    |
 | `use_sim_time` / `log_level`   | / `info`                                                             |                                                                                                                                             |
 | `robot_ns`                     | `robot` (`ROBOT_NS`)                                                 | driver namespace: `/<ns>/cmd_vel`, `/<ns>/odom`, `/<ns>/battery`                                                                            |
@@ -117,8 +117,12 @@ are generated from it. The defaults shown are those of `Options`; the product's
 ## What the launch does
 
 1. Validates every argument and the robot profile (`dharma_utils.robot.RobotProfile`: unknown
-   names and out-of-range values stop the launch with the reason). A product package that is not
-   built stops the launch with the command that builds it.
+   names and out-of-range values stop the launch with the reason). A field that must be measured
+   on the robot (`base_height`, the footprint and the limits, `dharma_utils.robot.MEASURED`) and
+   is missing from the robot file stops the launch too; the error names every missing one. `sim`
+   without `robot_params` reads dharma_sim's simulated robot, which sets them all, so the
+   simulator runs before the product's robot is measured. A product package that is not built
+   stops the launch with the command that builds it.
 2. Merges the product's `config/stack.yaml` (+ `config/sim.yaml`) and `params_file` into one
    parameter file (later wins, parameter by parameter), adds every started node to the health
    monitor's `nodes.expected` (names already listed there, e.g. the driver's, are kept) and the

@@ -50,6 +50,15 @@ versions follow [SemVer](https://semver.org).
   runs, so `robot()` does not need dharma_sim); `launch.sim_defaults()` returns the simulator
   defaults.
 
+- A robot file that leaves out a field that must be measured on the robot (`base_height`, the
+  footprint and the limits, `dharma_utils.robot.MEASURED`) stops the launch with an error that
+  names every missing field (`dharma_utils.robot.require_measured`); before, the nodes started
+  with placeholder values. An empty robot file gets this error instead of
+  `no robot.* parameters`.
+- `sim()` without `robot_params` reads dharma_sim's simulated robot (its `config/robot.yaml`)
+  instead of the product's `config/robot.yaml`, so the simulator runs before the product's robot
+  is measured. `robot()` still reads the product's file.
+
 ### Removed
 
 - `Include.remappings`: no component used it, and a remapping set by the composition would hide a
