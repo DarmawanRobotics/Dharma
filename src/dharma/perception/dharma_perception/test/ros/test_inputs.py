@@ -58,7 +58,7 @@ def test_pointcloud2_adapter_drops_all_zero_points():
 
 
 def test_laserscan_adapter_turns_ranges_into_points():
-    """Each valid range becomes a point in the scan plane; inf, NaN and out-of-limits do not."""
+    """Each range becomes a point in the scan plane; +inf, NaN and beyond range_max do not."""
     adapter = INPUTS.create('laserscan', PerceptionConfig())
     assert adapter.message_type() is LaserScan and not adapter.raw
     scan = LaserScan(
@@ -67,13 +67,28 @@ def test_laserscan_adapter_turns_ranges_into_points():
         angle_increment=math.pi / 2.0,
         range_min=0.05,
         range_max=10.0,
-        ranges=[1.0, math.inf, 2.0, math.nan, 0.01, 12.0],
+        ranges=[1.0, math.inf, 2.0, math.nan, 12.0],
     )
     cloud = adapter.read(scan)
     assert cloud.frame_id == 'laser' and cloud.stamp == pytest.approx(4.25)
     np.testing.assert_allclose(cloud.xyz, [[0.0, -1.0, 0.0], [0.0, 2.0, 0.0]], atol=1e-6)
-    scan.ranges = [math.inf] * 6
+    scan.ranges = [math.inf] * 5
     assert adapter.read(scan).xyz.shape == (0, 3)  # nothing seen: blind, not free
+
+
+def test_laserscan_adapter_puts_too_close_returns_at_range_min():
+    """-inf (REP 117: too close to measure) and a range below range_min give a point there."""
+    scan = LaserScan(
+        header=Header(frame_id='laser'),
+        angle_min=0.0,
+        angle_increment=math.pi / 2.0,
+        range_min=0.05,
+        range_max=10.0,
+        ranges=[-math.inf, 0.01, 0.0, math.inf],
+    )
+    cloud = INPUTS.create('laserscan', PerceptionConfig()).read(scan)
+    near = [[0.05, 0.0, 0.0], [0.0, 0.05, 0.0], [-0.05, 0.0, 0.0]]
+    np.testing.assert_allclose(cloud.xyz, near, atol=1e-6)
 
 
 def test_malformed_pointcloud2_raises_an_input_error():

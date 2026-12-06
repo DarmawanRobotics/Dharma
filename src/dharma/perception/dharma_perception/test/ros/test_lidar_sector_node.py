@@ -298,7 +298,7 @@ def test_input_type_names_an_adapter():
 
 
 def test_laserscan_input_gives_a_safety_scan_and_an_empty_scan_blocks():
-    """A 2D scan of a room with a box 1.2 m ahead reaches the safety scan; all inf is blind."""
+    """A box 1.2 m ahead reaches the safety scan; all inf is blind; -inf ahead is not free."""
     r = Rig(**{'input.type': 'laserscan', 'input.pointcloud_topic': '/test/scan'})
     try:
         pub = r.helper.create_publisher(LaserScan, '/test/scan', 10)
@@ -317,5 +317,10 @@ def test_laserscan_input_gives_a_safety_scan_and_an_empty_scan_blocks():
         scan.ranges = [math.inf] * n
         front, safety = r._next(lambda: pub.publish(scan))
         assert blocked(safety) and blocked(front)
+        scan.range_min = 0.6  # beyond the footprint: a too-close return is not self-filtered
+        ranges[n // 2 - 3 : n // 2 + 4] = -math.inf  # REP 117: an object too close to measure
+        scan.ranges = ranges.tolist()
+        front, safety = r._next(lambda: pub.publish(scan))
+        assert min(safety.ranges) == pytest.approx(0.6, abs=0.01)  # not free
     finally:
         r.close()
