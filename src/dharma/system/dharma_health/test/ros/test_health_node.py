@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
 from geometry_msgs.msg import TransformStamped, Twist, TwistStamped
+from nav_msgs.msg import Odometry
 import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
@@ -52,6 +53,7 @@ class Rig:
             Parameter('sensors.discover_period_sec', value=0.2),
             Parameter('tf.enabled', value=tf),
             Parameter('driver.enabled', value=False),
+            Parameter('odometry.enabled', value=False),
             *QUIET_SYSTEM,
             *overrides,
         ]
@@ -150,6 +152,61 @@ def test_old_stamps_not_localized_then_ok_then_lost():
         status = rig.status.last
         assert status.level == HealthStatus.ERROR and status.speed_scale == 0.0
         assert status.issues[0] == 'odometry lost: test'
+    finally:
+        stop_rig(rig)
+
+
+def test_silent_odometry_warns_then_stops_then_recovers():
+    """Owner, 2026-12-06: silent beyond 0.5 s warns, beyond 2.0 s the robot holds."""
+    overrides = [
+        Parameter('odometry.enabled', value=True),
+        Parameter('odometry.topic', value='odom'),
+    ]
+    rig = start_rig('health_odom', overrides=overrides)
+    odom = rig.helper.create_publisher(Odometry, 'odom', 10)
+    name = f'odometry:{rig.ns}/odom'
+
+    def level():
+        diag = rig.diagnostic(name)
+        return None if diag is None else diag.level
+
+    def feed(seconds, odometry=True):
+        """Keep clouds, clear scans and states healthy; publish odometry only when asked."""
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            rig.publish_states()
+            cloud = PointCloud2()
+            cloud.header.stamp = to_stamp(rig.now())
+            rig.cloud.publish(cloud)
+            rig.scan.publish(SectorScan(angle_increment=0.1, range_max=10.0, ranges=[5.0] * 8))
+            if odometry:
+                odom.publish(Odometry())
+            rig.spin(0.05)
+
+    def status_is(level_, scale):
+        last = rig.status.last
+        return last is not None and last.level == level_ and last.speed_scale == scale
+
+    try:
+        feed(1.0)
+        assert level() == DiagnosticStatus.OK
+        assert status_is(HealthStatus.OK, 1.0), rig.status.last
+        end = time.monotonic() + 1.5
+        while level() != DiagnosticStatus.WARN and time.monotonic() < end:
+            feed(0.05, odometry=False)
+        assert level() == DiagnosticStatus.WARN
+        assert 'odom silent for' in rig.diagnostic(name).message
+        end = time.monotonic() + 3.0
+        while level() != DiagnosticStatus.ERROR and time.monotonic() < end:
+            feed(0.05, odometry=False)
+        assert level() == DiagnosticStatus.ERROR
+        feed(0.5, odometry=False)
+        status = rig.status.last
+        assert status.level == HealthStatus.ERROR and status.speed_scale == 0.0
+        assert len(status.issues) == 1 and 'odom silent for' in status.issues[0], status.issues
+        feed(0.6)
+        assert level() == DiagnosticStatus.OK
+        assert status_is(HealthStatus.OK, 1.0), rig.status.last
     finally:
         stop_rig(rig)
 
