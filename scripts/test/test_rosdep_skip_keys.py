@@ -51,3 +51,21 @@ def test_no_manifest_declares_loguru():
         pytest.skip('no stack checkout under src/dharma')
     depend = re.compile(r'<\w*depend[^>]*>\s*python3-loguru\s*<')
     assert [m for m in manifests if depend.search(m.read_text(encoding='utf-8'))] == []
+
+
+# The docs that describe the per-package CI, and the text that names its skip keys.
+PACKAGE_CI_DOCS = {
+    'docs/diagrams/ci.drawio': r'rosdep install \(skips ([^)]*)\)',
+    'docs/diagrams/svg/ci.svg': r'rosdep install \(skips ([^)]*)\)',
+    'docs/manual/chapters/development.tex': r'rosdep install\}? \(skipping (.*?), which',
+}
+
+
+@pytest.mark.parametrize('name', sorted(PACKAGE_CI_DOCS))
+def test_package_ci_docs_name_the_template_skip_keys(name):
+    """The CI diagram and the manual name the vendor keys the template skips, and no other."""
+    text = (ROOT / name).read_text(encoding='utf-8')
+    found = re.search(PACKAGE_CI_DOCS[name], text, re.DOTALL)
+    assert found, name
+    named = {key for key in VENDOR if key in found.group(1).replace('\\_', '_')}
+    assert named == set(skip_keys('tooling/ci-package.yml')), name
