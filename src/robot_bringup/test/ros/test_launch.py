@@ -271,6 +271,24 @@ def test_health_follows_the_robot_file_not_the_package_defaults(packages):
     ]
 
 
+def test_the_robot_file_picks_the_estimator(packages):
+    launch = load_launch('robot.launch.py')
+    robot = ROOT / 'test' / 'unit' / 'data' / 'ouster1.yaml'  # method "": none started
+    actions = launch.launch_setup(context(robot_params=str(robot)))
+    assert include_arguments(actions, 'dharma_odometry')['method'] == 'external'
+    params = merged_parameters(actions)[stack.HEALTH_NODE]['ros__parameters']
+    assert '/fastlio_mapping_node' not in params['nodes']['expected']
+    assert params['tf']['edges'] == ['lio_init->lio_body']
+    notes = [text(a.msg) for a in actions if isinstance(a, LogInfo)]
+    assert not [n for n in notes if 'robot.odometry.method' in n], notes
+    shipped = launch.launch_setup(context())
+    assert include_arguments(shipped, 'dharma_odometry')['method'] == 'fast_lio'
+    chosen = launch.launch_setup(context(robot_params=str(robot), odometry='leg_kilo'))
+    assert include_arguments(chosen, 'dharma_odometry')['method'] == 'leg_kilo'
+    notes = [text(a.msg) for a in chosen if isinstance(a, LogInfo)]
+    assert any('robot.odometry.method ""' in n and 'odometry:=leg_kilo' in n for n in notes)
+
+
 def test_robot_launch_wires_the_estimator_preset(packages):
     actions = load_launch('robot.launch.py').launch_setup(context())
     data = merged_parameters(actions)

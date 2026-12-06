@@ -80,6 +80,7 @@ def test_todays_robot_gives_todays_values(tmp_path):
         'memory.lower_fov_deg': -7.0,
     }
     assert out.odometry_arguments == {}
+    assert out.tf_edges == ['camera_init->body']  # health: the estimator keeps publishing
 
 
 def console_names() -> dict[str, set[str]]:
@@ -118,6 +119,10 @@ def test_an_external_estimator_is_wired_from_the_robot_file(tmp_path):
         'memory.lower_fov_deg': -22.5,
     }
     assert 'fastlio_mapping_node' not in out.params
+    assert out.tf_edges == ['lio_init->lio_body']
+    data = bringup.load_params(str(DATA / 'ouster1.yaml'))
+    data['/**']['ros__parameters']['robot']['odometry']['mode'] = 'topic'
+    assert derive(tmp_path, data).tf_edges == []  # odometry by topic: no estimator TF to watch
 
 
 @pytest.mark.parametrize('name', ['airy2', 'livox3'])

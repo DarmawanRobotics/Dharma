@@ -178,20 +178,23 @@ Rules the bringup checks at launch (each stops the launch and names the paramete
 merged parameter file, below `config/stack.yaml` and `params_file` (a file that sets one of them
 wins, and the launch warns naming it):
 
-| From the description                                       | To                                                                                       |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| every LiDAR `topic`, `rate_hz`, `stamp`                    | health `sensors.topics` and `degradation.rules` (see [Health](Health.md))                |
-| `odometry.topic`, `rate_hz`                                | the same, and `odometry_monitor_node` `odom_topic`                                       |
-| `odometry.world_frame`, `body_frame` (`mode: bridge`)      | `localization_node` `lio_odom_frame`, `lio_body_frame`                                   |
-| `odometry.urdf_frame`, else the frame of `odometry.imu`    | `localization_node` `imu_frame`                                                          |
-| the IMU of `odometry.imu`                                  | `odometry_gate` and `odometry_monitor_node` `imu_topic`, `leveling.imu_topic`, estimator |
-| no IMU (`odometry.imu: ""`)                                | `wait_still:=false`, `leveling.enabled: false`, monitor `imu_topic: ""`                  |
-| the first of `odometry.lidars`                             | the estimator's cloud topic (FAST-LIO `common.lid_topic`)                                |
-| `odometry.cloud_topic`, else the first `pointcloud2` LiDAR | `grid_mapper_node` `cloud_topic`, `localization_node` `scan_match.cloud_topic`           |
-| `odometry.params_file`                                     | the estimator's file argument (FAST-LIO `fast_lio_params_file`)                          |
-| the LiDAR                                                  | `lidar_sector_node` `input.type`, its topic, `input.frame`, `memory.lower_fov_deg`       |
+| From the description                                       | To                                                                                                        |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| every LiDAR `topic`, `rate_hz`, `stamp`                    | health `sensors.topics` and `degradation.rules` (see [Health](Health.md))                                 |
+| `odometry.topic`, `rate_hz`                                | the same, and `odometry_monitor_node` `odom_topic`                                                        |
+| `odometry.world_frame`, `body_frame` (`mode: bridge`)      | `localization_node` `lio_odom_frame`, `lio_body_frame`; health `tf.edges` `"<world_frame>-><body_frame>"` |
+| `odometry.urdf_frame`, else the frame of `odometry.imu`    | `localization_node` `imu_frame`                                                                           |
+| the IMU of `odometry.imu`                                  | `odometry_gate` and `odometry_monitor_node` `imu_topic`, `leveling.imu_topic`, estimator                  |
+| no IMU (`odometry.imu: ""`)                                | `wait_still:=false`, `leveling.enabled: false`, monitor `imu_topic: ""`                                   |
+| the first of `odometry.lidars`                             | the estimator's cloud topic (FAST-LIO `common.lid_topic`)                                                 |
+| `odometry.cloud_topic`, else the first `pointcloud2` LiDAR | `grid_mapper_node` `cloud_topic`, `localization_node` `scan_match.cloud_topic`                            |
+| `odometry.params_file`                                     | the estimator's file argument (FAST-LIO `fast_lio_params_file`)                                           |
+| the LiDAR                                                  | `lidar_sector_node` `input.type`, its topic, `input.frame`, `memory.lower_fov_deg`                        |
 
-The estimator's preset, `dharma_odometry/config/presets/<odometry>.yaml`, says what the
+The odometry method is `robot.odometry.method`: empty starts no estimator (as `external`), and a
+robot file that does not set it starts `fast_lio` as before. A set `odometry` argument (or
+`ODOMETRY`) replaces it, with a warning. The estimator's preset,
+`dharma_odometry/config/presets/<method>.yaml`, says what the
 estimator publishes (`mode`, `topic`, `rate_hz`, `world_frame`, `body_frame`, `cloud_topic`) and
 what it reads. The bringup puts it under the robot file (the robot file wins), passes the result
 to every node as `robot_params`, and stops the launch when the description does not fit it: a
@@ -205,7 +208,7 @@ own parameters.
 The driver topics still follow `robot_ns`. The launch warns at start where it does not follow
 the file: when `driver.namespace` differs from `robot_ns`, when a driver topic differs from
 `/<robot_ns>/cmd_vel`, `odom` or `battery`, when `cmd_vel_type` is `twist_stamped` (the mux
-publishes `Twist`), when `odometry.method` differs from the `odometry` argument (empty equals
+publishes `Twist`), when a set `odometry` argument differs from `odometry.method` (empty equals
 `external`), and for every set parameter of the `bringup` section, which no launch reads yet:
 the drivers and launch files written there are not started, start them elsewhere (for example
 with `robot_driver`).

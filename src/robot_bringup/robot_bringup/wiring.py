@@ -35,6 +35,7 @@ class Wiring:
     sensor_topics: list = field(default_factory=list)
     sensor_rules: list = field(default_factory=list)
     odometry_arguments: dict = field(default_factory=dict)
+    tf_edges: list = field(default_factory=list)  # health tf.edges: 'parent->child'
 
 
 def read_preset(data: dict) -> Preset:
@@ -103,7 +104,10 @@ def derive(profile: RobotProfile, sensors: Sensors, preset: Preset | None) -> Wi
     put('lidar_sector_node', f'input.{topic_name}', lidar.topic)
     put('lidar_sector_node', 'input.frame', lidar.frame)
     put('lidar_sector_node', 'memory.lower_fov_deg', lidar.lowest_beam_deg)
-    return Wiring(nest(params), topics, rules, arguments)
+    odometry = profile.odometry
+    bridge = odometry.mode == 'bridge' and odometry.world_frame and odometry.body_frame
+    edges = [f'{odometry.world_frame}->{odometry.body_frame}'] if bridge else []
+    return Wiring(nest(params), topics, rules, arguments, edges)
 
 
 def _health(profile: RobotProfile, sensors: Sensors) -> tuple[list, list]:

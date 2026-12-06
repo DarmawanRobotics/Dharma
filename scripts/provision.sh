@@ -138,7 +138,7 @@ env_template() {
     printf '%s\n' \
         "# $SERVICE_NAME.service environment (also read by bash): no comments after values" \
         "ROS_DISTRO=$ROS_DISTRO" 'ROS_DOMAIN_ID=0' 'RMW_IMPLEMENTATION=rmw_fastrtps_cpp' \
-        'ROBOT_NS=robot' 'ROBOT_DRIVER=' 'ODOMETRY=fast_lio' 'SITE=' "SITES_DIR=$HOME/sites" \
+        'ROBOT_NS=robot' 'ROBOT_DRIVER=' 'ODOMETRY=' 'SITE=' "SITES_DIR=$HOME/sites" \
         'OPENBLAS_NUM_THREADS=1' 'OMP_NUM_THREADS=1'
 }
 service_unit() {

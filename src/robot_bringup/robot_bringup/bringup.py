@@ -61,12 +61,26 @@ def resolve_namespace(value: str) -> str:
     return ns
 
 
-def resolve_odometry(value: str) -> str:
-    """Return a valid odometry method (empty: fast_lio)."""
-    method = str(value).strip().lower() or ODOMETRY_METHODS[0]
+def resolve_odometry(value: str, described: str | None = None) -> str:
+    """Return the odometry method: the argument, else robot.odometry.method ('': external)."""
+    # described None: the robot file sets no method (written before it could), fast_lio as before
+    method = str(value).strip().lower()
+    if not method and described is not None:
+        method = str(described).strip().lower() or 'external'
+        if method not in ODOMETRY_METHODS:
+            raise BringupError(
+                f'robot.odometry.method {described!r}, use one of {", ".join(ODOMETRY_METHODS)}'
+            )
+    method = method or ODOMETRY_METHODS[0]
     if method not in ODOMETRY_METHODS:
         raise BringupError(f'odometry:={value!r}, use one of {", ".join(ODOMETRY_METHODS)}')
     return method
+
+
+def described_method(path: str) -> str | None:
+    """Return robot.odometry.method of a robot file; None when the file does not set it."""
+    params = flatten(load_params(path).get(WILDCARD, {}).get('ros__parameters', {}))
+    return params.get(f'{ROBOT_PREFIX}odometry.method')
 
 
 def resolve_detector(value: str) -> str:

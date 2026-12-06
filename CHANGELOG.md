@@ -100,7 +100,15 @@ versions follow [SemVer](https://semver.org).
   bringup, keeps `dharma_health`'s defaults. A stack or `params_file` entry for a derived
   parameter still wins, with a warning. A node section keyed `/**/<node>` or `/<node>` (as the
   namespaced presets write it) is merged into the section `<node>`, so it is neither reported as
-  a typo nor escapes that warning. The values
+  a typo nor escapes that warning. For `mode: bridge` health also watches the estimator's TF edge
+  `<world_frame>-><body_frame>` (`tf.edges`, united with the edges of the files).
+- **Breaking:** `robot.launch.py` starts the estimator that `robot.odometry.method` names; empty
+  starts none (as `external`), and a robot file that does not set it starts `fast_lio` as before.
+  The `odometry` argument (`ODOMETRY`) now defaults to empty and, when set, replaces the file's
+  method with a warning. `scripts/provision.sh` writes `ODOMETRY=` into a new service
+  environment; an existing one with `ODOMETRY=fast_lio` keeps overriding the robot file. Before,
+  a robot file with `method: ""` and a PointCloud2 LiDAR stopped the launch with a FAST-LIO
+  preset error. The values
   for today's robot equal the previous ones; `sim.launch.py` derives nothing.
 - **Breaking:** the bringup checks the description in the robot file (`bringup.robot_description`)
   and stops the launch, naming the parameter, on a section of an unlisted sensor, an unknown

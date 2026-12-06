@@ -44,7 +44,8 @@ ros2 run rqt_robot_monitor rqt_robot_monitor
   (see [Robot Profile](Robot-Profile.md#sensors-odometry-and-driver)): every LiDAR at half its
   `rate_hz` (`:0` appended for `stamp: arrival`, no stamp check), the estimator's odometry
   `robot.odometry.topic` at 0.8 of its `rate_hz` (none when the rate is 0), each with a rule
-  `sensor:<topic>=0.5`. One Mid-360 at 10 Hz and FAST-LIO give `/livox/lidar:5.0` and
+  `sensor:<topic>=0.5`, and for `mode: bridge` the estimator's TF edge
+  `<world_frame>-><body_frame>` in `tf.edges` (united with the edges of your files). One Mid-360 at 10 Hz and FAST-LIO give `/livox/lidar:5.0` and
   `/Odometry:8.0`. An entry of your stack file or `params_file` for the same topic (or rule
   pattern) wins; a file without `sensors.topics` watches only the described sensors, one without
   `degradation.rules` keeps `dharma_health`'s rules except its sensor rules. The template's
