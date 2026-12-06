@@ -96,3 +96,5 @@ follow [SemVer](https://semver.org).
 - Commands `localize` (`localization/start`), `record_tags` (`localization/record_tags`,
   awaited `commands.long_call_timeout_sec`, 65 s) and `trip_reset` (`odometry/trip_reset`,
   offered only while `odometry/trip` is received).
+- The state's `docking_source`: the docking source while docking drives the robot in AUTO
+  (empty otherwise), from the new `docking_source` of `control/status`, for a later app.

@@ -134,8 +134,9 @@ def test_state_from_the_status_topics(rig):
 
 def test_stale_control_status_is_an_issue(rig):
     pad, _ = rig.connect()
-    rig.control.publish(ControlStatus(mode=ControlStatus.MODE_AUTO))
-    rig.state(pad, where=lambda s: 'control status stale' not in s['health']['issues'])
+    rig.control.publish(ControlStatus(mode=ControlStatus.MODE_AUTO, docking_source='docking'))
+    shown = rig.state(pad, where=lambda s: 'control status stale' not in s['health']['issues'])
+    assert shown['docking_source'] == 'docking'
     stale = 'control status stale'
     state = rig.state(pad, where=lambda s: stale in s['health']['issues'], timeout=3.0)
     assert state['health']['ok'] is False
