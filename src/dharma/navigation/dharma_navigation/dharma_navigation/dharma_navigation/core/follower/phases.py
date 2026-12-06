@@ -85,9 +85,12 @@ class Phases:
         timeout = self.timer > self.config.approach.timeout_sec
         if step.done or timeout:
             note = '' if step.done else f'approach timeout, {step.position_error:.2f} m off'
+            if self.goal and not step.done:  # never reached: a failure, with the distance left
+                self._finish(S.FAILED, f'goal not reached: {note}')
+                return None, f'goal not reached: {note}'
             if self.goal:
                 self._finish(S.GOAL_REACHED)
-                return None, note or 'at the goal'
+                return None, 'at the goal'
             self._enter_dwell(note)
             return Command(), f'stop {self.target}: arrived {note}'.strip()
         self.debug['target'] = target

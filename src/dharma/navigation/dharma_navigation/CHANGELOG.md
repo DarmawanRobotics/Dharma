@@ -79,6 +79,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- A final approach that times out off the goal (`approach.timeout_sec`) ends `FAILED` with
+  `goal not reached: approach timeout, x m off`, never `GOAL_REACHED`; the planner then fails
+  the goal. Before, the follower reported the goal reached however far off it stood. Stop
+  points keep their behaviour (the robot dwells and goes on, the note names the distance).
 - Planner: the `/map`, `navigation/status` and `perception/safety_scan` subscriptions each
   run in their own mutually exclusive callback group instead of the reentrant group of the
   service clients. On Jazzy with Fast DDS, the QoS event handlers of reentrant subscriptions
