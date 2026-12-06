@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from dharma_utils.config import param
 
 HEALTH_NODE = 'health_monitor_node'
+DOCKING_NODE = 'docking_node'  # navigation starts it only with docking:=true
 # Health watches the driver's battery: below 0.5 Hz (or never) is a warning; 0: no stamp check.
 BATTERY_HEALTH = '0.5:0'
 # fiducials_detector -> the nodes of fiducials:=true; first: the stack's own detector
@@ -51,6 +52,7 @@ class Options:
     camera_image: str = param('', doc='camera image topic; empty: the perception default')
     camera_info: str = param('', doc='camera info topic; empty: the perception default')
     health: bool = param(True, doc='start the health monitor')
+    docking: bool = param(True, doc='start docking_node (navigation)')
 
 
 # component -> (package, launch file, nodes it starts, by node name)
@@ -71,7 +73,7 @@ COMPONENTS = {
             'path_loader_node',
             'path_follower_node',
             'obstacle_avoidance_node',
-            'docking_node',
+            DOCKING_NODE,
         ),
     ),
     'control': ('dharma_control', 'control.launch.py', ('control_mux_node',)),
@@ -128,6 +130,7 @@ def component_arguments(o: Options) -> dict:
             'battery_topic': f'{driver}/battery',
             'odom_topic': f'{driver}/odom',
             'sites_dir': o.sites_dir,
+            'docking': flag(o.docking),
         },
         'control': {'cmd_vel_topic': f'/{o.robot_ns}/cmd_vel'},  # the mux drives the robot
         'health': {},
@@ -173,6 +176,7 @@ def sim_include(o: Options, world: str = '', scenario: str = '', rviz: bool = Fa
 def node_names(o: Options, sim: bool = False) -> list[str]:
     """Return the fully qualified names of every node the bringup starts."""
     names = [n for c in components(o) for n in COMPONENTS[c][2]]
+    names = [n for n in names if o.docking or n != DOCKING_NODE]
     names += ESTIMATOR_NODES.get(o.odometry, ())
     if o.fiducials:
         names += FIDUCIAL_NODES[o.fiducials_detector]

@@ -146,3 +146,14 @@ def test_the_manifest_declares_every_started_package():
     declared = {e.text for e in root.iter('exec_depend')}
     started = {package for package, _, _ in [*stack.COMPONENTS.values(), stack.SIM]}
     assert started - declared == set()
+
+
+def test_docking_node_is_expected_only_with_docking():
+    """Navigation starts docking_node only when asked; health then expects it, else not."""
+    assert stack.Options.docking is True
+    on, off = options(), options(docking=False)
+    assert by_package(stack.compose(on))['dharma_navigation'].arguments['docking'] == 'true'
+    assert by_package(stack.compose(off))['dharma_navigation'].arguments['docking'] == 'false'
+    assert '/docking_node' in stack.node_names(on)
+    assert '/docking_node' not in stack.node_names(off)
+    assert 'docking_node' in stack.known_sections()

@@ -374,3 +374,10 @@ def test_a_stack_file_without_sensor_topics_keeps_the_health_defaults(packages, 
 
     monkeypatch.setattr(launch_utils, 'share', share)
     assert health_topics(robot()) == [*HEALTH['sensors']['topics'], '/robot/battery:0.5:0']
+
+
+def test_docking_false_reaches_navigation_and_health(packages):
+    actions = robot(docking='false')
+    assert include_arguments(actions)['dharma_navigation']['docking'] == 'false'
+    expected = merged_parameters(actions)[stack.HEALTH_NODE]['ros__parameters']['nodes']
+    assert '/docking_node' not in expected['expected']

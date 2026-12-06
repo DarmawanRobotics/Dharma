@@ -103,6 +103,7 @@ ros2 launch my_robot_bringup sim.launch.py rviz:=true scenario:=person_crossing
 | `fiducials_detector`           | `aruco`                                                              | `aruco`: dharma_perception `aruco_detector_node`, markers from `site/tags`; `apriltag`: apriltag_ros                                        |
 | `camera_image` / `camera_info` |                                                                      | empty: the perception defaults                                                                                                              |
 | `health`                       | `true`                                                               | start the health monitor                                                                                                                    |
+| `docking`                      | `true`                                                               | navigation's `docking_node`; `false`: not started, and health does not expect it                                                            |
 | `world` / `scenario` / `rviz`  | / / `false`                                                          | `sim` only                                                                                                                                  |
 
 The environment variables are read by `robot` only; `sim` ignores them. Each default and

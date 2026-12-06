@@ -22,6 +22,10 @@ versions follow [SemVer](https://semver.org).
   a value of the wrong type, stops the launch. Precedence: the command line, a set environment
   variable, a keyword argument of the launch call, `config/bringup.yaml`, `Options`.
 
+- `Options.docking` and the launch argument `docking` (default `true`, as today): passed to
+  dharma_navigation's launch, which starts `docking_node` only when it is `true`; health expects
+  `/docking_node` only then.
+
 ### Changed
 
 - Every launch argument default is defined once, as a field default of the typed
