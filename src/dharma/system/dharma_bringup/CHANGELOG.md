@@ -62,6 +62,17 @@ versions follow [SemVer](https://semver.org).
   any namespace) or `/<node>` counts as `<node>`: `merge_files()` merges the three keys of one node into one
   `<node>` section, the typo check does not report them, and `testing.package_defaults()` and
   `restated()` read them. The helpers live in the new pure module `params.py`.
+- **Breaking:** the robot file describes the robot's inputs (`robot.driver`, `robot.sensors`,
+  `robot.odometry` of `dharma_utils.robot`), and `bringup.robot_description(path)` returns the
+  profile and the sensors (`robot_profile(path)` still returns the profile). The launch stops,
+  naming the parameter, on: more than one LiDAR in `robot.sensors.lidars` (the stack reads one
+  LiDAR topic: merge several on the robot side), a section of an unlisted sensor, an unknown
+  sensor field, a LiDAR without `topic` or `frame`, `robot.odometry.lidars` or `imu` naming an
+  unlisted sensor, a section besides `/**` and `bringup` in the robot file (node overrides go into
+  the stack file), and in `bringup` a parameter other than `urdf` (a string), `launch` and `run`
+  (lists of strings). The start line names the LiDAR and the described odometry method; the launch
+  warns when `robot.driver.namespace` or `robot.odometry.method` differ from what it uses, and for
+  every set parameter of the `bringup` section, which no launch reads yet.
 
 ### Removed
 

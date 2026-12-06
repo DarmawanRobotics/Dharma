@@ -1,0 +1,52 @@
+# Three Livox Mid-360 (CustomMsg). One driver process publishes each sensor on its own topics
+# (multi_topic:=1: livox/lidar_<ip>, livox/imu_<ip>); it does not merge them. A node of the robot
+# merges the three scans into one CustomMsg topic with their extrinsics, and FAST-LIO reads that
+# topic with the front IMU (example).
+/**:
+  ros__parameters:
+    robot:
+      name: livox3
+      base_height: 0.35 # example values: measure them on the robot
+      footprint: {front: 0.40, rear: 0.40, half_width: 0.28}
+      limits:
+        max_vx: 0.8
+        max_vy: 0.4
+        max_wz: 1.0
+        max_accel: 0.5
+        max_decel: 0.6
+        max_yaw_accel: 1.5
+        reaction_time: 0.25
+      driver:
+        namespace: ""
+        cmd_vel_topic: /cmd_vel
+        cmd_vel_type: twist_stamped
+        odom_topic: /wheel/odom
+        battery_topic: ""
+      sensors:
+        lidars: [merged] # one topic: the robot's merge node publishes it
+        lidar:
+          merged:
+            topic: /livox/lidar_merged
+            type: livox_custom
+            frame: livox_frame
+            frame_policy: override
+            rate_hz: 10.0
+            stamp: header
+            required: true
+            lowest_beam_deg: -7.0
+        imus: [front]
+        imu:
+          front: {topic: /livox/imu_192_168_1_101, frame: livox_front_imu, rate_hz: 0.0}
+      odometry:
+        method: fast_lio
+        params_file: ""
+        lidars: [merged]
+        imu: front
+bringup:
+  ros__parameters:
+    urdf: my_robot_description/urdf/my_robot.urdf
+    launch:
+      - "my_base_driver/bringup.launch.py"
+    run:
+      - "livox_ros_driver2 livox_ros_driver2_node -r __node:=livox_lidar_publisher -p xfer_format:=1 -p multi_topic:=1 -p publish_freq:=10.0 -p frame_id:=livox_frame -p user_config_path:={config}/livox_3x.json"
+      - "my_robot_bringup merge_livox --ros-args -p frame_id:=livox_frame -p output:=/livox/lidar_merged"

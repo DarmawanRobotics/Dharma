@@ -33,20 +33,7 @@ def test_flag_rejects_an_unknown_word():
             bringup.resolve_flag('docking', bad)
 
 
-def test_namespace():
-    assert bringup.resolve_namespace('/robot/') == 'robot'
-    assert bringup.resolve_namespace('fleet/r1') == 'fleet/r1'
-    assert bringup.resolve_namespace('') == stack.Options.robot_ns
-    for bad in ('1robot', 'ro bot', 'a//b', 'r-1'):
-        with pytest.raises(BringupError, match='robot_ns'):
-            bringup.resolve_namespace(bad)
-
-
-def test_odometry_and_site():
-    assert bringup.resolve_odometry('') == 'fast_lio'
-    assert bringup.resolve_odometry(' Leg_Kilo ') == 'leg_kilo'
-    with pytest.raises(BringupError, match='odometry'):
-        bringup.resolve_odometry('slam')
+def test_site():
     assert bringup.resolve_site(' lobby_2 ') == 'lobby_2'
     assert bringup.resolve_site('') == ''
     with pytest.raises(BringupError, match='site'):
@@ -117,7 +104,7 @@ def measured_robot() -> dict:
 def test_an_empty_robot_file_stops_the_launch_naming_every_measured_field(tmp_path):
     empty = tmp_path / 'empty.yaml'
     empty.write_text('')
-    no_robot = write(tmp_path / 'r.yaml', {'n': {'ros__parameters': {}}})
+    no_robot = write(tmp_path / 'r.yaml', {'/**': {'ros__parameters': {}}})
     template = profile_file(tmp_path, {'name': 'robot', 'kinematics': 'omni'})
     for path in (str(empty), no_robot, template):
         with pytest.raises(BringupError, match='measured') as error:

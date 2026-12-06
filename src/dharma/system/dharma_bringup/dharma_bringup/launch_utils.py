@@ -85,7 +85,7 @@ def resolve(arg, package: str, sim: bool = False):
     """Validate the arguments and merge the product's files; return (Options, log actions)."""
     robot_params = bringup.existing_file('robot_params', arg('robot_params'))
     robot_params = robot_params or default_robot_params(package, sim)
-    profile = bringup.robot_profile(robot_params)
+    profile, sensors = bringup.robot_description(robot_params)
     files = [share(package, 'config', 'stack.yaml')]
     if sim:
         files.append(share(package, 'config', 'sim.yaml'))
@@ -105,13 +105,23 @@ def resolve(arg, package: str, sim: bool = False):
         data = bringup.with_sensor_topic(data, stack.HEALTH_NODE, battery, defaults)
     options = replace(options, params_file=bringup.write_params(data))
     used = ', '.join(f for f in files if f)
+    odometry = None if sim else options.odometry  # sim: the simulator is the odometry
+    conflicts = bringup.description_conflicts(profile, options.robot_ns, odometry)
+    unused = bringup.unused_bringup(bringup.load_params(robot_params))
     notes = [
         LogInfo(
             msg=f'{package}: robot {profile.name} ({profile.kinematics}), ns /{options.robot_ns}, '
+            f'lidars {", ".join(name for name, _ in sensors.lidars) or "none"}, '
+            f'described odometry {profile.odometry.method or "none"}, '
             f'odometry {options.odometry}, site {options.site or "(from files)"}, '
             f'parameters {robot_params}, {used}'
         ),
         *[LogInfo(msg=f'WARNING no node is called "{n}" (typo?)') for n in unknown],
+        *[LogInfo(msg=f'WARNING {c} (the launch value counts)') for c in conflicts],
+        *[
+            LogInfo(msg=f'WARNING robot file "bringup" {name}: not used yet, start it elsewhere')
+            for name in unused
+        ],
         *[
             LogInfo(msg=f'WARNING "/**" {name}: on Foxy a node section of the defaults wins')
             for name in bringup.shared_parameters(data)
@@ -125,7 +135,7 @@ def _options(arg, robot_params: str, sim: bool) -> stack.Options:
     return stack.Options(
         robot_params=robot_params,
         params_file='',
-        robot_ns=bringup.resolve_namespace(arg('robot_ns')),
+        robot_ns=bringup.resolve_namespace(arg('robot_ns'), stack.Options.robot_ns),
         robot_driver='' if sim else arg('robot_driver').strip(),
         odometry='external' if sim else bringup.resolve_odometry(arg('odometry')),
         use_sim_time=arg('use_sim_time').strip(),

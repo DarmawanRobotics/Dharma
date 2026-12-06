@@ -117,8 +117,11 @@ are generated from it. The defaults shown are those of `Options`; the product's
 
 ## What the launch does
 
-1. Validates every argument and the robot profile (`dharma_utils.robot.RobotProfile`: unknown
-   names and out-of-range values stop the launch with the reason). A field that must be measured
+1. Validates every argument and the robot file: the profile (`dharma_utils.robot.RobotProfile`)
+   with the driver, the sensors and the odometry source (unknown names and out-of-range values
+   stop the launch with the reason). The robot file holds `/**` and an optional `bringup` section
+   (`urdf`, `launch`, `run`: not used yet, the launch warns when they are set); it describes
+   exactly one LiDAR, since the stack reads one LiDAR topic (merge several on the robot side). A field that must be measured
    on the robot (`base_height`, the footprint and the limits, `dharma_utils.robot.MEASURED`) and
    is missing from the robot file stops the launch too; the error names every missing one. `sim`
    without `robot_params` reads dharma_sim's simulated robot, which sets them all, so the
