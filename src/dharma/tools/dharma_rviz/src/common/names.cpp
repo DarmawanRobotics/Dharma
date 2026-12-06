@@ -61,6 +61,19 @@ std::string controlModeName(uint8_t mode)
   return lookup({"AUTO", "REMOTE"}, mode);
 }
 
+std::string controlModeText(
+  uint8_t mode, const std::string & remote_source, const std::string & docking_source)
+{
+  using M = dharma_interfaces::msg::ControlStatus;
+  std::string text = controlModeName(mode);
+  if (mode == M::MODE_REMOTE && !remote_source.empty()) {
+    text += " (" + remote_source + ")";
+  } else if (mode == M::MODE_AUTO && !docking_source.empty()) {
+    text += " (docking: " + docking_source + ")";
+  }
+  return text;
+}
+
 std::string fieldStateName(uint8_t field)
 {
   using M = dharma_interfaces::msg::ControlStatus;

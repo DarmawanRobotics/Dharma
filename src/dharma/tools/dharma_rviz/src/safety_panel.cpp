@@ -140,10 +140,7 @@ void SafetyPanel::onStatus(const dharma_interfaces::msg::ControlStatus & msg)
   }
   setStatus(estop_label_, estop_text_, msg.estop ? Tone::Bad : msg.armed ? Tone::Good : Tone::Busy);
 
-  mode_text_ = controlModeName(msg.mode);
-  if (msg.mode == M::MODE_REMOTE && !msg.remote_source.empty()) {
-    mode_text_ += " (" + msg.remote_source + ")";
-  }
+  mode_text_ = controlModeText(msg.mode, msg.remote_source, msg.docking_source);
   setStatus(mode_label_, mode_text_, msg.mode == M::MODE_AUTO ? Tone::Info : Tone::Busy);
 
   field_text_ = fieldStateName(msg.field) + "  clearance " + formatClearance(msg.clearance) +

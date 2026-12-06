@@ -42,6 +42,16 @@ TEST(Names, EnumNamesFollowTheMessages)
   EXPECT_EQ(odometryStateName(3), "LOST");
 }
 
+TEST(Names, ControlModeTextNamesWhoDrives)
+{
+  EXPECT_EQ(controlModeText(ControlStatus::MODE_AUTO, "", ""), "AUTO");
+  EXPECT_EQ(controlModeText(ControlStatus::MODE_AUTO, "", "docking"), "AUTO (docking: docking)");
+  EXPECT_EQ(controlModeText(ControlStatus::MODE_REMOTE, "joy", ""), "REMOTE (joy)");
+  EXPECT_EQ(controlModeText(ControlStatus::MODE_REMOTE, "", ""), "REMOTE");
+  // The docking source only drives in AUTO; a stale value in REMOTE is not shown.
+  EXPECT_EQ(controlModeText(ControlStatus::MODE_REMOTE, "joy", "docking"), "REMOTE (joy)");
+}
+
 TEST(Names, JoinKeepsEmptyItems)
 {
   EXPECT_EQ(join({}, ", "), "");

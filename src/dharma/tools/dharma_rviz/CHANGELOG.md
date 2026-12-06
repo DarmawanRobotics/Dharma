@@ -9,6 +9,9 @@ follow [SemVer](https://semver.org).
 
 - Foxy support next to Humble and Jazzy: rclcpp differences in `compat.hpp`
   (`ParametersClient::describe`, `sendRequest` with a cancel function); CI matrix with Foxy.
+- Safety panel: the mode shows `ControlStatus.docking_source` in AUTO while docking drives
+  (`AUTO (docking: docking)`), so the operator sees that the docking node and not navigation
+  moves the robot.
 
 ### Changed
 

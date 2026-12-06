@@ -22,6 +22,10 @@ std::string odometryStateName(uint8_t state);
 /// Name of a ControlStatus mode ("AUTO", "REMOTE").
 std::string controlModeName(uint8_t mode);
 
+/// ControlStatus mode with who drives: "REMOTE (joy)", "AUTO (docking: docking)".
+std::string controlModeText(
+  uint8_t mode, const std::string & remote_source, const std::string & docking_source);
+
 /// Name of a ControlStatus protective field state.
 std::string fieldStateName(uint8_t field);
 
