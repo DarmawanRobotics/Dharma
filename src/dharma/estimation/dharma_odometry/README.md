@@ -179,7 +179,9 @@ ros2 topic echo /odometry/status
 
 Parameters are applied as `[config/odometry_params.yaml, robot_params, params_file, site_config,
 {non-empty arguments}]`; an empty argument never overrides a file, and a file argument that is set
-but does not exist fails the launch.
+but does not exist fails the launch. A boolean argument takes `true`, `1`, `yes`, `on` or `false`,
+`0`, `no`, `off`; any other word fails the launch with the argument's name. The launch file leaves
+this to `dharma_utils.ros.launch`, so every Dharma package reads its arguments the same way.
 
 | Argument                                       | Default                   |                                                                         |
 | ---------------------------------------------- | ------------------------- | ----------------------------------------------------------------------- |
