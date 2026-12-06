@@ -5,13 +5,16 @@
 #include <QLabel>
 #include <QObject>
 
+#include <dharma_interfaces/msg/control_status.hpp>
 #include <dharma_interfaces/msg/planner_status.hpp>
 #include <geometry_msgs/msg/pose_stamped.hpp>
 
+#include "dharma_rviz/control_panel.hpp"
 #include "dharma_rviz/mission/goal_box.hpp"
 #include "dharma_rviz/service_caller.hpp"
 #include "panel_fixture.hpp"
 
+using dharma_interfaces::msg::ControlStatus;
 using dharma_interfaces::msg::PlannerStatus;
 using geometry_msgs::msg::PoseStamped;
 
@@ -28,6 +31,17 @@ PoseStamped goal(const std::string & frame, double x)
   msg.pose.position.y = 1.0;
   msg.pose.orientation.w = 1.0;
   return msg;
+}
+
+/// The visible (not hidden) label of the widget that contains text, or nullptr.
+QLabel * shownLabel(QWidget * widget, const QString & text)
+{
+  for (auto * label : widget->findChildren<QLabel *>()) {
+    if (!label->isHidden() && label->text().contains(text)) {
+      return label;
+    }
+  }
+  return nullptr;
 }
 
 /// True when a label of the widget contains text.
@@ -94,6 +108,23 @@ TEST_F(GoalBoxTest, GoalInAnotherFrameIsRefused)
   EXPECT_TRUE(waitFor([this]() { return xSpin()->value() == 2.0; }));
   publisher_->publish(goal("", 3.0));  // an empty frame counts as map
   EXPECT_TRUE(waitFor([this]() { return xSpin()->value() == 3.0; }));
+}
+
+// Until control/status arrives, and when it stops, the Mission panel says the e-stop is unknown.
+TEST_F(PanelTest, MissionMarksControlStatusUnknownAndStale)
+{
+  auto panel = std::make_unique<ControlPanel>();
+  panel->onInitialize();
+  EXPECT_TRUE(waitFor([&panel]() { return shownLabel(panel.get(), "control status unknown"); }));
+
+  auto publisher =
+    server_->create_publisher<ControlStatus>("control/status", rclcpp::QoS(1).transient_local());
+  ControlStatus msg;
+  msg.estop = false;
+  publisher->publish(msg);
+  EXPECT_TRUE(waitFor([&panel]() { return !shownLabel(panel.get(), "control status"); }));
+  // No further status: after the stale timeout (3 s) the banner comes back.
+  EXPECT_TRUE(waitFor([&panel]() { return shownLabel(panel.get(), "control status stale"); }, 6.0));
 }
 
 // The map frame comes from the robot profile: the box takes it from the planner/status header.

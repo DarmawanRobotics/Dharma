@@ -34,7 +34,8 @@ and fail with a message after a timeout instead of leaving buttons disabled.
 | Tags (`TagPanel`)        | `localization/record_tags`, `localization/start`                                                                                                                               | `localization/status`                                                                                                    |
 
 - **Mission**: Start, Resume and Go are disabled while `control/status` reports the e-stop
-  (navigation refuses them anyway); Stop is always available. RViz's _2D Goal Pose_ tool
+  (navigation refuses them anyway); Stop is always available. Until `control/status` arrives,
+  and once it is older than 3 s, a grey banner says the e-stop state is unknown or stale. RViz's _2D Goal Pose_ tool
   (`goal_pose`) only fills in the Go To pose, Go sends it. `planner/go_to` takes poses in the
   planner's map frame (the robot profile's `frames.map`, read from the `planner/status` header;
   `map` until the first status). A goal in any other frame (an RViz fixed frame of `odom`, for

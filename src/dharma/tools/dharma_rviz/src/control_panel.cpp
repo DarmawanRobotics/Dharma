@@ -10,11 +10,16 @@
 namespace dharma_rviz
 {
 
+namespace
+{
+const char kControlUnknown[] = "control status unknown: the e-stop state is not known";
+}  // namespace
+
 ControlPanel::ControlPanel(QWidget * parent) : RosPanel("mission", 280, parent)
 {
   estop_label_ = new QLabel;
   estop_label_->setWordWrap(true);
-  estop_label_->setVisible(false);
+  setStatus(estop_label_, kControlUnknown, Tone::Stale);  // until control/status arrives
 
   localize_button_ = new QPushButton("Localize from Tag");
   localize_button_->setToolTip("localization/start: localize from a tag in view");
@@ -85,17 +90,33 @@ void ControlPanel::onLocalizationStatus(const dharma_interfaces::msg::Localizati
 void ControlPanel::onControlStatus(const dharma_interfaces::msg::ControlStatus & msg)
 {
   // The last reported e-stop holds while control/status is stale: never enable Start blindly.
+  control_staleness_.touch(nowSec());
+  estop_ = msg.estop;
   navigation_box_->setEstop(msg.estop);
   goal_box_->setEstop(msg.estop);
   estop_label_->setVisible(msg.estop);
   if (msg.estop) {
-    setStatus(estop_label_, "E-STOP: " + join(msg.estop_reasons, ", "), Tone::Bad);
+    estop_text_ = "E-STOP: " + join(msg.estop_reasons, ", ");
+    setStatus(estop_label_, estop_text_, Tone::Bad);
   }
 }
 
 void ControlPanel::onTick()
 {
   const double now = nowSec();
+  // Without a fresh control/status the e-stop state is unknown: say so instead of looking clear.
+  if (!control_staleness_.seen()) {
+    setStatus(estop_label_, kControlUnknown, Tone::Stale);
+    estop_label_->setVisible(true);
+  } else if (control_staleness_.stale(now)) {
+    const std::string age = formatAge(*control_staleness_.age(now));
+    setStatus(
+      estop_label_,
+      estop_ ? estop_text_ + "\n(control status stale: last " + age + ")"
+             : "control status stale: last " + age + ", the e-stop state is not known",
+      Tone::Stale);
+    estop_label_->setVisible(true);
+  }
   if (localization_staleness_.seen() && localization_staleness_.stale(now)) {
     showStale(localization_label_, localization_summary_, *localization_staleness_.age(now));
   }

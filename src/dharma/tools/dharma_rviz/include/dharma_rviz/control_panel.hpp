@@ -19,7 +19,8 @@ namespace dharma_rviz
 {
 
 /// Mission panel: localization, route recording and loading, navigation and go-to.
-/// control/status feeds the e-stop into the navigation and go-to sections.
+/// control/status feeds the e-stop into the navigation and go-to sections; a banner says when
+/// it is unknown or stale.
 class ControlPanel : public RosPanel
 {
   Q_OBJECT
@@ -50,6 +51,9 @@ private:
   rclcpp::Subscription<dharma_interfaces::msg::LocalizationStatus>::SharedPtr localization_sub_;
   rclcpp::Subscription<dharma_interfaces::msg::ControlStatus>::SharedPtr control_sub_;
 
+  Staleness control_staleness_;
+  bool estop_{false};
+  std::string estop_text_;
   Staleness localization_staleness_;
   std::string localization_summary_;
 };
