@@ -244,8 +244,21 @@ def test_defaults_file_refuses_a_section_named_twice(tmp_path, monkeypatch):
 
 
 def test_wildcard_sections_match_from_galactic_on():
-    old = compat.DISTRO in ('dashing', 'eloquent', 'foxy')
+    old = compat.DISTRO in ('dashing', 'eloquent', 'foxy') or (
+        not compat.DISTRO and not dl.RESPAWN
+    )
     assert dl.WILDCARD_SECTIONS is not old
+
+
+@pytest.mark.parametrize(
+    ('distro', 'respawn', 'expected'),
+    [('foxy', True, False), ('humble', False, True), ('', False, False), ('', True, True)],
+)
+def test_wildcard_sections_without_ros_distro_follow_the_installed_launch(
+    distro, respawn, expected
+):
+    """An unset ROS_DISTRO (systemd, cron) falls back to feature detection, never to Galactic+."""
+    assert dl._wildcard_sections(distro, respawn) is expected
 
 
 def _wildcard_defaults(tmp_path: Path, node: str) -> str:
