@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 
 HEALTH_NODE = 'health_monitor_node'
 ROUTE_NODE = 'path_loader_node'  # loads taught routes from sites_dir
+# Health watches the driver's battery: below 0.5 Hz (or never) is a warning; 0: no stamp check.
+BATTERY_HEALTH = '0.5:0'
 
 
 @dataclass(frozen=True)
@@ -115,6 +117,11 @@ def component_arguments(o: Options) -> dict:
         'control': {'cmd_vel_topic': f'/{o.robot_ns}/cmd_vel'},  # the mux drives the robot
         'health': {},
     }
+
+
+def battery_health(o: Options) -> str:
+    """Return the health monitor's `sensors.topics` entry for the driver's battery."""
+    return f'/{o.robot_ns}/battery:{BATTERY_HEALTH}'
 
 
 def components(o: Options) -> list[str]:

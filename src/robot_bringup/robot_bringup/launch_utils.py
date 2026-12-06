@@ -90,6 +90,11 @@ def resolve(arg, sim: bool = False):
     if options.health:
         names = stack.node_names(options, sim=sim)
         data = bringup.with_expected_nodes(data, stack.HEALTH_NODE, names)
+        package = stack.COMPONENTS['health'][0]
+        health = bringup.load_params(share(package, 'config', 'health_params.yaml'))
+        defaults = bringup.sensor_topics(health, stack.HEALTH_NODE) or []
+        battery = stack.battery_health(options)
+        data = bringup.with_sensor_topic(data, stack.HEALTH_NODE, battery, defaults)
     options = replace(options, params_file=bringup.write_params(data))
     used = ', '.join(f for f in files if f)
     notes = [

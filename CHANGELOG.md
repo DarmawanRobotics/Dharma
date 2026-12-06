@@ -7,6 +7,11 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- Health watches the driver's battery: the bringup adds `/<robot_ns>/battery:0.5:0` to the
+  health monitor's `sensors.topics` (unless the stack file lists that topic already; a stack file
+  without `sensors.topics` keeps `dharma_health`'s default lidar and odometry topics), so a driver
+  that does not publish its battery is a warning (`sensor:/<robot_ns>/battery`, full speed)
+  instead of navigation's battery handling staying silent.
 - `dharma_console` in `dharma.repos`: menuconfig for a product's site and env files from the
   nodes' typed parameters, and a live terminal monitor of the stack with a report file.
 - Documentation site: `docs/site` builds the guide, the READMEs and the PDFs into a VitePress

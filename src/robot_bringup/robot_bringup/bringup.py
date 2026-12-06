@@ -172,6 +172,22 @@ def with_expected_nodes(data: dict, node: str, expected: list[str]) -> dict:
     return merge(data, {node: {'ros__parameters': {'nodes': {'expected': names}}}})
 
 
+def sensor_topics(data: dict, node: str) -> list | None:
+    """Return `sensors.topics` of the health monitor in data; None when no file sets it."""
+    return data.get(node, {}).get('ros__parameters', {}).get('sensors', {}).get('topics')
+
+
+def with_sensor_topic(data: dict, node: str, entry: str, defaults=()) -> dict:
+    """Append a `sensors.topics` entry unless its topic is listed (unset: start from defaults)."""
+    # The written list replaces the package's own one, so an unset list starts from its defaults.
+    listed = sensor_topics(data, node)
+    listed = list(defaults if listed is None else listed)
+    topic = entry.partition(':')[0]
+    if any(t.partition(':')[0] == topic for t in listed):
+        return data
+    return merge(data, {node: {'ros__parameters': {'sensors': {'topics': [*listed, entry]}}}})
+
+
 def with_sites_dir(data: dict, node: str, sites_dir: str) -> dict:
     """Give the route loader the sites directory of the launch (nothing when empty)."""
     if not sites_dir:

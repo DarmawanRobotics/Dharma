@@ -18,6 +18,8 @@ from robot_bringup import bringup, launch_utils, stack
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTRACT = {'params_file', 'robot_params', 'use_sim_time', 'log_level'}
+# dharma_health's defaults as the stub share serves them (config/health_params.yaml).
+HEALTH = {'sensors': {'topics': ['/livox/lidar:5.0', '/Odometry:8.0']}}
 STUB = """from launch import LaunchDescription
 
 
@@ -47,6 +49,9 @@ def packages(tmp_path, monkeypatch):
         target = root.joinpath(*path)
         if package.startswith('dharma_') and target.suffix == '.py':
             target.write_text(STUB)
+        if package == 'dharma_health' and target.name == 'health_params.yaml':
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(yaml.safe_dump({stack.HEALTH_NODE: {'ros__parameters': HEALTH}}))
         return str(target)
 
     monkeypatch.setattr(launch_utils, 'share', share)
@@ -177,6 +182,47 @@ def test_sim_launch_adds_the_simulator(packages):
     expected = data[stack.HEALTH_NODE]['ros__parameters']['nodes']['expected']
     assert '/sim_robot_node' in expected
     assert '/fastlio_mapping_node' not in expected
+
+
+def health_topics(actions) -> list:
+    """Return the health monitor's sensors.topics of the merged parameter file."""
+    return merged_parameters(actions)[stack.HEALTH_NODE]['ros__parameters']['sensors']['topics']
+
+
+def test_health_watches_the_battery_of_robot_ns(packages):
+    launch = load_launch('sim.launch.py')
+    sim = {**launch.SIM_DEFAULTS, 'world': '', 'scenario': '', 'rviz': 'false'}
+    for name, extra in (('robot.launch.py', {}), ('sim.launch.py', sim)):
+        actions = load_launch(name).launch_setup(context(**extra, robot_ns='foo'))
+        topics = health_topics(actions)
+        assert '/foo/battery:0.5:0' in topics, name
+        assert not [t for t in topics if t.startswith('/robot/battery')], name
+
+
+def test_a_listed_battery_entry_is_kept(packages, tmp_path):
+    extra = tmp_path / 'site.yaml'
+    topics = ['/livox/lidar:5.0', '/robot/battery:0.2:0']
+    params = {'sensors': {'topics': topics}}
+    extra.write_text(yaml.safe_dump({stack.HEALTH_NODE: {'ros__parameters': params}}))
+    actions = load_launch('robot.launch.py').launch_setup(context(params_file=str(extra)))
+    assert health_topics(actions) == topics
+
+
+def test_a_stack_file_without_sensor_topics_keeps_the_health_defaults(packages, monkeypatch):
+    stack_yaml = packages / 'stack.yaml'
+    data = yaml.safe_load((ROOT / 'config' / 'stack.yaml').read_text())
+    del data[stack.HEALTH_NODE]['ros__parameters']['sensors']
+    stack_yaml.write_text(yaml.safe_dump(data))
+    served = launch_utils.share
+
+    def share(package, *path):
+        if package == launch_utils.PACKAGE and path == ('config', 'stack.yaml'):
+            return str(stack_yaml)
+        return served(package, *path)
+
+    monkeypatch.setattr(launch_utils, 'share', share)
+    actions = load_launch('robot.launch.py').launch_setup(context())
+    assert health_topics(actions) == [*HEALTH['sensors']['topics'], '/robot/battery:0.5:0']
 
 
 @pytest.mark.skipif(shutil.which('ros2') is None, reason='ros2 CLI not available')
