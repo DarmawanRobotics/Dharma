@@ -124,6 +124,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- `ros.launch.WILDCARD_SECTIONS` read an unset or empty `ROS_DISTRO` (a systemd unit or cron
+  job that does not source `setup.bash`) as Galactic or later, so on Foxy the `/**/<node>`
+  sections were silently dropped. Without `ROS_DISTRO` it now follows the installed launch:
+  `launch_ros` without `respawn` is Foxy. The README names this as the one place that reads
+  `ROS_DISTRO`.
 - `ros.launch.parameters` without `namespace=` passed the defaults file on untouched, so on
   Foxy no `/**/<node>` section reached its node and the node ran on its code defaults without
   an error. The defaults now always go through `defaults_file`; without `namespace=` the node

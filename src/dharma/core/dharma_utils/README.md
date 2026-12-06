@@ -20,7 +20,11 @@ the algorithms of every package are unit-tested without ROS. It runs on ROS 2 Fo
 Humble and Jazzy: modules start with `from __future__ import annotations` (configuration hints
 such as `tuple[str, ...]` and `float | None` are resolved on 3.8 too), and rclpy / launch
 differences go through `dharma_utils.ros.compat` and `dharma_utils.ros.launch`, never through
-checks of `ROS_DISTRO`.
+checks of `ROS_DISTRO`, with one exception: the Foxy rewrite of `/**/<node>` sections in
+`ros.launch` (see [Defaults under a namespace](#defaults-under-a-namespace)), because rcl reads a
+parameter file only when a node starts. It reads `ROS_DISTRO` and, when that is unset or empty
+(a systemd unit or cron job that does not source `setup.bash`), falls back to the launch
+features of the installed distro.
 
 rclpy keeps three things to itself that the stack needs. They are taken in
 `dharma_utils/ros/compat.py` and nowhere else:

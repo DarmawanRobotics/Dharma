@@ -26,8 +26,18 @@ RESPAWN = _accepts(Node, 'respawn')
 """Processes can be respawned after a crash (Galactic+; on Foxy a crashed node stays down)."""
 ROS_ARGUMENTS = _accepts(Node, 'ros_arguments')
 FORWARDING = _accepts(GroupAction, 'forwarding')
-# Feature detection is not possible here: rcl reads the file only when a node starts.
-WILDCARD_SECTIONS = os.environ.get('ROS_DISTRO', '') not in ('dashing', 'eloquent', 'foxy')
+
+
+def _wildcard_sections(distro: str, respawn: bool) -> bool:
+    """Return True when rcl matches '/**/<node>': by distro name, else by the launch features."""
+    # rcl reads the file only when a node starts, so the match itself cannot be probed here;
+    # without ROS_DISTRO (systemd, cron) launch_ros' respawn (Galactic+) stands in for it
+    if distro:
+        return distro not in ('dashing', 'eloquent', 'foxy')
+    return respawn
+
+
+WILDCARD_SECTIONS = _wildcard_sections(os.environ.get('ROS_DISTRO', '').strip(), RESPAWN)
 """A '/**/<node>' section reaches the node (Galactic+; Foxy matches '/**' or the full name)."""
 WILDCARD = '/**/'
 
