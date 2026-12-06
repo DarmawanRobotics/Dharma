@@ -7,6 +7,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 
+from dharma_control.utils.startup import stop_on_config_error
 import dharma_utils.ros.launch as dl
 
 NODE = 'control_mux_node'
@@ -19,21 +20,21 @@ def _nodes(context):
     )
     files = (arg('robot_params'), arg('params_file'))
     cmd_vel = arg('cmd_vel_topic').strip()
-    return [
-        dl.node(
-            package='dharma_control',
-            executable=NODE,
-            name=NODE,
-            output='screen',
-            respawn=True,
-            respawn_delay=1.0,
-            # [defaults, robot_params, params_file, use_sim_time]; the argument also goes under
-            # the node's name: on Foxy only that beats the defaults file's section
-            parameters=dl.parameters(NODE, defaults, files, use_sim_time=arg('use_sim_time')),
-            remappings=[('cmd_vel', cmd_vel)] if cmd_vel else [],
-            ros_arguments=['--log-level', arg('log_level') or 'info'],
-        )
-    ]
+    mux = dl.node(
+        package='dharma_control',
+        executable=NODE,
+        name=NODE,
+        output='screen',
+        respawn=True,
+        respawn_delay=1.0,
+        # [defaults, robot_params, params_file, use_sim_time]; the argument also goes under
+        # the node's name: on Foxy only that beats the defaults file's section
+        parameters=dl.parameters(NODE, defaults, files, use_sim_time=arg('use_sim_time')),
+        remappings=[('cmd_vel', cmd_vel)] if cmd_vel else [],
+        ros_arguments=['--log-level', arg('log_level') or 'info'],
+    )
+    # a configuration error at start ends the launch: a respawn would only repeat it
+    return [mux, stop_on_config_error(mux)]
 
 
 def generate_launch_description():

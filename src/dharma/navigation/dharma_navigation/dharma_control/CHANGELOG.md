@@ -37,6 +37,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   braking model included), the node stops with a `ConfigError` that names every missing field.
   Before, the field and the brake model ran on placeholder defaults without a warning. A value
   equal to the default counts as set.
+- A configuration error at start ends `control.launch.py`: the mux exits with code 78
+  (`EX_CONFIG`) and prints the error, and the launch shuts down instead of respawning the mux
+  every second for ever with the same traceback.
 - **Breaking:** in REMOTE a sector without fresh data counts as blocked, so the robot creeps
   only toward the sectors it sees (owner decision on S9). Before, a fully blind scan (every
   sector blocked, for example every LiDAR silent) or a stale scan let the operator creep in any
