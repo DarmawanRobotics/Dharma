@@ -77,7 +77,9 @@ Used: `localization/status`, `localization/load_tags` (a path inside `sites_dir`
 `localization/start`, `localization/reset`, `localization/assume_origin`. Internal:
 `grid_mapper/start|stop|save|load` (site names only). Parameters:
 [config/mapping_params.yaml](config/mapping_params.yaml) and the descriptors
-(`ros2 param describe`); robot geometry and frames from the shared `robot.*` profile.
+(`ros2 param describe`); robot geometry and frames from the shared `robot.*` profile. Each
+section of that file is keyed `/**/<node_name>` (for example `/**/grid_mapper_node`), so it
+applies to the node under any namespace.
 Names are relative: under a namespace the map is `<namespace>/map` (RViz, which listens on
 `/map`, needs a remap).
 
@@ -122,7 +124,8 @@ Arguments: `params_file`, `robot_params`, `use_sim_time`, `log_level`, `sites_di
 the launch, and so does a `params_file` or `robot_params` that does not exist. The nodes respawn
 after a crash (Humble and Jazzy; Foxy's launch cannot). On Foxy, entries under a node's name
 win over `/**` entries whatever the file order: to change a value of `config/mapping_params.yaml`
-in `params_file`, write it under the node's name.
+in `params_file`, write it in a node section (`/**/<node_name>` as in the defaults, or the
+node's name).
 
 ## Build
 
