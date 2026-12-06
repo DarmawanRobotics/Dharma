@@ -22,7 +22,8 @@ ARGS = {
     'tags_file': '',
     'sites_dir': '',
 }
-NAMES = ('sites_dir', 'tags_file', 'use_sim_time')
+NAMES = ('sites_dir', 'tags_file', 'use_sim_time', 'imu_frame')
+FOXY_REWRITE = pytest.mark.parametrize('wildcard', [True, False], ids=['distro', 'foxy-rewrite'])
 
 
 @pytest.fixture
@@ -35,10 +36,12 @@ def launch(monkeypatch):
     return module
 
 
-def effective(launch, namespace: str = '', **values) -> dict:
+def effective(launch, namespace: str = '', pushed: str = '', **values) -> dict:
     """Return the parameters rcl gives localization_node in namespace for the launch arguments."""
     context = LaunchContext()
     context.launch_configurations.update({**ARGS, **values})
+    if pushed:
+        context.launch_configurations['ros_namespace'] = pushed  # as PushRosNamespace does
     (action,) = launch.launch_node(context)
     action._perform_substitutions(context)  # writes the dicts as launch_ros does
     texts = [s.text for part in action.cmd for s in part if isinstance(s, TextSubstitution)]
@@ -90,3 +93,24 @@ def test_the_key_of_a_params_file_decides_what_reaches_a_namespace(launch, tmp_p
     product.write_text(f'{key}:\n  ros__parameters:\n    tags_file: /srv/sites/a/tags.json\n')
     values = effective(launch, namespace='/robot1', params_file=str(product))
     assert (values.get('tags_file') == '/srv/sites/a/tags.json') is arrives
+
+
+def rewrite_unless(monkeypatch, launch, wildcard: bool) -> None:
+    """Make the launch rewrite the '/**/' sections as on Foxy unless wildcard (and rcl has it)."""
+    monkeypatch.setattr(launch.dl, 'WILDCARD_SECTIONS', wildcard and launch.dl.WILDCARD_SECTIONS)
+
+
+@FOXY_REWRITE
+def test_the_defaults_file_reaches_a_node_under_a_pushed_namespace(launch, monkeypatch, wildcard):
+    """H10: the '/**/localization_node' section reaches /robot1/localization_node, Foxy too."""
+    rewrite_unless(monkeypatch, launch, wildcard)
+    values = effective(launch, namespace='/robot1', pushed='robot1')
+    assert values.get('imu_frame') == 'livox_imu_frame'
+
+
+@FOXY_REWRITE
+def test_set_arguments_win_over_the_defaults_under_a_namespace(launch, monkeypatch, wildcard):
+    """The launch arguments still beat the defaults once the section is renamed for Foxy."""
+    rewrite_unless(monkeypatch, launch, wildcard)
+    values = effective(launch, namespace='/robot1', pushed='robot1', tags_file='/srv/a.json')
+    assert values['tags_file'] == '/srv/a.json' and values['imu_frame'] == 'livox_imu_frame'

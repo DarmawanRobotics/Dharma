@@ -121,9 +121,10 @@ Two more things need care in a namespace:
   file keyed `localization_node:` does not reach `/<ns>/localization_node`, and nothing warns
   about it: rcl drops the values before the node sees them. Key `robot_params` and `params_file`
   with `/**` or with the full name `/<ns>/localization_node`. The launch arguments (`sites_dir`,
-  `tags_file`, `use_sim_time`) arrive in any namespace. `config/localization.yaml` is keyed by
-  the plain node name too, so in a namespace the node starts from the defaults in the code;
-  today these are the same values.
+  `tags_file`, `use_sim_time`) arrive in any namespace. `config/localization.yaml` is keyed
+  `/**/localization_node`, so its defaults reach the node in any namespace. Foxy matches only
+  `/**` or the full name: there the launch file hands the node a copy keyed by its full name
+  (`dharma_utils.ros.launch.defaults_file`).
 - **FAST-LIO** publishes its cloud on the absolute name `/cloud_registered_body`, whatever its
   namespace. For scan matching in a namespace, remap that name on FAST-LIO to
   `/<ns>/cloud_registered_body`. With one robot only, a `scan_match.cloud_topic` with a leading
