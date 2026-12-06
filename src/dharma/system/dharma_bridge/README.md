@@ -84,7 +84,8 @@ State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav
 - **Test.** A test ASDU is echoed with the handheld's time.
 - **Commands.** Answered once per id and cached for the session (200 answers); a repeat of a
   running command is answered "running" again and never runs it twice. An unknown command fails
-  with `unknown command`. Every command except `estop` is refused while `control/status` is
+  with `unknown command`, and a command whose code raises fails with `internal error` (the
+  error goes to the log). Every command except `estop` is refused while `control/status` is
   missing or stale. Offered today: `estop`, `estop_release`, `set_mode`, `nav_start`, `nav_stop`,
   `nav_pause`, `nav_resume`, `nav_speed`, `record_start`, `record_stop`, `mark_stop`,
   `list_routes`, `route_info`, `load_route`, `get_route`, `localize`, `record_tags`, and

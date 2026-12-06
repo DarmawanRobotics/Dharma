@@ -85,10 +85,10 @@ class BridgeNode(DharmaNode):
             else:
                 self._on_events(self._link.receive(data, address, now))
         self._on_events(self._link.tick(now))
-        self._commands.tick(now)
-        zero = self._drive.tick(now)
+        zero = self._drive.tick(now)  # before the commands: their errors never skip this zero
         if zero is not None:
             self._commands.drive(zero)
+        self._commands.tick(now)
         self._flush()
 
     def _flush(self):

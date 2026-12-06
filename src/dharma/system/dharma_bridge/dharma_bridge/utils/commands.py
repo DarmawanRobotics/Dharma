@@ -16,6 +16,7 @@ from dharma_interfaces.srv import SetMode
 from dharma_utils.ros import COMMAND, EVENTS
 
 ANY_STATUS = ('estop',)  # accepted while control/status is missing or stale
+INTERNAL_ERROR = 'internal error'  # the answer of a command whose code raised
 
 
 class Commands:
@@ -26,7 +27,7 @@ class Commands:
         self._drive = drive
         self.source = config.drive.source
         self.ledger = Ledger()
-        self._jobs: list = []  # (job, poll function)
+        self._jobs: list = []  # (command id or None once unanswered, job, poll function)
         self._clients = Clients(node)
         self._cmd_pub = node.create_publisher(
             Twist, f'control/remote/{self.source}/cmd_vel', COMMAND
@@ -55,8 +56,8 @@ class Commands:
         """Forget the answers and the running commands; an e-stop runs on, unanswered."""
         self.ledger = Ledger()
         self._jobs = [
-            (job, self._poll_estop_unanswered)
-            for job, _ in self._jobs
+            (None, job, self._poll_estop_unanswered)
+            for _, job, _ in self._jobs
             if isinstance(job, EstopJob)
         ]
 
@@ -86,20 +87,32 @@ class Commands:
                 command.id, False, 'control status stale' if stale else 'no control status'
             )
             return
-        handler(command, now)
+        try:
+            handler(command, now)
+        except Exception:
+            self._node.log.exception(f'{command.name} failed', id=command.id)
+            self.finish(command.id, False, INTERNAL_ERROR)
 
     def tick(self, now: float):
-        """Poll the running commands and the patrol speed."""
+        """Poll the running commands and the patrol speed; a poll that raises fails its job."""
+        for entry in list(self._jobs):
+            cid, job, poll = entry
+            try:
+                done = poll(job, now)
+            except Exception:
+                self._node.log.exception('polling a command failed', id=cid, throttle=5.0)
+                if cid is not None:
+                    self.finish(cid, False, INTERNAL_ERROR)
+                done = True
+            if done:
+                self._jobs.remove(entry)
         self.speed.tick(now)
-        for job, poll in list(self._jobs):
-            if poll(job, now):
-                self._jobs.remove((job, poll))
 
     def running(self, cid: int, job, poll):
         """Answer 'running' and poll job until poll(job, now) returns True."""
         self.ledger.begin(cid)
         self._link.send(self.ledger.answer(cid))
-        self._jobs.append((job, poll))
+        self._jobs.append((cid, job, poll))
 
     def finish(self, cid: int, ok: bool, msg: str, data=None):
         """Send and remember the termination of a command."""
