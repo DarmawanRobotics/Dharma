@@ -86,8 +86,10 @@ direction by the 360° safety scan with the footprint and the braking model.
 ## Docking and charging
 
 `docking_node` docks onto a charger marked by a fiducial tag. The tag detector publishes the
-dock tag as a TF frame (`tag.frame`, default `charging_dock`): `apriltag_ros` (tag 4, 36h11) or
-the ArUco detector (`fiducials_detector:=aruco`, see [Localization](Localization.md)). Drive to
+dock tag as a TF frame (`tag.frame`, default `charging_dock`): by default dharma_perception's
+`aruco_detector_node`, which sees the dock tag only when the site's `tags.json` declares it with
+an `id`, a `family` and a `size`, or `apriltag_ros` with `fiducials_detector:=apriltag` (tag 4,
+36h11; see [Localization](Localization.md)). Drive to
 a pose in front of the dock first (`planner/go_to`, the tag in view), then:
 
 ```bash
