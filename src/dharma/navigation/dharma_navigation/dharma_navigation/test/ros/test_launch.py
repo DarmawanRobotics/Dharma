@@ -158,13 +158,17 @@ def test_sites_dir_default_is_the_one_of_dharma_utils():
 
 
 def nodes_started(arguments: dict) -> list:
-    """Return the executables the launch file starts with these arguments."""
+    """Return the names of the nodes the launch file starts with these arguments."""
     launch = load_launch()
     context = LaunchContext()
     for argument in launch.generate_launch_description().get_launch_arguments():
         value = arguments.get(argument.name, argument.default_value[0].text)
         context.launch_configurations[argument.name] = value
-    return [action.node_executable for action in launch._nodes(context)]
+    names = []
+    for action in launch._nodes(context):
+        action._perform_substitutions(context)  # Foxy has no node_executable
+        names.append(action.node_name.split('/')[-1])
+    return names
 
 
 def test_docking_false_starts_no_docking_node():
