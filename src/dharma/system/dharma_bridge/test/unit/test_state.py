@@ -134,9 +134,9 @@ def test_pose_battery_cmd():
 
 
 def test_health_issues_of_the_bridge_come_first():
-    health = HealthView(True, ('lidar slow',), cpu=12.0)
+    health = HealthView(True, ('lidar slow',))
     state = state_json(Snapshot(1, 'handheld', control=CONTROL, health=health, issues=('x',)))
-    assert state['health'] == {'ok': False, 'issues': ['x', 'lidar slow'], 'cpu': 12.0}
+    assert state['health'] == {'ok': False, 'issues': ['x', 'lidar slow']}
 
 
 def test_speed_trip_recording():

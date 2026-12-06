@@ -50,16 +50,10 @@ class Battery:
 
 @dataclass(frozen=True)
 class HealthView:
-    """health/status and the computer's figures from diagnostics."""
+    """health/status: ok and its issues."""
 
     ok: bool
     issues: tuple = ()
-    cpu: float | None = None
-    gpu: float | None = None
-    ram: float | None = None
-    ram_used: float | None = None
-    ram_total: float | None = None
-    temp: float | None = None
 
 
 @dataclass(frozen=True)
@@ -168,8 +162,6 @@ def health_fields(snap: Snapshot) -> dict:
     health = snap.health
     out = {'ok': bool(health and health.ok) and not issues}
     out['issues'] = issues + list(health.issues if health else ())
-    if health is not None:
-        out.update(figures(health, ('cpu', 'gpu', 'ram', 'ram_used', 'ram_total', 'temp')))
     return out
 
 

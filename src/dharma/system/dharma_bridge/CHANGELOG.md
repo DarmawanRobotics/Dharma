@@ -52,8 +52,8 @@ follow [SemVer](https://semver.org).
   for a later app. A blind protective field is shown as `stale` (the app has no word for it and
   would show an unknown word as `off`). The bridge's own problems lead `health.issues`. The
   welcome offers no `video`.
-- `core/streams.py`: one frame counter per robot, segment ASDUs, lidar points as int16
-  centimetres and the route JSON, thinned to a maximum with every stop point kept.
+- `core/streams.py`: one frame counter per robot, segment ASDUs and the route JSON, thinned to
+  a maximum with every stop point kept.
 - `core/config.py`: the parameters of the node in four sections (`link`, `drive`, `telemetry`,
   `commands`). The key and the password are named by `link.key_file` and `link.password_file`,
   never given as values; every value is read at start only.

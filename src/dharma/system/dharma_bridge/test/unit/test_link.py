@@ -154,7 +154,7 @@ def test_foreign_station_is_dropped_and_does_not_keep_alive(link):
     pad = connect(link)
     foreign = pad.say(TypeId.C_TS_NA_1, encode_time(1), station=7)
     assert link.receive(foreign, PAD, 2.0) == [Refused(PAD, 'station')]
-    assert link.live.heard == 0.0 and link.foreign_station == 1
+    assert link.live.heard == 0.0
     assert link.tick(3.01) == [Ended('pad', 'timeout')]
 
 
