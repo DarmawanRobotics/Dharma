@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from dataclasses import dataclass, field
+import math
 
 from dharma_bridge.core.asdu import Asdu
 from dharma_bridge.core.elements import decode_json, encode_json
@@ -83,3 +84,14 @@ class Ledger:
         self._entries.move_to_end(cid)
         while len(self._entries) > self.size:
             self._entries.popitem(last=False)
+
+
+def speed_refusal(value, speed) -> str | None:
+    """Return why nav_speed value is refused, or None; speed is the follower's current Speed."""
+    if speed is None:
+        return 'navigation is not running'
+    if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value):
+        return 'speed must be a number'
+    if not speed.min <= value <= speed.max:
+        return f'speed must be within {speed.min}..{speed.max} m/s'
+    return None
