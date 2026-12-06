@@ -13,6 +13,7 @@ import yaml
 from dharma_health.core.config import HealthConfig
 from dharma_utils.config import build, entries
 from dharma_utils.ros import compat
+import dharma_utils.ros.launch as dl
 from launch import LaunchContext
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -38,8 +39,13 @@ def context(**values) -> LaunchContext:
 
 
 def test_defaults_only(launch_module):
+    """Only the defaults; on Foxy a copy that names the node's section by its full name."""
     params = launch_module.parameters(context())
-    assert params == [str(ROOT / 'config' / 'health_params.yaml')]
+    assert len(params) == 1
+    defaults = yaml.safe_load((ROOT / 'config' / 'health_params.yaml').read_text())
+    section = defaults['/**/health_monitor_node']
+    key = '/**/health_monitor_node' if dl.WILDCARD_SECTIONS else '/health_monitor_node'
+    assert yaml.safe_load(Path(params[0]).read_text()) == {key: section}
     actions = launch_module.launch_setup(context())
     assert len(actions) == 1 and isinstance(actions[0], Node)
 
@@ -52,11 +58,11 @@ def test_order_and_sim_time(launch_module, tmp_path):
     params = launch_module.parameters(ctx)
     assert params[1:3] == [str(robot), str(extra)] and params[-1] == {'use_sim_time': True}
     named = yaml.safe_load(Path(params[3]).read_text())  # Foxy: node-name entries win over /**
-    assert named == {'health_monitor_node': {'ros__parameters': {'use_sim_time': True}}}
+    assert named == {'/health_monitor_node': {'ros__parameters': {'use_sim_time': True}}}
 
 
-def effective(parameters: list, node: str, names: tuple, tmp_path) -> dict:
-    """Return the parameters rcl gives node for a launch `parameters` list (dicts as /**)."""
+def effective(parameters: list, node: str, names: tuple, tmp_path, namespace: str = '') -> dict:
+    """Return the parameters rcl gives node in namespace for a launch `parameters` list."""
     args = ['--ros-args']
     for i, entry in enumerate(parameters):
         path = entry
@@ -67,7 +73,10 @@ def effective(parameters: list, node: str, names: tuple, tmp_path) -> dict:
     compat.init()
     try:
         probe = rclpy.create_node(
-            node, cli_args=args, automatically_declare_parameters_from_overrides=True
+            node,
+            namespace=namespace or None,
+            cli_args=args,
+            automatically_declare_parameters_from_overrides=True,
         )
         values = {name: probe.get_parameter(name).value for name in names}
         probe.destroy_node()
@@ -83,6 +92,24 @@ def test_set_arguments_win_over_node_entries_of_params_files(launch_module, tmp_
     params = launch_module.parameters(context(params_file=str(extra), use_sim_time='true'))
     assert effective(params, 'health_monitor_node', ('use_sim_time',), tmp_path) == {
         'use_sim_time': True
+    }
+
+
+@pytest.mark.parametrize('namespace', ['', 'robot1', '/robot1/arm'])
+@pytest.mark.parametrize('foxy', [False, True], ids=['distro', 'foxy-rewrite'])
+def test_a_namespaced_node_reads_the_defaults(
+    launch_module, tmp_path, monkeypatch, namespace, foxy
+):
+    """The defaults reach the node under any namespace, and set arguments still win."""
+    if foxy:
+        monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
+    ctx = context(use_sim_time='true')
+    ctx.launch_configurations['ros_namespace'] = namespace  # what PushRosNamespace sets
+    params = launch_module.parameters(ctx)
+    names = ('sensors.topics', 'use_sim_time')
+    assert effective(params, 'health_monitor_node', names, tmp_path, namespace) == {
+        'sensors.topics': ['/livox/lidar:5.0', '/Odometry:8.0'],
+        'use_sim_time': True,
     }
 
 
@@ -119,7 +146,7 @@ def flatten(prefix: str, value):
 def test_default_config_is_valid():
     """Every key of config/health_params.yaml is a parameter and its value is valid."""
     data = yaml.safe_load((ROOT / 'config' / 'health_params.yaml').read_text())
-    values = dict(flatten('', data['health_monitor_node']['ros__parameters']))
+    values = dict(flatten('', data['/**/health_monitor_node']['ros__parameters']))
     unknown = set(values) - {e.name for e in entries(HealthConfig)}
     assert not unknown
     build(HealthConfig, values)

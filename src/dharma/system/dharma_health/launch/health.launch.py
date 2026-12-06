@@ -21,7 +21,9 @@ def parameters(context) -> list:
     """Return [defaults, robot_params?, params_file?, overrides]; a missing set file fails."""
     files = [LaunchConfiguration(n).perform(context) for n in ('robot_params', 'params_file')]
     use_sim_time = LaunchConfiguration('use_sim_time').perform(context)
-    return dl.parameters(NODE, config_file('health_params.yaml'), files, use_sim_time=use_sim_time)
+    defaults = config_file('health_params.yaml')
+    namespace = dl.node_namespace(context)  # the one PushRosNamespace set, '' at the root
+    return dl.parameters(NODE, defaults, files, use_sim_time=use_sim_time, namespace=namespace)
 
 
 def launch_setup(context):
