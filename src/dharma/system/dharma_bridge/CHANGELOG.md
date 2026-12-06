@@ -31,8 +31,8 @@ follow [SemVer](https://semver.org).
   only with a session open carrying the password (compared in constant time); a wrong one is
   `denied`, another IP address while the driver was heard in the last 3 s is `busy`, the same IP
   address replaces its session. The live session ends after 3 s without an authentic APDU, on a
-  STOPDT act, or when the node ends it. ASDUs for another station are dropped and counted and do
-  not keep the session alive; only activations are taken. New key agreements are limited to one
+  STOPDT act, or when the node ends it. ASDUs for another station are dropped (logged as refused)
+  and do not keep the session alive; only activations are taken. New key agreements are limited to one
   per IP address every 0.2 s. An APDU below the highest counter is taken only while the first
   higher counter is younger than 0.25 s, so a held-back command does not stay valid for 1,024
   counters.
