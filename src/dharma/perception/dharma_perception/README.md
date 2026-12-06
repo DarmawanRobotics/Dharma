@@ -204,7 +204,7 @@ dropped.
 
 ```bash
 ros2 launch dharma_perception perception.launch.py robot_params:=robot.yaml
-ros2 launch dharma_perception perception.launch.py fiducials:=false params_file:=site.yaml
+ros2 launch dharma_perception perception.launch.py fiducials:=true params_file:=site.yaml
 ros2 topic hz /perception/safety_scan
 ```
 
@@ -214,7 +214,7 @@ ros2 topic hz /perception/safety_scan
 | `robot_params`                 |                            | the product's robot profile (`/**: ros__parameters: robot: ...`) |
 | `use_sim_time`                 |                            | `true` in simulation (empty: not set)                            |
 | `log_level`                    | `info`                     |                                                                  |
-| `fiducials`                    | `true`                     | `apriltag_throttle` + the tag detector                           |
+| `fiducials`                    | `false`                    | `apriltag_throttle` + the tag detector                           |
 | `fiducials_detector`           | `aruco`                    | `aruco` (`aruco_detector_node`) or `apriltag` (`apriltag_ros`)   |
 | `camera_image` / `camera_info` | `/camera/camera/color/...` | camera topics                                                    |
 | `draw_tags`                    | `false`                    | `apriltag_draw_node` (debug, needs that package)                 |
