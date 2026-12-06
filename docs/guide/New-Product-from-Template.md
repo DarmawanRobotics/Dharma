@@ -58,10 +58,10 @@ every repository with a `deps.repos` file (all but `dharma_utils` and `dharma_in
 What a missing or wrong token looks like:
 
 - **No secret**: the job `DHARMA_TOKEN` fails in a few seconds with the annotation
-  `DHARMA_TOKEN is not set`, and the jobs that need the stack (`experiments`, `build-test`) are
-  skipped. GitHub may already have run CI once when it created the repository from the template:
-  that run had no secret and ends this way. A pull request from a fork or from Dependabot never
-  receives the secret either.
+  `DHARMA_TOKEN is not set`, and the jobs that need the stack (`experiments`, `build-test`,
+  `dev-image`) are skipped. GitHub may already have run CI once when it created the repository
+  from the template: that run had no secret and ends this way. A pull request from a fork or from
+  Dependabot never receives the secret either.
 - **A token GitHub does not accept** (mistyped, expired, revoked): the step that clones the stack
   fails with
 
@@ -73,6 +73,13 @@ What a missing or wrong token looks like:
 - **A token without access to one repository** (not selected under _Repository access_, another
   resource owner, or not approved yet): the same step fails with `remote: Repository not found.`
   for that repository.
+
+The product keeps the job `dev-image` of the hub. Its first run builds the Jazzy dev image, the
+pins of `dharma.repos` and `external.repos` (FAST_LIO included) and the bringup, then runs the
+tests of the stack and the bringup: about 11 to 15 minutes, less later when the image layers come
+from the GitHub Actions cache. Its test step is non-blocking: a timed ROS test of the stack that
+fails under the load of the runner shows as a failed step with an annotation, and the job stays
+green. A Dockerfile that does not build or code that does not compile turns it red.
 
 ## 3. Describe the robot
 
@@ -116,7 +123,8 @@ ros2 launch my_robot_bringup sim.launch.py rviz:=true
 ## 7. Documentation site
 
 `docs/site` builds the product's Markdown into a site on GitHub Pages
-([docs/site/README.md](../site/README.md)): list the product's pages in `site.config.mjs`, write
+([docs/site/README.md](../site/README.md)): list the pro
+uct's pages in `site.config.mjs`, write
 its home page (`index.md`) and logo (`public/`), and turn Pages on once (Settings → Pages →
 Source: GitHub Actions).
 

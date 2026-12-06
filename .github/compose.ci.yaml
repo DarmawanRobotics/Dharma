@@ -1,0 +1,10 @@
+# CI only: the job dev-image of .github/workflows/ci.yml adds this file with COMPOSE_FILE. The
+# layers of the Jazzy dev image come from the GitHub Actions cache and go back to it, so a run
+# rebuilds only the layers that changed. A cache that cannot be written does not fail the build.
+services:
+  dev-jazzy:
+    build:
+      cache_from:
+        - type=gha,scope=dev-jazzy
+      cache_to:
+        - type=gha,scope=dev-jazzy,mode=max,ignore-error=true
