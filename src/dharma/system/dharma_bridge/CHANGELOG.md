@@ -21,3 +21,7 @@ follow [SemVer](https://semver.org).
   `pashupati-teleop-v2` plus the 16 APCI bytes of the request, and an initiator for tests. It
   answers the vectors' request with their answer and keys; another key, another session number,
   a changed byte or a point of low order gives no answer.
+- `core/replay.py` and `core/channel.py`: the sealed transport of one session. The nonce is the
+  APCI counter and the associated data the 16 APCI bytes; a received APDU is taken when its
+  session matches, its counter is fresh in a 1,024-counter window and its tag opens, and only
+  then marked. Sending stops with an error before the counter reaches 2^63.
