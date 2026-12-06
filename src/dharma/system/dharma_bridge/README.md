@@ -12,16 +12,129 @@ DharmaController app, as one remote source of the control mux.**
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-[Status](#status) · [Build](#build) · [Docs](docs/README.md)
+[Node](#node) · [Session](#session) · [Security](#security) · [Parameters](#parameters) ·
+[Launch](#launch) · [Build](#build) · [Docs](docs/README.md)
 
 </div>
 
 ---
 
-## Status
+## Node
 
-Work in progress. The package is an empty skeleton; the protocol codec, the session and the node
-follow in small steps.
+`bridge_node` serves one handheld (the DharmaController app) over UDP with the teleop protocol
+v2: sealed sessions keyed by a shared key and a password. It reads the stack's status topics and
+sends the robot state to the live session at `telemetry.state_hz` (10 Hz).
+
+| Interface             | Type                                       |                                                   |
+| --------------------- | ------------------------------------------ | ------------------------------------------------- |
+| UDP `link.port`       | protocol v2 APDUs, discovery JSON          | one socket, drained every 10 ms (steady clock)    |
+| `control/status`      | `dharma_interfaces/ControlStatus`, latched | mode, remote source, e-stop, armed, field (input) |
+| `navigation/status`   | `dharma_interfaces/NavigationStatus`       | `nav`, `nav_msg` (input)                          |
+| `localization/status` | `dharma_interfaces/LocalizationStatus`     | `localization` (input)                            |
+| `health/status`       | `dharma_interfaces/HealthStatus`           | `health.ok`, `health.issues` (input)              |
+| `odometry/trip`       | `dharma_interfaces/TripStatus`             | `trip` (input)                                    |
+| `battery`             | `sensor_msgs/BatteryState`                 | `battery` (input, percent = `percentage` x 100)   |
+| `cmd_vel`             | `geometry_msgs/Twist`                      | `cmd`, the mux output (input)                     |
+| TF                    | `robot.frames.map` -> `robot.frames.base`  | `pose` (input)                                    |
+
+State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav_msg`,
+`localization`, `battery`, `cmd`, `health`, `trip`, `recording`. Added for a later app:
+`remote_source`, `armed`, `estop_reasons`.
+
+- `mode` is `remote` only while the mux reports REMOTE with this bridge's `drive.source`;
+  another source driving is shown as `auto` with its name in `remote_source`.
+- A blind protective field is sent as `stale`: the app has no word for it and would show an
+  unknown word as "off".
+- `health.issues` starts with the bridge's own problems: `no control status`, or
+  `control status stale` when `control/status` is older than `drive.status_timeout_sec`.
+- Not reported yet: `speed`, `mission`, the computer's figures (`health.cpu` and so on).
+
+## Session
+
+- **Handshake.** `Noise_NNpsk0_25519_ChaChaPoly_SHA256` with the shared key; another key or
+  protocol version is rejected. A handshake only makes a waiting channel (at most 8, 10 s each).
+- **Session open.** A waiting channel becomes the live session when its session open carries
+  the password (compared in constant time); a wrong password is answered `denied`. Another IP
+  address is answered `busy` while the driver was heard in the last 3 s; the same IP address (an
+  app restart) replaces its session. The welcome lists the commands the bridge offers (none
+  yet), the robot's speed limits and no video.
+- **Keep-alive.** The live session ends after `link.session_timeout_sec` (3 s) without an
+  authentic APDU, on a STOPDT act, or when the node stops (it sends a STOPDT act first).
+- **Test.** A test ASDU is echoed with the handheld's time.
+- **Commands.** Answered once per id and cached for the session (200 answers). An unknown
+  command fails with `unknown command`.
+- **Discovery.** `{"t":"discover"}` is answered with a clear-text beacon (name, model, battery,
+  mode, who drives) while `link.discovery` is true. A v1 `hello` is answered with the v1
+  `denied`, at most once per second per address. The bridge speaks v2 only.
+- Station: ASDUs for another common address than `link.station_address` (or `0xFFFF`) are
+  dropped and do not keep the session alive.
+
+## Security
+
+- The key and the password are **files of mode 0600** named by `link.key_file` and
+  `link.password_file`, never ROS parameters (any node can read a parameter). The node refuses
+  to start without both, or when either file is readable by group or others. They never appear
+  in a log, a parameter or a status message.
+
+  ```bash
+  mkdir -p ~/.dharma/bridge && cd ~/.dharma/bridge
+  python3 -c "import secrets; print(secrets.token_hex(32))" > key && chmod 600 key
+  printf '%s\n' '<password>' > password && chmod 600 password
+  ```
+
+  The app needs the same key (64 hex digits) and password.
+
+- The cryptography protects the radio link only. The ROS graph behind the bridge is open: any
+  node on the robot's network can publish the same topics and call the same services.
+- An APDU that arrives below the highest counter is taken only within
+  `drive.reorder_grace_sec` (0.25 s) of the first higher one, so a held-back datagram does not
+  stay valid. New key agreements are limited to one per IP address every 0.2 s.
+
+## Parameters
+
+Defaults in the dataclasses (`dharma_bridge/core/config.py`), the stack's values in
+[config/bridge_params.yaml](config/bridge_params.yaml). Every value is read at start; the node
+also reads the shared `robot.*` profile (limits, kinematics, frames).
+
+<details>
+<summary><b>bridge_node</b></summary>
+
+| Parameter                     | Default                     |                                                              |
+| ----------------------------- | --------------------------- | ------------------------------------------------------------ |
+| `link.port`                   | `9870`                      | UDP port                                                     |
+| `link.bind_address`           | `0.0.0.0`                   | address to listen on                                         |
+| `link.station_address`        | `1`                         | common address of this robot (1..65534)                      |
+| `link.key_file`               | `~/.dharma/bridge/key`      | 32-byte key as 64 hex digits, mode 0600, required            |
+| `link.password_file`          | `~/.dharma/bridge/password` | session password, mode 0600, required                        |
+| `link.session_timeout_sec`    | `3.0`                       | the live session ends after this silence [s]                 |
+| `link.busy_window_sec`        | `3.0`                       | another handheld is told busy while the driver was heard [s] |
+| `link.handshake_waiting_max`  | `8`                         | handshakes kept waiting for their session open               |
+| `link.handshake_patience_sec` | `10.0`                      | how long a handshake waits [s]                               |
+| `link.discovery`              | `true`                      | answer discovery broadcasts with a beacon                    |
+| `link.robot_name`             | `''`                        | name in the beacon and welcome; empty: `robot.name`          |
+| `link.robot_kind`             | `''`                        | robot model the app shows (go2, l1w, ...)                    |
+| `drive.source`                | `handheld`                  | remote source name; must be in the mux `remote_sources`      |
+| `drive.joy_timeout_sec`       | `0.3`                       | one zero after this stick silence [s]                        |
+| `drive.status_timeout_sec`    | `1.5`                       | an older `control/status` is stale [s]                       |
+| `drive.reorder_grace_sec`     | `0.25`                      | late APDUs are taken this long [s]                           |
+| `drive.preempt_sources`       | `[]`                        | remote sources the handheld may take the robot from          |
+| `telemetry.state_hz`          | `10.0`                      | robot state rate [Hz]                                        |
+| `telemetry.route_max_points`  | `600`                       | route points sent; stop points always kept                   |
+| `commands.sites_dir`          | `~/dharma/map`              | one directory per site (routes)                              |
+| `commands.follower_node`      | `path_follower_node`        | node whose `speed.cruise` `nav_speed` sets                   |
+| `commands.call_timeout_sec`   | `2.0`                       | a service answer is awaited this long [s]                    |
+
+</details>
+
+## Launch
+
+```bash
+ros2 launch dharma_bridge bridge.launch.py robot_params:=<robot.yaml> params_file:=<bridge.yaml>
+```
+
+Parameters are applied as `[config/bridge_params.yaml, robot_params, params_file,
+{non-empty arguments}]`, as in every Dharma package. Arguments: `params_file`, `robot_params`,
+`use_sim_time`, `log_level` (`info`). The node respawns (Humble and Jazzy).
 
 ## Build
 
