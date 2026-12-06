@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import copy
-
 WILDCARD = '/**'
 
 
@@ -45,16 +43,9 @@ def node_sections(data: dict) -> dict:
     return out
 
 
-def wildcard_sections(data: dict, keep_bare: bool = False) -> dict:
-    """Return data with each bare node section 'x' keyed '/**/x' (and 'x' too if keep_bare)."""
-    # rcl matches a bare 'x' to '/x' only. Foxy's rcl skips '/**/x': keep_bare keeps 'x' for a
-    # node that reads the file unchanged (wait_still); dharma_utils copies '/**/x' per node (H10).
+def wildcard_sections(data: dict) -> dict:
+    """Return data with each bare node section 'x' keyed '/**/x' (rcl matches 'x' to '/x' only)."""
     out = {}
     for key, section in data.items():
-        if key == node_name(key) and '/' not in key:
-            out[f'{WILDCARD}/{key}'] = section
-            if keep_bare:
-                out[key] = copy.deepcopy(section)  # a shared dict would be a YAML alias
-        else:
-            out[key] = section
+        out[f'{WILDCARD}/{key}' if key == node_name(key) and '/' not in key else key] = section
     return out

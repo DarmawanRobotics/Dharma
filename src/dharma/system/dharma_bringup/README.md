@@ -133,8 +133,11 @@ are generated from it. The defaults shown are those of `Options`; the product's
 2. Merges the product's `config/stack.yaml` (+ `config/sim.yaml`) and `params_file` into one
    parameter file (later wins, parameter by parameter; a section keyed `/**/<node>` or `/<node>`
    counts as `<node>`, and the written file keys it `/**/<node>` so that it reaches the node
-   under any namespace; on Foxy, whose rcl skips `/**/<node>`, the bare `<node>` section stays
-   too, for `wait_still`, which reads the file unchanged), adds every started node to the health monitor's `nodes.expected` (names
+   under any namespace. Foxy's rcl skips `/**/<node>`: there a node reads it only through the
+   per-node copy of `dharma_utils.ros.launch.parameters()` in its package launch. `wait_still`
+   (node `odometry_gate`) reads the file without that copy and runs at the root, so on Foxy its
+   section is also named `/odometry_gate`, through `dharma_utils.ros.launch.defaults_file()`),
+   adds every started node to the health monitor's `nodes.expected` (names
    already listed there, e.g. the driver's, are kept) and the driver's battery
    `<battery topic>:0.5:0` to its `sensors.topics` (unless that topic is listed already; none when
    the robot file's `battery_topic` is empty), and reports sections that match no node (typos)

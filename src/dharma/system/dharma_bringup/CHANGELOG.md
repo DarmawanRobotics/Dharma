@@ -65,9 +65,13 @@ versions follow [SemVer](https://semver.org).
   `params.py`. The merged parameter file the launch writes keys every node section `/**/<node>`
   (`params.wildcard_sections()`), because rcl matches a bare `<node>` to `/<node>` only: the
   sections reach the nodes when a product starts the stack under a pushed namespace. Foxy's rcl
-  skips `/**/<node>`, so on Foxy the file also keeps the bare `<node>` section: `wait_still`
-  (node `odometry_gate`) reads the file unchanged and runs at the root, and the other nodes get
-  the `/**/<node>` sections from the per-node copies of `dharma_utils`.
+  skips `/**/<node>`: there a node reads such a section only through the per-node copy that
+  `dharma_utils.ros.launch.parameters()` makes in its package launch. `wait_still` (node
+  `odometry_gate`) gets the file from `dharma_odometry`'s launch without such a copy and runs at
+  the root, so the written file also names its section `/odometry_gate`, as
+  `dharma_utils.ros.launch.defaults_file()` names it on Foxy (from Galactic on it adds nothing).
+  A process that reads the file outside `parameters()`, other than `wait_still`, is not covered
+  on Foxy.
 - **Breaking:** the robot file describes the robot's inputs (`robot.driver`, `robot.sensors`,
   `robot.odometry` of `dharma_utils.robot`), and `bringup.robot_description(path)` returns the
   profile and the sensors (`robot_profile(path)` still returns the profile). The launch stops,

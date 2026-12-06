@@ -21,7 +21,8 @@ from launch.substitutions import LaunchConfiguration
 
 from dharma_bringup import bringup, driver, params, stack, wiring
 from dharma_utils.config import entries
-from dharma_utils.ros.launch import WILDCARD_SECTIONS, group
+from dharma_utils.ros import launch as dl
+from dharma_utils.ros.launch import group
 
 PRESETS = ('dharma_odometry', 'config', 'presets')  # <method>.yaml: an estimator preset
 # argument -> the environment variable robot() takes its default from
@@ -82,6 +83,14 @@ def default_robot_params(package: str, sim: bool) -> str:
     return share(package, 'config', 'robot.yaml')
 
 
+def root_sections(data: dict, nodes=stack.PARAMETER_ONLY) -> dict:
+    """Return data plus the root names dl.defaults_file gives the sections of nodes (Foxy)."""
+    # wait_still reads the merged file without a per-node copy and runs at the root
+    own = {k: v for k, v in data.items() if k != params.WILDCARD and params.node_name(k) in nodes}
+    named = bringup.load_params(dl.defaults_file(bringup.write_params(own))) if own else {}
+    return {**data, **named}
+
+
 def resolve(arg, package: str, sim: bool = False):
     """Validate the arguments and merge the product's files; return (Options, Wired, notes)."""
     robot_params = bringup.existing_file('robot_params', arg('robot_params'))
@@ -111,9 +120,7 @@ def resolve(arg, package: str, sim: bool = False):
         names = stack.node_names(options, sim=sim)
         data = bringup.with_expected_nodes(data, stack.HEALTH_NODE, names)
         data = with_health(data, written, wired, wired_params)
-    written_file = bringup.write_params(
-        params.wildcard_sections(data, keep_bare=not WILDCARD_SECTIONS)
-    )
+    written_file = bringup.write_params(root_sections(params.wildcard_sections(data)))
     options = replace(options, params_file=written_file)
     used = ', '.join(f for f in files if f)
     odometry = None if sim else options.odometry  # sim: the simulator is the odometry

@@ -13,6 +13,7 @@ from wiring_helpers import (
     include_arguments,
     merged_parameters,
     notes,
+    real_share,
     robot,
     serve,
     sim,
@@ -21,6 +22,7 @@ from wiring_helpers import (
 import yaml
 
 from dharma_bringup import bringup, launch_utils, params, stack
+from dharma_utils.ros import launch as dl
 from dharma_utils.ros.launch import WILDCARD_SECTIONS
 
 OUTPUTS = ('mode', 'topic', 'rate_hz', 'world_frame', 'body_frame', 'cloud_topic')
@@ -64,12 +66,12 @@ def test_robot_launch_wires_the_estimator_preset(template):
     # The preset's node sections ('<node>' or '/**/<node>') merge into one section per node.
     assert data['odometry_monitor_node']['ros__parameters']['restart']['at_origin'] is True
     # Written as '/**/<node>', so a node under a pushed namespace reads its section too; Foxy's
-    # rcl skips '/**/<node>', so there the bare '<node>' follows it for wait_still.
+    # rcl skips '/**/<node>', so there wait_still's section also has its root name.
     written = list(written_parameters(actions))
     wild = [k for k in written if k == '/**' or k.startswith('/**/')]
     assert len(wild) == len(set(map(params.node_name, wild))), written
-    bare = [] if WILDCARD_SECTIONS else [params.node_name(k) for k in wild if k != '/**']
-    assert [k for k in written if k not in wild] == bare, written
+    full = [] if WILDCARD_SECTIONS else ['/odometry_gate']
+    assert [k for k in written if k not in wild] == full, written
     assert not [n for n in notes(actions) if 'no node is called' in n], notes(actions)
     arguments = include_arguments(actions, 'dharma_odometry')
     described = bringup.load_params(arguments['robot_params'])['/**']['ros__parameters']
@@ -206,11 +208,22 @@ def test_the_merged_file_reaches_a_node_in_a_namespace(template):
         rclpy.shutdown(context=context)
 
 
-def test_the_merged_file_reaches_the_odometry_gate_as_wait_still_reads_it(template):
-    # wait_still takes the merged file unchanged and runs at the root on every distro.
-    path = include_arguments(robot(robot_params=template), 'dharma_odometry')['params_file']
+def gate_files(arguments: dict) -> list:
+    """Return the files wait_still reads, as dharma_odometry's launch hands them to it."""
+    defaults = Path(real_share('dharma_odometry'), 'config', 'odometry_params.yaml')
+    names = ('robot_params', 'params_file', 'site_config')
+    return [dl.defaults_file(str(defaults)), *(arguments[n] for n in names if arguments.get(n))]
+
+
+def test_the_odometry_gate_reads_the_robot_files_imu_as_wait_still_starts_it(template):
+    # wait_still runs at the root on every distro and takes the files without a per-node copy.
+    arguments = include_arguments(robot(robot_params=template), 'dharma_odometry')
+    assert arguments['params_file'] == arguments['site_config']
+    files = gate_files(arguments)
     context = rclpy.Context()
-    rclpy.init(args=['--ros-args', '--params-file', path], context=context)
+    rclpy.init(
+        args=['--ros-args', *(a for f in files for a in ('--params-file', f))], context=context
+    )
     try:
         node = rclpy.create_node(
             'odometry_gate', context=context, automatically_declare_parameters_from_overrides=True
@@ -221,3 +234,18 @@ def test_the_merged_file_reaches_the_odometry_gate_as_wait_still_reads_it(templa
             node.destroy_node()
     finally:
         rclpy.shutdown(context=context)
+
+
+@pytest.mark.parametrize('wildcards', [True, False])
+def test_the_gate_section_gets_its_root_name_from_dharma_utils_on_foxy(
+    template, monkeypatch, wildcards
+):
+    # The merged file reaches wait_still unchanged: on Foxy, dl.defaults_file names the gate's
+    # section for the root; every other node gets its per-node copy from dl.parameters.
+    monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', wildcards)
+    written = written_parameters(robot(robot_params=template))
+    full = [k for k in written if not k.startswith('/**')]
+    assert full == ([] if wildcards else ['/odometry_gate']), list(written)
+    gate = written['/**/odometry_gate']
+    assert gate['ros__parameters']['imu_topic'] == '/livox/imu'
+    assert all(written[k] == gate for k in full)

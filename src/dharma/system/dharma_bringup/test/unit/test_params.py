@@ -73,12 +73,3 @@ def test_wildcard_sections_reach_a_node_in_any_namespace():
     assert list(out) == ['/**/grid_mapper_node', '/**', '/ns/x', '/**/ns/y']
     assert out['/**/grid_mapper_node'] == data['grid_mapper_node']
     assert params.node_sections(out) == params.node_sections(data)
-
-
-def test_wildcard_sections_keep_the_bare_key_for_foxy():
-    # Foxy rcl skips '/**/x': a node fed the file unchanged (wait_still) reads the bare 'x'.
-    data = {'odometry_gate': {'ros__parameters': {'imu_topic': '/imu'}}, '/ns/x': {}}
-    out = params.wildcard_sections(data, keep_bare=True)
-    assert list(out) == ['/**/odometry_gate', 'odometry_gate', '/ns/x']
-    assert out['odometry_gate'] == out['/**/odometry_gate'] == data['odometry_gate']
-    assert out['odometry_gate'] is not out['/**/odometry_gate']  # no YAML alias for rcl
