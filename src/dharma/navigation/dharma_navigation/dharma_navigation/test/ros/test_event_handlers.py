@@ -36,9 +36,8 @@ def test_inputs_have_no_qos_event_handlers(ros, node_type):
     # On Jazzy a matched input with event handlers wakes the executor thousands of times a second.
     node = node_type(parameter_overrides=measured_robot())
     try:
-        handlers = {topic_of(s): s.event_handlers for s in node.subscriptions}
-        for topic in INPUTS[node_type]:
-            assert not handlers[topic], topic
+        assert set(INPUTS[node_type]) <= {topic_of(s) for s in node.subscriptions}
+        assert not [topic_of(s) for s in node.subscriptions if s.event_handlers]
     finally:
         node.destroy_node()
 
@@ -47,8 +46,8 @@ def test_inputs_have_no_qos_event_handlers(ros, node_type):
 def test_inputs_stay_in_the_state_group(ros, node_type):
     node = node_type(parameter_overrides=measured_robot())
     try:
-        groups = {topic_of(s): s.callback_group for s in node.subscriptions}
-        state = {groups[topic] for topic in INPUTS[node_type]}
+        assert set(INPUTS[node_type]) <= {topic_of(s) for s in node.subscriptions}
+        state = {s.callback_group for s in node.subscriptions}
         assert len(state) == 1
         assert state != {node.default_callback_group}
     finally:
