@@ -20,12 +20,12 @@ scan for the protective field, and the camera throttled for the fiducial detecto
 
 ## Nodes
 
-| Node                                        | Subscribes                                                                                                                                                         | Publishes                                                                                                                            |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `lidar_sector_node`                         | the `topic` of every LiDAR in `robot.sensors` ([Several LiDARs](#several-lidars)), else `livox/lidar` or `input.pointcloud_topic`; TF sensor -> base, odom -> base | `perception/sector_scan` (front, avoidance), `perception/safety_scan` (360°, protective field), `perception/obstacles` (markers)     |
-| `apriltag_throttle` (`image_throttle_node`) | `in/image`, `in/camera_info`                                                                                                                                       | `out/image` at `rate_hz`, every `out/camera_info`                                                                                    |
-| `apriltag` (`apriltag_ros`)                 | the throttled camera (`fiducials_detector:=apriltag`)                                                                                                              | tag TF frames for dharma_localization                                                                                                |
-| `aruco_detector_node`                       | the throttled camera (default `fiducials_detector:=aruco`), `site/tags`                                                                                            | the markers declared on `site/tags` as TF frames under the camera frame, same tag convention as apriltag_ros (docking, localization) |
+| Node                                        | Subscribes                                                                                                                                                         | Publishes                                                                                                                                                              |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lidar_sector_node`                         | the `topic` of every LiDAR in `robot.sensors` ([Several LiDARs](#several-lidars)), else `livox/lidar` or `input.pointcloud_topic`; TF sensor -> base, odom -> base | `perception/sector_scan` (front, avoidance), `perception/safety_scan` (360°, protective field), `perception/obstacles` (markers), `diagnostics` (one status per LiDAR) |
+| `apriltag_throttle` (`image_throttle_node`) | `in/image`, `in/camera_info`                                                                                                                                       | `out/image` at `rate_hz`, every `out/camera_info`                                                                                                                      |
+| `apriltag` (`apriltag_ros`)                 | the throttled camera (`fiducials_detector:=apriltag`)                                                                                                              | tag TF frames for dharma_localization                                                                                                                                  |
+| `aruco_detector_node`                       | the throttled camera (default `fiducials_detector:=aruco`), `site/tags`                                                                                            | the markers declared on `site/tags` as TF frames under the camera frame, same tag convention as apriltag_ros (docking, localization)                                   |
 
 With `depth.enabled`, `lidar_sector_node` also subscribes a depth camera's PointCloud2
 (`depth.topic`, see [Depth camera](#depth-camera)). Both scans are
@@ -76,6 +76,12 @@ whatever the header says (several units sharing one `frame_id`); `stamp: arrival
 cloud with the node clock (a sensor clock that is not synchronised). An empty header frame
 means `frame`. Each cloud's near-field view uses its own `lowest_beam_deg`. The scans carry the
 oldest stamp among the clouds merged, so the consumer's age check bounds the oldest data.
+
+Every second the node publishes one `diagnostic_msgs/DiagnosticStatus` per LiDAR on
+`diagnostics`, named `perception: lidar <name>` (`perception: lidar input` for the `input.*`
+fallback), with the topic as `hardware_id`: OK when the LiDAR is `OK`, ERROR when a required one
+is not, WARN when an optional one is not. The message is the state and why; the values are
+`state`, `topic`, `frame`, `type` and `required`.
 
 While `robot.sensors.lidars` is empty the node falls back to one LiDAR from the old `input.*`
 parameters, with a deprecation warning and as before (header frame, else `input.frame`; stamps

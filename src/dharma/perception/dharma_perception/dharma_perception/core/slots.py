@@ -126,6 +126,12 @@ class Slot:
             return self.detail
         return f'lidar {self.source.name}: {self.state} ({self.detail})'
 
+    def level(self) -> str:
+        """Return the diagnostic level: ok when usable, else error if required, warn if not."""
+        if self.usable:
+            return 'ok'
+        return 'error' if self.source.required else 'warn'
+
     def take_change(self) -> bool:
         """Return True once after each change of state."""
         changed, self._changed = self._changed, False

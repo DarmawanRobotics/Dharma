@@ -168,3 +168,14 @@ def test_changed_reports_each_new_state_once():
 def test_livox_is_the_old_name_of_livox_custom(kind):
     """input.type livox and a described type livox both select livox_custom."""
     assert Source.described('a', replace(FRONT, type=kind), 0.5).type == 'livox_custom'
+
+
+def test_each_slot_has_a_diagnostic_level():
+    """OK is ok; a required LiDAR not usable is an error, an optional one a warning."""
+    group = Slots(sources((('front', FRONT), ('rear', REAR)), CONFIG), 0.0)
+    assert [s.level() for s in group] == ['error', 'warn']  # both WAITING
+    group[0].accept(usable(), 0.1)
+    group[1].accept(usable(), 0.1)
+    assert [s.level() for s in group] == ['ok', 'ok']
+    group.refresh(5.0, 0.5)
+    assert [s.level() for s in group] == ['error', 'warn']  # both MISSING

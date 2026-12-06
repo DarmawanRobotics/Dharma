@@ -5,6 +5,7 @@ from __future__ import annotations
 import itertools
 import math
 
+from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
 import numpy as np
 import pytest
 from rclpy.executors import SingleThreadedExecutor
@@ -77,6 +78,7 @@ class Rig:
         self.helper.tf_out.send_static(statics)
         self.safety = Collector(self.helper, SectorScan, 'perception/safety_scan')
         self.front = Collector(self.helper, SectorScan, 'perception/sector_scan')
+        self.diagnostics = Collector(self.helper, DiagnosticArray, 'diagnostics')
         executor = SingleThreadedExecutor()
         executor.add_node(self.node)
         executor.add_node(self.helper)
@@ -227,6 +229,24 @@ def test_an_optional_lidar_dropping_out_keeps_the_memory(make):
     assert r.node.slots[1].state == slots.WRONG_FRAME
     assert not blocked(r.feed(0, r.cloud(room(), 'front_lidar', ago=0.1)))
     assert len(r.node.pipeline.memory) >= remembered  # the box is still remembered
+
+
+def test_each_lidar_has_its_status_on_diagnostics(make):
+    """Every LiDAR is a status: front OK, a waiting required rear ERROR naming its state."""
+    r = make(**two(), **{'input.timeout_sec': 5.0})  # front stays OK until the status
+    r.feed(0, r.cloud(room(), 'front_lidar'))
+
+    def statuses() -> dict:
+        arrays = list(r.diagnostics.messages)
+        return {s.name: s for s in arrays[-1].status} if arrays else {}
+
+    assert wait_for(lambda: 'perception: lidar rear' in statuses(), 3.0)
+    found = statuses()
+    front, rear = found['perception: lidar front'], found['perception: lidar rear']
+    assert front.level == DiagnosticStatus.OK and front.hardware_id == '/test/front'
+    assert rear.level == DiagnosticStatus.ERROR and 'WAITING' in rear.message
+    values = {v.key: v.value for v in rear.values}
+    assert values['state'] == 'WAITING' and values['required'] == 'True'
 
 
 def test_no_lidar_described_blocks_and_names_the_parameter(make):

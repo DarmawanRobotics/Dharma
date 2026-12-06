@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 
+from diagnostic_msgs.msg import DiagnosticArray
 from sensor_msgs.msg import PointCloud2
 from std_msgs.msg import Header
 from visualization_msgs.msg import MarkerArray
@@ -26,6 +27,7 @@ from dharma_perception.core.slots import (
 )
 from dharma_perception.inputs import INPUTS, AdapterUnavailableError, InputAdapter, InputError
 from dharma_perception.utils.conversions import sector_scan
+from dharma_perception.utils.diagnostics import PERIOD_SEC, lidar_statuses
 from dharma_perception.utils.markers import scan_markers
 from dharma_utils.config import ConfigError
 from dharma_utils.math import Pose2D
@@ -74,6 +76,8 @@ class LidarSectorNode(DharmaNode):
             self.tf.static(self.base, self.config.depth.frame)
             self.create_subscription(PointCloud2, self.config.depth.topic, self.on_depth, SENSOR)
         self.every(WATCHDOG_SEC, self._watchdog, steady=True)
+        self._diagnostics_pub = self.create_publisher(DiagnosticArray, 'diagnostics', 10)
+        self.every(PERIOD_SEC, self._diagnose, steady=True)
         self.log.info(
             'lidar sectors ready',
             lidars=[f'{s.source.name or "input"}:{s.source.topic}' for s in self.slots],
@@ -265,6 +269,11 @@ class LidarSectorNode(DharmaNode):
             reason = self.slots.blocked() or f'no usable cloud for {silent:.1f} s'
             self.log.warning('no usable LiDAR data, scans BLOCKED', reason=reason, throttle=5.0)
             self._publish(self._now(), self.pipeline.blocked(reason))
+
+    def _diagnose(self):
+        """Publish each LiDAR's state on diagnostics."""
+        stamp = self.get_clock().now().to_msg()
+        self._diagnostics_pub.publish(lidar_statuses(self.slots, stamp))
 
     def _publish(self, stamp: float, result: ScanResult):
         header = Header(frame_id=self.base, stamp=to_stamp(stamp))
