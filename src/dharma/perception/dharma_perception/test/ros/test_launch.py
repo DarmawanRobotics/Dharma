@@ -97,13 +97,7 @@ def test_fiducials_detector_selects_apriltag_or_aruco(launch):
     """fiducials_detector:=aruco runs aruco_detector_node on the throttled camera instead."""
 
     def active(**values):
-        context = LaunchContext()
-        context.launch_configurations.update({**ARGS, **values})
-        acts = launch._nodes(context)
-        on = [a for a in acts if a.condition is None or a.condition.evaluate(context)]
-        for action in on:
-            action._perform_substitutions(context)
-        return {a.node_name.split('/')[-1] for a in on}
+        return active_names(launch, **values)
 
     assert {'apriltag', 'apriltag_throttle'} <= active() and 'aruco_detector_node' not in active()
     aruco = active(fiducials_detector='aruco')
@@ -112,3 +106,44 @@ def test_fiducials_detector_selects_apriltag_or_aruco(launch):
     assert not {'apriltag', 'aruco_detector_node'} & active(fiducials='false')
     with pytest.raises(ValueError, match='fiducials_detector'):
         active(fiducials_detector='qr')
+
+
+def active_names(launch, **values) -> set:
+    """Return the names of the nodes whose condition holds for the launch arguments."""
+    context = LaunchContext()
+    context.launch_configurations.update({**ARGS, **values})
+    acts = launch._nodes(context)
+    on = [a for a in acts if a.condition is None or a.condition.evaluate(context)]
+    for action in on:
+        action._perform_substitutions(context)
+    return {a.node_name.split('/')[-1] for a in on}
+
+
+def test_boolean_arguments_take_every_boolean_word(launch):
+    """yes / on / no / off work like true / false for fiducials, draw_tags and use_sim_time."""
+    assert 'apriltag_throttle' not in active_names(launch, fiducials='off')
+    assert 'apriltag_draw_node' in active_names(launch, draw_tags='yes')
+    action = nodes(launch, use_sim_time='on')['lidar_sector_node']
+    assert effective(action, 'lidar_sector_node', ('use_sim_time',)) == {'use_sim_time': True}
+
+
+@pytest.mark.parametrize('name', ['fiducials', 'draw_tags', 'use_sim_time'])
+def test_a_word_that_is_not_a_boolean_raises(launch, name):
+    with pytest.raises(ValueError, match=name):
+        nodes(launch, **{name: 'maybe'})
+
+
+@pytest.mark.parametrize('argument', ['params_file', 'robot_params'])
+def test_a_missing_parameter_file_raises(launch, tmp_path, argument):
+    with pytest.raises(FileNotFoundError, match='does not exist'):
+        nodes(launch, **{argument: str(tmp_path / 'missing.yaml')})
+
+
+@pytest.mark.parametrize('argument', ['params_file', 'robot_params'])
+def test_a_leading_tilde_in_a_parameter_file_is_the_home_directory(
+    launch, tmp_path, monkeypatch, argument
+):
+    monkeypatch.setenv('HOME', str(tmp_path))
+    node_sections(tmp_path / 'site.yaml', {'rate_hz': 2.0}, ('apriltag_throttle',))
+    action = nodes(launch, **{argument: '~/site.yaml'})['apriltag_throttle']
+    assert effective(action, 'apriltag_throttle', ('rate_hz',)) == {'rate_hz': 2.0}
