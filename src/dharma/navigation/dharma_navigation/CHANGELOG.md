@@ -55,6 +55,15 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   longer from `base_link`; the default is 0.35 m instead of 0.75 m, the same reach for the
   default body (front 0.40 m). Before, a longer body had its emergency distance inside it.
   Migration: subtract the front (or rear) of the footprint from a configured value.
+- **Breaking:** `obstacle_avoidance_node` refuses to start, and refuses a parameter set, when
+  `shared.safe_distance` (from `base_link`) does not pass the emergency reach: the longer of
+  `robot.footprint.front` and `rear` plus `shared.emergency_distance`. Before, it only
+  compared `emergency_distance` with `safe_distance`, two distances from different origins, so
+  the emergency stop could fire outside the zone where the policies slow down.
+- The RViz emergency cone (`navigation/avoidance_markers`) is drawn at the emergency reach
+  from `base_link` and points in the direction of travel (backward while reversing). Before,
+  it was drawn at `emergency_distance` from `base_link`, inside the default body, and always
+  forward.
 - The tuning values of path shift, detours and backing up are parameters instead of module
   constants, with the old values as defaults: `path_shift.slide_gain`, `slide_min_speed`,
   `slide_tolerance`; `detour.kp_yaw`, `max_yaw_rate`, `held_sec`, `stuck_speed`,

@@ -15,6 +15,7 @@ from dharma_navigation.core.follower.backtrack import WayBack
 from dharma_navigation.core.follower.detour import Detour
 from dharma_navigation.core.scan import SectorScanData
 from dharma_navigation.core.shift.path_shift import PathShift
+from dharma_utils.config import ConfigError
 from dharma_utils.math import Pose2D
 from dharma_utils.robot import Footprint, Limits, RobotProfile
 
@@ -92,3 +93,13 @@ def test_while_reversing_the_emergency_distance_is_measured_from_the_rear_edge()
     far = SectorScanData.of(-math.pi, inc, 8.0, np.where(behind, 1.30, 8.0))
     assert POLICIES.create('vfh', shared, robot=body).update(near, math.pi).emergency
     assert not POLICIES.create('vfh', shared, robot=body).update(far, math.pi).emergency
+
+
+@pytest.mark.parametrize('name', POLICIES.names())
+def test_an_emergency_reach_beyond_safe_distance_is_refused(name):
+    """safe_distance counts from base_link, so it must pass the edge + emergency_distance."""
+    with pytest.raises(ConfigError, match='safe_distance'):
+        POLICIES.create(name, AvoidanceShared(safe_distance=1.3), robot=robot(1.0))
+    with pytest.raises(ConfigError, match='safe_distance'):  # reach 0.75 m on the default body
+        POLICIES.create(name, AvoidanceShared(safe_distance=0.5), robot=RobotProfile())
+    POLICIES.create(name, AvoidanceShared(safe_distance=1.5), robot=robot(1.0))  # reach 1.35 m

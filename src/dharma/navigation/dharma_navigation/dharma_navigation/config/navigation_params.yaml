@@ -45,7 +45,8 @@ obstacle_avoidance_node:
     # safe_distance must reach beyond where the follower guard stops for an obstacle (front +
     # safety.stop_margin + the protective distance at cruise speed), or a policy steers only
     # once the robot already stands; body_margin above the guard's safety.lateral_margin, so
-    # a chosen heading is not held by the guard.
+    # a chosen heading is not held by the guard. It must also pass the emergency reach (the
+    # longer of front and rear + emergency_distance), or the node refuses to start.
     shared.safe_distance: 1.5 # m from base_link
     # Measured from the leading footprint edge (robot.footprint.front, rear while reversing).
     shared.emergency_distance: 0.35 # m, obstacle in the frontal cone: emergency stop

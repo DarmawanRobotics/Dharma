@@ -280,6 +280,11 @@ and a lock; service calls to hooks are asynchronous.
   clear. `shared.body_margin` (0.15 m) stays above the guard's `safety.lateral_margin`
   (0.10 m) plus the quantization of the safety scan (half a 5° sector is about 0.04 m at
   1 m), so a chosen heading is not held.
+- **Emergency reach.** The emergency stop fires for an obstacle in the cone within the leading
+  footprint edge plus `shared.emergency_distance` (0.75 m from `base_link` for the default
+  body). `shared.safe_distance` must pass that reach for the longer of the front and the rear:
+  the node refuses to start, and refuses `ros2 param set`, otherwise. The RViz cone on
+  `navigation/avoidance_markers` shows the reach in the direction of travel.
 - **Limit (VFH between walls).** A heading is blocked as an infinite straight course: every
   obstacle sector within `safe_distance` blocks the headings within
   `asin((w + body_margin) / d)` of it. In a corridor whose walls are within `safe_distance` of
