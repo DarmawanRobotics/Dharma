@@ -20,8 +20,10 @@ from launch.launch_description_sources import (
 from launch.substitutions import EnvironmentVariable, LaunchConfiguration
 from launch_ros.actions import SetRemap
 
+from dharma_utils.robot import Driver
 from dharma_utils.ros.launch import group
 from robot_bringup import bringup, params, stack, wiring
+from robot_bringup.driver import topics as driver_topics
 
 PACKAGE = 'robot_bringup'
 PRESETS = ('dharma_odometry', 'config', 'presets')  # <method>.yaml: an estimator preset
@@ -37,7 +39,11 @@ ARGUMENTS = {
     'params_file': (None, '', 'parameters on top of config/stack.yaml; empty: none'),
     'use_sim_time': (None, '', 'true | false; empty: from the parameter files'),
     'log_level': (None, 'info', 'debug, info, warn, error'),
-    'robot_ns': ('ROBOT_NS', bringup.DEFAULT_ROBOT_NS, 'driver namespace (/<ns>/cmd_vel, odom)'),
+    'robot_ns': (
+        'ROBOT_NS',
+        '',
+        'driver namespace; empty: robot.driver.namespace of the robot file',
+    ),
     'robot_driver': ('ROBOT_DRIVER', '', '<package>[/<file>.launch.py]; empty: started elsewhere'),
     'odometry': (
         'ODOMETRY',
@@ -100,7 +106,12 @@ def resolve(arg, sim: bool = False):
     if sim:
         files.append(share(PACKAGE, 'config', 'sim.yaml'))
     files.append(bringup.existing_file('params_file', arg('params_file')))
-    options = _options(arg, robot_params, sim)
+    options = _options(arg, robot_params, sim, profile.driver)
+    described = profile  # the robot file as written: what the warnings compare with
+    if options.robot_ns != profile.driver.namespace.strip('/'):
+        # Nodes that read robot.driver (health's driver check, the simulator) see robot_ns too.
+        robot = wiring.robot_with_namespace(bringup.load_params(robot_params), options.robot_ns)
+        options = replace(options, robot_params=bringup.write_params(robot))
     if options.start_mapping and not options.site:
         raise bringup.BringupError('start_mapping:=true needs site:=<name>')
     written = bringup.merge_files(files)
@@ -135,11 +146,12 @@ def resolve(arg, sim: bool = False):
                 lists['tf'] = {'edges': edges}
             data = bringup.merge(data, {stack.HEALTH_NODE: {'ros__parameters': lists}})
         battery = stack.battery_health(options)
-        data = bringup.with_sensor_topic(data, stack.HEALTH_NODE, battery, defaults)
+        if battery:
+            data = bringup.with_sensor_topic(data, stack.HEALTH_NODE, battery, defaults)
     options = replace(options, params_file=bringup.write_params(data))
     used = ', '.join(f for f in files if f)
     odometry = None if sim else options.odometry  # sim: the simulator is the odometry
-    conflicts = bringup.description_conflicts(profile, options.robot_ns, odometry)
+    conflicts = bringup.description_conflicts(described, options.robot_ns, odometry)
     unused = bringup.unused_bringup(bringup.load_params(robot_params))
     notes = [
         LogInfo(
@@ -216,12 +228,16 @@ def package_file(value: str) -> str:
     return path
 
 
-def _options(arg, robot_params: str, sim: bool) -> stack.Options:
+def _options(arg, robot_params: str, sim: bool, driver: Driver) -> stack.Options:
     """Return the validated bringup arguments (params_file is set once the files are merged)."""
+    described = driver_topics(arg('robot_ns'), driver)
     return stack.Options(
         robot_params=robot_params,
         params_file='',
-        robot_ns=bringup.resolve_namespace(arg('robot_ns')),
+        robot_ns=described.namespace,
+        cmd_vel_topic=described.cmd_vel,
+        odom_topic=described.odom,
+        battery_topic=described.battery,
         odometry='external'
         if sim
         else bringup.resolve_odometry(arg('odometry'), bringup.described_method(robot_params)),
@@ -256,7 +272,7 @@ def include_action(include: stack.Include) -> GroupAction:
 
 
 def driver_action(value: str, options: stack.Options) -> GroupAction | None:
-    """Return the robot driver launch with namespace:=<robot_ns>, or None when unset."""
+    """Return the robot driver launch with namespace:=<driver namespace>, or None when unset."""
     driver = bringup.resolve_driver(value)
     if driver is None:
         return None
@@ -264,7 +280,11 @@ def driver_action(value: str, options: stack.Options) -> GroupAction | None:
     path = share(package, 'launch', launch_file)
     if not os.path.isfile(path):
         raise bringup.BringupError(f'robot_driver: {path} does not exist')
-    args = stack.non_empty({'namespace': options.robot_ns, 'use_sim_time': options.use_sim_time})
+    # namespace always reaches the driver, even empty: dropped, its own default would apply.
+    args = {
+        'namespace': options.robot_ns,
+        **stack.non_empty({'use_sim_time': options.use_sim_time}),
+    }
     source = AnyLaunchDescriptionSource(path)
     launch = IncludeLaunchDescription(source, launch_arguments=args.items())
     return isolated([launch])

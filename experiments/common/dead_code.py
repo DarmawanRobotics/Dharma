@@ -25,7 +25,6 @@ ALLOWED = {
     'robot.CMD_VEL_TYPES': 'choices of robot.driver.cmd_vel_type',
     'robot.KINEMATICS': 'choices of robot.kinematics',
     'robot.ODOMETRY_MODES': 'choices of robot.odometry.mode',
-    'robot.Driver': 'section of RobotProfile',
     'robot.Frames': 'section of RobotProfile',
     'robot.OdometrySource': 'section of RobotProfile',
     'math.LegacyGenerator': 'what default_rng returns on numpy < 1.17 (Foxy)',

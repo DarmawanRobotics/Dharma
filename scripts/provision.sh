@@ -138,7 +138,7 @@ env_template() {
     printf '%s\n' \
         "# $SERVICE_NAME.service environment (also read by bash): no comments after values" \
         "ROS_DISTRO=$ROS_DISTRO" 'ROS_DOMAIN_ID=0' 'RMW_IMPLEMENTATION=rmw_fastrtps_cpp' \
-        'ROBOT_NS=robot' 'ROBOT_DRIVER=' 'ODOMETRY=' 'SITE=' "SITES_DIR=$HOME/sites" \
+        'ROBOT_NS=' 'ROBOT_DRIVER=' 'ODOMETRY=' 'SITE=' "SITES_DIR=$HOME/sites" \
         'OPENBLAS_NUM_THREADS=1' 'OMP_NUM_THREADS=1'
 }
 service_unit() {
@@ -180,7 +180,7 @@ check_service() {
 install_service() {
     if [[ ! -f "$ENV_FILE" ]]; then
         env_template | $SUDO install -D -m 640 -g "$(id -gn)" /dev/stdin "$ENV_FILE"
-        log "created $ENV_FILE: set ROBOT_DRIVER, ROBOT_NS and SITE"
+        log "created $ENV_FILE: set ROBOT_DRIVER and SITE (ROBOT_NS, ODOMETRY empty: the robot file)"
     fi
     service_unit | $SUDO tee "$SERVICE_FILE" > /dev/null
     $SUDO systemctl daemon-reload

@@ -75,13 +75,41 @@ def test_shared_overrides_are_flagged(packages, tmp_path):
 
 def test_robot_file_facts_the_launch_does_not_use_are_flagged(packages, tmp_path, template_robot):
     robot = ROOT / 'test' / 'unit' / 'data' / 'livox3.yaml'
-    actions = load_launch('robot.launch.py').launch_setup(context(robot_params=str(robot)))
+    launch = load_launch('robot.launch.py')
+    actions = launch.launch_setup(context(robot_params=str(robot), robot_ns='robot'))
     notes = [text(a.msg) for a in actions if isinstance(a, LogInfo)]
     assert any('robot.driver.namespace ""' in n and 'robot_ns:=robot' in n for n in notes), notes
     assert not [n for n in notes if 'cmd_vel_type' in n], notes  # the mux publishes either type
     assert any('"bringup" run: not used yet' in n for n in notes), notes
     shipped = load_launch('robot.launch.py').launch_setup(context(robot_params=template_robot))
     assert not [a for a in shipped if isinstance(a, LogInfo) and 'robot file' in text(a.msg)]
+
+
+def test_driver_topics_follow_the_robot_file(packages, tmp_path):
+    # livox3: namespace "", /cmd_vel, /wheel/odom, no battery
+    robot = ROOT / 'test' / 'unit' / 'data' / 'livox3.yaml'
+    actions = load_launch('robot.launch.py').launch_setup(context(robot_params=str(robot)))
+    assert include_arguments(actions, 'dharma_control')['cmd_vel_topic'] == '/cmd_vel'
+    navigation = include_arguments(actions, 'dharma_navigation')
+    assert navigation['odom_topic'] == '/wheel/odom'
+    assert navigation['battery_topic'] == '/_none/battery'  # a hidden topic, never /battery
+    assert include_arguments(actions, 'dharma_odometry')['leg_odom_topic'] == '/wheel/odom'
+    assert not [t for t in health_topics(actions) if 'battery' in t]
+
+
+def test_an_empty_driver_command_topic_stops_the_launch(packages, tmp_path, template_robot):
+    # control.launch.py would publish cmd_vel in its own namespace (/cmd_vel) without a word
+    data = bringup.load_params(template_robot)
+    data['/**']['ros__parameters']['robot']['driver']['cmd_vel_topic'] = ''
+    robot = tmp_path / 'robot.yaml'
+    robot.write_text(yaml.safe_dump(data))
+    launch = load_launch('robot.launch.py')
+    with pytest.raises(bringup.BringupError, match=r'robot\.driver\.cmd_vel_topic'):
+        launch.launch_setup(context(robot_params=str(robot)))
+    data['/**']['ros__parameters']['robot']['driver']['cmd_vel_type'] = ''
+    robot.write_text(yaml.safe_dump(data))
+    with pytest.raises(bringup.BringupError, match=r'robot\.driver\.cmd_vel_type'):
+        launch.launch_setup(context(robot_params=str(robot)))
 
 
 def test_invalid_arguments_stop_the_launch(packages):
@@ -103,6 +131,19 @@ def test_driver_include(packages):
     driver.write_text(STUB)
     actions = launch.launch_setup(context(robot_driver='my_driver'))
     assert includes(actions)[0] == 'my_driver'
+
+
+def test_the_driver_gets_an_empty_namespace_too(packages, tmp_path):
+    # Dropped, the driver launch would fall back to its own default namespace (often robot).
+    driver = packages / 'share' / 'my_driver' / 'launch' / 'bringup.launch.py'
+    driver.parent.mkdir(parents=True, exist_ok=True)
+    driver.write_text(STUB)
+    robot = ROOT / 'test' / 'unit' / 'data' / 'livox3.yaml'  # robot.driver.namespace ""
+    launch = load_launch('robot.launch.py')
+    actions = launch.launch_setup(context(robot_driver='my_driver', robot_params=str(robot)))
+    assert include_arguments(actions, 'my_driver')['namespace'] == ''
+    actions = launch.launch_setup(context(robot_driver='my_driver', robot_ns='fleet/r1'))
+    assert include_arguments(actions, 'my_driver')['namespace'] == 'fleet/r1'
 
 
 def test_sim_launch_adds_the_simulator(packages):
@@ -144,6 +185,20 @@ def test_health_watches_the_battery_of_robot_ns(packages):
         topics = health_topics(actions)
         assert '/foo/battery:0.5:0' in topics, name
         assert not [t for t in topics if t.startswith('/robot/battery')], name
+
+
+def test_nodes_read_the_namespace_of_robot_ns(packages):
+    # Health's driver check and the simulator read robot.driver from robot_params.
+    launch = load_launch('sim.launch.py')
+    sim = {**launch.SIM_DEFAULTS, 'world': '', 'scenario': '', 'rviz': 'false'}
+    for name, extra in (('robot.launch.py', {}), ('sim.launch.py', sim)):
+        actions = load_launch(name).launch_setup(context(**extra, robot_ns='fleet/r1'))
+        for package in ('dharma_health', 'dharma_control', *(['dharma_sim'] if extra else [])):
+            robot_params = include_arguments(actions, package)['robot_params']
+            robot = bringup.load_params(robot_params)['/**']['ros__parameters']['robot']
+            assert robot['driver']['namespace'] == 'fleet/r1', (name, package)
+        notes = [text(a.msg) for a in actions if isinstance(a, LogInfo)]
+        assert any('robot_ns:=fleet/r1' in n for n in notes), notes  # still named
 
 
 def test_a_listed_battery_entry_is_kept(packages, tmp_path):

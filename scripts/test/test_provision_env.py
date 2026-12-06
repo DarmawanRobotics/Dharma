@@ -21,3 +21,10 @@ def test_the_service_environment_leaves_the_estimator_to_the_robot_file():
     env = env_template()
     assert 'ODOMETRY' in env
     assert env['ODOMETRY'] == ''
+
+
+def test_the_service_environment_leaves_the_namespace_to_the_robot_file():
+    # A set ROBOT_NS replaces robot.driver.namespace on every provisioned robot.
+    env = env_template()
+    assert 'ROBOT_NS' in env
+    assert env['ROBOT_NS'] == ''

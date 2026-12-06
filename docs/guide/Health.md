@@ -53,11 +53,11 @@ ros2 run rqt_robot_monitor rqt_robot_monitor
   robot layout gets the same lists: it starts every package with the files
   `python3 -m robot_bringup.tmux` resolves as `robot.launch.py` does. `sim.launch.py` keeps the
   lists of `config/sim.yaml`.
-- **Battery.** The bringup adds the driver's battery to `sensors.topics`,
-  `/<robot_ns>/battery:0.5:0` (`/robot/battery` by default): a driver that never publishes it, or
-  below 0.4 Hz, is a warning `sensor:/<robot_ns>/battery` at full speed instead of a silent
-  low-battery handling that never fires. To change its rate, list the same topic in
-  `sensors.topics` of your stack file; the bringup then keeps your entry.
+- **Battery.** The bringup adds the driver's battery (`robot.driver.battery_topic`) to
+  `sensors.topics`, `<topic>:0.5:0` (`/robot/battery` by default; none when the topic is empty):
+  a driver that never publishes it, or below 0.4 Hz, is a warning `sensor:<topic>` at full speed
+  instead of a silent low-battery handling that never fires. To change its rate, list the same
+  topic in `sensors.topics` of your stack file; the bringup then keeps your entry.
 - **Nodes** are named fully qualified (`/robot/control_mux_node`); the bringup adds every node it
   starts to `nodes.expected`.
 

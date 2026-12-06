@@ -30,8 +30,8 @@ ros2 launch robot_bringup sim.launch.py rviz:=true scenario:=person_crossing
 | `robot_params`                 | `config/robot.yaml`   | robot file (profile, driver, sensors, odometry); `sim.launch.py` without it: dharma_sim's simulated robot (`config/robot.yaml` of dharma_sim)               |
 | `params_file`                  |                       | parameters on top of `config/stack.yaml`                                                                                                                    |
 | `use_sim_time` / `log_level`   | / `info`              |                                                                                                                                                             |
-| `robot_ns`                     | `robot` (`ROBOT_NS`)  | driver namespace: `/<ns>/cmd_vel`, `/<ns>/odom`, `/<ns>/battery`                                                                                            |
-| `robot_driver`                 | (`ROBOT_DRIVER`)      | `<package>[/<file>.launch.py]` (default file `bringup.launch.py`), started with `namespace:=<robot_ns>`; empty: started elsewhere                           |
+| `robot_ns`                     | (`ROBOT_NS`)          | driver namespace, replaces `robot.driver.namespace`; empty: the robot file's (`robot`)                                                                      |
+| `robot_driver`                 | (`ROBOT_DRIVER`)      | `<package>[/<file>.launch.py]` (default file `bringup.launch.py`), started with `namespace:=<namespace>`, also an empty one; empty: started elsewhere       |
 | `odometry`                     | (`ODOMETRY`)          | `fast_lio`, `leg_kilo` or `external`, replaces `robot.odometry.method`; empty: the robot file's (`""`: `external`; not set: `fast_lio`) (robot launch only) |
 | `site` / `sites_dir`           | (`SITE`, `SITES_DIR`) | empty: from the parameter files (or the last site)                                                                                                          |
 | `start_mapping`                | `false`               | map `site` from the start when it is new (odometry keeps its map)                                                                                           |
@@ -50,12 +50,12 @@ What the launch does:
    other than `urdf` (a string), `launch` and `run` (lists of strings) stop the launch with the
    reason); the start line names the described LiDAR and odometry method. A field that must be
    measured (`base_height`, the footprint and the limits, `bringup.MEASURED`) and is missing from
-   `robot_params` stops the launch too; the error names every missing one. The launch still
-   follows `robot_ns` and a set `odometry`: it warns when `robot.driver.namespace`, a driver
-   topic (resolved: `/<namespace>/cmd_vel`, `odom`, `battery`) or `robot.odometry.method` say
-   otherwise (empty method equals `external`; the simulator's
-   odometry is not compared), and it names every set parameter of the `bringup` section as not
-   used yet (start those drivers elsewhere, e.g. with `robot_driver`). The template's
+   `robot_params` stops the launch too; the error names every missing one. The driver topics
+   come from `robot.driver` (a set `robot_ns` replaces its namespace, also in the robot file the
+   nodes get; relative topics move with it). The launch still follows a set `odometry`: it warns when `robot_ns` or
+   `robot.odometry.method` differ from the robot file (empty method equals `external`; the
+   simulator's odometry is not compared), and it names every set parameter of the `bringup`
+   section as not used yet (start those drivers elsewhere, e.g. with `robot_driver`). The template's
    `config/robot.yaml` has none of the measured fields, so `robot.launch.py` does not launch
    until the robot is measured; `sim.launch.py` uses dharma_sim's simulated robot unless
    `robot_params` is set.
@@ -72,7 +72,8 @@ What the launch does:
    parameter is reported; a section keyed `/**/<node>` or `/<node>` is the section `<node>`),
    adds every started node to the health monitor's `nodes.expected` (names already listed there,
    e.g. the driver's, are kept) and the driver's battery
-   `/<robot_ns>/battery:0.5:0` to its `sensors.topics` (unless that topic is listed already), and
+   `<battery_topic>:0.5:0` to its `sensors.topics` (unless that topic is listed already; none
+   without a battery topic), and
    reports sections that match no node (typos) and `/**` parameters besides `robot.*`: Foxy
    applies a node's own section after `/**` whatever the file order, so put overrides under the
    node name.
@@ -81,8 +82,15 @@ What the launch does:
    `robot_params`, the merged `params_file` and only the arguments that are set. Each include runs
    in its own launch scope: no argument of this launch leaks into a package launch (Foxy has no
    `GroupAction(forwarding=False)`: the scope unsets this launch's arguments instead).
-5. Remaps the control mux's `cmd_vel` to `/<robot_ns>/cmd_vel` (the only publisher); navigation
-   reads `/<robot_ns>/battery` and `/<robot_ns>/odom`, the odometry monitor `/<robot_ns>/odom`.
+5. Points the control mux's `cmd_vel` at the driver's `cmd_vel_topic` (the only publisher);
+   navigation reads its `battery_topic` and `odom_topic`, the odometry monitor its `odom_topic`
+   (relative names under the driver namespace, `/x` as written). An empty `cmd_vel_topic` stops
+   the launch. An empty `odom_topic` or `battery_topic` means the driver has none: navigation
+   subscribes the hidden topic `/_none/odom` or `/_none/battery`, which nothing publishes
+   (navigation always subscribes both, and without the argument it would read `/odom` or
+   `/battery`), the odometry monitor's speed test stays off and health watches no battery.
+   The tmux layouts, which start the package launches without this launch, read the same
+   values from `python3 -m robot_bringup.driver <robot file> [robot_ns]` (shell assignments).
 
 A robot driver package provides `launch/bringup.launch.py` (or the file named) accepting
 `namespace`; it publishes `/<ns>/odom`, `/<ns>/battery`, the LiDAR and IMU, the URDF TF, and

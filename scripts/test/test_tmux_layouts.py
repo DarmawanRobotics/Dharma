@@ -37,7 +37,7 @@ def test_robot_layout_starts_what_the_robot_file_describes():
     layout = yaml.safe_load((TMUX / 'robot.yaml').read_text())
     assert layout['environment']['ODOMETRY'] == ''  # empty: robot.odometry.method of the file
     assert 'python3 -m robot_bringup.tmux' in layout['setup']
-    assert 'robot.yaml' not in layout['setup'] and 'stack.yaml' not in layout['setup']
+    assert 'BRINGUP_ARGS=' not in layout['setup'] and 'stack.yaml' not in layout['setup']
     commands = [
         pane['shell_command']
         for window in layout['windows']

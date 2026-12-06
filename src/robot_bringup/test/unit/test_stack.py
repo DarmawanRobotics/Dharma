@@ -52,14 +52,35 @@ def test_empty_arguments_are_never_passed():
     assert 'start_mapping' not in mapping  # the parameter files decide
 
 
-def test_robot_namespace_topics():
-    includes = by_package(stack.compose(options(robot_ns='lite3')))
+def test_driver_topics():
+    topics = {'cmd_vel_topic': '/lite3/cmd_vel', 'odom_topic': '/lite3/odom'}
+    o = options(robot_ns='lite3', battery_topic='/lite3/battery', **topics)
+    includes = by_package(stack.compose(o))
     assert includes['dharma_odometry'].arguments['leg_odom_topic'] == '/lite3/odom'
     nav = includes['dharma_navigation'].arguments
     assert (nav['battery_topic'], nav['odom_topic']) == ('/lite3/battery', '/lite3/odom')
     # the control mux is the only publisher of the driver's cmd_vel
     assert includes['dharma_control'].arguments['cmd_vel_topic'] == '/lite3/cmd_vel'
     assert all(not i.remappings for i in includes.values())
+    assert stack.battery_health(o) == '/lite3/battery:0.5:0'
+
+
+def test_driver_without_namespace_or_battery():
+    o = options(robot_ns='', cmd_vel_topic='/cmd_vel', odom_topic='/wheel/odom', battery_topic='')
+    includes = by_package(stack.compose(o))
+    assert includes['dharma_odometry'].arguments['leg_odom_topic'] == '/wheel/odom'
+    nav = includes['dharma_navigation'].arguments
+    assert nav['odom_topic'] == '/wheel/odom'
+    # navigation remaps its 'battery' to battery_topic; left out, it would read /battery
+    assert nav['battery_topic'] == '/_none/battery'
+    assert includes['dharma_control'].arguments['cmd_vel_topic'] == '/cmd_vel'
+    assert stack.battery_health(o) == ''
+
+
+def test_a_driver_without_odometry_gives_navigation_a_topic_nobody_publishes():
+    includes = by_package(stack.compose(options(odom_topic='')))
+    assert includes['dharma_navigation'].arguments['odom_topic'] == '/_none/odom'
+    assert 'leg_odom_topic' not in includes['dharma_odometry'].arguments  # the speed test is off
 
 
 def test_mapping_site_and_odometry():
@@ -134,9 +155,9 @@ def test_sim_sends_no_true_initial_pose():
     assert data['sim_robot_node']['ros__parameters']['initial_pose_hz'] == 0.0
 
 
-def test_health_watches_the_battery_of_robot_ns():
+def test_health_watches_the_battery_of_the_driver():
     """A driver that never publishes its battery is a health warning, not silence."""
-    assert stack.battery_health(options(robot_ns='foo')) == '/foo/battery:0.5:0'
+    assert stack.battery_health(options(battery_topic='/foo/battery')) == '/foo/battery:0.5:0'
     topic, min_hz, max_age = stack.battery_health(options()).split(':')
     assert topic == f'/{bringup.DEFAULT_ROBOT_NS}/battery'
     assert float(min_hz) > 0.0 and float(max_age) == 0.0

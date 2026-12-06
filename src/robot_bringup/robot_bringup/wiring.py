@@ -55,6 +55,12 @@ def robot_with_preset(robot: dict, preset: dict) -> dict:
     return merge(shared, {k: v for k, v in robot.items() if k == WILDCARD})
 
 
+def robot_with_namespace(robot: dict, namespace: str) -> dict:
+    """Return the robot file with robot.driver.namespace replaced (a robot_ns argument)."""
+    driver = {'robot': {'driver': {'namespace': namespace}}}
+    return merge(robot, {WILDCARD: {'ros__parameters': driver}})
+
+
 def preset_nodes(preset: dict) -> dict:
     """Return the preset's node sections (below the stack file)."""
     return node_sections({k: v for k, v in preset.items() if k not in (PRESET_SECTION, WILDCARD)})

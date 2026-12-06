@@ -12,14 +12,14 @@ versions follow [SemVer](https://semver.org).
   each in its own section) and `robot.odometry` (FAST-LIO on `main`), and the start line lists the
   LiDAR and the described odometry method. The stack reads one LiDAR topic: a robot file that lists
   more than one stops the launch and says to merge the clouds into one topic on the robot side
-  (driver or vendor). `robot.launch.py` derives the sensor, estimator and
-  frame parameters from it (see Changed). The launch warns where it does not follow the file: a
-  `robot.driver.namespace` other than `robot_ns`, a driver topic other than `/<robot_ns>/cmd_vel`,
-  `odom` or `battery`, a set `odometry` argument other than `robot.odometry.method` (empty equals
-  `external`; not compared in the simulator), and every set parameter of the `bringup` section
-  (drivers and launch files written there are not started yet). The guide's Robot Profile page
-  documents the format; three example robots sit in the bringup's test data. The command type
-  `cmd_vel_type` draws no warning: the mux publishes `Twist` or `TwistStamped` as the file says.
+  (driver or vendor). `robot.launch.py` derives the sensor, estimator and frame parameters and the
+  driver topics from it (see Changed). The launch warns where it does not follow the file: a set
+  `robot_ns` other than `robot.driver.namespace`, a set `odometry` argument other than
+  `robot.odometry.method` (empty equals `external`; not compared in the simulator), and every set
+  parameter of the `bringup` section (drivers and launch files written there are not started yet).
+  The guide's Robot Profile page documents the format; three example robots sit in the bringup's
+  test data. The command type `cmd_vel_type` draws no warning: the mux publishes `Twist` or
+  `TwistStamped` as the file says.
 - `dharma_bringup` in `dharma.repos`, in the `system` layer: the composition of the stack as its
   own package, which the template's thin launch files will use next. The guide's repository table
   lists it, and the token step of the product guide says that a token made for selected
@@ -32,10 +32,11 @@ versions follow [SemVer](https://semver.org).
   `log.get_logger`. `common/dead_code.py` lists the names kept on purpose (`ALLOWED`, each with
   its reader or tracked pull request) and the dead names that still wait for their removal from
   `dharma_utils` (`REMOVE`, T9); an entry that gains a caller or leaves `__all__` fails the check.
-- Health watches the driver's battery: the bringup adds `/<robot_ns>/battery:0.5:0` to the
+- Health watches the driver's battery: the bringup adds `<battery_topic>:0.5:0` (the resolved
+  `robot.driver.battery_topic`, `/robot/battery` in the template; nothing when it is empty) to the
   health monitor's `sensors.topics` (unless the stack file lists that topic already), so a driver
-  that does not publish its battery is a warning (`sensor:/<robot_ns>/battery`, full speed)
-  instead of navigation's battery handling staying silent.
+  that does not publish its battery is a warning (`sensor:<battery_topic>`, full speed) instead of
+  navigation's battery handling staying silent.
 - `dharma_console` in `dharma.repos`: menuconfig for a product's site and env files from the
   nodes' typed parameters, and a live terminal monitor of the stack with a report file.
 - Documentation site: `docs/site` builds the guide, the READMEs and the PDFs into a VitePress
@@ -90,6 +91,24 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- **Breaking:** the bringup takes the driver topics from `robot.driver` of the robot file: the
+  control mux publishes `cmd_vel_topic`, navigation reads `battery_topic` and `odom_topic`, the
+  odometry monitor's speed test `odom_topic`, health watches `battery_topic` (no entry when it is
+  empty), and `robot_driver` starts with the described namespace, an empty one too (`namespace:=`,
+  as in the tmux layout), so the driver never falls back to its own default namespace. The namespace
+  may be empty and a topic absolute (`/cmd_vel`). The `robot_ns` argument (`ROBOT_NS`) now defaults
+  to empty, meaning the robot file's namespace, instead of `robot`; a set value replaces it, with a
+  warning when it differs, and every node (and the simulator) gets a robot file whose
+  `robot.driver.namespace` is that value, so health's driver check watches the topics the mux
+  publishes. An empty `cmd_vel_topic` stops the launch, since the control mux would publish
+  `/cmd_vel` instead. An empty `odom_topic` or `battery_topic` means the driver has none: navigation
+  subscribes the hidden topic `/_none/odom` or `/_none/battery`, which nothing publishes, instead of
+  falling back to `/odom` or `/battery`. `scripts/provision.sh` writes `ROBOT_NS=` into a new
+  service environment (an existing one with `ROBOT_NS=robot` keeps replacing the file's namespace),
+  the tmux layouts leave it empty and take the driver namespace and topics from the robot file
+  (`python3 -m robot_bringup.driver`) instead of building `/${ROBOT_NS}/...`, and
+  `scripts/init_project.py --robot-ns` writes the namespace into the product's robot file. The
+  template's values give the previous topics (`/robot/cmd_vel`, `/robot/odom`, `/robot/battery`).
 - `robot.launch.py` derives package parameters from the robot file (`robot_bringup/wiring.py`):
   health watches the described LiDAR at half its rate and the estimator's odometry at 0.8 of its
   rate (the driver's `odom_topic` when `robot.odometry.topic` is empty; a WARNING names

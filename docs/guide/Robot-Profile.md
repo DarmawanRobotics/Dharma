@@ -152,7 +152,7 @@ robot: # under /**: ros__parameters:, next to the profile above
 | Parameter                                             | Default                      | Meaning                                                                       |
 | ----------------------------------------------------- | ---------------------------- | ----------------------------------------------------------------------------- |
 | `driver.namespace`                                    | `robot`                      | namespace of the driver topics; may be empty                                  |
-| `driver.cmd_vel_topic`, `odom_topic`, `battery_topic` | `cmd_vel`, `odom`, `battery` | relative: under the namespace; `/x`: as written; empty: none                  |
+| `driver.cmd_vel_topic`, `odom_topic`, `battery_topic` | `cmd_vel`, `odom`, `battery` | relative: under the namespace; `/x`: as written; empty: none (not cmd_vel)    |
 | `driver.cmd_vel_type`                                 | `twist`                      | `twist` or `twist_stamped`                                                    |
 | `sensors.lidars`                                      | none                         | the LiDAR's name: exactly one on `robot.launch.py` (none or several stop it)  |
 | `sensors.imus`                                        | none                         | names; no IMU: `[""]`                                                         |
@@ -217,13 +217,25 @@ preset file, when `topic` (and for `mode: bridge` `world_frame` and `body_frame`
 robot file describes one LiDAR (see the rules above). `sim.launch.py` derives nothing; the
 simulator has its own parameters.
 
-The driver topics still follow `robot_ns`. The launch warns at start where it does not follow
-the file: when `driver.namespace` differs from `robot_ns`, when a driver topic differs from
-`/<robot_ns>/cmd_vel`, `odom` or `battery`, when a set `odometry` argument differs from
-`odometry.method` (empty equals `external`), and for every set parameter of the `bringup`
-section, which no launch reads yet: the drivers and launch files written there are not started,
-start them elsewhere (for example with `robot_driver`). `cmd_vel_type` draws no warning: the
-control mux publishes `cmd_vel` as `Twist` or `TwistStamped`, as the file says.
+Both launch files take the driver topics from `robot.driver`: the control mux publishes
+`cmd_vel_topic`, navigation reads `battery_topic` and `odom_topic`, the odometry monitor
+`odom_topic`, health watches `battery_topic`, and `robot_driver` is started with
+`namespace:=<driver.namespace>`. A set `robot_ns` argument (or `ROBOT_NS`) replaces
+`driver.namespace`; relative topics move with it, and every node and the simulator get a robot
+file with that namespace, so nodes that read `robot.driver` (health's driver check) agree. An
+empty `cmd_vel_topic` stops the launch. An
+empty `odom_topic` or `battery_topic` means none: navigation subscribes the hidden topic
+`/_none/odom` or `/_none/battery`, which nothing publishes, and health watches no battery. The
+tmux layouts (`scripts/start_tmux.sh`) take the same namespace and topics from the robot file
+(`python3 -m robot_bringup.driver <robot file> [robot_ns]`). The service environment that
+`scripts/provision.sh` writes and the layouts leave `ROBOT_NS` empty. The launch warns at start
+where it does not follow the file: when `robot_ns` differs from `driver.namespace`, when a set
+`odometry` argument differs from `odometry.method` (empty equals `external`), and for every set
+parameter of the `bringup` section, which no launch reads yet: the drivers and launch files
+written there are not started, start them elsewhere (for example with `robot_driver`).
+`cmd_vel_type` draws no warning: the control mux publishes `cmd_vel` as `Twist` or
+`TwistStamped`, as the file says.
+
 Robots with two RoboSense Airy or three Livox Mid-360 (each merged into one topic by a node of
 the robot) or one Ouster are described in `src/robot_bringup/test/unit/data/`. The Livox driver
 does not merge: with `multi_topic:=0` it puts every sensor's scans and IMU on the shared

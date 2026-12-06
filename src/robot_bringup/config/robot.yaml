@@ -32,7 +32,7 @@
         odom: odom
         base: base_link
       # The robot driver: its namespace and topics (relative: under the namespace; '/x': as
-      # written; empty: none).
+      # written; an empty odom or battery topic: none; cmd_vel_topic must be set).
       driver:
         namespace: robot
         cmd_vel_topic: cmd_vel
