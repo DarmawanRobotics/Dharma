@@ -98,7 +98,8 @@ def removed(rel: str, o: Options) -> bool:
 PKG = f'src/{PLACEHOLDER}'
 EDITS = (
     (f'{PKG}/config/bringup.yaml', r'(?m)^robot_ns: [^ #]*', 'robot_ns: {ns}'),
-    ('scripts/provision.sh', r"'ROBOT_NS=[^']*'", "'ROBOT_NS={ns}'"),
+    # the driver namespace lives in the robot file; an empty ROBOT_NS leaves it to the file
+    (f'{PKG}/config/robot.yaml', r'(?m)^(        namespace:) .*$', r'\1 {ns}'),
     ('compose.yaml', r'(?m)^name: .*$', 'name: {slug}'),
     ('compose.yaml', r'dharma-dev', '{slug}-dev'),
     ('compose.yaml', r'hostname: dharma-', 'hostname: {slug}-'),
