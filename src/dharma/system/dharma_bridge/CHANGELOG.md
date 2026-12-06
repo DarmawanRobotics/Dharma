@@ -13,3 +13,7 @@ follow [SemVer](https://semver.org).
   counter bound, the ASDU with an exact length, and the elements (three float32, the test time,
   JSON objects with a size limit, stream segments). Tested against the app's test vectors, copied
   to `test/vectors/protocol_v2.json` with their origin and a pinned SHA-256.
+- `core/crypto.py`: X25519 and ChaCha20-Poly1305 from pyca `cryptography` (rosdep key
+  `python3-cryptography`), SHA-256, HMAC and Noise's HKDF from the standard library. A shared
+  secret of all zero bytes (a point of low order) gives no secret. Checked with the RFC 7748
+  and RFC 8439 vectors.
