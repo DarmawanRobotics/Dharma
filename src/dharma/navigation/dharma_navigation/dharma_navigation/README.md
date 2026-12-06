@@ -86,7 +86,9 @@ or `AvoidancePolicy` (with a `Config` dataclass) and register it under the entry
    plan without moving. The robot pose is used only when TF is younger than `tf_timeout_sec`;
    `go_to` and `plan` wait up to `pose_wait_sec` for one (TF may lag right after LOCALIZED)
    before refusing, on the services' thread (TF, status and cancel keep running); a parameter
-   change rebuilds the costmap.
+   change rebuilds the costmap. Each input has a mutually exclusive callback group of its own
+   and no QoS event handlers: on Jazzy either one makes the multi-threaded executor busy-wake
+   and delays TF and services.
 
 ## Follower
 
