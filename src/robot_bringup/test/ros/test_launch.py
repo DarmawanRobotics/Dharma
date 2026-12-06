@@ -19,7 +19,10 @@ from robot_bringup import bringup, launch_utils, stack
 ROOT = Path(__file__).resolve().parents[2]
 CONTRACT = {'params_file', 'robot_params', 'use_sim_time', 'log_level'}
 # dharma_health's defaults as the stub share serves them (config/health_params.yaml).
-HEALTH = {'sensors': {'topics': ['/livox/lidar:5.0', '/Odometry:8.0']}}
+HEALTH = {
+    'sensors': {'topics': ['/livox/lidar:5.0', '/Odometry:8.0']},
+    'degradation': {'rules': ['sensor:/livox/lidar=0.5', 'sensor:/Odometry=0.5', 'tf:*=0.5']},
+}
 STUB = """from launch import LaunchDescription
 
 

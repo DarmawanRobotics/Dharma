@@ -95,8 +95,10 @@ versions follow [SemVer](https://semver.org).
   node as `robot_params`, so `config/robot.yaml` no longer restates what FAST-LIO publishes. The
   launch stops when the description does not fit the preset (number of LiDARs, a missing IMU, a
   LiDAR type the preset is not tuned for without `odometry.params_file`) or lists more than one
-  LiDAR. `config/stack.yaml` no longer lists the LiDAR and odometry topics and rules of health;
-  a stack or `params_file` entry for a derived parameter still wins, with a warning. The values
+  LiDAR. `config/stack.yaml` no longer sets health's `sensors.topics` and `degradation.rules`:
+  `robot.launch.py` derives them, and the tmux robot layout, which starts health without the
+  bringup, keeps `dharma_health`'s defaults. A stack or `params_file` entry for a derived
+  parameter still wins, with a warning. The values
   for today's robot equal the previous ones; `sim.launch.py` derives nothing.
 - **Breaking:** the bringup checks the description in the robot file (`bringup.robot_description`)
   and stops the launch, naming the parameter, on a section of an unlisted sensor, an unknown
