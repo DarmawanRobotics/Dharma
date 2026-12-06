@@ -56,6 +56,11 @@ class Pose2D:
         return planar_transform(self.x, self.y, self.yaw)
 
     @staticmethod
+    def from_array(values) -> Pose2D:
+        """Build from [x, y, yaw]."""
+        return Pose2D(float(values[0]), float(values[1]), wrap_angle(float(values[2])))
+
+    @staticmethod
     def from_matrix(m: np.ndarray) -> Pose2D:
         """Build from the planar part of a 4x4 transform."""
         return Pose2D(float(m[0, 3]), float(m[1, 3]), yaw_of(m))
