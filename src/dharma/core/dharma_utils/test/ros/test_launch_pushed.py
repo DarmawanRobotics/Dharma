@@ -26,7 +26,7 @@ def _context(pushed: str | None) -> LaunchContext:
     return context
 
 
-def _launched(parameters: list, pushed: str | None) -> dict:
+def _launched(parameters: list, pushed: str | None, namespace: str | None = None) -> dict:
     """Return the values rcl gives a Node(name=NAME) started by real launch_ros in context."""
     context = _context(pushed)
     action = Node(package='p', executable='e', name=NAME, parameters=parameters)
@@ -38,7 +38,7 @@ def _launched(parameters: list, pushed: str | None) -> dict:
     try:
         probe = rclpy.create_node(
             NAME,
-            namespace=dl.node_namespace(context),
+            namespace=dl.node_namespace(context) if namespace is None else namespace,
             cli_args=args,
             automatically_declare_parameters_from_overrides=True,
         )
@@ -76,6 +76,22 @@ def test_parameters_reach_a_pushed_node_without_a_namespace(
     assert _launched(params, pushed) == expected
 
 
+@pytest.mark.parametrize('rewrite', [False, True])
+def test_parameters_keep_plain_wildcards_for_a_node_namespaced_another_way(
+    tmp_path, monkeypatch, rewrite
+):
+    """A node that gets its namespace without PushRosNamespace still gets every '/**' value."""
+    if rewrite:
+        monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
+    defaults = _file(tmp_path, 'defaults', {'/other': {'mode': 'd'}})
+    robot = _file(tmp_path, 'robot', {'/**': {'mode': 'robot', 'plain': 'robot'}})
+    site = _file(tmp_path, 'site', {'/**': {'mode': 'site'}})
+    params = dl.parameters(NAME, defaults, [robot, site], {'kept': 'set'})
+    # the launch context pushes nothing; the node's own namespace or a remap puts it in /robot1
+    expected = {'mode': 'site', 'plain': 'robot', 'kept': 'set'}
+    assert _launched(params, None, namespace='/robot1') == expected
+
+
 @pytest.mark.parametrize(('pushed', 'name'), [(None, f'/{NAME}'), ('robot1', f'/robot1/{NAME}')])
 def test_parameters_name_a_file_on_foxy_when_the_node_starts(tmp_path, monkeypatch, pushed, name):
     """On Foxy the copy names the node in the namespace the launch context gives it."""
@@ -89,7 +105,9 @@ def test_parameters_name_a_file_on_foxy_when_the_node_starts(tmp_path, monkeypat
     texts = [s.text for part in written.cmd for s in part if isinstance(s, TextSubstitution)]
     (path,) = [texts[i + 1] for i, text in enumerate(texts) if text == '--params-file']
     sections = yaml.safe_load(Path(path).read_text())
-    assert sections == {name: {'ros__parameters': {'plain': 'p', 'wild': 'w'}}}
+    # '/**' stays as well, for a node that gets its namespace another way
+    expected = {'/**': {'plain': 'p'}, name: {'plain': 'p', 'wild': 'w'}}
+    assert sections == {key: {'ros__parameters': section} for key, section in expected.items()}
 
 
 def test_parameters_keep_an_explicit_namespace_over_the_pushed_one(tmp_path, monkeypatch):
@@ -98,4 +116,4 @@ def test_parameters_keep_an_explicit_namespace_over_the_pushed_one(tmp_path, mon
     robot = _file(tmp_path, 'robot', {'/**': {'plain': 'p'}})
     params = dl.parameters(NAME, _file(tmp_path, 'defaults', {}), [robot], namespace='robot2')
     sections = yaml.safe_load(Path(params[1]).read_text())
-    assert list(sections) == [f'/robot2/{NAME}']
+    assert list(sections) == ['/**', f'/robot2/{NAME}']

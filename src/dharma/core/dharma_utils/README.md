@@ -325,18 +325,23 @@ return [
 On Foxy `defaults_file` writes a temporary copy in which each `/**/<node>` section becomes
 `/<namespace>/<node>`; the order of the sections and every value stay, `/**` and sections that
 already carry a full name are left alone, and a full name that would appear twice raises
-`ValueError`. `parameters` without `namespace=` writes the copy when the node starts, for the
-namespace the launch context pushes (`PushRosNamespace`; the root without one), so a pushed
-node needs no `namespace=`; a node that sets its own relative `namespace` on `Node` must pass
-it. A file without `/**` or `/**/` sections, and every file from Galactic on, is returned
-unchanged. `parameters` rewrites every file it passes on, the defaults and each robot, site or
-product file in `files`, each in its place in the list. Foxy puts a section named after the node over `/**` whatever the file
-order, so on Foxy `parameters` also renames the `/**` section of each file to the node's full
-name, merged with that file's section for the node (inside one file the node's own values win
-over `/**`). A later file then still wins over an earlier one and the launch arguments over
-every file, on Foxy too, whether a file uses `/**`, `/**/<node>` or the full name. A launch
-that hands a file to a node without `parameters` passes it through `defaults_file` itself,
-which leaves `/**` alone.
+`ValueError`. `parameters` rewrites every file it passes on, the defaults and each robot, site
+or product file in `files`, each in its place in the list. A file without `/**` or `/**/`
+sections, and every file from Galactic on, is returned unchanged as a path. Foxy puts a section
+named after the node over `/**` whatever the file order, so on Foxy the copy also holds the
+file's `/**` section under the node's full name, merged with that file's section for the node
+(inside one file the node's own values win over `/**`). A later file then still wins over an
+earlier one and the launch arguments over every file, on Foxy too, whether a file uses `/**`,
+`/**/<node>` or the full name. The copy keeps `/**` as well, so a node that gets its namespace
+another way (its own `namespace` on `Node`, a remap) still gets every `/**` value, as before.
+With `namespace=` the copy is written at once. Without it, on Foxy, a file with `/**` or
+`/**/` sections comes back as a launch substitution, not a path: `launch_ros`' `Node` writes
+the copy when the node starts, for the namespace the launch context pushes (`PushRosNamespace`;
+the root without one), so a pushed node needs no `namespace=`. A test that reads the entries
+must perform them (`entry.perform(context)`) or go through `Node`. A node that sets its own
+relative `namespace` on `Node` must pass it as `namespace=` to get its `/**/<node>` sections. A
+launch that hands a file to a node without `parameters` passes it through `defaults_file`
+itself, which leaves `/**` alone.
 
 ## Build
 

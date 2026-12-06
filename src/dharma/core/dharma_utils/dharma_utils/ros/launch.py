@@ -185,10 +185,11 @@ def _node_file(path: str, node: str, namespace: str) -> str:
     # Foxy puts a node's own section over '/**' whatever the file order, so each file speaks
     # to the node under its full name: the later file then wins, as from Galactic on.
     # The file's own section for the node wins over its '/**', as on every distro.
+    # '/**' stays too: a node namespaced another way (its own namespace=, a remap) still gets it.
     sections = _named(data, path, namespace)
     name = full_name(node, namespace)
     plain = sections.pop(ALL)
-    return _written({name: _merged(plain, sections.pop(name, None)), **sections}, path)
+    return _written({ALL: plain, name: _merged(plain, sections.pop(name, None)), **sections}, path)
 
 
 ALL = '/**'
@@ -222,10 +223,17 @@ def _merged(base, over):
     return merged
 
 
+class _NoAliases(yaml.SafeDumper):
+    """A YAML dumper that writes a shared section out in full (rcl refuses YAML aliases)."""
+
+    def ignore_aliases(self, data) -> bool:
+        return True
+
+
 def _written(sections: dict, path: str) -> str:
     stem = os.path.splitext(os.path.basename(path))[0]
     with tempfile.NamedTemporaryFile('w', prefix=f'{stem}_', suffix='.yaml', delete=False) as f:
-        yaml.safe_dump(sections, f, sort_keys=False)
+        yaml.dump(sections, f, Dumper=_NoAliases, sort_keys=False)
     return f.name
 
 

@@ -153,8 +153,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   node starts, for the namespace the launch context pushes (`PushRosNamespace`), so a pushed
   node gets every section of every file, `/**` and `/**/<node>`, without passing its namespace;
   with `namespace=` the copy is written at once for that namespace. So the order stays on every
-  distro: a later file wins over an earlier one, and a set file over the package defaults. A
-  node that also sets its own relative `namespace` on `Node` must pass it as `namespace=`.
+  distro: a later file wins over an earlier one, and a set file over the package defaults. The
+  copy keeps the `/**` section too, so a node that gets its namespace another way (its own
+  `namespace` on `Node`, a remap) still gets every `/**` value, such as the robot profile; it
+  must pass that namespace as `namespace=` to get its `/**/<node>` sections. On Foxy, without
+  `namespace=`, a file with `/**` or `/**/` sections is now returned as a launch substitution
+  instead of a path: `Node` performs it, a test that reads the entries must perform it too.
 - `robot.*` could be changed with `ros2 param set` in every node but the control mux, so two
   nodes could hold different footprints or brake models. Every field of `RobotProfile` is now
   read-only after start (`robot.profile.fixed`): change the robot's parameter file and restart.
