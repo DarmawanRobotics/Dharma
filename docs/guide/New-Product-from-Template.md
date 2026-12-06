@@ -43,6 +43,10 @@ the commit of step 1, so that its CI run is green.
    under the organization's _Settings → Personal access tokens → Pending requests_. Until then it
    reads no private repository.
 
+   A token made with _Only select repositories_ reads only the repositories chosen then. When
+   `dharma.repos` gains a repository (`dharma_bringup` in the `system` layer, for example), add it
+   to the token's repository access, or the clone of that repository fails in CI.
+
 2. Store the token as the repository secret `DHARMA_TOKEN` of the product: _Settings → Secrets and
    variables → Actions → New repository secret_, or from a terminal:
 

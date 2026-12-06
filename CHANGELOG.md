@@ -7,6 +7,10 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- `dharma_bringup` in `dharma.repos`, in the `system` layer: the composition of the stack as its
+  own package, which the template's thin launch files will use next. The guide's repository table
+  lists it, and the token step of the product guide says that a token made for selected
+  repositories needs every new repository of `dharma.repos` added.
 - A dead-code check in the `experiments` job: `experiments/test/test_dead_code.py` fails when a
   public `dharma_utils` name (the `__all__` of its subpackages) has no caller in the stack, the
   bringup, the experiments or the scripts. A check inside `dharma_utils` cannot see the other
