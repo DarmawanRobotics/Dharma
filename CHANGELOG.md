@@ -92,8 +92,13 @@ versions follow [SemVer](https://semver.org).
   publish `/cmd_vel` instead. An empty `odom_topic` or `battery_topic` means the driver has none:
   navigation subscribes the hidden topic `/_none/odom` or `/_none/battery`, which nothing
   publishes, instead of falling back to `/odom` or `/battery`. The `robot_ns` argument (`ROBOT_NS`) now defaults to empty, meaning the
-  robot file's namespace; a set value replaces it, with a warning when it differs. The template's
-  values give the previous topics (`/robot/cmd_vel`, `/robot/odom`, `/robot/battery`).
+  robot file's namespace; a set value replaces it, with a warning when it differs.
+  `scripts/provision.sh` writes `ROBOT_NS=` into a new service environment (an existing one with
+  `ROBOT_NS=robot` keeps replacing the file's namespace), the tmux layouts leave it empty and take
+  the driver namespace and topics from the robot file (`python3 -m robot_bringup.driver`) instead
+  of building `/${ROBOT_NS}/...`, and `scripts/init_project.py --robot-ns` writes the namespace
+  into the product's robot file. The template's values give the previous topics
+  (`/robot/cmd_vel`, `/robot/odom`, `/robot/battery`).
 - `robot.launch.py` derives package parameters from the robot file (`robot_bringup/wiring.py`):
   health watches every described LiDAR at half its rate and the estimator's odometry at 0.8 of
   its rate, each with a `sensor:<topic>=0.5` rule; the estimator, `odometry_gate` and

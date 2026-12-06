@@ -1,7 +1,7 @@
 # scripts/start_tmux.sh sim: the stack on dharma_sim (odometry external), one window per subsystem.
 session_name: sim
 environment:
-  ROBOT_NS: robot
+  ROBOT_NS: "" # empty: robot.driver.namespace of the robot file
   SITE: mall_loop
   SITES_DIR: /tmp/dharma_sim/sites
   SCENARIO: ""
@@ -9,18 +9,20 @@ setup: >-
   source /opt/ros/${ROS_DISTRO}/setup.bash && source ${WS}/install/setup.bash &&
   BRINGUP_CONFIG=$(ros2 pkg prefix robot_bringup)/share/robot_bringup/config &&
   BRINGUP_ARGS="robot_params:=$BRINGUP_CONFIG/robot.yaml params_file:=$BRINGUP_CONFIG/stack.yaml" &&
-  SIM_ARGS="robot_params:=$BRINGUP_CONFIG/robot.yaml params_file:=$BRINGUP_CONFIG/sim.yaml"
+  SIM_ARGS="robot_params:=$BRINGUP_CONFIG/robot.yaml params_file:=$BRINGUP_CONFIG/sim.yaml" &&
+  DRIVER_ENV=$(python3 -m robot_bringup.driver $BRINGUP_CONFIG/robot.yaml ${ROBOT_NS}) &&
+  eval "$DRIVER_ENV"
 windows:
   - window_name: sim
     panes:
       - shell_command: >-
-          ros2 launch dharma_sim sim.launch.py $BRINGUP_ARGS robot_ns:=${ROBOT_NS}
+          ros2 launch dharma_sim sim.launch.py $BRINGUP_ARGS robot_ns:=$DRIVER_NS
           site:=${SITE} sites_dir:=${SITES_DIR} scenario:=${SCENARIO}
   - window_name: odometry
     panes:
       - shell_command: >-
           ros2 launch dharma_odometry odometry.launch.py $BRINGUP_ARGS method:=external
-          leg_odom_topic:=/${ROBOT_NS}/odom
+          leg_odom_topic:=$DRIVER_LEG_ODOM
   - window_name: localization
     panes:
       - shell_command: >-
@@ -39,10 +41,10 @@ windows:
     panes:
       - shell_command: >-
           ros2 launch dharma_navigation navigation.launch.py $BRINGUP_ARGS
-          battery_topic:=/${ROBOT_NS}/battery odom_topic:=/${ROBOT_NS}/odom
+          battery_topic:=$DRIVER_NAV_BATTERY odom_topic:=$DRIVER_NAV_ODOM
       - shell_command: >-
           ros2 launch dharma_control control.launch.py $BRINGUP_ARGS
-          cmd_vel_topic:=/${ROBOT_NS}/cmd_vel
+          cmd_vel_topic:=$DRIVER_CMD_VEL
   - window_name: health
     panes:
       - shell_command: ros2 launch dharma_health health.launch.py $SIM_ARGS

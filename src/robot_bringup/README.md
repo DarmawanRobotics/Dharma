@@ -84,6 +84,8 @@ What the launch does:
    subscribes the hidden topic `/_none/odom` or `/_none/battery`, which nothing publishes
    (navigation always subscribes both, and without the argument it would read `/odom` or
    `/battery`), the odometry monitor's speed test stays off and health watches no battery.
+   The tmux layouts, which start the package launches without this launch, read the same
+   values from `python3 -m robot_bringup.driver <robot file> [robot_ns]` (shell assignments).
 
 A robot driver package provides `launch/bringup.launch.py` (or the file named) accepting
 `namespace`; it publishes `/<ns>/odom`, `/<ns>/battery`, the LiDAR and IMU, the URDF TF, and

@@ -212,7 +212,9 @@ Both launch files take the driver topics from `robot.driver`: the control mux pu
 `driver.namespace`; relative topics move with it. An empty `cmd_vel_topic` stops the launch. An
 empty `odom_topic` or `battery_topic` means none: navigation subscribes the hidden topic
 `/_none/odom` or `/_none/battery`, which nothing publishes, and health watches no battery. The
-launch warns at start where it does not follow the file: when `robot_ns` differs from
+tmux layouts (`scripts/start_tmux.sh`) take the same namespace and topics from the robot file
+(`python3 -m robot_bringup.driver <robot file> [robot_ns]`). The service environment that
+`scripts/provision.sh` writes and the layouts leave `ROBOT_NS` empty. The launch warns at start where it does not follow the file: when `robot_ns` differs from
 `driver.namespace`, when `cmd_vel_type` is `twist_stamped` (the mux publishes `Twist`), when a
 set `odometry` argument differs from `odometry.method` (empty equals `external`), and for every
 set parameter of the `bringup` section, which no launch reads yet: the drivers and launch files
