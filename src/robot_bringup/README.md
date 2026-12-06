@@ -9,7 +9,7 @@ package defaults, and one launch for the whole stack (plus the same stack on the
 | ------------------------------- | ----------------------------------------------------------------------------------------------- |
 | `config/robot.yaml`             | the robot profile, `/**: ros__parameters: robot: {...}` (kinematics, footprint, limits, frames) |
 | `config/stack.yaml`             | per-node overrides for this robot (only what differs from the package defaults)                 |
-| `config/sim.yaml`               | on top of `stack.yaml` in `sim.launch.py` (PointCloud2 input, the simulator's topics)           |
+| `config/sim.yaml`               | on top of `stack.yaml` in `sim.launch.py` (PointCloud2 input, sim topics, true initial pose)    |
 | `launch/robot.launch.py`        | the robot driver (optional) and the stack                                                       |
 | `launch/sim.launch.py`          | dharma_sim and the stack (odometry external, no camera)                                         |
 | `robot_bringup/stack.py`        | the composition: package launch files, their arguments, the nodes they start                    |
