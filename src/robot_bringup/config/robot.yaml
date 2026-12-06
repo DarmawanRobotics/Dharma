@@ -38,8 +38,9 @@
         cmd_vel_type: twist # twist | twist_stamped
         odom_topic: odom
         battery_topic: battery
-      # The sensors by name, in order (the first LiDAR is the default one), each with its own
-      # section robot.sensors.lidar.<name> / robot.sensors.imu.<name>. No sensor: [""].
+      # The sensors by name, each with its own section robot.sensors.lidar.<name> /
+      # robot.sensors.imu.<name>. No sensor: [""]. One LiDAR: the stack reads one cloud topic;
+      # merge several LiDARs into one topic on the robot side (driver or vendor).
       sensors:
         lidars: [main]
         lidar:
@@ -59,7 +60,7 @@
       odometry:
         method: fast_lio # estimator preset; empty: none started by the bringup
         params_file: "" # '<package>/<path>' or absolute; empty: the preset's
-        lidars: [main] # the first is the estimator's LiDAR
+        lidars: [main] # the LiDAR the estimator reads
         imu: main # empty: no IMU
         # What FAST-LIO publishes (its preset's values, written here until the bringup reads it).
         mode: bridge # bridge | tf | topic: how odometry reaches localization

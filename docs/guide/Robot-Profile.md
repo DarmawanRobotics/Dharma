@@ -115,9 +115,9 @@ check the analysis. The manual (chapter 3) has the full procedure and an example
 
 ## Sensors, odometry and driver
 
-The same `robot:` block describes the robot's inputs: the driver's namespace and topics, every
-LiDAR and IMU by name, and where odometry comes from. The template's `config/robot.yaml` states
-today's robot (one Mid-360, FAST-LIO, the driver under `/robot`):
+The same `robot:` block describes the robot's inputs: the driver's namespace and topics, the
+LiDAR and every IMU by name, and where odometry comes from. The template's `config/robot.yaml`
+states today's robot (one Mid-360, FAST-LIO, the driver under `/robot`):
 
 ```yaml
 robot: # under /**: ros__parameters:, next to the profile above
@@ -154,7 +154,7 @@ robot: # under /**: ros__parameters:, next to the profile above
 | `driver.namespace`                                    | `robot`                      | namespace of the driver topics; may be empty                                  |
 | `driver.cmd_vel_topic`, `odom_topic`, `battery_topic` | `cmd_vel`, `odom`, `battery` | relative: under the namespace; `/x`: as written; empty: none                  |
 | `driver.cmd_vel_type`                                 | `twist`                      | `twist` or `twist_stamped`                                                    |
-| `sensors.lidars`, `sensors.imus`                      | none                         | names, in order; the first LiDAR is the default one; no sensor: `[""]`        |
+| `sensors.lidars`, `sensors.imus`                      | none                         | names; one LiDAR (several: merge them on the robot); no sensor: `[""]`        |
 | `sensors.lidar.<name>.topic`, `frame`                 | required                     | cloud topic as the driver publishes it, TF frame of the points                |
 | `sensors.lidar.<name>.type`                           | `pointcloud2`                | input adapter (`pointcloud2`, `livox_custom`)                                 |
 | `sensors.lidar.<name>.frame_policy`                   | `check`                      | `check`: another header frame is rejected; `override`: the header is ignored  |
@@ -164,11 +164,11 @@ robot: # under /**: ros__parameters:, next to the profile above
 | `sensors.lidar.<name>.lowest_beam_deg`                | `0.0`                        | lowest beam in the sensor frame, for the near-field memory                    |
 | `sensors.imu.<name>.topic`, `frame`, `rate_hz`        | required, empty, `0.0`       | IMU topic, its frame (wins over the header), nominal rate (0: not watched)    |
 | `odometry.method`, `params_file`                      | empty                        | estimator preset the bringup starts (empty: none), its file (empty: preset's) |
-| `odometry.lidars`, `imu`                              | none, empty                  | the listed sensors the estimator reads; the first LiDAR is primary            |
+| `odometry.lidars`, `imu`                              | none, empty                  | the listed sensors the estimator reads                                        |
 | `odometry.mode`                                       | `bridge`                     | `bridge`, `tf` or `topic`: how odometry reaches localization                  |
 | `odometry.topic`, `rate_hz`                           | empty, `0.0`                 | the source's `nav_msgs/Odometry` and its nominal rate (0: not watched)        |
 | `odometry.world_frame`, `body_frame`, `urdf_frame`    | empty                        | bridge: the estimator's TF edge, and the URDF frame equal to its body         |
-| `odometry.cloud_topic`                                | empty                        | PointCloud2 for mapping and scan matching; empty: the first LiDAR             |
+| `odometry.cloud_topic`                                | empty                        | PointCloud2 for mapping and scan matching; empty: the LiDAR                   |
 
 Rules the bringup checks at launch (each stops the launch and names the parameter):
 
@@ -176,6 +176,8 @@ Rules the bringup checks at launch (each stops the launch and names the paramete
 - Every listed sensor has its section with `topic` (and `frame` for a LiDAR); a section of a
   name that is not listed, and an unknown field, are errors.
 - `odometry.lidars` and `odometry.imu` name listed sensors.
+- `sensors.lidars` names one LiDAR at most: the stack reads one cloud topic. Merging several
+  LiDARs into one topic (and publishing the robot model) is the robot's or vendor's job.
 - The robot file holds the `/**` section and, for launch-only facts, a `bringup` section; node
   overrides go into the stack file.
 - The `bringup` section holds `urdf` (a string), `launch` and `run` (lists of strings) only.
@@ -191,7 +193,8 @@ them elsewhere (for example with `robot_driver`). `cmd_vel_type` draws no warnin
 mux publishes `cmd_vel` as `Twist` or `TwistStamped`, as the file says. Until the bringup reads
 the FAST-LIO preset, the template also writes what FAST-LIO publishes (`mode`, `topic`,
 `rate_hz`, `world_frame`, `body_frame`, `cloud_topic`).
-Robots with two RoboSense Airy, three Livox Mid-360 or one Ouster are described in
+Robots with two RoboSense Airy (merged into one topic by a node of the robot), three Livox
+Mid-360 (merged by their driver, `multi_topic:=0`) or one Ouster are described in
 `src/robot_bringup/test/unit/data/`.
 
 ## Frames

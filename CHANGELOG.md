@@ -10,7 +10,9 @@ versions follow [SemVer](https://semver.org).
 - The robot file describes the driver, the sensors and the odometry source: `config/robot.yaml`
   states today's robot under `robot.driver`, `robot.sensors` (one LiDAR and one IMU called
   `main`, each in its own section) and `robot.odometry` (FAST-LIO on `main`), and the start line
-  lists the LiDARs and the described odometry method. No node acts on it yet, so the launch warns
+  lists the LiDAR and the described odometry method. The stack reads one LiDAR topic: a robot
+  file that lists more than one stops the launch and says to merge the clouds into one topic on
+  the robot side (driver or vendor). No node acts on it yet, so the launch warns
   where it does not follow the file: a `robot.driver.namespace` other than `robot_ns`, a driver
   topic other than `/<robot_ns>/cmd_vel`, `odom` or `battery`, a `robot.odometry.method` other
   than `odometry` (empty equals `external`; not compared in the simulator), and every set
