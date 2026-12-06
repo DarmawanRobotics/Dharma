@@ -90,6 +90,7 @@ def resolve(arg, sim: bool = False):
     if options.health:
         names = stack.node_names(options, sim=sim)
         data = bringup.with_expected_nodes(data, stack.HEALTH_NODE, names)
+        data = bringup.with_sensor_topic(data, stack.HEALTH_NODE, stack.battery_health(options))
     options = replace(options, params_file=bringup.write_params(data))
     used = ', '.join(f for f in files if f)
     notes = [

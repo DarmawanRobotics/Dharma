@@ -122,6 +122,14 @@ def test_expected_nodes_keep_listed_ones():
     }
 
 
+def test_sensor_topic_is_added_once():
+    data = {'h': {'ros__parameters': {'sensors': {'topics': ['/a:5.0']}, 'x': 1}}}
+    out = bringup.with_sensor_topic(data, 'h', '/b:0.5:0')
+    assert out['h']['ros__parameters'] == {'sensors': {'topics': ['/a:5.0', '/b:0.5:0']}, 'x': 1}
+    assert bringup.with_sensor_topic(out, 'h', '/b:1.0') == out  # a listed topic keeps its rate
+    assert data['h']['ros__parameters']['sensors']['topics'] == ['/a:5.0']  # input untouched
+
+
 def test_unknown_sections():
     data = {'/**': {}, 'planner_node': {}, '/planer_node': {}}
     assert bringup.unknown_sections(data, ['/planner_node']) == ['/planer_node']
