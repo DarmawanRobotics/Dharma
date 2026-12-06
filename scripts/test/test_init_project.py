@@ -159,3 +159,17 @@ def test_invalid_arguments_exit(copy):
     with pytest.raises(SystemExit):
         init.main(['--name', 'my robot', '--package', 'mr_bringup', '--root', str(copy)])
     assert (copy / 'src' / 'robot_bringup').is_dir()
+
+
+def test_a_product_keeps_the_brake_tool_and_finds_the_procedure(copy):
+    """The braking limits of the robot profile are measured with it on the product's robot."""
+    init.main(['--name', 'MyRobot', '--package', 'mr_bringup', '--root', str(copy)])
+    assert (copy / 'scripts' / 'brake_test.py').is_file()
+    readme = (copy / 'README.md').read_text(encoding='utf-8')
+    assert 'scripts/brake_test.py' in readme
+    link = re.search(r'/docs/guide/(Robot-Profile\.md)#([a-z0-9-]+)', readme)
+    assert link, readme
+    page = (ROOT / 'docs' / 'guide' / link.group(1)).read_text(encoding='utf-8')
+    headings = re.findall(r'(?m)^#+ +(.+)$', page)
+    anchors = {re.sub(r'[^a-z0-9 -]', '', h.lower()).replace(' ', '-') for h in headings}
+    assert link.group(2) in anchors

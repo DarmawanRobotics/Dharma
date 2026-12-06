@@ -112,6 +112,17 @@ versions follow [SemVer](https://semver.org).
   its first lint run. The rename pushed one docstring of `experiments/common/worlds.py` over the
   line limit (ruff `E501`), which `pre-commit` does not rewrite. The guide says what to do when a
   longer name does the same.
+- A product can measure its braking limits: `brake_test.py` moved from `docs/manual/tools/` to
+  `scripts/brake_test.py`. `scripts/init_project.py` deleted it with `docs/manual`, although
+  `max_decel`, `max_yaw_accel` and `reaction_time` of the robot profile are measured with it.
+  It is executable, its analysis has tests, and the README of a new product points to the
+  procedure (guide, Robot Profile).
+- `scripts/brake_test.py drive` no longer moves the robot without odometry. Before, it sent the
+  test speed at once: with a wrong `--odom` topic the robot drove at speed and the CSV held no
+  measurement, and Ctrl-C left without a zero command. Now it waits up to 2 s for the first
+  Odometry and exits with an error without moving, stops with zeros when the Odometry goes stale
+  for 0.25 s, and sends a zero, writes the CSV and shuts down on every way out, Ctrl-C included
+  (rclpy no longer shuts the context down on Ctrl-C first).
 
 ## [0.2.0] - 2026-10-23
 

@@ -67,8 +67,9 @@ kinematics and the three frames must differ.
 \param{max_decel}, \param{max_yaw_accel} and \param{reaction_time} bound every speed limit in
 the stack through $D(v) = v\,\tr + v^2/(2a)$. The defaults (0.6~m/s$^2$, 1.5~rad/s$^2$, 0.25~s)
 are placeholders: measure them on the robot before it drives on its own, in the worst case
-(slippery floor, full payload, low battery). \code{docs/manual/tools/brake_test.py} sends step
-commands through the mux and analyses the recorded speed.
+(slippery floor, full payload, low battery). \code{scripts/brake_test.py} (the hub and every
+product made from the template have it) sends step commands through the mux and analyses the
+recorded speed.
 
 \begin{enumerate}
   \item \textbf{Prepare.} A flat, open area of at least three stopping distances at
@@ -82,19 +83,22 @@ ros2 service call /control/set_mode dharma_interfaces/srv/SetMode \
   \item \textbf{Record step runs}, at least three per speed, at several speeds up to
     \param{max_vx}, and the same for yaw up to \param{max_wz}:
 \begin{lstlisting}
-python3 brake_test.py drive --speed 0.5 --odom /<ns>/odom --out lin_0.5_1.csv
-python3 brake_test.py drive --axis angular --speed 1.0 --odom /<ns>/odom --out yaw_1.0_1.csv
+python3 scripts/brake_test.py drive --speed 0.5 --odom /<ns>/odom \
+  --out lin_0.5_1.csv
+python3 scripts/brake_test.py drive --axis angular --speed 1.0 \
+  --odom /<ns>/odom --out yaw_1.0_1.csv
 \end{lstlisting}
     The tool sends zeros for 1~s (the mux re-arms on neutral commands), the speed for 3~s, then
     zeros, on \topic{control/remote/<source>/cmd_vel} at 50~Hz, and records the twist of an
     Odometry topic with the exact times of the command changes. Use the estimator's
     \topic{/Odometry} instead of the driver's when the driver twist is unreliable (legged
     robots).
-  \item \textbf{Analyse.} \texttt{python3 brake\_test.py analyze lin\_*.csv} prints, per run,
-    the speed before the step $v_0$, the reaction time, the deceleration and the measured and
-    modelled stopping distances, then the worst values. The deceleration is a line fitted between
-    80\,\% and 20\,\% of $v_0$; the reaction time runs from the step command to where that line
-    meets $v_0$, so it contains the mux, the transport, the driver and the odometry delay.
+  \item \textbf{Analyse.} \texttt{python3 scripts/brake\_test.py analyze lin\_*.csv} prints,
+    per run, the speed before the step $v_0$, the reaction time, the deceleration and the
+    measured and modelled stopping distances, then the worst values. The deceleration is a line
+    fitted between 80\,\% and 20\,\% of $v_0$; the reaction time runs from the step command to
+    where that line meets $v_0$, so it contains the mux, the transport, the driver and the
+    odometry delay.
   \item \textbf{Configure} in the robot profile: \param{max_decel} and \param{max_yaw_accel} the
     smallest measured decelerations, and \param{reaction_time} the largest measured reaction
     \emph{plus} the sensing delay the step test does not see: the mean of
@@ -108,8 +112,10 @@ python3 brake_test.py drive --axis angular --speed 1.0 --odom /<ns>/odom --out y
 model with known values (deceleration 0.6~m/s$^2$, command latency 0.12~s, speed noise 1~cm/s),
 so the analysis can be checked; these are simulated runs, not a robot measurement:
 \begin{lstlisting}
-$ for v in 0.3 0.5 0.8; do brake_test.py demo --speed $v --out run_$v.csv; done
-$ brake_test.py analyze run_*.csv
+$ for v in 0.3 0.5 0.8; do
+>   scripts/brake_test.py demo --speed $v --out run_$v.csv
+> done
+$ scripts/brake_test.py analyze run_*.csv
 run                          v0  t_r [s]      a  D meas  D model
 run_0.3.csv               0.298    0.099  0.588   0.105    0.105
 run_0.5.csv               0.498    0.115  0.622   0.257    0.257
