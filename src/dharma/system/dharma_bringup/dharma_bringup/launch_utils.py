@@ -20,25 +20,28 @@ from launch.launch_description_sources import (
 from launch.substitutions import EnvironmentVariable, LaunchConfiguration
 
 from dharma_bringup import bringup, stack
+from dharma_utils.config import entries
 from dharma_utils.ros.launch import group
 
-# name -> (environment variable or None, default, description)
+# argument -> the environment variable robot() takes its default from
+ENVIRONMENT = {
+    'robot_ns': 'ROBOT_NS',
+    'robot_driver': 'ROBOT_DRIVER',
+    'odometry': 'ODOMETRY',
+    'site': 'SITE',
+    'sites_dir': 'SITES_DIR',
+}
+
+
+def launch_text(value) -> str:
+    """Return a default of Options as launch argument text."""
+    return stack.flag(value) if isinstance(value, bool) else str(value)
+
+
+# name -> (environment variable or None, default, description), generated from stack.Options
 ARGUMENTS = {
-    'robot_params': (None, '', 'robot profile (robot.* parameters); empty: config/robot.yaml'),
-    'params_file': (None, '', 'parameters on top of config/stack.yaml; empty: none'),
-    'use_sim_time': (None, '', 'true | false; empty: from the parameter files'),
-    'log_level': (None, 'info', 'debug, info, warn, error'),
-    'robot_ns': ('ROBOT_NS', bringup.DEFAULT_ROBOT_NS, 'driver namespace (/<ns>/cmd_vel, odom)'),
-    'robot_driver': ('ROBOT_DRIVER', '', '<package>[/<file>.launch.py]; empty: started elsewhere'),
-    'odometry': ('ODOMETRY', 'fast_lio', 'fast_lio | leg_kilo | external'),
-    'site': ('SITE', '', 'site to load (or to map); empty: from the files or the last one'),
-    'sites_dir': ('SITES_DIR', '', 'sites directory; empty: from the parameter files'),
-    'start_mapping': (None, 'false', 'true: map `site` from the start when it is new'),
-    'fiducials': (None, 'true', 'camera throttle + tag detector'),
-    'fiducials_detector': (None, 'apriltag', 'apriltag (apriltag_ros) | aruco'),
-    'camera_image': (None, '', 'camera image topic; empty: the perception default'),
-    'camera_info': (None, '', 'camera info topic; empty: the perception default'),
-    'health': (None, 'true', 'start the health monitor'),
+    e.name: (ENVIRONMENT.get(e.name), launch_text(e.default), e.spec.describe())
+    for e in entries(stack.Options)
 }
 # Arguments only sim.launch.py declares (hidden from the includes like ARGUMENTS).
 SIM_ONLY = ('world', 'scenario', 'rviz')
@@ -115,9 +118,10 @@ def _options(arg, robot_params: str, sim: bool) -> stack.Options:
         robot_params=robot_params,
         params_file='',
         robot_ns=bringup.resolve_namespace(arg('robot_ns')),
+        robot_driver='' if sim else arg('robot_driver').strip(),
         odometry='external' if sim else bringup.resolve_odometry(arg('odometry')),
         use_sim_time=arg('use_sim_time').strip(),
-        log_level=arg('log_level').strip() or 'info',
+        log_level=arg('log_level').strip() or stack.Options.log_level,
         site=bringup.resolve_site(arg('site')),
         sites_dir=os.path.expanduser(arg('sites_dir').strip()),
         start_mapping=bringup.truthy(arg('start_mapping')),
@@ -145,9 +149,9 @@ def include_action(include: stack.Include) -> GroupAction:
     return isolated([launch])
 
 
-def driver_action(value: str, options: stack.Options) -> GroupAction | None:
+def driver_action(options: stack.Options) -> GroupAction | None:
     """Return the robot driver launch with namespace:=<robot_ns>, or None when unset."""
-    driver = bringup.resolve_driver(value)
+    driver = bringup.resolve_driver(options.robot_driver)
     if driver is None:
         return None
     package, launch_file = driver

@@ -12,6 +12,7 @@ import yaml
 
 from dharma_bringup import bringup, launch_utils, stack
 from dharma_bringup import launch as product_launch
+from dharma_utils.config import entries
 
 PRODUCT = 'my_bringup'  # a stub product: its config/ is test/product/config
 PRODUCT_ROOT = Path(__file__).resolve().parents[1] / 'product'
@@ -153,6 +154,18 @@ def test_arguments_of_both_launch_files():
     assert CONTRACT | {'robot_ns', 'robot_driver', 'odometry', 'site', 'sites_dir'} <= robot_args
     assert CONTRACT | {'world', 'scenario', 'rviz', 'site'} <= sim_args
     assert not {'robot_driver', 'odometry'} & sim_args
+
+
+def test_argument_defaults_come_from_options():
+    """Each launch argument is a field of Options; its declared default is that field's default."""
+    defaults = {
+        e.name: stack.flag(e.default) if e.kind is bool else str(e.default)
+        for e in entries(stack.Options)
+    }
+    assert declared(product_launch.robot(PRODUCT)) == defaults
+    sim_args = declared(product_launch.sim(PRODUCT))
+    for name in product_launch.SIM_ARGUMENTS:
+        assert sim_args[name] == product_launch.SIM_DEFAULTS.get(name, defaults[name]), name
 
 
 def test_robot_reads_the_environment_and_sim_does_not(packages, monkeypatch):

@@ -6,7 +6,7 @@ from dataclasses import fields
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-from dharma_bringup import bringup, stack
+from dharma_bringup import stack
 
 CONTRACT = {'params_file', 'robot_params', 'use_sim_time', 'log_level'}
 
@@ -127,7 +127,7 @@ def test_health_watches_the_battery_of_robot_ns():
     """A driver that never publishes its battery is a health warning, not silence."""
     assert stack.battery_health(options(robot_ns='foo')) == '/foo/battery:0.5:0'
     topic, min_hz, max_age = stack.battery_health(options()).split(':')
-    assert topic == f'/{bringup.DEFAULT_ROBOT_NS}/battery'
+    assert topic == f'/{stack.Options.robot_ns}/battery'
     assert float(min_hz) > 0.0 and float(max_age) == 0.0
 
 

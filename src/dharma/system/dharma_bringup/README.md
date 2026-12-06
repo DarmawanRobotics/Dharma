@@ -57,7 +57,7 @@ stops it with the list of arguments. The product's `package.xml` declares only
 | Module                           |                                                                              |
 | -------------------------------- | ---------------------------------------------------------------------------- |
 | `dharma_bringup/launch.py`       | `robot(package, **defaults)` and `sim(package, **defaults)`                  |
-| `dharma_bringup/stack.py`        | the composition: package launch files, their arguments, the nodes they start |
+| `dharma_bringup/stack.py`        | `Options` and the composition: package launches, arguments, nodes they start |
 | `dharma_bringup/bringup.py`      | argument validation, the robot profile check, parameter file merging         |
 | `dharma_bringup/launch_utils.py` | the launch actions shared by `robot()` and `sim()`                           |
 
@@ -86,7 +86,9 @@ ros2 launch my_robot_bringup sim.launch.py rviz:=true scenario:=person_crossing
 | `health`                       | `true`                                                              | start the health monitor                                                                                                          |
 | `world` / `scenario` / `rviz`  | / / `false`                                                         | `sim` only                                                                                                                        |
 
-The environment variables are read by `robot` only; `sim` ignores them.
+The environment variables are read by `robot` only; `sim` ignores them. Each default and
+description is defined once, as a field of `dharma_bringup.stack.Options`: the launch arguments
+are generated from it.
 
 ## What the launch does
 
