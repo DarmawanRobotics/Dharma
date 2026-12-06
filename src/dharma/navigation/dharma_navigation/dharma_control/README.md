@@ -17,9 +17,10 @@ the only protection of a robot that drives among people.
 
 Wire channel 1's state to `control/hw_estop` (Bool, true = pressed) so channel 2 latches too:
 while it is pressed the software e-stop cannot be released, and after the button is released an
-operator still has to release the software e-stop explicitly. Publish it periodically: once
-the first message arrived, silence for `hw_estop_timeout_sec` (0.5 s, always above 0) engages
-the e-stop (`hardware e-stop signal lost`), so a dead e-stop publisher is noticed. With
+operator still has to release the software e-stop explicitly. Publish it at a fixed rate, not
+only on change, at least 4 times per `hw_estop_timeout_sec` (10 Hz for the default 0.5 s): once
+the first message arrived, silence for `hw_estop_timeout_sec` (always above 0) engages the
+e-stop (`hardware e-stop signal lost`), so a dead e-stop publisher is noticed. With
 `use_hw_estop: true` the signal is required from start: no message within one timeout engages
 it too.
 
