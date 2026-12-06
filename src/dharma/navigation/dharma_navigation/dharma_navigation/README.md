@@ -388,6 +388,9 @@ UNDOCKING: hooks.stop_charge ─► hooks.stand ─► back away undock.distance
 
 Every name above is relative: it resolves under the node's namespace, so two robots with the
 stack in `/robot1` and `/robot2` do not hear each other. Only `/tf` and `/tf_static` stay global.
+Hook services (`hooks.*`) resolve the same way: a relative name such as `robot/sit` is called in
+the node's namespace, while an absolute name such as `/robot/sit` is the same service for every
+robot.
 A bringup that runs the stack in a namespace remaps what RViz shows or sends, for example
 `planner/path` and the marker topics, or starts RViz in the same namespace.
 
