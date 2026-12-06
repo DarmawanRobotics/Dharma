@@ -7,7 +7,6 @@ from dataclasses import dataclass, field
 from dharma_utils.config import param
 
 HEALTH_NODE = 'health_monitor_node'
-ROUTE_NODE = 'path_loader_node'  # loads taught routes from sites_dir
 # Health watches the driver's battery: below 0.5 Hz (or never) is a warning; 0: no stamp check.
 BATTERY_HEALTH = '0.5:0'
 # fiducials_detector -> the nodes of fiducials:=true; first: the stack's own detector
@@ -125,7 +124,11 @@ def component_arguments(o: Options) -> dict:
             'site': o.site,
             'start_mapping': 'true' if o.start_mapping else '',
         },
-        'navigation': {'battery_topic': f'{driver}/battery', 'odom_topic': f'{driver}/odom'},
+        'navigation': {
+            'battery_topic': f'{driver}/battery',
+            'odom_topic': f'{driver}/odom',
+            'sites_dir': o.sites_dir,
+        },
         'control': {'cmd_vel_topic': f'/{o.robot_ns}/cmd_vel'},  # the mux drives the robot
         'health': {},
     }

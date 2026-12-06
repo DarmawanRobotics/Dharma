@@ -156,13 +156,3 @@ def test_write_params_round_trip(tmp_path):
     path = bringup.write_params(data, str(tmp_path))
     assert Path(path).parent == tmp_path
     assert bringup.load_params(path) == data
-
-
-def test_route_loader_gets_the_sites_dir():
-    data = {'path_loader_node': {'ros__parameters': {'route': 'loop.csv'}}}
-    out = bringup.with_sites_dir(data, 'path_loader_node', '/sites')
-    assert out['path_loader_node']['ros__parameters'] == {
-        'route': 'loop.csv',
-        'sites_dir': '/sites',
-    }
-    assert bringup.with_sites_dir(data, 'path_loader_node', '') is data
