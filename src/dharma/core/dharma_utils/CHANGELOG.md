@@ -124,6 +124,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- `TfCache.fresh` accepted a transform of any negative age: with `use_sim_time` before `/clock`
+  arrived (now is 0), or with a sensor clock ahead of the node, a stale or future transform
+  passed as fresh. A transform stamped more than `FUTURE_TOLERANCE` (0.5 s) in the future is
+  now refused and `TfCache.error` says so.
 - A parameter set that spans two configuration sections (`set_parameters_atomically`) and is
   refused by the later section (read-only field or `ConfigError`) left the earlier
   `LiveConfig` with the new value, so the node acted on values the parameter server did not

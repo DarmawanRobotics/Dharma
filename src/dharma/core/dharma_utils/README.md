@@ -150,6 +150,11 @@ makes a `MultiThreadedExecutor` wake 7,000 to 17,000 times a second once a publi
 holds the GIL and delays every other callback. A node that spins a multi-threaded executor should
 create its own subscriptions with `event_callbacks=compat.no_event_handlers()` for the same reason.
 
+`tf.fresh(target, source, max_age)` returns the latest transform only when it is at most
+`max_age` seconds old and stamped no more than `tf.FUTURE_TOLERANCE` (0.5 s) ahead of the node's
+clock. A transform from a sensor clock that runs ahead, or any transform while `use_sim_time` is
+set and `/clock` has not arrived yet, is refused and `tf.error` says it is in the future.
+
 ## Sites
 
 A site lives in `<sites_dir>/<site>/`: `map.yaml` and `map.pgm`, `tags.json`, `routes/*.csv`
