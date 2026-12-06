@@ -156,7 +156,8 @@ jobs:
           }
           cat rosdep.log
           # loguru: an optional import of dharma_utils that no package.xml declares (rosdep has no
-          # key for it); focal (Foxy) has no python3-loguru: install it with pip there
+          # key for it). Installed so that the tests log through it, as the robots do (setup.sh
+          # and the dev image install it). Focal (Foxy) has no python3-loguru: pip there.
           if ! apt-get install -y python3-loguru; then
             apt-get install -y python3-pip && pip3 install loguru
           fi
