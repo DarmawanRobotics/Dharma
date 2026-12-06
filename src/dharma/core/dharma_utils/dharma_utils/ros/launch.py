@@ -112,11 +112,12 @@ def parameters(
     # an empty argument overrides nothing: the files keep their value
     values = {name: value for name, value in values.items() if value not in (None, '')}
     values.update(sim_time(use_sim_time))
-    # without a namespace the node sits at the root: Foxy still needs '/**/<node>' as '/<node>'
-    defaults = defaults_file(defaults, namespace or '')
+    # without a namespace the node sits at the root: Foxy still needs '/**/<node>' as '/<node>';
+    # every file is rewritten in place in the list, so a later file still wins over an earlier
+    found = [defaults_file(f, namespace or '') for f in parameter_files(defaults, files)]
     if namespace is None:
-        return parameter_files(defaults, files) + node_overrides(node, values)
-    return parameter_files(defaults, files) + node_overrides(full_name(node, namespace), values)
+        return found + node_overrides(node, values)
+    return found + node_overrides(full_name(node, namespace), values)
 
 
 def full_name(node: str, namespace: str = '') -> str:
@@ -136,7 +137,7 @@ def node_namespace(context, namespace: str = '') -> str:
 
 
 def defaults_file(path: str, namespace: str = '') -> str:
-    """Return path, or on Foxy a copy with each '/**/<node>' section under the node's full name."""
+    """Return a parameter file, or on Foxy a copy that names each '/**/<node>' section in full."""
     if WILDCARD_SECTIONS:
         return path
     with open(path) as f:

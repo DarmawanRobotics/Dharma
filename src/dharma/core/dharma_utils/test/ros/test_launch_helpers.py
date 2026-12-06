@@ -299,3 +299,39 @@ def test_parameters_without_a_namespace_name_each_wildcard_section_on_foxy(tmp_p
     params = dl.parameters(name, _wildcard_defaults(tmp_path, name), overrides={'mode': 'set'})
     assert list(yaml.safe_load(Path(params[0]).read_text())) == [f'/{name}']
     assert _effective(params, name, ('mode', 'kept')) == {'mode': 'set', 'kept': 'd'}
+
+
+def _site_file(tmp_path: Path, stem: str, sections: dict) -> str:
+    path = tmp_path / f'{stem}.yaml'
+    path.write_text(yaml.safe_dump({k: {'ros__parameters': v} for k, v in sections.items()}))
+    return str(path)
+
+
+@pytest.mark.parametrize('namespace', [None, 'robot1'])
+@pytest.mark.parametrize('rewrite', [False, True])
+def test_parameters_name_wildcard_sections_of_robot_and_site_files_too(
+    tmp_path, monkeypatch, rewrite, namespace
+):
+    """A '/**/<node>' section of a set file reaches the node on Foxy; a later file still wins."""
+    if rewrite:
+        monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
+    name = 'wildcard_site_probe'
+    wild = f'/**/{name}'
+    defaults = _site_file(tmp_path, 'defaults', {wild: {'mode': 'd', 'robot': 'd', 'kept': 'd'}})
+    robot = _site_file(tmp_path, 'robot', {wild: {'mode': 'robot', 'robot': 'robot'}})
+    site = _site_file(tmp_path, 'site', {wild: {'mode': 'site'}})
+    params = dl.parameters(name, defaults, [robot, site], namespace=namespace)
+    values = _effective(params, name, ('mode', 'robot', 'kept'), namespace=namespace)
+    assert values == {'mode': 'site', 'robot': 'robot', 'kept': 'd'}
+
+
+def test_parameters_put_a_wildcard_site_section_over_a_full_name_on_foxy(tmp_path, monkeypatch):
+    """On Foxy a later '/**/<node>' file beats an earlier file that names the node in full."""
+    monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
+    name = 'wildcard_order_probe'
+    defaults = _site_file(tmp_path, 'defaults', {f'/{name}': {'mode': 'd', 'kept': 'd'}})
+    site = _site_file(tmp_path, 'site', {f'/**/{name}': {'mode': 'site'}})
+    params = dl.parameters(name, defaults, [site], {'kept': 'set'})
+    assert params[0] == defaults and params[1] != site
+    assert list(yaml.safe_load(Path(params[1]).read_text())) == [f'/{name}']
+    assert _effective(params, name, ('mode', 'kept')) == {'mode': 'site', 'kept': 'set'}

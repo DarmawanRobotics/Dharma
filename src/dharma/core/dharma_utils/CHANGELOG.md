@@ -142,6 +142,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   Foxy no `/**/<node>` section reached its node and the node ran on its code defaults without
   an error. The defaults now always go through `defaults_file`; without `namespace=` the node
   is taken to sit at the root (`/<node>`). A node pushed into a namespace must pass it.
+- `ros.launch.parameters` rewrote only the defaults file for Foxy: a robot, site or product
+  file in `files` with a `/**/<node>` section (as `dharma_console menuconfig` writes them)
+  reached no node on Foxy, and the node ran on the package defaults without an error. Every
+  file now goes through `defaults_file` in its place in the list, so the order stays: a later
+  file still wins over an earlier one, and a set file over the package defaults.
 - `robot.*` could be changed with `ros2 param set` in every node but the control mux, so two
   nodes could hold different footprints or brake models. Every field of `RobotProfile` is now
   read-only after start (`robot.profile.fixed`): change the robot's parameter file and restart.
