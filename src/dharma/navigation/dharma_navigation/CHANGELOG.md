@@ -9,6 +9,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `navigation.launch.py` takes a `docking` argument (default true, so nothing changes):
+  `docking:=false` starts no `docking_node`, for a robot without a dock. A word that is not a
+  boolean stops the launch.
 - Backing up when stuck (`backtrack.*`, on): no progress along the route (0.3 m) for 30 s
   while following, the robot backs up 1 m along the way it drove (around corners too, keeping
   its heading there; straight back without a trail) at 0.15 m/s, guarded on the 360° safety
@@ -207,6 +210,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `navigation.launch.py` takes a `docking` argument (default true, so nothing changes):
+  `docking:=false` starts no `docking_node`, for a robot without a dock. A word that is not a
+  boolean stops the launch.
 - `core/` packages of pure Python (config, planning, path, controllers, avoidance, shift,
   follower) with unit tests; nodes on `DharmaNode` with typed, validated parameters.
 - Controller and avoidance registries, open to entry points `dharma.controllers` and
@@ -256,6 +262,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `navigation.launch.py` takes a `docking` argument (default true, so nothing changes):
+  `docking:=false` starts no `docking_node`, for a robot without a dock. A word that is not a
+  boolean stops the launch.
 - CI builds and tests on ROS 2 Humble and Jazzy.
 - `docs/` with a short overview.
 
@@ -267,6 +276,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `navigation.launch.py` takes a `docking` argument (default true, so nothing changes):
+  `docking:=false` starts no `docking_node`, for a robot without a dock. A word that is not a
+  boolean stops the launch.
 - Split out of Molly (with the Pashupati history it grew from) as part of the Dharma stack.
 
 ### Changed

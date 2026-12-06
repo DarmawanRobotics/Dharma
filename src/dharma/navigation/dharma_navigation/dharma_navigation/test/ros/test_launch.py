@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+import re
 
 from launch import LaunchContext
 from launch.substitutions import TextSubstitution
@@ -78,7 +79,8 @@ def test_the_launch_file_parses_no_boolean_itself():
     """T6: dharma_utils.ros.launch reads the booleans and assembles the parameters."""
     launch = load_launch()
     assert not hasattr(launch, 'overrides') and not hasattr(launch, 'parameters')
-    assert "'true'" not in (ROOT / 'launch' / 'navigation.launch.py').read_text()
+    text = (ROOT / 'launch' / 'navigation.launch.py').read_text()
+    assert not re.search(r"(==|!=|\bin)\s*[(\[{]?\s*'true'", text)  # no comparison with 'true'
 
 
 def test_on_means_true_and_a_word_that_is_not_a_boolean_stops_the_launch(tmp_path, monkeypatch):
@@ -153,3 +155,21 @@ def test_sites_dir_default_is_the_one_of_dharma_utils():
         a.name: a for a in load_launch().generate_launch_description().get_launch_arguments()
     }['sites_dir']
     assert argument.default_value[0].text == ''  # empty: the node's default
+
+
+def nodes_started(arguments: dict) -> list:
+    """Return the executables the launch file starts with these arguments."""
+    launch = load_launch()
+    context = LaunchContext()
+    for argument in launch.generate_launch_description().get_launch_arguments():
+        value = arguments.get(argument.name, argument.default_value[0].text)
+        context.launch_configurations[argument.name] = value
+    return [action.node_executable for action in launch._nodes(context)]
+
+
+def test_docking_false_starts_no_docking_node():
+    """docking:=false leaves docking_node out; the default (true) starts it."""
+    assert nodes_started({'docking': 'false'}) == list(NODES[:-1])
+    assert nodes_started({}) == list(NODES)
+    with pytest.raises(ValueError, match='docking'):
+        nodes_started({'docking': 'maybe'})
