@@ -152,3 +152,25 @@ def test_archive_twice_in_one_second_never_nests(tmp_path):
     assert os.listdir(os.path.join(first, 'routes')) == ['2026-10-24_10-00-00.csv']
     assert store.archive('lobby') is None  # nothing left: no empty backup directory
     assert store.list_sites() == ['lobby']
+
+
+def test_archive_keeps_the_declarations(tmp_path):
+    """A reset archives the poses; ids, families, sizes and roles stay in tags.json."""
+    store = SiteStore(str(tmp_path))
+    root = site_with_everything(store)
+    write_tags(
+        root,
+        '{"base_map": {"id": 0, "family": "tag36h11", "size": 0.16,'
+        ' "x": 1, "y": 2, "z": 0, "qx": 0, "qy": 0, "qz": 0, "qw": 1},'
+        ' "dock_7": {"id": 7, "family": "aruco_4x4_50", "size": 0.1, "role": "dock"}}',
+    )
+    backup = store.archive('lobby')
+    assert 'tags.json' in os.listdir(backup)
+    declared, problems = store.declared_tags('lobby')
+    assert problems == []
+    assert [(t.frame, t.id, t.family, t.size, t.role, t.pose) for t in declared] == [
+        ('base_map', 0, 'tag36h11', 0.16, '', None),
+        ('dock_7', 7, 'aruco_4x4_50', 0.1, 'dock', None),
+    ]
+    assert not store.has_content('lobby')
+    assert store.archive('lobby') is None  # declarations alone are nothing to archive

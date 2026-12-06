@@ -339,3 +339,11 @@ def test_tag_without_size_is_named_in_the_status(make_rig):
     assert "'dock_7'" in rig.status.last.message and 'size' in rig.status.last.message
     assert wait_for(lambda: rig.tags.last.site == 'lobby', 5.0)
     assert frames_of(rig.tags.last) == {'dock_7': (7, 'aruco_4x4_50', 0.0, '')}
+
+
+def test_reset_keeps_the_declared_tags(make_rig):
+    rig = make_rig()
+    write_site(rig.sites, 'lobby', tags=DECLARED % '0.1')
+    assert rig.start('lobby', reset=True).success
+    assert wait_for(lambda: rig.tags.last.site == 'lobby', 5.0)
+    assert frames_of(rig.tags.last)['dock_7'] == (7, 'aruco_4x4_50', 0.1, 'dock')

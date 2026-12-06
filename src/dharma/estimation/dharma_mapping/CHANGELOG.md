@@ -21,6 +21,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- A mapping reset archives the tag poses with the map and routes, and writes the declarations
+  (id, family, size, role) back to `tags.json`, so a remapped site keeps its tags on `site/tags`.
+  A `tags.json` that holds only declarations is no longer archived.
 - Tidy-up: one-line docstrings (the details are in this README). No change in behaviour.
 - Every module starts with `from __future__ import annotations`; ruff targets Python 3.8.
 - Launch uses `dharma_utils.ros.launch.node`: respawn and `--log-level` where the distro has them

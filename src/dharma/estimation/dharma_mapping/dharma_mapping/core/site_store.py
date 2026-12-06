@@ -16,6 +16,7 @@ from dharma_utils.io import (
     list_sites,
     read_site_tags,
     unique_dir,
+    write_tags,
 )
 from dharma_utils.io import valid_name as _valid_name
 
@@ -161,9 +162,17 @@ class SiteStore:
         return tags > 0 or bool(problems) or bool(self.routes(site))
 
     def archive(self, site: str) -> str | None:
-        """Move map, tags and routes (and their .bak) into a new backup-<time>/; return it."""
+        """Move map, tag poses and routes (and .bak) into a new backup-<time>/; return it."""
         layout = self.layout(site)
+        declared, problems = self.declared_tags(site)
+        kept = {
+            t.frame: SiteTag(t.frame, t.id, t.family, t.size, t.role)
+            for t in declared
+            if t.declaration()
+        }
         names = [n for name in CONTENT for n in (name, name + BAK)]
+        if not problems and not surveyed(declared):
+            names.remove(TAGS_FILE)  # declarations only: nothing to archive, it stays
         present = [n for n in names if os.path.exists(os.path.join(layout.root, n))]
         if os.path.isdir(layout.routes) and os.listdir(layout.routes):
             present.append(ROUTES_DIR)
@@ -173,4 +182,6 @@ class SiteStore:
         for name in present:
             shutil.move(os.path.join(layout.root, name), os.path.join(backup, name))
         os.makedirs(layout.routes, exist_ok=True)
+        if TAGS_FILE in present and kept:
+            write_tags(layout.tags, kept)  # the declarations stay with the site
         return backup

@@ -26,7 +26,7 @@ with its map, the fiducials that anchor it and its routes) and route teaching.**
 ├── map.yaml.bak, map.pgm.bak   the previous map (a loadable pair)
 ├── tags.json                   declared tags (id, family, size, role) and their map poses
 ├── routes/<date>_<time>.csv    taught routes (x, y, yaw_deg, dwell_sec > 0: stop point)
-└── backup-<time>[-n]/          what a mapping reset archived
+└── backup-<time>[-n]/          what a mapping reset archived (tag declarations stay)
 ```
 
 A site's map frame is the frame its fiducials were recorded in. Site names are
@@ -42,7 +42,8 @@ surveyed the tag. `site_manager_node` publishes the declarations of the active s
 `site/tags`, surveyed or not, and republishes when the site or the file changes (checked every
 `refresh_sec`). A tag without `id`, `family` or `size`, two tags with the same family and id, and
 an unknown family or role are notes in `site/status` when the site loads, and warnings in the log
-when the file changes. A site written before declarations existed needs one edit per tag.
+when the file changes. A site written before declarations existed needs one edit per tag. A
+mapping reset archives the tag poses and keeps the declarations in `tags.json`.
 
 ## Nodes
 
