@@ -53,6 +53,8 @@ class Rig:
     def __init__(self, namespace: str = '', **params):
         compat.init()
         values = {'world_file': WORLD, **params}
+        ns = str(values.get('robot_ns', '')).strip('/')
+        driver = f'/{ns}/' if ns else '/'  # the probe is in the root namespace
         self.node = SimRobotNode(
             parameter_overrides=[Parameter(k, value=v) for k, v in values.items()],
             namespace=namespace,
@@ -62,12 +64,12 @@ class Rig:
         self.lio = Collector(p, Odometry, '/Odometry')
         self.cloud = Collector(p, PointCloud2, '/cloud_registered_body')
         self.imu = Collector(p, Imu, '/livox/imu', 50)
-        self.odom = Collector(p, Odometry, '/robot/odom')
-        self.battery = Collector(p, BatteryState, '/robot/battery')
+        self.odom = Collector(p, Odometry, f'{driver}odom')
+        self.battery = Collector(p, BatteryState, f'{driver}battery')
         self.truth = Collector(p, PoseStamped, 'sim/ground_truth', 50)
         self.collision = Collector(p, Bool, 'sim/collision', LATCHED)
         self.initial = Collector(p, PoseWithCovarianceStamped, 'initialpose')
-        self.cmd_pub = p.create_publisher(Twist, '/robot/cmd_vel', 10)
+        self.cmd_pub = p.create_publisher(Twist, f'{driver}cmd_vel', 10)
         self.obstacle_pub = p.create_publisher(PoseArray, 'sim/obstacles', 10)
         self.status_pub = p.latched(LocalizationStatus, 'localization/status')
         executor = SingleThreadedExecutor()
@@ -97,8 +99,8 @@ class Rig:
 
 @pytest.fixture
 def rig():
-    """A rig with the default world and parameters."""
-    r = Rig()
+    """A rig with the default world and parameters, the driver under /robot."""
+    r = Rig(robot_ns='robot')
     yield r
     r.close()
 
@@ -316,8 +318,8 @@ def test_diff_robot_never_strafes():
 
 
 def test_every_topic_is_relative_under_a_namespace():
-    """A10: under /robot1 with no driver namespace nothing leaves /robot1 (only TF is global)."""
-    r = Rig(namespace='robot1', robot_ns='')
+    """A10, T7: under /robot1 by default nothing leaves /robot1 (only TF is global)."""
+    r = Rig(namespace='robot1')
     try:
         p = r.probe
         own = {

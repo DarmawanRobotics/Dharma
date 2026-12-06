@@ -11,7 +11,7 @@ from launch_ros.actions import Node
 
 from dharma_sim.core.site_fixture import write_site
 from dharma_sim.core.world import World
-from dharma_sim.utils.files import DEFAULT_WORLD, resolve
+from dharma_sim.utils.files import DEFAULT_WORLD, SITES_DIR, resolve
 from dharma_utils.io import SiteLayout, read_route
 import dharma_utils.ros.launch as dl
 from launch import LaunchDescription
@@ -29,6 +29,12 @@ def draw_site(world_path: str, sites_dir: str, site: str) -> bool:
     return write_site(world, SiteLayout(sites_dir, site), routes)
 
 
+def driver_remaps(ns: str) -> list[tuple[str, str]]:
+    """Return RViz's remaps to the driver topics of ns (empty: relative names, no remap)."""
+    ns = ns.strip('/')
+    return [(name, f'/{ns}/{name}') for name in ('battery', 'cmd_vel')] if ns else []
+
+
 def rviz_node(ns: str) -> Node:
     """Return RViz with the dharma_rviz layout when that package is installed."""
     try:
@@ -39,7 +45,7 @@ def rviz_node(ns: str) -> Node:
         package='rviz2',
         executable='rviz2',
         arguments=['-d', config] if config else [],
-        remappings=[('battery', f'/{ns}/battery'), ('cmd_vel', f'/{ns}/cmd_vel')],
+        remappings=driver_remaps(ns),
         output='log',
     )
 
@@ -70,7 +76,7 @@ def launch_setup(context):
     if arg('site'):
         draw_site(resolve(arg('world') or DEFAULT_WORLD, 'worlds'), arg('sites_dir'), arg('site'))
     if rviz:
-        actions.append(rviz_node(arg('robot_ns') or 'robot'))
+        actions.append(rviz_node(arg('robot_ns')))
     return actions
 
 
@@ -82,9 +88,9 @@ def generate_launch_description():
         ('log_level', 'info', 'debug, info, warn, error'),
         ('world', '', 'world file or name in config/worlds; empty: params files (mall_loop)'),
         ('scenario', '', 'scenario file or name in config/scenarios; empty: params files'),
-        ('robot_ns', '', 'driver namespace; empty: params files (robot)'),
+        ('robot_ns', '', 'driver namespace; empty: params files (empty: relative names)'),
         ('site', '', 'draw this site (map, tags, route) from the world when it has no map'),
-        ('sites_dir', '/tmp/dharma_sim/sites', 'where site:= is drawn'),
+        ('sites_dir', SITES_DIR, 'where site:= is drawn'),
         ('rviz', 'false', 'RViz with the dharma_rviz layout'),
     ]
     return LaunchDescription(
