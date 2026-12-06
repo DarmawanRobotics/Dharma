@@ -1,0 +1,91 @@
+"""Sticks: the forwarding gate, order by counter, clamp, finiteness and the single zero."""
+
+from __future__ import annotations
+
+import math
+
+import pytest
+
+from dharma_bridge.core.drive import Control, Drive
+
+LIMITS = (1.0, 0.5, 1.5)
+
+
+def remote(now: float = 0.0, **changes) -> Control:
+    values = {'mode': 'remote', 'remote_source': 'handheld', 'estop': False, 'armed': True}
+    values.update(changes)
+    return Control(received=now, **values)
+
+
+@pytest.fixture
+def drive() -> Drive:
+    d = Drive('handheld', LIMITS)
+    d.on_status(remote())
+    return d
+
+
+def test_forwards_one_twist_per_stick(drive):
+    assert drive.on_joystick((0.5, -0.25, 1.0), 1, 0.1, live=True) == (0.5, -0.25, 1.0)
+    assert drive.on_joystick((0.1, 0.0, 0.0), 2, 0.15, live=True) == (0.1, 0.0, 0.0)
+
+
+@pytest.mark.parametrize(
+    ('status', 'live', 'reason'),
+    [
+        (remote(), False, 'no session'),
+        (remote(mode='auto', remote_source=''), True, 'not in remote'),
+        (remote(remote_source='dashboard'), True, 'another source drives'),
+        (remote(estop=True), True, 'e-stop'),
+        (None, True, 'no control status'),
+    ],
+)
+def test_gate_blocks(status, live, reason):
+    drive = Drive('handheld', LIMITS)
+    if status is not None:
+        drive.on_status(status)
+    assert drive.blocked(0.1, live) == reason
+    assert drive.on_joystick((0.5, 0.0, 0.0), 1, 0.1, live=live) is None
+
+
+def test_stale_status_blocks(drive):
+    assert drive.blocked(1.4, True) is None
+    assert drive.blocked(1.6, True) == 'control status stale'
+    assert not drive.status_fresh(1.6)
+
+
+def test_disarmed_source_still_forwards_so_the_mux_can_rearm(drive):
+    drive.on_status(remote(armed=False))
+    assert drive.on_joystick((0.0, 0.0, 0.0), 1, 0.1, live=True) == (0.0, 0.0, 0.0)
+
+
+def test_older_counter_is_dropped(drive):
+    assert drive.on_joystick((0.1, 0.0, 0.0), 5, 0.1, live=True) is not None
+    assert drive.on_joystick((0.9, 0.0, 0.0), 4, 0.11, live=True) is None
+    assert drive.on_joystick((0.9, 0.0, 0.0), 5, 0.11, live=True) is None
+
+
+def test_clamped_to_the_limits(drive):
+    assert drive.on_joystick((3.0, -2.0, 9.0), 1, 0.1, live=True) == (1.0, -0.5, 1.5)
+
+
+def test_not_finite_becomes_zero(drive):
+    assert drive.on_joystick((math.nan, math.inf, -math.inf), 1, 0.1, live=True) == (0, 0, 0)
+
+
+def test_single_zero_after_the_sticks_stop(drive):
+    drive.on_joystick((0.5, 0.0, 0.0), 1, 1.0, live=True)
+    assert drive.tick(1.2) is None
+    assert drive.tick(1.31) == (0.0, 0.0, 0.0)
+    assert drive.tick(1.5) is None  # once
+
+
+def test_no_zero_without_sticks(drive):
+    assert drive.tick(5.0) is None
+
+
+def test_end_gives_one_zero_and_resets_the_order(drive):
+    drive.on_joystick((0.5, 0.0, 0.0), 9, 1.0, live=True)
+    assert drive.end() == (0.0, 0.0, 0.0)
+    assert drive.tick(2.0) is None
+    drive.on_status(remote(2.0))
+    assert drive.on_joystick((0.2, 0.0, 0.0), 1, 2.0, live=True) == (0.2, 0.0, 0.0)
