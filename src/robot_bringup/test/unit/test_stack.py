@@ -125,10 +125,10 @@ def test_shipped_files_only_configure_known_nodes():
         assert bringup.unknown_sections(data, known) == [], name
 
 
-def test_sim_sends_the_true_initial_pose():
-    """dharma_sim sends no initial pose by default; mall_loop starts with no tag in view."""
+def test_sim_sends_no_true_initial_pose():
+    """The simulator localizes from the tag in view of the start pose, as the robot does."""
     data = bringup.load_params(str(CONFIG / 'sim.yaml'))
-    assert data['sim_robot_node']['ros__parameters']['initial_pose_hz'] > 0.0
+    assert data['sim_robot_node']['ros__parameters']['initial_pose_hz'] == 0.0
 
 
 def test_health_watches_the_battery_of_robot_ns():
