@@ -19,6 +19,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- The default of `sites_dir` is `dharma_utils.io.SITES_DIR`, the one place that names
+  `~/dharma/map` for localization, mapping and navigation, and config/localization.yaml no
+  longer restates it. The value is unchanged.
 - Tidy-up: one-line docstrings (the details are in this README). No change in behaviour.
 - `from __future__ import annotations` in every module; ruff targets Python 3.8.
 - `Samples` alias with `typing.List` / `typing.Tuple` (runtime generics need Python 3.9).
@@ -30,6 +33,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Removed
 
+- The parameter `tag.camera_frame`: the camera of a detection is the TF parent of the tag frame,
+  and `base_link → camera` is looked up for that parent. A tag under a second camera, or under
+  `base_link` as the simulator publishes it, now localizes without configuration. A tag frame
+  that is only static is no longer taken as a detection.
+- The parameters `tag.frames` and `tag.marker_size`: the site's tags file holds both facts. A
+  parameter file that still sets them gets the warning of an unknown parameter.
 - The `sources` plugin registry in `core/sources/__init__.py`: it was filled and never queried,
   because the node builds its inputs directly. Construct `TagSource`, `PoseEstimateSource` or
   `ScanMatchSource` instead. No change in behaviour.
@@ -48,6 +57,13 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   `leveling.timeout_sec`, and the "odom not gravity-aligned" warning names the missing frame.
   Only this leveling is fixed: the still-start gate of `dharma_odometry` still takes IMU samples
   as body axes.
+- `record_tags` records the tags the active tags file declares, and the RViz plate of each tag
+  has the size the file declares. Before, the frames came from `tag.frames` and every plate had
+  `tag.marker_size`, so a site whose tags differed from the parameters recorded nothing for its
+  own tags and drew wrong plates. The file is read with dharma_utils `read_site_tags`; a declared
+  tag without a pose is recorded but does not localize, and recording keeps every declaration
+  (`id`, `family`, `size`, `role`). With no declared tag, `record_tags` is refused with a message
+  that says so. Each existing site needs its tags declared in `tags.json` once.
 - Topic names are relative, so the node runs in a namespace: it subscribed to `/map` and
   `/initialpose` and, by default, to `/livox/imu` and `/cloud_registered_body` whatever its
   namespace, so two robots shared one map, one pose estimate, one IMU and one cloud. The names

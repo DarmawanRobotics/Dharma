@@ -13,8 +13,15 @@ from dharma_localization.core.estimator import MapOdomEstimator, State
 from dharma_localization.core.motion import MotionCounter
 from dharma_localization.core.sources.base import Measurement
 from dharma_localization.core.sources.tag import TagNoise, TagSource, map_tag_from_base
-from dharma_localization.core.tags import RecordLimits, RecordSession, merge_tags, recordable
+from dharma_localization.core.tags import (
+    RecordLimits,
+    RecordSession,
+    merge_tags,
+    recordable,
+    surveyed,
+)
 from dharma_localization.core.timeline import MapOdomTimeline
+from dharma_utils.io import SiteTag
 from dharma_utils.math import Pose2D, compose
 
 Samples = List[Tuple[Pose2D, float]]  # a runtime alias: typing generics for Python 3.8
@@ -58,12 +65,18 @@ class Localizer:
         self.motion = MotionCounter(cfg.motion_step_m, math.radians(cfg.motion_step_deg))
         self.timeline = MapOdomTimeline()
         self.tag_config = tag_config or TagConfig()
-        self.tags: dict[str, np.ndarray] = {}
+        self.declared: dict[str, SiteTag] = {}  # every tag of the file, surveyed or not
+        self.tags: dict[str, np.ndarray] = {}  # map->tag of the surveyed ones
         self.last_fused: dict[str, float] = {}
         self.session: RecordSession | None = None
         self.session_epoch = 0
         self.epoch = 0
         self.message = 'not localized'
+
+    def set_tags(self, declared: dict[str, SiteTag]):
+        """Use the tags of a tags file: all are recorded, the surveyed ones localize."""
+        self.declared = dict(declared)
+        self.tags = surveyed(self.declared)
 
     def configure(self, tag_config: TagConfig):
         """Apply a new tag configuration (live parameters)."""
@@ -140,12 +153,14 @@ class Localizer:
             return []
         return self.correct(measurement, odom_base, now)[1]
 
-    def start_record(self, frames, now: float) -> str:
-        """Start recording the map pose of tags; return the reason when refused."""
+    def start_record(self, now: float) -> str:
+        """Start recording the map pose of the declared tags; return the reason when refused."""
         if self.session is not None:
             return 'already recording'
         allowed, reason = recordable(
-            self.estimator.state is State.LOCALIZED, self.estimator.contributors, frames
+            self.estimator.state is State.LOCALIZED,
+            self.estimator.contributors,
+            tuple(sorted(self.declared)),
         )
         if reason:
             return reason
@@ -185,7 +200,7 @@ class Localizer:
         merged, error = merge_tags(path, good)
         if error:
             return False, error
-        self.tags = merged
+        self.set_tags(merged)
         return True, f'saved {len(good)} tag(s) to {path}\n' + '\n'.join(lines)
 
     def status(self, now: float) -> Status:

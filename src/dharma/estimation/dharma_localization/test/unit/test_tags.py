@@ -12,9 +12,10 @@ from dharma_localization.core.tags import (
     RecordLimits,
     RecordSession,
     average,
-    load_tags,
+    load_site_tags,
     merge_tags,
     recordable,
+    surveyed,
 )
 from dharma_utils.math import default_rng, make_transform, quat_from_rpy
 
@@ -24,17 +25,18 @@ def tag(x, y, z=0.5, yaw=0.0):
 
 
 def test_load_is_tolerant(tmp_path):
-    assert load_tags('') == ({}, [])
-    assert load_tags(str(tmp_path / 'missing.json')) == ({}, [])
+    assert load_site_tags('') == ({}, [])
+    assert load_site_tags(str(tmp_path / 'missing.json')) == ({}, [])
     broken = tmp_path / 'broken.json'
     broken.write_text('{"a": {"x": 1')
-    tags, problems = load_tags(str(broken))
+    tags, problems = load_site_tags(str(broken))
     assert tags == {} and problems
     partial = tmp_path / 'partial.json'
     pose = {**dict.fromkeys('xyz', 0), 'qx': 0, 'qy': 0, 'qz': 0, 'qw': 1}
-    partial.write_text(json.dumps({'a': {'x': 1}, 'b': pose}))
-    tags, problems = load_tags(str(partial))
-    assert list(tags) == ['b'] and len(problems) == 1
+    partial.write_text(json.dumps({'a': {'x': 1}, 'b': pose, 'c': {'id': 3}}))
+    tags, problems = load_site_tags(str(partial))
+    assert list(surveyed(tags)) == ['b'] and len(problems) == 1
+    assert set(tags) == {'a', 'b', 'c'} and tags['c'].id == 3
 
 
 def test_merge_keeps_other_tags_and_backs_up(tmp_path):
@@ -42,10 +44,20 @@ def test_merge_keeps_other_tags_and_backs_up(tmp_path):
     merged, error = merge_tags(str(path), {'a': tag(1.0, 2.0)})
     assert error == '' and set(merged) == {'a'}
     merged, error = merge_tags(str(path), {'b': tag(3.0, 4.0, yaw=1.0)})
-    assert error == '' and set(merged) == {'a', 'b'}
+    assert error == '' and set(surveyed(merged)) == {'a', 'b'}
     assert (tmp_path / 'site' / 'tags.json.bak').exists()
-    tags, problems = load_tags(str(path))
-    assert problems == [] and np.allclose(tags['b'], tag(3.0, 4.0, yaw=1.0), atol=1e-6)
+    tags, problems = load_site_tags(str(path))
+    assert problems == [] and np.allclose(surveyed(tags)['b'], tag(3.0, 4.0, yaw=1.0), atol=1e-6)
+
+
+def test_merge_keeps_the_declarations(tmp_path):
+    path = tmp_path / 'tags.json'
+    path.write_text(
+        json.dumps({'a': {'id': 1, 'family': 'tag36h11', 'size': 0.2, 'role': 'dock'}})
+    )
+    merged, error = merge_tags(str(path), {'a': tag(1.0, 2.0)})
+    assert error == '' and merged['a'].role == 'dock' and merged['a'].size == 0.2
+    assert merged['a'].pose[:2] == pytest.approx((1.0, 2.0))
 
 
 def test_merge_refuses_to_overwrite_a_corrupt_file(tmp_path):
@@ -71,6 +83,8 @@ def test_recordable_refuses_when_not_localized_or_circular():
     assert allowed == () and 'not localized' in reason
     allowed, reason = recordable(True, {'tag:base_map', 'tag:dock'}, frames)
     assert allowed == () and 'circular' in reason
+    allowed, reason = recordable(True, set(), ())
+    assert allowed == () and 'declares no tag' in reason
     allowed, reason = recordable(True, {'origin', 'tag:base_map'}, frames)
     assert allowed == ('dock',) and reason == ''
     assert recordable(True, {'pose_estimate'}, frames) == (frames, '')

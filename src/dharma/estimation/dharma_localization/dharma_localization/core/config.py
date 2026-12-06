@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from dharma_utils.config import nested, param
+from dharma_utils.io import SITES_DIR
 
 GATE_CONFIDENCES = (0.95, 0.99, 0.999)
 
@@ -56,14 +57,8 @@ class EstimatorConfig:
 
 @dataclass(frozen=True)
 class TagConfig:
-    """Fiducial measurements: detection frames, trust model, recording."""
+    """Fiducial measurements: trust model, recording."""
 
-    camera_frame: str = param(
-        'camera_color_optical_frame', live=False, doc='frame the detector puts the tags under'
-    )
-    frames: tuple[str, ...] = param(
-        ('base_map', 'charging_dock'), doc='tag TF frames to record (the detector tag frames)'
-    )
     max_age_sec: float = param(0.5, min=0.01, max=10.0, unit='s', doc='older detections ignored')
     max_distance_m: float = param(4.0, min=0.1, max=50.0, unit='m', doc='farther tags ignored')
     max_view_angle_deg: float = param(
@@ -89,7 +84,6 @@ class TagConfig:
     record_max_std_deg: float = param(
         3.0, min=0.01, max=45.0, unit='deg', doc='noisier recordings are refused (heading)'
     )
-    marker_size: float = param(0.15, min=0.01, max=2.0, unit='m', doc='tag plate in RViz')
 
 
 @dataclass(frozen=True)
@@ -144,7 +138,7 @@ class LevelingConfig:
 class LocalizationConfig:
     """Frames of the bridge, files and rates of the localization node."""
 
-    sites_dir: str = param('~/dharma/map', live=False, doc='load_tags paths must be inside')
+    sites_dir: str = param(SITES_DIR, live=False, doc='load_tags paths must be inside')
     tags_file: str = param('', live=False, doc='tags file at start (empty: none until load_tags)')
     lio_odom_frame: str = param('camera_init', live=False, doc='LIO world frame')
     lio_body_frame: str = param('body', live=False, doc='LIO body frame (the IMU)')

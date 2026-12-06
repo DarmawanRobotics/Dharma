@@ -19,7 +19,13 @@ from tf2_msgs.msg import TFMessage  # noqa: E402
 
 from dharma_interfaces.msg import LocalizationStatus  # noqa: E402
 from dharma_interfaces.srv import LoadFile  # noqa: E402
-from dharma_utils.math import Pose2D, make_transform, quat_from_rpy, tilt_of  # noqa: E402
+from dharma_utils.math import (  # noqa: E402
+    Pose2D,
+    make_transform,
+    quat_from_matrix,
+    quat_from_rpy,
+    tilt_of,
+)
 from dharma_utils.ros.convert import transform_to_matrix  # noqa: E402
 from dharma_utils.testing import Collector, wait_for  # noqa: E402
 
@@ -37,7 +43,6 @@ def loc(request, tmp_path):
             'tag.record_min_samples': 3,
             'tag.min_interval_sec': 0.0,
             'leveling.window_sec': 0.3,
-            'tag.frames': ['base_map'],
         },
     )
     yield harness
@@ -71,10 +76,11 @@ def test_bridge_levels_odom_and_reset_clears(loc):
 def test_record_tags_keeps_tf_flowing_and_relocalizes(loc, tmp_path):
     """L2 + #2: record refuses when not localized; while it runs map->odom keeps coming."""
     path = tmp_path / 'site' / 'tags.json'
+    path.parent.mkdir()
+    path.write_text(json.dumps({'base_map': {'id': 0, 'family': 'tag36h11', 'size': 0.15}}))
     request = LoadFile.Request(path='site/tags.json', create=True)
-    created = loc.call(LoadFile, 'localization/load_tags', request)
-    assert created.success, created.message
-    assert json.loads(path.read_text()) == {}
+    loaded = loc.call(LoadFile, 'localization/load_tags', request)
+    assert loaded.success and '0 tag(s) surveyed of 1' in loaded.message, loaded.message
     assert loc.bridge_up()
     refused = loc.call(Trigger, 'localization/record_tags', Trigger.Request())
     assert not refused.success and 'not localized' in refused.message
@@ -105,6 +111,7 @@ def test_record_tags_keeps_tf_flowing_and_relocalizes(loc, tmp_path):
     assert time.monotonic() - started >= 0.9
     assert len(stamps) >= 10, 'map->odom stopped while recording'
     saved = json.loads(path.read_text())['base_map']
+    assert saved['id'] == 0 and saved['size'] == 0.15  # the declaration stays
     # map z is measured from base_link at start (odom origin), 0.35 m above the floor
     expected = TAG_IN_MAP[:3, 3] - (0.0, 0.0, BASE_HEIGHT)
     assert [saved[k] for k in 'xyz'] == pytest.approx(list(expected), abs=0.01)
@@ -145,7 +152,7 @@ def test_load_tags_path_guard_and_corrupt_file(loc, tmp_path):
     assert loc.call(Trigger, 'localization/assume_origin', Trigger.Request()).success
     loc.robot.tag_visible = True
     recorded = loc.call(Trigger, 'localization/record_tags', Trigger.Request())
-    assert not recorded.success and 'untouched' in recorded.message
+    assert not recorded.success and 'declares no tag' in recorded.message
     assert broken.read_text() == '{"base_map": '
     start = loc.call(Trigger, 'localization/start', Trigger.Request())
     assert not start.success and 'no tags' in start.message
@@ -220,5 +227,24 @@ def test_imu_frame_without_tf_is_named_when_not_leveled(tmp_path):
         assert not harness.node.odometry.bridge.leveled
         warned = harness.records.find('odom not gravity-aligned')
         assert warned and 'imu_nowhere' in warned[0].fields['reason']
+    finally:
+        harness.close()
+
+
+def test_a_tag_under_a_camera_no_parameter_names_localizes(tmp_path):
+    """The camera is the TF parent of the tag frame: any camera of the robot works."""
+    pose = dict(zip('xyz', TAG_IN_MAP[:3, 3].tolist()))
+    quat = dict(zip(('qx', 'qy', 'qz', 'qw'), quat_from_matrix(TAG_IN_MAP)))
+    tags = tmp_path / 'tags.json'
+    tags.write_text(json.dumps({'base_map': {'id': 0, 'family': 'tag36h11', 'size': 0.15,
+                                             **pose, **quat}}))  # fmt: skip
+    overrides = {'sites_dir': str(tmp_path), 'tags_file': str(tags), 'tag.min_interval_sec': 0.0,
+                 'leveling.window_sec': 0.3}  # fmt: skip
+    harness = Harness('cam_b', overrides, camera='cam_b')
+    try:
+        assert harness.bridge_up()
+        harness.robot.tag_visible = True
+        assert wait_for(lambda: harness.state() == LOCALIZED, 5.0)
+        assert harness.status.last.source == 'tag:base_map'
     finally:
         harness.close()
