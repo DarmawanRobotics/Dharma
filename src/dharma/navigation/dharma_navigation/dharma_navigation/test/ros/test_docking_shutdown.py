@@ -8,6 +8,8 @@ import subprocess
 import sys
 import time
 
+from ros_rig import measured_args
+
 NODE = 'from dharma_navigation.docking_node import main; main()'
 MARKERS = ('Traceback', 'InvalidHandle', 'Unable to convert', 'failed')
 RUNS = 6
@@ -15,6 +17,7 @@ RUNS = 6
 
 def _start(index: int):
     args = ['--ros-args', '-p', 'control_rate:=200.0', '-r', f'__node:=docking_sig_{index}']
+    args += measured_args()
     return subprocess.Popen(
         [sys.executable, '-c', NODE, *args],
         stdout=subprocess.PIPE,

@@ -39,7 +39,7 @@ class PathFollowerNode(DharmaNode):
     def __init__(self, **kwargs):
         super().__init__('path_follower_node', **kwargs)
         self.config = self.declare_config(FollowerConfig)
-        self.robot = self.declare_robot()
+        self.robot = self.declare_robot(measured=True)
         self.controller_configs = {
             name: self.declare_config(CONTROLLERS.get(name).Config, f'{name}.')
             for name in CONTROLLERS.names()

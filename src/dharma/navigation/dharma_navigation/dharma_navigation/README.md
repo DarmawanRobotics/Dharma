@@ -4,7 +4,11 @@ Path finding and path following, robot-agnostic: an A\* planner on the site map 
 footprint check, a route loader for taught routes, a path follower with six controllers, path
 shift around obstacles, stop points and a safety supervisor, and reactive obstacle avoidance.
 Footprint, kinematics, limits and frames come from the shared `robot.*` parameters
-(`dharma_utils.robot.RobotProfile`); nothing robot-specific is in the code.
+(`dharma_utils.robot.RobotProfile`); nothing robot-specific is in the code. The nodes that move
+the robot (`path_follower_node`, `docking_node`) do not start until the robot parameters set
+`robot.base_height`, every `robot.footprint.*` and every `robot.limits.*`: their defaults are
+placeholders, and the error names each field that is missing. The planner, the route loader and
+obstacle avoidance start on the defaults.
 
 **Kinematics: omni and diff only.** `robot.kinematics` is `omni` (vx, vy, wz: legged and
 omnidirectional bases) or `diff` (vx, wz: differential drive). Ackermann and other car-like

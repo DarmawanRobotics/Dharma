@@ -35,7 +35,7 @@ class ControlMuxNode(DharmaNode):
     def __init__(self, **kwargs):
         super().__init__('control_mux_node', **kwargs)
         self.log = node_logger(self.get_name(), self.get_logger())
-        self._robot = self.declare_robot().value
+        self._robot = self.declare_robot(measured=True).value
         self._mux = self.declare_config(MuxConfig).value
         self._field_cfg = self.declare_config(FieldConfig, 'field.').value
         self.add_on_set_parameters_callback(self._freeze_robot)

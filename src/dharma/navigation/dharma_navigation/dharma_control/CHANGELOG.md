@@ -31,6 +31,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- **Breaking:** `control_mux_node` refuses to start on a robot nobody measured (S1). It
+  declares the robot profile with `declare_robot(measured=True)` (dharma_utils): when the robot
+  parameters leave out `robot.base_height`, `robot.footprint.*` or `robot.limits.*` (the
+  braking model included), the node stops with a `ConfigError` that names every missing field.
+  Before, the field and the brake model ran on placeholder defaults without a warning. A value
+  equal to the default counts as set.
 - **Breaking:** in REMOTE a sector without fresh data counts as blocked, so the robot creeps
   only toward the sectors it sees (owner decision on S9). Before, a fully blind scan (every
   sector blocked, for example every LiDAR silent) or a stale scan let the operator creep in any

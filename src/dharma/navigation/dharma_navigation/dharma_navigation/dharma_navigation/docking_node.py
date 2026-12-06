@@ -37,7 +37,7 @@ class DockingNode(DharmaNode):
         if renamed:  # ignored, a legged robot would dock without engaging or charging
             raise ConfigError(renamed)
         self.config = self.declare_config(DockingConfig)
-        self.robot = self.declare_robot()
+        self.robot = self.declare_robot(measured=True)
         self.lock = threading.RLock()
         self.docking = Docking(self.config.value, self.robot.can_strafe, self.limits())
         self.control = (False, False, True)  # estop, remote, armed (no mux heard: armed)
