@@ -159,6 +159,69 @@ def test_default_params_are_known_parameters():
         assert set(config[section]['ros__parameters']) <= names
 
 
+PRESET = Path('config') / 'presets' / 'fast_lio.yaml'
+PRESET_KEYS = {
+    'node',
+    'lidar_param',
+    'imu_param',
+    'params_argument',
+    'input_type',
+    'lidars',
+    'needs_imu',
+}
+# robot.odometry fields of the robot profile (sensors design, section 2.2)
+ROBOT_ODOMETRY = {
+    'method',
+    'params_file',
+    'lidars',
+    'imu',
+    'mode',
+    'topic',
+    'rate_hz',
+    'world_frame',
+    'body_frame',
+    'urdf_frame',
+    'cloud_topic',
+}
+
+
+def test_fast_lio_preset_is_installed():
+    from ament_index_python.packages import get_package_share_directory
+
+    assert (Path(get_package_share_directory('dharma_odometry')) / PRESET).is_file()
+
+
+def test_fast_lio_preset_names_only_known_parameters(launch_module):
+    """The preset names FAST-LIO's facts with keys the bringup, the profile and the nodes know."""
+    from dharma_odometry.core.config import MonitorConfig
+    from dharma_utils.config import entries
+
+    preset = yaml.safe_load((ROOT / PRESET).read_text())
+    monitor_name = launch_module.MONITOR
+    assert set(preset) <= {'preset', '/**', monitor_name}
+    facts = preset['preset']['ros__parameters']
+    assert set(facts) == PRESET_KEYS
+    assert facts['node'] == launch_module.FAST_LIO
+    assert facts['params_argument'] in DEFAULTS
+    fast_lio = yaml.safe_load((ROOT / 'config' / 'fast_lio.yaml').read_text())
+    common = fast_lio[facts['node']]['ros__parameters']['common']
+    for name in (facts['lidar_param'], facts['imu_param']):
+        assert name.split('.', 1)[1] in common
+    robot = preset['/**']['ros__parameters']['robot']
+    assert set(robot) == {'odometry'} and set(robot['odometry']) <= ROBOT_ODOMETRY
+    monitor = preset.get(monitor_name, {}).get('ros__parameters', {})
+    assert set(flatten(monitor)) <= {e.name for e in entries(MonitorConfig)}
+
+
+def flatten(values: dict, prefix: str = '') -> list[str]:
+    """Return the dotted names of a nested parameter dict."""
+    names = []
+    for key, value in values.items():
+        name = f'{prefix}{key}'
+        names += flatten(value, f'{name}.') if isinstance(value, dict) else [name]
+    return names
+
+
 def effective(action: Node, ctx: LaunchContext, name: str, names: tuple) -> dict:
     """Return the parameters rcl gives the node of a launch action (dicts as launch_ros does)."""
     action._perform_substitutions(ctx)

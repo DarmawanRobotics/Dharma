@@ -15,6 +15,7 @@ setup(
         (f'share/{package_name}', ['package.xml']),
         (f'share/{package_name}/launch', glob('launch/*.launch.py')),
         (f'share/{package_name}/config', glob('config/*.yaml')),
+        (f'share/{package_name}/config/presets', glob('config/presets/*.yaml')),
     ],
     install_requires=['setuptools'],
     extras_require={'test': ['pytest']},

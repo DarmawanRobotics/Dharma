@@ -19,6 +19,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `config/presets/fast_lio.yaml`: FAST-LIO's facts as an estimator preset (sensors design,
+  section 2.4). The `preset` section says which node and parameters take the LiDAR and IMU
+  topics, the input type `config/fast_lio.yaml` expects, one LiDAR and an IMU needed; the `/**`
+  section gives `robot.odometry` (`mode: bridge`, `/Odometry` at 10 Hz, `camera_init -> body`,
+  `/cloud_registered_body`). Installed with the package; nothing reads it yet.
 - `console.py` (entry point `dharma.console`): the nodes and their configurations for the
   Dharma console's menuconfig (dharma_console).
 - Trip meter in `odometry_monitor_node`: `odometry/trip` (`TripStatus`, latched) with the

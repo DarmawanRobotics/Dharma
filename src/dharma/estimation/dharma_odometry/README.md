@@ -197,6 +197,12 @@ but does not exist fails the launch.
 
 FAST-LIO runs with `extrinsic_est_en: false`: the Mid-360 IMU is built in and factory calibrated.
 
+[config/presets/fast_lio.yaml](config/presets/fast_lio.yaml) holds FAST-LIO's facts for a
+bringup: the node and parameters that take the LiDAR and IMU topics, the input type of
+`config/fast_lio.yaml`, one LiDAR and an IMU needed, and the `robot.odometry` values of its output
+(`/Odometry` at 10 Hz, `camera_init -> body`, `/cloud_registered_body`). This launch file does not
+read it.
+
 ## Leg-KILO
 
 Optional: put the DarmawanRobotics fork of Leg-KILO (`legkilo`) in the workspace. The fork adds
