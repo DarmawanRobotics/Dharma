@@ -71,7 +71,12 @@ def launch_setup(context):
             name=NODE,
             output='screen',
             parameters=dl.parameters(
-                NODE, defaults, files, extra, use_sim_time=arg('use_sim_time')
+                NODE,
+                defaults,
+                files,
+                extra,
+                use_sim_time=arg('use_sim_time'),
+                namespace=dl.node_namespace(context),  # Foxy: defaults under the full name
             ),
             ros_arguments=['--log-level', arg('log_level') or 'info'],
         )

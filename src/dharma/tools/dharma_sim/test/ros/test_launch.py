@@ -14,6 +14,7 @@ import yaml
 from dharma_sim.utils import files
 from dharma_utils.io import SiteLayout, read_route, read_tags
 from dharma_utils.ros import compat
+import dharma_utils.ros.launch as dl
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULTS = Path(get_package_share_directory('dharma_sim')) / 'config' / 'sim.yaml'
@@ -36,8 +37,17 @@ def configured(monkeypatch, **values):
     for argument in launch.generate_launch_description().get_launch_arguments():
         default = ''.join(s.perform(context) for s in argument.default_value)
         context.launch_configurations[argument.name] = values.get(argument.name, default)
+    if 'ros_namespace' in values:  # what PushRosNamespace sets
+        context.launch_configurations['ros_namespace'] = values['ros_namespace']
     actions = launch.launch_setup(context)
     return nodes[0]['parameters'], actions
+
+
+def with_defaults(params: list) -> list:
+    """Return params with config/sim.yaml (or Foxy's renamed copy of it) as DEFAULTS."""
+    sections = yaml.safe_load(Path(params[0]).read_text()).values()
+    assert list(sections) == list(yaml.safe_load(DEFAULTS.read_text()).values())
+    return [str(DEFAULTS), *params[1:]]
 
 
 def test_parameter_files_in_order_and_empty_arguments_never_override(monkeypatch, tmp_path):
@@ -46,9 +56,10 @@ def test_parameter_files_in_order_and_empty_arguments_never_override(monkeypatch
     robot.write_text('{}')
     extra.write_text('{}')
     params, _ = configured(monkeypatch)
-    assert params == [str(DEFAULTS), str(ROBOT)]  # S1: no robot_params, the simulated robot
+    # S1: no robot_params, the simulated robot
+    assert with_defaults(params) == [str(DEFAULTS), str(ROBOT)]
     params, _ = configured(monkeypatch, robot_params=str(robot), params_file=str(extra))
-    assert params == [str(DEFAULTS), str(robot), str(extra)]
+    assert with_defaults(params) == [str(DEFAULTS), str(robot), str(extra)]
     params, _ = configured(monkeypatch, world='w', robot_ns=' ')
     assert params[-1] == {'world_file': 'w'}
 
@@ -59,7 +70,8 @@ def test_use_sim_time_takes_every_boolean_word(monkeypatch):
         params, _ = configured(monkeypatch, use_sim_time=word)
         assert params[-1] == {'use_sim_time': value}, word
     params, _ = configured(monkeypatch)
-    assert params == [str(DEFAULTS), str(ROBOT)]  # empty: the parameter files decide
+    # empty: the parameter files decide
+    assert with_defaults(params) == [str(DEFAULTS), str(ROBOT)]
 
 
 def test_a_word_that_is_not_a_boolean_stops_the_launch(monkeypatch):
@@ -176,16 +188,26 @@ def test_robot_ns_wins_over_the_described_driver_namespace(monkeypatch, tmp_path
         compat.try_shutdown()
 
 
-def test_a_node_under_a_namespace_reads_the_defaults_file(monkeypatch, tmp_path):
-    """H10: /r1/sim_robot_node reads config/sim.yaml, and set arguments still win over it."""
-    params, _ = configured(monkeypatch, scenario='drift')
-    args = ros_args(params, tmp_path)
+@pytest.mark.parametrize('rewrite', [False, True])
+@pytest.mark.parametrize('namespace', ['', 'r1'])
+def test_a_node_under_a_namespace_reads_the_defaults_file(
+    monkeypatch, tmp_path, rewrite, namespace
+):
+    """H10: sim_robot_node reads config/sim.yaml under any namespace, also on Foxy (rewrite)."""
+    if not rewrite and not dl.WILDCARD_SECTIONS:
+        pytest.skip("Foxy's rcl reads no '/**/<node>' section: the launch always rewrites")
+    # rewrite: Foxy's way, the '/**/sim_robot_node' section goes under the node's full name
+    monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', not rewrite)
+    params, _ = configured(monkeypatch, scenario='drift', ros_namespace=namespace)
+    sections = list(yaml.safe_load(Path(params[0]).read_text()))
+    full = f'/{namespace}/sim_robot_node' if namespace else '/sim_robot_node'
+    assert sections == [full if rewrite else '/**/sim_robot_node']
     compat.init()
     try:
         probe = rclpy.create_node(
             'sim_robot_node',
-            namespace='r1',
-            cli_args=args,
+            namespace=namespace,
+            cli_args=ros_args(params, tmp_path),
             automatically_declare_parameters_from_overrides=True,
         )
         try:
