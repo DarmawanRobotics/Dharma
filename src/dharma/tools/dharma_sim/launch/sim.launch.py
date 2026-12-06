@@ -76,7 +76,7 @@ def launch_setup(context):
                 files,
                 extra,
                 use_sim_time=arg('use_sim_time'),
-                namespace=dl.node_namespace(context),  # arguments under the full name
+                namespace=dl.node_namespace(context),  # the files checked against the full name
             ),
             ros_arguments=['--log-level', arg('log_level') or 'info'],
         )

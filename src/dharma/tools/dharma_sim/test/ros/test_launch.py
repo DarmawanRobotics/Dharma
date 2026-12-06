@@ -216,6 +216,16 @@ def test_a_node_under_a_namespace_reads_the_defaults_file(
         compat.try_shutdown()
 
 
+def test_the_foxy_copies_check_the_files_against_the_full_name(monkeypatch, tmp_path):
+    """Foxy: a params_file naming the pushed node both ways is refused (namespace= is passed)."""
+    monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
+    extra = tmp_path / 'extra.yaml'
+    both = {'ros__parameters': {'seed': 7}}
+    extra.write_text(yaml.safe_dump({'/**/sim_robot_node': both, '/r1/sim_robot_node': both}))
+    with pytest.raises(ValueError, match='/r1/sim_robot_node'):
+        configured(monkeypatch, params_file=str(extra), ros_namespace='r1')
+
+
 @pytest.mark.parametrize('rewrite', [False, True])
 def test_a_params_file_override_reaches_the_node_under_a_namespace(monkeypatch, tmp_path, rewrite):
     """README: '/**/sim_robot_node' overrides config/sim.yaml under r1; a plain name does not."""

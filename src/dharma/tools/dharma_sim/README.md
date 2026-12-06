@@ -204,9 +204,13 @@ namespace (`/r1/sim_robot_node`) it is ignored. On Foxy a section under the full
 (`/r1/sim_robot_node`) beats every `/**` section whatever the file order. Foxy's rclpy matches
 only `/**` and the exact node name, so on Foxy the launch hands the node its own copy of `config/sim.yaml` (and of each
 parameter file with a `/**` section) with the values under `/**`, resolved as Humble and Jazzy
-resolve them. It writes the launch arguments under the node's full name (`/sim_robot_node`, or
-`/r1/sim_robot_node` under a namespace pushed with `PushRosNamespace`), so that they still win
-(`dharma_utils.ros.launch.parameters(..., namespace=)`).
+resolve them. The launch arguments come last and win on every distro: launch_ros writes them
+under the node's full name when a namespace is pushed, and dharma_utils also writes them in a
+file under the full name, so on Foxy they beat a full-name section at the root too. The launch
+passes the namespace the node gets (its own, or the one pushed with `PushRosNamespace`) to
+`dharma_utils.ros.launch.parameters(..., namespace=)`, so that this file and the check of the
+Foxy copies use the real full name: on Foxy a parameter file that names the node both as
+`/**/sim_robot_node` and as `/r1/sim_robot_node` stops the launch with a `ValueError`.
 
 ## Build
 

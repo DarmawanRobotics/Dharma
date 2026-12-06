@@ -87,8 +87,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   (`/r1/sim_robot_node`) silently ran on its declared defaults instead of the package's file.
   Foxy does not match such a section, so there the launch hands the node its own copy of each
   such file with the section under `/**` (`dharma_utils.ros.launch.parameters`; needs
-  dharma_utils with #28), and it writes the launch arguments under the node's full name
-  (`namespace=`), so that they still win.
+  dharma_utils with #28). The launch passes the node's namespace (`namespace=`), so that
+  dharma_utils checks the files against the node's real full name: on Foxy a file that names the
+  node both as `/**/sim_robot_node` and as `/r1/sim_robot_node` stops the launch. The launch
+  arguments win as before.
 - Relative topic names: the FAST-LIO outputs are `Odometry` and `cloud_registered_body` (were
   `/Odometry` and `/cloud_registered_body`) and the `imu_topic` default is `livox/imu` (was
   `/livox/imu`). In the root namespace nothing changes; in a namespace the simulator publishes
