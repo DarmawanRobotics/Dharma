@@ -29,6 +29,7 @@ class Frame:
     odom_base: Pose2D | None = None
     lowest_beam_deg: float | None = None  # of the sensor; None: memory.lower_fov_deg
     fov: tuple[float, float] | None = None  # azimuths seen (rad, sensor frame); None: all
+    gaps: tuple[tuple[float, float], ...] = ()  # azimuths inside fov not seen (rad)
     planar: bool = False  # True: a 2D scanner, every point in the sensor's z = 0 plane
 
 
@@ -51,7 +52,8 @@ def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) ->
         config.memory.lower_fov_deg if frame.lowest_beam_deg is None else frame.lowest_beam_deg
     )
     view = NearField.of_mount(frame.sensor_to_base, robot.base_height, math.radians(lowest))
-    coverage = None if frame.fov is None else Coverage(*frame.fov, frame.sensor_to_base[:3, :3])
+    rotation = frame.sensor_to_base[:3, :3]
+    coverage = None if frame.fov is None else Coverage(*frame.fov, rotation, frame.gaps)
     unusable = Filtered(Obstacles.empty(), frame.stamp, frame.odom_base, view, '', coverage)
     xyz = np.asarray(frame.xyz, dtype=float).reshape(-1, 3)
     base = transform_points(frame.sensor_to_base, xyz)

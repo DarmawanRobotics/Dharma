@@ -111,8 +111,11 @@ sector is BLOCKED and the reason names `robot.sensors.lidars`.
    its `range_max` a point in the scan plane (z = 0 in the scan frame). `-inf` (REP 117: too
    close to measure) and other ranges below `range_min` are a point at `range_min`, so an
    object against the scanner is not free (the self filter still drops that point when it lies
-   on the footprint). A range of exactly 0 is no return, as several 2D drivers report it, and is
-   dropped like `+inf` and NaN. A scan with no
+   on the footprint). `+inf` and ranges beyond `range_max` give no point and read free. NaN
+   (REP 117: an invalid measurement) and a range of exactly 0 (no return, as several 2D drivers
+   report it) give no point either, and a sector whose every ray is NaN or 0 is BLOCKED, not free
+   (a cover, dirt or glare on the window); a single invalid ray among valid ones blocks nothing.
+   A driver that reports free space as 0 must report `+inf` instead. A scan with no
    valid range is blind and blocks. The scan covers its rays from the first to the last angle
    (half an increment wider on each side): the sectors outside, such as the 90° behind a 270°
    scanner, are BLOCKED ([Several LiDARs](#several-lidars)). Mount a 2D scanner so its plane

@@ -214,8 +214,8 @@ class LidarSectorNode(DharmaNode):
             self._fuse(stamp)
             return
         tilt, pose = self._attitude(stamp)
-        beam = slot.source.lowest_beam_deg
-        frame = Frame(cloud.xyz, mount, stamp, tilt, pose, beam, cloud.fov, cloud.planar)
+        seen = (slot.source.lowest_beam_deg, cloud.fov, cloud.gaps, cloud.planar)
+        frame = Frame(cloud.xyz, mount, stamp, tilt, pose, *seen)
         slot.accept(self.pipeline.filter(frame), time.monotonic())
         self._fuse(stamp)
 

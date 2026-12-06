@@ -26,6 +26,7 @@ class Cloud:
     stamp: float
     xyz: np.ndarray
     fov: tuple[float, float] | None = None  # azimuths the sensor sees (rad); None: all around
+    gaps: tuple[tuple[float, float], ...] = ()  # azimuths inside fov without a valid ray
     planar: bool = False  # True: every point lies in the sensor's z = 0 plane (a 2D scanner)
 
 

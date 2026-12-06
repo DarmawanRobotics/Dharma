@@ -38,8 +38,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   `sensor_msgs/LaserScan` becomes points in its scan plane, so a robot with a 2D safety scanner
   gets front and safety scans. `-inf` (REP 117: too close to measure) and ranges below
   `range_min` become a point at `range_min`, so an object against the scanner is not free;
-  `+inf`, NaN, a range of exactly 0 (no return, for several 2D drivers) and ranges beyond
-  `range_max` are dropped; a scan with no valid range is blind and
+  `+inf` and ranges beyond `range_max` give no point and read free; NaN (REP 117: invalid) and a
+  range of exactly 0 (no return, for several 2D drivers) give no point, and a sector whose every
+  ray is NaN or 0 is BLOCKED, not free; a scan with no valid range is blind and
   every sector is BLOCKED. The scan reports its field of view (first to last ray, half an
   increment wider on each side), so the sectors a 270° scanner does not see are BLOCKED, not
   free. A scan plane outside `filter.height_min..height_max` above the floor, or one with fewer

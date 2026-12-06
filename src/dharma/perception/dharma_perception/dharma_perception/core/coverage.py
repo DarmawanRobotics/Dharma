@@ -19,6 +19,7 @@ class Coverage:
     angle_min: float
     angle_max: float
     rotation: np.ndarray
+    gaps: tuple[tuple[float, float], ...] = ()  # intervals inside it the sensor does not see
 
     def contains(self, azimuth: np.ndarray) -> np.ndarray:
         """Return True for the base frame azimuths the sensor sees (its mount offset ignored)."""
@@ -26,10 +27,21 @@ class Coverage:
         span = self.angle_max - self.angle_min
         if span >= FULL_CIRCLE - EDGE:
             return np.ones(azimuth.shape, dtype=bool)
+        return np.mod(self._local(azimuth) - self.angle_min, FULL_CIRCLE) <= span
+
+    def missed(self, azimuth: np.ndarray) -> np.ndarray:
+        """Return True for the base frame azimuths inside a gap (rays without a valid range)."""
+        azimuth = np.asarray(azimuth, dtype=float)
+        angle, out = self._local(azimuth), np.zeros(azimuth.shape, dtype=bool)
+        for low, high in self.gaps:
+            out |= np.mod(angle - low, FULL_CIRCLE) <= high - low
+        return out
+
+    def _local(self, azimuth: np.ndarray) -> np.ndarray:
+        """Return the sensor frame azimuths of base frame azimuths."""
         rays = np.stack((np.cos(azimuth), np.sin(azimuth), np.zeros(azimuth.shape)), axis=-1)
         local = rays @ np.asarray(self.rotation, dtype=float)  # base -> sensor: R^T per row
-        angle = np.arctan2(local[..., 1], local[..., 0])
-        return np.mod(angle - self.angle_min, FULL_CIRCLE) <= span
+        return np.arctan2(local[..., 1], local[..., 0])
 
 
 def returned(layout: SectorLayout, azimuth: np.ndarray) -> np.ndarray:
@@ -55,6 +67,7 @@ def unseen(
     for i, coverage in enumerate(coverages):
         if coverage is None:
             seen |= returned(layout, returns[i])[:, None]
-        else:
-            seen |= coverage.contains(samples)
+        else:  # a sector whose every sample lies in a gap: all its rays without a range
+            blind = coverage.missed(samples).all(axis=-1, keepdims=True)
+            seen |= coverage.contains(samples) & ~blind
     return ~seen.all(axis=-1)

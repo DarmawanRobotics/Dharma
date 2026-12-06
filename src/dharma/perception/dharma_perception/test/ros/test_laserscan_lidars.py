@@ -85,3 +85,25 @@ def test_a_scan_plane_outside_the_height_band_blocks(make):
     })  # fmt: skip
     assert blocked(r.feed(0, laserscan(r, 'front_lidar')))
     assert 'filter.height_min' in r.node.slots.blocked()
+
+
+@pytest.mark.parametrize('invalid', [math.nan, 0.0])
+def test_a_block_of_rays_without_a_valid_range_leaves_its_sectors_blocked(make, invalid):
+    """NaN (REP 117: invalid) or 0 rays ahead, a cover on the window: those sectors BLOCKED."""
+    r = make(**{'robot.sensors.lidars': ['front'], **scanner('front', 'front_lidar')})
+    ranges = np.full(720, 3.0)
+    ranges[340:381] = invalid  # -10 .. +10 deg; angle 0 is index 360
+    scan = r.feed(0, laserscan(r, 'front_lidar', ranges=ranges))
+    assert not blocked(scan)
+    assert sector(scan, 0.0) <= SectorScan.BLOCKED
+    assert sector(scan, math.radians(90.0)) > 2.5 and sector(scan, math.pi) > 2.5
+
+
+def test_a_single_invalid_ray_does_not_block_its_sectors(make):
+    """One NaN ray (a speck of dust): the other rays of its sectors still see, nothing BLOCKED."""
+    r = make(**{'robot.sensors.lidars': ['front'], **scanner('front', 'front_lidar')})
+    ranges = np.full(720, 3.0)
+    ranges[[360, 365]] = math.nan  # on the edge of two sectors (0 deg) and inside one
+    scan = r.feed(0, laserscan(r, 'front_lidar', ranges=ranges))
+    assert min(scan.ranges) > SectorScan.BLOCKED
+    assert min(r.front.last.ranges) > SectorScan.BLOCKED
