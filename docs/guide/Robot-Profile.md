@@ -211,7 +211,8 @@ a LiDAR `type` other than the one the preset is tuned for while `odometry.params
 empty. For an estimator without a preset (`leg_kilo`, `external`), write its outputs in
 `robot.odometry`: for a method other than `external` the launch stops, naming the missing
 preset file, when `topic` (and for `mode: bridge` `world_frame` and `body_frame`) is empty. The
-robot file describes one LiDAR (see the rules above). `sim.launch.py` derives nothing; the simulator has its own parameters.
+robot file describes one LiDAR (see the rules above). `sim.launch.py` derives nothing; the
+simulator has its own parameters.
 
 The driver topics still follow `robot_ns`. The launch warns at start where it does not follow
 the file: when `driver.namespace` differs from `robot_ns`, when a driver topic differs from
