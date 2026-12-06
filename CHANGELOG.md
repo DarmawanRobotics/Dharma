@@ -172,8 +172,10 @@ versions follow [SemVer](https://semver.org).
   arguments (`ODOMETRY` is empty by default and means the file's method), and every pane starts with
   them; a robot file the launch refuses stops the panes with the same message. A stack or
   `params_file` entry for a derived parameter still wins, with a warning. A node section keyed
-  `/**/<node>` or `/<node>` (as the namespaced presets write it) is merged into the section
-  `<node>`, so it is neither reported as a typo nor escapes that warning. For `mode: bridge` health
+  `/**/<node>`, `/<node>` (as the namespaced presets write it) or `<node>` is one section of that
+  node, so it is neither reported as a typo nor escapes that warning; the merged file keys it
+  `/**/<node>`, since rcl matches a bare `<node>` to `/<node>` only and the node runs under the
+  driver namespace (dharma_bringup #12). For `mode: bridge` health
   also watches the estimator's TF edge `<world_frame>-><body_frame>` (`tf.edges`, united with the
   edges of the files). `dharma_health`'s own defaults are read whether its file keys them
   `health_monitor_node` or `/**/health_monitor_node`, so the package's re-key does not stop the
