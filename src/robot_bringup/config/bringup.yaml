@@ -1,0 +1,3 @@
+# The product's defaults of the launch arguments (dharma_bringup); the command line and a set
+# environment variable win. A key that names no launch argument stops the launch.
+robot_ns: robot # driver namespace: /<ns>/cmd_vel, /<ns>/odom, /<ns>/battery

@@ -78,6 +78,17 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- The template's bringup keeps only its configuration and two thin launch files:
+  `launch/robot.launch.py` and `launch/sim.launch.py` call `robot('robot_bringup')` and
+  `sim('robot_bringup')` of `dharma_bringup`, and `robot_bringup/stack.py`, `bringup.py`,
+  `launch_utils.py` and their tests are gone, so a product no longer carries a copy of the
+  composition that drifts from the stack. The namespace moves to the new `config/bringup.yaml`
+  (`init_project.py` writes it there), and the launch gains the arguments of `dharma_bringup`
+  (`docking`, `fiducials_detector` now defaults to `aruco`). The new `test/ros/test_composition.py`
+  checks against the built stack that the launch files are the thin ones, that every node the
+  composition starts or configures is a node of its package (`dharma.console` entry points), that
+  the shipped files configure only known nodes, and that the template's robot file alone stops
+  `robot.launch.py`. The product guide has a migration section for products made before.
 - `docs/guide/Safety.md` follows dharma_control (dharma_navigation #18): in REMOTE a sector
   without fresh data counts as blocked, so with one of several LiDARs dead the robot creeps only
   toward the sectors it sees, and a stale or fully blind scan allows turning in place only.

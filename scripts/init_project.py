@@ -97,7 +97,7 @@ def removed(rel: str, o: Options) -> bool:
 # (path, pattern, replacement) edits applied after the package rename; {ns} {slug} {name}
 PKG = f'src/{PLACEHOLDER}'
 EDITS = (
-    (f'{PKG}/{PLACEHOLDER}/bringup.py', r"NS = '[^']*'", "NS = '{ns}'"),
+    (f'{PKG}/config/bringup.yaml', r'(?m)^robot_ns: [^ #]*', 'robot_ns: {ns}'),
     ('scripts/tmux/robot.yaml', r'(?m)^  ROBOT_NS: .*$', '  ROBOT_NS: {ns}'),
     ('scripts/tmux/sim.yaml', r'(?m)^  ROBOT_NS: .*$', '  ROBOT_NS: {ns}'),
     ('scripts/provision.sh', r"'ROBOT_NS=[^']*'", "'ROBOT_NS={ns}'"),

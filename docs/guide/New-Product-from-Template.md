@@ -141,3 +141,25 @@ Product features live in the product: new nodes that use the Dharma interfaces (
 Algorithms that fit a Dharma family are plugins: a controller, an avoidance policy or a health
 check registered through an entry point, without forking (example in the manual's development
 chapter).
+
+## 9. Products made before dharma_bringup
+
+A product made from the template before the composition moved to
+[dharma_bringup](https://github.com/DarmawanRobotics/dharma_bringup) carries its own copy in
+`<package>/stack.py`, `bringup.py` and `launch_utils.py`. To move it onto `dharma_bringup`:
+
+1. Add `dharma/system/dharma_bringup` to `dharma.repos` (as in the hub's file), add the repository
+   to the access of the `DHARMA_TOKEN` token ([step 2](#2-give-ci-access-to-the-stack)), then
+   `vcs import --recursive src < dharma.repos`.
+2. In the bringup's `package.xml`, replace the `exec_depend` entries with
+   `<exec_depend>dharma_bringup</exec_depend>` (it declares the stack packages it starts).
+3. Replace `launch/robot.launch.py` and `launch/sim.launch.py` with the thin ones of the template,
+   with your package name in `robot('<package>')` and `sim('<package>')`.
+4. Write `config/bringup.yaml` with the namespace of your `bringup.py` (`DEFAULT_ROBOT_NS`), for
+   example `robot_ns: my_robot`.
+5. Delete `<package>/stack.py`, `bringup.py`, `launch_utils.py` and `__init__.py`,
+   `test/unit/test_stack.py`, `test/unit/test_bringup.py` and `test/ros/test_launch.py`; in
+   `setup.py`, set `packages=[]`. Copy the template's `test/ros/test_composition.py`.
+6. If you changed your `stack.py`, add your own launch actions after `robot(...)` in your launch
+   file instead: `generate_launch_description()` returns a `LaunchDescription`, and
+   `add_action()` appends to it.

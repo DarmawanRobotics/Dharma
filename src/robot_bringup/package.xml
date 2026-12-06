@@ -3,24 +3,14 @@
 <package format="3">
   <name>robot_bringup</name>
   <version>0.2.0</version>
-  <description>Bringup of a robot on the Dharma stack: the robot profile, per-node overrides, one launch for the whole stack (and the same stack on the simulator).</description>
+  <description>Bringup of a robot on the Dharma stack: the robot profile, per-node overrides and two thin launch files; dharma_bringup starts the stack.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
 
-  <exec_depend>dharma_utils</exec_depend>
-  <exec_depend>launch</exec_depend>
-  <exec_depend>launch_ros</exec_depend>
-  <exec_depend>ament_index_python</exec_depend>
-  <exec_depend>python3-yaml</exec_depend>
-  <exec_depend>dharma_odometry</exec_depend>
-  <exec_depend>dharma_localization</exec_depend>
-  <exec_depend>dharma_perception</exec_depend>
-  <exec_depend>dharma_mapping</exec_depend>
-  <exec_depend>dharma_navigation</exec_depend>
-  <exec_depend>dharma_control</exec_depend>
-  <exec_depend>dharma_health</exec_depend>
-  <exec_depend>dharma_sim</exec_depend>
+  <exec_depend>dharma_bringup</exec_depend>
 
+  <test_depend>dharma_utils</test_depend>
+  <test_depend>ament_index_python</test_depend>
   <test_depend>python3-pytest</test_depend>
 
   <export>
