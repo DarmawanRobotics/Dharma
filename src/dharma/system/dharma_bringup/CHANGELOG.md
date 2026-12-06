@@ -39,7 +39,14 @@ versions follow [SemVer](https://semver.org).
   `DETECTOR_NODES`; `bringup.resolve_choice()` checks the value against the choices of the
   `Options` field and replaces `resolve_detector()`.
 
+- `sites_dir` reaches dharma_navigation as its launch argument, like localization and mapping,
+  instead of a `path_loader_node` entry written into the merged parameter file. `sim()` takes its
+  default `sites_dir` from dharma_sim (`dharma_sim.utils.files.SITES_DIR`, imported when `sim()`
+  runs, so `robot()` does not need dharma_sim); `launch.sim_defaults()` returns the simulator
+  defaults.
+
 ### Removed
 
 - `Include.remappings`: no component used it, and a remapping set by the composition would hide a
   topic name from the README of the package that owns it. A package launch gets its arguments only.
+- `stack.ROUTE_NODE` and `bringup.with_sites_dir()`: navigation takes `sites_dir` as an argument.

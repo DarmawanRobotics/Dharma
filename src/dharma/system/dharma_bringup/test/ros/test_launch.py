@@ -165,7 +165,7 @@ def test_argument_defaults_come_from_options(packages):
     assert declared(product_launch.robot(PRODUCT)) == defaults
     sim_args = declared(product_launch.sim(PRODUCT))
     for name in product_launch.SIM_ARGUMENTS:
-        assert sim_args[name] == product_launch.SIM_DEFAULTS.get(name, defaults[name]), name
+        assert sim_args[name] == product_launch.sim_defaults().get(name, defaults[name]), name
 
 
 def test_robot_reads_the_environment_and_sim_does_not(packages, monkeypatch):
@@ -311,7 +311,7 @@ def test_the_simulator_keeps_its_own_site(product_file):
     assert (robot_args['site'], robot_args['sites_dir']) == ('lobby', '~/dharma/map')
     sim_args = declared(product_launch.sim(PRODUCT))
     for name in ('site', 'sites_dir', 'fiducials'):
-        assert sim_args[name] == product_launch.SIM_DEFAULTS[name]
+        assert sim_args[name] == product_launch.sim_defaults()[name]
 
 
 def test_empty_environment_keeps_the_file_value(product_file, monkeypatch):
@@ -328,6 +328,33 @@ def test_command_line_wins(product_file, monkeypatch):
     assert '/cli/battery:0.5:0' in health_topics(robot(robot_ns='cli'))
     assert '/cli/battery:0.5:0' in health_topics(sim(robot_ns='cli'))
     assert '/sim_acme/battery:0.5:0' in health_topics(sim())
+
+
+def include_arguments(actions) -> dict:
+    """Return package -> the launch arguments of its include."""
+    out = {}
+    for group in (a for a in actions if isinstance(a, GroupAction)):
+        for sub in group.get_sub_entities():
+            if isinstance(sub, IncludeLaunchDescription):
+                source = sub.launch_description_source
+                source.get_launch_description(LaunchContext())
+                args = {text(k): text(v) for k, v in sub.launch_arguments}
+                out[Path(source.location).parent.parent.name] = args
+    return out
+
+
+def test_one_sites_dir_for_localization_mapping_navigation_and_sim(packages):
+    from dharma_sim.utils.files import SITES_DIR
+
+    readers = ('dharma_localization', 'dharma_mapping', 'dharma_navigation')
+    args = include_arguments(robot(sites_dir='/s'))
+    assert [args[p].get('sites_dir') for p in readers] == ['/s'] * 3
+    args = include_arguments(sim(sites_dir='/s'))
+    assert [args[p].get('sites_dir') for p in ('dharma_sim', *readers)] == ['/s'] * 4
+    assert 'path_loader_node' not in merged_parameters(robot(sites_dir='/s'))
+    assert declared(product_launch.sim(PRODUCT))['sites_dir'] == SITES_DIR
+    args = include_arguments(sim())
+    assert [args[p].get('sites_dir') for p in ('dharma_sim', *readers)] == [SITES_DIR] * 4
 
 
 def health_topics(actions) -> list:

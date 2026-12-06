@@ -17,7 +17,7 @@ from dharma_bringup import launch_utils as lu
 
 ROBOT_ARGUMENTS = list(lu.ARGUMENTS)
 SIM_ARGUMENTS = [n for n in lu.ARGUMENTS if n not in ('robot_driver', 'odometry')]
-SIM_DEFAULTS = {'site': 'mall_loop', 'sites_dir': '/tmp/dharma_sim/sites', 'fiducials': 'false'}
+SIM_DEFAULTS = {'site': 'mall_loop', 'fiducials': 'false'}  # and sites_dir: see sim_defaults()
 # name -> (default, description) of the arguments only sim() declares
 SIM_OWN = {
     'world': ('', 'world file or name; empty: mall_loop'),
@@ -45,7 +45,7 @@ def sim(package: str, **defaults) -> LaunchDescription:
     shared, block = _product_defaults(package)
     shared = {k: v for k, v in shared.items() if k in SIM_ARGUMENTS}
     # The simulator's own defaults (site, sites_dir) beat the robot's top-level keys.
-    defaults = {**shared, **SIM_DEFAULTS, **block, **defaults}
+    defaults = {**shared, **sim_defaults(), **block, **defaults}
     own = [
         DeclareLaunchArgument(
             name, default_value=defaults.get(name, lu.launch_text(default)), description=text
@@ -59,6 +59,17 @@ def sim(package: str, **defaults) -> LaunchDescription:
             OpaqueFunction(function=_sim_setup, kwargs={'package': package}),
         ]
     )
+
+
+def sim_defaults() -> dict:
+    """Return the simulator's own defaults: SIM_DEFAULTS and dharma_sim's scratch sites_dir."""
+    try:  # imported here: a robot without dharma_sim still runs robot()
+        from dharma_sim.utils.files import SITES_DIR
+    except ImportError as error:
+        raise bringup.BringupError(
+            "package 'dharma_sim' is not built in this workspace (sim() needs it)"
+        ) from error
+    return {**SIM_DEFAULTS, 'sites_dir': SITES_DIR}
 
 
 def _check_defaults(launch: str, names: list, defaults: dict) -> None:

@@ -190,13 +190,6 @@ def with_sensor_topic(data: dict, node: str, entry: str, defaults=()) -> dict:
     return merge(data, {node: {'ros__parameters': {'sensors': {'topics': [*listed, entry]}}}})
 
 
-def with_sites_dir(data: dict, node: str, sites_dir: str) -> dict:
-    """Give the route loader the sites directory of the launch (nothing when empty)."""
-    if not sites_dir:
-        return data
-    return merge(data, {node: {'ros__parameters': {'sites_dir': sites_dir}}})
-
-
 def product_defaults(path: str, sim_names, sim_own: dict) -> tuple[dict, dict]:
     """Read a product's config/bringup.yaml -> (argument defaults, its sim: block) as text."""
     if not os.path.isfile(path):
