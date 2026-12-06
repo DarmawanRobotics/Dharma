@@ -100,7 +100,7 @@ class Commands:
         self._link.send(self.ledger.finish(cid, ok, msg, data))
 
     def chain(self, cid: int, steps: list, now: float, data=None, done=None):
-        """Run service calls in turn; answer with the last result, first passed to done(ok, resp)."""
+        """Run service calls in turn; answer with the last result after done(ok, response)."""
         timeout = self._cfg.commands.call_timeout_sec
 
         def poll(job: Chain, at: float) -> bool:
