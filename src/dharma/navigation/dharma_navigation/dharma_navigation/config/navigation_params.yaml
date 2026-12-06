@@ -56,9 +56,8 @@ obstacle_avoidance_node:
 
 docking_node:
   ros__parameters:
-    # The dock tag as a TF frame from the fiducial detector (apriltag_ros publishes
-    # charging_dock for tag 4 in dharma_perception; an ArUco detector works the same way).
-    tag.frame: charging_dock
+    # The dock tag is the active site's tag with the role dock (site/tags, from the site's
+    # tags.json); the fiducial detector puts it on TF under the camera.
     # Docked pose: base_link this far in front of the tag, on its normal. With
     # direction: backward the robot backs in (a rear camera must see the tag).
     # The control mux field still applies: the tag and the dock are in the safety scan, so

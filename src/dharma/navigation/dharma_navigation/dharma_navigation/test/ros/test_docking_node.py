@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import time
 
 from geometry_msgs.msg import TransformStamped, Twist
 import pytest
@@ -13,7 +14,7 @@ from sensor_msgs.msg import BatteryState
 from std_srvs.srv import Trigger
 from tf2_ros import TransformBroadcaster
 
-from dharma_interfaces.msg import ControlStatus, DockingStatus
+from dharma_interfaces.msg import ControlStatus, DockingStatus, SiteTag, SiteTags
 from dharma_navigation.core.docking.state import DockState
 from dharma_navigation.docking_node import DockingNode
 from dharma_utils.config import ConfigError
@@ -23,6 +24,12 @@ from dharma_utils.testing import Collector, wait_for
 
 S = DockingStatus
 TAG = Pose2D(2.5, 0.2, math.pi)  # the tag in odom, its normal toward -x
+DOCK_TAG = 'dock_7'  # declared with the role dock in the site's tags (site/tags)
+
+
+def site_tags(site: str, *tags: tuple[str, str]) -> SiteTags:
+    """Return a site/tags message: (frame, role) per declared tag."""
+    return SiteTags(site=site, tags=[SiteTag(frame=f, role=r) for f, r in tags])
 
 
 class DockWorld:
@@ -37,6 +44,7 @@ class DockWorld:
         for name_ in ('sit', 'charge', 'charge_stop', 'stand'):
             self.node.create_service(Trigger, f'/robot/{name_}', self.hook(name_))
         self.node.create_service(Trigger, 'navigation/stop', self.hook('navigation_stop'))
+        self.tags = self.node.create_publisher(SiteTags, 'site/tags', LATCHED)
         self.node.create_timer(0.05, self.tick)
 
     def hook(self, name):
@@ -71,14 +79,14 @@ class DockWorld:
         if math.hypot(local.x, local.y) > 0.4:  # a camera sees it until very close
             # tag frame: z along the normal toward the viewer, as the simulator's plates
             yaw = local.yaw - math.pi / 2.0
-            tag = ('base_link', 'charging_dock', local.x, local.y, 0.4, -math.pi / 2.0, yaw)
+            tag = ('base_link', DOCK_TAG, local.x, local.y, 0.4, -math.pi / 2.0, yaw)
             frames.append(self.transform(*tag, stamp))
         self.tf.sendTransform(frames)
         status = BatteryState.POWER_SUPPLY_STATUS_CHARGING if self.charging else 2
         self.battery.publish(BatteryState(percentage=0.5, power_supply_status=status))
 
 
-def start_rig(name):
+def start_rig(name, tags: SiteTags | None = None):
     params = [
         Parameter('hooks.engage', value=['/robot/sit']),
         Parameter('hooks.start_charge', value=['/robot/charge']),
@@ -91,6 +99,10 @@ def start_rig(name):
     ]
     docking = DockingNode(parameter_overrides=measured_robot() + params)
     world = DockWorld(name)
+    if tags is None:
+        tags = site_tags('lobby', ('base_map', ''), (DOCK_TAG, SiteTag.ROLE_DOCK))
+    if tags is not False:
+        world.tags.publish(tags)
     status = Collector(world.node, DockingStatus, 'docking/status', LATCHED)
     return docking, world, status, spin(docking, world.node)
 
@@ -102,6 +114,7 @@ def test_dock_engage_charge_and_undock(ros):
         node = world.node
         assert wait_for(lambda: docking.pose_input() is not None, 5.0)
         assert call(spinner, node, Trigger, 'docking/dock').success
+        world.tags.publish(site_tags('hall', ('dock_9', SiteTag.ROLE_DOCK)))  # a site switch
         assert wait_for(lambda: status.last is not None and status.last.state == S.DOCKED, 60.0), (
             status.last
         )
@@ -114,6 +127,38 @@ def test_dock_engage_charge_and_undock(ros):
         assert wait_for(lambda: status.last.state == S.IDLE, 30.0), status.last
         assert world.calls[-2:] == ['charge_stop', 'stand']
         assert world.pose.x < goal_x - docking.config.undock.distance + 0.05
+    finally:
+        spinner.stop()
+        docking.destroy_node()
+        world.node.destroy_node()
+
+
+def test_dock_is_refused_until_the_site_declares_one_dock_tag(ros):
+    """The dock tag comes from site/tags: none yet, no dock or two docks refuse docking/dock."""
+    docking, world, _status, spinner = start_rig('dock_world_c', tags=False)
+    try:
+        client = world.node.create_client(Trigger, 'docking/dock')
+
+        def dock_until(cond, timeout: float = 5.0) -> Trigger.Response:
+            end = time.monotonic() + timeout
+            while True:
+                reply = spinner.call(client, Trigger.Request(), 10.0)
+                if cond(reply) or time.monotonic() > end:
+                    return reply
+                time.sleep(0.05)
+
+        reply = dock_until(lambda r: True)
+        assert not reply.success and 'site/tags' in reply.message
+        world.tags.publish(site_tags('lobby', ('base_map', '')))
+        reply = dock_until(lambda r: 'lobby' in r.message)
+        assert not reply.success and 'no tag with the role dock' in reply.message
+        world.tags.publish(
+            site_tags('lobby', (DOCK_TAG, SiteTag.ROLE_DOCK), ('dock_9', SiteTag.ROLE_DOCK))
+        )
+        reply = dock_until(lambda r: 'dock_9' in r.message)
+        assert not reply.success and 'lobby' in reply.message
+        world.tags.publish(site_tags('lobby', (DOCK_TAG, SiteTag.ROLE_DOCK)))
+        assert dock_until(lambda r: r.success).success
     finally:
         spinner.stop()
         docking.destroy_node()

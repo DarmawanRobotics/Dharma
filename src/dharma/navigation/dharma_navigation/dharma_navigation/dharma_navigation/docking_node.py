@@ -11,12 +11,13 @@ from sensor_msgs.msg import BatteryState
 from std_msgs.msg import Header
 from std_srvs.srv import Trigger
 
-from dharma_interfaces.msg import ControlStatus, DockingStatus
+from dharma_interfaces.msg import ControlStatus, DockingStatus, SiteTags
 from dharma_navigation.core.config.docking import DockingConfig, renamed_problems
 from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.core.docking.control import DockLimits
 from dharma_navigation.core.docking.fsm import Docking
 from dharma_navigation.core.docking.geometry import field_problems
+from dharma_navigation.core.docking.site import dock_frame
 from dharma_navigation.core.docking.state import ATTEMPT, D, DockInputs, PoseInput
 from dharma_navigation.utils import conversions as conv
 from dharma_navigation.utils import docking as dk
@@ -42,6 +43,7 @@ class DockingNode(DharmaNode):
         self.docking = Docking(self.config.value, self.robot.can_strafe, self.limits())
         self.control = (False, False, True)  # estop, remote, armed (no mux heard: armed)
         self.battery: tuple[bool, float] | None = None  # (charging, monotonic time)
+        self.site: tuple[str, tuple] | None = None  # site/tags: (site, ((frame, role), ...))
         group = MutuallyExclusiveCallbackGroup()
         self.hooks = dk.DockHooks(self, self.config.hooks, ReentrantCallbackGroup())
         self.cmd_pub = self.create_publisher(Twist, 'control/dock_cmd_vel', COMMAND)
@@ -51,6 +53,7 @@ class DockingNode(DharmaNode):
         sub(ControlStatus, 'control/status', self.locked(self.on_control), LATCHED,
             callback_group=group)  # fmt: skip
         sub(BatteryState, 'battery', self.locked(self.on_battery), SENSOR, callback_group=group)
+        sub(SiteTags, 'site/tags', self.locked(self.on_site_tags), LATCHED, callback_group=group)
         for name, handler in (('dock', self.on_dock), ('undock', self.on_undock),
                               ('cancel', self.on_cancel)):  # fmt: skip
             self.create_service(Trigger, f'docking/{name}', self.locked(handler),
@@ -64,7 +67,7 @@ class DockingNode(DharmaNode):
         self.add_shutdown_hook(self.on_shutdown)
         period = 1.0 / self.config.control_rate
         self.every(period, self.locked(self.on_tick), group=group, on_error=self.fail)
-        self.log.info('docking ready', tag=self.config.tag.frame, goal=self.config.goal.distance)
+        self.log.info('docking ready', goal=self.config.goal.distance)
 
     def locked(self, fn):
         """Return fn running under the state lock."""
@@ -97,8 +100,8 @@ class DockingNode(DharmaNode):
     def inputs(self) -> DockInputs:
         """Collect one tick's inputs."""
         pose = self.pose_input()
-        t = self.config.tag
-        tag = dk.tag_input(self.tf, self.robot.frames.odom, t.frame, pose, t.normal_axis)
+        frame, axis = self.docking.frame, self.config.tag.normal_axis
+        tag = dk.tag_input(self.tf, self.robot.frames.odom, frame, pose, axis) if frame else None
         charging = None
         if self.battery is not None:
             fresh = monotonic() - self.battery[1] <= self.config.charge.battery_timeout_sec
@@ -110,6 +113,10 @@ class DockingNode(DharmaNode):
         """Keep the e-stop, REMOTE mode and whether navigation is armed."""
         self.control = (bool(msg.estop), msg.mode == ControlStatus.MODE_REMOTE, bool(msg.armed))
 
+    def on_site_tags(self, msg: SiteTags):
+        """Keep the active site's tags; an attempt in progress keeps the frame it started with."""
+        self.site = (msg.site, tuple((t.frame, t.role) for t in msg.tags))
+
     def on_battery(self, msg: BatteryState):
         """Keep whether the battery charges."""
         self.battery = (dk.is_charging(msg), monotonic())
@@ -117,11 +124,16 @@ class DockingNode(DharmaNode):
     # ------------------------------------------------------------------ services
 
     def on_dock(self, request, response):
-        """Service: stop the follower and start docking from where the robot stands."""
-        response.success, response.message = self.docking.dock()
+        """Service: stop the follower and start docking onto the site's dock tag."""
+        site, tags = self.site if self.site is not None else (None, ())
+        frame, why = dock_frame(site, tags)
+        if frame:
+            response.success, response.message = self.docking.dock(frame)
+        else:
+            response.success, response.message = False, why
         if response.success:
             self.hooks.stop_navigation()
-        self.log.info('dock requested', ok=response.success, detail=response.message)
+        self.log.info('dock requested', ok=response.success, tag=frame, detail=response.message)
         return response
 
     def on_undock(self, request, response):
