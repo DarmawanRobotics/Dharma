@@ -81,8 +81,11 @@ The control mux scales every command by `speed_scale` with `use_health_limit: tr
   local one to a volatile publisher, receives nothing). A missing driver names a topic with the
   same last segment if one exists: `no driver subscribes /robot/cmd_vel (found /cmd_vel)`. A
   topic the graph rejects, such as `cmd vel`, is reported as `cannot read <topic>: <reason>`
-  and the other checks are still published. An empty topic is not checked;
-  `driver.enabled: false` turns the check off.
+  and the other checks are still published. An empty topic is not checked. The check is off by
+  default (`driver.enabled: true` turns it on) until the bringup takes the driver topics from
+  `robot.driver`: with it on, `robot.driver.namespace` must match the namespace the driver
+  really uses (today `ROBOT_NS`), and a robot without a battery topic needs
+  `robot.driver.battery_topic: ''`, otherwise the robot stops after the start-up grace.
 - A limit of 0 turns a system reading off. An empty state topic turns that check off.
 - Products add checks without forking: a `Check` subclass registered as an entry point in the
   group `dharma_health.checks`, named in `extra_checks`.
@@ -145,7 +148,7 @@ lists these parameters, typed and checked (`console.py`, entry point `dharma.con
 | `clock.command`                         | `chronyc tracking`                                                                   | prints `System time : x seconds fast/slow`                              |
 | `clock.period_sec`, `clock.timeout_sec` | `10.0`, `1.0`                                                                        | [s]                                                                     |
 | `clock.max_offset_sec`                  | `0.05`                                                                               | \|offset\| limit [s]                                                    |
-| `driver.enabled`                        | `true`                                                                               | check the `robot.driver` topics: driver present, type, QoS              |
+| `driver.enabled`                        | `false`                                                                              | check the `robot.driver` topics: driver present, type, QoS              |
 | `degradation.rules`                     | see [above](#speed-scale)                                                            | `<issue name pattern>=<scale>` for warnings; the lowest match wins      |
 | `degradation.warn_scale`                | `1.0`                                                                                | scale of warnings without a rule                                        |
 

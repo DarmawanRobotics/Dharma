@@ -48,6 +48,7 @@ def test_defaults_build():
     config = build(HealthConfig)
     assert config.state.localization_topic == 'localization/status'
     assert not config.clock.enabled  # chrony is optional
+    assert not config.driver.enabled  # on once the bringup takes driver topics from robot.driver
     assert config.nodes.expected == ()
 
 

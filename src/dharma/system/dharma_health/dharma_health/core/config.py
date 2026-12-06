@@ -133,7 +133,7 @@ class ClockConfig:
 class DriverConfig:
     """The driver contract of robot.driver: the driver on cmd_vel, odom, battery, type and QoS."""
 
-    enabled: bool = param(True, live=False, doc='check the robot.driver topics')
+    enabled: bool = param(False, live=False, doc='check the robot.driver topics')
 
 
 @dataclass(frozen=True)

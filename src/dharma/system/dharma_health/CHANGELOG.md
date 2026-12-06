@@ -15,7 +15,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   subscription. A broken contract is a warning during the start-up grace and an error after it,
   so a driver on another topic or with another type stops the robot with a named reason instead
   of leaving it standing still in silence. A topic name the graph rejects is reported on its
-  `driver:` item instead of stopping `health/status`. New parameter `driver.enabled` (default `true`).
+  `driver:` item instead of stopping `health/status`. New parameter `driver.enabled`, default
+  `false`, so existing robots behave as before until the bringup takes the driver topics from
+  `robot.driver`. Before turning it on, `robot.driver.namespace` must match the driver's
+  namespace (today `ROBOT_NS`) and a robot without a battery topic must set
+  `robot.driver.battery_topic: ''`.
 - `console.py` (entry point `dharma.console`): the nodes and their configurations for the
   Dharma console's menuconfig (dharma_console).
 - README: how the `clock:ntp` check is turned on and what it needs (chrony from the Dharma
