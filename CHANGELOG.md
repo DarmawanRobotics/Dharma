@@ -7,6 +7,19 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- The robot file describes the driver, the sensors and the odometry source: `config/robot.yaml`
+  states today's robot under `robot.driver`, `robot.sensors` (one LiDAR and one IMU called `main`,
+  each in its own section) and `robot.odometry` (FAST-LIO on `main`), and the start line lists the
+  LiDAR and the described odometry method. The stack reads one LiDAR topic: a robot file that lists
+  more than one stops the launch and says to merge the clouds into one topic on the robot side
+  (driver or vendor). `robot.launch.py` derives the sensor, estimator and frame parameters and the
+  driver topics from it (see Changed). The launch warns where it does not follow the file: a set
+  `robot_ns` other than `robot.driver.namespace`, a set `odometry` argument other than
+  `robot.odometry.method` (empty equals `external`; not compared in the simulator), and every set
+  parameter of the `bringup` section (drivers and launch files written there are not started yet).
+  The guide's Robot Profile page documents the format; three example robots sit in the bringup's
+  test data. The command type `cmd_vel_type` draws no warning: the mux publishes `Twist` or
+  `TwistStamped` as the file says.
 - `dharma_bringup` in `dharma.repos`, in the `system` layer: the composition of the stack as its
   own package, which the template's thin launch files will use next. The guide's repository table
   lists it, and the token step of the product guide says that a token made for selected
@@ -19,11 +32,11 @@ versions follow [SemVer](https://semver.org).
   `log.get_logger`. `common/dead_code.py` lists the names kept on purpose (`ALLOWED`, each with
   its reader or tracked pull request) and the dead names that still wait for their removal from
   `dharma_utils` (`REMOVE`, T9); an entry that gains a caller or leaves `__all__` fails the check.
-- Health watches the driver's battery: the bringup adds `/<robot_ns>/battery:0.5:0` to the
-  health monitor's `sensors.topics` (unless the stack file lists that topic already; a stack file
-  without `sensors.topics` keeps `dharma_health`'s default lidar and odometry topics), so a driver
-  that does not publish its battery is a warning (`sensor:/<robot_ns>/battery`, full speed)
-  instead of navigation's battery handling staying silent.
+- Health watches the driver's battery: the bringup adds `<battery_topic>:0.5:0` (the resolved
+  `robot.driver.battery_topic`, `/robot/battery` in the template; nothing when it is empty) to the
+  health monitor's `sensors.topics` (unless the stack file lists that topic already), so a driver
+  that does not publish its battery is a warning (`sensor:<battery_topic>`, full speed) instead of
+  navigation's battery handling staying silent.
 - `dharma_console` in `dharma.repos`: menuconfig for a product's site and env files from the
   nodes' typed parameters, and a live terminal monitor of the stack with a report file.
 - Documentation site: `docs/site` builds the guide, the READMEs and the PDFs into a VitePress
@@ -83,8 +96,8 @@ versions follow [SemVer](https://semver.org).
   the `hooks.*` placeholders) and, in `config/sim.yaml`, `initial_pose_hz: 0.0` are gone; a
   comment keeps that `goal.distance` is measured on the dock. A restated default hid a later
   change of the package default. `test_shipped_overrides_differ_from_the_defaults` fails on an
-  entry equal to its package default (for `sim.yaml`, the value after `stack.yaml`); the health
-  topics and rules and the simulator's `goal.distance` are kept on purpose.
+  entry equal to its package default (for `sim.yaml`, the value after `stack.yaml`); the
+  simulator's `goal.distance` is kept on purpose.
 - The template's bringup keeps only its configuration and two thin launch files:
   `launch/robot.launch.py` and `launch/sim.launch.py` call `robot('robot_bringup')` and
   `sim('robot_bringup')` of `dharma_bringup`, and `robot_bringup/stack.py`, `bringup.py`,
@@ -103,9 +116,86 @@ versions follow [SemVer](https://semver.org).
   docking on that tag. The migration section of the product guide tells products to declare each
   site's tags or to set `fiducials_detector: apriltag` in `config/bringup.yaml`; the Localization
   and Navigation guides name the ArUco detector as the default.
+- **Breaking:** the bringup takes the driver topics from `robot.driver` of the robot file: the
+  control mux publishes `cmd_vel_topic`, navigation reads `battery_topic` and `odom_topic`, the
+  odometry monitor's speed test `odom_topic`, health watches `battery_topic` (no entry when it is
+  empty), and `robot_driver` starts with the described namespace, an empty one too (`namespace:=`,
+  as in the tmux layout), so the driver never falls back to its own default namespace. The namespace
+  may be empty and a topic absolute (`/cmd_vel`). The `robot_ns` argument (`ROBOT_NS`) now defaults
+  to empty, meaning the robot file's namespace, instead of `robot`; a set value replaces it, with a
+  warning when it differs, and every node (and the simulator) gets a robot file whose
+  `robot.driver.namespace` is that value, so health's driver check watches the topics the mux
+  publishes. An empty `cmd_vel_topic` stops the launch, since the control mux would publish
+  `/cmd_vel` instead. An empty `odom_topic` or `battery_topic` means the driver has none: navigation
+  subscribes the hidden topic `/_none/odom` or `/_none/battery`, which nothing publishes, instead of
+  falling back to `/odom` or `/battery`. `scripts/provision.sh` writes `ROBOT_NS=` into a new
+  service environment (an existing one with `ROBOT_NS=robot` keeps replacing the file's namespace),
+  the tmux layouts leave it empty and take the driver namespace and topics from the robot file
+  (`python3 -m robot_bringup.driver`) instead of building `/${ROBOT_NS}/...`, and
+  `scripts/init_project.py --robot-ns` writes the namespace into the product's robot file. The
+  template's values give the previous topics (`/robot/cmd_vel`, `/robot/odom`, `/robot/battery`).
+- `robot.launch.py` derives package parameters from the robot file (`robot_bringup/wiring.py`):
+  health watches the described LiDAR at half its rate and the estimator's odometry at 0.8 of its
+  rate (the driver's `odom_topic` when `robot.odometry.topic` is empty; a WARNING names
+  `robot.odometry.rate_hz` or `topic` when no odometry is watched), each with a `sensor:<topic>=0.5`
+  rule; the estimator, `odometry_gate` and `odometry_monitor_node` get their LiDAR, IMU and odometry
+  topics, `localization_node` the estimator frames, the leveling IMU and the scan-matching cloud,
+  `grid_mapper_node` the cloud, and `lidar_sector_node` its LiDAR input. No IMU starts the estimator
+  without the still gate and turns leveling and the tilt check off. The estimator preset of the
+  odometry method (`dharma_odometry/config/presets/<method>.yaml`) sits under the robot file and
+  reaches every node as `robot_params`, so `config/robot.yaml` no longer restates what FAST-LIO
+  publishes. `config/stack.yaml` no longer sets health's `sensors.topics` and `degradation.rules`:
+  `robot.launch.py` derives them. The tmux robot layout starts what `robot.launch.py` would:
+  `python3 -m robot_bringup.tmux` resolves the robot file with the estimator preset, the merged
+  parameter file with the derived parameters and the estimator of `robot.odometry.method` with its
+  arguments (`ODOMETRY` is empty by default and means the file's method), and every pane starts with
+  them; a robot file the launch refuses stops the panes with the same message. A stack or
+  `params_file` entry for a derived parameter still wins, with a warning. A node section keyed
+  `/**/<node>` or `/<node>` (as the namespaced presets write it) is merged into the section
+  `<node>`, so it is neither reported as a typo nor escapes that warning. For `mode: bridge` health
+  also watches the estimator's TF edge `<world_frame>-><body_frame>` (`tf.edges`, united with the
+  edges of the files). `dharma_health`'s own defaults are read whether its file keys them
+  `health_monitor_node` or `/**/health_monitor_node`, so the package's re-key does not stop the
+  launch.
+- **Breaking:** `robot.launch.py` stops, naming the parameter, when the robot file does not fit
+  the estimator preset (number of LiDARs, a missing IMU, a LiDAR type the preset is not tuned for
+  without `odometry.params_file`) or lists no LiDAR or more than one: perception reads one LiDAR
+  topic, so `lidars: [""]` no longer starts the robot launch. An odometry method other than
+  `external` without a preset (`leg_kilo`, or a `dharma_odometry` install without
+  `presets/<method>.yaml`) stops it too, naming the preset file, unless the robot file sets
+  `robot.odometry.topic` (and for `mode: bridge` `world_frame` and `body_frame`): otherwise health
+  would watch no odometry and localization get no estimator frames. A stack file or `params_file`
+  without health's `sensors.topics` now watches only the described sensors instead of
+  `dharma_health`'s default LiDAR and odometry topics, and one without `degradation.rules` keeps
+  `dharma_health`'s rules without its sensor rules.
+- **Breaking:** `robot.launch.py` starts the estimator that `robot.odometry.method` names; empty
+  starts none (as `external`), and a robot file that does not set it starts `fast_lio` as before.
+  The `odometry` argument (`ODOMETRY`) now defaults to empty and, when set, replaces the file's
+  method with a warning. `scripts/provision.sh` writes `ODOMETRY=` into a new service
+  environment; an existing one with `ODOMETRY=fast_lio` keeps overriding the robot file. Before,
+  a robot file with `method: ""` and a PointCloud2 LiDAR stopped the launch with a FAST-LIO
+  preset error. The values for today's robot equal the previous ones; `sim.launch.py` derives
+  nothing.
+- **Breaking:** the bringup checks the description in the robot file (`bringup.robot_description`)
+  and stops the launch, naming the parameter, on a section of an unlisted sensor, an unknown
+  sensor field, a LiDAR without `topic` or `frame`, `odometry.lidars` or `odometry.imu` naming an
+  unlisted sensor, a section besides `/**` and `bringup` (node overrides belong in the stack
+  file), and in `bringup` a parameter other than `urdf` (a string), `launch` and `run` (lists of
+  strings). A robot file that launched before with node sections in it no longer does.
 - `docs/guide/Safety.md` follows dharma_control (dharma_navigation #18): in REMOTE a sector
   without fresh data counts as blocked, so with one of several LiDARs dead the robot creeps only
   toward the sectors it sees, and a stale or fully blind scan allows turning in place only.
+- `docs/guide/Safety.md` follows dharma_control (dharma_navigation #23 and #24): in REMOTE
+  turning is limited toward sectors without data as well, and a stale or fully blind scan allows
+  no motion at all, not even turning in place. It documents the per-robot switch
+  `field.in_remote` (REMOTE obstacle avoidance, default true): off, for robots without rear
+  coverage, REMOTE ignores the safety scan, the e-stop and the speed limits stay, and
+  `diagnostics` shows a lasting WARN.
+- `docs/guide/FAQ.md` and the manual follow the same change: the FAQ answer for a covered LiDAR
+  no longer promises a creep speed in REMOTE, the manual's protective field section describes
+  the turning limit, the no-motion rule and the runtime switch, `params_control.tex` is
+  regenerated against dharma_navigation #24 (`field.in_remote` is live), and the safety case
+  cites the tests of the no-motion rule and of the WARN.
 - The template's `config/robot.yaml` has no value for the fields that must be measured
   (`base_height`, the footprint and the limits): it lists each in a comment marked `# measured`,
   so `robot.launch.py` with the template alone stops and names all eleven, instead of driving a
@@ -191,13 +281,14 @@ versions follow [SemVer](https://semver.org).
 ### Fixed
 
 - The boot service starts with the launch defaults: the environment template of
-  `scripts/provision.sh` (`/etc/<service>/robot.env`) no longer writes `ROBOT_NS=robot`,
-  `ODOMETRY=fast_lio` and `SITES_DIR=$HOME/sites`, only commented examples. A set variable wins
+  `scripts/provision.sh` (`/etc/<service>/robot.env`) no longer writes `ROBOT_NS`, `ODOMETRY`
+  and `SITES_DIR` (before `ROBOT_NS=robot`, `ODOMETRY=fast_lio`, then empty, and
+  `SITES_DIR=$HOME/sites`), only commented examples. A set variable wins
   over the launch default, so the service ignored the product's namespace in
   `config/bringup.yaml` and kept its maps in `~/sites` while a hand launch used `~/dharma/map`.
   `scripts/setup.sh check service` warns when an existing file still sets one of them (no
   automatic edit of `/etc`). `init_project.py` writes the namespace into `config/bringup.yaml`
-  only.
+  and the robot file's `robot.driver.namespace` only, no longer into `provision.sh`.
 - `scripts/start_tmux.sh robot` keeps the camera throttle and the tag detector:
   `scripts/tmux/robot.yaml` starts perception with `fiducials:=true` instead of relying on
   `perception.launch.py`'s default, which dharma_perception #6 turns off. A test checks that
