@@ -61,12 +61,13 @@ localization problems: use it for tests that are not about localization.
 Every topic and service name is relative, so in a namespace the node publishes
 `/<namespace>/Odometry`, `/<namespace>/cloud_registered_body`, `/<namespace>/livox/imu`,
 `/<namespace>/sim/ground_truth` and so on. Only TF (`/tf`, `/tf_static`) stays global, as in
-the whole stack. The driver topics follow `robot_ns`: a name there is absolute
-(`/<robot_ns>/cmd_vel`), and an empty `robot_ns` makes them relative too (`cmd_vel`, `odom`,
-`battery` in the node's namespace). To run the simulator in the namespace of the stack, start it
-there (`PushRosNamespace` in the including launch file) with `robot_ns: ""` in a parameter file:
-an empty `robot_ns:=` launch argument means "from the parameter files". A product that wants a
-global name sets it with a leading slash (`imu_topic`) or remaps it.
+the whole stack. The driver topics follow `robot_ns`: by default it is empty and they are
+relative too (`cmd_vel`, `odom`, `battery` in the node's namespace), and a name there makes them
+absolute (`/<robot_ns>/cmd_vel`). To run the simulator in the namespace of the stack, start it
+there (`PushRosNamespace` in the including launch file). An empty `robot_ns:=` launch argument
+means "from the parameter files". RViz (`rviz:=true`) is remapped to `/<robot_ns>/battery` and
+`/<robot_ns>/cmd_vel` when `robot_ns:=` is set, and uses the relative names otherwise. A product
+that wants a global name sets it with a leading slash (`imu_topic`) or remaps it.
 
 ## Models
 
@@ -122,7 +123,7 @@ lists these parameters, typed and checked (`console.py`, entry point `dharma.con
 | Parameter                                            | Default                                               |                                                    |
 | ---------------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------- |
 | `world_file` / `scenario_file`                       | `''` / `''`                                           | path or name in `config/worlds` (`''`: mall_loop)  |
-| `robot_ns`                                           | `robot`                                               | driver namespace                                   |
+| `robot_ns`                                           | `''`                                                  | driver namespace (`''`: relative driver topics)    |
 | `seed`                                               | `0`                                                   | RNG seed (a scenario's seed wins)                  |
 | `rate_hz` / `odom_rate_hz` / `imu_rate_hz`           | `100` / `20` / `50`                                   | physics, `Odometry`, IMU (0: off)                  |
 | `max_dt` / `cmd_timeout_sec`                         | `0.1` / `0.5`                                         | longest physics step, stale command                |
@@ -158,7 +159,7 @@ ros2 topic pub --once /sim/obstacles geometry_msgs/msg/PoseArray "{poses: [{posi
 | `world` / `scenario`         |                         | file or name (empty: from the params files)                                                          |
 | `robot_ns`                   |                         | driver namespace (empty: from the params files)                                                      |
 | `site`                       |                         | draw this site (map, tags, the world's route) if it has no map                                       |
-| `sites_dir`                  | `/tmp/dharma_sim/sites` | where `site` is drawn                                                                                |
+| `sites_dir`                  | `/tmp/dharma_sim/sites` | where `site` is drawn (`dharma_sim.utils.files.SITES_DIR`)                                           |
 | `rviz`                       | `false`                 | RViz with the [dharma_rviz](https://github.com/DarmawanRobotics/dharma_rviz) layout (a boolean word) |
 
 [config/routes/mall_loop.csv](config/routes/mall_loop.csv) is a taught loop of the mall world

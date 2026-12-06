@@ -11,6 +11,7 @@ import pytest
 import rclpy
 import yaml
 
+from dharma_sim.utils import files
 from dharma_utils.io import SiteLayout, read_route, read_tags
 from dharma_utils.ros import compat
 
@@ -117,6 +118,22 @@ def test_arguments_of_the_launch_contract():
     names = {a.name for a in load_launch().generate_launch_description().get_launch_arguments()}
     assert {'params_file', 'robot_params', 'use_sim_time', 'log_level'} <= names
     assert {'world', 'scenario', 'site', 'sites_dir'} <= names
+
+
+def test_no_driver_namespace_of_its_own(monkeypatch, tmp_path):
+    """T7: by default the driver topics are relative, and RViz's remaps follow robot_ns."""
+    params, _ = configured(monkeypatch)
+    assert effective(params, 'sim_robot_node', ('robot_ns',), tmp_path) == {'robot_ns': ''}
+    launch = load_launch()
+    assert launch.driver_remaps('') == []
+    assert launch.driver_remaps('/r2/') == [('battery', '/r2/battery'), ('cmd_vel', '/r2/cmd_vel')]
+
+
+def test_sites_dir_default_is_the_package_constant():
+    """T7: the scratch sites directory is named once, in dharma_sim.utils.files."""
+    arguments = load_launch().generate_launch_description().get_launch_arguments()
+    default = {a.name: a.default_value for a in arguments}['sites_dir']
+    assert ''.join(s.perform(LaunchContext()) for s in default) == files.SITES_DIR
 
 
 def test_draw_site_writes_map_tags_and_route(tmp_path):

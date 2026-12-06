@@ -142,7 +142,9 @@ class SimConfig:
 
     world_file: str = param('', live=False, doc='world YAML path or name in config/worlds')
     scenario_file: str = param('', live=False, doc='scenario YAML path or name; empty: none')
-    robot_ns: str = param('robot', live=False, doc='driver namespace: /<ns>/cmd_vel, odom')
+    robot_ns: str = param(
+        '', live=False, doc='driver namespace: /<ns>/cmd_vel, odom; empty: relative names'
+    )
     seed: int = param(0, min=0, max=2**31 - 1, live=False, doc='RNG seed (a scenario may set it)')
     rate_hz: float = param(100.0, min=5.0, max=1000.0, unit='Hz', live=False, doc='physics')
     odom_rate_hz: float = param(20.0, min=1.0, max=500.0, unit='Hz', live=False, doc='/Odometry')

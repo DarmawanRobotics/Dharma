@@ -44,6 +44,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   with the helper: a word that is not a boolean (`use_sim_time:=maybe`, `rviz:=maybe`) stops the
   launch with an error instead of meaning false, and a `robot_params:=` or `params_file:=` that
   does not exist stops the launch instead of being passed on.
+- `robot_ns` defaults to empty (was `robot`): the driver topics are relative (`cmd_vel`, `odom`,
+  `battery` in the node's namespace), like every other topic of the simulator, so it runs in the
+  namespace it is started in without a parameter file. A bringup that wants `/robot/cmd_vel` sets
+  `robot_ns:=robot`. RViz's remaps follow the same rule: with an empty `robot_ns` it uses the
+  relative names. The default of `sites_dir` is named once, as `dharma_sim.utils.files.SITES_DIR`
+  (`/tmp/dharma_sim/sites`, unchanged), so a bringup can import it instead of restating it.
 
 ### Fixed
 

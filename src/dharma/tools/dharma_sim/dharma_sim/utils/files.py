@@ -10,6 +10,8 @@ from dharma_utils.io import expand
 
 PACKAGE = 'dharma_sim'
 DEFAULT_WORLD = 'mall_loop'
+SITES_DIR = '/tmp/dharma_sim/sites'
+"""Scratch sites directory of the simulator, apart from the robot's (which remembers its site)."""
 
 
 def resolve(value: str, kind: str) -> str:

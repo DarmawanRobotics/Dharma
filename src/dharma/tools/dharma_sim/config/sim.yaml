@@ -5,7 +5,7 @@ sim_robot_node:
   ros__parameters:
     world_file: "" # path or name in config/worlds ("": mall_loop)
     scenario_file: "" # path or name in config/scenarios ("": none)
-    robot_ns: robot # driver topics /<ns>/cmd_vel, /<ns>/odom, /<ns>/battery
+    robot_ns: "" # driver topics /<ns>/cmd_vel, /<ns>/odom, /<ns>/battery ("": relative)
     seed: 0 # a scenario's seed replaces it
     rate_hz: 100.0 # physics; the body integrates the measured time (max_dt clamps stalls)
     cmd_timeout_sec: 0.5 # older command: the body brakes to a stop, like the driver
