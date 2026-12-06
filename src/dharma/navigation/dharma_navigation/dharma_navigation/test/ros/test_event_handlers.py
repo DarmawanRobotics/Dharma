@@ -19,7 +19,7 @@ INPUTS = {
         '/battery',
         '/odom',
     ),
-    DockingNode: ('/control/status', '/battery'),
+    DockingNode: ('/control/status', '/battery', '/site/tags'),
     ObstacleAvoidanceNode: ('/perception/sector_scan', '/control/nav_cmd_vel'),
 }
 

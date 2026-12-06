@@ -54,9 +54,7 @@ class DockingNode(DharmaNode):
         sub = quiet_inputs(self, group)
         sub(ControlStatus, 'control/status', self.locked(self.on_control), LATCHED)
         sub(BatteryState, 'battery', self.locked(self.on_battery), SENSOR)
-        self.create_subscription(
-            SiteTags, 'site/tags', self.locked(self.on_site_tags), LATCHED, callback_group=group
-        )
+        sub(SiteTags, 'site/tags', self.locked(self.on_site_tags), LATCHED)
         for name, handler in (('dock', self.on_dock), ('undock', self.on_undock),
                               ('cancel', self.on_cancel)):  # fmt: skip
             self.create_service(Trigger, f'docking/{name}', self.locked(handler),
