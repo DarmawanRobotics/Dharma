@@ -59,3 +59,12 @@ def test_sector_points_blocked_and_free():
     assert not half.full_circle
     assert not half.any_blocked
     assert half.with_blocked() is half.points
+
+
+def test_sector_points_take_inf_as_free_and_minus_inf_as_blocked():
+    """SectorScan.msg: ranges >= range_max are free (+inf too); <= BLOCKED or NaN are blocked."""
+    from dharma_utils.safety import sector_points
+
+    sp = sector_points(-math.pi, math.pi / 2, [math.inf, -math.inf, math.nan, 2.0], 4.0)
+    assert sp.blocked.tolist() == [False, True, True, False]
+    assert len(sp.points) == 1
