@@ -38,6 +38,13 @@ def dictionary_name(family: str) -> str | None:
     return f'DICT_{match[1]}X{match[1]}_{match[2]}' if match else None
 
 
+def corner_refinement(aruco, family: str) -> int:
+    """Return the cv2.aruco corner refinement for a family: AprilTag edges, else sub-pixel."""
+    if family.startswith('tag') and hasattr(aruco, 'CORNER_REFINE_APRILTAG'):
+        return aruco.CORNER_REFINE_APRILTAG
+    return aruco.CORNER_REFINE_SUBPIX
+
+
 @dataclass(frozen=True)
 class MarkerPose:
     """One detected marker: id, its TF frame and the 4x4 camera -> tag transform."""
@@ -105,11 +112,13 @@ class ArucoDetector:
         if name not in self._dictionaries:
             aruco = self.cv2.aruco
             dictionary = aruco.getPredefinedDictionary(getattr(aruco, name))
-            if hasattr(aruco, 'ArucoDetector'):  # OpenCV 4.7+
-                detector = aruco.ArucoDetector(dictionary, aruco.DetectorParameters())
+            modern = hasattr(aruco, 'ArucoDetector')  # OpenCV 4.7+
+            params = aruco.DetectorParameters() if modern else aruco.DetectorParameters_create()
+            params.cornerRefinementMethod = corner_refinement(aruco, family)
+            if modern:
+                detector = aruco.ArucoDetector(dictionary, params)
                 self._dictionaries[name] = detector.detectMarkers
             else:
-                params = aruco.DetectorParameters_create()
                 self._dictionaries[name] = lambda img, d=dictionary: aruco.detectMarkers(
                     img, d, parameters=params
                 )

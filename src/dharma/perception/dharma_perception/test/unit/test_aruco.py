@@ -35,7 +35,7 @@ def test_id_4_of_aruco_4x4_50_gives_its_frame_in_the_stack_convention():
     poses = detector(DOCK).detect(marker(4, 20.0, t), K, np.zeros(5))
     assert len(poses) == 1 and poses[0].frame == 'dock_4' and poses[0].id == 4
     m = poses[0].matrix
-    assert m[:3, 3] == pytest.approx(t, abs=0.01)
+    assert m[:3, 3] == pytest.approx(t, abs=0.005)  # refined corners: good to 5 mm
     z = m[:3, 2]  # normal toward the viewer (the camera looks along +z)
     # a 15 cm marker at 1.2 m: its normal is good to a few degrees (docking smooths it)
     assert z[2] < -0.9 and z[0] == pytest.approx(-np.sin(np.radians(20.0)), abs=0.08)

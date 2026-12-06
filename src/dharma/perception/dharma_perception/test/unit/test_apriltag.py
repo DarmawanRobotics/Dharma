@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from marker_scene import SIZE, K, facing, render
 import numpy as np
 import pytest
 
-from dharma_perception.core.aruco import ArucoConfig, ArucoDetector
+from dharma_perception.core.aruco import ArucoConfig, ArucoDetector, corner_refinement
 from dharma_utils.io.sites import SiteTag
 
 cv2 = pytest.importorskip('cv2')
@@ -49,8 +51,8 @@ def test_tag36h11_pose_matches_the_apriltag_convention(turn):
     assert found.set_tags([SiteTag('base_map', id=0, family='tag36h11', size=SIZE)]) == []
     (pose,) = found.detect(image, K, np.zeros(5))
     assert pose.frame == 'base_map' and pose.id == 0
-    # a 15 cm tag at 1 m, about 90 pixels wide: range good to 1.5 cm, each axis to a few degrees
-    assert pose.matrix[:3, 3] == pytest.approx(t, abs=0.015)
+    # a 15 cm tag at 1 m with refined corners: position good to 5 mm, each axis to a few degrees
+    assert pose.matrix[:3, 3] == pytest.approx(t, abs=0.005)
     assert np.einsum('ij,ij->j', pose.matrix[:3, :3], rotation) == pytest.approx(1.0, abs=0.01)
 
 
@@ -59,6 +61,13 @@ def test_every_apriltag_family_is_supported(family):
     found = ArucoDetector(ArucoConfig())
     assert found.set_tags([SiteTag('a', id=1, family=family, size=SIZE)]) == []
     assert found.frames == ['a']
+
+
+def test_apriltag_families_refine_corners_with_the_apriltag_method_where_opencv_has_it():
+    aruco = SimpleNamespace(CORNER_REFINE_SUBPIX=1, CORNER_REFINE_APRILTAG=3)
+    assert corner_refinement(aruco, 'tag36h11') == 3
+    assert corner_refinement(aruco, 'aruco_4x4_50') == 1
+    assert corner_refinement(SimpleNamespace(CORNER_REFINE_SUBPIX=1), 'tag36h11') == 1
 
 
 def test_aruco_and_apriltag_tags_are_detected_side_by_side():

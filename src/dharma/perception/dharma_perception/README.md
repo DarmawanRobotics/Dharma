@@ -175,9 +175,10 @@ and `aruco_mip_36h12` where the installed OpenCV has it); one site may mix them.
 without id, family or size, of another family, or with an id declared twice is skipped with a
 warning that names its frame. Until the first message the node detects nothing and warns once.
 
-On the rectified, throttled camera (mono8, rgb8, bgr8, rgba8, bgra8) it estimates each pose with
-`solvePnP` (IPPE_SQUARE, edge length `size`) and broadcasts `<image frame> -> <frame>` at the
-image stamp. For an AprilTag this is the frame apriltag_ros gives it (`pose_estimation_method:
+On the rectified, throttled camera (mono8, rgb8, bgr8, rgba8, bgra8) it refines the corners
+(AprilTag edge fitting for the AprilTag families where OpenCV has it, sub-pixel corners
+otherwise), estimates each pose with `solvePnP` (IPPE_SQUARE, edge length `size`) and
+broadcasts `<image frame> -> <frame>` at the image stamp. For an AprilTag this is the frame apriltag_ros gives it (`pose_estimation_method:
 pnp`): x to the right of the printed tag, y up, z out of it toward the viewer, so maps recorded
 with apriltag_ros stay valid. An ArUco marker gets the same turn from OpenCV's marker frame (z
 toward the viewer, x to the left of the printed marker, y down). Poses beyond `max_distance` are

@@ -12,7 +12,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - `aruco_detector_node` detects the AprilTag families `tag16h5`, `tag25h9`, `tag36h10` and
   `tag36h11` (OpenCV's AprilTag dictionaries) next to the ArUco ones, with the camera -> tag
   transform apriltag_ros gives (x right, y up, z out of the printed tag), proven on the
-  reference bitmap of tag 0 of `tag36h11`.
+  reference bitmap of tag 0 of `tag36h11`. Corners are refined (AprilTag edge fitting for
+  these families, sub-pixel corners for ArUco), so a 15 cm tag at 1 m is placed to a few mm.
 - `aruco_detector_node` takes its markers from `site/tags` (`dharma_interfaces/SiteTags`, latched):
   every tag of the active site with an id, an ArUco family (`aruco_4x4_50` ... `aruco_7x7_1000`,
   `aruco_original`, `aruco_mip_36h12`) and a size becomes a marker, and each message replaces
