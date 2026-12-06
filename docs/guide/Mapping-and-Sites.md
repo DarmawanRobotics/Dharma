@@ -12,6 +12,10 @@ routes, in one folder under `sites_dir`:
 └── backup-<time>/              what a mapping reset archived
 ```
 
+`sites_dir` is `~/dharma/map` unless the launch argument `sites_dir` (or a set `SITES_DIR`) names
+another; the boot service sets none, so a hand launch and the service use the same directory. The
+simulator keeps its own scratch directory.
+
 Site names are `a-z`, `0-9`, `_` and `-` (up to 48). Every path is derived from `sites_dir` and
 a site name, never taken from a request. Maps are written crash safe (temporary directory, fsync,
 rename; a torn pair is refused on load and the `.bak` pair is used).

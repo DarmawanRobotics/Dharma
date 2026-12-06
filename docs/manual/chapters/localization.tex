@@ -4,8 +4,10 @@
 \pkg{dharma_localization} bridges the LiDAR-inertial odometry into the REP-105 tree and keeps
 \frm{map}$\to$\frm{odom} with an extended Kalman filter. A map's frame is the frame its fiducials
 were recorded in: a tag in view puts the robot back on that map wherever it starts. Any marker
-detector works as long as it puts the marker frames under the camera optical frame on TF
-(\code{apriltag_ros} today~\cite{olson2011apriltag,wang2016apriltag2}).
+detector works as long as it puts the marker frames under the camera optical frame on TF. The
+bringup default is \code{aruco_detector_node} (Section~\ref{sec:aruco}), which detects the tags
+the site's \code{tags.json} declares; \code{fiducials_detector:=apriltag} starts
+\code{apriltag_ros}~\cite{olson2011apriltag,wang2016apriltag2} instead.
 
 \section{Gravity-aligned bridge}
 \label{sec:leveling}

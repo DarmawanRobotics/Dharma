@@ -143,16 +143,15 @@ Build the stack in a workspace (see the bringup README), source ROS, then:
 experiments/e2e/run.sh <workspace> [runs]   # launch, drive, stop; one row per run
 ```
 
-Each run starts `ros2 launch robot_bringup sim.launch.py params_file:=experiments/e2e/sim_params.yaml`
-and `e2e/drive_route.py`. It waits until localization is up from a tag (`patrol_start`, in view of
+Each run starts `ros2 launch robot_bringup sim.launch.py` and `e2e/drive_route.py`. It waits until localization is up from a tag (`patrol_start`, in view of
 the start pose; the bringup sends no true pose), places two standing people on the mall
 route (`sim/obstacles`, the simulator's default radius 0.25 m and height 1.7 m), loads the site's
 route (`navigation/load_path`), starts navigation and records the true pose (`sim/ground_truth`),
 `navigation/status`, `control/status` and `sim/collision` until the goal, a final state or the
 timeout. `results/e2e_sim.csv` gets completion, time, stops, the smallest clearance to the people
 and to the walls, the largest distance from the route and the protective field states seen.
-`sim_params.yaml` only pins the route loader to `/tmp/dharma_sim/sites` (a run without it loads the
-route too). The committed CSV holds the run quoted in the paper, made after the first navigation
+The route loader gets the simulator's sites directory from the launch (`sites_dir` reaches
+localization, mapping, navigation and the simulator as one argument), so the run pins none. The committed CSV holds the run quoted in the paper, made after the first navigation
 and control fixes (Jazzy, workspace with every package at main then: dharma_navigation #11; not
 rerun on #13). Before the fixes the same setup completed in 78.6 s (2 stops) and an earlier run
 stayed BLOCKED at the second person (the path-shift deadlock). The start of a run can still race

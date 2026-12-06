@@ -91,6 +91,41 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- Docking by its neutral names (dharma_navigation #16): the template's `config/sim.yaml` sets
+  `hooks.engage`, `hooks.start_charge`, `hooks.stop_charge` and `hooks.release` instead of
+  `hooks.sit`, `hooks.charge` and `hooks.stand`, which now stop `docking_node` at start, and keeps
+  `charge.confirm_timeout_sec: 30.0` since the package default is 0 (dharma_navigation #14).
+  `config/bringup.yaml` turns docking on for the simulator (`sim: {docking: true}`), so the sim
+  keeps docking once dharma_bringup turns it off by default. A test of the template rejects an old
+  hook name in the shipped files, and one checks that simulator docking has a charging
+  confirmation; the check that docking is on in the simulator runs in the template only, so a
+  product may turn it off. The Navigation and Getting Started guides name the state
+  ENGAGING, the new hooks and the optional charging confirmation.
+- The template's `config/stack.yaml` holds only what differs from the package defaults:
+  `remote_sources`, `nodes.expected: [""]`, the docking section (`tag.frame`, `goal.distance` and
+  the `hooks.*` placeholders) and, in `config/sim.yaml`, `initial_pose_hz: 0.0` are gone; a
+  comment keeps that `goal.distance` is measured on the dock. A restated default hid a later
+  change of the package default. `test_shipped_overrides_differ_from_the_defaults` fails on an
+  entry equal to its package default (for `sim.yaml`, the value after `stack.yaml`); the
+  simulator's `goal.distance` is kept on purpose.
+- The template's bringup keeps only its configuration and two thin launch files:
+  `launch/robot.launch.py` and `launch/sim.launch.py` call `robot('robot_bringup')` and
+  `sim('robot_bringup')` of `dharma_bringup`, and `robot_bringup/stack.py`, `bringup.py`,
+  `launch_utils.py` and their tests are gone, so a product no longer carries a copy of the
+  composition that drifts from the stack. The namespace moves to the new `config/bringup.yaml`
+  (`init_project.py` writes it there), and the launch gains the arguments of `dharma_bringup`
+  (`docking`, `fiducials_detector` now defaults to `aruco`). The new `test/ros/test_composition.py`
+  checks against the built stack that the launch files are the thin ones, that every node the
+  composition starts or configures is a node of its package (`dharma.console` entry points), that
+  the shipped files configure only known nodes, and that `robot.launch.py` takes the robot file or
+  names every field it does not set (so a product's measured `robot.yaml` passes it). The product
+  guide has a migration section for products made before.
+- **Breaking:** a product on the thin launch files gets `dharma_bringup`'s tag detector,
+  `fiducials_detector` `aruco` instead of `apriltag_ros`. It detects only the tags a site declares,
+  so a site whose `tags.json` lacks `id`, `family` and `size` for a tag loses tag localization and
+  docking on that tag. The migration section of the product guide tells products to declare each
+  site's tags or to set `fiducials_detector: apriltag` in `config/bringup.yaml`; the Localization
+  and Navigation guides name the ArUco detector as the default.
 - **Breaking:** the bringup takes the driver topics from `robot.driver` of the robot file: the
   control mux publishes `cmd_vel_topic`, navigation reads `battery_topic` and `odom_topic`, the
   odometry monitor's speed test `odom_topic`, health watches `battery_topic` (no entry when it is
@@ -241,8 +276,29 @@ versions follow [SemVer](https://semver.org).
   findings and open items, and the paper's evaluation, abstract and conclusion updated.
 - Docs: Foxy | Humble | Jazzy in the README, guide, manual, paper and CI diagram.
 
+### Removed
+
+- `experiments/e2e/sim_params.yaml`: it pinned the route loader to `/tmp/dharma_sim/sites`, which
+  `sim.launch.py` already passes to localization, mapping, navigation and the simulator as one
+  `sites_dir` (dharma_bringup #7). `e2e/run.sh` starts the launch without it and takes the
+  directory it clears from `dharma_sim.utils.files.SITES_DIR` instead of restating it.
+- The tmux layouts: `scripts/start_tmux.sh`, `scripts/tmux/` and their test. They started each
+  package by hand and had drifted from the bringup (a driver form it rejects, the stack file not
+  merged, perception and health without the stack file); `robot.launch.py` and `sim.launch.py`
+  start the same stack. `init_project.py` no longer edits them. The dev container keeps tmux and
+  its `tmux.conf`.
+
 ### Fixed
 
+- The boot service starts with the launch defaults: the environment template of
+  `scripts/provision.sh` (`/etc/<service>/robot.env`) no longer writes `ROBOT_NS`, `ODOMETRY`
+  and `SITES_DIR` (before `ROBOT_NS=robot`, `ODOMETRY=fast_lio`, then empty, and
+  `SITES_DIR=$HOME/sites`), only commented examples. A set variable wins
+  over the launch default, so the service ignored the product's namespace in
+  `config/bringup.yaml` and kept its maps in `~/sites` while a hand launch used `~/dharma/map`.
+  `scripts/setup.sh check service` warns when an existing file still sets one of them (no
+  automatic edit of `/etc`). `init_project.py` writes the namespace into `config/bringup.yaml`
+  and the robot file's `robot.driver.namespace` only, no longer into `provision.sh`.
 - `scripts/start_tmux.sh robot` keeps the camera throttle and the tag detector:
   `scripts/tmux/robot.yaml` starts perception with `fiducials:=true` instead of relying on
   `perception.launch.py`'s default, which dharma_perception #6 turns off. A test checks that
