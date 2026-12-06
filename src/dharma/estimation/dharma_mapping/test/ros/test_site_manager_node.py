@@ -18,6 +18,7 @@ from dharma_interfaces.msg import LocalizationStatus, SiteStatus, SiteTags
 from dharma_interfaces.srv import ListSites, LoadFile, LoadSite, StartMapping
 from dharma_mapping.core import map_io
 from dharma_mapping.site_manager_node import SiteManagerNode
+from dharma_utils.io import write_text_atomic
 from dharma_utils.ros import LATCHED, DharmaNode, compat
 from dharma_utils.testing import Collector, Spinner, wait_for
 
@@ -347,3 +348,19 @@ def test_reset_keeps_the_declared_tags(make_rig):
     assert rig.start('lobby', reset=True).success
     assert wait_for(lambda: rig.tags.last.site == 'lobby', 5.0)
     assert frames_of(rig.tags.last)['dock_7'] == (7, 'aruco_4x4_50', 0.1, 'dock')
+
+
+def test_tag_problems_at_runtime_are_reported_and_a_torn_file_keeps_the_tags(make_rig):
+    """A role typo while the node runs is a note; an unreadable file keeps the last tags."""
+    rig = make_rig()
+    tags = os.path.join(write_site(rig.sites, 'lobby', tags=DECLARED % '0.1'), 'tags.json')
+    assert rig.call(LoadSite, 'site/load', LoadSite.Request(site='lobby')).success
+    assert wait_for(lambda: rig.tags.last.site == 'lobby', 5.0)
+    write_text_atomic(tags, (DECLARED % '0.1').replace('"dock"', '"Dock"'))
+    assert wait_for(lambda: "'Dock' is unknown" in rig.status.last.message, 5.0)
+    write_text_atomic(tags, '{"dock_7": {"id": 7,')  # an editor saving in place, caught midway
+    assert wait_for(lambda: 'last declarations' in rig.status.last.message, 5.0)
+    assert set(frames_of(rig.tags.last)) == {'base_map', 'dock_7'}
+    write_text_atomic(tags, DECLARED % '0.1')
+    assert wait_for(lambda: '(' not in rig.status.last.message, 5.0)  # no notes left
+    assert frames_of(rig.tags.last)['dock_7'][3] == 'dock'

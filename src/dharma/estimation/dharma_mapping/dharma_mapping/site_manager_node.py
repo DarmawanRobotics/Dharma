@@ -10,13 +10,7 @@ from dharma_interfaces.msg import LocalizationStatus, SiteStatus, SiteTags
 from dharma_interfaces.srv import ListSites, LoadFile, LoadSite, StartMapping
 from dharma_mapping.core.config import SiteConfig
 from dharma_mapping.core.session import Localization
-from dharma_mapping.core.site_store import (
-    SiteStore,
-    SiteSummary,
-    declaration_problems,
-    surveyed,
-    valid_name,
-)
+from dharma_mapping.core.site_store import SiteStore, SiteSummary, surveyed, valid_name
 from dharma_mapping.utils.calls import Caller
 from dharma_mapping.utils.conversions import grid_msg, localization, site_tags_msg
 from dharma_mapping.utils.mapping_services import MappingServices
@@ -229,14 +223,26 @@ class SiteManagerNode(MappingServices, DharmaNode):
             if ok:
                 self.log.info('tags handed to localization', site=self.site, result=message)
         if self.site:
-            declared, _ = self.store.declared_tags(self.site)
-            if declared != self.summary.declared:
-                for problem in declaration_problems(declared):
-                    self.log.warning('site tag problem', site=self.site, problem=problem)
-            self.summary.tags, self.summary.declared = surveyed(declared), declared
             self.summary.routes = self.store.routes(self.site)
+            self._refresh_tags()
         self.publish_tags()
         self.publish_status()
+
+    def _refresh_tags(self):
+        """Follow tags.json: log and note changed problems; an unreadable file keeps the tags."""
+        s = self.summary
+        declared, problems = self.store.tag_problems(self.site)
+        if problems and not declared and s.declared:
+            declared = s.declared  # e.g. an editor saving in place, caught midway
+            problems = problems + ['tags.json not readable: the last declarations stay']
+        s.tags, s.declared = surveyed(declared), declared
+        if problems == s.tag_problems:
+            return
+        for problem in problems:
+            self.log.warning('site tag problem', site=self.site, problem=problem)
+        others = [p for p in s.problems if p not in s.tag_problems]
+        s.problems, s.tag_problems = others + problems, problems
+        self.site_message('tags changed in', s.problems)
 
     def _on_grid(self, msg: OccupancyGrid):
         """Relay the live grid to /map while mapping."""

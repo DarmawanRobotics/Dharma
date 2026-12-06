@@ -75,6 +75,7 @@ class SiteSummary:
     declared: list[SiteTag] = field(default_factory=list)  # every tag of the file, by frame
     routes: list[str] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
+    tag_problems: list[str] = field(default_factory=list)  # the part of problems from tags.json
 
     @property
     def has_content(self) -> bool:
@@ -124,6 +125,11 @@ class SiteStore:
         tags, problems = read_site_tags(self.layout(site).tags)
         return [tags[frame] for frame in sorted(tags)], problems
 
+    def tag_problems(self, site: str) -> tuple[list[SiteTag], list[str]]:
+        """Return (the declared tags, problems of the file and of the declarations)."""
+        declared, problems = self.declared_tags(site)
+        return declared, problems + declaration_problems(declared)
+
     def tags(self, site: str) -> tuple[int, list[str]]:
         """Return (number of surveyed fiducials, problems of the file)."""
         tags, problems = self.declared_tags(site)
@@ -161,9 +167,10 @@ class SiteStore:
     def summary(self, site: str) -> SiteSummary:
         """Load everything a site holds, tolerating broken files."""
         grid, problems = self.load_map(site)
-        declared, tag_problems = self.declared_tags(site)
-        problems += tag_problems + declaration_problems(declared)
-        return SiteSummary(site, grid, surveyed(declared), declared, self.routes(site), problems)
+        declared, tag_problems = self.tag_problems(site)
+        routes = self.routes(site)
+        tags = surveyed(declared)
+        return SiteSummary(site, grid, tags, declared, routes, problems + tag_problems, tag_problems)
 
     def has_content(self, site: str) -> bool:
         """Return True when the site holds a map, fiducials (even unreadable) or routes."""
