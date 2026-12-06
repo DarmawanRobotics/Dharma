@@ -63,10 +63,13 @@ def test_robot_launch_wires_the_estimator_preset(template):
     )
     # The preset's node sections ('<node>' or '/**/<node>') merge into one section per node.
     assert data['odometry_monitor_node']['ros__parameters']['restart']['at_origin'] is True
-    # Written as '/**/<node>', so a node under a pushed namespace reads its section too.
+    # Written as '/**/<node>', so a node under a pushed namespace reads its section too; Foxy's
+    # rcl skips '/**/<node>', so there the bare '<node>' follows it for wait_still.
     written = list(written_parameters(actions))
-    assert all(k == '/**' or k.startswith('/**/') for k in written), written
-    assert len(written) == len(set(map(params.node_name, written))), written
+    wild = [k for k in written if k == '/**' or k.startswith('/**/')]
+    assert len(wild) == len(set(map(params.node_name, wild))), written
+    bare = [] if WILDCARD_SECTIONS else [params.node_name(k) for k in wild if k != '/**']
+    assert [k for k in written if k not in wild] == bare, written
     assert not [n for n in notes(actions) if 'no node is called' in n], notes(actions)
     arguments = include_arguments(actions, 'dharma_odometry')
     described = bringup.load_params(arguments['robot_params'])['/**']['ros__parameters']
@@ -197,6 +200,23 @@ def test_the_merged_file_reaches_a_node_in_a_namespace(template):
         )
         try:
             assert node.get_parameter('restart.at_origin').value is True
+        finally:
+            node.destroy_node()
+    finally:
+        rclpy.shutdown(context=context)
+
+
+def test_the_merged_file_reaches_the_odometry_gate_as_wait_still_reads_it(template):
+    # wait_still takes the merged file unchanged and runs at the root on every distro.
+    path = include_arguments(robot(robot_params=template), 'dharma_odometry')['params_file']
+    context = rclpy.Context()
+    rclpy.init(args=['--ros-args', '--params-file', path], context=context)
+    try:
+        node = rclpy.create_node(
+            'odometry_gate', context=context, automatically_declare_parameters_from_overrides=True
+        )
+        try:
+            assert node.get_parameter('imu_topic').value == '/livox/imu'
         finally:
             node.destroy_node()
     finally:

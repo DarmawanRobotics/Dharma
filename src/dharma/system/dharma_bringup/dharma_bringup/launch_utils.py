@@ -21,7 +21,7 @@ from launch.substitutions import LaunchConfiguration
 
 from dharma_bringup import bringup, driver, params, stack, wiring
 from dharma_utils.config import entries
-from dharma_utils.ros.launch import group
+from dharma_utils.ros.launch import WILDCARD_SECTIONS, group
 
 PRESETS = ('dharma_odometry', 'config', 'presets')  # <method>.yaml: an estimator preset
 # argument -> the environment variable robot() takes its default from
@@ -111,7 +111,9 @@ def resolve(arg, package: str, sim: bool = False):
         names = stack.node_names(options, sim=sim)
         data = bringup.with_expected_nodes(data, stack.HEALTH_NODE, names)
         data = with_health(data, written, wired, wired_params)
-    written_file = bringup.write_params(params.wildcard_sections(data))
+    written_file = bringup.write_params(
+        params.wildcard_sections(data, keep_bare=not WILDCARD_SECTIONS)
+    )
     options = replace(options, params_file=written_file)
     used = ', '.join(f for f in files if f)
     odometry = None if sim else options.odometry  # sim: the simulator is the odometry

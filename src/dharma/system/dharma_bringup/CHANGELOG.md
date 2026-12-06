@@ -64,7 +64,10 @@ versions follow [SemVer](https://semver.org).
   `testing.package_defaults()` and `restated()` read them. The helpers live in the new pure module
   `params.py`. The merged parameter file the launch writes keys every node section `/**/<node>`
   (`params.wildcard_sections()`), because rcl matches a bare `<node>` to `/<node>` only: the
-  sections reach the nodes when a product starts the stack under a pushed namespace.
+  sections reach the nodes when a product starts the stack under a pushed namespace. Foxy's rcl
+  skips `/**/<node>`, so on Foxy the file also keeps the bare `<node>` section: `wait_still`
+  (node `odometry_gate`) reads the file unchanged and runs at the root, and the other nodes get
+  the `/**/<node>` sections from the per-node copies of `dharma_utils`.
 - **Breaking:** the robot file describes the robot's inputs (`robot.driver`, `robot.sensors`,
   `robot.odometry` of `dharma_utils.robot`), and `bringup.robot_description(path)` returns the
   profile and the sensors (`robot_profile(path)` still returns the profile). The launch stops,
