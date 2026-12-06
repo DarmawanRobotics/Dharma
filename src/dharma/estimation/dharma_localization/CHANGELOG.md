@@ -42,6 +42,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   nothing changes. `/tf` and `/tf_static` stay global. The README lists what a bringup remaps for
   RViz and for FAST-LIO, and how to key a parameter file for a node in a namespace: a file keyed
   by the plain node name (`localization_node:`) does not reach it, `/**` or the full name does.
+- package.xml declares what the package imports: `ament_index_python` (used by the launch file)
+  is added, and `python3-scipy`, which nothing here imports, is gone (dharma_utils declares it
+  for its own use). `test/test_style.py` checks this with `dharma_utils.testing.check_manifest`,
+  so `rosdep install` alone gives what the package needs.
 - Foxy: `sites_dir:=`, `tags_file:=` and `use_sim_time:=` lost against the node's section of
   config/localization.yaml; the launch passes them with `dharma_utils.ros.launch.node_overrides`.
 
