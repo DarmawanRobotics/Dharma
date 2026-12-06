@@ -58,6 +58,10 @@ versions follow [SemVer](https://semver.org).
 - `sim()` without `robot_params` reads dharma_sim's simulated robot (its `config/robot.yaml`)
   instead of the product's `config/robot.yaml`, so the simulator runs before the product's robot
   is measured. `robot()` still reads the product's file.
+- A node section keyed `/**/<node>` (the key of the package defaults, so that a node runs under
+  any namespace) or `/<node>` counts as `<node>`: `merge_files()` merges the three keys of one node into one
+  `<node>` section, the typo check does not report them, and `testing.package_defaults()` and
+  `restated()` read them. The helpers live in the new pure module `params.py`.
 
 ### Removed
 
