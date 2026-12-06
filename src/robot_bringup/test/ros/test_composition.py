@@ -10,6 +10,7 @@ import shutil
 import subprocess
 
 import pytest
+import yaml
 
 from dharma_bringup import bringup, launch, stack, testing
 from dharma_utils.robot import MEASURED
@@ -118,11 +119,36 @@ def test_the_shipped_files_configure_only_known_nodes():
     assert bringup.unknown_sections(data, stack.known_sections()) == []
 
 
-def test_the_template_robot_file_alone_stops_the_robot_launch():
+def check_robot_file(robot_file: str) -> None:
+    """Fail unless the robot launch takes robot_file or names every field it does not set."""
+    data = bringup.load_params(robot_file).get(bringup.WILDCARD, {})
+    given = bringup.flatten(data.get('ros__parameters', {}))
+    unset = [f'robot.{name}' for name in MEASURED if given.get(f'robot.{name}') is None]
+    if not unset:
+        bringup.robot_profile(robot_file)  # measured: the launch takes it
+        return
     with pytest.raises(bringup.BringupError, match='measured') as error:
-        bringup.robot_profile(str(CONFIG / 'robot.yaml'))
-    missing = [f'robot.{name}' for name in MEASURED if f'robot.{name}' not in str(error.value)]
+        bringup.robot_profile(robot_file)
+    missing = [name for name in unset if name not in str(error.value)]
     assert missing == [], 'the error names every field that must be measured'
+
+
+def test_the_robot_file_is_measured_or_the_robot_launch_names_what_is_missing():
+    check_robot_file(str(CONFIG / 'robot.yaml'))  # the template: unmeasured, a product: measured
+
+
+def test_a_measured_robot_file_passes_the_robot_file_check(tmp_path):
+    data = yaml.safe_load((CONFIG / 'robot.yaml').read_text())
+    robot = data['/**']['ros__parameters']['robot']
+    for name in MEASURED:
+        *parents, leaf = name.split('.')
+        node = robot
+        for key in parents:
+            node = node.setdefault(key, {})
+        node[leaf] = 0.3
+    measured = tmp_path / 'robot.yaml'
+    measured.write_text(yaml.safe_dump(data))
+    check_robot_file(str(measured))  # a product's measured robot.yaml keeps its CI green
 
 
 @pytest.mark.skipif(shutil.which('ros2') is None, reason='ros2 CLI not available')

@@ -161,8 +161,14 @@ A product made from the template before the composition moved to
    example `robot_ns: my_robot`.
 5. Delete `<package>/stack.py`, `bringup.py`, `launch_utils.py` and `__init__.py`,
    `test/unit/test_stack.py`, `test/unit/test_bringup.py` and `test/ros/test_launch.py`; in
-   `setup.py`, set `packages=[]`. Copy the template's `test/ros/test_composition.py`.
-6. If you changed your `stack.py`, add your own launch actions after `robot(...)` in your launch
+   `setup.py`, set `packages=[]`. Copy the template's `test/ros/test_composition.py`: its
+   robot-file check takes your measured `robot.yaml`.
+6. The tag detector is now `dharma_bringup`'s default, `fiducials_detector: aruco`: it detects
+   only the tags a site declares, so give every tag in each site's `tags.json` its `id`, `family`
+   (for example `tag36h11`) and `size` (edge length in metres). Until every site declares its
+   tags, set `fiducials_detector: apriltag` in `config/bringup.yaml` to keep `apriltag_ros`;
+   without either, the robot sees no tag, so neither tag localization nor docking works.
+7. If you changed your `stack.py`, add your own launch actions after `robot(...)` in your launch
    file instead: `generate_launch_description()` returns a `LaunchDescription`, and
    `add_action()` appends to it.
 7. In `config/stack.yaml`, remove the entries that restate a package default:
