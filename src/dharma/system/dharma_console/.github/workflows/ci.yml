@@ -28,7 +28,23 @@ jobs:
           }
           cat lint.log
 
+  token:
+    name: DHARMA_TOKEN
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: The secret is set (deps.repos lists private repositories)
+        env:
+          DHARMA_TOKEN: ${{ secrets.DHARMA_TOKEN }}
+        run: |
+          if [ -f deps.repos ] && [ -z "$DHARMA_TOKEN" ]; then
+            guide=https://github.com/DarmawanRobotics/Dharma/blob/main/docs/guide/New-Product-from-Template.md#2-give-ci-access-to-the-stack
+            echo "::error title=DHARMA_TOKEN is not set::The repository secret DHARMA_TOKEN is empty, so the private Dharma repositories of deps.repos cannot be cloned. Add it under Settings > Secrets and variables > Actions: $guide (a pull request from a fork or from Dependabot never receives it)."
+            exit 1
+          fi
+
   build-test:
+    needs: token
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -89,15 +105,16 @@ jobs:
         run: |
           apt-get update
           rosdep update --rosdistro "$ROS_DISTRO" --include-eol-distros
-          # python3-loguru has no focal package: installed below
           rosdep install --from-paths src --ignore-src -y --rosdistro "$ROS_DISTRO" \
-            --skip-keys "livox_ros_driver2 fast_lio legkilo python3-loguru" > rosdep.log 2>&1 || {
+            --skip-keys "livox_ros_driver2 fast_lio legkilo" > rosdep.log 2>&1 || {
             cat rosdep.log
             report "rosdep failed ($ROS_DISTRO)" rosdep.log
             exit 1
           }
           cat rosdep.log
-          # focal (Foxy) has no python3-loguru: install it with pip there
+          # loguru: an optional import of dharma_utils that no package.xml declares (rosdep has no
+          # key for it). Installed so that the tests log through it, as the robots do (setup.sh
+          # and the dev image install it). Focal (Foxy) has no python3-loguru: pip there.
           if ! apt-get install -y python3-loguru; then
             apt-get install -y python3-pip && pip3 install loguru
           fi
