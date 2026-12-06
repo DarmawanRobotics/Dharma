@@ -18,7 +18,8 @@
 #            TIME_ALLOW (scripts/timesync.sh)
 #   ptp      the LiDAR (LIDAR_IP or PTP_IFACE) stamps with this computer's clock over PTP
 # Env: ROS_DISTRO (the one in /opt/ros, else the one of the Ubuntu release: 20.04 foxy,
-#      22.04 humble, 24.04 jazzy), LIVOX_SDK_REF (master), SERVICE_NAME (robot_bringup),
+#      22.04 humble, 24.04 jazzy), ROS_SETUP (/opt/ros/$ROS_DISTRO/setup.bash, the file
+#      sourced before rosdep and colcon), LIVOX_SDK_REF (master), SERVICE_NAME (robot_bringup),
 #      FORCE=1 (reinstall anyway), TIME_SERVERS, TIME_ALLOW, LIDAR_IP, PTP_IFACE,
 #      PTP_TIMESTAMPING (see scripts/timesync.sh)
 # scripts/setup.sh sources this file for its components and helpers.
@@ -39,6 +40,7 @@ default_distro() {
     esac
 }
 ROS_DISTRO="${ROS_DISTRO:-$(default_distro)}"
+ROS_SETUP="${ROS_SETUP:-/opt/ros/$ROS_DISTRO/setup.bash}"
 LIVOX_SDK_REPO="${LIVOX_SDK_REPO:-https://github.com/Livox-SDK/Livox-SDK2.git}"
 LIVOX_SDK_REF="${LIVOX_SDK_REF:-master}"
 BRINGUP_PACKAGE=robot_bringup
@@ -67,7 +69,7 @@ apt_install() {
 source_ros() {
     set +u
     # shellcheck disable=SC1090
-    source "/opt/ros/$ROS_DISTRO/setup.bash"
+    source "$ROS_SETUP"
     set -u
 }
 

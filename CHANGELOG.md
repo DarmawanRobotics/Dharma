@@ -70,7 +70,8 @@ versions follow [SemVer](https://semver.org).
   the workspace bootstrap (`repos`, `rosdep`, `build`) and the same commands for every component.
   The dev image installs the Livox SDK with `provision.sh`, so an edit of the workspace bootstrap
   no longer rebuilds the Livox and rosdep layers. `check` takes component names
-  (`scripts/setup.sh check build`).
+  (`scripts/setup.sh check build`). `ROS_SETUP` names the ROS setup file sourced before rosdep and
+  colcon (default `/opt/ros/$ROS_DISTRO/setup.bash`).
 - The repository table exists once, in the guide (`docs/guide/README.md`), with the layer of each
   repository, the hub and `dharma_console`, which the guide's copy lacked; the README links to
   it.

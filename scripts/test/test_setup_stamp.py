@@ -29,15 +29,15 @@ def commit(repo: Path, text: str) -> None:
 
 @pytest.fixture
 def hub(tmp_path):
-    """A hub with one stack and one external checkout, all committed, and a fake colcon."""
+    """A hub with one stack and one external checkout, all committed, a fake colcon and ROS."""
     hub = tmp_path / 'hub'
     (hub / 'scripts').mkdir(parents=True)
     for name in SCRIPTS:
         if (ROOT / 'scripts' / name).is_file():
             shutil.copy(ROOT / 'scripts' / name, hub / 'scripts' / name)
     entry = 'repositories:\n  {}:\n    type: git\n    url: x\n    version: main\n'
-    (hub / 'dharma.repos').write_text(entry.format(STACK.removeprefix('src/')))
-    (hub / 'external.repos').write_text(entry.format(EXTERNAL.removeprefix('src/')))
+    (hub / 'dharma.repos').write_text(entry.format(STACK[len('src/') :]))
+    (hub / 'external.repos').write_text(entry.format(EXTERNAL[len('src/') :]))
     for repo in (hub, hub / STACK, hub / EXTERNAL):
         repo.mkdir(parents=True, exist_ok=True)
         git(repo, 'init', '-q')
@@ -46,11 +46,18 @@ def hub(tmp_path):
     colcon = tmp_path / 'bin' / 'colcon'
     colcon.write_text(COLCON)
     colcon.chmod(0o755)
+    (tmp_path / 'ros').mkdir()
+    (tmp_path / 'ros' / 'setup.bash').write_text('')  # CI runs without ROS
     return hub
 
 
 def run_setup(hub: Path, *args: str) -> str:
-    env = {**os.environ, 'FORCE': '1', 'PATH': f'{hub.parent / "bin"}:{os.environ["PATH"]}'}
+    env = {
+        **os.environ,
+        'FORCE': '1',
+        'PATH': f'{hub.parent / "bin"}:{os.environ["PATH"]}',
+        'ROS_SETUP': str(hub.parent / 'ros' / 'setup.bash'),
+    }
     result = subprocess.run(
         ['bash', str(hub / 'scripts' / 'setup.sh'), *args],
         capture_output=True,
