@@ -153,11 +153,10 @@ versions follow [SemVer](https://semver.org).
   `params_file` entry for a derived parameter still wins, with a warning. A node section keyed
   `/**/<node>`, `/<node>` (as the namespaced presets write it) or `<node>` is one section of that
   node, so it is neither reported as a typo nor escapes that warning; the merged file keys it
-  `/**/<node>`, since rcl matches a bare `<node>` to `/<node>` only, so a section still reaches
-  its node when a product starts the stack under a pushed namespace; on Foxy, whose rcl skips
-  `/**/<node>`, the file also keeps the bare `<node>` section (dharma_bringup #12). For
-  `mode: bridge` health
-  also watches the estimator's TF edge `<world_frame>-><body_frame>` (`tf.edges`, united with the
+  `/**/<node>`, so the section reaches its node whatever namespace a product pushes. On Foxy,
+  whose rcl skips `/**/<node>`, the per-node copies of `dharma_utils` deliver it, and the file
+  keeps the bare `<node>` too for a process started outside `dharma_utils.ros.launch.parameters`
+  (dharma_bringup #12). For `mode: bridge` health also watches the estimator's TF edge `<world_frame>-><body_frame>` (`tf.edges`, united with the
   edges of the files). `dharma_health`'s own defaults are read whether its file keys them
   `health_monitor_node` or `/**/health_monitor_node`, so the package's re-key does not stop the
   launch.
