@@ -7,6 +7,7 @@ from pathlib import Path
 
 from launch import LaunchContext
 from launch.substitutions import TextSubstitution
+import pytest
 import rclpy
 import yaml
 
@@ -73,17 +74,28 @@ def effective(name: str, files: list, names: tuple) -> dict:
         compat.try_shutdown()
 
 
-def test_overrides_and_parameter_order():
+def test_the_launch_file_parses_no_boolean_itself():
+    """T6: dharma_utils.ros.launch reads the booleans and assembles the parameters."""
     launch = load_launch()
-    assert launch.overrides('') == {} and launch.overrides(' ') == {}
-    assert launch.overrides('True') == {'use_sim_time': True}
-    assert launch.overrides('false') == {'use_sim_time': False}
-    assert launch.parameters('d.yaml', ('', ' p.yaml'), {}, 'planner_node') == ['d.yaml', 'p.yaml']
-    entries = launch.parameters('d.yaml', ('r.yaml',), {'use_sim_time': True}, 'planner_node')
-    assert entries[:2] == ['d.yaml', 'r.yaml'] and entries[-1] == {'use_sim_time': True}
-    assert yaml.safe_load(Path(entries[2]).read_text()) == {
-        'planner_node': {'ros__parameters': {'use_sim_time': True}}
+    assert not hasattr(launch, 'overrides') and not hasattr(launch, 'parameters')
+    assert "'true'" not in (ROOT / 'launch' / 'navigation.launch.py').read_text()
+
+
+def test_on_means_true_and_a_word_that_is_not_a_boolean_stops_the_launch(tmp_path, monkeypatch):
+    launch = load_launch()
+    share = share_with_defaults(tmp_path, {'use_sim_time': False})
+    monkeypatch.setattr(launch, 'get_package_share_directory', lambda package: share)
+    files = launched(launch, {'use_sim_time': 'on'})
+    assert effective('planner_node', files['planner_node'], ('use_sim_time',)) == {
+        'use_sim_time': True
     }
+    with pytest.raises(ValueError, match='use_sim_time'):
+        launched(launch, {'use_sim_time': 'maybe'})
+
+
+def test_a_missing_parameter_file_stops_the_launch(tmp_path):
+    with pytest.raises(FileNotFoundError, match=r'nope\.yaml'):
+        launched(load_launch(), {'params_file': str(tmp_path / 'nope.yaml')})
 
 
 def test_set_argument_wins_over_the_defaults_file(tmp_path, monkeypatch):

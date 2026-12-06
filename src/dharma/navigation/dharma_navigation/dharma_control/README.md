@@ -157,7 +157,9 @@ ros2 service call /control/estop/release std_srvs/srv/Trigger
 
 Arguments: `params_file`, `robot_params`, `use_sim_time`, `log_level`, `cmd_vel_topic` (remaps
 the robot command, default `cmd_vel` in the namespace); empty arguments override nothing, a set
-`use_sim_time` wins over the files on every distro. The node respawns if it dies (Humble and
+`use_sim_time` wins over the files on every distro. `use_sim_time` takes true / 1 / yes / on or
+false / 0 / no / off; another word, or a `robot_params` or `params_file` that does not exist,
+stops the launch with an error. The node respawns if it dies (Humble and
 Jazzy; on Foxy it stays down); the robot driver must stop on its own command timeout meanwhile
 (channel 1). On Foxy, entries under `control_mux_node` win over `/**` entries whatever the file
 order: write `params_file` values under the node's name.

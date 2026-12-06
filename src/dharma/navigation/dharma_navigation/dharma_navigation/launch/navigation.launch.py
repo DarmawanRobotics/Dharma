@@ -18,24 +18,12 @@ NODES = (
 )
 
 
-def overrides(use_sim_time: str) -> dict:
-    """Return the parameters set by launch arguments (an empty argument never overrides)."""
-    sim_time = use_sim_time.strip().lower()
-    return {'use_sim_time': sim_time in ('true', '1', 'yes')} if sim_time else {}
-
-
-def parameters(defaults: str, files, values: dict, node: str) -> list:
-    """Return node's parameters: defaults, the set files, then the launch arguments (they win)."""
-    return [defaults, *(f.strip() for f in files if f.strip()), *dl.node_overrides(node, values)]
-
-
 def _nodes(context):
     arg = lambda name: LaunchConfiguration(name).perform(context)  # noqa: E731
     defaults = os.path.join(
         get_package_share_directory('dharma_navigation'), 'config', 'navigation_params.yaml'
     )
     files = (arg('robot_params'), arg('params_file'))
-    values = overrides(arg('use_sim_time'))
     remaps = {
         'path_follower_node': [('battery', arg('battery_topic')), ('odom', arg('odom_topic'))],
         'docking_node': [('battery', arg('battery_topic'))],
@@ -48,7 +36,9 @@ def _nodes(context):
             output='screen',
             respawn=True,
             respawn_delay=1.0,
-            parameters=parameters(defaults, files, values, name),
+            # [defaults, robot_params, params_file, use_sim_time]; the argument also goes under
+            # the node's name: on Foxy only that beats the defaults file's section
+            parameters=dl.parameters(name, defaults, files, use_sim_time=arg('use_sim_time')),
             remappings=remaps.get(name, []),
             ros_arguments=['--log-level', arg('log_level') or 'info'],
         )
