@@ -49,12 +49,13 @@ def resolve_odometry(value: str) -> str:
     return method
 
 
-def resolve_detector(value: str) -> str:
-    """Return the tag detector: apriltag or aruco."""
-    detector = str(value).strip().lower() or Options.fiducials_detector
-    if detector not in ('apriltag', 'aruco'):
-        raise BringupError(f'fiducials_detector: {value!r}, use apriltag or aruco')
-    return detector
+def resolve_choice(name: str, value: str) -> str:
+    """Return one of the choices of the Options field name (empty: its default)."""
+    entry = next(e for e in entries(Options) if e.name == name)
+    choice = str(value).strip().lower() or entry.default
+    if choice not in entry.spec.choices:
+        raise BringupError(f'{name}:={value!r}, use one of {", ".join(entry.spec.choices)}')
+    return choice
 
 
 def resolve_site(value: str) -> str:

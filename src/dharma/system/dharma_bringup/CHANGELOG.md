@@ -26,6 +26,13 @@ versions follow [SemVer](https://semver.org).
   `fiducials_detector` falls back to the same field. `Options` gains `robot_driver`, and
   `bringup.DEFAULT_ROBOT_NS` is gone (use `stack.Options.robot_ns`).
 
+- The stack's own tag detector by default: `fiducials_detector` defaults to `aruco`
+  (dharma_perception `aruco_detector_node`, markers from `site/tags`), as in dharma_perception,
+  and health expects `/aruco_detector_node` instead of `/apriltag`. `fiducials_detector:=apriltag`
+  still starts apriltag_ros. `stack.FIDUCIAL_NODES` maps each detector to its nodes and replaces
+  `DETECTOR_NODES`; `bringup.resolve_choice()` checks the value against the choices of the
+  `Options` field and replaces `resolve_detector()`.
+
 ### Removed
 
 - `Include.remappings`: no component used it, and a remapping set by the composition would hide a

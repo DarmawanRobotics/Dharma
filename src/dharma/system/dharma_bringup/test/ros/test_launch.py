@@ -224,6 +224,8 @@ def test_invalid_arguments_stop_the_launch(packages):
         robot(start_mapping='true')
     with pytest.raises(bringup.BringupError, match='odometry'):
         robot(odometry='gmapping')
+    with pytest.raises(bringup.BringupError, match=r'fiducials_detector.*aruco, apriltag'):
+        robot(fiducials_detector='chilitags')
     with pytest.raises(bringup.BringupError, match='params_file'):
         robot(params_file='/nonexistent.yaml')
 

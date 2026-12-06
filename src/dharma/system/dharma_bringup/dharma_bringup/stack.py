@@ -10,6 +10,12 @@ HEALTH_NODE = 'health_monitor_node'
 ROUTE_NODE = 'path_loader_node'  # loads taught routes from sites_dir
 # Health watches the driver's battery: below 0.5 Hz (or never) is a warning; 0: no stamp check.
 BATTERY_HEALTH = '0.5:0'
+# fiducials_detector -> the nodes of fiducials:=true; first: the stack's own detector
+FIDUCIAL_NODES = {
+    'aruco': ('apriltag_throttle', 'aruco_detector_node'),
+    'apriltag': ('apriltag_throttle', 'apriltag'),  # apriltag_ros
+}
+DETECTORS = tuple(FIDUCIAL_NODES)
 
 
 @dataclass(frozen=True)
@@ -38,7 +44,11 @@ class Options:
     sites_dir: str = param('', doc='sites directory; empty: from the parameter files')
     start_mapping: bool = param(False, doc='true: map `site` from the start when it is new')
     fiducials: bool = param(True, doc='camera throttle + tag detector')
-    fiducials_detector: str = param('apriltag', doc='apriltag (apriltag_ros) | aruco')
+    fiducials_detector: str = param(
+        'aruco',
+        doc='tag detector: dharma_perception (site/tags) or apriltag_ros',
+        choices=DETECTORS,
+    )
     camera_image: str = param('', doc='camera image topic; empty: the perception default')
     camera_info: str = param('', doc='camera info topic; empty: the perception default')
     health: bool = param(True, doc='start the health monitor')
@@ -69,8 +79,6 @@ COMPONENTS = {
     'health': ('dharma_health', 'health.launch.py', (HEALTH_NODE,)),
 }
 ESTIMATOR_NODES = {'fast_lio': ('fastlio_mapping_node',)}  # leg_kilo names its own node
-FIDUCIAL_NODES = ('apriltag_throttle', 'apriltag')
-DETECTOR_NODES = {'apriltag': 'apriltag', 'aruco': 'aruco_detector_node'}
 SIM = ('dharma_sim', 'sim.launch.py', ('sim_robot_node',))
 PARAMETER_ONLY = ('odometry_gate',)  # reads the files, then exits (wait_still)
 
@@ -164,7 +172,7 @@ def node_names(o: Options, sim: bool = False) -> list[str]:
     names = [n for c in components(o) for n in COMPONENTS[c][2]]
     names += ESTIMATOR_NODES.get(o.odometry, ())
     if o.fiducials:
-        names += (FIDUCIAL_NODES[0], DETECTOR_NODES[o.fiducials_detector])
+        names += FIDUCIAL_NODES[o.fiducials_detector]
     if sim:
         names += SIM[2]
     return sorted(f'/{n}' for n in names)
@@ -174,4 +182,5 @@ def known_sections() -> list[str]:
     """Return every node name a parameter file of the bringup may configure."""
     names = [n for c in COMPONENTS.values() for n in c[2]]
     names += [n for nodes in ESTIMATOR_NODES.values() for n in nodes]
-    return sorted({*names, *FIDUCIAL_NODES, *DETECTOR_NODES.values(), *SIM[2], *PARAMETER_ONLY})
+    names += [n for nodes in FIDUCIAL_NODES.values() for n in nodes]
+    return sorted({*names, *SIM[2], *PARAMETER_ONLY})

@@ -126,7 +126,7 @@ def _options(arg, robot_params: str, sim: bool) -> stack.Options:
         sites_dir=os.path.expanduser(arg('sites_dir').strip()),
         start_mapping=bringup.truthy(arg('start_mapping')),
         fiducials=bringup.truthy(arg('fiducials')),
-        fiducials_detector=bringup.resolve_detector(arg('fiducials_detector')),
+        fiducials_detector=bringup.resolve_choice('fiducials_detector', arg('fiducials_detector')),
         camera_image=arg('camera_image').strip(),
         camera_info=arg('camera_info').strip(),
         health=bringup.truthy(arg('health')),

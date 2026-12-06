@@ -90,14 +90,24 @@ def test_perception_fiducials():
     assert 'camera_info' not in args
 
 
-def test_perception_aruco_detector():
-    o = options(fiducials_detector='aruco')
+def test_default_fiducial_nodes():
+    """The stack's own detector runs unless a product picks apriltag_ros."""
+    o = options()
     perception = by_package(stack.compose(o))['dharma_perception'].arguments
     assert perception['fiducials_detector'] == 'aruco'
     names = stack.node_names(o)
-    assert '/aruco_detector_node' in names and '/apriltag' not in names
+    assert {'/apriltag_throttle', '/aruco_detector_node'} <= set(names)
+    assert '/apriltag' not in names
     assert '/docking_node' in names
-    assert 'aruco_detector_node' in stack.known_sections()
+
+
+def test_perception_apriltag_ros_detector():
+    o = options(fiducials_detector='apriltag')
+    perception = by_package(stack.compose(o))['dharma_perception'].arguments
+    assert perception['fiducials_detector'] == 'apriltag'
+    names = stack.node_names(o)
+    assert '/apriltag' in names and '/aruco_detector_node' not in names
+    assert {'apriltag', 'aruco_detector_node'} <= set(stack.known_sections())
 
 
 def test_sim_include():
@@ -114,11 +124,11 @@ def test_node_names():
     names = stack.node_names(options())
     assert '/health_monitor_node' in names
     assert '/fastlio_mapping_node' in names
-    assert {'/apriltag', '/apriltag_throttle'} <= set(names)
+    assert {'/aruco_detector_node', '/apriltag_throttle'} <= set(names)
     assert names == sorted(names)
     external = stack.node_names(options(odometry='external', fiducials=False), sim=True)
     assert '/fastlio_mapping_node' not in external
-    assert '/apriltag' not in external
+    assert '/aruco_detector_node' not in external
     assert '/sim_robot_node' in external
     assert '/odometry_gate' not in external  # it exits once the IMU is still
 
