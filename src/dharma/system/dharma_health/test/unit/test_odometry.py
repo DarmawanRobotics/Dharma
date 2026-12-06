@@ -60,7 +60,7 @@ def test_warn_limit_below_error_limit():
         build(HealthConfig, {'odometry.stale_warn_sec': 3.0})
 
 
-def test_the_topic_the_stack_uses():
+def test_topic_precedence():
     assert odometry_topic('/lio/odom', '', '/robot/odom') == '/lio/odom'
     assert odometry_topic('', '', '/robot/odom') == '/robot/odom'  # the estimator's, else driver's
     assert odometry_topic('/lio/odom', '/x/odom', '/robot/odom') == '/x/odom'  # the override
