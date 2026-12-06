@@ -9,6 +9,16 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `aruco_detector_node` detects the AprilTag families `tag16h5`, `tag25h9`, `tag36h10` and
+  `tag36h11` (OpenCV's AprilTag dictionaries) next to the ArUco ones, with the camera -> tag
+  transform apriltag_ros gives (x right, y up, z out of the printed tag), proven on the
+  reference bitmap of tag 0 of `tag36h11`. Corners are refined (AprilTag edge fitting for
+  these families, sub-pixel corners for ArUco), so a 15 cm tag at 1 m is placed to a few mm.
+- `aruco_detector_node` takes its markers from `site/tags` (`dharma_interfaces/SiteTags`, latched):
+  every tag of the active site with an id, an ArUco family (`aruco_4x4_50` ... `aruco_7x7_1000`,
+  `aruco_original`, `aruco_mip_36h12`) and a size becomes a marker, and each message replaces
+  the table, so a site switch needs no restart. Incomplete, unsupported or duplicate tags are
+  skipped with a warning; until the first message nothing is detected and one warning says so.
 - `console.py` (entry point `dharma.console`): the nodes as launched and their configurations
   for the Dharma console's menuconfig (dharma_console).
 - Depth camera obstacles (`depth.*`, off by default): a depth camera's PointCloud2 (e.g. the
@@ -37,6 +47,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   of failing the `choices` check. The Livox byte parser and its tag-noise filter moved from
   `core/livox.py` into the `livox_custom` adapter, so the pure core imports no vendor module and
   `Frame` has no `tags` field. Scans are unchanged.
+- The launch argument `fiducials_detector` defaults to `aruco`: the stack's detector, which
+  follows `site/tags`, runs instead of `apriltag_ros`, which no manifest installs.
+  `fiducials_detector:=apriltag` keeps the old path.
+- **Breaking:** `aruco_detector_node` parameters `dictionary`, `ids`, `frames` and `sizes` are
+  removed; declare the markers in the site's `tags.json` instead (one edit per site).
 - Tidy-up: one-line docstrings (details in this README, the Livox CDR layout as a comment), one
   helper for the respawning nodes of the launch file. No change in behaviour.
 - `ThrottleConfig` moved to `core/config.py` (importable without ROS).
