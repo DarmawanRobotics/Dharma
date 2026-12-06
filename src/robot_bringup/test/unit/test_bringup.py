@@ -130,6 +130,13 @@ def test_sensor_topic_is_added_once():
     assert data['h']['ros__parameters']['sensors']['topics'] == ['/a:5.0']  # input untouched
 
 
+def test_sensor_topic_keeps_the_package_defaults():
+    data = {'h': {'ros__parameters': {'nodes': {'expected': ['/a']}}}}
+    out = bringup.with_sensor_topic(data, 'h', '/b:0.5:0', defaults=['/lidar:5.0', '/odom:8.0'])
+    topics = out['h']['ros__parameters']['sensors']['topics']
+    assert topics == ['/lidar:5.0', '/odom:8.0', '/b:0.5:0']  # not only the battery
+
+
 def test_unknown_sections():
     data = {'/**': {}, 'planner_node': {}, '/planer_node': {}}
     assert bringup.unknown_sections(data, ['/planner_node']) == ['/planer_node']
