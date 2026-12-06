@@ -12,11 +12,12 @@ versions follow [SemVer](https://semver.org).
   `main`, each in its own section) and `robot.odometry` (FAST-LIO on `main`), and the start line
   lists the LiDARs and the described odometry method. No node acts on it yet, so the launch warns
   where it does not follow the file: a `robot.driver.namespace` other than `robot_ns`, a driver
-  topic other than `/<robot_ns>/cmd_vel`, `odom` or `battery`, `cmd_vel_type: twist_stamped`
-  (the mux publishes `Twist`), a `robot.odometry.method` other than `odometry` (empty equals
-  `external`; not compared in the simulator), and every set parameter of the `bringup` section
-  (drivers and launch files written there are not started yet). The guide's Robot Profile page
-  documents the format; three example robots sit in the bringup's test data.
+  topic other than `/<robot_ns>/cmd_vel`, `odom` or `battery`, a `robot.odometry.method` other
+  than `odometry` (empty equals `external`; not compared in the simulator), and every set
+  parameter of the `bringup` section (drivers and launch files written there are not started
+  yet). The guide's Robot Profile page documents the format; three example robots sit in the
+  bringup's test data. The command type `cmd_vel_type` draws no warning: the mux publishes
+  `Twist` or `TwistStamped` as the file says.
 - `dharma_bringup` in `dharma.repos`, in the `system` layer: the composition of the stack as its
   own package, which the template's thin launch files will use next. The guide's repository table
   lists it, and the token step of the product guide says that a token made for selected

@@ -235,7 +235,6 @@ def test_robot_file_bringup_section_takes_the_template_empties(tmp_path):
 NS = 'the robot file says robot.driver.namespace "{}", the launch uses robot_ns:={}'
 ODOM = 'the robot file says robot.odometry.method "{}", the launch uses odometry:={}'
 TOPIC = 'the robot file says robot.driver.{}_topic "{}", the launch uses {}'
-STAMPED = 'the robot file says robot.driver.cmd_vel_type "twist_stamped", the mux publishes twist'
 
 
 def topics(described: str, used: str) -> list[str]:
@@ -256,7 +255,6 @@ def topics(described: str, used: str) -> list[str]:
                 TOPIC.format('cmd_vel', '/cmd_vel', '/robot/cmd_vel'),
                 TOPIC.format('odom', '/wheel/odom', '/robot/odom'),
                 TOPIC.format('battery', '', '/robot/battery'),
-                STAMPED,
             ],
         ),
         ('ouster1', 'robot', 'fast_lio', [ODOM.format('', 'fast_lio')]),
