@@ -82,6 +82,17 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- The perception nodes run under a namespace: `config/perception_params.yaml` keys its node
+  sections `/**/<node>` (`/**/lidar_sector_node`, `/**/apriltag_throttle`, `/**/apriltag`,
+  `/**/aruco_detector_node`), and `perception.launch.py` passes the namespace `PushRosNamespace`
+  set to `dharma_utils.ros.launch.parameters`, so a node launched as `/<namespace>/<node>`
+  reads the defaults on Foxy, Humble and Jazzy (on Foxy through a copy of each file for that
+  node). Before, a node in a namespace got none of them. The defaults start with an empty
+  `/**` section, so a `/**/<node>` entry of any file wins over a `/**` entry (the robot
+  profile's `robot.*`) whatever the file order; before, a `robot.*` key under a node section of
+  `robot_params` lost to the same key under `/**` in `params_file`. Launched at the root, the
+  nodes get the same values as before. Tools that read the defaults by section name must use
+  the `/**/<node>` keys.
 - **Breaking:** the launch argument `fiducials` defaults to `false`: `perception.launch.py`
   alone starts `lidar_sector_node` only, without the camera throttle and a tag detector that
   need a camera and fiducials not every robot has. Pass `fiducials:=true` where tags are used.

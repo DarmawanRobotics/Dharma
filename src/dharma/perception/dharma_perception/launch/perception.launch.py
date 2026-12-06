@@ -29,11 +29,13 @@ def _parameters(context):
     )
     files = [_arg(context, 'robot_params'), _arg(context, 'params_file')]
     sim_time = _arg(context, 'use_sim_time')
+    namespace = dl.node_namespace(context)  # the one PushRosNamespace set, '' at the root
 
     def params(node: str) -> list:
-        # the launch arguments also go under the node's name: on Foxy they beat its section of
-        # the defaults file only there
-        return dl.parameters(node, defaults, files, use_sim_time=sim_time)
+        # '/**/<node>' sections reach the node in any namespace; Foxy matches only '/**' and
+        # the full name, so there each file becomes a copy for this node; the launch arguments
+        # also go under the node's full name, where they beat its sections of the files
+        return dl.parameters(node, defaults, files, use_sim_time=sim_time, namespace=namespace)
 
     return params
 

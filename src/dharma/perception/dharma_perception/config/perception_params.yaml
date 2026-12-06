@@ -2,8 +2,15 @@
 # descriptors (ros2 param describe /lidar_sector_node <name>); only the important ones are
 # repeated here. The robot (frames, footprint, base_height) comes from the product's robot
 # profile (robot_params:=robot.yaml, `/**: ros__parameters: robot: {...}`).
+# '/**/<node>' reaches the node under any namespace (on Foxy the launch file hands each node a
+# copy that Foxy matches).
 
-lidar_sector_node:
+# Empty on purpose, and first: rcl applies the sections of all files in the order their names
+# first appear, so a '/**/<node>' entry of any file wins over '/**' (the robot profile).
+/**:
+  ros__parameters: {}
+
+/**/lidar_sector_node:
   ros__parameters:
     input:
       # Input adapter. livox (or livox_custom): Livox CustomMsg on livox/lidar, read from the
@@ -55,12 +62,12 @@ lidar_sector_node:
       floor_fit: true # heights above the floor the camera sees, not the mount's nominal one
       memory_sec: 6.0 # s, its obstacles out of its view (a box beside the robot) stay this long
 
-apriltag_throttle:
+/**/apriltag_throttle:
   ros__parameters:
     rate_hz: 5.0 # camera frames per second given to the AprilTag detector
 
 # fiducials_detector:=apriltag only: apriltag_ros, which no manifest installs.
-apriltag:
+/**/apriltag:
   ros__parameters:
     image_transport: raw
     family: 36h11
@@ -83,6 +90,6 @@ apriltag:
 # fiducials_detector:=aruco (default): the markers the active site declares on site/tags (id,
 # family, size per TF frame in its tags.json), AprilTag or ArUco, on the throttled camera,
 # published on TF in the apriltag_ros tag convention (docking and localization use the frames).
-aruco_detector_node:
+/**/aruco_detector_node:
   ros__parameters:
     max_distance: 6.0 # m, poses further than this are dropped

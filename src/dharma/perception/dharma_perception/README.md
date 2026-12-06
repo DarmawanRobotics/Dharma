@@ -283,6 +283,17 @@ ros2 topic hz /perception/safety_scan
 `no` / `off`; any other word stops the launch with an error. A set `params_file` or
 `robot_params` that does not exist stops it too.
 
+The defaults key each node's section `/**/<node>`, so the launch file works inside a
+`PushRosNamespace` group: the nodes then run as `/<namespace>/<node>` and still read them. To
+change a default in `params_file` or `robot_params`, write it under `/**/<node>` (for example
+`/**/lidar_sector_node`); that works at the root and in any namespace, on Foxy too, where the
+launch file hands each node a copy of every file that Foxy matches. A `/**/<node>` entry wins
+over a `/**` entry (the robot profile's `robot.*`) whatever the file order, because the
+defaults start with an empty `/**` section and rcl applies the sections in the order their
+names first appear; between files the later one wins. The launch arguments win over every file.
+On Foxy, one file must not name the same node both as `/**/<node>` and by its full name: the
+launch stops with an error.
+
 ## Build
 
 Needs [`dharma_utils`](https://github.com/DarmawanRobotics/dharma_utils) and
