@@ -9,7 +9,7 @@ from launch import LaunchContext
 from launch.actions import GroupAction, IncludeLaunchDescription, LogInfo, OpaqueFunction
 from launch.utilities import normalize_to_list_of_substitutions, perform_substitutions
 
-from dharma_bringup import bringup, launch_utils, stack
+from dharma_bringup import bringup, launch_utils, params, stack
 from dharma_bringup import launch as product_launch
 
 PRODUCT = 'my_bringup'  # a stub product: its config/ is test/product/config
@@ -89,9 +89,14 @@ def include_arguments(actions, package: str) -> dict:
     raise AssertionError(f'no include of {package}')
 
 
-def merged_parameters(actions) -> dict:
-    """Return the merged parameter file passed to the package launches."""
+def written_parameters(actions) -> dict:
+    """Return the merged parameter file passed to the package launches, as written."""
     return bringup.load_params(include_arguments(actions, 'dharma_health')['params_file'])
+
+
+def merged_parameters(actions) -> dict:
+    """Return the merged parameter file with one section per node, keyed by its bare name."""
+    return params.node_sections(written_parameters(actions))
 
 
 def health(actions) -> dict:

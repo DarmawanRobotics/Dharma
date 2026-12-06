@@ -59,9 +59,12 @@ versions follow [SemVer](https://semver.org).
   instead of the product's `config/robot.yaml`, so the simulator runs before the product's robot
   is measured. `robot()` still reads the product's file.
 - A node section keyed `/**/<node>` (the key of the package defaults, so that a node runs under
-  any namespace) or `/<node>` counts as `<node>`: `merge_files()` merges the three keys of one node into one
-  `<node>` section, the typo check does not report them, and `testing.package_defaults()` and
-  `restated()` read them. The helpers live in the new pure module `params.py`.
+  any namespace) or `/<node>` counts as `<node>`: `merge_files()` merges the three keys of one
+  node into one `<node>` section, the typo check does not report them, and
+  `testing.package_defaults()` and `restated()` read them. The helpers live in the new pure module
+  `params.py`. The merged parameter file the launch writes keys every node section `/**/<node>`
+  (`params.wildcard_sections()`), because rcl matches a bare `<node>` to `/<node>` only: the
+  sections reach the nodes when a product starts the stack under a pushed namespace.
 - **Breaking:** the robot file describes the robot's inputs (`robot.driver`, `robot.sensors`,
   `robot.odometry` of `dharma_utils.robot`), and `bringup.robot_description(path)` returns the
   profile and the sensors (`robot_profile(path)` still returns the profile). The launch stops,

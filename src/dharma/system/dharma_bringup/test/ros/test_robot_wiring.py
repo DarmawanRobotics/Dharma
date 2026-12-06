@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+import rclpy
 from wiring_helpers import (
     DATA,
     ROBOT,
@@ -15,10 +16,12 @@ from wiring_helpers import (
     robot,
     serve,
     sim,
+    written_parameters,
 )
 import yaml
 
 from dharma_bringup import bringup, launch_utils, params, stack
+from dharma_utils.ros.launch import WILDCARD_SECTIONS
 
 OUTPUTS = ('mode', 'topic', 'rate_hz', 'world_frame', 'body_frame', 'cloud_topic')
 
@@ -60,7 +63,10 @@ def test_robot_launch_wires_the_estimator_preset(template):
     )
     # The preset's node sections ('<node>' or '/**/<node>') merge into one section per node.
     assert data['odometry_monitor_node']['ros__parameters']['restart']['at_origin'] is True
-    assert not [k for k in data if k != '/**' and '/' in k], list(data)
+    # Written as '/**/<node>', so a node under a pushed namespace reads its section too.
+    written = list(written_parameters(actions))
+    assert all(k == '/**' or k.startswith('/**/') for k in written), written
+    assert len(written) == len(set(map(params.node_name, written))), written
     assert not [n for n in notes(actions) if 'no node is called' in n], notes(actions)
     arguments = include_arguments(actions, 'dharma_odometry')
     described = bringup.load_params(arguments['robot_params'])['/**']['ros__parameters']
@@ -173,3 +179,25 @@ def test_the_simulator_derives_nothing():
     values = health(sim())
     assert 'tf' not in values
     assert 'degradation' not in values
+
+
+@pytest.mark.skipif(
+    not WILDCARD_SECTIONS, reason="Foxy: dharma_utils copies '/**/<node>' per node"
+)
+def test_the_merged_file_reaches_a_node_in_a_namespace(template):
+    path = include_arguments(robot(robot_params=template), 'dharma_health')['params_file']
+    context = rclpy.Context()
+    rclpy.init(args=['--ros-args', '--params-file', path], context=context)
+    try:
+        node = rclpy.create_node(
+            'odometry_monitor_node',
+            namespace='robot',
+            context=context,
+            automatically_declare_parameters_from_overrides=True,
+        )
+        try:
+            assert node.get_parameter('restart.at_origin').value is True
+        finally:
+            node.destroy_node()
+    finally:
+        rclpy.shutdown(context=context)

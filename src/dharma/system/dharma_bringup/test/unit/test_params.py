@@ -59,3 +59,17 @@ def test_restated_reads_wildcard_sections():
     assert defaults['docking_node']['goal.distance'].default == 1.0
     overrides = {'/**/docking_node': {'ros__parameters': {'goal': {'distance': 1.0}}}}
     assert testing.restated(overrides, defaults) == ['docking_node:goal.distance']
+
+
+def test_wildcard_sections_reach_a_node_in_any_namespace():
+    # rcl matches a bare 'x' to '/x' only: the merged file keys a node '/**/x', in file order.
+    data = {
+        'grid_mapper_node': {'ros__parameters': {'a': 1}},
+        '/**': {'ros__parameters': {'c': 3}},
+        '/ns/x': {'ros__parameters': {'d': 4}},
+        '/**/ns/y': {'ros__parameters': {'e': 5}},
+    }
+    out = params.wildcard_sections(data)
+    assert list(out) == ['/**/grid_mapper_node', '/**', '/ns/x', '/**/ns/y']
+    assert out['/**/grid_mapper_node'] == data['grid_mapper_node']
+    assert params.node_sections(out) == params.node_sections(data)

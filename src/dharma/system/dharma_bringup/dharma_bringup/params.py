@@ -41,3 +41,12 @@ def node_sections(data: dict) -> dict:
     for section, values in data.items():
         out = merge(out, {node_name(section): values})
     return out
+
+
+def wildcard_sections(data: dict) -> dict:
+    """Return data with each bare node section 'x' keyed '/**/x', which rcl matches in any ns."""
+    # rcl matches a bare 'x' to '/x' only; Foxy gets per-node copies from dharma_utils (H10).
+    return {
+        (f'{WILDCARD}/{k}' if k == node_name(k) and '/' not in k else k): v
+        for k, v in data.items()
+    }

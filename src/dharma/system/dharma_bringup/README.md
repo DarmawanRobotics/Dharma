@@ -132,7 +132,8 @@ are generated from it. The defaults shown are those of `Options`; the product's
    stops the launch with the command that builds it.
 2. Merges the product's `config/stack.yaml` (+ `config/sim.yaml`) and `params_file` into one
    parameter file (later wins, parameter by parameter; a section keyed `/**/<node>` or `/<node>`
-   counts as `<node>`), adds every started node to the health monitor's `nodes.expected` (names
+   counts as `<node>`, and the written file keys it `/**/<node>` so that it reaches the node
+   under any namespace), adds every started node to the health monitor's `nodes.expected` (names
    already listed there, e.g. the driver's, are kept) and the driver's battery
    `<battery topic>:0.5:0` to its `sensors.topics` (unless that topic is listed already; none when
    the robot file's `battery_topic` is empty), and reports sections that match no node (typos)

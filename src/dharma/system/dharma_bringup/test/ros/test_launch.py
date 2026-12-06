@@ -10,7 +10,7 @@ from launch.utilities import normalize_to_list_of_substitutions, perform_substit
 import pytest
 import yaml
 
-from dharma_bringup import bringup, launch_utils, stack
+from dharma_bringup import bringup, launch_utils, params, stack
 from dharma_bringup import launch as product_launch
 from dharma_utils.config import entries
 
@@ -112,12 +112,12 @@ def text(value) -> str:
 
 
 def merged_parameters(actions) -> dict:
-    """Return the merged parameter file passed to the package launches."""
+    """Return the merged parameter file passed to the package launches, one section per node."""
     for group in (a for a in actions if isinstance(a, GroupAction)):
         for sub in group.get_sub_entities():
             if isinstance(sub, IncludeLaunchDescription):
                 args = {text(k): text(v) for k, v in sub.launch_arguments}
-                return bringup.load_params(args['params_file'])
+                return params.node_sections(bringup.load_params(args['params_file']))
     raise AssertionError('no include')
 
 

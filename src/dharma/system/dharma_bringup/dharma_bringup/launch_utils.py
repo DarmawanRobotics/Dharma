@@ -111,7 +111,8 @@ def resolve(arg, package: str, sim: bool = False):
         names = stack.node_names(options, sim=sim)
         data = bringup.with_expected_nodes(data, stack.HEALTH_NODE, names)
         data = with_health(data, written, wired, wired_params)
-    options = replace(options, params_file=bringup.write_params(data))
+    written_file = bringup.write_params(params.wildcard_sections(data))
+    options = replace(options, params_file=written_file)
     used = ', '.join(f for f in files if f)
     odometry = None if sim else options.odometry  # sim: the simulator is the odometry
     conflicts = bringup.description_conflicts(profile, options.robot_ns, odometry)
