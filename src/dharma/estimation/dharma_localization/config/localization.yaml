@@ -15,7 +15,6 @@ localization_node:
 
     tag:
       camera_frame: camera_color_optical_frame
-      frames: [base_map, charging_dock] # perception tag.frames: recorded by record_tags
       auto_localize: true # a known tag in view localizes while NONE
       auto_correct: true # while localized, tags in view are fused through the gate
 

@@ -264,9 +264,9 @@ class LocalizationNode(DharmaNode):
 
     def publish_markers(self):
         """Publish the known tags (latched)."""
-        tags = dict(self.localizer.tags)
+        tags = dict(self.localizer.declared)
         stamp = self.get_clock().now().to_msg()
-        self.markers_pub.publish(tag_markers(tags, self.map, self.config.tag.marker_size, stamp))
+        self.markers_pub.publish(tag_markers(tags, self.map, stamp))
 
 
 def main(args=None):

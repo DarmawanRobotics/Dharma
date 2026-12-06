@@ -9,6 +9,7 @@ import numpy as np
 from std_msgs.msg import ColorRGBA, Header
 from visualization_msgs.msg import Marker, MarkerArray
 
+from dharma_utils.io import SiteTag
 from dharma_utils.math import compose, make_transform, quat_from_rpy
 from dharma_utils.ros.convert import matrix_to_pose
 from dharma_utils.ros.markers import delete_all, marker, text
@@ -22,17 +23,20 @@ AXES = (
 LABEL = ColorRGBA(r=1.0, g=0.3, b=0.9, a=1.0)
 
 
-def tag_markers(tags: dict[str, np.ndarray], frame: str, size: float, stamp) -> MarkerArray:
-    """Return the markers of every tag (map->tag 4x4), clearing the previous ones."""
+def tag_markers(tags: dict[str, SiteTag], frame: str, stamp) -> MarkerArray:
+    """Return the markers of every surveyed tag, clearing the previous ones."""
     header = Header(frame_id=frame, stamp=stamp)
     out = [delete_all(header, NS)]
-    for i, (name, m) in enumerate(sorted(tags.items())):
+    known = sorted((name, tag) for name, tag in tags.items() if tag.pose)
+    for i, (name, tag) in enumerate(known):
         base = 10 * i
-        plate = marker(header, NS, base, Marker.CUBE)
-        plate.pose = matrix_to_pose(m)
-        plate.scale = Vector3(x=size, y=size, z=0.005)
-        plate.color = ColorRGBA(r=1.0, g=1.0, b=1.0, a=0.9)
-        out.append(plate)
+        m = make_transform(tag.pose[:3], tag.pose[3:])
+        if tag.size > 0.0:  # a plate only where the file declares the size
+            plate = marker(header, NS, base, Marker.CUBE)
+            plate.pose = matrix_to_pose(m)
+            plate.scale = Vector3(x=tag.size, y=tag.size, z=0.005)
+            plate.color = ColorRGBA(r=1.0, g=1.0, b=1.0, a=0.9)
+            out.append(plate)
         for k, (rotation, color) in enumerate(AXES):
             axis = marker(header, NS, base + 1 + k, Marker.ARROW)
             axis.pose = matrix_to_pose(compose(m, rotation))
