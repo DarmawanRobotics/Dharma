@@ -86,8 +86,8 @@ class SectorPipeline:
         remembered = self._remember(sets, confirmed, depth)
         if len(remembered):
             safety = np.minimum(safety, kth_ranges(self.safety, remembered, 1))
-        reach = np.float32(self._reach(sets))  # free no farther than the scanner sees
-        front, safety = np.minimum(front, reach), np.minimum(safety, reach)
+        front = np.minimum(front, self._reach(sets, self.front))  # free no farther than seen
+        safety = np.minimum(safety, self._reach(sets, self.safety))
         front[self._unseen(sets, self.front)] = BLOCKED
         safety[self._unseen(sets, self.safety)] = BLOCKED
         return ScanResult(front, safety, obstacles, remembered, depth=camera)
@@ -101,11 +101,13 @@ class SectorPipeline:
         return unseen
 
     @staticmethod
-    def _reach(sets: Sequence[Filtered]) -> float:
-        """Return the shortest range_max of the 2D scans (inf without one)."""
-        return min(
-            (s.coverage.rays.reach for s in sets if s.coverage is not None), default=math.inf
-        )
+    def _reach(sets: Sequence[Filtered], layout: SectorLayout) -> np.ndarray:
+        """Return how far each sector is seen: the shortest reach of the 2D scans (inf: none)."""
+        reach = np.full(layout.num_sectors, np.inf, dtype=np.float32)
+        for s in sets:
+            if s.coverage is not None:
+                reach = np.minimum(reach, s.coverage.reach(layout).astype(np.float32))
+        return reach
 
     def _safety(self, obstacles: Obstacles) -> tuple[np.ndarray, Obstacles]:
         """Return the safety ranges and the obstacle points in sectors confirmed by k points."""

@@ -245,3 +245,25 @@ def test_free_space_reaches_no_farther_than_the_scanner():
     )
     assert not result.blocked_reason
     assert (result.safety == np.float32(2.0)).all() and (result.front == np.float32(2.0)).all()
+
+
+def test_free_space_reaches_no_farther_than_the_scanner_from_its_mount():
+    """A 2 m scanner 0.4 m ahead of base_link: free 1.6 m behind the robot, 2.4 m ahead."""
+    a = angles(360.0)
+    rays = Rays.of_scan(a, np.ones(len(a), dtype=bool), np.zeros(len(a), dtype=bool), reach=2.0)
+    frame = Frame(np.empty((0, 3)), make_transform((0.4, 0.0, 0.2)), 0.0, np.eye(3), Pose2D(),
+                  rays=rays, planar=True)  # fmt: skip
+    pipeline = SectorPipeline(PerceptionConfig(), ROBOT)
+    result = pipeline.process(frame)
+    assert not result.blocked_reason
+    assert sector(pipeline.safety, result.safety, 180.0) == pytest.approx(1.6, abs=1e-3)
+    assert sector(pipeline.safety, result.safety, 0.0) == pytest.approx(2.4, abs=0.01)
+    assert sector(pipeline.front, result.front, 0.0) == pytest.approx(2.4, abs=0.01)
+
+
+def test_a_tilted_scan_plane_reaches_no_farther_than_its_level_part():
+    """A 2 m scanner pitched 60 deg reaches 1 m level in its worst direction: 1 m everywhere."""
+    a = angles(360.0)
+    pitched = make_transform(quat=quat_from_rpy(0.0, math.radians(60.0), 0.0))
+    coverage = Coverage(Rays.of_scan(a, np.ones(len(a), dtype=bool), reach=2.0), pitched)
+    np.testing.assert_allclose(coverage.reach(CIRCLE), 1.0, atol=1e-6)

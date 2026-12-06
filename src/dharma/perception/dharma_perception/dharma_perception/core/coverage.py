@@ -97,6 +97,20 @@ class Coverage:
         axes = (1, 2)
         return ~inside.all(axis=axes) | missed.all(axis=axes)
 
+    def reach(self, layout: SectorLayout) -> np.ndarray:
+        """Return how far (m) from base_link each sector is seen: range_max from the mount."""
+        start = layout.angle_min + np.arange(layout.num_sectors) * layout.increment
+        azimuth = start[:, None] + np.linspace(EDGE, layout.increment - EDGE, AZIMUTHS)[None, :]
+        mount = np.asarray(self.mount, dtype=float)
+        far = self.rays.reach * abs(mount[2, 2])  # the shortest level reach of a tilted plane
+        if not math.isfinite(far):
+            return np.full(layout.num_sectors, math.inf)
+        x, y = mount[0, 3], mount[1, 3]
+        along = x * np.cos(azimuth) + y * np.sin(azimuth)  # the mount offset along the azimuth
+        square = along**2 - (x * x + y * y) + far * far
+        d = np.where(square >= 0.0, along + np.sqrt(np.maximum(square, 0.0)), 0.0)
+        return np.maximum(d, 0.0).min(axis=1)  # the nearest the sector's edge of view comes
+
     def _radii(self, azimuth: np.ndarray, layout: SectorLayout) -> np.ndarray:
         """Return the sample radii: from the body's edge (or range_min) out to range_max."""
         c, s = np.abs(np.cos(azimuth)), np.abs(np.sin(azimuth))

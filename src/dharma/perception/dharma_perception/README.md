@@ -73,7 +73,9 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    (discarded by the LaserScan definition; several drivers put error codes such as 65.5 there)
    give no point and are no evidence of free space; `+inf` gives no point and is free. Free
    space is seen out to the scan's own `range_max` only: a sector without an obstacle reads at
-   most that range (a 4 m scanner gives free front sectors of 4 m, not `front.range_max`). A
+   most that range (a 4 m scanner gives free front sectors of 4 m, not `front.range_max`),
+   measured from the sensor's mount: a 4 m scanner 0.4 m ahead of `base_link` reads at most
+   3.6 m behind the robot, and a tilted scan plane only as far as it reaches level. A
    scan with no rays is blind and blocks. The scan's rays cover `angle_min..angle_max`,
    half an increment wider on each side, seen from the sensor's mount (position and
    rotation): a sector is seen only when all of it, from the robot body (`robot.footprint`
