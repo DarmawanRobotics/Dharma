@@ -10,6 +10,7 @@ import yaml
 
 from dharma_utils.config import ConfigError, build, entries
 from dharma_utils.io import valid_name
+from dharma_utils.robot import MEASURED as PROFILE_MEASURED
 from dharma_utils.robot import RobotProfile
 
 DEFAULT_ROBOT_NS = 'robot'
@@ -23,19 +24,7 @@ DEFAULT_DRIVER_LAUNCH = 'bringup.launch.py'
 WILDCARD = '/**'
 ROBOT_PREFIX = 'robot.'
 # The body and the brakes: no default fits another robot (docs/guide/Robot-Profile.md).
-MEASURED = (
-    'robot.base_height',
-    'robot.footprint.front',
-    'robot.footprint.rear',
-    'robot.footprint.half_width',
-    'robot.limits.max_vx',
-    'robot.limits.max_vy',
-    'robot.limits.max_wz',
-    'robot.limits.max_accel',
-    'robot.limits.max_decel',
-    'robot.limits.max_yaw_accel',
-    'robot.limits.reaction_time',
-)
+MEASURED = tuple(f'{ROBOT_PREFIX}{name}' for name in PROFILE_MEASURED)
 
 
 class BringupError(ValueError):
