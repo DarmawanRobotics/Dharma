@@ -99,6 +99,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- `package.xml` declares what the package imports: `rcl_interfaces` (the control check and the
+  kinematics check), `ament_index_python` (launch) and `python3-yaml` (launch test). A test
+  (`check_manifest` of dharma_utils) compares the imports with `package.xml`.
 - The planner subscribes to the relative `map` instead of `/map`, so it runs under a namespace
   and two robots no longer share one map. In the root namespace the name resolves to `/map` as
   before; under `/robot1` it is `/robot1/map`. A bringup that publishes the map elsewhere
