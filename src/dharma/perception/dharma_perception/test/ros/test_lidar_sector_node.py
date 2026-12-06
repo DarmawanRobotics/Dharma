@@ -80,7 +80,7 @@ class Rig:
 
     def livox(self, points, **kw) -> tuple[SectorScan, SectorScan]:
         """Feed serialized CustomMsg bytes to the node's raw callback; return the next scans."""
-        return self._next(lambda: self.node.on_livox(pack(points, **kw)))
+        return self._next(lambda: self.node.on_input(pack(points, **kw)))
 
     def depth(self, points, count: int = 2):
         """Publish a depth cloud until the node filtered count more of them (a frame apart)."""
@@ -95,7 +95,7 @@ class Rig:
 
     def raw(self, data: bytes) -> tuple[SectorScan, SectorScan]:
         """Feed arbitrary bytes to the raw callback."""
-        return self._next(lambda: self.node.on_livox(data))
+        return self._next(lambda: self.node.on_input(data))
 
     def cloud(self, msg: PointCloud2) -> tuple[SectorScan, SectorScan]:
         """Publish a PointCloud2 on the input topic; return the next scans."""
@@ -165,7 +165,7 @@ def test_malformed_livox_bytes_keep_the_node_alive(rig):
     """Garbage and truncated buffers are dropped with an error; the next good scan works."""
     good = pack(np.vstack((room(), box(1.5))))
     for data in (b'', b'\x00\x01\x00\x00garbage', good[:50], good[:-7], b'\x07' * 300):
-        rig.node.on_livox(data)
+        rig.node.on_input(data)
     _, safety = rig.livox(np.vstack((room(), box(1.5))))
     assert min(safety.ranges) == pytest.approx(1.5, abs=0.01)
 
@@ -272,5 +272,25 @@ def test_required_depth_camera_blocks_without_a_cloud():
         r.depth(render(CAMERA), count=1)
         _, safety = r.livox(room())
         assert not blocked(safety)
+    finally:
+        r.close()
+
+
+def test_unknown_input_type_refuses_to_start():
+    """An input type no installed adapter provides is rejected at start, naming the known ones."""
+    compat.init()
+    try:
+        with pytest.raises(Exception, match=r'velodyne_xyz.*pointcloud2'):
+            LidarSectorNode(parameter_overrides=[Parameter('input.type', value='velodyne_xyz')])
+    finally:
+        compat.try_shutdown()
+
+
+def test_input_type_names_an_adapter():
+    """input.type takes an adapter name: livox_custom reads the Livox bytes like livox."""
+    r = Rig(**{'input.type': 'livox_custom'})
+    try:
+        front, _ = r.livox(np.vstack((room(), box(1.0))))
+        assert min(front.ranges) == pytest.approx(1.0, abs=0.01)
     finally:
         r.close()

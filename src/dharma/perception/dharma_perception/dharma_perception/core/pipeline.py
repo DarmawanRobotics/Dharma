@@ -11,7 +11,6 @@ from dharma_perception.core.blindness import check_blind
 from dharma_perception.core.config import PerceptionConfig
 from dharma_perception.core.depth import DepthCloud
 from dharma_perception.core.filtering import Obstacles, obstacle_points, self_mask
-from dharma_perception.core.livox import noise_mask
 from dharma_perception.core.memory import NearField, ObstacleMemory
 from dharma_perception.core.sectors import SectorLayout, kth_ranges
 from dharma_utils.math import Pose2D, transform_points
@@ -25,7 +24,6 @@ class Frame:
     xyz: np.ndarray
     sensor_to_base: np.ndarray
     stamp: float
-    tags: np.ndarray | None = None
     tilt: np.ndarray | None = None
     odom_base: Pose2D | None = None
 
@@ -59,16 +57,6 @@ class SectorPipeline:
         self.depth_memory = ObstacleMemory(seconds, m.radius, m.resolution, m.max_cells)
         self._last_pose: Pose2D | None = None
         self._last_stamp: float | None = None
-        noise = config.filter
-        self._noise_fields = tuple(
-            name
-            for name, on in (
-                ('adhesion', noise.drop_adhesion_noise),
-                ('particle', noise.drop_particle_noise),
-                ('other', noise.drop_other_noise),
-            )
-            if on
-        )
 
     def blocked(self, reason: str) -> ScanResult:
         """Both scans with every sector BLOCKED (blind, no TF, no data)."""
@@ -79,8 +67,6 @@ class SectorPipeline:
     def process(self, frame: Frame, depth: DepthCloud | None = None) -> ScanResult:
         """Return the scans of one cloud; BLOCKED when the cloud or the leveling is unusable."""
         xyz = np.asarray(frame.xyz, dtype=float).reshape(-1, 3)
-        if frame.tags is not None and self._noise_fields:
-            xyz = xyz[~noise_mask(frame.tags, self._noise_fields, self.config.filter.noise_level)]
         base = transform_points(frame.sensor_to_base, xyz)
         on_robot = self_mask(base, self.robot.footprint, self.config.filter.self_margin)
         b = self.config.blind

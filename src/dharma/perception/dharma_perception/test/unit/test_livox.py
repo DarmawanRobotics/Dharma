@@ -8,7 +8,12 @@ from livox_pack import pack
 import numpy as np
 import pytest
 
-from dharma_perception.core.livox import LivoxError, LivoxScan, noise_mask, parse_custom_msg
+from dharma_perception.inputs.livox_custom import (
+    LivoxError,
+    LivoxScan,
+    noise_mask,
+    parse_custom_msg,
+)
 from dharma_utils.math import default_rng
 
 POINTS = np.array(

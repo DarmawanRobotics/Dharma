@@ -1,0 +1,104 @@
+"""Input adapters: the registry, the PointCloud2 and Livox adapters, a core free of vendors."""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+import sys
+
+from livox_pack import pack
+import numpy as np
+import pytest
+from sensor_msgs.msg import PointCloud2
+from std_msgs.msg import Header
+
+from dharma_perception.core.config import FilterConfig, PerceptionConfig
+from dharma_perception.inputs import INPUTS, AdapterUnavailableError, InputAdapter, InputError
+from dharma_utils.ros.pointcloud import xyz_cloud
+from dharma_utils.ros.time import to_stamp
+
+CORE = Path(__file__).resolve().parents[2] / 'dharma_perception' / 'core'
+WALL = np.array([[2.0, y, 0.0] for y in np.linspace(-1.0, 1.0, 9)])
+DUST = np.tile([[1.0, 0.0, -0.2]], (5, 1))
+
+
+def test_built_in_adapters_are_registered():
+    """pointcloud2 and livox_custom are known by name and implement InputAdapter."""
+    assert {'pointcloud2', 'livox_custom'} <= set(INPUTS.names())
+    for name in ('pointcloud2', 'livox_custom'):
+        assert issubclass(INPUTS.get(name), InputAdapter)
+
+
+def test_unknown_adapter_names_the_known_ones():
+    """An unknown name raises an error that lists the installed adapters."""
+    with pytest.raises(KeyError, match='pointcloud2'):
+        INPUTS.get('velodyne_xyz')
+
+
+def test_pointcloud2_adapter_reads_frame_stamp_and_points():
+    """A PointCloud2 becomes a cloud with its header frame, stamp and points."""
+    adapter = INPUTS.create('pointcloud2', PerceptionConfig())
+    assert adapter.message_type() is PointCloud2 and not adapter.raw
+    header = Header(frame_id='lidar_front', stamp=to_stamp(12.5))
+    cloud = adapter.read(xyz_cloud(header, WALL))
+    assert cloud.frame_id == 'lidar_front' and cloud.stamp == pytest.approx(12.5)
+    np.testing.assert_allclose(cloud.xyz, WALL, atol=1e-6)
+
+
+def test_malformed_pointcloud2_raises_an_input_error():
+    """A PointCloud2 whose data is shorter than its layout raises InputError."""
+    bad = xyz_cloud(Header(frame_id='lidar_front'), WALL)
+    bad.data = bytes(bad.data)[:20]
+    with pytest.raises(InputError):
+        INPUTS.create('pointcloud2', PerceptionConfig()).read(bad)
+
+
+def test_livox_adapter_reads_the_raw_bytes():
+    """Serialized CustomMsg bytes become a cloud with the header frame and stamp."""
+    adapter = INPUTS.create('livox_custom', PerceptionConfig())
+    assert adapter.raw
+    cloud = adapter.read(pack(WALL, 'livox_frame', sec=3, nanosec=500_000_000))
+    assert cloud.frame_id == 'livox_frame' and cloud.stamp == pytest.approx(3.5)
+    np.testing.assert_allclose(cloud.xyz, WALL, atol=1e-6)
+
+
+def test_livox_adapter_drops_tagged_noise():
+    """Low-confidence particle points (dust) are dropped, and kept when the filter is off."""
+    points = np.vstack((WALL, DUST))
+    tags = np.zeros(len(points), np.uint8)
+    tags[-5:] = 0b1000  # bits 2-3 = 2: low confidence, rain / fog / dust
+    data = pack(points, tags=tags)
+    dropped = INPUTS.create('livox_custom', PerceptionConfig()).read(data)
+    np.testing.assert_allclose(dropped.xyz, WALL, atol=1e-6)
+    kept = PerceptionConfig(filter=FilterConfig(drop_particle_noise=False))
+    assert len(INPUTS.create('livox_custom', kept).read(data).xyz) == len(points)
+
+
+def test_garbage_livox_bytes_raise_an_input_error():
+    """Bytes that are not a CustomMsg raise InputError."""
+    with pytest.raises(InputError):
+        INPUTS.create('livox_custom', PerceptionConfig()).read(b'\x00\x01\x00\x00garbage')
+
+
+def test_livox_adapter_without_the_driver_is_unavailable(monkeypatch):
+    """Without livox_ros_driver2 the message type raises AdapterUnavailableError."""
+    monkeypatch.setitem(sys.modules, 'livox_ros_driver2', None)
+    monkeypatch.setitem(sys.modules, 'livox_ros_driver2.msg', None)
+    with pytest.raises(AdapterUnavailableError, match='livox_ros_driver2'):
+        INPUTS.create('livox_custom', PerceptionConfig()).message_type()
+
+
+def test_core_imports_no_vendor_module():
+    """No module of the pure core imports a vendor parser or message package."""
+    found = []
+    for source in sorted(CORE.glob('*.py')):
+        for node in ast.walk(ast.parse(source.read_text(encoding='utf-8'))):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                names = [node.module or '']
+            else:
+                continue
+            found += [f'{source.name}: {name}' for name in names if 'livox' in name]
+    assert not found
+    assert not (CORE / 'livox.py').exists()

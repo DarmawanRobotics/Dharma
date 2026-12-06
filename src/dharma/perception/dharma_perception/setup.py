@@ -30,5 +30,9 @@ setup(
             'aruco_detector_node = dharma_perception.aruco_detector_node:main',
         ],
         'dharma.console': ['dharma_perception = dharma_perception.console:nodes'],
+        'dharma_perception.inputs': [
+            'pointcloud2 = dharma_perception.inputs.pointcloud2:PointCloud2Input',
+            'livox_custom = dharma_perception.inputs.livox_custom:LivoxCustomInput',
+        ],
     },
 )

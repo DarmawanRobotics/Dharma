@@ -12,16 +12,18 @@ from dharma_interfaces.msg import SectorScan
 from dharma_perception.core.config import PerceptionConfig
 from dharma_perception.core.depth import DepthCloud, DepthFilter
 from dharma_perception.core.filtering import tilt_rotation
-from dharma_perception.core.livox import LivoxError, parse_custom_msg
 from dharma_perception.core.pipeline import Frame, ScanResult, SectorPipeline
+from dharma_perception.inputs import INPUTS, AdapterUnavailableError, InputAdapter, InputError
 from dharma_perception.utils.conversions import sector_scan
 from dharma_perception.utils.markers import scan_markers
+from dharma_utils.config import ConfigError
 from dharma_utils.math import Pose2D
 from dharma_utils.ros import COMMAND, SENSOR, DharmaNode, run
 from dharma_utils.ros.pointcloud import CloudError, read_xyz
 from dharma_utils.ros.time import to_sec, to_stamp
 
 WATCHDOG_SEC = 0.1
+LEGACY_TYPES = {'livox': 'livox_custom'}  # input.type values from before the adapters
 FLOOR_LOG_SEC = 60.0  # how often the fitted floor (the camera mount as seen) is logged
 
 
@@ -33,6 +35,8 @@ class LidarSectorNode(DharmaNode):
         self.config = self.declare_config(PerceptionConfig).value
         self.robot = self.declare_robot().value
         self.pipeline = SectorPipeline(self.config, self.robot)
+        self.input_type = LEGACY_TYPES.get(self.config.input.type, self.config.input.type)
+        self.input = self._adapter(self.input_type)
         self.base = self.robot.frames.base
         self._last_ok = time.monotonic()
         self.tf.static(self.base, self.config.input.frame)  # start listening now
@@ -64,37 +68,35 @@ class LidarSectorNode(DharmaNode):
             depth=self.config.depth.topic if self.depth is not None else 'off',
         )
 
+    def _adapter(self, name: str) -> InputAdapter:
+        """Return the input adapter registered under name; raise ConfigError when none is."""
+        try:
+            return INPUTS.create(name, self.config)
+        except KeyError as error:
+            raise ConfigError([f'input.type: {error.args[0]}']) from None
+
     def _subscribe(self, cfg):
-        if cfg.type == 'pointcloud2':
-            self.create_subscription(PointCloud2, cfg.pointcloud_topic, self.on_cloud, SENSOR)
-            return
+        livox = self.input_type == 'livox_custom'
+        topic = cfg.livox_topic if livox else cfg.pointcloud_topic  # every other adapter
         try:
-            from livox_ros_driver2.msg import CustomMsg
-        except ImportError:
+            message = self.input.message_type()
+        except AdapterUnavailableError as error:
             self.log.error(
-                'livox_ros_driver2 is not installed: no Livox input, scans stay BLOCKED',
-                topic=cfg.livox_topic,
-            )
+                'input not available, scans stay BLOCKED', type=cfg.type, reason=str(error),
+                topic=topic,
+            )  # fmt: skip
             return
-        self.create_subscription(CustomMsg, cfg.livox_topic, self.on_livox, SENSOR, raw=True)
+        raw = self.input.raw
+        self.create_subscription(message, topic, self.on_input, SENSOR, raw=raw)
 
-    def on_livox(self, data: bytes):
-        """Process one serialized Livox CustomMsg (raw subscription callback)."""
+    def on_input(self, msg):
+        """Process one message of the input topic (serialized bytes for a raw adapter)."""
         try:
-            scan = parse_custom_msg(data)
-        except LivoxError as error:
-            self.log.error('Livox scan dropped', reason=str(error), throttle=2.0)
-            return
-        self._guarded(scan.frame_id, scan.stamp, scan.xyz, scan.tags)
-
-    def on_cloud(self, msg: PointCloud2):
-        """Process one PointCloud2."""
-        try:
-            xyz = read_xyz(msg)
-        except CloudError as error:
+            cloud = self.input.read(msg)
+        except InputError as error:
             self.log.error('cloud dropped', reason=str(error), throttle=2.0)
             return
-        self._guarded(msg.header.frame_id, to_sec(msg.header.stamp), xyz, None)
+        self._guarded(cloud.frame_id, cloud.stamp, cloud.xyz)
 
     def on_depth(self, msg: PointCloud2):
         """Filter one depth camera cloud into obstacles: the next LiDAR scan merges the newest."""
@@ -157,14 +159,14 @@ class LidarSectorNode(DharmaNode):
             floor_m=round(floor.c, 3),
         )
 
-    def _guarded(self, frame_id: str, stamp: float, xyz, tags):
+    def _guarded(self, frame_id: str, stamp: float, xyz):
         try:
-            self._process(frame_id or self.config.input.frame, stamp, xyz, tags)
+            self._process(frame_id or self.config.input.frame, stamp, xyz)
         except Exception:
             self.log.exception('cloud processing failed, scans BLOCKED', throttle=2.0)
             self._publish(stamp, self.pipeline.blocked('internal error'))
 
-    def _process(self, frame_id: str, stamp: float, xyz, tags):
+    def _process(self, frame_id: str, stamp: float, xyz):
         mount = self.tf.static(self.base, frame_id)
         if mount is None:
             self.log.warning(
@@ -177,7 +179,7 @@ class LidarSectorNode(DharmaNode):
         tilt = None if odom_base is None else tilt_rotation(odom_base)
         pose = None if odom_base is None else Pose2D.from_matrix(odom_base)
         depth = self._depth_now()
-        result = self.pipeline.process(Frame(xyz, mount, stamp, tags, tilt, pose), depth)
+        result = self.pipeline.process(Frame(xyz, mount, stamp, tilt, pose), depth)
         if depth is not None and depth.reason and not result.blocked_reason:
             self.log.warning(
                 'depth camera not merged: scans from the LiDAR alone',

@@ -1,4 +1,4 @@
-"""Read a serialized Livox CustomMsg from its CDR bytes, without per-point objects."""
+"""livox_custom adapter: a serialized Livox CustomMsg read from its CDR bytes, numpy only."""
 
 from __future__ import annotations
 
@@ -6,6 +6,14 @@ from dataclasses import dataclass
 import struct
 
 import numpy as np
+
+from dharma_perception.inputs.base import (
+    INPUTS,
+    AdapterUnavailableError,
+    Cloud,
+    InputAdapter,
+    InputError,
+)
 
 # XCDR1 after a 4-byte encapsulation header: header (sec, nanosec, frame_id), uint64 timebase,
 # uint32 point_num, uint8 lidar_id, uint8[3], then CustomPoints of uint32 offset_time,
@@ -19,7 +27,7 @@ MAX_FRAME_ID = 256
 TAG_FIELDS = {'adhesion': 0, 'particle': 2, 'other': 4}
 
 
-class LivoxError(ValueError):
+class LivoxError(InputError):
     """The bytes are not a usable serialized CustomMsg."""
 
 
@@ -97,3 +105,39 @@ def noise_mask(tags: np.ndarray, fields: tuple[str, ...], level: int = 2) -> np.
         value = (tags >> TAG_FIELDS[name]) & 0b11
         noisy |= (value >= level) & (value <= 2)
     return noisy
+
+
+@INPUTS.register('livox_custom')
+class LivoxCustomInput(InputAdapter):
+    """Reads raw CustomMsg bytes; drops the points the tag byte marks as noise (filter.*)."""
+
+    raw = True
+
+    def __init__(self, config):
+        super().__init__(config)
+        f = config.filter
+        selected = (
+            ('adhesion', f.drop_adhesion_noise),
+            ('particle', f.drop_particle_noise),
+            ('other', f.drop_other_noise),
+        )
+        self._noise_fields = tuple(name for name, on in selected if on)
+
+    def message_type(self) -> type:
+        """Return livox_ros_driver2/CustomMsg; raise AdapterUnavailableError without the driver."""
+        try:
+            from livox_ros_driver2 import msg
+        except ImportError:  # optional: no manifest dependency, the bytes parse without it
+            msg = None
+        if msg is None:
+            raise AdapterUnavailableError('livox_ros_driver2 is not installed')
+        return msg.CustomMsg
+
+    def read(self, msg: bytes) -> Cloud:
+        """Return frame, stamp and the points kept by the noise filter; raise LivoxError."""
+        scan = parse_custom_msg(msg)
+        xyz = scan.xyz
+        if self._noise_fields:
+            level = self.config.filter.noise_level
+            xyz = xyz[~noise_mask(scan.tags, self._noise_fields, level)]
+        return Cloud(scan.frame_id, scan.stamp, xyz)
