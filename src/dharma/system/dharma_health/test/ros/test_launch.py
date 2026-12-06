@@ -126,7 +126,7 @@ def test_default_config_is_valid():
 
 
 def test_default_config_watches_nothing():
-    """The stack's file names no sensor: the bringup derives topics and rules from the robot."""
+    """The stack's file names no sensor: the launch sets the topics and rules."""
     data = yaml.safe_load((ROOT / 'config' / 'health_params.yaml').read_text())
     (section,) = data.values()
     config = build(HealthConfig, dict(flatten('', section['ros__parameters'])))

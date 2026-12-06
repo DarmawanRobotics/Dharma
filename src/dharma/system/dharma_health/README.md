@@ -96,11 +96,11 @@ The control mux scales every command by `speed_scale` with `use_health_limit: tr
 `speed_scale` is the lowest scale any finding asks for: an error asks for 0, a warning for the
 lowest matching `degradation.rules` entry (`<issue name pattern>=<scale>`, fnmatch on the item
 name) or `degradation.warn_scale` (1). The defaults halve the speed while a TF edge is late. No
-sensor is watched by default: the Dharma bringup derives `sensors.topics` and one
-`sensor:<topic>=0.5` rule per LiDAR from the robot description. Without any watched topic the
+sensor is watched by default: the launch sets `sensors.topics` and the `sensor:<topic>` rules.
+Today the template's `config/stack.yaml` lists them explicitly; deriving them from the robot
+description is planned in the hub bringup (H2) and not there yet. Without any watched topic the
 node logs a warning at start-up and reports `sensor:none` as a warning; it has no rule, so it keeps
-the speed (with the default `warn_scale` 1). A product without that bringup sets them itself, for
-example:
+the speed (with the default `warn_scale` 1). A product sets them itself, for example:
 
 ```yaml
 sensors:

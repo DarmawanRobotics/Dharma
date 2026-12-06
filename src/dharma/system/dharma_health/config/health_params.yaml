@@ -7,11 +7,11 @@ health_monitor_node:
       # "topic:min_hz[:max_age_sec]": below 80 % of min_hz, or header stamps older than
       # max_age_sec (default sensors.max_age_sec) or ahead of the clock, is a warning.
       # Not a camera image topic: a raw subscription would make the driver encode every frame.
-      topics: [""] # the bringup derives them from the robot description
+      topics: [""] # the launch sets them (template: config/stack.yaml)
     nodes:
       expected: [""] # "/namespace/name" of every node that must run (the product sets it)
     system:
       thermal_zones: ["cpu*", "gpu*", "tj*", "x86_pkg_temp"] # e.g. Jetson PMIC-Die reads 100 degC
     degradation:
       # health/status speed_scale while such a warning is active; any error requests 0.
-      rules: ["tf:*=0.5"] # the bringup adds "sensor:<topic>=0.5" per described LiDAR
+      rules: ["tf:*=0.5"] # the launch adds "sensor:<topic>=0.5" per LiDAR
