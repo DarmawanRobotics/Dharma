@@ -133,8 +133,8 @@ versions follow [SemVer](https://semver.org).
   method with a warning. `scripts/provision.sh` writes `ODOMETRY=` into a new service
   environment; an existing one with `ODOMETRY=fast_lio` keeps overriding the robot file. Before,
   a robot file with `method: ""` and a PointCloud2 LiDAR stopped the launch with a FAST-LIO
-  preset error. The values
-  for today's robot equal the previous ones; `sim.launch.py` derives nothing.
+  preset error. The values for today's robot equal the previous ones; `sim.launch.py` derives
+  nothing.
 - **Breaking:** the bringup checks the description in the robot file (`bringup.robot_description`)
   and stops the launch, naming the parameter, on a section of an unlisted sensor, an unknown
   sensor field, a LiDAR without `topic` or `frame`, `odometry.lidars` or `odometry.imu` naming an
