@@ -5,7 +5,6 @@ from __future__ import annotations
 from diagnostic_msgs.msg import DiagnosticArray
 
 from dharma_control.core.arbiter import AUTO_SOURCES, NAV, Arbiter, Mode
-from dharma_utils.ros import compat
 from dharma_utils.ros.diagnostics import status as diagnostic
 
 PERIOD_SEC = 1.0
@@ -15,9 +14,9 @@ PUBLISHERS = 'control_mux: cmd_vel publishers'
 class SourceWatch:
     """Log AUTO source changes; report (log, diagnostics) other publishers on cmd_vel."""
 
-    def __init__(self, node, log, arbiter: Arbiter, command_topic: str):
+    def __init__(self, node, log, arbiter: Arbiter, command_pub):
         self.node, self.log, self.arbiter = node, log, arbiter
-        self.topic = compat.resolve_topic_name(node, command_topic)
+        self.topic = command_pub.topic_name  # remapped, on Foxy too
         self.driving = NAV
         self.count = 1
         self.pub = node.create_publisher(DiagnosticArray, 'diagnostics', 10)
@@ -41,15 +40,23 @@ class SourceWatch:
     def check_publishers(self):
         """Count the publishers on cmd_vel; log a change and publish the diagnostics."""
         count = self.node.count_publishers(self.topic)
+        level, message = report(count)
         if count != self.count:
-            if count > 1:
-                self.log.error('more than one publisher on cmd_vel', topic=self.topic,
-                               publishers=count)  # fmt: skip
+            if level == 'error':
+                self.log.error(message, topic=self.topic, publishers=count)
             else:
-                self.log.info('the mux is the only publisher on cmd_vel', topic=self.topic)
+                self.log.info(message, topic=self.topic)
             self.count = count
-        level, message = ('error', 'another node publishes') if count > 1 else ('ok', 'mux only')
         msg = DiagnosticArray()
         msg.header.stamp = self.node.get_clock().now().to_msg()
         msg.status = [diagnostic(PUBLISHERS, level, message, topic=self.topic, publishers=count)]
         self.pub.publish(msg)
+
+
+def report(count: int) -> tuple[str, str]:
+    """Return the diagnostic level and message for a count of cmd_vel publishers."""
+    if count < 1:
+        return 'error', 'the mux cannot see its own publisher on cmd_vel'
+    if count > 1:
+        return 'error', 'more than one publisher on cmd_vel'
+    return 'ok', 'the mux is the only publisher on cmd_vel'

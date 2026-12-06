@@ -104,7 +104,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   before; under `/robot1` it is `/robot1/map`. A bringup that publishes the map elsewhere
   remaps it. Every other name of the package was already relative; tests now start each node
   (and the control mux) under a namespace and check that only `/tf` and `/tf_static` stay
-  global.
+  global. The hook examples in `navigation_params.yaml` and in the parameter descriptions now
+  use relative names (`robot/sit`), so robots that copy them call their own driver.
 - A `battery` reading outside 0..1 is no longer ignored in silence: the follower warns once,
   naming the topic, and treats the reading as unknown. The new `battery_scale` (1.0) converts
   a driver's percentage (0.01 for 0..100). Before, a driver that reports 0..100 never

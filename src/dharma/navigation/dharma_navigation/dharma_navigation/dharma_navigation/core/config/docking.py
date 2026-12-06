@@ -163,15 +163,15 @@ class SupervisionConfig:
 class DockHookConfig:
     """std_srvs/Trigger services of the robot driver, called in order (read-only)."""
 
-    sit: tuple[str, ...] = param((), live=False, doc='called once docked (e.g. /robot/sit)')
+    sit: tuple[str, ...] = param((), live=False, doc='called once docked (e.g. robot/sit)')
     charge: tuple[str, ...] = param(
-        (), live=False, doc='called after sitting (e.g. /robot/charge/start)'
+        (), live=False, doc='called after sitting (e.g. robot/charge/start)'
     )
     stop_charge: tuple[str, ...] = param(
-        (), live=False, doc='called first when undocking (e.g. /robot/charge/stop)'
+        (), live=False, doc='called first when undocking (e.g. robot/charge/stop)'
     )
     stand: tuple[str, ...] = param(
-        (), live=False, doc='called before backing off the dock (e.g. /robot/stand)'
+        (), live=False, doc='called before backing off the dock (e.g. robot/stand)'
     )
     navigation_stop: str = param(
         'navigation/stop', live=False, doc='stops the path follower when docking starts ("": no)'
