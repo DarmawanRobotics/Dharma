@@ -124,6 +124,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- A parameter set that spans two configuration sections (`set_parameters_atomically`) and is
+  refused by the later section (read-only field or `ConfigError`) left the earlier
+  `LiveConfig` with the new value, so the node acted on values the parameter server did not
+  have. `ParamBinder` now builds every affected section first and changes them only when all
+  of them accept.
 - `ros.launch.WILDCARD_SECTIONS` read an unset or empty `ROS_DISTRO` (a systemd unit or cron
   job that does not source `setup.bash`) as Galactic or later, so on Foxy the `/**/<node>`
   sections were silently dropped. Without `ROS_DISTRO` it now follows the installed launch:

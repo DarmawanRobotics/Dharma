@@ -102,6 +102,7 @@ class ParamBinder:
 
     def _on_set(self, params) -> SetParametersResult:
         changed = {p.name: p.value for p in params}
+        built = []  # every section is built first: a refused set changes none of them
         for config, items in self.sections:
             names = {e.name for e in items}
             if not names & changed.keys():
@@ -112,9 +113,11 @@ class ParamBinder:
             values = {e.name: self._current(e) for e in items}
             values.update({k: v for k, v in changed.items() if k in names})
             try:
-                config._set(build(config._cls, values, config._prefix))
+                built.append((config, build(config._cls, values, config._prefix)))
             except ConfigError as error:
                 return SetParametersResult(successful=False, reason=str(error))
+        for config, value in built:
+            config._set(value)
         return SetParametersResult(successful=True)
 
     def _current(self, entry: Entry) -> Any:
