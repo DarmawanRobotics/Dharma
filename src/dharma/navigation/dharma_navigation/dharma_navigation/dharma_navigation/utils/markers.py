@@ -73,13 +73,13 @@ def follower_markers(header: Header, state: FollowerState, message: str, debug: 
     return out
 
 
-def avoidance_markers(header: Header, out, emergency_distance: float, cone_deg: float):
-    """Return the robot-frame drawing of the emergency cone and the avoidance turn."""
+def avoidance_markers(header: Header, out, reach: float, cone_deg: float, direction: float = 0.0):
+    """Return the robot-frame emergency cone (reach from base_link) and the avoidance turn."""
     kw = {'lifetime': 0.3}
     half = math.radians(cone_deg) / 2.0
     arc = [(0.0, 0.0)] + [
-        (emergency_distance * math.cos(a), emergency_distance * math.sin(a))
-        for a in (-half + 2 * half * k / 12 for k in range(13))
+        (reach * math.cos(a), reach * math.sin(a))
+        for a in (direction - half + 2 * half * k / 12 for k in range(13))
     ]
     arc.append((0.0, 0.0))
     alpha = 0.9 if out.emergency else 0.3
@@ -87,7 +87,7 @@ def avoidance_markers(header: Header, out, emergency_distance: float, cone_deg: 
         markers=[line_strip(header, 'avoidance', 0, arc, 0.02, color('red', alpha), **kw)]
     )
     if abs(out.heading_offset) > 0.02 or out.velocity_scale < 0.99:
-        pose = Pose2D(0.0, 0.0, out.heading_offset)
+        pose = Pose2D(0.0, 0.0, direction + out.heading_offset)
         length = 0.3 + 0.5 * out.velocity_scale
         markers.markers.append(arrow(header, 'avoidance', 1, pose, length, color('orange'), **kw))
     return markers

@@ -45,9 +45,11 @@ obstacle_avoidance_node:
     # safe_distance must reach beyond where the follower guard stops for an obstacle (front +
     # safety.stop_margin + the protective distance at cruise speed), or a policy steers only
     # once the robot already stands; body_margin above the guard's safety.lateral_margin, so
-    # a chosen heading is not held by the guard.
+    # a chosen heading is not held by the guard. It must also pass the emergency reach (the
+    # longer of front and rear + emergency_distance), or the node refuses to start.
     shared.safe_distance: 1.5 # m from base_link
-    shared.emergency_distance: 0.75 # m, obstacle in the frontal cone: emergency stop
+    # Measured from the leading footprint edge (robot.footprint.front, rear while reversing).
+    shared.emergency_distance: 0.35 # m, obstacle in the frontal cone: emergency stop
     shared.body_margin: 0.15 # m beside the body on a chosen heading (vfh, follow_gap)
     # Sectors within +-window_deg / 2 of the direction of travel are evaluated (forward, or
     # backward while reversing on a 360 deg scan: lidar_sector_node front.fov_deg: 360.0).

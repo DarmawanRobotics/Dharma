@@ -8,6 +8,7 @@ import math
 
 import numpy as np
 
+from dharma_navigation.core.config.shift import BacktrackConfig
 from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.core.follower.state import FollowerState, Inputs
 from dharma_utils.math import Pose2D, angle_diff
@@ -17,12 +18,7 @@ SPACING_M = 0.05  # trail poses at least this far apart
 JUMP_M = 0.5  # a pose this far from the last one starts the trail over (relocalized, carried)
 KEEP_M = 10.0  # trail length kept
 MIN_WAY_M = 0.2  # a shorter trail: straight back along the heading instead
-LOOK_AHEAD_M = 0.3
 DONE_M = 0.03
-SLOW_M = 0.3  # slower over the last metres of the way back
-KP_YAW = 1.5  # 1/s
-MAX_YAW_RATE = 0.5  # rad/s
-REAR_HOLD_SEC = 3.0  # held this long by the guard (the rear): the back-up ends
 TIMEOUT_FACTOR, TIMEOUT_EXTRA_SEC = 3.0, 5.0
 BACK_MARGIN_M = 0.5  # the progress is searched this much further back than the way back
 
@@ -130,20 +126,21 @@ class WayBack:
             float(self.yaw[k] + t * angle_diff(self.yaw[k + 1], self.yaw[k])),
         )
 
-    def command(self, pose: Pose2D, done: float, speed: float, strafes: bool) -> Command:
+    def command(self, pose: Pose2D, done: float, config: BacktrackConfig, strafes: bool):
         """Return the command toward the look-ahead point behind, keeping the driven heading."""
-        x, y, yaw = self.at(done + LOOK_AHEAD_M)
+        x, y, yaw = self.at(done + config.look_ahead)
         local = pose.inverse().apply(np.array([[x, y]]))[0]
-        remaining = self.length - done
-        v = min(speed, max(0.3 * speed, speed * remaining / SLOW_M))
+        remaining, speed, top = self.length - done, config.speed, config.max_yaw_rate
+        slow = speed * remaining / config.slow_distance if config.slow_distance > 0.0 else speed
+        v = min(speed, max(0.3 * speed, slow))
         reach = math.hypot(local[0], local[1])
         if reach < 1e-6:
             return Command()
         if strafes:
-            wz = _clamp(KP_YAW * angle_diff(yaw, pose.yaw), MAX_YAW_RATE)
+            wz = _clamp(config.kp_yaw * angle_diff(yaw, pose.yaw), top)
             return Command(v * local[0] / reach, v * local[1] / reach, wz)
         curvature = 2.0 * local[1] / (reach * reach)  # pure pursuit, driven backward
-        return Command(-v, 0.0, _clamp(-v * curvature, MAX_YAW_RATE))
+        return Command(-v, 0.0, _clamp(-v * curvature, top))
 
 
 class StuckWatch:
@@ -237,7 +234,7 @@ class BacktrackSteps:
         bt, cfg = self.backtrack, self.config.backtrack
         bt.seconds += inputs.dt
         bt.done, off = bt.way.project(pose, bt.done)
-        command = bt.way.command(pose, bt.done, cfg.speed, self.robot.can_strafe)
+        command = bt.way.command(pose, bt.done, cfg, self.robot.can_strafe)
         rear = self.guard.limit(command, inputs.scan.guard_points, inputs.scan.blocked)
         bt.held = bt.held + inputs.dt if rear.stalled else 0.0
         timeout = TIMEOUT_FACTOR * bt.way.length / cfg.speed + TIMEOUT_EXTRA_SEC
@@ -246,7 +243,7 @@ class BacktrackSteps:
             note = f'moved {off:.2f} m away from the way back'
         elif bt.done >= bt.way.length - DONE_M:
             note = f'backed up {bt.done:.2f} m along the driven path'
-        elif bt.held > REAR_HOLD_SEC:
+        elif bt.held > cfg.rear_hold_sec:
             note = f'rear blocked after {bt.done:.2f} m'
         elif bt.seconds > timeout:
             note = f'back-up timeout after {bt.done:.2f} m'

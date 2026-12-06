@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from dataclasses import fields
+from dataclasses import fields, replace
 
 from geometry_msgs.msg import Twist
+from rcl_interfaces.msg import SetParametersResult
 from visualization_msgs.msg import MarkerArray
 
 from dharma_interfaces.msg import AvoidanceCommand, SectorScan
 from dharma_navigation.core.avoidance import POLICIES
-from dharma_navigation.core.avoidance.base import travel_direction
+from dharma_navigation.core.avoidance.base import reach_problems, travel_direction
 from dharma_navigation.core.config.avoidance import AvoidanceConfig
 from dharma_navigation.utils.conversions import avoidance_msg, scan_data
 from dharma_navigation.utils.markers import avoidance_markers
@@ -17,6 +18,8 @@ from dharma_utils.ros import COMMAND, SENSOR, DharmaNode, run
 from dharma_utils.ros.time import monotonic
 
 COMMAND_TIMEOUT_SEC = 0.5  # an older control/nav_cmd_vel: forward travel
+SHARED = 'shared.'
+REACH = (f'{SHARED}safe_distance', f'{SHARED}emergency_distance')
 
 
 class ObstacleAvoidanceNode(DharmaNode):
@@ -33,6 +36,7 @@ class ObstacleAvoidanceNode(DharmaNode):
             if name not in builtin
         }
         self.policy = self.build()
+        self.add_on_set_parameters_callback(self.check_reach)  # before the config is applied
         self.config.on_change(lambda old, new: self.rebuild())
         self.robot.on_change(lambda old, new: self.rebuild())
         for cfg in self.plugin_configs.values():
@@ -61,6 +65,15 @@ class ObstacleAvoidanceNode(DharmaNode):
             section = self.plugin_configs[cfg.policy].value
         return POLICIES.create(cfg.policy, cfg.shared, section, robot=self.robot.value)
 
+    def check_reach(self, params) -> SetParametersResult:
+        """Refuse shared distances that put the emergency reach beyond safe_distance."""
+        changed = {p.name[len(SHARED) :]: p.value for p in params if p.name in REACH}
+        if changed:
+            problems = reach_problems(replace(self.config.shared, **changed), self.robot.value)
+            if problems:
+                return SetParametersResult(successful=False, reason='; '.join(problems))
+        return SetParametersResult(successful=True)
+
     def rebuild(self):
         """Apply new parameters."""
         self.policy = self.build()
@@ -84,10 +97,8 @@ class ObstacleAvoidanceNode(DharmaNode):
         out = self.policy.update(scan, self.direction(scan.points(edges=False).full_circle))
         self.avoidance_pub.publish(avoidance_msg(out, msg.header))
         if self.config.markers:
-            shared = self.config.shared
-            markers = avoidance_markers(
-                msg.header, out, shared.emergency_distance, shared.emergency_cone_deg
-            )
+            policy, cone = self.policy, self.config.shared.emergency_cone_deg
+            markers = avoidance_markers(msg.header, out, policy.reach(), cone, policy.direction)
             self.markers_pub.publish(markers)
 
 

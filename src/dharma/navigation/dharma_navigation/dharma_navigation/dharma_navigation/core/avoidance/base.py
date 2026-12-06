@@ -11,12 +11,24 @@ import numpy as np
 
 from dharma_navigation.core.avoidance.smoothing import AsymmetricSmoother
 from dharma_navigation.core.scan import SectorScanData
-from dharma_utils.config import param
+from dharma_utils.config import ConfigError, param
 from dharma_utils.math import wrap_angles
 from dharma_utils.plugins import Registry
 from dharma_utils.robot import RobotProfile
 
 REVERSE_SPEED = 0.02  # m/s: a slower backward command still counts as forward travel
+
+
+def reach_problems(shared: AvoidanceShared, robot: RobotProfile) -> list[str]:
+    """Return a problem when the emergency reach of the longer body edge passes safe_distance."""
+    edge = max(robot.footprint.front, robot.footprint.rear)
+    reach = edge + shared.emergency_distance
+    if reach < shared.safe_distance:
+        return []
+    return [
+        f'safe_distance ({shared.safe_distance:g} m from base_link) must be beyond the emergency'
+        f' reach: body edge {edge:g} m + emergency_distance {shared.emergency_distance:g} m'
+    ]
 
 
 def travel_direction(vx: float, full_circle: bool) -> float:
@@ -44,10 +56,14 @@ class AvoidanceShared:
         min=0.1,
         max=20.0,
         unit='m',
-        doc='obstacles closer than this shape the command (beyond the guard stopping reach)',
+        doc='obstacles closer than this to base_link shape the command (past the emergency reach)',
     )
     emergency_distance: float = param(
-        0.75, min=0.0, max=10.0, unit='m', doc='obstacle in the cone closer than this: stop'
+        0.35,
+        min=0.0,
+        max=10.0,
+        unit='m',
+        doc='obstacle in the cone closer than this to the leading footprint edge: stop',
     )
     emergency_cone_deg: float = param(
         60.0, min=1.0, max=360.0, unit='deg', doc='frontal cone of the emergency stop'
@@ -70,7 +86,7 @@ class AvoidanceShared:
     )
 
     def validate(self) -> list[str]:
-        """Return cross-field problems."""
+        """Return cross-field problems (the reach with the body: reach_problems)."""
         if self.emergency_distance >= self.safe_distance:
             return ['emergency_distance must be below safe_distance']
         return []
@@ -95,6 +111,9 @@ class AvoidancePolicy(ABC):
         self.shared = shared or AvoidanceShared()
         self.config = config if config is not None else self.Config()
         self.robot = robot or RobotProfile()
+        problems = reach_problems(self.shared, self.robot)
+        if problems:
+            raise ConfigError(problems)
         self.smoother = AsymmetricSmoother(self.shared.smoothing)
         self.direction = 0.0
 
@@ -124,9 +143,15 @@ class AvoidancePolicy(ABC):
         order = keep[np.argsort(rel[keep], kind='mergesort')]
         return rel[order], scan.cleaned()[order]
 
+    def reach(self) -> float:
+        """Return the emergency reach from base_link: leading footprint edge + the gap."""
+        fp = self.robot.footprint
+        edge = fp.front if math.cos(self.direction) >= 0.0 else fp.rear
+        return edge + self.shared.emergency_distance
+
     def emergency(self, angles: np.ndarray, ranges: np.ndarray) -> bool:
-        """Return True when something in the frontal cone is closer than emergency_distance."""
-        return bool(np.any(self.in_cone(angles) & (ranges < self.shared.emergency_distance)))
+        """Return True when something in the cone is within emergency_distance of the body."""
+        return bool(np.any(self.in_cone(angles) & (ranges < self.reach())))
 
     def in_cone(self, angles: np.ndarray) -> np.ndarray:
         """Return the mask of sectors inside the frontal cone."""

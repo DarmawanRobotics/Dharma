@@ -17,17 +17,11 @@ from dharma_navigation.core.shift.corridor import Corridor
 from dharma_utils.math import Pose2D, angle_diff
 from dharma_utils.safety import rotation_room
 
-ANGLE_STEP_DEG = 5.0
 TIE_M = 0.05  # runs this close in progress: the smaller turn wins
 NO_TURN = math.radians(2.0)  # a smaller turn needs no rotation room
 TURN_DONE = math.radians(3.0)  # TURN ends within this of the heading
-KP_YAW = 1.5  # 1/s
-MAX_TURN_RATE = 0.6  # rad/s
 MOVED_M, MOVED_RAD = 0.004, 0.004  # per tick: the robot moves
-HELD_SEC = 2.0  # held this long by the guard (or an emergency): the detour ends
 DONE_M = 0.03
-STUCK_SPEED = 0.1  # m/s: slower on average over after_sec (and turned less): stuck, creeping too
-STUCK_RAD = math.radians(15.0)
 
 
 @dataclass(frozen=True)
@@ -70,9 +64,9 @@ class Detour:
         self.turning = False
         self.trail.clear()
 
-    def stuck(self, now: float, pose: Pose2D, seconds: float) -> bool:
-        """Return True when the robot was slower than STUCK_SPEED (turned less) for seconds."""
-        trail = self.trail
+    def stuck(self, now: float, pose: Pose2D, config: DetourConfig) -> bool:
+        """Return True when the robot was slower than stuck_speed (turned less) for after_sec."""
+        seconds, trail = config.after_sec, self.trail
         trail.append((now, pose))
         while len(trail) > 1 and now - trail[1][0] >= seconds:
             trail.popleft()
@@ -80,7 +74,8 @@ class Detour:
         if now - then < seconds - 1e-9:
             return False
         moved = math.hypot(pose.x - old.x, pose.y - old.y)
-        return moved < STUCK_SPEED * seconds and abs(angle_diff(pose.yaw, old.yaw)) < STUCK_RAD
+        turned = abs(angle_diff(pose.yaw, old.yaw)) < math.radians(config.stuck_turn_deg)
+        return moved < config.stuck_speed * seconds and turned
 
     def travelled(self, pose: Pose2D) -> float:
         """Return how far the robot moved along the run's heading (m)."""
@@ -120,7 +115,8 @@ class DetourPlanner:
             config.speed, limits.max_decel, limits.reaction_time, safety.human_speed
         )
         best = None
-        angles = np.arange(-config.max_angle_deg, config.max_angle_deg + 1e-9, ANGLE_STEP_DEG)
+        step = config.angle_step_deg
+        angles = np.arange(-config.max_angle_deg, config.max_angle_deg + 1e-9, step)
         for angle in np.radians(angles):
             run = (route_yaw, s, lateral, pose, points, limit, float(angle), stop)
             plan = self._run(config, corridor, *run)
@@ -188,7 +184,7 @@ class DetourSteps:
             if hold or not cfg.enabled:  # near a stop point the robot waits on the route
                 detour.trail.clear()
                 return None
-            if not detour.stuck(inputs.now, pose, cfg.after_sec):
+            if not detour.stuck(inputs.now, pose, cfg):
                 return None
             detour.trail.clear()  # planned again only after_sec later
             shift = self.config.path_shift
@@ -217,14 +213,15 @@ class DetourSteps:
         detour.seconds += inputs.dt
         detour.held = 0.0 if detour.moved(pose) else detour.held + inputs.dt
         travelled = detour.travelled(pose)
-        timeout = 2.0 * (abs(plan.turn) / MAX_TURN_RATE + plan.length / self.config.detour.speed)
+        cfg = self.config.detour
+        timeout = 2.0 * (abs(plan.turn) / cfg.max_yaw_rate + plan.length / cfg.speed)
         done = travelled >= plan.length - DONE_M or detour.seconds > timeout + 5.0
-        if done or detour.held > HELD_SEC or self._way_open(inputs, pose, s, lateral):
+        if done or detour.held > cfg.held_sec or self._way_open(inputs, pose, s, lateral):
             detour.end()
             shift.searching = abs(lateral) > self.config.path_shift.max_offset + 1e-9
             return None
         error = angle_diff(plan.heading, pose.yaw)
-        wz = max(-MAX_TURN_RATE, min(MAX_TURN_RATE, KP_YAW * error))
+        wz = max(-cfg.max_yaw_rate, min(cfg.max_yaw_rate, cfg.kp_yaw * error))
         angle = f'{math.degrees(plan.angle):+.0f} deg'
         if detour.turning and abs(error) > TURN_DONE:
             return Command(0.0, 0.0, wz), f'detour: turning to {angle} off the route, toward a gap'
