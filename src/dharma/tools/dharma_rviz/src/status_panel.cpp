@@ -117,13 +117,7 @@ void StatusPanel::onDiagnostics(const diagnostic_msgs::msg::DiagnosticArray & ms
 {
   const double now = nowSec();
   for (const auto & status : msg.status) {
-    std::string message = status.message;
-    for (const auto & kv : status.values) {
-      if (kv.key == "control_mode" || kv.key == "function_mode") {
-        message += " | " + kv.value;
-      }
-    }
-    diagnostics_.update(status.name, status.level, message, now);
+    diagnostics_.update(status.name, status.level, status.message, now);
   }
   diagnostics_seen_ = diagnostics_seen_ || !msg.status.empty();
   showDiagnostics(now);
