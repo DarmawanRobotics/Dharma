@@ -146,9 +146,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   file in `files` with a `/**/<node>` section (as `dharma_console menuconfig` writes them)
   reached no node on Foxy, and the node ran on the package defaults without an error. Every
   file now goes through `defaults_file` in its place in the list. On Foxy each file's `/**`
-  values are also copied into its section for the node, because Foxy puts a node's own section
-  over `/**` whatever the file order: a later file with only `/**` now wins over an earlier
-  file that names the node, as from Galactic on. So the order stays on every distro: a later
+  section is also renamed to the node's full name and merged with that file's section for the
+  node (the node's own values win inside one file), because Foxy puts a node's own section over
+  `/**` whatever the file order: a later file with only `/**` now wins over an earlier file
+  that names the node, as from Galactic on. So the order stays on every distro: a later
   file wins over an earlier one, and a set file over the package defaults.
 - `robot.*` could be changed with `ros2 param set` in every node but the control mux, so two
   nodes could hold different footprints or brake models. Every field of `RobotProfile` is now

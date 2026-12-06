@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import inspect
 import os
 import tempfile
@@ -148,18 +147,18 @@ def defaults_file(path: str, namespace: str = '') -> str:
 
 
 def _node_file(path: str, node: str, namespace: str) -> str:
-    """Return defaults_file(path, namespace); on Foxy with '/**' also under the node's name."""
+    """Return defaults_file(path, namespace); on Foxy with '/**' renamed to the node's name."""
     if WILDCARD_SECTIONS:
         return path
     data = _sections_of(path)
     if ALL not in data:
         return defaults_file(path, namespace)
-    # Foxy puts a node's own section over '/**' whatever the file order, so each file carries
-    # its '/**' values in the node's section too: the later file then wins, as from Galactic on
+    # Foxy puts a node's own section over '/**' whatever the file order, so each file speaks
+    # to the node under its full name only: the later file then wins, as from Galactic on.
+    # The file's own section for the node wins over its '/**', as on every distro.
     sections = _named(data, path, namespace)
     name = full_name(node, namespace)
-    # a copy: a value shared with '/**' would be written as a YAML alias, which rcl refuses
-    sections[name] = copy.deepcopy(_merged(sections[ALL], sections.get(name)))
+    sections[name] = _merged(sections.pop(ALL), sections.get(name))
     return _written(sections, path)
 
 

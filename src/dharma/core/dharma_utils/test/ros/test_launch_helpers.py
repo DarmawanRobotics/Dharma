@@ -355,6 +355,33 @@ def test_parameters_put_a_later_plain_wildcard_file_over_an_earlier_node_section
     if rewrite:
         sections = yaml.safe_load(Path(params[2]).read_text())
         node_section = sections[dl.full_name(name, namespace or '')]['ros__parameters']
-        assert node_section == {'mode': 'site'} and '/**' in sections
+        assert node_section == {'mode': 'site'} and '/**' not in sections
     values = _effective(params, name, ('mode', 'robot', 'kept'), namespace=namespace)
     assert values == {'mode': 'site', 'robot': 'robot', 'kept': 'd'}
+
+
+@pytest.mark.parametrize('rewrite', [False, True])
+def test_parameters_put_a_file_node_section_over_its_own_plain_wildcard(
+    tmp_path, monkeypatch, rewrite
+):
+    """Inside one file the node's own section beats '/**'; an earlier file loses to both."""
+    if rewrite:
+        monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
+    name = 'own_section_probe'
+    defaults = _site_file(tmp_path, 'defaults', {f'/{name}': {'mode': 'd', 'kept': 'd'}})
+    site = _site_file(
+        tmp_path, 'site', {f'/**/{name}': {'mode': 'node'}, '/**': {'mode': 'all', 'kept': 'all'}}
+    )
+    params = dl.parameters(name, defaults, [site])
+    assert _effective(params, name, ('mode', 'kept')) == {'mode': 'node', 'kept': 'all'}
+
+
+def test_parameters_refuse_a_set_file_that_names_the_node_twice_on_foxy(tmp_path, monkeypatch):
+    """A set file with '/**/<node>' and the same full name raises, as the defaults file does."""
+    monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
+    defaults = _site_file(tmp_path, 'defaults', {'/odom': {'mode': 'd'}})
+    site = _site_file(
+        tmp_path, 'site', {'/**/odom': {'mode': 'a'}, '/robot1/odom': {'mode': 'b'}, '/**': {}}
+    )
+    with pytest.raises(ValueError, match=r"'/\*\*/odom' and '/robot1/odom'"):
+        dl.parameters('odom', defaults, [site], namespace='robot1')
