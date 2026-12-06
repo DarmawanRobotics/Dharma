@@ -60,10 +60,17 @@ made from the template has the script too. Run it from the workspace, with ROS s
 2. Put the mux in REMOTE:
    `ros2 service call /control/set_mode dharma_interfaces/srv/SetMode "{mode: remote, source: dashboard}"`.
 3. Record at least three runs per speed, up to `max_vx`, and the same for yaw up to `max_wz`:
+
    ```bash
    python3 scripts/brake_test.py drive --speed 0.5 --odom /<ns>/odom --out lin_0.5_1.csv
    python3 scripts/brake_test.py drive --axis angular --speed 1.0 --odom /<ns>/odom --out yaw_1.0_1.csv
    ```
+
+   `drive` waits for the first message on `--odom` before it sends a speed: with no Odometry
+   within 2 s (a wrong topic, for example) it exits with an error and the robot is not moved.
+   Odometry that goes stale for 0.25 s during the run stops it with zeros and an error. On every
+   way out, Ctrl-C included, it sends a zero command and writes the CSV.
+
 4. `python3 scripts/brake_test.py analyze lin_*.csv` prints per run the speed before the step,
    the reaction time, the deceleration and the measured and modelled stopping distance, then
    the worst values. It needs numpy only, so it also runs on a laptop without ROS.

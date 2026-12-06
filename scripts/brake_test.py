@@ -21,6 +21,8 @@ import numpy as np
 RATE_HZ = 50.0
 STEADY_SEC = 0.5  # speed before the step: mean over this window
 EPS = 1e-3
+ODOM_WAIT_SEC = 2.0  # drive: no Odometry this long before the step, the robot is not moved
+ODOM_STALE_SEC = 0.25  # drive: no Odometry this long during the run, zeros and abort
 
 
 @dataclass(frozen=True)
@@ -129,22 +131,23 @@ def demo(out: Path, speed: float, decel: float, latency: float, noise: float, se
     write_run(out, rows)
 
 
-def drive(args) -> None:
-    """Send the step through the mux and record the measured speed (needs rclpy)."""
+def drive(args) -> int:
+    """Send the step through the mux and record the measured speed (rclpy); return an exit code."""
     from geometry_msgs.msg import Twist
     from nav_msgs.msg import Odometry
     import rclpy
 
-    rclpy.init()
+    init_without_sigint(rclpy)
     node = rclpy.create_node('brake_test')
     pub = node.create_publisher(Twist, f'control/remote/{args.source}/cmd_vel', 10)
-    rows, state = [], {'cmd': 0.0, 't0': None}
+    rows, state = [], {'cmd': 0.0, 't0': None, 'odom': None, 'error': ''}
     angular = args.axis == 'angular'
 
     def now() -> float:
         return node.get_clock().now().nanoseconds * 1e-9
 
     def on_odom(msg: Odometry):
+        state['odom'] = now()
         twist = msg.twist.twist
         if state['t0'] is not None:
             measured = twist.angular.z if angular else twist.linear.x
@@ -153,22 +156,51 @@ def drive(args) -> None:
     def tick():
         elapsed = now() - state['t0']
         moving = args.zero_sec <= elapsed < args.zero_sec + args.hold
-        cmd = args.speed if moving else 0.0
+        if now() - state['odom'] > ODOM_STALE_SEC:
+            state['error'] = f'Odometry on {args.odom!r} went stale: run aborted'
+        cmd = args.speed if moving and not state['error'] else 0.0
         if cmd != state['cmd']:
             rows.append((elapsed, cmd, math.nan))  # the exact time of the change
         state['cmd'] = cmd
         pub.publish(twist(Twist(), cmd, angular))
 
     node.create_subscription(Odometry, args.odom, on_odom, 50)
-    state['t0'] = now()
-    node.create_timer(1.0 / RATE_HZ, tick)
-    end = args.zero_sec + args.hold + args.stop_sec
-    while rclpy.ok() and now() - state['t0'] < end:
+    try:
+        spin_while(rclpy, node, lambda: state['odom'] is None, now, ODOM_WAIT_SEC)
+        if state['odom'] is None:
+            state['error'] = f'no nav_msgs/Odometry on {args.odom!r}: the robot was not moved'
+        else:
+            state['t0'] = now()
+            node.create_timer(1.0 / RATE_HZ, tick)
+            end = args.zero_sec + args.hold + args.stop_sec
+            spin_while(rclpy, node, lambda: not state['error'], now, end)
+    finally:
+        pub.publish(Twist())
+        node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+        write_run(args.out, rows)
+    if state['error']:
+        print(state['error'], file=sys.stderr)
+        return 1
+    return 0
+
+
+def init_without_sigint(rclpy) -> None:
+    """Start rclpy so that Ctrl-C does not shut the context down before drive sends its zero."""
+    try:
+        from rclpy.signals import SignalHandlerOptions
+    except ImportError:  # Foxy: no option, and its handler leaves the context up
+        rclpy.init()
+        return
+    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+
+
+def spin_while(rclpy, node, condition, now, seconds: float) -> None:
+    """Spin the node while condition() holds, rclpy is up and fewer than seconds have passed."""
+    start = now()
+    while condition() and rclpy.ok() and now() - start < seconds:
         rclpy.spin_once(node, timeout_sec=0.05)
-    pub.publish(Twist())
-    node.destroy_node()
-    rclpy.shutdown()
-    write_run(args.out, rows)
 
 
 def twist(msg, value: float, angular: bool):
@@ -208,8 +240,7 @@ def main() -> int:
     if args.command == 'drive':
         if not math.isfinite(args.speed) or args.speed == 0.0:
             parser.error('--speed must be a finite, non-zero value')
-        drive(args)
-        return 0
+        return drive(args)
     demo(args.out, args.speed, args.decel, args.latency, args.noise, args.seed)
     return 0
 
