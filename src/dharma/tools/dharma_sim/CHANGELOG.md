@@ -32,6 +32,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   in view, `localization/start` or a 2D Pose Estimate, as on the robot). The topic is the
   relative `initialpose` (was `/initialpose`), so in a namespace it reaches the localization
   of that namespace, and its publisher exists only while the parameter is above 0.
+- mall_loop has a third tag, `patrol_start`, on the shops' south wall in view of the start pose
+  (2.5 m, 37 deg to the left, 53 deg incidence), and the camera publishes it by default
+  (`camera.tags: [charging_dock, patrol_start]`). A stack on the default world localizes from it
+  at the start without the true initial pose. A site drawn before this change keeps its old
+  `tags.json` (a site with a map is not redrawn): delete it to get the new tag.
 
 ### Fixed
 
