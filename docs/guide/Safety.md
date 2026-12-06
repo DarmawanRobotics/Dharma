@@ -15,6 +15,19 @@ software e-stop cannot be released, and after the button comes back out an opera
 release the software e-stop explicitly. The robot driver must stop on its own command timeout
 (the mux respawns if it dies).
 
+`control/hw_estop` is a periodic signal, not an event. Publish it at a fixed rate, not only on
+change, at least 4 times per `hw_estop_timeout_sec` (10 Hz for the default 0.5 s; the timeout is
+always above 0). Once the first message arrived, silence for `hw_estop_timeout_sec` engages the
+e-stop with the reason `hardware e-stop signal lost`, so a dead bridge or a cut cable is noticed.
+A bridge that publishes only when the button changes therefore latches the e-stop 0.5 s after any
+press or release.
+
+`use_hw_estop` (a `control_mux_node` parameter, false by default) says whether the robot has this
+signal. With `use_hw_estop: true` the signal is required from start: no message within one
+timeout engages the e-stop too. Set it on every robot with a hardware e-stop wired to the stack.
+With `false`, a robot without the signal drives normally, and the timeout applies only once a
+first message arrived.
+
 ## The pipeline
 
 ![Safety pipeline](../diagrams/svg/safety_pipeline.svg)
@@ -26,7 +39,7 @@ release the software e-stop explicitly. The robot driver must stop on its own co
    default). A silent source gets one zero after its timeout. All timers run on the steady
    clock, so clock jumps and simulated time never disable them.
 2. **E-stop latch.** Engaged by `control/estop/engage`, a reason on `control/estop_request`,
-   `control/hw_estop` or an internal error; reasons accumulate. Zero is published at once and
+   `control/hw_estop` (pressed or silent) or an internal error; reasons accumulate. Zero is published at once and
    streamed while engaged.
 3. **Re-arm.** After a release, at start and after switching to a remote source, the source must
    send a few consecutive neutral commands before anything it sends is forwarded: a stick held
