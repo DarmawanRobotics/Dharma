@@ -48,8 +48,8 @@ def test_replace_package_boundaries():
 
 
 def test_rename_and_removed():
-    rel = 'src/robot_bringup/robot_bringup/bringup.py'
-    assert init.rename_path(rel, 'pkg') == 'src/pkg/pkg/bringup.py'
+    rel = 'src/robot_bringup/robot_bringup/x.py'
+    assert init.rename_path(rel, 'pkg') == 'src/pkg/pkg/x.py'
     assert init.rename_path('src/robot_bringup/resource/robot_bringup', 'p') == 'src/p/resource/p'
     o = options()
     assert init.removed('tooling/ruff.toml', o)
@@ -65,9 +65,9 @@ def test_rename_and_removed():
 
 def test_edits():
     o = options()
-    bringup = "DEFAULT_ROBOT_NS = 'robot'\n"
-    assert init.edit('src/robot_bringup/robot_bringup/bringup.py', bringup, o) == (
-        "DEFAULT_ROBOT_NS = 'lite3'\n"
+    bringup = 'robot_ns: robot # driver namespace\n'
+    assert init.edit('src/robot_bringup/config/bringup.yaml', bringup, o) == (
+        'robot_ns: lite3 # driver namespace\n'
     )
     compose = 'name: dharma\n    image: dharma-dev:humble\n    hostname: dharma-humble\n'
     assert init.edit('compose.yaml', compose, o) == (
@@ -77,6 +77,7 @@ def test_edits():
         path = f'.devcontainer/{distro}/devcontainer.json'
         text = init.edit(path, f'"name": "dharma ({distro})"', o)
         assert text == f'"name": "my_robot ({distro})"'
+    assert not [e for e in init.EDITS if 'tmux' in e[0]]
     assert 'MyRobot' in init.edit('README.md', '# Dharma', o)
     assert '[Unreleased]' in init.edit('CHANGELOG.md', '', o)
 
@@ -113,7 +114,7 @@ def test_conversion(copy):
     assert init.main(['--name', 'MyRobot', '--package', 'mr_bringup', '--robot-ns', 'lite3',
                       '--root', str(copy)]) == 0  # fmt: skip
     package = copy / 'src' / 'mr_bringup'
-    assert (package / 'mr_bringup' / 'bringup.py').is_file()
+    assert not (package / 'mr_bringup').exists()  # dharma_bringup holds the composition
     assert (package / 'resource' / 'mr_bringup').is_file()
     assert not (copy / 'src' / 'robot_bringup').exists()
     assert not (copy / 'tooling').exists()
@@ -123,23 +124,32 @@ def test_conversion(copy):
     assert not (copy / 'docs' / 'pdf').exists()
     assert (copy / 'ruff.toml').is_file()  # the lint configuration stays
     assert 'robot_bringup' not in all_text(copy)
-    assert "DEFAULT_ROBOT_NS = 'lite3'" in (package / 'mr_bringup' / 'bringup.py').read_text()
-    # the driver namespace lives in the robot file; ROBOT_NS stays empty, so it does not replace it
+    assert 'robot_ns: lite3 ' in (package / 'config' / 'bringup.yaml').read_text()
+    assert "robot('mr_bringup')" in (package / 'launch' / 'robot.launch.py').read_text()
+    # the driver namespace lives in the robot file too, so robot_ns does not replace it
     robot = yaml.safe_load((package / 'config' / 'robot.yaml').read_text())
     assert robot['/**']['ros__parameters']['robot']['driver']['namespace'] == 'lite3'
-    assert "'ROBOT_NS='" in (copy / 'scripts' / 'provision.sh').read_text()
-    for name in ('robot.yaml', 'sim.yaml'):
-        tmux = yaml.safe_load((copy / 'scripts' / 'tmux' / name).read_text())
-        assert tmux['environment']['ROBOT_NS'] in ('', None), name
     assert '<version>0.1.0</version>' in (package / 'package.xml').read_text()
     assert '# MyRobot' in (copy / 'README.md').read_text()
     assert 'name: my_robot' in (copy / 'compose.yaml').read_text()
     for source in package.rglob('*.py'):
         py_compile.compile(str(source), doraise=True)
-    for script in ('dev.sh', 'setup.sh', 'provision.sh', 'start_tmux.sh'):
+    assert not (copy / 'scripts' / 'tmux').exists()  # no tmux layouts: the launch files start all
+    for script in ('dev.sh', 'setup.sh', 'provision.sh'):
         assert (copy / 'scripts' / script).stat().st_mode & 0o100  # still executable
     with pytest.raises(SystemExit):  # the placeholder is gone: a second run refuses
         init.main(['--name', 'MyRobot', '--package', 'mr_bringup', '--root', str(copy)])
+
+
+def test_init_writes_the_namespace_in_one_file(copy):
+    init.main(['--name', 'MyRobot', '--package', 'mr_bringup', '--robot-ns', 'lite3',
+               '--root', str(copy)])  # fmt: skip
+    files = [p.relative_to(copy) for p in copy.rglob('*') if p.is_file() and p.suffix != '.md'
+             and 'lite3' in p.read_text(encoding='utf-8', errors='ignore')]  # fmt: skip
+    # the launch default and the robot file's driver namespace; the README names it too
+    expected = [f'{init.PKG}/config/bringup.yaml', f'{init.PKG}/config/robot.yaml']
+    assert sorted(files) == [Path(e.replace(init.PKG, 'src/mr_bringup')) for e in expected]
+    assert [e[0] for e in init.EDITS if '{ns}' in e[2]] == expected
 
 
 def test_the_names_of_the_guide_keep_the_line_limit(copy):

@@ -85,22 +85,26 @@ direction by the 360° safety scan with the footprint and the braking model.
 
 ## Docking and charging
 
-`docking_node` docks onto a charger marked by a fiducial tag. The tag detector publishes the
-dock tag as a TF frame (`tag.frame`, default `charging_dock`): `apriltag_ros` (tag 4, 36h11) or
-the ArUco detector (`fiducials_detector:=aruco`, see [Localization](Localization.md)). Drive to
+`docking_node` docks onto a charger marked by a fiducial tag. It runs with the bringup's
+`docking:=true`; the template turns it on for the simulator in `config/bringup.yaml`
+(`sim: {docking: true}`). The tag detector publishes the dock tag as a TF frame (`tag.frame`,
+default `charging_dock`): by default dharma_perception's `aruco_detector_node`, which sees the
+dock tag only when the site's `tags.json` declares it with an `id`, a `family` and a `size`, or
+`apriltag_ros` with `fiducials_detector:=apriltag` (tag 4, 36h11; see
+[Localization](Localization.md)). Drive to
 a pose in front of the dock first (`planner/go_to`, the tag in view), then:
 
 ```bash
 ros2 service call /docking/dock std_srvs/srv/Trigger     # stops the follower, then docks
 ros2 topic echo /docking/status                          # dharma_interfaces/DockingStatus
-ros2 service call /docking/undock std_srvs/srv/Trigger   # stop charging, stand, back away
+ros2 service call /docking/undock std_srvs/srv/Trigger   # stop charging, release, back away
 ros2 service call /docking/cancel std_srvs/srv/Trigger
 ```
 
 ```
-SEARCHING ─► CENTERING ◄─► APPROACHING ─► SETTLING ─► SITTING ─► CHARGING ─► DOCKED
+SEARCHING ─► CENTERING ◄─► APPROACHING ─► SETTLING ─► ENGAGING ─► CHARGING ─► DOCKED
     └─── a failed attempt: BACKING_OFF ─► SEARCHING (retry.max_retries), then FAILED
-UNDOCKING: stop_charge hooks ─► stand hooks ─► back away undock.distance ─► IDLE
+UNDOCKING: stop_charge hooks ─► release hooks ─► back away undock.distance ─► IDLE
 ```
 
 1. **Centre.** The docked pose is `goal.distance` in front of the tag on its normal, facing it
@@ -113,9 +117,15 @@ UNDOCKING: stop_charge hooks ─► stand hooks ─► back away undock.distance
    `approach.blind_distance` the estimate freezes, so the camera may lose the tag at the end.
 3. **Settle** for `settle.time_sec`, then check the pose against a fresh look at the tag
    (`settle.*` tolerances). Off: back off `retry.backoff_distance` and try again.
-4. **Sit and charge:** the robot driver's `hooks.sit`, then `hooks.charge` (`std_srvs/Trigger`,
-   empty: skipped), then wait for `battery` to report `POWER_SUPPLY_STATUS_CHARGING` or `FULL`
-   (`charge.confirm_timeout_sec`, 0: do not wait).
+4. **Engage and charge:** the robot driver's `hooks.engage` (a legged robot sits on the
+   contacts) and `hooks.engage_settle_sec`, then `hooks.start_charge` (`std_srvs/Trigger`). An
+   empty hook group skips its step and its settle time, so a wheeled robot on contacts goes from
+   SETTLING to DOCKED. With `charge.confirm_timeout_sec` > 0 it then waits that long for `battery`
+   to report `POWER_SUPPLY_STATUS_CHARGING` or `FULL`; the default 0 does not wait (the template's
+   `sim.yaml` sets 30 s, the simulated battery reports charging). Undocking runs
+   `hooks.stop_charge`, then `hooks.release` (stand up) and `hooks.release_settle_sec`. The old
+   names `hooks.sit`, `hooks.charge`, `hooks.stand` and their `*_settle_sec` stop `docking_node`
+   at start with the new name.
 
 Safety: the commands go to `control/nav_cmd_vel` like the follower's; the e-stop or REMOTE ends
 an attempt (FAILED, one zero), a mux that has not armed navigation gets neutral commands, and a

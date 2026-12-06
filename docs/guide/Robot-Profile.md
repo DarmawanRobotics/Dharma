@@ -55,9 +55,11 @@ and `sim.launch.py` with `robot_params:=`): it stops with an error that names ev
 so one launch lists all that is still to measure. The template's robot file
 alone therefore does not launch. Without `robot_params:=`, `sim.launch.py` uses the
 simulated robot of dharma_sim (its `config/robot.yaml`, every field measured for the simulated
-body), so the simulator runs before the real robot is measured. A node started without the bringup (its
-package launch or `ros2 run`) still takes the package default, a placeholder, for a missing
-field. The other fields (`name`, `kinematics`, `frames`, the driver, the sensors and the
+body), so the simulator runs before the real robot is measured. Started without the bringup (its
+package launch or `ros2 run`), a node that commands motion (`control_mux_node`,
+`path_follower_node`, `docking_node`) does not start either: it stops with a `ConfigError` that
+names every missing field. The other nodes (the planner, the route loader, the avoidance) take a
+placeholder for a missing field; every command still passes the mux, which has the measured body. The other fields (`name`, `kinematics`, `frames`, the driver, the sensors and the
 odometry source) are not required: a missing one takes its default.
 
 ## What is derived from it
@@ -226,9 +228,7 @@ file with that namespace, so nodes that read `robot.driver` (health's driver che
 empty `cmd_vel_topic` stops the launch. An
 empty `odom_topic` or `battery_topic` means none: navigation subscribes the hidden topic
 `/_none/odom` or `/_none/battery`, which nothing publishes, and health watches no battery. The
-tmux layouts (`scripts/start_tmux.sh`) take the same namespace and topics from the robot file
-(`python3 -m robot_bringup.driver <robot file> [robot_ns]`). The service environment that
-`scripts/provision.sh` writes and the layouts leave `ROBOT_NS` empty. The launch warns at start
+service environment that `scripts/provision.sh` writes leaves `ROBOT_NS` empty. The launch warns at start
 where it does not follow the file: when `robot_ns` differs from `driver.namespace`, when a set
 `odometry` argument differs from `odometry.method` (empty equals `external`), and for every set
 parameter of the `bringup` section, which no launch reads yet: the drivers and launch files

@@ -99,24 +99,29 @@ both now come from the profile.
 \section{ArUco markers}
 \label{sec:aruco}
 
-\code{aruco_detector_node} is the drop-in for \code{apriltag_ros} when the site uses printed
-ArUco markers (\code{fiducials_detector:=aruco}); it reads the same throttled camera. It detects
-the markers of \param{ids} in \param{dictionary} with OpenCV's \code{cv2.aruco} (the APIs of
-OpenCV 4.2 on Foxy and of 4.7 and later), estimates each pose from the four corners with
-\code{solvePnP} (IPPE\_SQUARE, edge length \param{sizes}) and broadcasts
-$\T{camera}{tag}$ under the image's frame at the image stamp. OpenCV's marker frame ($x$ right,
-$y$ up, $z$ toward the viewer) is turned by $\pi$ about $z$ into the convention of
-\code{apriltag_ros} and of the site tag files ($z$ toward the viewer, $x$ to its left, $y$
-down),
+\code{aruco_detector_node} is the bringup's tag detector (\code{fiducials_detector:=aruco}, the
+default); \code{fiducials_detector:=apriltag} starts \code{apriltag_ros} instead. It reads the
+throttled camera and detects the markers the active site declares: it subscribes to
+\topic{site/tags} (latched, published by \pkg{dharma_mapping} from the site's \code{tags.json}),
+and every tag with an \code{id}, a \code{family} and a \code{size} becomes a marker. The
+families are the AprilTag ones (\code{tag16h5}, \code{tag25h9}, \code{tag36h10},
+\code{tag36h11}) and the ArUco ones (\code{aruco_4x4_50} to \code{aruco_7x7_1000}); one site may
+mix them. A tag without id, family or size is skipped with a warning, and until the first
+message the node detects nothing. Detection uses OpenCV's \code{cv2.aruco} (the APIs of OpenCV
+4.2 on Foxy and of 4.7 and later); each pose comes from the four corners with \code{solvePnP}
+(IPPE\_SQUARE, edge length \code{size}) and is broadcast as $\T{camera}{tag}$ under the image's
+frame at the image stamp. OpenCV's marker frame ($x$ right, $y$ up, $z$ toward the viewer) is
+turned by $\pi$ about $z$ into the convention of \code{apriltag_ros} and of the site tag files
+($z$ toward the viewer, $x$ to its left, $y$ down),
 \begin{equation}
   \T{camera}{tag} = \T{camera}{marker}\,\operatorname{diag}(-1, -1, 1, 1),
 \end{equation}
-so localization and docking take either detector and a site's \code{tags.json} works with both.
-Poses beyond \param{max_distance} are dropped. Images are read as mono8, rgb8, bgr8, rgba8 or
-bgra8 straight from \code{sensor_msgs/Image} (row padding handled, no \code{cv_bridge}). The
-default publishes marker 4 of \code{DICT_4X4_50} (15~cm) as \frm{charging_dock}, the frame
-docking uses (Section~\ref{sec:docking}). A 15~cm marker at 1.2~m gives the plate normal to a
-few degrees in the synthetic-image test; docking smooths it over detections.
+so localization and docking take either detector and maps recorded with \code{apriltag_ros} stay
+valid. Poses beyond \param{max_distance} are dropped. Images are read as mono8, rgb8, bgr8,
+rgba8 or bgra8 straight from \code{sensor_msgs/Image} (row padding handled, no
+\code{cv_bridge}). Docking uses the dock tag's frame, \frm{charging_dock} by default
+(Section~\ref{sec:docking}). A 15~cm marker at 1.2~m gives the plate normal to a few degrees in
+the synthetic-image test; docking smooths it over detections.
 
 \section{Nodes and parameters}
 
@@ -129,9 +134,10 @@ few degrees in the synthetic-image test; docking smooths it over detections.
     \topic{perception/sector_scan}, \topic{perception/safety_scan}, \topic{perception/obstacles}
     out \\
   \code{apriltag_throttle} & camera image and info in, image at \code{rate_hz} out \\
-  \code{apriltag} (\code{apriltag_ros}) & tag frames on TF for localization and docking \\
-  \code{aruco_detector_node} & ArUco markers on the throttled camera as TF frames, same
-    convention (\code{fiducials_detector:=aruco}) \\
+  \code{aruco_detector_node} & the tags of \topic{site/tags} on the throttled camera as TF
+    frames for localization and docking (default, \code{fiducials_detector:=aruco}) \\
+  \code{apriltag} (\code{apriltag_ros}) & the same tag frames, the option
+    (\code{fiducials_detector:=apriltag}) \\
   \bottomrule
 \end{tabularx}
 \end{center}

@@ -18,13 +18,11 @@ def env_template() -> dict[str, str]:
 
 def test_the_service_environment_leaves_the_estimator_to_the_robot_file():
     # A set ODOMETRY replaces robot.odometry.method on every provisioned robot.
-    env = env_template()
-    assert 'ODOMETRY' in env
-    assert env['ODOMETRY'] == ''
+    # Unset or empty: the robot file's method (test_setup_env.py: the template leaves it unset).
+    assert env_template().get('ODOMETRY', '') == ''
 
 
 def test_the_service_environment_leaves_the_namespace_to_the_robot_file():
     # A set ROBOT_NS replaces robot.driver.namespace on every provisioned robot.
-    env = env_template()
-    assert 'ROBOT_NS' in env
-    assert env['ROBOT_NS'] == ''
+    # Unset or empty: the robot file's namespace (test_setup_env.py: the template leaves it unset).
+    assert env_template().get('ROBOT_NS', '') == ''

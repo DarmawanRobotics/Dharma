@@ -1,11 +1,8 @@
 # Overrides for the simulator (sim.launch.py), on top of stack.yaml: dharma_sim publishes the
 # registered cloud as PointCloud2, /Odometry and /livox/imu, no Livox CustomMsg and no camera.
 
-sim_robot_node:
-  ros__parameters:
-    # No true pose for localization: the stack localizes from the tag in view of the start pose
-    # (patrol_start in mall_loop), as on the robot. 1.0 sends the true pose while it is NONE.
-    initial_pose_hz: 0.0
+# sim_robot_node sends no true pose by default: the stack localizes from the tag in view of the
+# start pose (patrol_start in mall_loop), as on the robot. initial_pose_hz: 1.0 sends it.
 
 lidar_sector_node:
   ros__parameters:
@@ -25,7 +22,10 @@ docking_node:
     # dharma_sim's dock station (mall_loop: charging_dock on the west wall, contacts 0.75 m in
     # front of it); its tag camera publishes camera_color_optical_frame -> charging_dock on TF.
     goal.distance: 0.75
-    hooks.sit: [/sim/sit]
-    hooks.charge: [/sim/charge/start]
+    # The simulated robot is legged: it sits on the contacts before charging, stands to leave.
+    hooks.engage: [/sim/sit]
+    hooks.start_charge: [/sim/charge/start]
     hooks.stop_charge: [/sim/charge/stop]
-    hooks.stand: [/sim/stand]
+    hooks.release: [/sim/stand]
+    # Its battery reports charging, so the confirmation stays tested (off by default).
+    charge.confirm_timeout_sec: 30.0
