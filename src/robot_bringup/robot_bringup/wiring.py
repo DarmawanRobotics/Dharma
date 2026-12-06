@@ -64,11 +64,8 @@ def check(profile: RobotProfile, sensors: Sensors, preset: Preset | None) -> Non
     """Raise BringupError where the description cannot be wired (or does not fit the preset)."""
     if preset is not None:
         check_preset(profile, sensors, preset)
-    if len(sensors.lidars) != 1:
-        raise BringupError(
-            f'robot.sensors.lidars lists {len(sensors.lidars)} LiDARs: the bringup wires exactly '
-            'one until perception reads the list'
-        )
+    if not sensors.lidars:  # more than one: robot_description stops the launch first
+        raise BringupError('robot.sensors.lidars lists no LiDAR: perception reads one LiDAR topic')
 
 
 def check_preset(profile: RobotProfile, sensors: Sensors, preset: Preset) -> None:
@@ -99,7 +96,7 @@ def derive(profile: RobotProfile, sensors: Sensors, preset: Preset | None) -> Wi
     topics, rules, warnings = _health(profile, sensors)
     arguments = _odometry(profile, sensors, preset, put)
     _localization(profile, sensors, put)
-    _, lidar = sensors.lidars[0]  # exactly one until perception reads the list
+    _, lidar = sensors.lidars[0]  # the one LiDAR (check)
     put('lidar_sector_node', 'input.type', lidar.type)
     topic_name = 'livox_topic' if lidar.type == 'livox_custom' else 'pointcloud_topic'
     put('lidar_sector_node', f'input.{topic_name}', lidar.topic)
@@ -112,7 +109,7 @@ def derive(profile: RobotProfile, sensors: Sensors, preset: Preset | None) -> Wi
 
 
 def _health(profile: RobotProfile, sensors: Sensors) -> tuple[list, list, list]:
-    """Return the health topics, rules and warnings of every LiDAR and of the odometry source."""
+    """Return the health topics, rules and warnings of the LiDAR and of the odometry source."""
     topics, rules, warnings = [], [], []
     for _, lidar in sensors.lidars:
         suffix = ':0' if lidar.stamp == 'arrival' else ''  # no stamp check: sensor clock

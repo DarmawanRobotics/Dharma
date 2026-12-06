@@ -41,7 +41,7 @@ ros2 run rqt_robot_monitor rqt_robot_monitor
 - **Thermal zones** are read only when their type matches `system.thermal_zones` (CPU, GPU,
   junction, x86 package): some Jetson zones report bogus values.
 - **Sensors from the robot file.** `robot.launch.py` watches what the robot file describes (see
-  [Robot Profile](Robot-Profile.md#sensors-odometry-and-driver)): every LiDAR at half its `rate_hz`
+  [Robot Profile](Robot-Profile.md#sensors-odometry-and-driver)): the LiDAR at half its `rate_hz`
   (`:0` appended for `stamp: arrival`, no stamp check), the estimator's odometry
   `robot.odometry.topic` (empty: the driver's `odom_topic`) at 0.8 of its `rate_hz` (none when the
   rate is 0, and the launch warns, naming `robot.odometry.rate_hz`), each with a rule

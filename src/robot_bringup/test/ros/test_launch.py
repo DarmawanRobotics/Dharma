@@ -73,20 +73,8 @@ def test_shared_overrides_are_flagged(packages, tmp_path):
     assert any('sites_dir' in n and 'Foxy' in n for n in notes), notes
 
 
-def one_lidar_robot(tmp_path, name: str) -> Path:
-    """Return an example robot file cut down to its first LiDAR."""
-    data = bringup.load_params(str(ROOT / 'test' / 'unit' / 'data' / f'{name}.yaml'))
-    sensors = data['/**']['ros__parameters']['robot']['sensors']
-    first = sensors['lidars'][0]
-    sensors['lidars'] = [first]
-    sensors['lidar'] = {first: sensors['lidar'][first]}
-    path = tmp_path / f'{name}_one.yaml'
-    path.write_text(yaml.safe_dump(data))
-    return path
-
-
 def test_robot_file_facts_the_launch_does_not_use_are_flagged(packages, tmp_path, template_robot):
-    robot = one_lidar_robot(tmp_path, 'livox3')
+    robot = ROOT / 'test' / 'unit' / 'data' / 'livox3.yaml'
     actions = load_launch('robot.launch.py').launch_setup(context(robot_params=str(robot)))
     notes = [text(a.msg) for a in actions if isinstance(a, LogInfo)]
     assert any('robot.driver.namespace ""' in n and 'robot_ns:=robot' in n for n in notes), notes
@@ -284,9 +272,14 @@ def test_the_tmux_layout_gets_the_files_and_estimator_of_the_launch(packages):
     assert lidar['input']['type'] == 'pointcloud2'  # derived from the robot file
 
 
-def test_several_lidars_stop_the_robot_launch(packages):
-    robot = ROOT / 'test' / 'unit' / 'data' / 'airy2.yaml'
-    with pytest.raises(bringup.BringupError, match=r'robot\.sensors\.lidars'):
+def test_several_lidars_stop_the_robot_launch(packages, tmp_path):
+    data = bringup.load_params(str(ROOT / 'test' / 'unit' / 'data' / 'airy2.yaml'))
+    sensors = data['/**']['ros__parameters']['robot']['sensors']
+    sensors['lidars'] = ['merged', 'rear']
+    sensors['lidar']['rear'] = {'topic': '/rear/rslidar_points', 'frame': 'rear_lidar'}
+    robot = tmp_path / 'two_lidars.yaml'
+    robot.write_text(yaml.safe_dump(data))
+    with pytest.raises(bringup.BringupError, match=r'robot\.sensors\.lidars \[merged, rear\]'):
         load_launch('robot.launch.py').launch_setup(context(robot_params=str(robot)))
 
 

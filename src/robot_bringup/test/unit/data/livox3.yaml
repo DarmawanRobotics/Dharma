@@ -1,4 +1,5 @@
-# Three Livox Mid-360 (CustomMsg, one driver process), FAST-LIO on the front one (example).
+# Three Livox Mid-360 (CustomMsg, one driver process that merges them into one topic with the
+# extrinsics of its config, multi_topic:=0), FAST-LIO on that topic (example).
 /**:
   ros__parameters:
     robot:
@@ -20,30 +21,12 @@
         odom_topic: /wheel/odom
         battery_topic: ""
       sensors:
-        lidars: [front, left, right]
+        lidars: [merged] # one topic: the driver merges the three sensors
         lidar:
-          front:
-            topic: /livox/lidar_192_168_1_101
+          merged:
+            topic: /livox/lidar
             type: livox_custom
-            frame: livox_front
-            frame_policy: override
-            rate_hz: 10.0
-            stamp: header
-            required: true
-            lowest_beam_deg: -7.0
-          left:
-            topic: /livox/lidar_192_168_1_102
-            type: livox_custom
-            frame: livox_left
-            frame_policy: override
-            rate_hz: 10.0
-            stamp: header
-            required: true
-            lowest_beam_deg: -7.0
-          right:
-            topic: /livox/lidar_192_168_1_103
-            type: livox_custom
-            frame: livox_right
+            frame: livox_frame
             frame_policy: override
             rate_hz: 10.0
             stamp: header
@@ -55,7 +38,7 @@
       odometry:
         method: fast_lio
         params_file: ""
-        lidars: [front]
+        lidars: [merged]
         imu: front
 bringup:
   ros__parameters:
@@ -63,4 +46,4 @@ bringup:
     launch:
       - "my_base_driver/bringup.launch.py"
     run:
-      - "livox_ros_driver2 livox_ros_driver2_node -r __node:=livox_lidar_publisher -p xfer_format:=1 -p multi_topic:=1 -p publish_freq:=10.0 -p frame_id:=livox_frame -p user_config_path:={config}/livox_3x.json"
+      - "livox_ros_driver2 livox_ros_driver2_node -r __node:=livox_lidar_publisher -p xfer_format:=1 -p multi_topic:=0 -p publish_freq:=10.0 -p frame_id:=livox_frame -p user_config_path:={config}/livox_3x.json"

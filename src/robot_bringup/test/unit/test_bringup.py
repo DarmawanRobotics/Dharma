@@ -193,6 +193,15 @@ def test_robot_description_errors(tmp_path):
         bringup.robot_description(profile_file(tmp_path, missing))
 
 
+def test_a_robot_file_describes_one_lidar(tmp_path):
+    # The stack reads one LiDAR topic: merging several is the robot's or vendor's job.
+    two = one_lidar(lidars=['main'])
+    two['sensors']['lidars'] = ['main', 'rear']
+    two['sensors']['lidar']['rear'] = {'topic': '/rear/points', 'frame': 'rear'}
+    with pytest.raises(BringupError, match=r'robot\.sensors\.lidars \[main, rear\].*merge'):
+        bringup.robot_description(profile_file(tmp_path, two))
+
+
 def test_robot_file_holds_only_the_shared_and_bringup_sections(tmp_path):
     bringup_section = {'ros__parameters': {'urdf': ''}}
     path = profile_file(tmp_path, one_lidar(), bringup=bringup_section)

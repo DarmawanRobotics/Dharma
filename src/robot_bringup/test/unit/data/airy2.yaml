@@ -1,5 +1,5 @@
-# Two RoboSense Airy, an IMU inside each, FAST-LIO on the front one (example; vendor values
-# unverified).
+# Two RoboSense Airy, an IMU inside each; the robot merges both clouds into one topic and FAST-LIO
+# reads it with the front IMU (example; vendor values unverified).
 /**:
   ros__parameters:
     robot:
@@ -21,21 +21,12 @@
         odom_topic: odom
         battery_topic: battery
       sensors:
-        lidars: [front, rear]
+        lidars: [merged] # one topic: the robot side merges the two clouds
         lidar:
-          front:
-            topic: /front/rslidar_points
+          merged:
+            topic: /rslidar/points_merged
             type: pointcloud2
-            frame: front_lidar
-            frame_policy: check
-            rate_hz: 10.0
-            stamp: header
-            required: true
-            lowest_beam_deg: 0.0
-          rear:
-            topic: /rear/rslidar_points
-            type: pointcloud2
-            frame: rear_lidar
+            frame: base_link
             frame_policy: check
             rate_hz: 10.0
             stamp: header
@@ -47,7 +38,7 @@
       odometry:
         method: fast_lio
         params_file: my_robot_bringup/config/fast_lio_airy.yaml
-        lidars: [front]
+        lidars: [merged]
         imu: front
 bringup:
   ros__parameters:
@@ -57,3 +48,4 @@ bringup:
     run:
       - "rslidar_sdk rslidar_sdk_node -r __node:=front_lidar_driver -p config_path:={config}/airy_front.yaml"
       - "rslidar_sdk rslidar_sdk_node -r __node:=rear_lidar_driver -p config_path:={config}/airy_rear.yaml"
+      - "my_robot_bringup merge_clouds --ros-args -p output:=/rslidar/points_merged"

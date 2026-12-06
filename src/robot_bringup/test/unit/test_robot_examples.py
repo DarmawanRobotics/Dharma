@@ -24,7 +24,7 @@ def test_shipped_robot_file_describes_one_lidar(template_robot):
 # name -> (lidars, adapter, frame policy, estimator, driver namespace, cmd_vel, command type)
 EXAMPLES = {
     'airy2': (
-        ['front', 'rear'],
+        ['merged'],
         'pointcloud2',
         'check',
         'fast_lio',
@@ -33,7 +33,7 @@ EXAMPLES = {
         'twist',
     ),
     'livox3': (
-        ['front', 'left', 'right'],
+        ['merged'],
         'livox_custom',
         'override',
         'fast_lio',
@@ -52,8 +52,6 @@ def test_example_robots_are_read_as_written(name):
     assert profile.name == name
     assert [n for n, _ in sensors.lidars] == lidars
     assert {(lidar.type, lidar.frame_policy) for _, lidar in sensors.lidars} == {(adapter, policy)}
-    assert len({lidar.topic for _, lidar in sensors.lidars}) == len(lidars)  # one topic each
-    assert len({lidar.frame for _, lidar in sensors.lidars}) == len(lidars)
     assert profile.odometry.method == method
     assert profile.odometry.lidars == (lidars[0],)
     assert profile.odometry.imu == next(n for n, _ in sensors.imus)

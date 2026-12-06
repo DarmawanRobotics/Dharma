@@ -10,7 +10,9 @@ versions follow [SemVer](https://semver.org).
 - The robot file describes the driver, the sensors and the odometry source: `config/robot.yaml`
   states today's robot under `robot.driver`, `robot.sensors` (one LiDAR and one IMU called `main`,
   each in its own section) and `robot.odometry` (FAST-LIO on `main`), and the start line lists the
-  LiDARs and the described odometry method. `robot.launch.py` derives the sensor, estimator and
+  LiDAR and the described odometry method. The stack reads one LiDAR topic: a robot file that lists
+  more than one stops the launch and says to merge the clouds into one topic on the robot side
+  (driver or vendor). `robot.launch.py` derives the sensor, estimator and
   frame parameters from it (see Changed). The launch warns where it does not follow the file: a
   `robot.driver.namespace` other than `robot_ns`, a driver topic other than `/<robot_ns>/cmd_vel`,
   `odom` or `battery`, a set `odometry` argument other than `robot.odometry.method` (empty equals
@@ -89,7 +91,7 @@ versions follow [SemVer](https://semver.org).
 ### Changed
 
 - `robot.launch.py` derives package parameters from the robot file (`robot_bringup/wiring.py`):
-  health watches every described LiDAR at half its rate and the estimator's odometry at 0.8 of its
+  health watches the described LiDAR at half its rate and the estimator's odometry at 0.8 of its
   rate (the driver's `odom_topic` when `robot.odometry.topic` is empty; a WARNING names
   `robot.odometry.rate_hz` or `topic` when no odometry is watched), each with a `sensor:<topic>=0.5`
   rule; the estimator, `odometry_gate` and `odometry_monitor_node` get their LiDAR, IMU and odometry
