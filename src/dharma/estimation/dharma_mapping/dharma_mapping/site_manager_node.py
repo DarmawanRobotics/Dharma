@@ -234,7 +234,7 @@ class SiteManagerNode(MappingServices, DharmaNode):
         declared, problems = self.store.tag_problems(self.site)
         if problems and not declared and s.declared:
             declared = s.declared  # e.g. an editor saving in place, caught midway
-            problems = problems + ['tags.json not readable: the last declarations stay']
+            problems = [*problems, 'tags.json not readable: the last declarations stay']
         s.tags, s.declared = surveyed(declared), declared
         if problems == s.tag_problems:
             return

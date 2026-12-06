@@ -170,7 +170,9 @@ class SiteStore:
         declared, tag_problems = self.tag_problems(site)
         routes = self.routes(site)
         tags = surveyed(declared)
-        return SiteSummary(site, grid, tags, declared, routes, problems + tag_problems, tag_problems)
+        return SiteSummary(
+            site, grid, tags, declared, routes, problems + tag_problems, tag_problems
+        )
 
     def has_content(self, site: str) -> bool:
         """Return True when the site holds a map, fiducials (even unreadable) or routes."""
