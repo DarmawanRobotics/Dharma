@@ -46,6 +46,7 @@ REMOVE = {
     'math.tilt_of': 'T9, no caller',
     'io.NAME_RE': 'T9, no caller outside io (valid_name is the public rule)',
     'io.format_route': 'T9, no caller',
+    'io.read_tags': 'A9, no caller since localization reads read_site_tags',
     'config.resolve_annotation': 'T9, used only inside config',
     'ros.TfResult': 'T9, used only inside ros.tf',
     'safety.box_distance': 'T9, used only inside safety.sweep',
