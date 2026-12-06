@@ -96,8 +96,10 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   (monotonic) or its stamp is older than `field.scan_max_age_sec` (or more than
   `field.scan_clock_tolerance_sec` in the future). Any blocked or NaN sector makes it BLIND.
   AUTO: STALE or BLIND -> zero. REMOTE: the fastest point of the body is capped at
-  `field.remote_degraded_speed`; with a partly blind scan, translation toward a blocked sector
-  is refused (it is an obstacle at the robot).
+  `field.remote_degraded_speed`, and with `field.in_remote` a sector without fresh data counts
+  as blocked (an obstacle at the robot): the robot translates only toward sectors it sees. With
+  one of two LiDARs silent it creeps toward the side the other one covers; with a fully blind
+  or a stale scan it does not translate at all and may only turn in place.
 - **Fail-safe.** An exception in any callback engages the e-stop (`internal error`) and
   publishes zero; on shutdown the node publishes zero three times. Safety parameters are
   read-only at runtime and validated at start: the node refuses to start on a bad value.
