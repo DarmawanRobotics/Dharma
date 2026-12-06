@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import copy
 import inspect
 import os
 import tempfile
 
+from launch import Substitution
 from launch.actions import GroupAction
 from launch_ros.actions import Node
 import yaml
@@ -113,9 +113,8 @@ def parameters(
     # an empty argument overrides nothing: the files keep their value
     values = {name: value for name, value in values.items() if value not in (None, '')}
     values.update(sim_time(use_sim_time))
-    # without a namespace the node sits at the root: Foxy still needs '/**/<node>' as '/<node>';
     # every file is rewritten in place in the list, so a later file still wins over an earlier
-    found = [_node_file(f, node, namespace) for f in parameter_files(defaults, files)]
+    found = [_file(f, node, namespace) for f in parameter_files(defaults, files)]
     if namespace is None:
         return found + node_overrides(node, values)
     return found + node_overrides(full_name(node, namespace), values)
@@ -147,24 +146,49 @@ def defaults_file(path: str, namespace: str = '') -> str:
     return _written(_named(data, path, namespace), path)
 
 
-def _node_file(path: str, node: str, namespace: str | None) -> str:
+def _file(path: str, node: str, namespace: str | None):
+    """Return a parameters entry for path: as it is, its Foxy copy, or one written at launch."""
+    if WILDCARD_SECTIONS:
+        return path
+    if namespace is not None:
+        return _node_file(path, node, namespace)
+    if not any(key == ALL or key.startswith(WILDCARD) for key in _sections_of(path)):
+        return path
+    # without namespace= only the launch context knows the namespace (PushRosNamespace)
+    return _NodeFile(path, node)
+
+
+class _NodeFile(Substitution):
+    """A parameter file that Foxy gets as a copy named after the node when the node starts."""
+
+    def __init__(self, path: str, node: str) -> None:
+        super().__init__()
+        self.path = path
+        self.node = node
+
+    def describe(self) -> str:
+        """Return the file and the node, for launch's own messages."""
+        return f'_NodeFile({self.path!r}, {self.node!r})'
+
+    def perform(self, context) -> str:
+        """Return the copy for the namespace the launch context pushes, at the root without one."""
+        return _node_file(self.path, self.node, node_namespace(context))
+
+
+def _node_file(path: str, node: str, namespace: str) -> str:
     """Return defaults_file(path, namespace); on Foxy with '/**' also under the node's name."""
     if WILDCARD_SECTIONS:
         return path
     data = _sections_of(path)
     if ALL not in data:
-        return defaults_file(path, namespace or '')
+        return defaults_file(path, namespace)
     # Foxy puts a node's own section over '/**' whatever the file order, so each file speaks
     # to the node under its full name: the later file then wins, as from Galactic on.
     # The file's own section for the node wins over its '/**', as on every distro.
-    sections = _named(data, path, namespace or '')
-    name = full_name(node, namespace or '')
+    sections = _named(data, path, namespace)
+    name = full_name(node, namespace)
     plain = sections.pop(ALL)
-    named = {name: _merged(plain, sections.pop(name, None))}
-    # without namespace= the node may sit under a pushed namespace, which only '/**' reaches;
-    # it comes first so that an rcl reading the file in order still lets the node's section win
-    head = {ALL: copy.deepcopy(plain)} if namespace is None else {}
-    return _written({**head, **named, **sections}, path)
+    return _written({name: _merged(plain, sections.pop(name, None)), **sections}, path)
 
 
 ALL = '/**'

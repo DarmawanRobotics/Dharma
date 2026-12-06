@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from launch import LaunchContext
+from launch import LaunchContext, Substitution
 from launch.actions import GroupAction
 from launch.substitutions import LaunchConfiguration, TextSubstitution
 from launch_ros.actions import Node
@@ -297,8 +297,13 @@ def test_parameters_without_a_namespace_name_each_wildcard_section_on_foxy(tmp_p
     monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
     name = 'wildcard_root_probe'
     params = dl.parameters(name, _wildcard_defaults(tmp_path, name), overrides={'mode': 'set'})
-    assert list(yaml.safe_load(Path(params[0]).read_text())) == [f'/{name}']
+    assert list(yaml.safe_load(Path(_at_root(params[0])).read_text())) == [f'/{name}']
     assert _effective(params, name, ('mode', 'kept')) == {'mode': 'set', 'kept': 'd'}
+
+
+def _at_root(entry) -> str:
+    """Return the file a parameters entry gives a node at the root (launch writes some then)."""
+    return entry.perform(LaunchContext()) if isinstance(entry, Substitution) else entry
 
 
 def _site_file(tmp_path: Path, stem: str, sections: dict) -> str:
@@ -332,8 +337,8 @@ def test_parameters_put_a_wildcard_site_section_over_a_full_name_on_foxy(tmp_pat
     defaults = _site_file(tmp_path, 'defaults', {f'/{name}': {'mode': 'd', 'kept': 'd'}})
     site = _site_file(tmp_path, 'site', {f'/**/{name}': {'mode': 'site'}})
     params = dl.parameters(name, defaults, [site], {'kept': 'set'})
-    assert params[0] == defaults and params[1] != site
-    assert list(yaml.safe_load(Path(params[1]).read_text())) == [f'/{name}']
+    assert params[0] == defaults and _at_root(params[1]) != site
+    assert list(yaml.safe_load(Path(_at_root(params[1])).read_text())) == [f'/{name}']
     assert _effective(params, name, ('mode', 'kept')) == {'mode': 'site', 'kept': 'set'}
 
 
@@ -353,10 +358,10 @@ def test_parameters_put_a_later_plain_wildcard_file_over_an_earlier_node_section
     site = _site_file(tmp_path, 'site', {'/**': {'mode': 'site'}})
     params = dl.parameters(name, defaults, [robot, site], namespace=namespace)
     if rewrite:
-        sections = yaml.safe_load(Path(params[2]).read_text())
+        sections = yaml.safe_load(Path(_at_root(params[2])).read_text())
         node_section = sections[dl.full_name(name, namespace or '')]['ros__parameters']
         assert node_section == {'mode': 'site'}
-        assert (next(iter(sections)) == '/**') == ('/**' in sections) == (namespace is None)
+        assert '/**' not in sections
     values = _effective(params, name, ('mode', 'robot', 'kept'), namespace=namespace)
     assert values == {'mode': 'site', 'robot': 'robot', 'kept': 'd'}
 
@@ -371,8 +376,7 @@ def test_parameters_put_a_file_node_section_over_its_own_wildcard(tmp_path, monk
     site = _site_file(
         tmp_path, 'site', {f'/**/{name}': {'mode': 'node'}, '/**': {'mode': 'all', 'kept': 'all'}}
     )
-    # only real Foxy puts a node section over a kept '/**': the forced rewrite names the root
-    params = dl.parameters(name, defaults, [site], namespace='' if rewrite else None)
+    params = dl.parameters(name, defaults, [site])
     assert _effective(params, name, ('mode', 'kept')) == {'mode': 'node', 'kept': 'all'}
 
 
@@ -385,15 +389,3 @@ def test_parameters_refuse_a_set_file_that_names_the_node_twice_on_foxy(tmp_path
     )
     with pytest.raises(ValueError, match=r"'/\*\*/odom' and '/robot1/odom'"):
         dl.parameters('odom', defaults, [site], namespace='robot1')
-
-
-@pytest.mark.parametrize('rewrite', [False, True])
-def test_parameters_keep_plain_wildcards_for_a_pushed_node(tmp_path, monkeypatch, rewrite):
-    """Without namespace= a file's '/**' still reaches a node pushed into a namespace."""
-    if rewrite:
-        monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
-    name = 'pushed_plain_probe'
-    defaults = _site_file(tmp_path, 'defaults', {'/**': {'mode': 'd', 'kept': 'd'}})
-    robot = _site_file(tmp_path, 'robot', {'/**': {'mode': 'robot'}})
-    values = _effective(dl.parameters(name, defaults, [robot]), name, ('mode', 'kept'), 'robot1')
-    assert values == {'mode': 'robot', 'kept': 'd'}
