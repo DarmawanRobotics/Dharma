@@ -60,10 +60,12 @@ localization problems: use it for tests that are not about localization.
 
 The world file is the source of the site's tags. Each plate has `id`, `family`, `size` (m, the
 black square) and its place (`at: [x, y, z, facing_deg]`); the tag named by `dock.tag` gets the
-role `dock`. A plate written as `[x, y, z, facing_deg]` has a pose and no declaration. `site:=` writes them into the site's `tags.json` (dharma_utils' tags file), each
-surveyed at its true pose. A site that already has a map keeps its map, its routes and the poses
-in its `tags.json`; only the declarations are written into it, so a site drawn before the
-declarations existed gets them on the next launch.
+role `dock`. A plate written as `[x, y, z, facing_deg]` has a pose and no declaration.
+`site:=` writes them into the site's `tags.json` (dharma_utils' tags file), each surveyed at its
+true pose. A site that already has a map keeps its map, its routes and the surveyed poses of the
+world's tags; the declarations come from the world on every launch. The world decides which tags
+the site has: a tag the world no longer has leaves `tags.json`, and a role (`dock`) follows
+`dock.tag`, so moving the dock leaves one dock tag. The previous file stays as `tags.json.bak`.
 
 Every topic and service name is relative, so in a namespace the node publishes
 `/<namespace>/Odometry`, `/<namespace>/cloud_registered_body`, `/<namespace>/livox/imu`,
