@@ -52,9 +52,14 @@ archives the tag poses and keeps the declarations in `tags.json`.
 
 | Node                  | Role                                                                                                                  |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `grid_mapper_node`    | log-odds occupancy grid of one site from `/cloud_registered_body` while mapping                                       |
+| `grid_mapper_node`    | log-odds occupancy grid of one site from the PointCloud2 on `cloud_topic` while mapping                               |
 | `site_manager_node`   | the active site and its files, the only publisher of `map`; hands localization the site's tags file; mapping sessions |
 | `route_recorder_node` | teach a route: samples map->base while localized into the active site's `routes/`                                     |
+
+`cloud_topic` has no default: the product's params file names the
+deskewed scan (for example `/cloud_registered_body` with FAST-LIO). While it is empty,
+`grid_mapper/start` fails with a message that names the parameter and the node logs the same
+error at start; saving, loading and the other nodes work as before.
 
 <details>
 <summary><b>Topics and services</b></summary>

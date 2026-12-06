@@ -48,10 +48,11 @@ def cell(grid: map_io.GridMap, x, y) -> int:
 class Rig:
     """The mapper, a helper with TF and a scan source, spun in the background."""
 
-    def __init__(self, sites_dir):
+    def __init__(self, sites_dir, cloud_topic='/cloud_registered_body'):
         compat.init()
         params = {
             'sites_dir': str(sites_dir),
+            'cloud_topic': cloud_topic,
             'rate_hz': 10.0,
             'publish_hz': 5.0,
             'robot.base_height': BASE_HEIGHT,
@@ -157,6 +158,21 @@ def test_continue_needs_the_site_loaded(rig, tmp_path):
     resaved = rig.save('hall')
     assert resaved.success
     assert (tmp_path / 'hall' / 'map.yaml.bak').exists()  # the previous map is kept
+
+
+def test_empty_cloud_topic_refuses_to_map_and_names_the_parameter(tmp_path):
+    """No cloud topic default: start fails with the parameter's name, the node keeps running."""
+    (tmp_path / 'lobby').mkdir()
+    r = Rig(tmp_path, cloud_topic='')
+    try:
+        refused = r.start('lobby')
+        assert not refused.success
+        assert 'cloud_topic' in refused.message
+        assert r.status.wait(1)
+        assert not r.status.last.active
+        assert not r.load('lobby').success  # no map yet; the services still answer
+    finally:
+        r.close()
 
 
 def debug(rig) -> str:

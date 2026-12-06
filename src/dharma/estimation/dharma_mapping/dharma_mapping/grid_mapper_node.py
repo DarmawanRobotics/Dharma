@@ -22,6 +22,8 @@ from dharma_utils.ros import SENSOR, DharmaNode, run
 from dharma_utils.ros.pointcloud import CloudError, read_xyz
 from dharma_utils.ros.time import to_sec, to_stamp
 
+NO_CLOUD_TOPIC = 'cloud_topic is empty: set grid_mapper_node.cloud_topic to a PointCloud2 topic'
+
 
 class GridMapperNode(DharmaNode):
     """Integrate scans into the grid of one site while mapping; save and load it by site."""
@@ -48,6 +50,8 @@ class GridMapperNode(DharmaNode):
         self.every(1.0 / self.config.publish_hz, self._publish_tick)
         self._publish_status()
         self.log.info('grid mapper ready', sites_dir=self.store.root, map=self.frames.map)
+        if not self.config.cloud_topic:
+            self.log.error(NO_CLOUD_TOPIC)
 
     @property
     def grid(self) -> LogOddsGrid:
@@ -162,6 +166,8 @@ class GridMapperNode(DharmaNode):
 
     def _on_start(self, request, response):
         """Service: map a site; reset starts its grid from scratch, else the grid continues."""
+        if not self.config.cloud_topic:
+            return self._done(response, False, NO_CLOUD_TOPIC)
         site = request.site.strip()
         try:
             self.store.layout(site)
