@@ -43,6 +43,21 @@ def test_set_arguments_override_their_nodes_only(launch):
     assert mapper[-1] == {'sites_dir': '/data/sites', 'use_sim_time': True}
 
 
+def test_booleans_take_every_word_the_stack_accepts(launch):
+    """T6: start_mapping:=yes and use_sim_time:=1 mean true, as in every Dharma launch file."""
+    values = {'start_mapping': 'yes', 'use_sim_time': '1'}
+    manager = launch.compose('d.yaml', [], values, 'site_manager_node')
+    assert manager[-1] == {'start_mapping': True, 'use_sim_time': True}
+    mapper = launch.compose('d.yaml', [], {'use_sim_time': 'off'}, 'grid_mapper_node')
+    assert mapper[-1] == {'use_sim_time': False}
+
+
+@pytest.mark.parametrize('argument', ['start_mapping', 'use_sim_time'])
+def test_a_word_that_is_not_a_boolean_fails_the_launch(launch, argument):
+    with pytest.raises(ValueError, match=argument):
+        launch.compose('d.yaml', [], {argument: 'ture'}, 'site_manager_node')
+
+
 def test_missing_params_file_fails_the_launch(launch, tmp_path):
     with pytest.raises(FileNotFoundError):
         launch.compose('d.yaml', [str(tmp_path / 'typo.yaml')], {}, 'grid_mapper_node')

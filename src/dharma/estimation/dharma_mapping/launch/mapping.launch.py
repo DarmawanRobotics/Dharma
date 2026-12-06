@@ -23,21 +23,15 @@ OVERRIDES = {
 
 def compose(default: str, files: list[str], values: dict[str, str], node: str) -> list:
     """Return [package defaults, robot_params?, params_file?, non-empty overrides of node]."""
-    out = [default]
-    for path in (f.strip() for f in files):
-        if path and path != default:
-            if not os.path.isfile(path):
-                raise FileNotFoundError(f'parameter file {path} does not exist')
-            out.append(path)
-    overrides = {}
-    for argument, (name, nodes) in OVERRIDES.items():
-        value = values.get(argument, '').strip()
-        if value and node in nodes:
-            overrides[name] = value.lower() == 'true' if name == 'start_mapping' else value
-    sim_time = values.get('use_sim_time', '').strip().lower()
-    if sim_time:
-        overrides['use_sim_time'] = sim_time == 'true'
-    return out + dl.node_overrides(node, overrides)
+    overrides = {
+        name: values.get(argument, '')
+        for argument, (name, nodes) in OVERRIDES.items()
+        if node in nodes
+    }
+    if str(overrides.get('start_mapping', '')).strip():
+        overrides['start_mapping'] = dl.boolean(overrides['start_mapping'], 'start_mapping')
+    sim_time = values.get('use_sim_time', '')
+    return dl.parameters(node, default, files, overrides, use_sim_time=sim_time)
 
 
 def _nodes(context):

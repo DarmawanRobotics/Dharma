@@ -19,6 +19,13 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - Launch uses `dharma_utils.ros.launch.node`: respawn and `--log-level` where the distro has them
   (on Foxy a crashed node stays down).
 - CI matrix Foxy, Humble and Jazzy.
+- Launch builds the node parameters with `dharma_utils.ros.launch` (`boolean`, `sim_time`,
+  `parameters`, `parameter_files`) instead of parsing booleans and assembling the list itself.
+  `use_sim_time` and `start_mapping` now also take `1`, `yes`, `on` (and `0`, `no`, `off`) like
+  every Dharma launch file; before, any word but `true` meant false. Two behaviour changes come
+  with the helper: a word that is not a boolean (`use_sim_time:=ture`) raises and fails the
+  launch, and a `params_file` or `robot_params` that does not exist raises (as this launch file
+  already did; `~` is now expanded).
 
 ### Fixed
 
