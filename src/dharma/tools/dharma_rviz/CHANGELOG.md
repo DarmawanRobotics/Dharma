@@ -21,6 +21,13 @@ follow [SemVer](https://semver.org).
 
 ### Fixed
 
+- Mission: the Go To box refuses a 2D Goal Pose in any frame other than the planner's map frame
+  (the `planner/status` header frame, `map` until the first status; empty counts as the map
+  frame, a leading `/` is ignored) instead of sending its x, y and yaw to `planner/go_to`, which
+  reads them as map coordinates; with a fixed frame of `odom` the robot drove to the wrong place
+  without a warning.
+- Mission: the goal topic is relative (`goal_pose`, was `/goal_pose`), like every other panel
+  topic, so a remap or a namespace now reaches it.
 - Build with GCC 15 (no `-include cstdint` needed): `<cstdint>` included where fixed-width
   integers are used and before the ROS headers in `tuning/param_yaml.hpp` (Humble's generated
   messages rely on it); the vendored gtest targets get it as a precompiled header.
