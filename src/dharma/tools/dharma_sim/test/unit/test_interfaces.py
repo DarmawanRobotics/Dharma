@@ -70,13 +70,13 @@ def test_imu_without_a_frame_keeps_the_sim_imu_frame():
     assert (got.imu_topic, got.imu_frame) == ('/imu/data', 'livox_imu_frame')
 
 
-def test_described_driver_replaces_robot_ns():
-    """Any robot.driver.* given: its namespace, topics and type; robot_ns is not used."""
+def test_described_driver_replaces_an_empty_robot_ns():
+    """Any robot.driver.* given and robot_ns empty: the driver's namespace, topics and type."""
     driver = Driver(
         namespace='', cmd_vel_topic='/cmd_vel', odom_topic='wheel/odom', battery_topic='',
         cmd_vel_type='twist_stamped',
     )  # fmt: skip
-    got = interfaces(SimConfig(robot_ns='robot'), RobotProfile(driver=driver), Sensors(), True)
+    got = interfaces(SimConfig(robot_ns=''), RobotProfile(driver=driver), Sensors(), True)
     assert (got.cmd_vel, got.odom, got.battery) == ('/cmd_vel', '/wheel/odom', '')
     assert got.cmd_vel_type == 'twist_stamped'
 
@@ -86,3 +86,11 @@ def test_described_driver_namespace():
     got = interfaces(SimConfig(robot_ns=''), RobotProfile(driver=Driver(namespace='base')),
                      Sensors(), driver_given=True)  # fmt: skip
     assert (got.cmd_vel, got.odom, got.battery) == ('/base/cmd_vel', '/base/odom', '/base/battery')
+
+
+def test_a_set_robot_ns_wins_over_the_described_namespace():
+    """robot_ns set (the hub always sets it): relative driver topics go under it."""
+    driver = Driver(namespace='robot', odom_topic='/wheel/odom', cmd_vel_type='twist_stamped')
+    got = interfaces(SimConfig(robot_ns='/r2'), RobotProfile(driver=driver), Sensors(), True)
+    assert (got.cmd_vel, got.odom, got.battery) == ('/r2/cmd_vel', '/wheel/odom', '/r2/battery')
+    assert got.cmd_vel_type == 'twist_stamped'

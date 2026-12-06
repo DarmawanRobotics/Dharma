@@ -11,6 +11,7 @@ import pytest
 import rclpy
 import yaml
 
+from dharma_sim.sim_robot_node import SimRobotNode
 from dharma_utils.io import SiteLayout, read_route, read_tags
 from dharma_utils.ros import compat
 
@@ -82,8 +83,8 @@ def test_a_missing_parameter_file_stops_the_launch(monkeypatch, tmp_path):
         configured(monkeypatch, robot_params=str(tmp_path / 'missing.yaml'))
 
 
-def effective(parameters: list, node: str, names: tuple, tmp_path) -> dict:
-    """Return the parameters rcl gives node for a launch `parameters` list (dicts as /**)."""
+def ros_args(parameters: list, tmp_path) -> list[str]:
+    """Return the command line a launch `parameters` list gives a node (dicts as /**)."""
     args = ['--ros-args']
     for i, entry in enumerate(parameters):
         path = entry
@@ -91,6 +92,12 @@ def effective(parameters: list, node: str, names: tuple, tmp_path) -> dict:
             path = tmp_path / f'dict_{i}.yaml'
             path.write_text(yaml.safe_dump({'/**': {'ros__parameters': entry}}))
         args += ['--params-file', str(path)]
+    return args
+
+
+def effective(parameters: list, node: str, names: tuple, tmp_path) -> dict:
+    """Return the parameters rcl gives node for a launch `parameters` list (dicts as /**)."""
+    args = ros_args(parameters, tmp_path)
     compat.init()
     try:
         probe = rclpy.create_node(
@@ -110,6 +117,25 @@ def test_set_arguments_win_over_the_defaults_file(monkeypatch, tmp_path):
     values = effective(params, 'sim_robot_node', names, tmp_path)
     assert values['scenario_file'] == 'drift' and values['robot_ns'] == 'r2'
     assert values['world_file'] == ''  # empty arguments never override
+
+
+def test_robot_ns_wins_over_the_described_driver_namespace(monkeypatch, tmp_path):
+    """The hub passes robot_params (robot.driver.*) and robot_ns:=r2: the sim drives on /r2."""
+    robot = tmp_path / 'robot.yaml'
+    driver = {'namespace': 'robot', 'cmd_vel_topic': 'cmd_vel', 'cmd_vel_type': 'twist'}
+    robot.write_text(yaml.safe_dump({'/**': {'ros__parameters': {'robot': {'driver': driver}}}}))
+    params, _ = configured(monkeypatch, robot_params=str(robot), robot_ns='r2')
+    compat.init()
+    try:
+        node = SimRobotNode(cli_args=ros_args(params, tmp_path))
+        try:
+            assert node.count_subscribers('/r2/cmd_vel') == 1
+            assert node.count_subscribers('/robot/cmd_vel') == 0
+            assert node.count_publishers('/r2/battery') == 1
+        finally:
+            node.destroy_node()
+    finally:
+        compat.try_shutdown()
 
 
 def test_arguments_of_the_launch_contract():

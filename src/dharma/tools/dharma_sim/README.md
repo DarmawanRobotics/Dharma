@@ -53,7 +53,10 @@ value:
 | the IMU `robot.odometry.imu` names, else the first listed one  | `imu_topic` and `lidar.imu_frame` (an IMU without a `frame` keeps `lidar.imu_frame`) |
 | any `robot.driver.*` parameter: its namespace, topics and type | `robot_ns`; an empty driver topic is not used; `twist_stamped` takes `TwistStamped`  |
 
-Without a description the node behaves as before. The LiDAR sections (`robot.sensors.lidar.*`)
+A set `robot_ns` still wins over `robot.driver.namespace`: relative driver topics go under
+`/<robot_ns>/`, as the hub builds them (its control and health use `/<robot_ns>/...`). The
+described namespace applies only when `robot_ns` is empty. Without a description the node
+behaves as before. The LiDAR sections (`robot.sensors.lidar.*`)
 are declared but not simulated: the scan is the estimator's cloud.
 
 The tag camera publishes what a detector on a real camera does (dharma_perception's

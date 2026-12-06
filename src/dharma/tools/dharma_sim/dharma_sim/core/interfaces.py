@@ -41,12 +41,16 @@ def interfaces(
     """Return the topics and frames: each described value wins over the sim's own parameter."""
     odometry = robot.odometry
     imu = described_imu(robot, sensors)
-    if driver_given:  # any robot.driver.* parameter set: the description, robot_ns unused
+    ns = cfg.robot_ns.strip('/')
+    if driver_given:  # any robot.driver.* set: its topics and type; a set robot_ns still wins
         driver = robot.driver
-        cmd_vel, odom, battery = (driver.topic(n) for n in ('cmd_vel', 'odom', 'battery'))
+        namespace = ns or driver.namespace  # the hub passes robot_ns and drives /<robot_ns>
+        cmd_vel, odom, battery = (
+            driver.resolve(namespace, getattr(driver, f'{n}_topic'))
+            for n in ('cmd_vel', 'odom', 'battery')
+        )
         cmd_vel_type = driver.cmd_vel_type
     else:
-        ns = cfg.robot_ns.strip('/')
         cmd_vel, odom, battery = (
             f'/{ns}/{n}' if ns else n for n in ('cmd_vel', 'odom', 'battery')
         )

@@ -21,9 +21,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - Topics and frames from the robot description: `robot.odometry` (`topic`, `cloud_topic`,
   `world_frame`, `body_frame`) names the estimator outputs, the IMU that `robot.odometry.imu`
   names (else the first in `robot.sensors.imus`) gives the IMU topic and frame, and any
-  `robot.driver.*` parameter makes the driver topics, namespace and command type
-  (`twist_stamped`) those of the description instead of `robot_ns`. A described empty driver
-  topic is not used. Without a description the topics and frames are unchanged.
+  `robot.driver.*` parameter makes the driver topics and command type (`twist_stamped`) those
+  of the description. A set `robot_ns` still wins over `robot.driver.namespace`, so the hub's
+  `robot_ns:=r2` drives `/r2/cmd_vel`; the described namespace applies when `robot_ns` is
+  empty. A described empty driver topic is not used. Without a description the topics and frames are unchanged.
 
 ### Changed
 

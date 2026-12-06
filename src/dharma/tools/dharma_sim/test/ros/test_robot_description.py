@@ -25,6 +25,7 @@ DESCRIPTION = {
     'robot.odometry.cloud_topic': '/lio/cloud',
     'robot.odometry.world_frame': 'lio_world',
     'robot.odometry.body_frame': 'lio_body',
+    'robot_ns': '',  # empty: the described driver namespace applies
     'robot.driver.namespace': '',
     'robot.driver.cmd_vel_topic': '/cmd_vel',
     'robot.driver.odom_topic': 'wheel/odom',
@@ -105,7 +106,8 @@ def test_twist_stamped_commands_when_described():
 
 def test_battery_follows_the_described_driver():
     """A described battery topic is where the sim publishes BatteryState."""
-    r = Rig(**{'robot.driver.namespace': 'base', 'robot.driver.battery_topic': 'power'})
+    described = {'robot.driver.namespace': 'base', 'robot.driver.battery_topic': 'power'}
+    r = Rig(robot_ns='', **described)
     try:
         battery = Collector(r.probe, BatteryState, '/base/power')
         assert battery.wait(1, 5.0)
