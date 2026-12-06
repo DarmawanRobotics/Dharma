@@ -1,4 +1,4 @@
-"""ArUco detection and pose with OpenCV 4.2 to 4.7+, as camera -> tag transforms."""
+"""ArUco and AprilTag detection with OpenCV 4.2 to 4.7+, as camera -> tag transforms."""
 
 from __future__ import annotations
 
@@ -11,7 +11,10 @@ import numpy as np
 from dharma_utils.config import param
 
 ENCODINGS = ('mono8', 'rgb8', 'bgr8', 'rgba8', 'bgra8')
-TO_STACK = np.diag([-1.0, -1.0, 1.0, 1.0])  # OpenCV marker frame -> stack tag frame
+# OpenCV marker frame -> stack tag frame. OpenCV's AprilTag dictionaries hold the printed tags
+# turned by 180 degrees, so for them this is apriltag_ros's frame: x right, y up, z out of the
+# printed tag (test_tag36h11_pose_matches_the_apriltag_convention).
+TO_STACK = np.diag([-1.0, -1.0, 1.0, 1.0])
 
 
 @dataclass(frozen=True)
@@ -24,13 +27,22 @@ class ArucoConfig:
 
 
 def dictionary_name(family: str) -> str | None:
-    """Return the cv2.aruco dictionary of a neutral family name (None: not an ArUco family)."""
+    """Return the cv2.aruco dictionary of a neutral family name (None: not supported)."""
+    if family in ('tag16h5', 'tag25h9', 'tag36h10', 'tag36h11'):
+        return f'DICT_APRILTAG_{family[3:]}'
     if family == 'aruco_original':
         return 'DICT_ARUCO_ORIGINAL'
     if family == 'aruco_mip_36h12':
         return 'DICT_ARUCO_MIP_36h12'
     match = re.fullmatch(r'aruco_(\d)x\1_(\d+)', family)
     return f'DICT_{match[1]}X{match[1]}_{match[2]}' if match else None
+
+
+def corner_refinement(aruco, family: str) -> int:
+    """Return the cv2.aruco corner refinement for a family: AprilTag edges, else sub-pixel."""
+    if family.startswith('tag') and hasattr(aruco, 'CORNER_REFINE_APRILTAG'):
+        return aruco.CORNER_REFINE_APRILTAG
+    return aruco.CORNER_REFINE_SUBPIX
 
 
 @dataclass(frozen=True)
@@ -100,11 +112,13 @@ class ArucoDetector:
         if name not in self._dictionaries:
             aruco = self.cv2.aruco
             dictionary = aruco.getPredefinedDictionary(getattr(aruco, name))
-            if hasattr(aruco, 'ArucoDetector'):  # OpenCV 4.7+
-                detector = aruco.ArucoDetector(dictionary, aruco.DetectorParameters())
+            modern = hasattr(aruco, 'ArucoDetector')  # OpenCV 4.7+
+            params = aruco.DetectorParameters() if modern else aruco.DetectorParameters_create()
+            params.cornerRefinementMethod = corner_refinement(aruco, family)
+            if modern:
+                detector = aruco.ArucoDetector(dictionary, params)
                 self._dictionaries[name] = detector.detectMarkers
             else:
-                params = aruco.DetectorParameters_create()
                 self._dictionaries[name] = lambda img, d=dictionary: aruco.detectMarkers(
                     img, d, parameters=params
                 )
