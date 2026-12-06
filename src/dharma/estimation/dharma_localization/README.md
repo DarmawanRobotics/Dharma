@@ -57,7 +57,11 @@ In modes `tf` and `topic` the `lio_*` frames, `imu_frame` and `leveling.*` are n
 `/robot/odom` by default) when it is empty; with both empty it refuses to start and names the
 parameter. The pose of each message is broadcast as `odom → base_link` (the robot frames) at the
 message stamp, or now when the stamp is zero. Other frames in the message are taken as the robot
-frames with a warning, so nothing else may broadcast `odom → base_link`.
+frames with a warning, so nothing else may broadcast `odom → base_link`. A message with a
+non-finite position, or an orientation that is not finite or not a unit quaternion (an unset,
+all-zero one included), is dropped with a warning and never reaches `/tf`. When no valid message
+has arrived for 5 periods of `robot.odometry.rate_hz` (1 s when it is `0`), the odometry is
+stale: the node logs a warning and stops tracking until messages resume.
 
 | Interface                      | Type                                            |                                                                                   |
 | ------------------------------ | ----------------------------------------------- | --------------------------------------------------------------------------------- |
@@ -136,6 +140,7 @@ parameter has a description, a unit and a range: `ros2 param describe /localizat
 | `tags_file`                                              | `""`                                         | tags file at start (`~` and `$VAR` expanded)            |
 | `robot.odometry.mode`                                    | `bridge`                                     | `bridge`, `tf` or `topic`, see [Node](#node)            |
 | `robot.odometry.topic`                                   | `""`                                         | mode `topic`; empty: the driver's odometry              |
+| `robot.odometry.rate_hz`                                 | `0`                                          | mode `topic`: stale after 5 periods; `0`: after 1 s     |
 | `lio_odom_frame`, `lio_body_frame`, `imu_frame`          | `camera_init`, `body`, `livox_imu_frame`     | the bridge; IMU samples are turned into `imu_frame`     |
 | `publish_hz`, `pose_hz`                                  | `20`, `10`                                   | `map → odom`, `localization/pose`                       |
 | `assume_start_origin`                                    | `false`                                      | the odometry origin is the map origin at start          |

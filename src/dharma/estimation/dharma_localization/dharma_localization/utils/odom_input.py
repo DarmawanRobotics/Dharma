@@ -17,6 +17,9 @@ from dharma_utils.math import make_transform
 from dharma_utils.ros import SENSOR
 
 MODES = ('bridge', 'tf', 'topic')
+STALE_PERIODS = 5  # mode topic: odometry older than this many robot.odometry.rate_hz periods
+STALE_SEC = 1.0  # mode topic: the age limit when robot.odometry.rate_hz is 0
+QUAT_NORM_TOL = 0.1  # mode topic: a quaternion whose norm is further from 1 is refused
 
 
 class BridgeInput:
@@ -154,11 +157,27 @@ class TopicInput(TfInput):
         if not self.topic:
             raise ConfigError(['robot.odometry.topic: empty, and robot.driver.odom_topic too'])
         self.waiting = f'waiting for nav_msgs/Odometry on {self.topic}'
+        self.max_age = STALE_PERIODS / odometry.rate_hz if odometry.rate_hz > 0.0 else STALE_SEC
+        self.last: float | None = None  # node clock of the last message broadcast
         node.create_subscription(Odometry, self.topic, self.on_odometry, SENSOR,
                                  callback_group=group)  # fmt: skip
 
+    def odom_base(self, stamp=None) -> np.ndarray | None:
+        """Return odom->base like mode tf; the latest is None once the topic is stale."""
+        if stamp is None:
+            last = self.last
+            if last is None:
+                return None
+            age = self.node.now() - last
+            if age > self.max_age:
+                self.node.log.warning('odometry stale: no tracking until it resumes',
+                                      topic=self.topic, age=round(age, 2), limit=self.max_age,
+                                      throttle=5.0)  # fmt: skip
+                return None
+        return super().odom_base(stamp)
+
     def on_odometry(self, msg: Odometry):
-        """Broadcast the message's pose as odom->base at its stamp (now when it has none)."""
+        """Broadcast a valid pose as odom->base at its stamp (now when it has none)."""
         node, header = self.node, msg.header
         frames = (header.frame_id or node.odom, msg.child_frame_id or node.base)
         if frames != (node.odom, node.base):
@@ -166,9 +185,28 @@ class TopicInput(TfInput):
                              topic=self.topic, frames=frames, robot=(node.odom, node.base),
                              throttle=30.0)  # fmt: skip
         p, q = msg.pose.pose.position, msg.pose.pose.orientation
-        matrix = make_transform((p.x, p.y, p.z), (q.x, q.y, q.z, q.w))
+        position, quaternion = (p.x, p.y, p.z), (q.x, q.y, q.z, q.w)
+        problem = pose_problem(position, quaternion)
+        if problem:
+            node.log.warning('odometry message dropped', topic=self.topic, reason=problem,
+                             throttle=5.0)  # fmt: skip
+            return
+        matrix = make_transform(position, quaternion)
         stamp = header.stamp if header.stamp.sec or header.stamp.nanosec else None
         node.tf_out.send(matrix, node.odom, node.base, stamp)
+        self.last = node.now()
+
+
+def pose_problem(position, quaternion) -> str:
+    """Return why a pose cannot be broadcast (non-finite, not a unit quaternion), or ''."""
+    if not all(math.isfinite(v) for v in position):
+        return f'position not finite: {position}'
+    if not all(math.isfinite(v) for v in quaternion):
+        return f'orientation not finite: {quaternion}'
+    norm = math.sqrt(sum(v * v for v in quaternion))
+    if abs(norm - 1.0) > QUAT_NORM_TOL:
+        return f'orientation is not a unit quaternion (norm {norm:.3f})'
+    return ''
 
 
 def odom_input(node, group) -> BridgeInput | TfInput:
