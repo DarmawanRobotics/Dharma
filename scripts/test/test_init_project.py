@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 import py_compile
+import re
 import shutil
 import sys
 
@@ -131,6 +132,20 @@ def test_conversion(copy):
         assert (copy / 'scripts' / script).stat().st_mode & 0o100  # still executable
     with pytest.raises(SystemExit):  # the placeholder is gone: a second run refuses
         init.main(['--name', 'MyRobot', '--package', 'mr_bringup', '--root', str(copy)])
+
+
+def test_the_names_of_the_guide_keep_the_line_limit(copy):
+    """The first lint run of a product is green: the rename pushes no line over ruff's limit."""
+    init.main(['--name', 'MyRobot', '--package', 'my_robot_bringup', '--root', str(copy)])
+    limit = int(re.search(r'line-length = (\d+)', (copy / 'ruff.toml').read_text()).group(1))
+    too_long = [
+        f'{rel}:{number}'
+        for rel in init.files(copy)
+        if rel.endswith('.py')
+        for number, line in enumerate((copy / rel).read_text(encoding='utf-8').splitlines(), 1)
+        if len(line) > limit and 'noqa' not in line
+    ]
+    assert too_long == []
 
 
 def test_keep_docs(copy):

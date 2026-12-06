@@ -35,6 +35,7 @@ DOCS_ONLY = (
     'docs/macros.tex',
 )
 VERSION = '0.1.0'
+GUIDE = 'https://github.com/DarmawanRobotics/Dharma/blob/main/docs/guide'
 
 
 class InitError(ValueError):
@@ -160,6 +161,9 @@ ros2 launch {o.package} robot.launch.py robot_driver:=<driver_pkg>  # on the rob
 
 On the robot: `scripts/setup.sh install`, then `scripts/setup.sh install service`.
 The robot driver runs in the namespace `/{o.robot_ns}` (`/{o.robot_ns}/cmd_vel`, `/{o.robot_ns}/odom`).
+
+CI clones the private Dharma repositories with the repository secret `DHARMA_TOKEN`:
+[how to create it]({GUIDE}/New-Product-from-Template.md#2-give-ci-access-to-the-stack).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the conventions.
 """  # noqa: E501

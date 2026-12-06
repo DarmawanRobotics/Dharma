@@ -28,7 +28,23 @@ jobs:
           }
           cat lint.log
 
+  token:
+    name: DHARMA_TOKEN
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: The secret is set (deps.repos lists private repositories)
+        env:
+          DHARMA_TOKEN: ${{ secrets.DHARMA_TOKEN }}
+        run: |
+          if [ -f deps.repos ] && [ -z "$DHARMA_TOKEN" ]; then
+            guide=https://github.com/DarmawanRobotics/Dharma/blob/main/docs/guide/New-Product-from-Template.md#2-give-ci-access-to-the-stack
+            echo "::error title=DHARMA_TOKEN is not set::The repository secret DHARMA_TOKEN is empty, so the private Dharma repositories of deps.repos cannot be cloned. Add it under Settings > Secrets and variables > Actions: $guide (a pull request from a fork or from Dependabot never receives it)."
+            exit 1
+          fi
+
   build-test:
+    needs: token
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false

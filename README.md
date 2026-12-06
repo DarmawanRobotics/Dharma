@@ -16,7 +16,7 @@ hub of the stack and the template a robot product starts from.**
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 [Docs site](https://darmawanrobotics.github.io/Dharma/) · [Repositories](#repositories) · [Architecture](#architecture) · [Quick start](#quick-start) ·
-[Bringup](#bringup) · [Scripts](#scripts) · [Guide](docs/guide/README.md) · [Manual (PDF)](docs/pdf/dharma_manual.pdf) · [Paper (PDF)](docs/pdf/dharma_paper.pdf)
+[Bringup](#bringup) · [Scripts](#scripts) · [CI](#ci) · [Guide](docs/guide/README.md) · [Manual (PDF)](docs/pdf/dharma_manual.pdf) · [Paper (PDF)](docs/pdf/dharma_paper.pdf)
 
 </div>
 
@@ -136,6 +136,24 @@ Details in the [package README](src/robot_bringup/README.md).
 | `scripts/start_tmux.sh`   | tmux session with one window per subsystem (`robot` or `sim` layout in `scripts/tmux/`)                                   |
 | `scripts/init_project.py` | turn the template into a product                                                                                          |
 | `scripts/sync_tooling.sh` | maintainers: copy `tooling/` (lint configuration, per-repository CI) into every `dharma_*` checkout                       |
+
+## CI
+
+[ci.yml](.github/workflows/ci.yml) runs on every pull request and on `main`:
+
+| Job            |                                                                                            |
+| -------------- | ------------------------------------------------------------------------------------------ |
+| `lint`         | the pre-commit hooks on every file                                                         |
+| `scripts`      | shell syntax, the tests in `scripts/test`, the compose file                                |
+| `DHARMA_TOKEN` | stops the run with the reason when the secret below is missing                             |
+| `experiments`  | the experiment smoke tests on the stack of `dharma.repos`                                  |
+| `build-test`   | on Foxy, Humble and Jazzy: the stack of `dharma.repos` built, the tests of the bringup run |
+
+The stack repositories are private. CI clones them with the repository secret `DHARMA_TOKEN`: a
+fine-grained personal access token with the organization as resource owner and _Contents:
+Read-only_ on the stack repositories. A product made from the template sets its own secret before
+its first push:
+[Give CI access to the stack](docs/guide/New-Product-from-Template.md#2-give-ci-access-to-the-stack).
 
 ## Docs
 

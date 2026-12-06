@@ -41,6 +41,12 @@ versions follow [SemVer](https://semver.org).
 - Experiments: E5, backing up after the inspection at a stop point that faces a wall (360° scan,
   `inspection.reverse_distance_m` 1 m; no back-up, free, a person behind); E1 also with
   `field.human_speed` 0 (the braking model alone).
+- CI: the job `DHARMA_TOKEN` stops a run without the secret `DHARMA_TOKEN` in a few seconds,
+  with the reason and a link, and the jobs that clone the private stack do not start. Before,
+  they failed in `git clone` with an authentication error. `tooling/ci-package.yml` has the same
+  job for the stack repositories that have a `deps.repos`. The guide (New Product from Template,
+  section 2) and the README say what the token is, where it is stored and what a missing or a
+  wrong one looks like; the README of a new product points there.
 
 ### Changed
 
@@ -91,6 +97,10 @@ versions follow [SemVer](https://semver.org).
   `src/external`: the lint failures of `livox_ros_driver2` made it red on a clean workspace.
   It deletes older result files first, so the result is that of the run. `--base-paths src`
   tests everything.
+- `scripts/init_project.py`: a product with the names of the guide (`my_robot_bringup`) passes
+  its first lint run. The rename pushed one docstring of `experiments/common/worlds.py` over the
+  line limit (ruff `E501`), which `pre-commit` does not rewrite. The guide says what to do when a
+  longer name does the same.
 
 ## [0.2.0] - 2026-10-23
 

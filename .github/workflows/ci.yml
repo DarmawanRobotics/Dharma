@@ -43,7 +43,22 @@ jobs:
       - name: Compose file
         run: docker compose --profile foxy --profile humble --profile jazzy config -q
 
+  token:
+    name: DHARMA_TOKEN
+    runs-on: ubuntu-24.04
+    steps:
+      - name: The secret is set (the stack repositories are private)
+        env:
+          DHARMA_TOKEN: ${{ secrets.DHARMA_TOKEN }}
+        run: |
+          if [ -z "$DHARMA_TOKEN" ]; then
+            guide=https://github.com/DarmawanRobotics/Dharma/blob/main/docs/guide/New-Product-from-Template.md#2-give-ci-access-to-the-stack
+            echo "::error title=DHARMA_TOKEN is not set::The repository secret DHARMA_TOKEN is empty, so the private Dharma repositories cannot be cloned. Add it under Settings > Secrets and variables > Actions: $guide (a pull request from a fork or from Dependabot never receives it)."
+            exit 1
+          fi
+
   experiments:
+    needs: token
     runs-on: ubuntu-22.04 # setup-python has no Python 3.8 for 24.04
     env:
       BRANCH: ${{ github.head_ref || github.ref_name }}
@@ -74,6 +89,7 @@ jobs:
         run: python -m pytest -q experiments/test
 
   build-test:
+    needs: token
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
