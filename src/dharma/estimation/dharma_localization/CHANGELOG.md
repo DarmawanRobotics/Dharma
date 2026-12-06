@@ -43,6 +43,13 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   is added, and `python3-scipy`, which nothing here imports, is gone (dharma_utils declares it
   for its own use). `test/test_style.py` checks this with `dharma_utils.testing.check_manifest`,
   so `rosdep install` alone gives what the package needs.
+- The launch file builds the node's parameters with `dharma_utils.ros.launch.parameters`
+  (`boolean`, `sim_time`, `parameter_files`) instead of parsing booleans and assembling the list
+  itself. Two behaviour changes come with it: `use_sim_time:=` with a word that is not a boolean
+  (for example `maybe`) now stops the launch with an error instead of meaning false, and a
+  `robot_params:=` or `params_file:=` that does not exist stops the launch instead of being
+  passed on to the node. `use_sim_time:=on` now means true, as in every other package (it
+  meant false here).
 - Foxy: `sites_dir:=`, `tags_file:=` and `use_sim_time:=` lost against the node's section of
   config/localization.yaml; the launch passes them with `dharma_utils.ros.launch.node_overrides`.
 
