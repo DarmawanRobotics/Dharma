@@ -25,6 +25,9 @@ DEFAULT_DRIVER_LAUNCH = 'bringup.launch.py'
 WILDCARD = '/**'
 ROBOT_PREFIX = 'robot.'
 BRINGUP_SECTION = 'bringup'  # launch-only facts of the robot file (no node reads it)
+# The bringup section's parameters: the robot's URDF, launch files and executables to start.
+BRINGUP_KEYS = {'urdf': str, 'launch': list, 'run': list}
+DRIVER_TOPICS = ('cmd_vel', 'odom', 'battery')  # the launch wires /<robot_ns>/<name>
 # The body and the brakes: no default fits another robot (docs/guide/Robot-Profile.md).
 MEASURED = (
     'robot.base_height',
@@ -149,6 +152,7 @@ def robot_description(path: str) -> tuple[RobotProfile, Sensors]:
         sensors = read_sensors(values, ROBOT_PREFIX)
     except ConfigError as error:
         raise BringupError(f'{path}: {error}') from error
+    check_bringup_section(path, data)
     missing = [name for name in MEASURED if name not in values]
     if missing:
         raise BringupError(
@@ -158,13 +162,31 @@ def robot_description(path: str) -> tuple[RobotProfile, Sensors]:
     return profile, sensors
 
 
+def check_bringup_section(path: str, data: dict) -> None:
+    """Raise BringupError for a parameter of the 'bringup' section that is unknown or mistyped."""
+    section = data.get(BRINGUP_SECTION, {}).get('ros__parameters', {})
+    for key, value in section.items():
+        kind = BRINGUP_KEYS.get(key)
+        name = f'{BRINGUP_SECTION}.{key}'
+        if kind is None:
+            raise BringupError(
+                f'{path}: unknown parameter {name}, use {", ".join(BRINGUP_KEYS)} (typo?)'
+            )
+        if not isinstance(value, kind) or (
+            kind is list and not all(isinstance(item, str) for item in value)
+        ):
+            wanted = 'a string' if kind is str else 'a list of strings'
+            raise BringupError(f'{path}: {name} must be {wanted}, not {value!r}')
+
+
 def unused_bringup(data: dict) -> list[str]:
-    """Return the parameters of the robot file's 'bringup' section: no launch reads them yet."""
-    return sorted(flatten(data.get(BRINGUP_SECTION, {}).get('ros__parameters', {})))
+    """Return the set parameters of the robot file's 'bringup' section (no launch reads them)."""
+    section = data.get(BRINGUP_SECTION, {}).get('ros__parameters', {})
+    return sorted(k for k, v in section.items() if (any(v) if isinstance(v, list) else v))
 
 
 def description_conflicts(profile: RobotProfile, robot_ns: str, odometry: str | None) -> list[str]:
-    """Return where the robot file's driver namespace or odometry differ from the launch's."""
+    """Return where the robot file's driver or odometry method differ from what the launch uses."""
     # The launch still acts on robot_ns and odometry (None: not compared, the simulator's own).
     found = []
     namespace = profile.driver.namespace.strip('/')
@@ -172,6 +194,18 @@ def description_conflicts(profile: RobotProfile, robot_ns: str, odometry: str | 
         found.append(
             f'the robot file says robot.driver.namespace "{namespace}", '
             f'the launch uses robot_ns:={robot_ns}'
+        )
+    for name in DRIVER_TOPICS:
+        described, used = profile.driver.topic(name), f'/{robot_ns}/{name}'
+        if described != used:
+            found.append(
+                f'the robot file says robot.driver.{name}_topic "{described}", '
+                f'the launch uses {used}'
+            )
+    if profile.driver.cmd_vel_type != 'twist':
+        found.append(
+            f'the robot file says robot.driver.cmd_vel_type "{profile.driver.cmd_vel_type}", '
+            'the mux publishes twist'
         )
     method = profile.odometry.method
     if odometry is not None and (method or 'external') != odometry:

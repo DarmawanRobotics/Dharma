@@ -92,11 +92,52 @@ def test_shipped_robot_file_describes_one_lidar():
     assert profile.odometry.method == 'fast_lio'
 
 
-@pytest.mark.parametrize('name', ['airy2', 'livox3', 'ouster1'])
-def test_example_robots_are_valid(name):
+# name -> (lidars, adapter, frame policy, estimator, driver namespace, cmd_vel, command type)
+EXAMPLES = {
+    'airy2': (
+        ['front', 'rear'],
+        'pointcloud2',
+        'check',
+        'fast_lio',
+        'robot',
+        '/robot/cmd_vel',
+        'twist',
+    ),
+    'livox3': (
+        ['front', 'left', 'right'],
+        'livox_custom',
+        'override',
+        'fast_lio',
+        '',
+        '/cmd_vel',
+        'twist_stamped',
+    ),
+    'ouster1': (['main'], 'pointcloud2', 'check', '', 'robot', '/robot/cmd_vel', 'twist'),
+}
+
+
+@pytest.mark.parametrize('name', sorted(EXAMPLES))
+def test_example_robots_are_read_as_written(name):
+    lidars, adapter, policy, method, namespace, cmd_vel, cmd_type = EXAMPLES[name]
     profile, sensors = bringup.robot_description(str(DATA / f'{name}.yaml'))
     assert profile.name == name
-    assert sensors.lidars
+    assert [n for n, _ in sensors.lidars] == lidars
+    assert {(lidar.type, lidar.frame_policy) for _, lidar in sensors.lidars} == {(adapter, policy)}
+    assert len({lidar.topic for _, lidar in sensors.lidars}) == len(lidars)  # one topic each
+    assert len({lidar.frame for _, lidar in sensors.lidars}) == len(lidars)
+    assert profile.odometry.method == method
+    assert profile.odometry.lidars == (lidars[0],)
+    assert profile.odometry.imu == next(n for n, _ in sensors.imus)
+    assert profile.driver.namespace == namespace
+    assert profile.driver.topic('cmd_vel') == cmd_vel
+    assert profile.driver.cmd_vel_type == cmd_type
+
+
+def test_example_robots_write_what_the_estimator_publishes_only_without_a_preset():
+    ouster, _ = bringup.robot_description(str(DATA / 'ouster1.yaml'))
+    assert (ouster.odometry.topic, ouster.odometry.urdf_frame) == ('/lio/odometry', 'os_imu')
+    livox, _ = bringup.robot_description(str(DATA / 'livox3.yaml'))
+    assert (livox.driver.topic('odom'), livox.driver.topic('battery')) == ('/wheel/odom', '')
 
 
 def profile_file(tmp_path, robot: dict, **sections) -> str:
@@ -191,10 +232,10 @@ def test_robot_file_holds_only_the_shared_and_bringup_sections(tmp_path):
         bringup.robot_description(profile_file(tmp_path, one_lidar(), planner_node=planner))
 
 
-def test_unused_bringup_names_every_key_of_the_section():
-    section = {'urdf': 'u', 'launch': ['a/b.launch.py'], 'run': {'lidar': 'x'}}
+def test_unused_bringup_names_the_set_keys_of_the_section():
+    section = {'urdf': 'u', 'launch': ['a/b.launch.py'], 'run': ['']}
     data = {'/**': {'ros__parameters': {}}, 'bringup': {'ros__parameters': section}}
-    assert bringup.unused_bringup(data) == ['launch', 'run.lidar', 'urdf']
+    assert bringup.unused_bringup(data) == ['launch', 'urdf']  # run [""]: none
     assert bringup.unused_bringup({'/**': {'ros__parameters': {}}}) == []
 
 
@@ -203,22 +244,66 @@ def test_example_robot_bringup_sections_are_reported_unused():
     assert bringup.unused_bringup(data) == ['launch', 'run', 'urdf']
 
 
+@pytest.mark.parametrize(
+    ('section', 'named'),
+    [
+        ({'drivers': ['a']}, r'bringup\.drivers'),
+        ({'run': {'lidar': 'x'}}, r'bringup\.run'),
+        ({'launch': 'a/b.launch.py'}, r'bringup\.launch'),
+        ({'launch': ['a', 3]}, r'bringup\.launch'),
+        ({'urdf': ['a.urdf']}, r'bringup\.urdf'),
+    ],
+)
+def test_robot_file_bringup_section_is_checked(tmp_path, section, named):
+    path = profile_file(tmp_path, one_lidar(), bringup={'ros__parameters': section})
+    with pytest.raises(BringupError, match=named):
+        bringup.robot_description(path)
+
+
+def test_robot_file_bringup_section_takes_the_template_empties(tmp_path):
+    section = {'urdf': '', 'launch': [''], 'run': ['']}
+    path = profile_file(tmp_path, one_lidar(), bringup={'ros__parameters': section})
+    assert bringup.robot_description(path)[1].lidar('main').frame == 'lidar'
+
+
 NS = 'the robot file says robot.driver.namespace "{}", the launch uses robot_ns:={}'
 ODOM = 'the robot file says robot.odometry.method "{}", the launch uses odometry:={}'
+TOPIC = 'the robot file says robot.driver.{}_topic "{}", the launch uses {}'
+STAMPED = 'the robot file says robot.driver.cmd_vel_type "twist_stamped", the mux publishes twist'
+
+
+def topics(described: str, used: str) -> list[str]:
+    names = ('cmd_vel', 'odom', 'battery')
+    return [TOPIC.format(n, f'{described}/{n}', f'{used}/{n}') for n in names]
 
 
 @pytest.mark.parametrize(
     ('name', 'robot_ns', 'odometry', 'expected'),
     [
         ('airy2', 'robot', 'fast_lio', []),
-        ('livox3', 'robot', 'fast_lio', [NS.format('', 'robot')]),
+        (
+            'livox3',
+            'robot',
+            'fast_lio',
+            [
+                NS.format('', 'robot'),
+                TOPIC.format('cmd_vel', '/cmd_vel', '/robot/cmd_vel'),
+                TOPIC.format('odom', '/wheel/odom', '/robot/odom'),
+                TOPIC.format('battery', '', '/robot/battery'),
+                STAMPED,
+            ],
+        ),
         ('ouster1', 'robot', 'fast_lio', [ODOM.format('', 'fast_lio')]),
         ('ouster1', 'robot', 'external', []),  # empty: the bringup starts no estimator
         (
             'airy2',
             'fleet/r1',
             'leg_kilo',
-            [NS.format('robot', 'fleet/r1'), ODOM.format('fast_lio', 'leg_kilo')],
+            [
+                NS.format('robot', 'fleet/r1'),
+                *topics('/robot', '/fleet/r1'),
+                ODOM.format('fast_lio', 'leg_kilo'),
+            ],
         ),
         ('ouster1', 'robot', None, []),  # sim: the simulator is the odometry
     ],

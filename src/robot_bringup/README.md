@@ -45,14 +45,16 @@ What the launch does:
 
 1. Validates every argument and the robot file (`dharma_utils.robot.RobotProfile` and the
    sensor sections of `dharma_utils.robot.sensors`: unknown names, out-of-range values, a section
-   of an unlisted sensor, and sections besides `/**` and `bringup` stop the launch with the
+   of an unlisted sensor, sections besides `/**` and `bringup`, and in `bringup` a parameter
+   other than `urdf` (a string), `launch` and `run` (lists of strings) stop the launch with the
    reason); the start line names the described LiDARs and odometry method. A field that must be
    measured (`base_height`, the footprint and the limits, `bringup.MEASURED`) and is missing from
    `robot_params` stops the launch too; the error names every missing one. The launch still
-   follows `robot_ns` and `odometry`: it warns when `robot.driver.namespace` or
+   follows `robot_ns`, `odometry` and a `Twist` command: it warns when `robot.driver.namespace`,
+   a driver topic (resolved: `/<namespace>/cmd_vel`, `odom`, `battery`), `cmd_vel_type` or
    `robot.odometry.method` say otherwise (empty method equals `external`; the simulator's
-   odometry is not compared), and it names every parameter of the `bringup` section as not used
-   yet (start those drivers elsewhere, e.g. with `robot_driver`).
+   odometry is not compared), and it names every set parameter of the `bringup` section as not
+   used yet (start those drivers elsewhere, e.g. with `robot_driver`).
 2. Merges `config/stack.yaml` (+ `config/sim.yaml`) and `params_file` into one parameter file
    (later wins, parameter by parameter), adds every started node to the health monitor's
    `nodes.expected` (names already listed there, e.g. the driver's, are kept) and the driver's

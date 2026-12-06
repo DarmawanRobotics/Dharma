@@ -9,16 +9,14 @@ versions follow [SemVer](https://semver.org).
 
 - The robot file describes the driver, the sensors and the odometry source: `config/robot.yaml`
   states today's robot under `robot.driver`, `robot.sensors` (one LiDAR and one IMU called
-  `main`, each in its own section) and `robot.odometry` (FAST-LIO on `main`). The bringup
-  validates the description at launch (`bringup.robot_description`: a section of an unlisted
-  sensor, an unknown field, a missing topic or frame, odometry naming an unlisted sensor, and
-  sections besides `/**` and `bringup` stop the launch with the parameter named) and the start
-  line lists the LiDARs and the described odometry method. No node acts on it yet, so the launch
-  warns where it does not follow the file: a `robot.driver.namespace` other than `robot_ns`, a
-  `robot.odometry.method` other than `odometry` (empty equals `external`; not compared in the
-  simulator), and every parameter of the `bringup` section (drivers and launch files written
-  there are not started yet). The guide's Robot Profile page documents the format; three example
-  robots sit in the bringup's test data.
+  `main`, each in its own section) and `robot.odometry` (FAST-LIO on `main`), and the start line
+  lists the LiDARs and the described odometry method. No node acts on it yet, so the launch warns
+  where it does not follow the file: a `robot.driver.namespace` other than `robot_ns`, a driver
+  topic other than `/<robot_ns>/cmd_vel`, `odom` or `battery`, `cmd_vel_type: twist_stamped`
+  (the mux publishes `Twist`), a `robot.odometry.method` other than `odometry` (empty equals
+  `external`; not compared in the simulator), and every set parameter of the `bringup` section
+  (drivers and launch files written there are not started yet). The guide's Robot Profile page
+  documents the format; three example robots sit in the bringup's test data.
 - A dead-code check in the `experiments` job: `experiments/test/test_dead_code.py` fails when a
   public `dharma_utils` name (the `__all__` of its subpackages) has no caller in the stack, the
   bringup, the experiments or the scripts. A check inside `dharma_utils` cannot see the other
@@ -86,6 +84,12 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- **Breaking:** the bringup checks the description in the robot file (`bringup.robot_description`)
+  and stops the launch, naming the parameter, on a section of an unlisted sensor, an unknown
+  sensor field, a LiDAR without `topic` or `frame`, `odometry.lidars` or `odometry.imu` naming an
+  unlisted sensor, a section besides `/**` and `bringup` (node overrides belong in the stack
+  file), and in `bringup` a parameter other than `urdf` (a string), `launch` and `run` (lists of
+  strings). A robot file that launched before with node sections in it no longer does.
 - The template's `config/robot.yaml` marks every field that must be measured on the robot
   (`base_height`, the footprint and the limits) with `# measured`, and points the three braking
   values to the brake test (`scripts/brake_test.py`). The Robot Profile guide has a "Required
