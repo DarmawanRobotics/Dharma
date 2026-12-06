@@ -60,6 +60,9 @@ public:
   /// remote is the fully qualified name of the node whose parameters are used.
   ParametersClient(const rclcpp::Node::SharedPtr & node, const std::string & remote);
 
+  /// True when every parameter service the panel uses answers (Foxy: describe included).
+  bool ready() const;
+
   /// Descriptors of names, in the same order; callback runs on the node's executor.
   void describe(const std::vector<std::string> & names, DescribeCallback callback);
 

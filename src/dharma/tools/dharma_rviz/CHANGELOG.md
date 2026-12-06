@@ -37,6 +37,12 @@ follow [SemVer](https://semver.org).
 - Tuning: the node list is filled from the running graph instead of a hard-coded list of
   root-namespace names (`/planner_node`, ...), which failed with "not running" under the bringup
   namespace and duplicated node names owned by other packages.
+- Tuning: switching the implementation (`controller` / `policy`) rebuilds the form and drops
+  edits still waiting for Apply; the status line now says `N pending change(s) discarded`
+  instead of losing them silently.
+- Tuning on Foxy: Load waits until the separate `describe_parameters` client also sees the node
+  (`compat::ParametersClient::ready`); a request sent before it matched could be lost and Load
+  failed with "did not answer" after 5 s.
 - Build with GCC 15 (no `-include cstdint` needed): `<cstdint>` included where fixed-width
   integers are used and before the ROS headers in `tuning/param_yaml.hpp` (Humble's generated
   messages rely on it); the vendored gtest targets get it as a precompiled header.

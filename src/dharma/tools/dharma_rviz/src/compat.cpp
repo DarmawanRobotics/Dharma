@@ -14,6 +14,17 @@ ParametersClient::ParametersClient(const rclcpp::Node::SharedPtr & node, const s
 #endif
 }
 
+bool ParametersClient::ready() const
+{
+#if DHARMA_RVIZ_LEGACY_RCLCPP
+  // Foxy's service_is_ready() does not know the separate describe client: a request sent before
+  // it matches the server can be lost.
+  return service_is_ready() && describe_client_->service_is_ready();
+#else
+  return service_is_ready();
+#endif
+}
+
 void ParametersClient::describe(const std::vector<std::string> & names, DescribeCallback callback)
 {
 #if DHARMA_RVIZ_LEGACY_RCLCPP
