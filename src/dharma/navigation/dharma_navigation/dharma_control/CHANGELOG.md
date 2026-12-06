@@ -44,6 +44,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- `package.xml` declares what the package imports: `ament_index_python` (launch) and
+  `python3-yaml` (launch test). A test (`check_manifest` of dharma_utils) compares the imports
+  with `package.xml`.
 - With `use_health_limit`, a missing or stale `health/status` no longer means full speed: the
   mux scales by the new `health_stale_scale` (default 0: stop), never above the last requested
   scale, logs a warning and reports the limit in `control/status` `speed_scale`, also while
