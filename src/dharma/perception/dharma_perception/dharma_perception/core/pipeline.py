@@ -11,7 +11,7 @@ import numpy as np
 from dharma_perception.core.config import PerceptionConfig
 from dharma_perception.core.depth import DepthCloud
 from dharma_perception.core.filtering import Obstacles
-from dharma_perception.core.fusion import REWIND_SEC, Timeline, newest, unite
+from dharma_perception.core.fusion import REWIND_SEC, Timeline, newest, unite, unmergeable
 from dharma_perception.core.memory import ObstacleMemory
 from dharma_perception.core.sectors import SectorLayout, kth_ranges
 from dharma_perception.core.stage import Filtered, Frame, filter_cloud
@@ -68,6 +68,7 @@ class SectorPipeline:
         if not sets:
             return self.blocked('no cloud')
         reasons = [s.reason for s in sets if s.reason]
+        reasons += [r for r in [unmergeable(sets, self.config.input.timeout_sec)] if r]
         if reasons:
             return self.blocked('; '.join(reasons))
         d = self.config.depth

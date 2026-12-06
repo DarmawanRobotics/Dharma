@@ -67,9 +67,10 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    cell (lowest point within `ground_max_step`) for ramps and thresholds.
    Steps 3 to 5 run per cloud (`core/stage.py`); a blind cloud or missing leveling blocks.
 6. **Sectors.** The obstacle points of the clouds are merged first (`core/fusion.py`): an older
-   set is moved to the newest set's pose through odom. Each sector's range is then the `k`-th
-   nearest point (`front.k`, `safety.k`, default 2): a single dust return does not stop the
-   robot; a sector with fewer than k points is free.
+   set is moved to the newest set's pose through odom. Several sets block when one has no odom
+   pose or is older than `input.timeout_sec` relative to the newest. Each sector's range is the
+   `k`-th nearest point (`front.k`, `safety.k`, default 2): a single dust return does not stop
+   the robot; a sector with fewer than k points is free.
 7. **Obstacle memory.** Confirmed safety points are kept in the odom frame for
    `memory.memory_sec` and merged into the safety scan while they are hidden below the lowest
    beam (`memory.lower_fov_deg`) of every sensor. An odometry jump clears the memory, and so

@@ -24,15 +24,30 @@ def unite(sets: Sequence[Filtered]) -> Obstacles:
     """Return the obstacle points of every set in the newest set's base frame."""
     if len(sets) == 1:
         return sets[0].obstacles
+    if any(s.odom_base is None for s in sets):
+        raise ValueError('every set needs an odom pose to be moved to the newest one')
     last = newest(sets)
     xy, height = [np.empty((0, 2))], [np.empty(0)]
     for s in sets:
         points = s.obstacles.xy
-        if s is not last and s.odom_base is not None and last.odom_base is not None:
+        if s is not last:
             points = last.odom_base.inverse().apply(s.odom_base.apply(points))  # through odom
         xy.append(np.asarray(points, dtype=float).reshape(-1, 2))
         height.append(np.asarray(s.obstacles.height, dtype=float).reshape(-1))
     return Obstacles(np.vstack(xy), np.concatenate(height))
+
+
+def unmergeable(sets: Sequence[Filtered], max_age: float) -> str:
+    """Return why several sets cannot be merged (no odom pose, too old); empty: they can."""
+    if len(sets) < 2:
+        return ''
+    if any(s.odom_base is None for s in sets):
+        return 'a cloud has no odom pose (odom -> base TF): its points cannot be moved'
+    stamp = newest(sets).stamp
+    age = max(stamp - s.stamp for s in sets)
+    if age > max_age:
+        return f'a cloud is {age:.2f} s older than the newest (input.timeout_sec {max_age:g} s)'
+    return ''
 
 
 class Timeline:

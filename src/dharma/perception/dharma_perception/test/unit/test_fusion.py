@@ -130,6 +130,28 @@ def test_one_sensor_stamped_older_clears_the_memory_as_before():
     assert later.safety.min() > 2.5  # the box is forgotten, only the walls remain
 
 
+def test_sets_without_an_odom_pose_are_not_merged():
+    """Several sets block with a reason when one has no odom pose, instead of mixing frames."""
+    pipeline = SectorPipeline(PerceptionConfig(), ROBOT)
+    older = Filtered(Obstacles(np.array([[2.0, 0.0]] * 2), np.full(2, 0.3)), 0.0, None, VIEW)
+    result = pipeline.merge([older, seen([[1.5, 0.0]] * 2, stamp=0.1)], None)
+    assert 'odom' in result.blocked_reason
+    assert np.all(result.safety == pipeline.safety.blocked())
+    with pytest.raises(ValueError):
+        unite([older, seen([[1.5, 0.0]], stamp=0.1)])
+
+
+def test_a_set_older_than_the_input_timeout_is_not_merged():
+    """A set older than input.timeout_sec relative to the newest blocks, it is not current."""
+    pipeline = SectorPipeline(PerceptionConfig(), ROBOT)
+    timeout = pipeline.config.input.timeout_sec
+    stale = seen([[2.0, 0.0]] * 2, stamp=10.0 - timeout - 0.1)
+    result = pipeline.merge([stale, seen([[1.5, 0.0]] * 2, stamp=10.0)], None)
+    assert 'older than the newest' in result.blocked_reason
+    fresh = seen([[2.0, 0.0]] * 2, stamp=10.0 - timeout + 0.1)
+    assert not pipeline.merge([fresh, seen([[1.5, 0.0]] * 2, stamp=10.0)], None).blocked_reason
+
+
 def test_a_remembered_point_one_sensor_sees_is_not_hidden():
     """The memory keeps a point only while it is below the lowest beam of every sensor."""
     memory = ObstacleMemory(memory_sec=5.0, radius=5.0, resolution=0.05, max_cells=100)
