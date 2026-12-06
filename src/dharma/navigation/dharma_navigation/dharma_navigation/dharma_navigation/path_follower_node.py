@@ -28,7 +28,7 @@ from dharma_navigation.utils.control_check import ControlFieldCheck
 from dharma_navigation.utils.hooks import FollowerHooks
 from dharma_navigation.utils.outputs import FollowerOutputs
 from dharma_navigation.utils.pose_wait import wait_for_pose
-from dharma_utils.ros import COMMAND, LATCHED, SENSOR, DharmaNode, run
+from dharma_utils.ros import COMMAND, LATCHED, SENSOR, DharmaNode, compat, run
 from dharma_utils.ros.time import monotonic
 
 
@@ -74,8 +74,7 @@ class PathFollowerNode(DharmaNode):
             callback_group=group)  # fmt: skip
         sub(LocalizationStatus, 'localization/status', self.locked(self.on_localization), LATCHED,
             callback_group=group)  # fmt: skip
-        self.battery_sub = sub(BatteryState, 'battery', self.locked(self.on_battery), SENSOR,
-                               callback_group=group)  # fmt: skip
+        sub(BatteryState, 'battery', self.locked(self.on_battery), SENSOR, callback_group=group)
         sub(Odometry, 'odom', self.on_odom, SENSOR, callback_group=group)
         srv = self.create_service
         srv(SetPath, 'navigation/set_path', self.locked(self.on_set_path), callback_group=group)
@@ -248,7 +247,8 @@ class PathFollowerNode(DharmaNode):
         problem = self.follower.on_battery(float(msg.percentage))
         if problem and not self.battery_warned:
             self.battery_warned = True
-            self.log.warning(f'battery {problem}', topic=self.battery_sub.topic_name)
+            topic = compat.resolve_topic_name(self, 'battery')
+            self.log.warning(f'battery {problem}', topic=topic)
 
     def on_config(self, old, new):
         """Apply new parameters (under the state lock)."""
