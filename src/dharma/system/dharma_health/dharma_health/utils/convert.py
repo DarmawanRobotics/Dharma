@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from diagnostic_msgs.msg import DiagnosticArray
+from rclpy.qos import DurabilityPolicy, ReliabilityPolicy
 
+from dharma_health.core.checks.driver import Endpoint
+from dharma_health.core.checks.nodes import qualified
 from dharma_health.core.checks.state import ControlInput, LocalizationInput, OdometryInput
 from dharma_health.core.report import Report
 from dharma_interfaces.msg import ControlStatus, HealthStatus, LocalizationStatus, OdometryStatus
@@ -25,6 +28,17 @@ def localization_input(msg: LocalizationStatus) -> LocalizationInput:
 def control_input(msg: ControlStatus) -> ControlInput:
     """Return the core input of a ControlStatus."""
     return ControlInput(bool(msg.estop), tuple(msg.estop_reasons), int(msg.field))
+
+
+def endpoint(info) -> Endpoint:
+    """Return the core endpoint of a TopicEndpointInfo (get_*_info_by_topic)."""
+    qos = info.qos_profile
+    return Endpoint(
+        qualified(info.node_name, info.node_namespace),
+        info.topic_type,
+        reliable=qos.reliability == ReliabilityPolicy.RELIABLE,
+        transient_local=qos.durability == DurabilityPolicy.TRANSIENT_LOCAL,
+    )
 
 
 def health_status(report: Report, stamp) -> HealthStatus:

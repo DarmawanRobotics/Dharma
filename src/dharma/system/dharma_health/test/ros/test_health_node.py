@@ -3,19 +3,23 @@
 from __future__ import annotations
 
 import time
+from types import SimpleNamespace
 
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
-from geometry_msgs.msg import TransformStamped
+from geometry_msgs.msg import TransformStamped, Twist, TwistStamped
 import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from rclpy.serialization import serialize_message
 from sensor_msgs.msg import PointCloud2
 from tf2_ros import TransformBroadcaster
 
+from dharma_health.core.checks.driver import Endpoint
 from dharma_health.core.checks.state import Field, LocalizationState, OdometryState
 from dharma_health.core.stamp import cdr_stamp
 from dharma_health.health_monitor_node import HealthMonitorNode
+from dharma_health.utils.convert import endpoint
 from dharma_interfaces.msg import (
     ControlStatus,
     HealthStatus,
@@ -47,6 +51,7 @@ class Rig:
             Parameter('startup_grace_sec', value=0.0),
             Parameter('sensors.discover_period_sec', value=0.2),
             Parameter('tf.enabled', value=tf),
+            Parameter('driver.enabled', value=False),
             *QUIET_SYSTEM,
             *overrides,
         ]
@@ -87,6 +92,14 @@ class Rig:
             self.cloud.publish(cloud)
             self.scan.publish(SectorScan(angle_increment=0.1, range_max=10.0, ranges=[5.0] * 8))
             self.spin(1.0 / hz)
+
+    def spin_until(self, condition, seconds: float = 5.0) -> bool:
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if condition():
+                return True
+            self.spin(0.05)
+        return condition()
 
     def diagnostic(self, name: str) -> DiagnosticStatus | None:
         last = self.diagnostics.last
@@ -192,6 +205,74 @@ def test_tf_edge_with_a_steady_offset_is_a_clock_problem():
         assert 'steady (source clock offset?)' in diag.message
     finally:
         stop_rig(rig)
+
+
+def test_driver_contract_names_topic_type_and_qos():
+    """A1: no driver, a wrong type and an incompatible QoS each give a named error."""
+    overrides = [
+        Parameter('driver.enabled', value=True),
+        Parameter('robot.driver.namespace', value='health_driver'),
+        Parameter('robot.driver.odom_topic', value=''),
+        Parameter('robot.driver.battery_topic', value=''),
+    ]
+    rig = start_rig('health_driver', overrides=overrides)
+    topic = '/health_driver/cmd_vel'
+
+    def says(text):
+        diag = rig.diagnostic('driver:cmd_vel')
+        return diag is not None and text in diag.message
+
+    try:
+        assert rig.spin_until(lambda: says(f'no driver subscribes {topic}'))
+        assert rig.diagnostic('driver:cmd_vel').level == DiagnosticStatus.ERROR
+        assert rig.diagnostic('driver:odom') is None
+        stamped = rig.helper.create_subscription(TwistStamped, topic, lambda _: None, 10)
+        assert rig.spin_until(lambda: says('uses geometry_msgs/msg/TwistStamped'))
+        rig.helper.destroy_subscription(stamped)
+        best_effort = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
+        mux = rig.helper.create_publisher(Twist, topic, best_effort)
+        rig.helper.create_subscription(Twist, topic, lambda _: None, 10)
+        assert rig.spin_until(lambda: says('QoS incompatible'))
+        assert 'publishes best effort' in rig.diagnostic('driver:cmd_vel').message
+        rig.helper.destroy_publisher(mux)
+        assert rig.spin_until(lambda: says(f'{topic} ok'))
+        assert rig.diagnostic('driver:cmd_vel').level == DiagnosticStatus.OK
+    finally:
+        stop_rig(rig)
+
+
+def test_invalid_driver_topic_is_named_and_status_still_published():
+    """A typo in robot.driver names the topic instead of stopping health/status."""
+    overrides = [
+        Parameter('driver.enabled', value=True),
+        Parameter('robot.driver.namespace', value='health_bad_driver'),
+        Parameter('robot.driver.cmd_vel_topic', value='cmd vel'),
+        Parameter('robot.driver.odom_topic', value=''),
+        Parameter('robot.driver.battery_topic', value=''),
+    ]
+    rig = start_rig('health_bad_driver', overrides=overrides)
+    try:
+        assert rig.spin_until(lambda: rig.diagnostic('driver:cmd_vel') is not None)
+        diag = rig.diagnostic('driver:cmd_vel')
+        assert diag.level == DiagnosticStatus.ERROR
+        assert 'cannot read /health_bad_driver/cmd vel' in diag.message
+        assert rig.status.last is not None and rig.status.last.level == HealthStatus.ERROR
+    finally:
+        stop_rig(rig)
+
+
+def test_endpoint_qos_on_every_distro():
+    """Foxy names the policies RMW_QOS_POLICY_*: compare members, not names."""
+    qos = QoSProfile(
+        depth=1,
+        reliability=ReliabilityPolicy.RELIABLE,
+        durability=DurabilityPolicy.TRANSIENT_LOCAL,
+    )
+    info = SimpleNamespace(node_name='d', node_namespace='/r', topic_type='t', qos_profile=qos)
+    assert endpoint(info) == Endpoint('/r/d', 't', reliable=True, transient_local=True)
+    qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
+    info = SimpleNamespace(node_name='d', node_namespace='/', topic_type='t', qos_profile=qos)
+    assert endpoint(info) == Endpoint('/d', 't', reliable=False, transient_local=False)
 
 
 def test_parameters_are_validated_and_live():
