@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>dharma_bridge</name>
+  <version>0.2.0</version>
+  <description>Dharma bridge: the robot side of the handheld teleop protocol v2 (sealed UDP sessions), a remote source of the control mux.</description>
+  <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
+  <license>Apache-2.0</license>
+  <url type="repository">https://github.com/DarmawanRobotics/dharma_bridge</url>
+
+  <exec_depend>dharma_utils</exec_depend>
+  <exec_depend>dharma_interfaces</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
