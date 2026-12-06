@@ -67,7 +67,7 @@ def _robot_setup(context, package: str) -> list:
     """Validate the arguments and build the robot driver and the stack."""
     arg = lu.performer(context)
     options, notes = lu.resolve(arg, package)
-    driver = lu.driver_action(arg('robot_driver'), options)
+    driver = lu.driver_action(options)
     actions = [*notes] + ([driver] if driver is not None else [])
     return actions + [lu.include_action(i) for i in stack.compose(options)]
 

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from dharma_bringup import bringup
+from dharma_bringup import bringup, stack
 
 BringupError = bringup.BringupError
 
@@ -27,7 +27,7 @@ def test_truthy():
 def test_namespace():
     assert bringup.resolve_namespace('/robot/') == 'robot'
     assert bringup.resolve_namespace('fleet/r1') == 'fleet/r1'
-    assert bringup.resolve_namespace('') == bringup.DEFAULT_ROBOT_NS
+    assert bringup.resolve_namespace('') == stack.Options.robot_ns
     for bad in ('1robot', 'ro bot', 'a//b', 'r-1'):
         with pytest.raises(BringupError, match='robot_ns'):
             bringup.resolve_namespace(bad)

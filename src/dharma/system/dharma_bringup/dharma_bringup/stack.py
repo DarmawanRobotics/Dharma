@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from dharma_utils.config import param
+
 HEALTH_NODE = 'health_monitor_node'
 ROUTE_NODE = 'path_loader_node'  # loads taught routes from sites_dir
 # Health watches the driver's battery: below 0.5 Hz (or never) is a warning; 0: no stamp check.
@@ -21,22 +23,25 @@ class Include:
 
 @dataclass(frozen=True)
 class Options:
-    """The resolved bringup arguments."""
+    """The bringup arguments: each field is a launch argument, its default the launch default."""
 
-    robot_params: str
-    params_file: str
-    robot_ns: str = 'robot'
-    odometry: str = 'fast_lio'
-    use_sim_time: str = ''
-    log_level: str = 'info'
-    site: str = ''
-    sites_dir: str = ''
-    start_mapping: bool = False
-    fiducials: bool = True
-    fiducials_detector: str = 'apriltag'  # apriltag | aruco
-    camera_image: str = ''
-    camera_info: str = ''
-    health: bool = True
+    robot_params: str = param(
+        '', doc='robot profile (robot.* parameters); empty: config/robot.yaml'
+    )
+    params_file: str = param('', doc='parameters on top of config/stack.yaml; empty: none')
+    use_sim_time: str = param('', doc='true | false; empty: from the parameter files')
+    log_level: str = param('info', doc='debug, info, warn, error')
+    robot_ns: str = param('robot', doc='driver namespace (/<ns>/cmd_vel, odom)')
+    robot_driver: str = param('', doc='<package>[/<file>.launch.py]; empty: started elsewhere')
+    odometry: str = param('fast_lio', doc='fast_lio | leg_kilo | external')
+    site: str = param('', doc='site to load (or to map); empty: from the files or the last one')
+    sites_dir: str = param('', doc='sites directory; empty: from the parameter files')
+    start_mapping: bool = param(False, doc='true: map `site` from the start when it is new')
+    fiducials: bool = param(True, doc='camera throttle + tag detector')
+    fiducials_detector: str = param('apriltag', doc='apriltag (apriltag_ros) | aruco')
+    camera_image: str = param('', doc='camera image topic; empty: the perception default')
+    camera_info: str = param('', doc='camera info topic; empty: the perception default')
+    health: bool = param(True, doc='start the health monitor')
 
 
 # component -> (package, launch file, nodes it starts, by node name)

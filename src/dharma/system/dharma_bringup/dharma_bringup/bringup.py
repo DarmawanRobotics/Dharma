@@ -8,11 +8,11 @@ import tempfile
 
 import yaml
 
+from dharma_bringup.stack import Options
 from dharma_utils.config import ConfigError, build, entries
 from dharma_utils.io import valid_name
 from dharma_utils.robot import RobotProfile
 
-DEFAULT_ROBOT_NS = 'robot'
 ODOMETRY_METHODS = ('fast_lio', 'leg_kilo', 'external')  # external: simulator, own estimator
 NAMESPACE_RE = re.compile(r'^[A-Za-z][A-Za-z0-9_]*(/[A-Za-z][A-Za-z0-9_]*)*$')
 # robot_driver: '<package>' or '<package>/<file>.launch.(py|xml|yaml)'
@@ -35,15 +35,15 @@ def truthy(value) -> bool:
 
 def resolve_namespace(value: str) -> str:
     """Return the robot driver namespace without slashes around it, e.g. 'robot'."""
-    ns = str(value).strip().strip('/') or DEFAULT_ROBOT_NS
+    ns = str(value).strip().strip('/') or Options.robot_ns
     if not NAMESPACE_RE.match(ns):
         raise BringupError(f'robot_ns:={value!r} is not a valid ROS namespace')
     return ns
 
 
 def resolve_odometry(value: str) -> str:
-    """Return a valid odometry method (empty: fast_lio)."""
-    method = str(value).strip().lower() or ODOMETRY_METHODS[0]
+    """Return a valid odometry method (empty: the Options default)."""
+    method = str(value).strip().lower() or Options.odometry
     if method not in ODOMETRY_METHODS:
         raise BringupError(f'odometry:={value!r}, use one of {", ".join(ODOMETRY_METHODS)}')
     return method
@@ -51,7 +51,7 @@ def resolve_odometry(value: str) -> str:
 
 def resolve_detector(value: str) -> str:
     """Return the tag detector: apriltag or aruco."""
-    detector = (value or 'apriltag').strip().lower()
+    detector = str(value).strip().lower() or Options.fiducials_detector
     if detector not in ('apriltag', 'aruco'):
         raise BringupError(f'fiducials_detector: {value!r}, use apriltag or aruco')
     return detector

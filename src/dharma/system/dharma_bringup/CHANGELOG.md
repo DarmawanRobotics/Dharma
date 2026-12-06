@@ -15,6 +15,14 @@ versions follow [SemVer](https://semver.org).
   `robot_bringup`. A keyword default that names no launch argument stops the launch.
   `dharma_bringup` declares the stack packages it starts, so a product depends on it alone.
 
+### Changed
+
+- Every launch argument default is defined once, as a field default of the typed
+  `stack.Options` (through `dharma_utils.config.param`); the declared launch arguments and their
+  descriptions are generated from it, and an empty `robot_ns`, `odometry`, `log_level` or
+  `fiducials_detector` falls back to the same field. `Options` gains `robot_driver`, and
+  `bringup.DEFAULT_ROBOT_NS` is gone (use `stack.Options.robot_ns`).
+
 ### Removed
 
 - `Include.remappings`: no component used it, and a remapping set by the composition would hide a
