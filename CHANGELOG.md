@@ -148,6 +148,10 @@ versions follow [SemVer](https://semver.org).
 
 ### Fixed
 
+- `scripts/start_tmux.sh robot` keeps the camera throttle and the tag detector:
+  `scripts/tmux/robot.yaml` starts perception with `fiducials:=true` instead of relying on
+  `perception.launch.py`'s default, which dharma_perception #6 turns off. A test checks that
+  every tmux layout that starts perception passes `fiducials`.
 - The `experiments` job is green against the stack's `main` again. The rig builds the
   perception `Frame` by keyword (the ring field is gone), and the follower driver fills an empty
   `controller` from `robot.kinematics` as `path_follower_node` does. The dead-code check no longer
