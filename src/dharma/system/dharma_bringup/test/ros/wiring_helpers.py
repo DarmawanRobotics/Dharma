@@ -8,20 +8,13 @@ import shutil
 from launch import LaunchContext
 from launch.actions import GroupAction, IncludeLaunchDescription, LogInfo, OpaqueFunction
 from launch.utilities import normalize_to_list_of_substitutions, perform_substitutions
+from stub_product import PRODUCT, PRODUCT_ROOT, STUB
 
 from dharma_bringup import bringup, launch_utils, params, stack
 from dharma_bringup import launch as product_launch
 
-PRODUCT = 'my_bringup'  # a stub product: its config/ is test/product/config
-PRODUCT_ROOT = Path(__file__).resolve().parents[1] / 'product'
 DATA = Path(__file__).resolve().parents[1] / 'unit' / 'data'
 ROBOT = PRODUCT_ROOT / 'config' / 'robot.yaml'
-STUB = """from launch import LaunchDescription
-
-
-def generate_launch_description():
-    return LaunchDescription([])
-"""
 HEALTH_FILE = ('dharma_health', 'health_params.yaml')
 real_share = launch_utils.get_package_share_directory
 

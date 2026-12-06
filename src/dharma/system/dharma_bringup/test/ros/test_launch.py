@@ -8,7 +8,7 @@ from launch import LaunchContext
 from launch.actions import GroupAction, IncludeLaunchDescription, LogInfo, OpaqueFunction
 from launch.utilities import normalize_to_list_of_substitutions, perform_substitutions
 import pytest
-from stub_product import HEALTH, PRODUCT, PRODUCT_ROOT, STUB
+from stub_product import PRODUCT, PRODUCT_ROOT, STUB
 import yaml
 
 from dharma_bringup import bringup, launch_utils, params, stack
