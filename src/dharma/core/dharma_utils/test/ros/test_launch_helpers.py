@@ -293,9 +293,9 @@ def test_parameters_in_a_namespace_put_overrides_over_wildcard_defaults(
 
 
 def test_parameters_without_a_namespace_name_each_wildcard_section_on_foxy(tmp_path, monkeypatch):
-    """Without namespace= Foxy still gets the '/**/<node>' section under '/<node>'."""
+    """Without namespace= Foxy gets the '/**/<node>' section as '/**' in a copy for the node."""
     monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
     name = 'wildcard_root_probe'
     params = dl.parameters(name, _wildcard_defaults(tmp_path, name), overrides={'mode': 'set'})
-    assert list(yaml.safe_load(Path(params[0]).read_text())) == [f'/{name}']
+    assert list(yaml.safe_load(Path(params[0]).read_text())) == ['/**']
     assert _effective(params, name, ('mode', 'kept')) == {'mode': 'set', 'kept': 'd'}
