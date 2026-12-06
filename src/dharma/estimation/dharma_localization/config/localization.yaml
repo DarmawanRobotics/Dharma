@@ -3,7 +3,6 @@
 # Frames (map, odom, base_link) and base_height come from the product's robot.* parameters.
 localization_node:
   ros__parameters:
-    sites_dir: ~/dharma/map # localization/load_tags only accepts files inside this directory
     tags_file: "" # the site manager hands <site>/tags.json over with localization/load_tags
 
     # REP-105 bridge of the LiDAR-inertial odometry (FAST-LIO frames)

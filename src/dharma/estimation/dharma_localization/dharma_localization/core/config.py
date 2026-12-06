@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from dharma_utils.config import nested, param
+from dharma_utils.io import SITES_DIR
 
 GATE_CONFIDENCES = (0.95, 0.99, 0.999)
 
@@ -144,7 +145,7 @@ class LevelingConfig:
 class LocalizationConfig:
     """Frames of the bridge, files and rates of the localization node."""
 
-    sites_dir: str = param('~/dharma/map', live=False, doc='load_tags paths must be inside')
+    sites_dir: str = param(SITES_DIR, live=False, doc='load_tags paths must be inside')
     tags_file: str = param('', live=False, doc='tags file at start (empty: none until load_tags)')
     lio_odom_frame: str = param('camera_init', live=False, doc='LIO world frame')
     lio_body_frame: str = param('body', live=False, doc='LIO body frame (the IMU)')

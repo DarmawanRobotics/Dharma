@@ -100,7 +100,7 @@ parameter has a description, a unit and a range: `ros2 param describe /localizat
 
 | Parameter                                                | Default                                                   |                                                         |
 | -------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------- |
-| `sites_dir`                                              | `~/dharma/map`                                            | `load_tags` paths must resolve inside                   |
+| `sites_dir`                                              | `~/dharma/map` (`dharma_utils.io.SITES_DIR`)              | `load_tags` paths must resolve inside                   |
 | `tags_file`                                              | `""`                                                      | tags file at start (`~` and `$VAR` expanded)            |
 | `lio_odom_frame`, `lio_body_frame`, `imu_frame`          | `camera_init`, `body`, `livox_imu_frame`                  | the bridge                                              |
 | `publish_hz`, `pose_hz`                                  | `20`, `10`                                                | `map → odom`, `localization/pose`                       |
