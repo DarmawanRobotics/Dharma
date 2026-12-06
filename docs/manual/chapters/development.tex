@@ -265,8 +265,8 @@ Every repository carries the same \code{.github/workflows/ci.yml} (Fig.~\ref{fig
       \item \textbf{same-branch matching}: every dependency that has the branch under test on
         its origin is checked out at that branch, so a change spanning several repositories is
         built and tested together before it is merged;
-      \item \texttt{rosdep install} (skipping \code{livox_ros_driver2}, \code{fast_lio},
-        \code{legkilo}, which are built from source on robots; \code{loguru} from pip on Foxy);
+      \item \texttt{rosdep install} (skipping \code{fast_lio}, which \code{dharma_odometry}
+        declares and which is built from source on robots; \code{loguru} from pip on Foxy);
       \item \texttt{colcon build}, then \texttt{colcon test} of the repository's packages and
         \texttt{colcon test-result}.
     \end{enumerate}
