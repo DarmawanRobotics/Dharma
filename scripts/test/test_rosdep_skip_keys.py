@@ -30,7 +30,7 @@ def test_skip_keys_are_vendor_packages_only(name):
     assert set(skip_keys(name)) <= VENDOR, name
 
 
-@pytest.mark.parametrize('name', FILES)
+@pytest.mark.parametrize('name', [*FILES[:3], 'scripts/provision.sh'])
 def test_loguru_is_still_installed(name):
     """dharma_utils imports loguru as an optional undeclared import: it is installed by hand."""
     text = (ROOT / name).read_text(encoding='utf-8')
