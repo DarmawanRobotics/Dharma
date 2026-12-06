@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 from console_fixture import FakeEntry, provider, write_files
 import pytest
 
@@ -79,10 +81,112 @@ def test_layers_flatten_files_and_prefer_the_node_section(tmp_path):
 
 
 def test_a_wildcard_namespace_section_belongs_to_its_node():
+    assert parse_params({'/**/n': {'ros__parameters': {'a': 1}}}) == {'n': {'a': 1}}
+
+
+def test_two_sections_of_one_node_in_a_file_are_refused():
+    with pytest.raises(ParamsError, match='"/\\*\\*/n" and "n" are both sections of n'):
+        parse_params({'/**/n': {'ros__parameters': {'a': 1}}, 'n': {'ros__parameters': {'b': 2}}})
+    with pytest.raises(ParamsError, match='both sections of n'):
+        parse_params(
+            {'/**/n': {'ros__parameters': {'a': 1}}, '/m20/n': {'ros__parameters': {'b': 2}}},
+            namespace='m20',
+        )
+
+
+def test_a_site_file_with_two_sections_of_one_node_is_not_opened(tmp_path):
+    files = write_files(tmp_path)
+    with open(files['site'], 'w', encoding='utf-8') as f:
+        f.write('/**/n:\n  ros__parameters: {a: 1}\n/m20/n:\n  ros__parameters: {b: 2}\n')
+    product = Product(site_file=files['site'], namespace='m20')
+    with pytest.raises(ParamsError, match='both sections of n'):
+        open_session(product, lambda pkg: files['share'], [FakeEntry('demo', provider)])
+
+
+def test_a_full_name_section_belongs_to_its_node_in_the_robot_namespace():
     data = parse_params(
-        {'/**/n': {'ros__parameters': {'a': 1}}, 'n': {'ros__parameters': {'b': 2}}}
+        {
+            '/m20/n': {'ros__parameters': {'a': 1}},
+            '/**/m20/k': {'ros__parameters': {'b': 2}},
+            '/other/n': {'ros__parameters': {'c': 3}},
+            '/m20/**': {'ros__parameters': {'d': 4}},
+        },
+        namespace='/m20/',
     )
-    assert data == {'n': {'a': 1, 'b': 2}}
+    assert data == {'n': {'a': 1}, 'k': {'b': 2}, '/other/n': {'c': 3}, '*': {'d': 4}}
+
+
+def test_a_slashed_wildcard_section_is_the_robot_sub_node_under_a_namespace():
+    data = parse_params(
+        {
+            '/**/front/lidar': {'ros__parameters': {'a': 1}},
+            '/front/lidar': {'ros__parameters': {'b': 2}},
+            '/m20/rear/lidar': {'ros__parameters': {'c': 3}},
+        },
+        namespace='m20',
+    )
+    assert data == {'front/lidar': {'a': 1}, '/front/lidar': {'b': 2}, 'rear/lidar': {'c': 3}}
+
+
+def test_a_bare_section_is_not_the_node_under_a_namespace():
+    data = parse_params(
+        {
+            'n': {'ros__parameters': {'a': 1}},
+            '/k': {'ros__parameters': {'b': 2}},
+            '/m20/n': {'ros__parameters': {'c': 3}},
+        },
+        namespace='m20',
+    )
+    assert data == {'/n': {'a': 1}, '/k': {'b': 2}, 'n': {'c': 3}}
+
+
+def test_the_session_reports_a_bare_section_under_a_namespace(tmp_path):
+    files = write_files(tmp_path)
+    with open(files['stack'], encoding='utf-8') as f:
+        stack = f.read().replace('demo_node:', '/demo_node:', 1)
+    with open(files['stack'], 'w', encoding='utf-8') as f:
+        f.write(stack)
+    product = Product(site_file=files['site'], layers=(files['stack'],), namespace='m20')
+    s = open_session(product, lambda pkg: files['share'], [FakeEntry('demo', provider)])
+    rate = option(s, 'demo_node:rate_hz')
+    assert (s.store.value(rate), s.store.source(rate)) == (10.0, 'default')
+    for path, key in ((files['stack'], '/demo_node'), (files['site'], 'demo_node')):
+        assert (
+            f'{path}: section "{key}" is not applied: ROS reads it as /demo_node, '
+            'not /m20/demo_node; key it /**/demo_node'
+        ) in s.problems
+    s.store.set(rate, 25.0)
+    assert s.site_text().endswith('/**/demo_node:\n  ros__parameters:\n    rate_hz: 25.0\n')
+
+
+def test_nodes_of_one_name_in_other_namespaces_stay_apart():
+    data = parse_params(
+        {
+            '/front/lidar': {'ros__parameters': {'frame': 'f'}},
+            '/rear/lidar': {'ros__parameters': {'frame': 'r'}},
+            '/m20/**': {'ros__parameters': {'d': 4}},
+        }
+    )
+    assert data == {
+        'front/lidar': {'frame': 'f'},
+        'rear/lidar': {'frame': 'r'},
+        'm20/**': {'d': 4},
+    }
+
+
+def test_the_session_reads_and_edits_sections_under_the_robot_namespace(tmp_path):
+    files = write_files(tmp_path)
+    with open(files['site'], 'w', encoding='utf-8') as f:
+        f.write('/m20/demo_node:\n  ros__parameters:\n    rate_hz: 20.0\n')
+    product = Product(site_file=files['site'], layers=(files['stack'],), namespace='m20')
+    s = open_session(product, lambda pkg: files['share'], [FakeEntry('demo', provider)])
+    rate = option(s, 'demo_node:rate_hz')
+    assert (s.store.value(rate), s.store.source(rate)) == (20.0, 'site')
+    s.store.set(rate, 25.0)
+    assert s.site_text() == '/m20/demo_node:\n  ros__parameters:\n    rate_hz: 25.0\n'
+    s.committed(s.site_text())
+    s.store.reset(rate)
+    assert s.site_text() == ''
 
 
 def test_values_come_from_the_highest_layer(tmp_path):
@@ -168,3 +272,53 @@ def test_site_text_applies_edits_and_keeps_comments(tmp_path):
     s.committed(text)
     assert not s.dirty()
     assert s.store.source(option(s, 'demo_node:count')) == 'site'
+
+
+def test_on_foxy_a_wildcard_section_is_not_the_node():
+    data = parse_params(
+        {
+            '/**/n': {'ros__parameters': {'a': 1}},
+            '/m20/k': {'ros__parameters': {'b': 2}},
+            '/**': {'ros__parameters': {'c': 3}},
+        },
+        namespace='m20',
+        wildcard=False,
+    )
+    assert data == {'/**/n': {'a': 1}, 'k': {'b': 2}, '*': {'c': 3}}
+    plain = {'/**/n': {'ros__parameters': {'a': 1}}, 'n': {'ros__parameters': {'b': 2}}}
+    assert parse_params(plain, wildcard=False) == {'/**/n': {'a': 1}, 'n': {'b': 2}}
+
+
+def test_on_foxy_the_session_keys_new_sections_by_the_full_name(tmp_path):
+    files = write_files(tmp_path)
+    with open(files['site'], 'w', encoding='utf-8') as f:
+        f.write('/**/demo_node:\n  ros__parameters:\n    rate_hz: 20.0\n')
+    defaults = os.path.join(files['share'], 'config', 'demo.yaml')
+    with open(defaults, 'w', encoding='utf-8') as f:
+        f.write('/**/demo_node:\n  ros__parameters:\n    count: 5\n')
+    product = Product(site_file=files['site'], layers=(files['stack'],), namespace='m20')
+    found = [FakeEntry('demo', provider)]
+    s = open_session(product, lambda pkg: files['share'], found, wildcard=False)
+    rate, count = option(s, 'demo_node:rate_hz'), option(s, 'demo_node:count')
+    assert (s.store.value(rate), s.store.source(rate)) == (10.0, 'default')
+    assert s.store.value(count) == 5  # the launch helper rewrites the package defaults on Foxy
+    assert (
+        f'{files["site"]}: section "/**/demo_node" is not applied: Foxy matches a section only '
+        'by /** or by the full name; key it /m20/demo_node'
+    ) in s.problems
+    assert (
+        f'{files["stack"]}: section "demo_node" is not applied: ROS reads it as /demo_node, '
+        'not /m20/demo_node; key it /m20/demo_node'
+    ) in s.problems
+    s.store.set(rate, 25.0)
+    assert '/m20/demo_node:\n  ros__parameters:\n    rate_hz: 25.0\n' in s.site_text()
+
+
+def test_menuconfig_follows_the_distro_of_the_launch_helper(monkeypatch):
+    from dharma_console import cli
+    from dharma_utils.ros import launch
+
+    monkeypatch.setattr(launch, 'WILDCARD_SECTIONS', False)
+    assert cli.wildcard_sections() is False
+    monkeypatch.setattr(launch, 'WILDCARD_SECTIONS', True)
+    assert cli.wildcard_sections() is True

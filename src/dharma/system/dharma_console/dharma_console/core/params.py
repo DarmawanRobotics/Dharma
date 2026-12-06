@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import os
 from typing import Any
 
@@ -22,15 +22,36 @@ class Layer:
     label: str
     path: str
     params: dict[str, dict[str, Any]]
+    keys: dict[str, str] = field(default_factory=dict)
 
 
-def node_key(name: str) -> str:
-    """Return the section name as the console keys it: no slash or /**/ prefix, /** as WILDCARD."""
-    name = str(name).strip()
-    if name in ('/**', '**'):
-        return WILDCARD
-    name = name.lstrip('/')
-    return name[3:] if name.startswith('**/') else name
+def node_key(name: str, namespace: str = '', wildcard: bool = True) -> str:
+    """Return the node of a section key; /** as WILDCARD, /<key> if it misses the namespace."""
+    key = str(name).strip().lstrip('/')
+    wild = key.startswith('**/')
+    key = key[3:] if wild else key
+    if wild and not wildcard:
+        # Foxy matches a section only by /** or by the node's full name.
+        return f'/**/{key}'
+    ns = namespace.strip().strip('/')
+    if ns and key.startswith(f'{ns}/'):
+        key = key[len(ns) + 1 :]
+    elif ns and not wild and key != '**':
+        # ROS reads <node>, /<node> and /<other>/<node> as nodes outside the robot's namespace.
+        return f'/{key}'
+    return WILDCARD if key == '**' else key
+
+
+def section_name(node: str, namespace: str = '', wildcard: bool = True) -> str:
+    """Return the key of a new section: /**/<node>, else (slashed or Foxy) the full name."""
+    if node == WILDCARD:
+        return '/**'
+    if node.startswith('/'):
+        return node
+    if '/' in node or not wildcard:
+        ns = namespace.strip().strip('/')
+        return f'/{ns}/{node}' if ns else f'/{node}'
+    return f'/**/{node}'
 
 
 def flatten(values: dict, prefix: str = '') -> dict[str, Any]:
@@ -45,23 +66,35 @@ def flatten(values: dict, prefix: str = '') -> dict[str, Any]:
     return flat
 
 
-def parse_params(data: Any, source: str = '') -> dict[str, dict[str, Any]]:
-    """Return node -> dotted values of a parsed parameter file."""
+def parse_params(
+    data: Any,
+    source: str = '',
+    namespace: str = '',
+    keys: dict[str, str] | None = None,
+    wildcard: bool = True,
+) -> dict[str, dict[str, Any]]:
+    """Return node -> dotted values of a parameter file; keys gets node -> section key."""
     if data is None:
         return {}
     if not isinstance(data, dict):
         raise ParamsError(f'{source}: expected a mapping of node names')
     out: dict[str, dict[str, Any]] = {}
+    keys = {} if keys is None else keys
     for name, section in data.items():
         params = section.get('ros__parameters') if isinstance(section, dict) else None
         if not isinstance(params, dict):
             raise ParamsError(f'{source}: "{name}" needs a ros__parameters mapping')
-        out.setdefault(node_key(name), {}).update(flatten(params))
+        node = node_key(name, namespace, wildcard)
+        if node in keys:
+            # Which one wins differs between distros, and an edit could reach only one of them.
+            raise ParamsError(f'{source}: "{keys[node]}" and "{name}" are both sections of {node}')
+        keys[node] = name
+        out[node] = flatten(params)
     return out
 
 
-def read_layer(path: str, label: str = '') -> Layer:
-    """Read a parameter file; a missing file is an empty layer."""
+def read_layer(path: str, label: str = '', namespace: str = '', wildcard: bool = True) -> Layer:
+    """Read a parameter file of a robot in namespace; a missing file is an empty layer."""
     label = label or os.path.basename(path)
     if not os.path.exists(path):
         return Layer(label, path, {})
@@ -70,7 +103,8 @@ def read_layer(path: str, label: str = '') -> Layer:
             data = yaml.safe_load(f)
     except (OSError, yaml.YAMLError) as error:
         raise ParamsError(f'{path}: {error}') from error
-    return Layer(label, path, parse_params(data, path))
+    keys: dict[str, str] = {}
+    return Layer(label, path, parse_params(data, path, namespace, keys, wildcard), keys)
 
 
 class Layers:

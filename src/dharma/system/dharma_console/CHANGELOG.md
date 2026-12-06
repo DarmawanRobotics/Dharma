@@ -28,6 +28,30 @@ versions follow [SemVer](https://semver.org).
   form the packages' defaults move to) counts as that node's section. Until now such a section
   was not matched to its node, so the menu showed the dataclass default; a site file section of
   that form is edited in place.
+- menuconfig: a section keyed by the node's full name `/<namespace>/<node>` or
+  `/**/<namespace>/<node>`, where `<namespace>` is the product's `namespace` (`--ns`), counts as
+  that node's section, and `/<namespace>/**` as the section for every node. Until now such a
+  section was not matched to its node, so the menu showed the value of a lower file or the
+  dataclass default. A section under any other namespace stays a node of its own. Under the
+  namespace, `/**/front/lidar` and `/<namespace>/front/lidar` are the robot's `front/lidar` and
+  `/front/lidar` is a node outside it; a new section of such a node gets its full name.
+- menuconfig: for a robot under a namespace, a `<node>` or `/<node>` section no longer counts as
+  that node's section. ROS reads such a key as a node outside any namespace, so the section is
+  not applied to the robot's node; until now the menu showed its values as the node's values.
+  menuconfig now warns with the section's key and the key to use, `/**/<node>`.
+- menuconfig on Foxy: a new site file section is keyed by the node's full name
+  (`/<namespace>/<node>`, or `/<node>` without a namespace), the only form besides `/**` that
+  Foxy matches, and a `/**/<node>` section of a product or site file no longer counts as the
+  node's section there. Such a section never reached the node on Foxy, yet the menu showed its
+  values; menuconfig now warns that it is not applied and gives the full name. The packages'
+  default files are not affected: the launch helper rewrites them for Foxy.
+- menuconfig: a new site file section is keyed `/**/<node>`, as the packages' default files are.
+  Until now it was keyed `<node>`, which does not reach a node under a namespace.
+- menuconfig: a parameter file with two sections of one node (for example `<node>` and
+  `/**/<node>`) is refused with an error naming both keys. Until now their values were merged,
+  so the menu could show a value the robot does not get, and an edit or a reset reached only one
+  of the two sections. A product or package file of that kind is reported and left out; a site
+  file of that kind stops menuconfig.
 
 ## [0.2.0] - 2026-11-15
 

@@ -51,9 +51,29 @@ the package's own parameter file, the product's files (`layers`), `site` (the si
 file menuconfig writes) and `changed` (not saved yet). Setting a value back to the inherited one
 removes it from the site file, so the site file only holds what this robot changes.
 
-In every one of these files a node's section may be keyed `<node>`, `/<node>` or `/**/<node>`
-(the node under any namespace); `/**` holds what applies to every node. A section that already
-exists in the site file keeps its key when menuconfig edits it.
+In every one of these files a node's section may be keyed `/**/<node>` (the node under any
+namespace) or by the node's full name `/<namespace>/<node>`, where `<namespace>` is the product's
+`namespace` (`--ns`); `/**` and `/<namespace>/**` hold what applies to every node. Without a
+namespace, `<node>` and `/<node>` name the node too. Under a namespace they do not: ROS reads them
+as a node outside any namespace, so such a section is not applied to the robot's node. The menu
+never shows its values as the node's values and warns with the section's key and the key to use
+instead, `/**/<node>` (on Foxy the full name). The same holds for a node in a sub-namespace of the
+robot: under the namespace `m20`, `/**/front/lidar` and `/m20/front/lidar` are the robot's
+`front/lidar`, while `/front/lidar` is a node outside the robot's namespace. A section under any
+other namespace is a node of its own. A new section menuconfig writes is keyed `/**/<node>`, as the
+packages' default files are (on Foxy by the full name, see below), and a node in a sub-namespace by
+its full name (`/m20/front/lidar`); a section that already exists in the site file keeps its key
+when menuconfig edits it.
+A file may hold only one section per node: menuconfig refuses a file with two (say `<node>` and
+`/**/<node>`), because which one wins differs between distros and an edit would reach only one.
+
+Foxy matches a section only by `/**` or by the node's full name. The `dharma_utils` launch helper
+rewrites the `/**/<node>` sections of the packages' default files for Foxy, but not those of the
+product and site files. On Foxy (`dharma_utils.ros.launch.WILDCARD_SECTIONS` is false) menuconfig
+therefore writes a new section under the node's full name (`/<namespace>/<node>`, or `/<node>`
+without a namespace), and gives that key in its warnings. A `/**/<node>` section of a product or
+site file is a node of its own there: the menu never shows its values as the node's values and
+warns that the section is not applied, with the full name to key it by.
 
 A tap selects a line, a second tap on it opens or edits it (`Enter`); the buttons are
 `[Save]`, `[Find]`, `[Help]`, `[Default]`, `[Back]`, `[Monitor]` and `[Quit]`. Dialogs take taps
