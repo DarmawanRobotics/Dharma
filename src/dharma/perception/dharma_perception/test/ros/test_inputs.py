@@ -182,6 +182,18 @@ def test_laserscan_garbage_headers_never_give_a_free_sector():
         assert not result.front.any() and not result.safety.any(), scan
 
 
+@pytest.mark.parametrize('n', [2, 3, 4])
+def test_laserscan_sparse_rays_over_open_space_give_no_free_sector(n):
+    """n +inf rays spread over a full turn have a valid header but too few rays: all BLOCKED."""
+    config = PerceptionConfig(blind=BlindConfig(min_points=0))  # no blindness to hide behind
+    scan = laser([math.inf] * n, increment=2.0 * math.pi / n)
+    cloud = INPUTS.create('laserscan', config).read(scan)
+    frame = Frame(cloud.xyz, make_transform((0.0, 0.0, 0.2)), cloud.stamp, np.eye(3), Pose2D(),
+                  rays=cloud.rays, planar=True)  # fmt: skip
+    result = SectorPipeline(config, RobotProfile(base_height=0.35)).process(frame)
+    assert not result.front.any() and not result.safety.any()
+
+
 def test_laserscan_adapter_accepts_a_full_turn_with_both_ends():
     """A 360 deg scan that repeats its first azimuth at the end is a valid scan."""
     n = 721

@@ -27,7 +27,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   rays span more than a full turn blocks every sector at once, with a throttled error
   `input blind, scans BLOCKED` naming the field. Before, a NaN `range_max` read free out to
   `safety.range_max`, a NaN angle read every sector free, and a negative `range_min` or an
-  `angle_max` that does not fit the rays was not checked at all. A scan without rays (an empty `ranges[]`) is blind whatever `blind.min_points` says. The sectors the
+  `angle_max` that does not fit the rays was not checked at all. A scan without rays (an empty
+  `ranges[]`) is blind whatever `blind.min_points` says. A scan whose rays lie farther apart
+  than a sector leaves every sector of that scan BLOCKED: before, two `+inf` rays half a turn
+  apart read every sector free. The sectors the
   rays do not cover, seen from the sensor's mount position and rotation from the robot body out
   to the sector's `range_max` (behind a 270° scanner, beside the robot behind a scanner at the
   front edge), and the sectors wholly inside a run of rays without

@@ -291,3 +291,13 @@ def test_a_scan_without_a_valid_range_max_reaches_nothing(reach):
         planar(rays=rays, xyz=np.empty((0, 3)))
     )
     assert 'range_max' in result.blocked_reason and not result.safety.any()
+
+
+@pytest.mark.parametrize('n', [2, 3, 4, 71])
+def test_rays_wider_apart_than_a_sector_leave_every_sector_unseen(n):
+    """n rays over a full turn, wider apart than a 5 deg sector: no ray vouches for a sector."""
+    a = 2.0 * math.pi / n * np.arange(n)
+    coverage = Coverage(Rays.of_scan(a, np.ones(n, dtype=bool)), np.eye(4))
+    assert coverage.unseen(CIRCLE).all()
+    dense = Rays.of_scan(angles(360.0, 5.0), np.ones(72, dtype=bool))  # one ray per sector
+    assert not Coverage(dense, np.eye(4)).unseen(CIRCLE).any()

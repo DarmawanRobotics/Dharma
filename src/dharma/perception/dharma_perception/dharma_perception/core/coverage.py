@@ -90,6 +90,8 @@ class Coverage:
         span = r.angle_max - r.angle_min
         if not math.isfinite(span):  # a NaN or inf azimuth: no ray is placed, nothing is seen
             return np.ones(layout.num_sectors, dtype=bool)
+        if 2.0 * r.half > width + EDGE:  # rays wider apart than a sector: one may lie between
+            return np.ones(layout.num_sectors, dtype=bool)
         inside = np.ones(local.shape, dtype=bool)
         if span < FULL_CIRCLE - EDGE:
             inside = np.mod(local - r.angle_min, FULL_CIRCLE) <= span

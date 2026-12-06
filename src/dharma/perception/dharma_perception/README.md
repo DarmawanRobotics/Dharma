@@ -86,15 +86,18 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    1e-4 rad of rounding) away from `angle_min + angle_increment * (len(ranges) - 1)`; or
    when the rays span more than a full turn (`|angle_increment| * (len(ranges) - 1)` above
    2π; a full turn may repeat its first azimuth). `intensities`, `scan_time` and
-   `time_increment` are not read. A scan with no rays is blind and blocks. The scan's rays cover `angle_min..angle_max`,
-   half an increment wider on each side, seen from the sensor's mount (position and
-   rotation): a sector is seen only when all of it, from the robot body (`robot.footprint`
-   grown by `filter.self_margin`, or the scan's `range_min`) out to its `range_max`, lies
-   within the rays. A sector partly outside them is BLOCKED: behind a 270° scanner, and beside
-   the robot behind a scanner mounted at the front edge. So is a sector whose every part lies
-   in a run of NaN or 0 rays (a cover on the window), or of rays that hit the robot body (a
-   mast or a handle in the scan plane hides what lies behind it); a single invalid ray blocks
-   nothing.
+   `time_increment` are not read. A scan with no rays is blind and blocks. When the rays lie farther
+   apart than a sector (`|angle_increment|` wider than `front.fov_deg / front.num_sectors` degrees
+   for the front scan, `360 / safety.num_sectors` degrees for the safety scan), every sector of that
+   scan is BLOCKED: a sector between two rays is seen by none. The scan's rays cover
+   `angle_min..angle_max`, half an increment wider on each side, seen from the sensor's mount
+   (position and rotation): a sector is seen only when all of it, from the robot body
+   (`robot.footprint` grown by `filter.self_margin`, or the scan's `range_min`) out to its
+   `range_max`, lies within the rays. A sector partly outside them is BLOCKED: behind a 270°
+   scanner, and beside the robot behind a scanner mounted at the front edge. So is a sector whose
+   every part lies in a run of NaN or 0 rays (a cover on the window), or of rays that hit the robot
+   body (a mast or a handle in the scan plane hides what lies behind it); a single invalid ray
+   blocks nothing.
    **A scanner that does not see all around:** the stack's decided behaviour is that AUTO stops
    only when BLOCKED or blind sectors lie in the direction of motion (the sectors the planned
    motion sweeps, turning included): a blind rear blocks reversing only, so a robot with a
