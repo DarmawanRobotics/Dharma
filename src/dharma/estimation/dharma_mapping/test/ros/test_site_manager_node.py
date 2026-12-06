@@ -123,7 +123,7 @@ def write_site(
 
 
 class Rig:
-    def __init__(self, tmp_path, **params):
+    def __init__(self, tmp_path, namespace='', **params):
         compat.init()
         self.closed = False
         self.sites = str(tmp_path / 'sites')
@@ -135,11 +135,12 @@ class Rig:
             'refresh_sec': 0.5,
         }
         overrides = [Parameter(k, value=v) for k, v in {**defaults, **params}.items()]
-        self.helper = DharmaNode(f'site_test_helper_{next(NAMES)}')
+        self.helper = DharmaNode(f'site_test_helper_{next(NAMES)}', namespace=namespace)
         self.robot = FakeRobot(self.helper, self.sites)
-        self.node = SiteManagerNode(parameter_overrides=overrides)
+        self.node = SiteManagerNode(namespace=namespace, parameter_overrides=overrides)
         self.status = Collector(self.helper, SiteStatus, 'site/status', LATCHED)
-        self.maps = Collector(self.helper, OccupancyGrid, '/map', LATCHED)
+        self.maps = Collector(self.helper, OccupancyGrid, 'map', LATCHED)
+        self.root_maps = Collector(self.helper, OccupancyGrid, '/map', LATCHED)
         executor = MultiThreadedExecutor(num_threads=6)
         executor.add_node(self.node)
         executor.add_node(self.helper)
@@ -170,8 +171,8 @@ class Rig:
 def make_rig(tmp_path):
     rigs = []
 
-    def make(**params):
-        rigs.append(Rig(tmp_path, **params))
+    def make(namespace='', **params):
+        rigs.append(Rig(tmp_path, namespace, **params))
         return rigs[-1]
 
     yield make
@@ -290,3 +291,13 @@ def test_site_load_switches_and_resets_localization(make_rig):
         assert not rig.call(LoadSite, 'site/load', LoadSite.Request(site=bad)).success
     for bad in ('../hall', 'Hall', ''):
         assert not rig.start(bad).success
+
+
+def test_map_is_published_under_the_namespace(make_rig):
+    """A10: under a namespace the site map goes to <namespace>/map, not to the root /map."""
+    rig = make_rig(namespace='/robot1')
+    write_site(rig.sites, 'lobby')
+    assert rig.call(LoadSite, 'site/load', LoadSite.Request(site='lobby')).success
+    assert wait_for(lambda: rig.maps.last is not None, 3.0), 'no map on /robot1/map'
+    assert rig.maps.last.info.width == 10
+    assert rig.root_maps.last is None, 'the map went to the root /map'

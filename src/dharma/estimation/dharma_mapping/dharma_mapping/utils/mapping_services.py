@@ -107,7 +107,7 @@ class MappingServices:
         return notes, ''
 
     def _on_mapping_stop(self, request, response):
-        """Service: stop integrating scans; /map shows the saved map again."""
+        """Service: stop integrating scans; map shows the saved map again."""
         result = self.caller.call(self.clients_['mapper_stop'], Trigger.Request())
         if not result.ok and not result.unavailable:
             response.success = False

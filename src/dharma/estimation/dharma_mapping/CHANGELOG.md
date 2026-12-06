@@ -29,6 +29,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- `site_manager_node` publishes the map on the relative `map`, not the absolute `/map`: under a
+  namespace it goes to `<namespace>/map`, so two robots no longer share one map topic.
 - `package.xml` declares `python3-opencv` (`core/pgm.py` reads maps that are not PGM with
   OpenCV) and no longer declares `python3-scipy`, which nothing imports. `test/test_style.py`
   checks the manifest against the imports (`dharma_utils.testing.check_manifest`).
