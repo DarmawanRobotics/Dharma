@@ -18,7 +18,6 @@ from launch.launch_description_sources import (
     PythonLaunchDescriptionSource,
 )
 from launch.substitutions import EnvironmentVariable, LaunchConfiguration
-from launch_ros.actions import SetRemap
 
 from dharma_bringup import bringup, stack
 from dharma_utils.ros.launch import group
@@ -141,10 +140,9 @@ def isolated(actions: list) -> GroupAction:
 def include_action(include: stack.Include) -> GroupAction:
     """Return a package launch in its own scope: only its explicit arguments reach it."""
     path = share(include.package, 'launch', include.launch_file)
-    remaps = [SetRemap(src=src, dst=dst) for src, dst in include.remappings]
     source = PythonLaunchDescriptionSource(path)
     launch = IncludeLaunchDescription(source, launch_arguments=include.arguments.items())
-    return isolated([*remaps, launch])
+    return isolated([launch])
 
 
 def driver_action(value: str, options: stack.Options) -> GroupAction | None:

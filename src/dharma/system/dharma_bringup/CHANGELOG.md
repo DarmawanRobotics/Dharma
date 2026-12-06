@@ -14,3 +14,8 @@ versions follow [SemVer](https://semver.org).
   `stack.yaml` and `sim.yaml` are read from the share of the named package instead of a fixed
   `robot_bringup`. A keyword default that names no launch argument stops the launch.
   `dharma_bringup` declares the stack packages it starts, so a product depends on it alone.
+
+### Removed
+
+- `Include.remappings`: no component used it, and a remapping set by the composition would hide a
+  topic name from the README of the package that owns it. A package launch gets its arguments only.

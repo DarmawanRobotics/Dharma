@@ -12,12 +12,11 @@ BATTERY_HEALTH = '0.5:0'
 
 @dataclass(frozen=True)
 class Include:
-    """One package launch file with its arguments and the remappings of its nodes."""
+    """One package launch file with its arguments."""
 
     package: str
     launch_file: str
     arguments: dict = field(default_factory=dict)
-    remappings: tuple = ()
 
 
 @dataclass(frozen=True)
