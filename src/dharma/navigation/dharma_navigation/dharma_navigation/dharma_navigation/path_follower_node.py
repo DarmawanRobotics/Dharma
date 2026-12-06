@@ -28,7 +28,7 @@ from dharma_navigation.utils.control_check import ControlFieldCheck
 from dharma_navigation.utils.hooks import FollowerHooks
 from dharma_navigation.utils.outputs import FollowerOutputs
 from dharma_navigation.utils.pose_wait import wait_for_pose
-from dharma_utils.ros import COMMAND, LATCHED, SENSOR, DharmaNode, run
+from dharma_utils.ros import COMMAND, LATCHED, SENSOR, DharmaNode, compat, run
 from dharma_utils.ros.time import monotonic
 
 
@@ -47,6 +47,7 @@ class PathFollowerNode(DharmaNode):
         self.follower = Follower(self.config.value, self.robot.value, self.make_controller())
         self.scan, self.avoidance, self.twist = None, None, None
         self.waypoints_stamp, self.last_tick = None, None
+        self.battery_warned = False
         self.state_group = MutuallyExclusiveCallbackGroup()
         self.hooks = FollowerHooks(self, self.config.hooks, ReentrantCallbackGroup(), self.lock)
         self.out = FollowerOutputs(self)
@@ -242,8 +243,12 @@ class PathFollowerNode(DharmaNode):
         self.follower.on_localization(msg.state != LocalizationStatus.NONE)
 
     def on_battery(self, msg: BatteryState):
-        """Low battery: no new lap; critical: pause."""
-        self.follower.on_battery(float(msg.percentage))
+        """Low battery: no new lap; critical: pause; outside 0..1 (battery_scale): warn once."""
+        problem = self.follower.on_battery(float(msg.percentage))
+        if problem and not self.battery_warned:
+            self.battery_warned = True
+            topic = compat.resolve_topic_name(self, 'battery')
+            self.log.warning(f'battery {problem}', topic=topic)
 
     def on_config(self, old, new):
         """Apply new parameters (under the state lock)."""

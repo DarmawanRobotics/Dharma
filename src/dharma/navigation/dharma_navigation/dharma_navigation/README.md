@@ -229,7 +229,10 @@ replans.
 not armed in AUTO: the follower sends neutral commands, which arm it in the mux; so a follower
 started before, right after or across a respawn of the mux moves), `localization` (while
 `localization/status` is NONE, cleared when localized again), `battery` (below
-`critical_battery`). Below `low_battery` a loop route finishes its lap and stops.
+`critical_battery`). Below `low_battery` a loop route finishes its lap and stops. The
+`battery` percentage is multiplied by `battery_scale` (1; 0.01 for a driver that reports
+0..100). A result outside 0..1 is unknown (the levels stay as they were) and is warned about
+once, with the topic; NaN (not measured) is unknown without a warning.
 
 **Holds with a zero command every tick** (status message prefix): `TF_STARTING` (no pose yet),
 `TF_STALE` (older than `safety.tf_timeout_sec`; between `safety.tf_compensate_sec` and the
@@ -425,6 +428,7 @@ nodes with the configurations they declare (entry point `dharma.console`).
 | `join.max_distance`                                         | 3.0                | m (0: never join)                                         |
 | `hooks.start`, `hooks.stop`, `hooks.inspection`             | `[]`               | `std_srvs/Trigger` services                               |
 | `loop_route`, `low_battery`, `critical_battery`             | false, 0.2, 0.1    |                                                           |
+| `battery_scale`                                             | 1.0                | `battery` percentage times this is 0..1 (0..100: 0.01)    |
 | `pose_wait_sec`                                             | 2                  | s, `navigation/start` waits for the robot pose            |
 
 | `planner_node`                                                                 | Default       |     |

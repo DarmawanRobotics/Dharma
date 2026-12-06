@@ -248,6 +248,9 @@ class FollowerConfig:
     low_battery: float = param(0.2, min=0.0, max=1.0, doc='below: finish the lap, no new one')
     critical_battery: float = param(0.1, min=0.0, max=1.0, doc='below: pause (reason battery)')
     battery_hysteresis: float = param(0.05, min=0.0, max=0.5, doc='recharge above + this')
+    battery_scale: float = param(
+        1.0, min=1e-4, max=100.0, doc='battery percentage times this is 0..1 (0..100: 0.01)'
+    )
     speed: SpeedConfig = nested(SpeedConfig)
     safety: SafetyConfig = nested(SafetyConfig)
     path_shift: PathShiftConfig = nested(PathShiftConfig)

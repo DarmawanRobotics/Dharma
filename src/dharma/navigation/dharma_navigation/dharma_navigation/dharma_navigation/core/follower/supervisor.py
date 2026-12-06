@@ -139,6 +139,14 @@ class Supervisor:
         cfg = self.config.safety
         return cross_track > cfg.off_path_slow, cross_track > cfg.off_path_stop
 
+    def battery_reading(self, reading: float) -> tuple[str, bool]:
+        """Scale a BatteryState percentage; (problem, critical); NaN or a problem: unknown."""
+        scale = self.config.battery_scale
+        if math.isnan(reading) or 0.0 <= reading * scale <= 1.0:
+            return '', self.battery(reading * scale)[1]
+        problem = f'reading {reading:g} times battery_scale {scale:g} is outside 0..1: unknown'
+        return problem, self.battery_critical
+
     def battery(self, fraction: float) -> tuple[bool, bool]:
         """Update the battery levels from a 0..1 reading (others ignored); (low, critical)."""
         if not 0.0 <= fraction <= 1.0:
