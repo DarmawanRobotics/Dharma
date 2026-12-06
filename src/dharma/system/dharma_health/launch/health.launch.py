@@ -18,20 +18,10 @@ def config_file(name: str) -> str:
 
 
 def parameters(context) -> list:
-    """Return [defaults, robot_params?, params_file?, non-empty overrides]; missing: fail."""
-    params = [config_file('health_params.yaml')]
-    for name in ('robot_params', 'params_file'):
-        path = LaunchConfiguration(name).perform(context)
-        if not path:
-            continue
-        if not os.path.isfile(path):
-            raise FileNotFoundError(f'{name}:={path} does not exist')
-        params.append(path)
-    overrides = {}
-    sim_time = LaunchConfiguration('use_sim_time').perform(context)
-    if sim_time:
-        overrides['use_sim_time'] = sim_time.lower() in ('true', '1', 'yes')
-    return params + dl.node_overrides(NODE, overrides)
+    """Return [defaults, robot_params?, params_file?, overrides]; a missing set file fails."""
+    files = [LaunchConfiguration(n).perform(context) for n in ('robot_params', 'params_file')]
+    use_sim_time = LaunchConfiguration('use_sim_time').perform(context)
+    return dl.parameters(NODE, config_file('health_params.yaml'), files, use_sim_time=use_sim_time)
 
 
 def launch_setup(context):

@@ -24,6 +24,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - CI matrix Foxy, Humble and Jazzy.
 - `test/test_style.py` also runs `check_manifest` from `dharma_utils.testing`: an import that
   `package.xml` does not declare fails the suite. The manifest already declared everything.
+- Launch uses `dharma_utils.ros.launch.parameters` for the parameter files and `use_sim_time`
+  instead of its own parsing. Two behaviour changes come with it: `use_sim_time` takes the words
+  of `dharma_utils` (`on` is now true), and a word that is not a boolean (`use_sim_time:=maybe`)
+  fails the launch instead of meaning false. A set `robot_params` or `params_file` that does not
+  exist still fails the launch, now with `parameter file <path> does not exist`; a `~` in it is
+  expanded.
 
 ### Fixed
 
