@@ -45,6 +45,17 @@ def test_pointcloud2_adapter_reads_frame_stamp_and_points():
     np.testing.assert_allclose(cloud.xyz, WALL, atol=1e-6)
 
 
+def test_pointcloud2_adapter_drops_all_zero_points():
+    """An organised cloud with a row of all-zero returns gives no point at the sensor origin."""
+    header = Header(frame_id='lidar_front')
+    rows = np.vstack((WALL, np.zeros_like(WALL)))
+    msg = xyz_cloud(header, rows)
+    msg.height, msg.width = 2, len(WALL)
+    msg.row_step = msg.point_step * len(WALL)
+    cloud = INPUTS.create('pointcloud2', PerceptionConfig()).read(msg)
+    np.testing.assert_allclose(cloud.xyz, WALL, atol=1e-6)
+
+
 def test_malformed_pointcloud2_raises_an_input_error():
     """A PointCloud2 whose data is shorter than its layout raises InputError."""
     bad = xyz_cloud(Header(frame_id='lidar_front'), WALL)
