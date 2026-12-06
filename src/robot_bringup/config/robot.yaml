@@ -1,6 +1,8 @@
 # The robot profile: the one description of the robot every Dharma node reads (robot.*).
 # Validated by the bringup at start (unknown names and out-of-range values stop the launch) and
-# by every node (`ros2 param describe /<node> robot.limits.max_vx`).
+# by every node (`ros2 param describe /<node> robot.limits.max_vx`). The driver, sensors and
+# odometry blocks describe the robot's inputs; robot.launch.py derives the package parameters
+# from them (docs/guide/Robot-Profile.md#sensors-odometry-and-driver).
 /**:
   ros__parameters:
     robot:
@@ -29,3 +31,39 @@
         map: map
         odom: odom
         base: base_link
+      # The robot driver: its namespace and topics (relative: under the namespace; '/x': as
+      # written; an empty odom or battery topic: none; cmd_vel_topic must be set).
+      driver:
+        namespace: robot
+        cmd_vel_topic: cmd_vel
+        cmd_vel_type: twist # twist | twist_stamped
+        odom_topic: odom
+        battery_topic: battery
+      # The sensors by name, each with its own section robot.sensors.lidar.<name> /
+      # robot.sensors.imu.<name>. No IMU: [""]. One LiDAR: the stack reads one cloud topic, so
+      # none stops robot.launch.py; merge several LiDARs into one topic on the robot side (driver
+      # or vendor).
+      sensors:
+        lidars: [main]
+        lidar:
+          main:
+            topic: /livox/lidar # as the driver publishes it
+            type: livox_custom # input adapter: pointcloud2 | livox_custom
+            frame: livox_frame # TF frame of the points
+            frame_policy: check # check: another header frame is rejected; override: ignored
+            rate_hz: 10.0 # Hz, nominal scan rate
+            stamp: header # header | arrival (sensor clock not synchronised)
+            required: true # not usable: every sector blocked; false: never blocks
+            lowest_beam_deg: -7.0 # deg, lowest beam in the sensor frame (Mid-360: -7)
+        imus: [main]
+        imu:
+          main: {topic: /livox/imu, frame: livox_imu_frame, rate_hz: 0.0} # rate 0: not watched
+      # Where odometry comes from: the estimator the bringup starts and the sensors it reads.
+      odometry:
+        method: fast_lio # estimator preset; empty: none started by the bringup
+        params_file: "" # '<package>/<path>' or absolute; empty: the preset's
+        lidars: [main] # the LiDAR the estimator reads
+        imu: main # empty: no IMU
+        # What the estimator publishes (mode, topic, rate_hz, world_frame, body_frame,
+        # cloud_topic) comes from its preset, dharma_odometry/config/presets/<method>.yaml;
+        # write it here only to change it, or for an estimator without a preset.
