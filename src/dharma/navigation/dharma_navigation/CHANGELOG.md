@@ -9,9 +9,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
-- `navigation.launch.py` takes a `docking` argument (default true, so nothing changes):
-  `docking:=false` starts no `docking_node`, for a robot without a dock. A word that is not a
-  boolean stops the launch.
+- `navigation.launch.py` takes a `docking` argument: `docking:=true` starts `docking_node`,
+  `docking:=false` (the default, see Changed) starts none, for a robot without a dock. A word
+  that is not a boolean stops the launch.
 - Backing up when stuck (`backtrack.*`, on): no progress along the route (0.3 m) for 30 s
   while following, the robot backs up 1 m along the way it drove (around corners too, keeping
   its heading there; straight back without a trail) at 0.15 m/s, guarded on the 360° safety
@@ -54,6 +54,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- **Breaking:** `navigation.launch.py` starts `docking_node` only with `docking:=true`; the
+  default is false (site design A8: docking is off unless the product turns it on). The
+  composition (dharma_bringup) passes the argument explicitly, so a product that docks turns
+  docking on in its configuration; a hand launch without the argument starts no docking.
 - **Breaking:** `path_follower_node` and `docking_node` refuse to start on a robot nobody
   measured (S1). They declare the robot profile with `declare_robot(measured=True)`
   (dharma_utils): when the robot parameters leave out `robot.base_height`,

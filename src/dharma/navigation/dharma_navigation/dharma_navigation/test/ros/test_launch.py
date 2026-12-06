@@ -47,6 +47,7 @@ def share_with_defaults(tmp_path: Path, extra: dict) -> str:
 def launched(launch, arguments: dict) -> dict:
     """Run the launch file's node setup; return {node name: --params-file paths}."""
     context = LaunchContext()
+    arguments = {'docking': 'true', **arguments}  # every node, docking_node included
     for argument in launch.generate_launch_description().get_launch_arguments():
         value = arguments.get(argument.name, argument.default_value[0].text)
         context.launch_configurations[argument.name] = value
@@ -171,9 +172,10 @@ def nodes_started(arguments: dict) -> list:
     return names
 
 
-def test_docking_false_starts_no_docking_node():
-    """docking:=false leaves docking_node out; the default (true) starts it."""
+def test_docking_node_is_off_by_default():
+    """docking_node starts only with docking:=true; the default (false) and false leave it out."""
+    assert nodes_started({}) == list(NODES[:-1])
     assert nodes_started({'docking': 'false'}) == list(NODES[:-1])
-    assert nodes_started({}) == list(NODES)
+    assert nodes_started({'docking': 'true'}) == list(NODES)
     with pytest.raises(ValueError, match='docking'):
         nodes_started({'docking': 'maybe'})
