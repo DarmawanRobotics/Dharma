@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 
+from diagnostic_msgs.msg import DiagnosticArray
 from sensor_msgs.msg import PointCloud2
 from std_msgs.msg import Header
 from visualization_msgs.msg import MarkerArray
@@ -13,8 +14,20 @@ from dharma_perception.core.config import PerceptionConfig
 from dharma_perception.core.depth import DepthCloud, DepthFilter
 from dharma_perception.core.filtering import tilt_rotation
 from dharma_perception.core.pipeline import Frame, ScanResult, SectorPipeline
+from dharma_perception.core.slots import (
+    MALFORMED,
+    NO_TF,
+    OK,
+    UNAVAILABLE,
+    WRONG_FRAME,
+    Slot,
+    Slots,
+    Source,
+    sources,
+)
 from dharma_perception.inputs import INPUTS, AdapterUnavailableError, InputAdapter, InputError
 from dharma_perception.utils.conversions import sector_scan
+from dharma_perception.utils.diagnostics import PERIOD_SEC, lidar_statuses
 from dharma_perception.utils.markers import scan_markers
 from dharma_utils.config import ConfigError
 from dharma_utils.math import Pose2D
@@ -23,7 +36,6 @@ from dharma_utils.ros.pointcloud import CloudError, read_xyz
 from dharma_utils.ros.time import to_sec, to_stamp
 
 WATCHDOG_SEC = 0.1
-LEGACY_TYPES = {'livox': 'livox_custom'}  # input.type values from before the adapters
 FLOOR_LOG_SEC = 60.0  # how often the fitted floor (the camera mount as seen) is logged
 
 
@@ -34,12 +46,16 @@ class LidarSectorNode(DharmaNode):
         super().__init__('lidar_sector_node', **kwargs)
         self.config = self.declare_config(PerceptionConfig).value
         self.robot = self.declare_robot().value
-        self.pipeline = SectorPipeline(self.config, self.robot)
-        self.input_type = LEGACY_TYPES.get(self.config.input.type, self.config.input.type)
-        self.input = self._adapter(self.input_type)
+        lidars = self.declare_sensors().lidars
+        self.slots = Slots(sources(lidars, self.config), time.monotonic())
+        self.pipeline = SectorPipeline(self.config, self.robot, len(self.slots))
+        self.inputs = [self._adapter(slot.source) for slot in self.slots]
+        if not lidars and self.slots:
+            self.log.warning('robot.sensors.lidars is empty: one LiDAR from input.* (deprecated)')
         self.base = self.robot.frames.base
         self._last_ok = time.monotonic()
-        self.tf.static(self.base, self.config.input.frame)  # start listening now
+        for slot in self.slots:
+            self.tf.static(self.base, slot.source.frame)  # start listening now
         self._front_pub = self.create_publisher(SectorScan, 'perception/sector_scan', COMMAND)
         self._safety_pub = (
             self.create_publisher(SectorScan, 'perception/safety_scan', COMMAND)
@@ -51,7 +67,8 @@ class LidarSectorNode(DharmaNode):
             if self.config.publish_markers
             else None
         )
-        self._subscribe(self.config.input)
+        for index, slot in enumerate(self.slots):
+            self._subscribe(index, slot)
         self.depth = DepthFilter(self.config, self.robot) if self.config.depth.enabled else None
         self._depth_last = None  # (newest DepthCloud, monotonic time its cloud arrived)
         self._floor_logged = -FLOOR_LOG_SEC
@@ -59,44 +76,63 @@ class LidarSectorNode(DharmaNode):
             self.tf.static(self.base, self.config.depth.frame)
             self.create_subscription(PointCloud2, self.config.depth.topic, self.on_depth, SENSOR)
         self.every(WATCHDOG_SEC, self._watchdog, steady=True)
+        self._diagnostics_pub = self.create_publisher(DiagnosticArray, 'diagnostics', 10)
+        self.every(PERIOD_SEC, self._diagnose, steady=True)
         self.log.info(
             'lidar sectors ready',
-            input=self.config.input.type,
+            lidars=[f'{s.source.name or "input"}:{s.source.topic}' for s in self.slots],
             front=self.pipeline.front.num_sectors,
             safety=self.pipeline.safety.num_sectors,
             base=self.base,
             depth=self.config.depth.topic if self.depth is not None else 'off',
         )
 
-    def _adapter(self, name: str) -> InputAdapter:
-        """Return the input adapter registered under name; raise ConfigError when none is."""
+    def _adapter(self, source: Source) -> InputAdapter:
+        """Return the input adapter named by the source; raise ConfigError when none is."""
+        field = f'robot.sensors.lidar.{source.name}.type' if source.name else 'input.type'
         try:
-            return INPUTS.create(name, self.config)
+            return INPUTS.create(source.type, self.config)
         except KeyError as error:
-            raise ConfigError([f'input.type: {error.args[0]}']) from None
+            raise ConfigError([f'{field}: {error.args[0]}']) from None
 
-    def _subscribe(self, cfg):
-        livox = self.input_type == 'livox_custom'
-        topic = cfg.livox_topic if livox else cfg.pointcloud_topic  # every other adapter
+    def _announce(self):
+        """Log every LiDAR whose state changed since the last call."""
+        for slot in self.slots:
+            if slot.take_change():
+                log = self.log.info if slot.state == OK else self.log.warning
+                log('LiDAR state', lidar=slot.source.name or 'input', state=slot.state,
+                    reason=slot.detail, required=slot.source.required)  # fmt: skip
+
+    def _subscribe(self, index: int, slot: Slot):
+        adapter, source = self.inputs[index], slot.source
         try:
-            message = self.input.message_type()
+            message = adapter.message_type()
         except AdapterUnavailableError as error:
+            slot.fail(UNAVAILABLE, str(error), time.monotonic())
             self.log.error(
-                'input not available, scans stay BLOCKED', type=cfg.type, reason=str(error),
-                topic=topic,
+                'input not available', type=source.type, reason=str(error), topic=source.topic,
+                blocks=source.required,
             )  # fmt: skip
             return
-        raw = self.input.raw
-        self.create_subscription(message, topic, self.on_input, SENSOR, raw=raw)
+        callback = lambda msg, i=index: self.on_input(msg, i)  # noqa: E731
+        self.create_subscription(message, source.topic, callback, SENSOR, raw=adapter.raw)
 
-    def on_input(self, msg):
-        """Process one message of the input topic (serialized bytes for a raw adapter)."""
+    def on_input(self, msg, index: int = 0):
+        """Process one message of LiDAR index (serialized bytes for a raw adapter)."""
+        slot = self.slots[index]
         try:
-            cloud = self.input.read(msg)
+            cloud = self.inputs[index].read(msg)
         except InputError as error:
             self.log.error('cloud dropped', reason=str(error), throttle=2.0)
+            slot.fail(MALFORMED, str(error), time.monotonic())
             return
-        self._guarded(cloud.frame_id, cloud.stamp, cloud.xyz)
+        frame_id, problem = slot.source.frame_of(cloud.frame_id)
+        stamp, state, detail = slot.source.stamp_of(cloud.stamp, self._now())
+        if problem or state:
+            slot.fail(WRONG_FRAME if problem else state, problem or detail, time.monotonic())
+            self._fuse(stamp)
+            return
+        self._guarded(slot, frame_id, stamp, cloud.xyz)
 
     def on_depth(self, msg: PointCloud2):
         """Filter one depth camera cloud into obstacles: the next LiDAR scan merges the newest."""
@@ -159,27 +195,47 @@ class LidarSectorNode(DharmaNode):
             floor_m=round(floor.c, 3),
         )
 
-    def _guarded(self, frame_id: str, stamp: float, xyz):
+    def _guarded(self, slot: Slot, frame_id: str, stamp: float, xyz):
         try:
-            self._process(frame_id or self.config.input.frame, stamp, xyz)
+            self._process(slot, frame_id, stamp, xyz)
         except Exception:
             self.log.exception('cloud processing failed, scans BLOCKED', throttle=2.0)
+            slot.fail(MALFORMED, 'internal error', time.monotonic())
             self._publish(stamp, self.pipeline.blocked('internal error'))
 
-    def _process(self, frame_id: str, stamp: float, xyz):
+    def _process(self, slot: Slot, frame_id: str, stamp: float, xyz):
         mount = self.tf.static(self.base, frame_id)
         if mount is None:
             self.log.warning(
                 'waiting for the sensor mount TF', source=frame_id, target=self.base,
                 error=self.tf.error, throttle=2.0,
             )  # fmt: skip
-            self._publish(stamp, self.pipeline.blocked(f'no TF {self.base} <- {frame_id}'))
+            slot.fail(NO_TF, f'no TF {self.base} <- {frame_id}', time.monotonic())
+            self._fuse(stamp)
             return
         odom_base = self._odom_base(stamp)
         tilt = None if odom_base is None else tilt_rotation(odom_base)
         pose = None if odom_base is None else Pose2D.from_matrix(odom_base)
+        frame = Frame(xyz, mount, stamp, tilt, pose, slot.source.lowest_beam_deg)
+        slot.accept(self.pipeline.filter(frame), time.monotonic())
+        self._fuse(stamp)
+
+    def _fuse(self, stamp: float):
+        """Publish the scans of every usable LiDAR, or BLOCKED naming what is missing."""
+        self.slots.refresh(time.monotonic(), self.config.input.timeout_sec)
+        self._announce()
+        reason = self.slots.blocked()
+        if reason:
+            self.log.warning('scans BLOCKED', reason=reason, throttle=2.0)
+            self._publish(stamp, self.pipeline.blocked(reason))
+            return
+        for slot in self.slots.left_out():
+            self.log.warning('optional LiDAR left out', lidar=slot.source.name,
+                             reason=slot.reason(), throttle=5.0)  # fmt: skip
+        sets = self.slots.sets(self.config.input.timeout_sec)
+        stamp = min(s.stamp for s in sets)  # the mux's age check then bounds the oldest data
         depth = self._depth_now()
-        result = self.pipeline.process(Frame(xyz, mount, stamp, tilt, pose), depth)
+        result = self.pipeline.merge(sets, depth)
         if depth is not None and depth.reason and not result.blocked_reason:
             self.log.warning(
                 'depth camera not merged: scans from the LiDAR alone',
@@ -200,13 +256,24 @@ class LidarSectorNode(DharmaNode):
             result = self.tf.fresh(odom, self.base, self.config.filter.tilt_max_age)
         return None if result is None else result.matrix
 
+    def _now(self) -> float:
+        return self.get_clock().now().nanoseconds * 1e-9
+
     def _watchdog(self):
         """Publish BLOCKED scans while no usable cloud arrives (sensor or driver down)."""
-        silent = time.monotonic() - self._last_ok
+        now = time.monotonic()
+        self.slots.refresh(now, self.config.input.timeout_sec)
+        self._announce()
+        silent = now - self._last_ok
         if silent > self.config.input.timeout_sec:
-            self.log.warning('no usable LiDAR data, scans BLOCKED', silent=silent, throttle=5.0)
-            now = self.get_clock().now().nanoseconds * 1e-9
-            self._publish(now, self.pipeline.blocked(f'no usable cloud for {silent:.1f} s'))
+            reason = self.slots.blocked() or f'no usable cloud for {silent:.1f} s'
+            self.log.warning('no usable LiDAR data, scans BLOCKED', reason=reason, throttle=5.0)
+            self._publish(self._now(), self.pipeline.blocked(reason))
+
+    def _diagnose(self):
+        """Publish each LiDAR's state on diagnostics."""
+        stamp = self.get_clock().now().to_msg()
+        self._diagnostics_pub.publish(lidar_statuses(self.slots, stamp))
 
     def _publish(self, stamp: float, result: ScanResult):
         header = Header(frame_id=self.base, stamp=to_stamp(stamp))

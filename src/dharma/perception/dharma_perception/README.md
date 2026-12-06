@@ -20,12 +20,12 @@ scan for the protective field, and the camera throttled for the fiducial detecto
 
 ## Nodes
 
-| Node                                        | Subscribes                                                                                                                                                    | Publishes                                                                                                                            |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `lidar_sector_node`                         | `livox/lidar` (Livox CustomMsg, raw bytes, default) or `input.pointcloud_topic` (PointCloud2, or LaserScan with `laserscan`); TF sensor -> base, odom -> base | `perception/sector_scan` (front, avoidance), `perception/safety_scan` (360°, protective field), `perception/obstacles` (markers)     |
-| `apriltag_throttle` (`image_throttle_node`) | `in/image`, `in/camera_info`                                                                                                                                  | `out/image` at `rate_hz`, every `out/camera_info`                                                                                    |
-| `apriltag` (`apriltag_ros`)                 | the throttled camera (`fiducials_detector:=apriltag`)                                                                                                         | tag TF frames for dharma_localization                                                                                                |
-| `aruco_detector_node`                       | the throttled camera (default `fiducials_detector:=aruco`), `site/tags`                                                                                       | the markers declared on `site/tags` as TF frames under the camera frame, same tag convention as apriltag_ros (docking, localization) |
+| Node                                        | Subscribes                                                                                                                                                                                                      | Publishes                                                                                                                                                              |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lidar_sector_node`                         | the `topic` of every LiDAR in `robot.sensors` ([Several LiDARs](#several-lidars)), else `livox/lidar` or `input.pointcloud_topic` (PointCloud2, or LaserScan with `laserscan`); TF sensor -> base, odom -> base | `perception/sector_scan` (front, avoidance), `perception/safety_scan` (360°, protective field), `perception/obstacles` (markers), `diagnostics` (one status per LiDAR) |
+| `apriltag_throttle` (`image_throttle_node`) | `in/image`, `in/camera_info`                                                                                                                                                                                    | `out/image` at `rate_hz`, every `out/camera_info`                                                                                                                      |
+| `apriltag` (`apriltag_ros`)                 | the throttled camera (`fiducials_detector:=apriltag`)                                                                                                                                                           | tag TF frames for dharma_localization                                                                                                                                  |
+| `aruco_detector_node`                       | the throttled camera (default `fiducials_detector:=aruco`), `site/tags`                                                                                                                                         | the markers declared on `site/tags` as TF frames under the camera frame, same tag convention as apriltag_ros (docking, localization)                                   |
 
 With `depth.enabled`, `lidar_sector_node` also subscribes a depth camera's PointCloud2
 (`depth.topic`, see [Depth camera](#depth-camera)). Both scans are
@@ -33,6 +33,8 @@ With `depth.enabled`, `lidar_sector_node` also subscribes a depth camera's Point
 `ranges[i] >= range_max` is free; `ranges[i] <= SectorScan.BLOCKED` (0) means blocked or
 unknown and consumers treat it as an obstacle at the robot. **Every sector is BLOCKED** when:
 
+- a required LiDAR of `robot.sensors` is not usable, or no LiDAR is usable, or none is described
+  ([Several LiDARs](#several-lidars));
 - the LiDAR is blind: fewer than `blind.min_points` points off the robot body, or (with
   `blind.min_region_points`) a quarter of the view is empty;
 - the sensor mount TF (`robot.frames.base <- sensor`) or, with `filter.level_source: tf`, the
@@ -44,6 +46,47 @@ unknown and consumers treat it as an obstacle at the robot. **Every sector is BL
 A malformed message (truncated CDR, wrong encapsulation, bad PointCloud2 layout) is dropped
 with a throttled error; the node keeps running, and launch sets `respawn: true` anyway (Humble
 and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
+
+## Several LiDARs
+
+`lidar_sector_node` reads the LiDARs of the robot description (`robot.sensors.lidars` and one
+section `robot.sensors.lidar.<name>` each, in the product's `config/robot.yaml`; fields in
+dharma_utils `robot/sensors.py`): one subscription per LiDAR through the adapter named by its
+`type`, each cloud filtered in its own frame, then the obstacle points of every usable LiDAR
+binned once. Each LiDAR has a state, logged when it changes:
+
+| State         | When                                                                                           |
+| ------------- | ---------------------------------------------------------------------------------------------- |
+| `OK`          | the newest cloud gave obstacle points                                                          |
+| `WAITING`     | no cloud yet                                                                                   |
+| `MISSING`     | no message for `input.timeout_sec`                                                             |
+| `LATE`        | `stamp: header` and the stamp is older than `input.max_age_sec`                                |
+| `CLOCK`       | `stamp: header` and the stamp is more than 0.1 s ahead of the node clock                       |
+| `WRONG_FRAME` | `frame_policy: check` and the header names another frame than `frame`                          |
+| `NO_TF`       | no TF `robot.frames.base <- frame`, or no roll/pitch of the base for `filter.level_source: tf` |
+| `BLIND`       | too few points ([blindness](#nodes))                                                           |
+| `MALFORMED`   | the message gives no cloud                                                                     |
+| `UNAVAILABLE` | the adapter's message package is not installed                                                 |
+
+Fail closed: a `required: true` LiDAR (the default) in any state but `OK` publishes every sector
+BLOCKED, the reason naming the LiDAR and its state, so one dead LiDAR of several stops AUTO. A
+`required: false` LiDAR that is not `OK` is left out with a throttled warning; it adds points
+and never blocks, except when no LiDAR at all is usable. `frame_policy: override` takes `frame`
+whatever the header says (several units sharing one `frame_id`); `stamp: arrival` stamps each
+cloud with the node clock (a sensor clock that is not synchronised). An empty header frame
+means `frame`. Each cloud's near-field view uses its own `lowest_beam_deg`. The scans carry the
+oldest stamp among the clouds merged, so the consumer's age check bounds the oldest data.
+
+Every second the node publishes one `diagnostic_msgs/DiagnosticStatus` per LiDAR on
+`diagnostics`, named `perception: lidar <name>` (`perception: lidar input` for the `input.*`
+fallback), with the topic as `hardware_id`: OK when the LiDAR is `OK`, ERROR when a required one
+is not, WARN when an optional one is not. The message is the state and why; the values are
+`state`, `topic`, `frame`, `type` and `required`.
+
+While `robot.sensors.lidars` is empty the node falls back to one LiDAR from the old `input.*`
+parameters, with a deprecation warning and as before (header frame, else `input.frame`; stamps
+not checked; `memory.lower_fov_deg`). With `input.type: ""` too, no LiDAR is described: every
+sector is BLOCKED and the reason names `robot.sensors.lidars`.
 
 ## Pipeline
 
@@ -79,9 +122,11 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    the robot; a sector with fewer than k points is free.
 7. **Obstacle memory.** Confirmed safety points are kept in the odom frame for
    `memory.memory_sec` and merged into the safety scan while they are hidden below the lowest
-   beam (`memory.lower_fov_deg`) of every sensor. An odometry jump clears the memory, and so
+   beam of every sensor (`lowest_beam_deg`, or `memory.lower_fov_deg` for the `input.*` LiDAR). An odometry jump clears the memory, and so
    does a cloud stamped older than the previous one (a replay or restart). A merge of several
    sensors' sets keeps it while the newest stamp is at most 1 s older than the previous one.
+   This tolerance holds whenever several LiDARs are configured, also for a merge of one set
+   while the others are left out, so a LiDAR that drops out does not clear the memory.
 8. **Depth camera** (optional, below). Its obstacle points join both scans; a memory of its
    own keeps them beside the robot.
 
@@ -158,28 +203,30 @@ The Dharma console's menuconfig ([dharma_console](https://github.com/DarmawanRob
 lists every node as launched (`console.py`, entry point `dharma.console`), `apriltag` with the
 parameters found in the files.
 
-| Parameter                                                                 | Default                                       |                                                                                                                      |
-| ------------------------------------------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `input.type`                                                              | `livox`                                       | adapter ([Pipeline](#pipeline)): `livox` / `livox_custom` on `input.livox_topic`, others on `input.pointcloud_topic` |
-| `input.frame`                                                             | `livox_frame`                                 | sensor frame when the header has none                                                                                |
-| `input.timeout_sec`                                                       | `0.5`                                         | no usable cloud this long: BLOCKED                                                                                   |
-| `front.num_sectors` / `fov_deg` / `range_max` / `k`                       | `32` / `180` / `8.0` / `2`                    | avoidance scan, centred ahead; `fov_deg: 360` with `num_sectors: 72` for 360 deg avoidance (reversing)               |
-| `safety.enabled` / `num_sectors` / `range_max` / `k`                      | `true` / `72` / `4.0` / `2`                   | protective field scan                                                                                                |
-| `filter.level_source`                                                     | `tf`                                          | `tf`: level with odom -> base (missing: BLOCKED); `none`: base assumed level                                         |
-| `filter.height_min` / `height_max`                                        | `0.10` / `1.60`                               | band above the floor (m)                                                                                             |
-| `filter.self_margin`                                                      | `0.05`                                        | footprint margin of the self filter (m)                                                                              |
-| `filter.ground_segmentation`                                              | `false`                                       | per-cell floor height                                                                                                |
-| `filter.drop_adhesion_noise` / `drop_particle_noise` / `drop_other_noise` | `true` / `true` / `false`                     | Livox tag fields                                                                                                     |
-| `memory.enabled` / `memory_sec` / `radius`                                | `true` / `10.0` / `5.0`                       | obstacle memory                                                                                                      |
-| `memory.lower_fov_deg`                                                    | `-7.0`                                        | lowest beam (near-field zone)                                                                                        |
-| `blind.min_points` / `regions` / `min_region_points`                      | `100` / `4` / `0`                             | blindness                                                                                                            |
-| `depth.enabled` / `topic`                                                 | `false` / `/camera/camera/depth/color/points` | depth camera PointCloud2 merged into both scans                                                                      |
-| `depth.timeout_sec` / `required`                                          | `0.3` / `false`                               | an older cloud is not merged: the LiDAR alone (`required`: BLOCKED)                                                  |
-| `depth.range_max` / `min_points`                                          | `3.0` / `200`                                 | farther from the camera: dropped; fewer points: the camera is blind                                                  |
-| `depth.cell_size` / `cell_points` / `confirm_radius`                      | `0.05` / `4` / `0.15`                         | an obstacle cell and its confirmation in the previous cloud (0: off)                                                 |
-| `depth.floor_fit` / `floor_max_tilt_deg` / `floor_max_offset`             | `true` / `5.0` / `0.05`                       | heights above the fitted floor; limits of an accepted fit                                                            |
-| `depth.memory_sec`                                                        | `6.0`                                         | camera obstacles out of its view stay this long (0: off)                                                             |
-| `publish_markers`                                                         | `true`                                        | `perception/obstacles`                                                                                               |
+| Parameter                                                                 | Default                                       |                                                                                                                                                  |
+| ------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `robot.sensors.lidars`, `robot.sensors.lidar.<name>.*`                    | `[]`                                          | the LiDARs ([Several LiDARs](#several-lidars)); empty: the `input.*` fallback                                                                    |
+| `input.max_age_sec`                                                       | `0.5`                                         | described LiDAR with `stamp: header`: an older cloud is `LATE`                                                                                   |
+| `input.type`                                                              | `livox`                                       | fallback adapter ([Pipeline](#pipeline)): `livox` / `livox_custom` on `input.livox_topic`, others on `input.pointcloud_topic`; `""`: no fallback |
+| `input.frame`                                                             | `livox_frame`                                 | sensor frame when the header has none                                                                                                            |
+| `input.timeout_sec`                                                       | `0.5`                                         | no usable cloud this long: BLOCKED                                                                                                               |
+| `front.num_sectors` / `fov_deg` / `range_max` / `k`                       | `32` / `180` / `8.0` / `2`                    | avoidance scan, centred ahead; `fov_deg: 360` with `num_sectors: 72` for 360 deg avoidance (reversing)                                           |
+| `safety.enabled` / `num_sectors` / `range_max` / `k`                      | `true` / `72` / `4.0` / `2`                   | protective field scan                                                                                                                            |
+| `filter.level_source`                                                     | `tf`                                          | `tf`: level with odom -> base (missing: BLOCKED); `none`: base assumed level                                                                     |
+| `filter.height_min` / `height_max`                                        | `0.10` / `1.60`                               | band above the floor (m)                                                                                                                         |
+| `filter.self_margin`                                                      | `0.05`                                        | footprint margin of the self filter (m)                                                                                                          |
+| `filter.ground_segmentation`                                              | `false`                                       | per-cell floor height                                                                                                                            |
+| `filter.drop_adhesion_noise` / `drop_particle_noise` / `drop_other_noise` | `true` / `true` / `false`                     | Livox tag fields                                                                                                                                 |
+| `memory.enabled` / `memory_sec` / `radius`                                | `true` / `10.0` / `5.0`                       | obstacle memory                                                                                                                                  |
+| `memory.lower_fov_deg`                                                    | `-7.0`                                        | lowest beam (near-field zone) of the `input.*` fallback; a described LiDAR has `lowest_beam_deg`                                                 |
+| `blind.min_points` / `regions` / `min_region_points`                      | `100` / `4` / `0`                             | blindness                                                                                                                                        |
+| `depth.enabled` / `topic`                                                 | `false` / `/camera/camera/depth/color/points` | depth camera PointCloud2 merged into both scans                                                                                                  |
+| `depth.timeout_sec` / `required`                                          | `0.3` / `false`                               | an older cloud is not merged: the LiDAR alone (`required`: BLOCKED)                                                                              |
+| `depth.range_max` / `min_points`                                          | `3.0` / `200`                                 | farther from the camera: dropped; fewer points: the camera is blind                                                                              |
+| `depth.cell_size` / `cell_points` / `confirm_radius`                      | `0.05` / `4` / `0.15`                         | an obstacle cell and its confirmation in the previous cloud (0: off)                                                                             |
+| `depth.floor_fit` / `floor_max_tilt_deg` / `floor_max_offset`             | `true` / `5.0` / `0.05`                       | heights above the fitted floor; limits of an accepted fit                                                                                        |
+| `depth.memory_sec`                                                        | `6.0`                                         | camera obstacles out of its view stay this long (0: off)                                                                                         |
+| `publish_markers`                                                         | `true`                                        | `perception/obstacles`                                                                                                                           |
 
 ## Fiducial markers
 

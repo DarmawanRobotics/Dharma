@@ -9,6 +9,22 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- Several LiDARs from the robot description: `lidar_sector_node` subscribes every LiDAR of
+  `robot.sensors.lidars` (sections `robot.sensors.lidar.<name>`) through the adapter of its
+  `type`, filters each cloud in its own frame and bins the obstacle points of all usable ones
+  once. Each LiDAR has a state (`OK`, `WAITING`, `MISSING`, `LATE`, `CLOCK`, `WRONG_FRAME`,
+  `NO_TF`, `BLIND`, `MALFORMED`, `UNAVAILABLE`), logged on change. Fail closed: a required
+  LiDAR that is not `OK` blocks every sector with a reason naming it; an optional one is left
+  out. `frame_policy` checks or overrides the header frame, `stamp` takes the header (new
+  `input.max_age_sec`, default 0.5 s: older is `LATE`, more than 0.1 s ahead is `CLOCK`) or the
+  arrival time, `lowest_beam_deg` sets each cloud's near-field view. The scans carry the oldest
+  stamp merged. While `robot.sensors.lidars` is empty, `input.*` still describes one LiDAR as
+  before, with a deprecation warning; `input.type: ""` as well blocks every sector and names
+  `robot.sensors.lidars`. The 1 s rewind tolerance of the obstacle memories follows the
+  LiDARs configured, not the sets of one merge: when an optional LiDAR with newer stamps is
+  left out, the older cloud of the other one alone no longer clears the memories. Each
+  LiDAR's state is published every second on `diagnostics` as `perception: lidar <name>`: OK,
+  ERROR for a required LiDAR that is not `OK`, WARN for an optional one.
 - `laserscan` input adapter (`input.type: laserscan`, on `input.pointcloud_topic`): a 2D
   `sensor_msgs/LaserScan` becomes points in its scan plane, so a robot with a 2D safety scanner
   gets front and safety scans. `-inf` (REP 117: too close to measure) and ranges below

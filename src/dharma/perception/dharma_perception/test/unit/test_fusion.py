@@ -130,6 +130,15 @@ def test_one_sensor_stamped_older_clears_the_memory_as_before():
     assert later.safety.min() > 2.5  # the box is forgotten, only the walls remain
 
 
+def test_a_sensor_leaving_the_merge_does_not_clear_the_memory():
+    """Of two sensors, the older one alone after the newer leaves keeps the remembered box."""
+    pipeline = SectorPipeline(PerceptionConfig(), ROBOT, sources=2)
+    box = pipeline.filter(frame(np.vstack((walls(), low_box(1.0))), stamp=10.0))
+    pipeline.merge([box, pipeline.filter(frame(walls(), stamp=10.15))])
+    alone = pipeline.merge([pipeline.filter(frame(walls(), stamp=10.1))])
+    assert alone.safety.min() == pytest.approx(1.0, abs=0.06)
+
+
 def test_sets_without_an_odom_pose_are_not_merged():
     """Several sets block with a reason when one has no odom pose, instead of mixing frames."""
     pipeline = SectorPipeline(PerceptionConfig(), ROBOT)
@@ -160,3 +169,11 @@ def test_a_remembered_point_one_sensor_sees_is_not_hidden():
     assert len(memory.hidden(Pose2D(), 0.5, VIEW)) == 1
     assert len(memory.hidden(Pose2D(), 0.5, [VIEW])) == 1
     assert len(memory.hidden(Pose2D(), 0.5, [VIEW, far])) == 0
+
+
+def test_each_cloud_carries_the_lowest_beam_of_its_sensor():
+    """A frame's lowest_beam_deg sets its near-field view; without one memory.lower_fov_deg."""
+    pipeline = SectorPipeline(PerceptionConfig(), ROBOT)
+    assert pipeline.filter(frame(walls())).view == VIEW
+    steep = Frame(walls(), MOUNT, 0.0, np.eye(3), Pose2D(), lowest_beam_deg=-30.0)
+    assert pipeline.filter(steep).view == NearField.of_mount(MOUNT, 0.35, math.radians(-30.0))
