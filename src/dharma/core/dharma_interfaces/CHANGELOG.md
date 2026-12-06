@@ -31,6 +31,9 @@ follow [SemVer](https://semver.org).
   sectors), as `dharma_utils` and `dharma_control` already accept it. Before, a `range_max` of
   0.0 made a 0.0 range both clear and blocked, and a consumer that tested clear first read a
   blind sensor as free space. The fields and constants are unchanged.
+- `NavigationStatus`: the comments say that `navigation/status` is latched, as
+  `path_follower_node` publishes it and the README states, and `JOINING` no longer assumes a
+  legged robot ("moving to the path"). Names and values are unchanged.
 
 ## [0.2.0] - 2026-10-23
 
