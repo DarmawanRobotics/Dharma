@@ -25,12 +25,9 @@ class Layer:
 
 
 def node_key(name: str) -> str:
-    """Return the section name as the console keys it: no slash or /**/ prefix, /** as WILDCARD."""
-    name = str(name).strip()
-    if name in ('/**', '**'):
-        return WILDCARD
-    name = name.lstrip('/')
-    return name[3:] if name.startswith('**/') else name
+    """Return the node of a <node>, /<ns>/<node> or /**/<node> section; /** as WILDCARD."""
+    last = str(name).strip().rstrip('/').rsplit('/', 1)[-1]
+    return WILDCARD if last in ('**', '*') else last
 
 
 def flatten(values: dict, prefix: str = '') -> dict[str, Any]:

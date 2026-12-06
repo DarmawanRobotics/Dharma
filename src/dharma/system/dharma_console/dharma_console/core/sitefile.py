@@ -61,7 +61,7 @@ class SiteFile:
         return stream.getvalue()
 
     def _section_key(self, node: str):
-        return next((k for k in self.data if node_key(k) == node), None)
+        return next((k for k in self.data if node_key(k) == node_key(node)), None)
 
     def _params(self, node: str, create: bool) -> CommentedMap | None:
         key = self._section_key(node)

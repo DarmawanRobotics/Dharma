@@ -28,6 +28,11 @@ versions follow [SemVer](https://semver.org).
   form the packages' defaults move to) counts as that node's section. Until now such a section
   was not matched to its node, so the menu showed the dataclass default; a site file section of
   that form is edited in place.
+- menuconfig: a section keyed by the node's full name `/<ns>/<node>` (the form Foxy needs, as
+  the packages' launch rewrites `/**/<node>` there) or `/**/<ns>/<node>` counts as that node's
+  section too, and `/<ns>/**` as the section for every node. A site file edit given a slashed
+  node name (`/<node>`, `/**/<node>`) now finds the existing section instead of replacing it
+  with a new one that dropped its other values.
 
 ## [0.2.0] - 2026-11-15
 

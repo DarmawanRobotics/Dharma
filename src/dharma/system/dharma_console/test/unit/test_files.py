@@ -50,6 +50,21 @@ def test_a_wildcard_namespace_section_is_edited_in_place():
     assert site.text() == ''
 
 
+def test_a_full_name_section_is_edited_in_place():
+    site = SiteFile('/m20/docking_node:\n  ros__parameters:\n    goal.distance: 0.75\n')
+    site.set('docking_node', 'goal.distance', 0.6)
+    assert site.text() == '/m20/docking_node:\n  ros__parameters:\n    goal.distance: 0.6\n'
+
+
+def test_a_slashed_node_name_finds_its_section():
+    site = SiteFile('/**/docking_node:\n  ros__parameters:\n    goal.distance: 0.75\n')
+    site.set('/docking_node', 'hooks.sit', 'x')
+    site.set('/**/docking_node', 'goal.speed', 0.2)
+    text = site.text()
+    assert text.count('docking_node:') == 1
+    assert 'goal.distance: 0.75' in text and 'sit: x' in text and 'speed: 0.2' in text
+
+
 def test_remove_prunes_empty_sections():
     site = SiteFile(SITE)
     assert site.remove('teleop_udp_node', 'token')
