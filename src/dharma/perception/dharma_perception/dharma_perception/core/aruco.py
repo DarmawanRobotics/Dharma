@@ -1,4 +1,4 @@
-"""ArUco detection and pose with OpenCV 4.2 to 4.7+, as camera -> tag transforms."""
+"""ArUco and AprilTag detection with OpenCV 4.2 to 4.7+, as camera -> tag transforms."""
 
 from __future__ import annotations
 
@@ -11,7 +11,10 @@ import numpy as np
 from dharma_utils.config import param
 
 ENCODINGS = ('mono8', 'rgb8', 'bgr8', 'rgba8', 'bgra8')
-TO_STACK = np.diag([-1.0, -1.0, 1.0, 1.0])  # OpenCV marker frame -> stack tag frame
+# OpenCV marker frame -> stack tag frame. OpenCV's AprilTag dictionaries hold the printed tags
+# turned by 180 degrees, so for them this is apriltag_ros's frame: x right, y up, z out of the
+# printed tag (test_tag36h11_pose_matches_the_apriltag_convention).
+TO_STACK = np.diag([-1.0, -1.0, 1.0, 1.0])
 
 
 @dataclass(frozen=True)
@@ -24,7 +27,9 @@ class ArucoConfig:
 
 
 def dictionary_name(family: str) -> str | None:
-    """Return the cv2.aruco dictionary of a neutral family name (None: not an ArUco family)."""
+    """Return the cv2.aruco dictionary of a neutral family name (None: not supported)."""
+    if family in ('tag16h5', 'tag25h9', 'tag36h10', 'tag36h11'):
+        return f'DICT_APRILTAG_{family[3:]}'
     if family == 'aruco_original':
         return 'DICT_ARUCO_ORIGINAL'
     if family == 'aruco_mip_36h12':
