@@ -73,3 +73,10 @@ follow [SemVer](https://semver.org).
   `control/estop_request` at once, calls `control/estop/engage` when `control/status` does not
   report the e-stop within 0.2 s, and answers positive only once `control/status.estop` is true
   (negative after 1 s). Not tried on a robot yet.
+- **Safety:** `set_mode` and the joystick. Entering REMOTE calls `navigation/pause` first (when
+  it exists), then `control/set_mode` with the bridge's source; leaving it publishes one zero,
+  then sets `auto`. Both are refused while another remote source drives, unless it is listed in
+  `drive.preempt_sources`. Sticks pass the gate of `core/drive.py`, one command each and one zero
+  0.3 s after the last. When the session ends the bridge publishes one zero and leaves the mode
+  as it is (AUTO stays AUTO, REMOTE stays REMOTE, no e-stop). Every command except `estop` is
+  refused while `control/status` is missing or stale. Not tried on a robot yet.

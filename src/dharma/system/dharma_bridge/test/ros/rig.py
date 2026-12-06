@@ -23,6 +23,7 @@ from dharma_interfaces.msg import (
     NavigationStatus,
     TripStatus,
 )
+from dharma_interfaces.srv import SetMode
 from dharma_utils.ros import COMMAND, LATCHED, SENSOR
 from dharma_utils.testing import Collector, Spinner, wait_for
 
@@ -132,6 +133,15 @@ class Rig:
         assert found, f'no ASDU of type {kind}'
         return found[0]
 
+    def result(self, pad: Handheld, cid: int, timeout: float = 3.0):
+        """Return the termination of command cid (its confirmation is skipped)."""
+        from dharma_bridge.core.types import Cause
+
+        def done(asdu) -> bool:
+            return asdu.code == Cause.ACTIVATION_TERM and decode_json(asdu.element)['id'] == cid
+
+        return self.expect(pad, TypeId.C_NC_NA_1, timeout, done)
+
     def state(self, pad: Handheld, where=None, timeout: float = 2.0) -> dict:
         """Return the first state object (matching where) the robot sends."""
         test = None if where is None else (lambda a: where(decode_json(a.element)))
@@ -162,6 +172,9 @@ class FakeMux:
         h = rig.helper
         h.create_subscription(String, 'control/estop_request', self._on_request, EVENTS)
         h.create_service(Trigger, 'control/estop/engage', self._on_engage)
+        h.create_service(SetMode, 'control/set_mode', self._on_set_mode)
+        self.set_modes: list = []
+        self.sources = ('handheld', 'dashboard')
         self._timer = h.create_timer(0.5, self.publish)
         self.publish()
 
@@ -183,6 +196,19 @@ class FakeMux:
             self.reasons.append(msg.data)
             self.publish()
 
+    def _on_set_mode(self, request, response):
+        self.set_modes.append((request.mode, request.source))
+        if request.mode == 'auto':
+            self.mode, self.source = ControlStatus.MODE_AUTO, ''
+        elif request.mode == 'remote' and request.source in self.sources:
+            self.mode, self.source, self.armed = ControlStatus.MODE_REMOTE, request.source, False
+        else:
+            response.success, response.message = False, 'refused'
+            return response
+        self.publish()
+        response.success, response.message = True, f'mode {request.mode}'
+        return response
+
     def _on_engage(self, _request, response):
         self.engage_calls += 1
         if self.engage and 'service' not in self.reasons:
@@ -190,3 +216,24 @@ class FakeMux:
             self.publish()
         response.success = self.engage
         return response
+
+
+class FakeNavigation:
+    """navigation/* Trigger services that record their calls."""
+
+    NAMES = ('start', 'stop', 'pause', 'resume')
+
+    def __init__(self, rig: Rig, names=NAMES):
+        from std_srvs.srv import Trigger
+
+        self.calls: list = []
+        for name in names:
+            rig.helper.create_service(Trigger, f'navigation/{name}', self._answer(name))
+
+    def _answer(self, name: str):
+        def answer(_request, response):
+            self.calls.append(name)
+            response.success, response.message = True, name
+            return response
+
+        return answer
