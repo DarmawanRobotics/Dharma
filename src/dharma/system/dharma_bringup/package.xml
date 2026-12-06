@@ -9,6 +9,10 @@
   <url type="repository">https://github.com/DarmawanRobotics/dharma_bringup</url>
 
   <exec_depend>dharma_utils</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
 
   <test_depend>python3-pytest</test_depend>
 

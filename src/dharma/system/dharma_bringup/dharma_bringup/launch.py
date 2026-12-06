@@ -1,0 +1,81 @@
+"""One launch for every product: robot(package) and sim(package) start the stack for it."""
+
+# A product's launch/robot.launch.py:
+#     from dharma_bringup.launch import robot
+#
+#     def generate_launch_description():
+#         return robot('my_robot_bringup')
+# Its config/robot.yaml, stack.yaml and sim.yaml are read from the share of that package.
+
+from __future__ import annotations
+
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
+
+from dharma_bringup import bringup, stack
+from dharma_bringup import launch_utils as lu
+
+ROBOT_ARGUMENTS = list(lu.ARGUMENTS)
+SIM_ARGUMENTS = [n for n in lu.ARGUMENTS if n not in ('robot_driver', 'odometry')]
+SIM_DEFAULTS = {'site': 'mall_loop', 'sites_dir': '/tmp/dharma_sim/sites', 'fiducials': 'false'}
+# name -> (default, description) of the arguments only sim() declares
+SIM_OWN = {
+    'world': ('', 'world file or name; empty: mall_loop'),
+    'scenario': ('', 'scenario file or name; empty: none'),
+    'rviz': ('false', 'RViz (dharma_rviz)'),
+}
+
+
+def robot(package: str, **defaults) -> LaunchDescription:
+    """Return the whole robot: the driver (robot_driver) and the stack with package's files."""
+    _check_defaults('robot', ROBOT_ARGUMENTS, defaults)
+    return LaunchDescription(
+        [
+            *lu.declare(ROBOT_ARGUMENTS, defaults),
+            OpaqueFunction(function=_robot_setup, kwargs={'package': package}),
+        ]
+    )
+
+
+def sim(package: str, **defaults) -> LaunchDescription:
+    """Return the stack with package's files on the simulated robot of dharma_sim."""
+    _check_defaults('sim', [*SIM_ARGUMENTS, *SIM_OWN], defaults)
+    defaults = {**SIM_DEFAULTS, **defaults}
+    own = [
+        DeclareLaunchArgument(name, default_value=defaults.get(name, default), description=text)
+        for name, (default, text) in SIM_OWN.items()
+    ]
+    return LaunchDescription(
+        [
+            *lu.declare(SIM_ARGUMENTS, defaults, env=False),
+            *own,
+            OpaqueFunction(function=_sim_setup, kwargs={'package': package}),
+        ]
+    )
+
+
+def _check_defaults(launch: str, names: list, defaults: dict) -> None:
+    """Fail on a keyword default that names no argument of the launch (a typo)."""
+    unknown = sorted(set(defaults) - set(names))
+    if unknown:
+        raise bringup.BringupError(
+            f'{launch}(): no launch argument {", ".join(unknown)}; use {", ".join(names)}'
+        )
+
+
+def _robot_setup(context, package: str) -> list:
+    """Validate the arguments and build the robot driver and the stack."""
+    arg = lu.performer(context)
+    options, notes = lu.resolve(arg, package)
+    driver = lu.driver_action(arg('robot_driver'), options)
+    actions = [*notes] + ([driver] if driver is not None else [])
+    return actions + [lu.include_action(i) for i in stack.compose(options)]
+
+
+def _sim_setup(context, package: str) -> list:
+    """Start the simulated robot, then the stack against it."""
+    arg = lu.performer(context)
+    options, notes = lu.resolve(arg, package, sim=True)
+    rviz = bringup.truthy(arg('rviz'))
+    simulator = stack.sim_include(options, arg('world'), arg('scenario'), rviz)
+    return [*notes, *(lu.include_action(i) for i in [simulator, *stack.compose(options)])]

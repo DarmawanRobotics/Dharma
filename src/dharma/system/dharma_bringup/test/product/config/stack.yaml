@@ -1,0 +1,11 @@
+# The stack overrides of a stub product (the template's config/stack.yaml, shortened).
+control_mux_node:
+  ros__parameters:
+    use_health_limit: true
+
+health_monitor_node:
+  ros__parameters:
+    sensors:
+      topics: ["/livox/lidar:5.0", "/Odometry:8.0"]
+    nodes:
+      expected: [""]
