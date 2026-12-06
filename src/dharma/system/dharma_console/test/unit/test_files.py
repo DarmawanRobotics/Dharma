@@ -42,6 +42,14 @@ def test_set_nests_new_parameters_and_creates_sections():
     assert '      height_max: 1.5' in text
 
 
+def test_a_wildcard_namespace_section_is_edited_in_place():
+    site = SiteFile('/**/docking_node:\n  ros__parameters:\n    goal.distance: 0.75\n')
+    site.set('docking_node', 'goal.distance', 0.6)
+    assert site.text() == '/**/docking_node:\n  ros__parameters:\n    goal.distance: 0.6\n'
+    assert site.remove('docking_node', 'goal.distance')
+    assert site.text() == ''
+
+
 def test_remove_prunes_empty_sections():
     site = SiteFile(SITE)
     assert site.remove('teleop_udp_node', 'token')

@@ -25,9 +25,12 @@ class Layer:
 
 
 def node_key(name: str) -> str:
-    """Return the section name as the console keys it: no leading slash, /** as WILDCARD."""
+    """Return the section name as the console keys it: no slash or /**/ prefix, /** as WILDCARD."""
     name = str(name).strip()
-    return WILDCARD if name in ('/**', '**') else name.lstrip('/')
+    if name in ('/**', '**'):
+        return WILDCARD
+    name = name.lstrip('/')
+    return name[3:] if name.startswith('**/') else name
 
 
 def flatten(values: dict, prefix: str = '') -> dict[str, Any]:

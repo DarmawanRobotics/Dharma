@@ -51,6 +51,10 @@ the package's own parameter file, the product's files (`layers`), `site` (the si
 file menuconfig writes) and `changed` (not saved yet). Setting a value back to the inherited one
 removes it from the site file, so the site file only holds what this robot changes.
 
+In every one of these files a node's section may be keyed `<node>`, `/<node>` or `/**/<node>`
+(the node under any namespace); `/**` holds what applies to every node. A section that already
+exists in the site file keeps its key when menuconfig edits it.
+
 A tap selects a line, a second tap on it opens or edits it (`Enter`); the buttons are
 `[Save]`, `[Find]`, `[Help]`, `[Default]`, `[Back]`, `[Monitor]` and `[Quit]`. Dialogs take taps
 too (`[OK]`, `[Cancel]`, `[Close]`, a choice); a value is still typed on the keyboard.

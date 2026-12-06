@@ -78,6 +78,13 @@ def test_layers_flatten_files_and_prefer_the_node_section(tmp_path):
         parse_params({'n': {'x': 1}})
 
 
+def test_a_wildcard_namespace_section_belongs_to_its_node():
+    data = parse_params(
+        {'/**/n': {'ros__parameters': {'a': 1}}, 'n': {'ros__parameters': {'b': 2}}}
+    )
+    assert data == {'n': {'a': 1, 'b': 2}}
+
+
 def test_values_come_from_the_highest_layer(tmp_path):
     s = session(tmp_path)
     count, clearance = option(s, 'demo_node:count'), option(s, 'demo_node:path_shift.clearance')
