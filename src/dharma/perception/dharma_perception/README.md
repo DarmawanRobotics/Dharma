@@ -71,7 +71,13 @@ binned once. Each LiDAR has a state, logged when it changes:
 Fail closed: a `required: true` LiDAR (the default) in any state but `OK` publishes every sector
 BLOCKED, the reason naming the LiDAR and its state, so one dead LiDAR of several stops AUTO. A
 `required: false` LiDAR that is not `OK` is left out with a throttled warning; it adds points
-and never blocks, except when no LiDAR at all is usable. `frame_policy: override` takes `frame`
+and never blocks every sector, except when no LiDAR at all is usable. A sector that no usable
+LiDAR covers is BLOCKED, not free: a cloud whose adapter reports a field of view (an azimuth
+interval in the sensor frame, turned into the base frame by the mount rotation; the mount offset
+is ignored) covers only that interval. The 3D adapters (`pointcloud2`, `livox_custom`) report
+none and count as covering the full circle, so the side of a 3D `required: false` LiDAR reads
+free while it is left out: give `required: false` only to a LiDAR whose side the required ones
+also see. `frame_policy: override` takes `frame`
 whatever the header says (several units sharing one `frame_id`); `stamp: arrival` stamps each
 cloud with the node clock (a sensor clock that is not synchronised). An empty header frame
 means `frame`. Each cloud's near-field view uses its own `lowest_beam_deg`. The scans carry the
@@ -113,7 +119,8 @@ sector is BLOCKED and the reason names `robot.sensors.lidars`.
    set is moved to the newest set's pose through odom. Several sets block when one has no odom
    pose or is older than `input.timeout_sec` relative to the newest. Each sector's range is the
    `k`-th nearest point (`front.k`, `safety.k`, default 2): a single dust return does not stop
-   the robot; a sector with fewer than k points is free.
+   the robot; a sector with fewer than k points is free. A sector that no usable LiDAR's
+   field of view covers is BLOCKED (`core/coverage.py`).
 7. **Obstacle memory.** Confirmed safety points are kept in the odom frame for
    `memory.memory_sec` and merged into the safety scan while they are hidden below the lowest
    beam of every sensor (`lowest_beam_deg`, or `memory.lower_fov_deg` for the `input.*` LiDAR). An odometry jump clears the memory, and so

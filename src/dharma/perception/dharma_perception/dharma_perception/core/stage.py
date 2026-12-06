@@ -9,6 +9,7 @@ import numpy as np
 
 from dharma_perception.core.blindness import check_blind
 from dharma_perception.core.config import PerceptionConfig
+from dharma_perception.core.coverage import Coverage
 from dharma_perception.core.filtering import Obstacles, obstacle_points, self_mask
 from dharma_perception.core.memory import NearField
 from dharma_utils.math import Pose2D, transform_points
@@ -27,6 +28,7 @@ class Frame:
     tilt: np.ndarray | None = None
     odom_base: Pose2D | None = None
     lowest_beam_deg: float | None = None  # of the sensor; None: memory.lower_fov_deg
+    fov: tuple[float, float] | None = None  # azimuths seen (rad, sensor frame); None: all
 
 
 @dataclass(frozen=True)
@@ -38,6 +40,7 @@ class Filtered:
     odom_base: Pose2D | None
     view: NearField
     reason: str = ''  # why this cloud blocks the scans; empty: usable
+    coverage: Coverage | None = None  # the azimuths the sensor sees; None: the full circle
 
 
 def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) -> Filtered:
@@ -46,7 +49,8 @@ def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) ->
         config.memory.lower_fov_deg if frame.lowest_beam_deg is None else frame.lowest_beam_deg
     )
     view = NearField.of_mount(frame.sensor_to_base, robot.base_height, math.radians(lowest))
-    unusable = Filtered(Obstacles.empty(), frame.stamp, frame.odom_base, view)
+    coverage = None if frame.fov is None else Coverage(*frame.fov, frame.sensor_to_base[:3, :3])
+    unusable = Filtered(Obstacles.empty(), frame.stamp, frame.odom_base, view, '', coverage)
     xyz = np.asarray(frame.xyz, dtype=float).reshape(-1, 3)
     base = transform_points(frame.sensor_to_base, xyz)
     on_robot = self_mask(base, robot.footprint, config.filter.self_margin)
@@ -59,4 +63,4 @@ def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) ->
     obstacles = obstacle_points(
         base[~on_robot], robot.footprint, robot.base_height, config.filter, frame.tilt
     )
-    return Filtered(obstacles, frame.stamp, frame.odom_base, view)
+    return Filtered(obstacles, frame.stamp, frame.odom_base, view, '', coverage)

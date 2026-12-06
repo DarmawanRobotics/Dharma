@@ -24,7 +24,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   LiDARs configured, not the sets of one merge: when an optional LiDAR with newer stamps is
   left out, the older cloud of the other one alone no longer clears the memories. Each
   LiDAR's state is published every second on `diagnostics` as `perception: lidar <name>`: OK,
-  ERROR for a required LiDAR that is not `OK`, WARN for an optional one.
+  ERROR for a required LiDAR that is not `OK`, WARN for an optional one. A sector that no
+  usable LiDAR covers is BLOCKED instead of free: a cloud whose adapter reports a field of view
+  covers only that azimuth interval, so a LiDAR that is left out no longer frees the side only
+  it sees. The 3D adapters report no field of view and still count as the full circle.
 - `aruco_detector_node` detects the AprilTag families `tag16h5`, `tag25h9`, `tag36h10` and
   `tag36h11` (OpenCV's AprilTag dictionaries) next to the ArUco ones, with the camera -> tag
   transform apriltag_ros gives (x right, y up, z out of the printed tag), proven on the
