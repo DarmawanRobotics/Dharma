@@ -85,11 +85,6 @@ def level_rotation(
     return unyaw @ level, ''  # roll and pitch only: odom x stays the heading at start
 
 
-def tilt_angle(rotation: np.ndarray) -> float:
-    """Return the angle (rad) between the rotated z axis and z."""
-    return math.acos(max(-1.0, min(1.0, float(np.asarray(rotation)[2, 2]))))
-
-
 class Leveler:
     """Levels a (re)started odometry once still, or gives up after timeout_sec (0: never)."""
 

@@ -91,7 +91,8 @@ def test_measurement_noise_grows_with_distance_and_view_angle():
     far = source.measure('t', map_tag, BASE_CAM, far_cam, 0.0)
     assert far.covariance[0, 0] > 9.0 * near.covariance[0, 0] * 0.99
     assert far.source == 'tag:t'
-    assert far.valid() and near.valid()
+    for m in (near, far):
+        assert np.all(np.linalg.eigvalsh(m.covariance) > 0.0)
 
 
 def test_heading_error_moves_the_robot_around_the_tag():

@@ -23,13 +23,6 @@ class Measurement:
         cov = np.array(self.covariance, dtype=float).reshape(3, 3)
         object.__setattr__(self, 'covariance', 0.5 * (cov + cov.T))
 
-    def valid(self) -> bool:
-        """Return True when the pose is finite and the covariance positive definite."""
-        cov = self.covariance
-        if not self.z.is_finite() or not np.all(np.isfinite(cov)):
-            return False
-        return bool(np.all(np.linalg.eigvalsh(cov) > 0.0))
-
 
 class Source(ABC):
     """Turns one kind of observation into Measurements of map->base."""
