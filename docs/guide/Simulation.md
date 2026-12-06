@@ -10,6 +10,11 @@ ros2 launch robot_bringup sim.launch.py scenario:=person_crossing rviz:=true
 ros2 launch dharma_sim sim.launch.py robot_params:=robot.yaml site:=mall_loop   # the simulator alone
 ```
 
+Without `robot_params:=`, `robot_bringup sim.launch.py` drives dharma_sim's simulated robot (its
+`config/robot.yaml`: every measured field set for the simulated body), so the stack runs on the
+simulator before the real robot is measured. With `robot_params:=<your robot.yaml>` the
+simulator and the stack use your robot's body and limits.
+
 ## What it models
 
 | Model    |                                                                                                                      |

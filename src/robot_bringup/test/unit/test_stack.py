@@ -78,6 +78,9 @@ def test_mapping_site_and_odometry():
 
 
 def test_perception_fiducials():
+    # Passed either way: dharma_perception's own default does not decide for the bringup.
+    on = by_package(stack.compose(options()))['dharma_perception'].arguments
+    assert on['fiducials'] == 'true'
     perception = by_package(stack.compose(options(fiducials=False, camera_image='/c/img')))
     args = perception['dharma_perception'].arguments
     assert args['fiducials'] == 'false'

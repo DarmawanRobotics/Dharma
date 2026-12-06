@@ -25,7 +25,7 @@ windows:
       - shell_command: ros2 launch dharma_localization localization.launch.py $BRINGUP_ARGS
   - window_name: perception
     panes:
-      - shell_command: ros2 launch dharma_perception perception.launch.py $BRINGUP_ARGS
+      - shell_command: ros2 launch dharma_perception perception.launch.py $BRINGUP_ARGS fiducials:=true
   - window_name: mapping
     panes:
       - shell_command: ros2 launch dharma_mapping mapping.launch.py $BRINGUP_ARGS site:=${SITE}

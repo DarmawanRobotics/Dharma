@@ -13,13 +13,8 @@ TEST_DIRS = frozenset(('test', 'tests'))
 ALLOWED = {
     # The A9 tag declarations: their readers (localization, sim, mapping, docking, perception)
     # come in the pull requests that follow dharma_utils #17.
-    'io.SiteTag': 'A9, readers follow',
-    'io.read_site_tags': 'A9, readers follow',
     'io.TAG_FAMILIES': 'A9, readers follow',
-    'io.TAG_KEYS': 'A9, readers follow',
     'io.TAG_ROLES': 'A9, readers follow',
-    'io.TAG_ROLE_DOCK': 'A9, readers follow',
-    'io.SITES_DIR': 'T7, the packages take their default from it next',
     # T5: dharma_navigation and dharma_control still hold copies; they switch to these.
     'safety.swept_clearance': 'T5, navigation and control switch to it',
     'safety.ALLOWANCE_M': 'T5, navigation and control switch to it',
@@ -51,6 +46,7 @@ REMOVE = {
     'math.tilt_of': 'T9, no caller',
     'io.NAME_RE': 'T9, no caller outside io (valid_name is the public rule)',
     'io.format_route': 'T9, no caller',
+    'io.read_tags': 'A9, no caller since localization reads read_site_tags',
     'config.resolve_annotation': 'T9, used only inside config',
     'ros.TfResult': 'T9, used only inside ros.tf',
     'safety.box_distance': 'T9, used only inside safety.sweep',

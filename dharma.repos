@@ -34,7 +34,11 @@ repositories:
     type: git
     url: https://github.com/DarmawanRobotics/dharma_navigation.git
     version: main
-  # system: health and the console
+  # system: the composition, health and the console
+  dharma/system/dharma_bringup:
+    type: git
+    url: https://github.com/DarmawanRobotics/dharma_bringup.git
+    version: main
   dharma/system/dharma_health:
     type: git
     url: https://github.com/DarmawanRobotics/dharma_health.git

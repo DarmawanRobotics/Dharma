@@ -50,7 +50,7 @@ class PerceptionV02:
 
     def process(self, stamp: float, points: np.ndarray, odom_base: Pose2D, now: float):
         """Return the scans of one cloud (sensor frame); a usable one feeds the watchdog."""
-        frame = Frame(points, self.mount, stamp, None, np.eye(3), odom_base)
+        frame = Frame(points, self.mount, stamp, tilt=np.eye(3), odom_base=odom_base)
         result = self.pipeline.process(frame)
         if not result.blocked_reason:
             self.last_ok = now

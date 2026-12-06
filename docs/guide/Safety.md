@@ -67,7 +67,11 @@ A scan that says nothing is never read as free:
 - the mux accepts a safety scan only in the base frame with full coverage and a fresh stamp;
   otherwise the field is **STALE**; any blocked or NaN sector makes it **BLIND**;
 - AUTO: STALE or BLIND gives zero. REMOTE: the fastest point of the body is capped at a creep
-  speed (`field.remote_degraded_speed`, 0.15 m/s), and moving toward a blocked sector is refused;
+  speed (`field.remote_degraded_speed`, 0.15 m/s), and a sector without fresh data counts as
+  blocked (with `field.in_remote`, the default). With one of several LiDARs dead, the robot
+  creeps only toward the sectors it sees; a stale or fully blind scan allows no translation, only
+  turning in place at the creep cap, so an operator cannot drive away a robot that sees nothing
+  until perception sees again;
 - an exception in any mux callback engages the e-stop; on shutdown it publishes zero.
 
 ## Navigation's own guards
