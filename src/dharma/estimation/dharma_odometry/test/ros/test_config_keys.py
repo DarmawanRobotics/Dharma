@@ -9,6 +9,7 @@ import rclpy
 import yaml
 
 from dharma_utils.ros import compat
+import dharma_utils.ros.launch as dl
 
 ROOT = Path(__file__).resolve().parents[2]
 FILES = ('odometry_params.yaml', 'fast_lio.yaml', 'presets/fast_lio.yaml')
@@ -54,10 +55,13 @@ def read(node: str, file: str, names: list[str]) -> dict:
         compat.try_shutdown()
 
 
+@pytest.mark.parametrize('wildcard', [True, False], ids=['galactic+', 'foxy'])
 @pytest.mark.parametrize(('file', 'node', 'values'), node_sections())
-def test_a_node_in_a_namespace_reads_its_section(file, node, values):
-    """The stack can run under a namespace (/robot1/...) with the package's own files."""
-    assert read(node, str(ROOT / 'config' / file), list(values)) == values
+def test_a_node_in_a_namespace_reads_its_section(monkeypatch, file, node, values, wildcard):
+    """The stack runs under a namespace with the package's files, as a launch passes them."""
+    monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', wildcard and dl.WILDCARD_SECTIONS)
+    given = dl.defaults_file(str(ROOT / 'config' / file), NAMESPACE)
+    assert read(node, given, list(values)) == values
 
 
 def test_every_node_section_is_found():

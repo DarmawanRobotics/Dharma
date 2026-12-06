@@ -14,6 +14,7 @@ import rclpy
 import yaml
 
 from dharma_utils.ros import compat
+import dharma_utils.ros.launch as dl
 from launch import LaunchContext
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -135,7 +136,7 @@ def test_empty_arguments_never_override(launch_module):
     ctx = context(use_sim_time='false', leg_odom_topic=' /legs ')
     (monitor,) = launch_module.launch_setup(ctx)
     overrides = yaml.safe_load(Path(params_files(monitor, ctx)[1]).read_text())
-    values = overrides['odometry_monitor_node']['ros__parameters']
+    values = overrides['/odometry_monitor_node']['ros__parameters']
     assert values == {'use_sim_time': False, 'leg_odom_topic': '/legs'}
 
 
@@ -250,7 +251,7 @@ def flatten(values: dict, prefix: str = '') -> list[str]:
     return names
 
 
-def effective(action: Node, ctx: LaunchContext, name: str, names: tuple) -> dict:
+def effective(action: Node, ctx: LaunchContext, name: str, names: tuple, ns: str = '') -> dict:
     """Return the parameters rcl gives the node of a launch action (dicts as launch_ros does)."""
     action._perform_substitutions(ctx)
     texts = [s.text for part in action.cmd for s in part if isinstance(s, TextSubstitution)]
@@ -259,7 +260,10 @@ def effective(action: Node, ctx: LaunchContext, name: str, names: tuple) -> dict
     compat.init()
     try:
         probe = rclpy.create_node(
-            name, cli_args=ros_args, automatically_declare_parameters_from_overrides=True
+            name,
+            namespace=ns or None,
+            cli_args=ros_args,
+            automatically_declare_parameters_from_overrides=True,
         )
         found = {n: probe.get_parameter(n).value for n in names if probe.has_parameter(n)}
         probe.destroy_node()
@@ -268,25 +272,53 @@ def effective(action: Node, ctx: LaunchContext, name: str, names: tuple) -> dict
         compat.try_shutdown()
 
 
-def test_set_arguments_win_over_the_defaults_files(launch_module):
+@pytest.mark.parametrize('ns', ['', 'robot1'])
+def test_set_arguments_win_over_the_defaults_files(launch_module, ns):
     """Foxy applies a node's section of a file over /** whatever the order (both nodes)."""
     ctx = context(method='fast_lio', save_map='true', leg_odom_topic='/legs', use_sim_time='true')
+    ctx.launch_configurations['ros_namespace'] = ns
     fast_lio, monitor = launch_module.launch_setup(ctx)
     names = ('pcd_save.pcd_save_en', 'use_sim_time', 'mapping.extrinsic_est_en')
-    assert effective(fast_lio, ctx, 'fastlio_mapping_node', names) == {
+    assert effective(fast_lio, ctx, 'fastlio_mapping_node', names, ns) == {
         'pcd_save.pcd_save_en': True,
         'use_sim_time': True,
         'mapping.extrinsic_est_en': False,  # the rest of config/fast_lio.yaml still applies
     }
     names = ('leg_odom_topic', 'use_sim_time')
-    found = effective(monitor, ctx, 'odometry_monitor_node', names)
+    found = effective(monitor, ctx, 'odometry_monitor_node', names, ns)
     assert found == {'leg_odom_topic': '/legs', 'use_sim_time': True}
 
 
-def test_empty_arguments_keep_the_defaults_files(launch_module):
+@pytest.mark.parametrize('ns', ['', 'robot1'])
+def test_empty_arguments_keep_the_defaults_files(launch_module, ns):
     ctx = context(method='fast_lio')
+    ctx.launch_configurations['ros_namespace'] = ns
     fast_lio, monitor = launch_module.launch_setup(ctx)
-    found = effective(fast_lio, ctx, 'fastlio_mapping_node', ('pcd_save.pcd_save_en',))
+    found = effective(fast_lio, ctx, 'fastlio_mapping_node', ('pcd_save.pcd_save_en',), ns)
     assert found == {'pcd_save.pcd_save_en': False}  # save_map defaults to false
-    found = effective(monitor, ctx, 'odometry_monitor_node', ('leg_odom_topic',))
+    found = effective(monitor, ctx, 'odometry_monitor_node', ('leg_odom_topic',), ns)
     assert found == {'leg_odom_topic': ''}
+
+
+def sections(path: str) -> set:
+    """Return the top-level keys of a parameters file."""
+    return set(yaml.safe_load(Path(path).read_text()))
+
+
+@pytest.mark.parametrize('ns', ['', 'robot1'])
+def test_on_foxy_every_node_gets_its_sections_under_its_full_name(launch_module, monkeypatch, ns):
+    """Foxy matches only '/**' and the full name, so a '/**/<node>' section would reach no node."""
+    monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
+    gated = []
+    gate = launch_module.gate_prefix
+    monkeypatch.setattr(launch_module, 'gate_prefix', lambda a, f: gated.append(f) or gate(a, f))
+    ctx = context(method='fast_lio', save_map='true', leg_odom_topic='/legs')
+    ctx.launch_configurations['ros_namespace'] = ns
+    fast_lio, monitor = launch_module.launch_setup(ctx)
+    for action, node in ((fast_lio, launch_module.FAST_LIO), (monitor, launch_module.MONITOR)):
+        defaults, overrides = params_files(action, ctx)[:2]
+        assert dl.full_name(node, ns) in sections(defaults)
+        assert not any(key.startswith('/**/') for key in sections(defaults))
+        assert sections(overrides) == {dl.full_name(node, ns)}
+    # the gate runs at the root: it takes only its own --ros-args, not the node's namespace
+    assert '/odometry_gate' in sections(gated[0][0])

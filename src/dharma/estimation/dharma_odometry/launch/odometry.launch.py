@@ -70,9 +70,10 @@ def leg_kilo_config(path: str, backend: bool) -> str:
     return out
 
 
-def estimator(arg, method: str, files: list[str], common: dict) -> list:
+def estimator(arg, method: str, files: list[str], common: dict, namespace: str) -> list:
     """Return the estimator node of the method (none for external)."""
-    prefix = gate_prefix(arg, files)
+    # the gate runs at the root namespace: the node's namespace goes to the node only
+    prefix = gate_prefix(arg, [dl.defaults_file(files[0]), *files[1:]])
     save_map = flag(arg, 'save_map')
     if method == 'fast_lio':
         tuned = existing('fast_lio_params_file', arg('fast_lio_params_file'))
@@ -87,6 +88,7 @@ def estimator(arg, method: str, files: list[str], common: dict) -> list:
                     [arg('site_config')],
                     {'pcd_save.pcd_save_en': save_map},
                     use_sim_time=arg('use_sim_time'),
+                    namespace=namespace,
                 ),
                 prefix=prefix,
                 **common,
@@ -120,20 +122,22 @@ def launch_setup(context):
     files = parameter_files(arg)
     respawn = flag(arg, 'respawn')
     common = {'output': 'screen', 'respawn': respawn, 'respawn_delay': RESPAWN_DELAY_SEC}
+    namespace = dl.node_namespace(context)
     return [
-        *estimator(arg, method, files, common),
+        *estimator(arg, method, files, common, namespace),
         dl.node(
             package=PACKAGE,
             executable='odometry_monitor_node',
             name=MONITOR,
-            # the arguments also go under the node's name: on Foxy only that beats the
-            # defaults file's section (dl.node_overrides)
+            # the arguments also go under the node's full name: on Foxy only that beats the
+            # defaults file's section (dl.node_overrides), which dl.defaults_file keys the same
             parameters=dl.parameters(
                 MONITOR,
                 files[0],
                 files[1:],
                 {'leg_odom_topic': arg('leg_odom_topic')},
                 use_sim_time=arg('use_sim_time'),
+                namespace=namespace,
             ),
             ros_arguments=['--log-level', arg('log_level')],
             output='screen',
