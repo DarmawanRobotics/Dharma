@@ -24,9 +24,9 @@ with its map, the fiducials that anchor it and its routes) and route teaching.**
 <sites_dir>/<site>/
 ├── map.yaml, map.pgm           occupancy map (map_server format)
 ├── map.yaml.bak, map.pgm.bak   the previous map (a loadable pair)
-├── tags.json                   fiducial poses in the map frame (localization/record_tags)
+├── tags.json                   declared tags (id, family, size, role) and their map poses
 ├── routes/<date>_<time>.csv    taught routes (x, y, yaw_deg, dwell_sec > 0: stop point)
-└── backup-<time>[-n]/          what a mapping reset archived
+└── backup-<time>[-n]/          what a mapping reset archived (tag declarations stay)
 ```
 
 A site's map frame is the frame its fiducials were recorded in. Site names are
@@ -34,6 +34,19 @@ A site's map frame is the frame its fiducials were recorded in. Site names are
 from a request. The map pair is written crash safe (temporary directory, fsync, rename; the YAML
 records the image size and CRC so a torn pair is refused on load and the `.bak` pair is used).
 Broken site files are notes in `site/status`, never a crash.
+
+`tags.json` is keyed by TF frame. Each entry declares `id`, `family` (a neutral name such as
+`tag36h11` or `aruco_4x4_50`), `size` (m, edge of the black square) and `role` (empty or `dock`);
+the pose keys (`x`, `y`, `z`, `qx`, `qy`, `qz`, `qw`) follow once `localization/record_tags` has
+surveyed the tag. `site_manager_node` publishes the declarations of the active site latched on
+`site/tags`, surveyed or not, and republishes when the site or the file changes (checked every
+`refresh_sec`). A tag without `id`, `family` or `size`, two tags with the same family and id, and
+an unknown family or role are warnings in the log and notes in `site/status`, when the site loads
+and whenever they change while it is active. A file that cannot be read while the site is active
+(for example an editor saving in place) keeps the last declarations on `site/tags`. A site
+written before declarations existed needs one edit per tag. A tag whose id is above 2147483647
+(int32) or whose size is beyond float32 is a note and is left out of `site/tags`. A mapping reset
+archives the tag poses and keeps the declarations in `tags.json`.
 
 ## Nodes
 
@@ -52,6 +65,7 @@ Broken site files are notes in `site/status`, never a crash.
 | `mapping/grid`                 | `nav_msgs/OccupancyGrid`, latched | the live grid                                      |
 | `mapping/status`               | `MappingStatus`, latched          | scans, `rejected` (jumps, corrections), area       |
 | `site/status`                  | `SiteStatus`, latched             | site, sites, has_map, mapping, tags, routes, notes |
+| `site/tags`                    | `SiteTags`, latched               | every tag the active site declares                 |
 | `route/saved`                  | `std_msgs/String`                 | path of a saved route                              |
 | `site/list`, `site/load`       | `ListSites`, `LoadSite`           | another site resets localization                   |
 | `mapping/start`                | `StartMapping`                    | `reset`: archive the old site, start over          |

@@ -1,4 +1,4 @@
-"""Message <-> core conversions: OccupancyGrid <-> grids, LocalizationStatus, MappingStatus."""
+"""Message <-> core conversions: grids, LocalizationStatus, MappingStatus, SiteTags."""
 
 from __future__ import annotations
 
@@ -8,10 +8,12 @@ import math
 from nav_msgs.msg import OccupancyGrid
 import numpy as np
 
-from dharma_interfaces.msg import LocalizationStatus, MappingStatus
+from dharma_interfaces.msg import LocalizationStatus, MappingStatus, SiteTag, SiteTags
 from dharma_mapping.core.grid import LogOddsGrid
 from dharma_mapping.core.map_io import GridMap
 from dharma_mapping.core.session import Localization, LocState
+from dharma_mapping.core.site_store import out_of_range
+from dharma_utils import io
 
 
 def grid_msg(grid: GridMap | None, frame: str, stamp) -> OccupancyGrid:
@@ -69,4 +71,16 @@ def mapping_status(
     msg.width, msg.height = grid.width, grid.height
     msg.known_area_m2 = float(grid.known_area())
     msg.message = message
+    return msg
+
+
+def site_tags_msg(site: str, tags: list[io.SiteTag], stamp) -> SiteTags:
+    """Return the declared tags of a site as a SiteTags (tags that do not fit are left out)."""
+    msg = SiteTags(site=site)
+    msg.header.stamp = stamp
+    msg.tags = [
+        SiteTag(frame=t.frame, id=int(t.id), family=t.family, size=float(t.size), role=t.role)
+        for t in tags
+        if not out_of_range(t)
+    ]
     return msg

@@ -8,17 +8,61 @@ import shutil
 
 from dharma_mapping.core.map_io import BAK, MAP_IMAGE, MAP_YAML, GridMap, load_map
 from dharma_mapping.core.pgm import MapError
-from dharma_utils.io import PathError, SiteLayout, expand, list_sites, read_tags, unique_dir
+from dharma_utils.io import (
+    PathError,
+    SiteLayout,
+    SiteTag,
+    expand,
+    list_sites,
+    read_site_tags,
+    unique_dir,
+    write_tags,
+)
 from dharma_utils.io import valid_name as _valid_name
 
 TAGS_FILE, ROUTES_DIR = 'tags.json', 'routes'
 CONTENT = (MAP_YAML, MAP_IMAGE, TAGS_FILE)
 ARCHIVE_PREFIX = 'backup'
+INT32_MAX, FLOAT32_MAX = 2**31 - 1, 3.4028234663852886e38  # SiteTag.id, SiteTag.size
 
 
 def valid_name(name: str) -> bool:
     """Return True for a valid site name (1-48 of a-z, 0-9, _ and -)."""
     return isinstance(name, str) and _valid_name(name)
+
+
+def surveyed(tags: list[SiteTag]) -> int:
+    """Return how many tags have a map pose."""
+    return sum(t.pose is not None for t in tags)
+
+
+def out_of_range(tag: SiteTag) -> str:
+    """Return why a tag does not fit a SiteTag message (int32 id, float32 size), or ''."""
+    if tag.id > INT32_MAX:
+        return f'id {tag.id} is above {INT32_MAX}'
+    if tag.size > FLOAT32_MAX:
+        return f'size {tag.size} m is above {FLOAT32_MAX:.4g}'
+    return ''
+
+
+def declaration_problems(tags: list[SiteTag]) -> list[str]:
+    """Return the tags that miss an id, family or size, and the ids two tags share."""
+    out, seen = [], {}
+    for tag in tags:
+        reason = out_of_range(tag)
+        if reason:
+            out.append(f'tag {tag.frame!r} left out of site/tags: {reason}')
+            continue
+        declared = (('id', tag.id >= 0), ('family', tag.family), ('size', tag.size > 0.0))
+        missing = [key for key, present in declared if not present]
+        if missing:
+            out.append(f'tag {tag.frame!r} declares no {", ".join(missing)}')
+        if tag.id < 0:
+            continue
+        first = seen.setdefault((tag.family, tag.id), tag.frame)
+        if first != tag.frame:
+            out.append(f'tags {first!r} and {tag.frame!r} share {tag.family} id {tag.id}')
+    return out
 
 
 @dataclass
@@ -27,9 +71,11 @@ class SiteSummary:
 
     site: str
     map: GridMap | None = None
-    tags: int = 0
+    tags: int = 0  # surveyed fiducials
+    declared: list[SiteTag] = field(default_factory=list)  # every tag of the file, by frame
     routes: list[str] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
+    tag_problems: list[str] = field(default_factory=list)  # the part of problems from tags.json
 
     @property
     def has_content(self) -> bool:
@@ -72,12 +118,22 @@ class SiteStore:
         """Return True when the site has a map file (readable or not)."""
         return self.exists(site) and os.path.isfile(self.layout(site).map_yaml)
 
-    def tags(self, site: str) -> tuple[int, list[str]]:
-        """Return (number of valid fiducials, problems)."""
+    def declared_tags(self, site: str) -> tuple[list[SiteTag], list[str]]:
+        """Return (every tag of the tags file sorted by frame, problems of the file)."""
         if not self.exists(site):
-            return 0, []
-        tags, problems = read_tags(self.layout(site).tags)
-        return len(tags), problems
+            return [], []
+        tags, problems = read_site_tags(self.layout(site).tags)
+        return [tags[frame] for frame in sorted(tags)], problems
+
+    def tag_problems(self, site: str) -> tuple[list[SiteTag], list[str]]:
+        """Return (the declared tags, problems of the file and of the declarations)."""
+        declared, problems = self.declared_tags(site)
+        return declared, problems + declaration_problems(declared)
+
+    def tags(self, site: str) -> tuple[int, list[str]]:
+        """Return (number of surveyed fiducials, problems of the file)."""
+        tags, problems = self.declared_tags(site)
+        return surveyed(tags), problems
 
     def routes(self, site: str) -> list[str]:
         """Return the route files of a site (names in routes/), sorted."""
@@ -111,8 +167,12 @@ class SiteStore:
     def summary(self, site: str) -> SiteSummary:
         """Load everything a site holds, tolerating broken files."""
         grid, problems = self.load_map(site)
-        tags, tag_problems = self.tags(site)
-        return SiteSummary(site, grid, tags, self.routes(site), problems + tag_problems)
+        declared, tag_problems = self.tag_problems(site)
+        routes = self.routes(site)
+        tags = surveyed(declared)
+        return SiteSummary(
+            site, grid, tags, declared, routes, problems + tag_problems, tag_problems
+        )
 
     def has_content(self, site: str) -> bool:
         """Return True when the site holds a map, fiducials (even unreadable) or routes."""
@@ -125,9 +185,17 @@ class SiteStore:
         return tags > 0 or bool(problems) or bool(self.routes(site))
 
     def archive(self, site: str) -> str | None:
-        """Move map, tags and routes (and their .bak) into a new backup-<time>/; return it."""
+        """Move map, tag poses and routes (and .bak) into a new backup-<time>/; return it."""
         layout = self.layout(site)
+        declared, problems = self.declared_tags(site)
+        kept = {
+            t.frame: SiteTag(t.frame, t.id, t.family, t.size, t.role)
+            for t in declared
+            if t.declaration()
+        }
         names = [n for name in CONTENT for n in (name, name + BAK)]
+        if not problems and not surveyed(declared):
+            names.remove(TAGS_FILE)  # declarations only: nothing to archive, it stays
         present = [n for n in names if os.path.exists(os.path.join(layout.root, n))]
         if os.path.isdir(layout.routes) and os.listdir(layout.routes):
             present.append(ROUTES_DIR)
@@ -137,4 +205,6 @@ class SiteStore:
         for name in present:
             shutil.move(os.path.join(layout.root, name), os.path.join(backup, name))
         os.makedirs(layout.routes, exist_ok=True)
+        if TAGS_FILE in present and kept:
+            write_tags(layout.tags, kept)  # the declarations stay with the site
         return backup

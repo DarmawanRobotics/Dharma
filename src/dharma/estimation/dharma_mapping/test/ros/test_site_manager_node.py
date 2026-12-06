@@ -14,10 +14,11 @@ from rclpy.executors import MultiThreadedExecutor
 from rclpy.parameter import Parameter
 from std_srvs.srv import Trigger
 
-from dharma_interfaces.msg import LocalizationStatus, SiteStatus
+from dharma_interfaces.msg import LocalizationStatus, SiteStatus, SiteTags
 from dharma_interfaces.srv import ListSites, LoadFile, LoadSite, StartMapping
 from dharma_mapping.core import map_io
 from dharma_mapping.site_manager_node import SiteManagerNode
+from dharma_utils.io import write_text_atomic
 from dharma_utils.ros import LATCHED, DharmaNode, compat
 from dharma_utils.testing import Collector, Spinner, wait_for
 
@@ -141,6 +142,7 @@ class Rig:
         self.status = Collector(self.helper, SiteStatus, 'site/status', LATCHED)
         self.maps = Collector(self.helper, OccupancyGrid, 'map', LATCHED)
         self.root_maps = Collector(self.helper, OccupancyGrid, '/map', LATCHED)
+        self.tags = Collector(self.helper, SiteTags, 'site/tags', LATCHED)
         executor = MultiThreadedExecutor(num_threads=6)
         executor.add_node(self.node)
         executor.add_node(self.helper)
@@ -291,6 +293,79 @@ def test_site_load_switches_and_resets_localization(make_rig):
         assert not rig.call(LoadSite, 'site/load', LoadSite.Request(site=bad)).success
     for bad in ('../hall', 'Hall', ''):
         assert not rig.start(bad).success
+
+
+DECLARED = (
+    '{"base_map": {"id": 0, "family": "tag36h11", "size": 0.16,'
+    ' "x": 0, "y": 0, "z": 0, "qx": 0, "qy": 0, "qz": 0, "qw": 1},'
+    ' "dock_7": {"id": 7, "family": "aruco_4x4_50", "size": %s, "role": "dock"}}'
+)
+
+
+def frames_of(msg):
+    return {t.frame: (t.id, t.family, round(t.size, 3), t.role) for t in msg.tags}
+
+
+def test_site_tags_are_latched_after_site_load(make_rig):
+    """A9: site/tags carries every declared tag of the active site, surveyed or not."""
+    rig = make_rig()
+    assert rig.tags.wait(1, 5.0) and rig.tags.last.site == '' and not rig.tags.last.tags
+    write_site(rig.sites, 'lobby', tags=DECLARED % '0.1')
+    assert rig.call(LoadSite, 'site/load', LoadSite.Request(site='lobby')).success
+    late = Collector(rig.helper, SiteTags, 'site/tags', LATCHED)  # joins after the load
+    assert wait_for(lambda: late.last is not None and late.last.site == 'lobby', 5.0)
+    assert frames_of(late.last) == {
+        'base_map': (0, 'tag36h11', 0.16, ''),
+        'dock_7': (7, 'aruco_4x4_50', 0.1, 'dock'),
+    }
+
+
+def test_changed_declaration_republishes(make_rig):
+    rig = make_rig()
+    root = write_site(rig.sites, 'lobby', tags=DECLARED % '0.1')
+    assert rig.call(LoadSite, 'site/load', LoadSite.Request(site='lobby')).success
+    assert wait_for(lambda: rig.tags.last.site == 'lobby', 5.0)
+    count = len(rig.tags.messages)
+    with open(os.path.join(root, 'tags.json'), 'w') as f:
+        f.write(DECLARED % '0.12')
+    assert wait_for(lambda: frames_of(rig.tags.last)['dock_7'][2] == 0.12, 5.0)
+    time.sleep(1.2)  # two more refreshes of an unchanged file publish nothing
+    assert len(rig.tags.messages) == count + 1
+
+
+def test_tag_without_size_is_named_in_the_status(make_rig):
+    rig = make_rig()
+    write_site(rig.sites, 'lobby', tags='{"dock_7": {"id": 7, "family": "aruco_4x4_50"}}')
+    loaded = rig.call(LoadSite, 'site/load', LoadSite.Request(site='lobby'))
+    assert loaded.success
+    assert "'dock_7'" in rig.status.last.message and 'size' in rig.status.last.message
+    assert wait_for(lambda: rig.tags.last.site == 'lobby', 5.0)
+    assert frames_of(rig.tags.last) == {'dock_7': (7, 'aruco_4x4_50', 0.0, '')}
+
+
+def test_reset_keeps_the_declared_tags(make_rig):
+    rig = make_rig()
+    write_site(rig.sites, 'lobby', tags=DECLARED % '0.1')
+    assert rig.start('lobby', reset=True).success
+    assert wait_for(lambda: rig.tags.last.site == 'lobby', 5.0)
+    assert frames_of(rig.tags.last)['dock_7'] == (7, 'aruco_4x4_50', 0.1, 'dock')
+
+
+def test_tag_problems_at_runtime_are_reported_and_a_torn_file_keeps_the_tags(make_rig):
+    """A role typo while the node runs is a note; an unreadable file keeps the last tags."""
+    rig = make_rig()
+    tags = os.path.join(write_site(rig.sites, 'lobby', tags=DECLARED % '0.1'), 'tags.json')
+    assert rig.call(LoadSite, 'site/load', LoadSite.Request(site='lobby')).success
+    assert wait_for(lambda: rig.tags.last.site == 'lobby', 5.0)
+    write_text_atomic(tags, (DECLARED % '0.1').replace('"dock"', '"Dock"'))
+    assert wait_for(lambda: "'Dock' is unknown" in rig.status.last.message, 5.0)
+    write_text_atomic(tags, '{"dock_7": {"id": 7,')  # an editor saving in place, caught midway
+    assert wait_for(lambda: 'last declarations' in rig.status.last.message, 5.0)
+    assert set(frames_of(rig.tags.last)) == {'base_map', 'dock_7'}
+    write_text_atomic(tags, DECLARED % '0.1')
+    assert wait_for(lambda: '(' not in rig.status.last.message, 5.0)  # no notes left
+    # site/status and site/tags arrive on separate subscriptions, in either order
+    assert wait_for(lambda: frames_of(rig.tags.last)['dock_7'][3] == 'dock', 5.0)
 
 
 def test_map_is_published_under_the_namespace(make_rig):

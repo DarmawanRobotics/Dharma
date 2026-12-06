@@ -6,13 +6,13 @@ from nav_msgs.msg import OccupancyGrid
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from std_srvs.srv import Trigger
 
-from dharma_interfaces.msg import LocalizationStatus, SiteStatus
+from dharma_interfaces.msg import LocalizationStatus, SiteStatus, SiteTags
 from dharma_interfaces.srv import ListSites, LoadFile, LoadSite, StartMapping
 from dharma_mapping.core.config import SiteConfig
 from dharma_mapping.core.session import Localization
-from dharma_mapping.core.site_store import SiteStore, SiteSummary, valid_name
+from dharma_mapping.core.site_store import SiteStore, SiteSummary, surveyed, valid_name
 from dharma_mapping.utils.calls import Caller
-from dharma_mapping.utils.conversions import grid_msg, localization
+from dharma_mapping.utils.conversions import grid_msg, localization, site_tags_msg
 from dharma_mapping.utils.mapping_services import MappingServices
 from dharma_utils.io import expand, write_text_atomic
 from dharma_utils.ros import LATCHED, DharmaNode, run
@@ -35,10 +35,12 @@ class SiteManagerNode(MappingServices, DharmaNode):
         self.tags_pending = False
         self.message = 'no site loaded'
         self._last_status = None
+        self._last_tags = None
         self.caller = Caller(self, self.config.service_timeout_sec)
         group = MutuallyExclusiveCallbackGroup()  # one site operation at a time
         self._map_pub = self.latched(OccupancyGrid, 'map')
         self._status_pub = self.latched(SiteStatus, 'site/status')
+        self._tags_pub = self.latched(SiteTags, 'site/tags')
         self.create_subscription(OccupancyGrid, 'mapping/grid', self._on_grid, LATCHED)
         self.create_subscription(
             LocalizationStatus, 'localization/status', self._on_localization, LATCHED
@@ -55,6 +57,7 @@ class SiteManagerNode(MappingServices, DharmaNode):
         self._startup = self.every(0.1, self._on_startup, group=group)
         self._auto_mapping = None
         self.every(self.config.refresh_sec, self._refresh, group=group)
+        self.publish_tags()
         self.publish_status(force=True)
         self.log.info('site manager ready', sites_dir=self.store.root)
 
@@ -138,11 +141,21 @@ class SiteManagerNode(MappingServices, DharmaNode):
     # ------------------------------------------------------------------ publishing
 
     def publish_site(self):
-        """Publish the site map (unless mapping) and the status."""
+        """Publish the site map (unless mapping), the declared tags and the status."""
         if not self.mapping:
             stamp = self.get_clock().now().to_msg()
             self._map_pub.publish(grid_msg(self.summary.map, self.frames.map, stamp))
+        self.publish_tags()
         self.publish_status(force=True)
+
+    def publish_tags(self):
+        """Publish site/tags when the site or its declared tags changed."""
+        values = (self.site, tuple(self.summary.declared))
+        if values == self._last_tags:
+            return
+        self._last_tags = values
+        stamp = self.get_clock().now().to_msg()
+        self._tags_pub.publish(site_tags_msg(self.site, self.summary.declared, stamp))
 
     def publish_status(self, force: bool = False):
         """Publish site/status when it changed (or always with force)."""
@@ -204,15 +217,32 @@ class SiteManagerNode(MappingServices, DharmaNode):
         (self.log.info if result.success else self.log.error)(f'start_mapping: {result.message}')
 
     def _refresh(self):
-        """Retry the tags handover; republish the status when files changed."""
+        """Retry the tags handover; republish the tags and the status when files changed."""
         if self.tags_pending and self.site and self.clients_['load_tags'].service_is_ready():
             ok, message = self.hand_tags(create=False)
             if ok:
                 self.log.info('tags handed to localization', site=self.site, result=message)
         if self.site:
-            self.summary.tags, _ = self.store.tags(self.site)
             self.summary.routes = self.store.routes(self.site)
+            self._refresh_tags()
+        self.publish_tags()
         self.publish_status()
+
+    def _refresh_tags(self):
+        """Follow tags.json: log and note changed problems; an unreadable file keeps the tags."""
+        s = self.summary
+        declared, problems = self.store.tag_problems(self.site)
+        if problems and not declared and s.declared:
+            declared = s.declared  # e.g. an editor saving in place, caught midway
+            problems = [*problems, 'tags.json not readable: the last declarations stay']
+        s.tags, s.declared = surveyed(declared), declared
+        if problems == s.tag_problems:
+            return
+        for problem in problems:
+            self.log.warning('site tag problem', site=self.site, problem=problem)
+        others = [p for p in s.problems if p not in s.tag_problems]
+        s.problems, s.tag_problems = others + problems, problems
+        self.site_message('tags changed in', s.problems)
 
     def _on_grid(self, msg: OccupancyGrid):
         """Relay the live grid to map while mapping."""

@@ -9,11 +9,26 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `site_manager_node` publishes `site/tags` (`SiteTags`, latched): every tag the active site's
+  `tags.json` declares (frame, id, family, size, role), surveyed or not. It is republished when
+  the site changes or the file's declarations change, so detectors and docking follow a site
+  switch without reading files.
+- A tag without `id`, `family` or `size`, and two tags with the same family and id, are notes in
+  `site/status` and warnings in the log, when a site loads and whenever they change while it is
+  active; so are the problems of the file (an unknown family or role, a field that cannot be
+  read). A file that cannot be read while the site is active keeps the last declarations on
+  `site/tags` instead of publishing an empty table. A `tags.json` with poses only still loads;
+  each of its tags is named until it is declared. A tag whose id does not fit an int32 or whose
+  size does not fit a float32 is named too and left out of `site/tags`, so it can neither wrap
+  onto another id nor stop the node.
 - `console.py` (entry point `dharma.console`): the nodes and their configurations for the
   Dharma console's menuconfig (dharma_console).
 
 ### Changed
 
+- A mapping reset archives the tag poses with the map and routes, and writes the declarations
+  (id, family, size, role) back to `tags.json`, so a remapped site keeps its tags on `site/tags`.
+  A `tags.json` that holds only declarations is no longer archived.
 - Tidy-up: one-line docstrings (the details are in this README). No change in behaviour.
 - Every module starts with `from __future__ import annotations`; ruff targets Python 3.8.
 - Launch uses `dharma_utils.ros.launch.node`: respawn and `--log-level` where the distro has them
