@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 
 from dharma_control.core.command import ZERO, Command, speed_ratio
@@ -31,7 +31,9 @@ class Gate:
 
     def __init__(self, robot: RobotProfile, mux: MuxConfig, field: FieldConfig):
         self.envelope = Envelope(robot)
-        self.health = HealthLimit(mux.use_health_limit, mux.health_timeout_sec)
+        self.health = HealthLimit(
+            mux.use_health_limit, mux.health_timeout_sec, mux.health_stale_scale
+        )
         self.scan = ScanMonitor(robot.frames.base, field)
         self.field = ProtectiveField(robot, field)
 
@@ -58,4 +60,6 @@ class Gate:
 
     def idle_state(self, remote: bool, received_now: float, now: float) -> FieldResult:
         """Return the field state for a robot standing still (status while nothing drives)."""
-        return self.field.limit(ZERO, self.view(received_now, now), remote)
+        result = self.field.limit(ZERO, self.view(received_now, now), remote)
+        health = self.health.scale(received_now)
+        return replace(result, scale=result.scale * health) if health < 1.0 else result

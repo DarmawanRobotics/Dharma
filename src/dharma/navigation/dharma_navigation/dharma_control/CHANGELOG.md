@@ -22,6 +22,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- With `use_health_limit`, a missing or stale `health/status` no longer means full speed: the
+  mux scales by the new `health_stale_scale` (default 0: stop), never above the last requested
+  scale, logs a warning and reports the limit in `control/status` `speed_scale`, also while
+  the robot stands still. Before, a dead health monitor (or one that reported an error and
+  went silent) let the robot drive at full speed after `health_timeout_sec`.
 - Translation check with the swept footprint (`core/sweep.py`): the footprint at its own
   orientation slides along the command, widened across it by `field.lateral_margin`; a
   diagonal motion was checked with the bounding box rotated to it and refused passes the body

@@ -59,8 +59,21 @@ def test_health_scale_applies_to_every_axis():
     g.health.update(0.5, now=10.0)
     out = g.apply(Command(0.4, 0.2, 1.0), remote=False, received_now=10.0, now=10.0)
     assert out.command == Command(0.2, 0.1, 0.5) and out.health_scale == 0.5
-    stale = g.apply(Command(0.4, 0.2, 1.0), remote=False, received_now=20.0, now=10.0)
-    assert stale.health_scale == 1.0  # stale health: no change
+
+
+def test_stale_health_stops_and_is_reported_when_idle():
+    """S2: with use_health_limit, no fresh health status stops the robot (stale_scale 0)."""
+    g = gate(use_health_limit=True)
+    g.update_scan(scan(), received=10.0)
+    out = g.apply(Command(0.4, 0.2, 1.0), remote=False, received_now=10.0, now=10.0)
+    assert out.command == ZERO and out.health_scale == 0.0
+    assert g.idle_state(False, 10.0, 10.0).scale == 0.0
+    g.health.update(1.0, now=10.0)
+    assert g.idle_state(False, 10.0, 10.0).scale == 1.0
+    creep = gate(use_health_limit=True, health_stale_scale=0.5)
+    creep.update_scan(scan(), received=10.0)
+    out = creep.apply(Command(0.4, 0.0, 0.0), remote=False, received_now=10.0, now=10.0)
+    assert out.command == Command(0.2, 0.0, 0.0) and out.health_scale == 0.5
 
 
 def test_blind_scan_reported_when_idle():

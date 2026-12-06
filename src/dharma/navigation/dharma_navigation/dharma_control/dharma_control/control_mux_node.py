@@ -42,6 +42,7 @@ class ControlMuxNode(DharmaNode):
         self._field = (FieldState.STALE, 0.0, 0.0)
         self._field_time: float | None = None
         self._reported = None
+        self._health_fresh: bool | None = None
         self._cmd_pub = self.create_publisher(Twist, 'cmd_vel', COMMAND)
         self._status_pub = self.latched(ControlStatus, 'control/status')
         self._wire()
@@ -156,9 +157,27 @@ class ControlMuxNode(DharmaNode):
     # timers -------------------------------------------------------------------------------
 
     def _watchdog(self):
-        if self._arb.tick(time.monotonic()):
+        mono = time.monotonic()
+        if self._arb.tick(mono):
             self._publish_zero()
             self._publish_status()
+        self._watch_health(mono)
+
+    def _watch_health(self, mono: float):
+        """Log and report (speed_scale in control/status) when health/status goes stale."""
+        fresh = self._gate.health.fresh(mono)
+        if not self._mux.use_health_limit or fresh == self._health_fresh:
+            return
+        self._health_fresh = fresh
+        if fresh:
+            self.log.info('health status received, its speed scale applies')
+        else:
+            self.log.warning(
+                'no fresh health/status, speed limited',
+                scale=self._gate.health.scale(mono),
+                timeout_sec=self._mux.health_timeout_sec,
+            )
+        self._publish_status(force=True)
 
     def _hold(self):
         if self._arb.engaged:

@@ -52,7 +52,14 @@ class MuxConfig:
         False, live=False, doc='scale every command by health/status speed_scale'
     )
     health_timeout_sec: float = param(
-        3.0, min=0.1, max=60.0, unit='s', live=False, doc='older health/status is ignored'
+        3.0, min=0.1, max=60.0, unit='s', live=False, doc='older health/status is stale'
+    )
+    health_stale_scale: float = param(
+        0.0,
+        min=0.0,
+        max=1.0,
+        live=False,
+        doc='speed scale while health/status is missing or stale (0: stop)',
     )
     status_hz: float = param(
         2.0, min=0.2, max=50.0, unit='Hz', live=False, doc='control/status period (also on change)'

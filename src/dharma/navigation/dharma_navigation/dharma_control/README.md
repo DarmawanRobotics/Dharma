@@ -51,8 +51,10 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   the mux is armed and drives).
 - **Envelope.** `|vx| <= max_vx`, `|vy| <= max_vy` (0 for `diff` kinematics), `|wz| <= max_wz`
   from `robot.limits`; x and y are scaled together (same heading). Any non-finite axis makes the
-  command zero. With `use_health_limit`, every axis is scaled by `health/status` `speed_scale`
-  (stale health: no change).
+  command zero. With `use_health_limit`, every axis is scaled by `health/status` `speed_scale`.
+  No health status yet, or none for `health_timeout_sec` (the health monitor died), scales by
+  `health_stale_scale` (0: stop) and never above the last requested scale; the mux logs a
+  warning and `control/status` reports the limit in `speed_scale`, also while standing still.
 - **Protective field.** AUTO always, REMOTE when `field.in_remote` (default true, with
   `field.remote_margin`). One braking model from `dharma_utils.safety`, `d = v t_r + v²/2a`,
   plus the separation term of ISO/TS 15066 speed and separation monitoring: a person walking
@@ -115,7 +117,7 @@ lists them too (`console.py`, entry point `dharma.console`).
 | `estop_hold_hz`                                                                      | 10                      | zero stream while engaged                                                                                        |
 | `rearm_neutral_count`, `neutral_eps`                                                 | 3, 0.01                 | re-arm after a release                                                                                           |
 | `hw_estop_timeout_sec`                                                               | 0 (optional input)      | engage when `control/hw_estop` is silent                                                                         |
-| `use_health_limit`, `health_timeout_sec`                                             | false, 3 s              | health speed scale                                                                                               |
+| `use_health_limit`, `health_timeout_sec`, `health_stale_scale`                       | false, 3 s, 0           | health speed scale; without fresh health: `health_stale_scale` (0: stop)                                         |
 | `status_hz`                                                                          | 2                       | `control/status` period                                                                                          |
 | `field.in_remote`                                                                    | true                    | field in REMOTE                                                                                                  |
 | `field.margin`, `field.remote_margin`                                                | 0.15, 0.10 m            | gap kept to obstacles                                                                                            |

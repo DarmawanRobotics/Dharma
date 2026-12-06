@@ -54,14 +54,24 @@ def test_omni_with_no_sideways_speed_stops_a_diagonal():
     assert env.apply(Command(0.3, 0.0, 0.0)).command == Command(0.3, 0.0, 0.0)
 
 
-def test_health_limit_scales_only_while_fresh():
+def test_health_limit_scales_while_fresh_and_stops_without_health():
+    """S2: a missing or stale health status never means full speed: stale_scale (0: stop)."""
     health = HealthLimit(enabled=True, timeout_sec=3.0)
-    assert health.scale(0.0) == 1.0  # nothing received yet
+    assert health.scale(0.0) == 0.0  # nothing received yet
     health.update(0.5, now=10.0)
     assert health.scale(12.0) == 0.5
-    assert health.scale(13.5) == 1.0  # stale health: no change
-    health.update(0.0, now=20.0)
-    assert health.scale(20.1) == 0.0
+    assert health.scale(13.5) == 0.0  # health went silent
+    health.update(1.0, now=20.0)
+    assert health.scale(20.1) == 1.0
+
+
+def test_health_limit_stale_scale_creeps():
+    health = HealthLimit(enabled=True, timeout_sec=3.0, stale_scale=0.3)
+    assert health.scale(0.0) == 0.3
+    health.update(0.0, now=10.0)  # an error, then silence: still the lower of the two
+    assert health.scale(14.0) == 0.0
+    health.update(1.0, now=20.0)
+    assert health.scale(24.0) == 0.3
 
 
 @pytest.mark.parametrize(

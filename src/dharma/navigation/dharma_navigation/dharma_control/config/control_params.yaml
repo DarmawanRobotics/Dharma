@@ -13,7 +13,8 @@ control_mux_node:
     neutral_eps: 0.01 # m/s, rad/s: neutral = every axis below
     hw_estop_timeout_sec: 0.0 # s, > 0: engage when control/hw_estop goes silent
     use_health_limit: false # scale commands by health/status speed_scale
-    health_timeout_sec: 3.0 # s, older health is ignored (no change)
+    health_timeout_sec: 3.0 # s, older health is stale
+    health_stale_scale: 0.0 # speed scale without fresh health (0: stop), never above the last one
     status_hz: 2.0 # control/status period (also published on every change)
 
     # Protective field on perception/safety_scan (360 deg, in robot.frames.base). AUTO always;
