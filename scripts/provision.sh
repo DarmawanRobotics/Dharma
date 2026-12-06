@@ -133,13 +133,28 @@ install_livox() {
     rm -rf "$tmp"
 }
 
-# The launch arguments robot_ns, robot_driver, odometry, site and sites_dir default to these.
+# A set variable wins over the launch default of its argument (robot_ns, robot_driver, odometry,
+# site, sites_dir). The namespace, the odometry and the sites directory are left to the launch
+# (the robot file and config/bringup.yaml of the bringup, then dharma_bringup), so the template
+# only shows them.
+LAUNCH_DEFAULTS=(ROBOT_NS ODOMETRY SITES_DIR)
 env_template() {
     printf '%s\n' \
         "# $SERVICE_NAME.service environment (also read by bash): no comments after values" \
         "ROS_DISTRO=$ROS_DISTRO" 'ROS_DOMAIN_ID=0' 'RMW_IMPLEMENTATION=rmw_fastrtps_cpp' \
-        'ROBOT_NS=' 'ROBOT_DRIVER=' 'ODOMETRY=' 'SITE=' "SITES_DIR=$HOME/sites" \
+        'ROBOT_DRIVER=' 'SITE=' \
+        '# Unset: the launch default (config/bringup.yaml). Set one only on purpose, e.g.' \
+        '# ROBOT_NS=robot' '# ODOMETRY=fast_lio' '# SITES_DIR=~/dharma/map' \
         'OPENBLAS_NUM_THREADS=1' 'OMP_NUM_THREADS=1'
+}
+# The variables of LAUNCH_DEFAULTS that an environment file sets (a non-empty value).
+env_launch_defaults() { # env_launch_defaults <file>
+    local name
+    [[ -f "$1" ]] || return 0
+    for name in "${LAUNCH_DEFAULTS[@]}"; do
+        grep -Eq "^[[:space:]]*(export[[:space:]]+)?$name=[^[:space:]]" "$1" && echo "$name"
+    done
+    return 0
 }
 service_unit() {
     cat << EOF
@@ -175,12 +190,16 @@ check_service() {
         || { echo "$SERVICE_FILE is outdated (other path or user)"; return 1; }
     systemctl is-enabled "$SERVICE_NAME.service" > /dev/null 2>&1 \
         || { echo "$SERVICE_NAME.service installed but not enabled at boot"; return 1; }
-    echo "$SERVICE_NAME.service enabled ($(systemctl is-active "$SERVICE_NAME.service"))"
+    local set_here note=""
+    set_here=$(env_launch_defaults "$ENV_FILE" | xargs)
+    # A file from before the launch defaults (e.g. SITES_DIR=$HOME/sites): kept, but named.
+    [[ -n "$set_here" ]] && note="; ${YELLOW}warning${RESET}: $ENV_FILE sets $set_here over the launch default (delete the line unless on purpose)"
+    echo "$SERVICE_NAME.service enabled ($(systemctl is-active "$SERVICE_NAME.service"))$note"
 }
 install_service() {
     if [[ ! -f "$ENV_FILE" ]]; then
         env_template | $SUDO install -D -m 640 -g "$(id -gn)" /dev/stdin "$ENV_FILE"
-        log "created $ENV_FILE: set ROBOT_DRIVER and SITE (ROBOT_NS, ODOMETRY empty: the robot file)"
+        log "created $ENV_FILE: set ROBOT_DRIVER and SITE"
     fi
     service_unit | $SUDO tee "$SERVICE_FILE" > /dev/null
     $SUDO systemctl daemon-reload
