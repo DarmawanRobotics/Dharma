@@ -160,10 +160,11 @@ def test_continue_needs_the_site_loaded(rig, tmp_path):
     assert (tmp_path / 'hall' / 'map.yaml.bak').exists()  # the previous map is kept
 
 
-def test_empty_cloud_topic_refuses_to_map_and_names_the_parameter(tmp_path):
-    """No cloud topic default: start fails with the parameter's name, the node keeps running."""
+@pytest.mark.parametrize('topic', ['', '   ', 'not a topic!'])
+def test_empty_cloud_topic_refuses_to_map_and_names_the_parameter(tmp_path, topic):
+    """An empty, blank or invalid cloud topic: start fails naming the parameter, start answers."""
     (tmp_path / 'lobby').mkdir()
-    r = Rig(tmp_path, cloud_topic='')
+    r = Rig(tmp_path, cloud_topic=topic)
     try:
         refused = r.start('lobby')
         assert not refused.success
