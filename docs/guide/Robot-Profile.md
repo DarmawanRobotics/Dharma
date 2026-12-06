@@ -55,10 +55,17 @@ and `sim.launch.py` with `robot_params:=`): it stops with an error that names ev
 so one launch lists all that is still to measure. The template's robot file
 alone therefore does not launch. Without `robot_params:=`, `sim.launch.py` uses the
 simulated robot of dharma_sim (its `config/robot.yaml`, every field measured for the simulated
-body), so the simulator runs before the real robot is measured. A node started without the bringup (its
-package launch or `ros2 run`) still takes the package default, a placeholder, for a missing
-field. The other fields (`name`, `kinematics`, `frames`, the driver, the sensors and the
-odometry source) are not required: a missing one takes its default.
+body), so the simulator runs before the real robot is measured. Started without the bringup (its
+package launch or `ros2 run`), a node that commands motion (`control_mux_node`,
+`path_follower_node`, `docking_node`) does not start either: it stops with a `ConfigError` that
+names every missing field. Every other node takes a placeholder body for a missing field
+(`front` and `rear` 0.40 m, `half_width` 0.28 m). That includes the safety scan,
+`lidar_sector_node` of dharma_perception: its self-mask and height band use `footprint` and
+`base_height`, so on a robot smaller than the placeholder it drops real obstacles inside the
+placeholder outline as robot body, and the mux gates on that scan. The planner, the route loader
+and the avoidance take the placeholder too. Start these nodes through the bringup, or give them a
+measured robot file. The other fields (`name`, `kinematics`, `frames`, the driver, the sensors
+and the odometry source) are not required: a missing one takes its default.
 
 ## What is derived from it
 
