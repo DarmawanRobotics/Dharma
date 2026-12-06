@@ -10,7 +10,7 @@ Footprint, kinematics, limits and frames come from the shared `robot.*` paramete
 
 | Node                      | Role                                                                                                                                                   |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `planner_node`            | `planner/go_to {x, y, yaw}`: plan on `/map`, hand the path to the follower (`navigation/set_path`, `navigation/start`), replan around blockages        |
+| `planner_node`            | `planner/go_to {x, y, yaw}`: plan on `map`, hand the path to the follower (`navigation/set_path`, `navigation/start`), replan around blockages         |
 | `path_loader_node`        | `navigation/load_path`: read a route CSV inside `sites_dir`, resample and smooth it (stop points never move), publish it latched                       |
 | `path_follower_node`      | follow the route: join it, follow, final x / y / yaw approach, stop points, pause reasons, publishes `control/nav_cmd_vel`                             |
 | `obstacle_avoidance_node` | a reactive policy on `perception/sector_scan` around the direction of travel -> `navigation/avoidance` (heading offset, speed scale, emergency stop)   |
@@ -50,7 +50,7 @@ or `AvoidancePolicy` (with a `Config` dataclass) and register it under the entry
 
 ## Planner
 
-1. `/map` becomes a costmap at `costmap.resolution` (occupied and, with `unknown_is_obstacle`,
+1. `map` becomes a costmap at `costmap.resolution` (occupied and, with `unknown_is_obstacle`,
    unknown cells max-pooled). A cell closer to an obstacle than the **inscribed radius +
    `costmap.margin`** is lethal for every heading. Up to the **circumscribed radius + margin**
    the planner checks the **oriented footprint** at the heading the follower will use (along the
@@ -366,25 +366,30 @@ UNDOCKING: hooks.stop_charge ─► hooks.stand ─► back away undock.distance
 
 ## Topics and services
 
-| Interface                                                                                                                  | Type                                               |                                                              |
-| -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------ |
-| `planner/go_to`                                                                                                            | `dharma_interfaces/GoTo`                           | plan to x, y, yaw (map frame), load it and walk              |
-| `planner/plan`                                                                                                             | `dharma_interfaces/PlanPath`                       | plan only                                                    |
-| `planner/cancel`                                                                                                           | `std_srvs/Trigger`                                 | stop walking                                                 |
-| `planner/status`, `planner/path`, `planner/costmap`                                                                        | `PlannerStatus`, `Path`, `OccupancyGrid` (latched) | state, remaining, replans; plan; costmap (`publish_costmap`) |
-| `navigation/set_path`                                                                                                      | `dharma_interfaces/SetPath`                        | give the follower a path                                     |
-| `navigation/start`, `stop`, `pause`, `resume`                                                                              | `std_srvs/Trigger`                                 | run, stop (zero), hold, resume                               |
-| `navigation/load_path`                                                                                                     | `dharma_interfaces/LoadPath`                       | load a route CSV inside `sites_dir`                          |
-| `navigation/waypoints`, `navigation/path`                                                                                  | `WaypointPath`, `Path` (latched)                   | the loaded route                                             |
-| `navigation/status`                                                                                                        | `NavigationStatus` (latched)                       | state, pause reasons, index, count, remaining, cross track   |
-| `navigation/stop_point`                                                                                                    | `StopPointEvent`                                   | arrived / inspected / departed / skipped                     |
-| `navigation/avoidance`                                                                                                     | `AvoidanceCommand`                                 | avoidance node -> follower                                   |
-| `control/nav_cmd_vel` (avoidance node in)                                                                                  | `geometry_msgs/Twist`                              | direction of travel: backward while reversing                |
-| `control/nav_cmd_vel`                                                                                                      | `geometry_msgs/Twist`                              | the follower's command, to the control mux                   |
-| in: `/map`, `perception/safety_scan`, `perception/sector_scan`, `control/status`, `localization/status`, `battery`, `odom` |                                                    |                                                              |
-| `navigation/markers`, `navigation/route_markers`, `navigation/avoidance_markers`                                           | `MarkerArray`                                      | RViz                                                         |
-| `docking/dock`, `docking/undock`, `docking/cancel`                                                                         | `std_srvs/Trigger`                                 | dock and charge, stop charging and leave, stop               |
-| `docking/status`, `docking/goal`                                                                                           | `DockingStatus` (latched), `PoseStamped`           | state, errors to the dock, attempt, charging; docked pose    |
+| Interface                                                                                                                 | Type                                               |                                                              |
+| ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------ |
+| `planner/go_to`                                                                                                           | `dharma_interfaces/GoTo`                           | plan to x, y, yaw (map frame), load it and walk              |
+| `planner/plan`                                                                                                            | `dharma_interfaces/PlanPath`                       | plan only                                                    |
+| `planner/cancel`                                                                                                          | `std_srvs/Trigger`                                 | stop walking                                                 |
+| `planner/status`, `planner/path`, `planner/costmap`                                                                       | `PlannerStatus`, `Path`, `OccupancyGrid` (latched) | state, remaining, replans; plan; costmap (`publish_costmap`) |
+| `navigation/set_path`                                                                                                     | `dharma_interfaces/SetPath`                        | give the follower a path                                     |
+| `navigation/start`, `stop`, `pause`, `resume`                                                                             | `std_srvs/Trigger`                                 | run, stop (zero), hold, resume                               |
+| `navigation/load_path`                                                                                                    | `dharma_interfaces/LoadPath`                       | load a route CSV inside `sites_dir`                          |
+| `navigation/waypoints`, `navigation/path`                                                                                 | `WaypointPath`, `Path` (latched)                   | the loaded route                                             |
+| `navigation/status`                                                                                                       | `NavigationStatus` (latched)                       | state, pause reasons, index, count, remaining, cross track   |
+| `navigation/stop_point`                                                                                                   | `StopPointEvent`                                   | arrived / inspected / departed / skipped                     |
+| `navigation/avoidance`                                                                                                    | `AvoidanceCommand`                                 | avoidance node -> follower                                   |
+| `control/nav_cmd_vel` (avoidance node in)                                                                                 | `geometry_msgs/Twist`                              | direction of travel: backward while reversing                |
+| `control/nav_cmd_vel`                                                                                                     | `geometry_msgs/Twist`                              | the follower's command, to the control mux                   |
+| in: `map`, `perception/safety_scan`, `perception/sector_scan`, `control/status`, `localization/status`, `battery`, `odom` |                                                    |                                                              |
+| `navigation/markers`, `navigation/route_markers`, `navigation/avoidance_markers`                                          | `MarkerArray`                                      | RViz                                                         |
+| `docking/dock`, `docking/undock`, `docking/cancel`                                                                        | `std_srvs/Trigger`                                 | dock and charge, stop charging and leave, stop               |
+| `docking/status`, `docking/goal`                                                                                          | `DockingStatus` (latched), `PoseStamped`           | state, errors to the dock, attempt, charging; docked pose    |
+
+Every name above is relative: it resolves under the node's namespace, so two robots with the
+stack in `/robot1` and `/robot2` do not hear each other. Only `/tf` and `/tf_static` stay global.
+A bringup that runs the stack in a namespace remaps what RViz shows or sends, for example
+`planner/path` and the marker topics, or starts RViz in the same namespace.
 
 ## Parameters
 
