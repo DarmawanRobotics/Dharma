@@ -8,6 +8,8 @@ from dharma_odometry.core.config import StillConfig
 from dharma_odometry.core.still import StillGate, imu_frames, to_body
 
 FLIP = np.diag([1.0, -1.0, -1.0])  # body <- IMU: the IMU mounted upside down (roll 180 deg)
+# body <- IMU: pitched 90 deg (IMU x along body -z); not its own inverse, so it pins the direction
+PITCH = np.array([[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]])
 
 
 def test_no_body_frame_keeps_the_imu_axes():
@@ -33,6 +35,12 @@ def test_no_frame_at_all_keeps_the_imu_axes():
 def test_to_body_rotates_gyro_and_acc():
     gyro, acc = to_body(FLIP, (0.0, 0.1, 0.2), (0.0, 0.0, -1.0))
     assert np.allclose(gyro, (0.0, -0.1, -0.2)) and np.allclose(acc, (0.0, 0.0, 1.0))
+
+
+def test_to_body_rotates_body_from_imu_not_back():
+    """IMU x along body -z: gravity read on IMU -x is body +z, a turn about IMU z is body x."""
+    gyro, acc = to_body(PITCH, (0.0, 0.0, 0.3), (-1.0, 0.0, 0.0))
+    assert np.allclose(gyro, (0.3, 0.0, 0.0)) and np.allclose(acc, (0.0, 0.0, 1.0))
 
 
 def test_an_inverted_imu_passes_the_still_gate():

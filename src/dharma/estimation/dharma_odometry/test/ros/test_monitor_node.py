@@ -149,32 +149,36 @@ def test_turn_in_place_at_the_start_is_no_restart():
         compat.try_shutdown()
 
 
-def test_inverted_imu_rotated_into_the_body_leaves_odom_level():
-    """An IMU upside down under a level body: by the TF of its frame, odom is not tilted."""
+def test_pitched_imu_rotated_into_the_body_leaves_odom_level():
+    """An IMU pitched 90 deg on a level body: by the TF of its frame, odom is not tilted."""
     compat.init()
-    topic = '/monitor_flip/imu'
+    topic = '/monitor_pitch/imu'
     extra = (
         Parameter('imu_topic', value=topic),
         Parameter('robot.sensors.imus', value=['main']),
         Parameter('robot.sensors.imu.main.topic', value=topic),
-        Parameter('robot.sensors.imu.main.frame', value='imu_flipped'),
+        Parameter('robot.sensors.imu.main.frame', value='imu_pitched'),
         Parameter('robot.odometry.imu', value='main'),
         Parameter('robot.odometry.urdf_frame', value='body'),
     )
-    rig = Rig('monitor_flip', extra=extra)
+    rig = Rig('monitor_pitch', extra=extra)
     try:
-        TfPublisher(rig.helper).send_static([(np.diag([1.0, -1.0, -1.0, 1.0]), 'body',
-                                              'imu_flipped')])  # fmt: skip
+        pitch = np.eye(4)  # body <- IMU: pitched 90 deg, IMU x along body -z
+        pitch[:3, :3] = ((0.0, 0.0, 1.0), (0.0, 1.0, 0.0), (-1.0, 0.0, 0.0))
+        TfPublisher(rig.helper).send_static([(pitch, 'body', 'imu_pitched')])
         imu = rig.helper.create_publisher(Imu, topic, SENSOR)
         sample = Imu()
         sample.header.frame_id = 'livox_frame'  # the described frame wins
-        sample.linear_acceleration.z = -9.81
+        sample.linear_acceleration.x = -9.81  # gravity on IMU -x: body +z
         rig.wait_matched()
         for _ in range(20):  # standing still for 2 s
             for _ in range(10):
                 imu.publish(sample)
                 rig.spin(0.01)
             rig.odom(x=0.0, dt=0.1)
+        samples = rig.node.monitor.imu.samples
+        assert samples, 'no IMU sample reached the tilt window'
+        assert np.allclose(samples[-1][2], (0.0, 0.0, 9.81))  # body <- IMU, not IMU <- body
         last = rig.status.last
         assert last.state == OdometryStatus.OK, last.message
     finally:
