@@ -26,6 +26,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   with the helper: a word that is not a boolean (`use_sim_time:=ture`) raises and fails the
   launch, and a `params_file` or `robot_params` that does not exist raises (as this launch file
   already did; `~` is now expanded).
+- The default `sites_dir` of the three nodes is `dharma_utils.io.SITES_DIR` (still
+  `~/dharma/map`) instead of a constant of this package, so the stack names it in one place.
 
 ### Fixed
 
