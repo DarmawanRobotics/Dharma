@@ -1,7 +1,7 @@
 # dharma_localization defaults. Only what differs from the dataclass defaults, plus docs; every
 # parameter with its unit and range: `ros2 param describe /localization_node <name>`.
 # Frames (map, odom, base_link) and base_height come from the product's robot.* parameters.
-localization_node:
+/**/localization_node: # reaches the node in any namespace
   ros__parameters:
     tags_file: "" # the site manager hands <site>/tags.json over with localization/load_tags
 

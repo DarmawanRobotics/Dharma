@@ -32,6 +32,8 @@ def launch(monkeypatch):
     spec.loader.exec_module(module)
     monkeypatch.setattr(module, 'get_package_share_directory', lambda _: str(ROOT))
     monkeypatch.setattr(module.dl, 'node', lambda **kwargs: kwargs)
+    # the defaults path as it is; the Foxy copy of it is tested in test/ros/test_launch_params.py
+    monkeypatch.setattr(module.dl, 'WILDCARD_SECTIONS', True)
     return module
 
 
