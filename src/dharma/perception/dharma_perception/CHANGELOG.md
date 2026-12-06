@@ -73,6 +73,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- **Breaking:** the launch argument `fiducials` defaults to `false`: `perception.launch.py`
+  alone starts `lidar_sector_node` only, without the camera throttle and a tag detector that
+  need a camera and fiducials not every robot has. Pass `fiducials:=true` where tags are used.
+  The robot_bringup `robot.launch.py` composition sets the argument itself, and the hub's tmux
+  robot layout (`scripts/tmux/robot.yaml`) passes `fiducials:=true` since hub pull request #19.
 - The sector pipeline filters each cloud, then merges: `core/stage.py` (self filter, blindness,
   leveling, height band of one cloud) and `core/fusion.py` (the obstacle points of several sets
   in the newest set's base frame, older ones moved through odom; one memory timeline), with

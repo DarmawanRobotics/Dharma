@@ -6,6 +6,7 @@ import importlib.util
 from pathlib import Path
 
 from launch.substitutions import TextSubstitution
+from launch.utilities import perform_substitutions
 import pytest
 import rclpy
 import yaml
@@ -124,6 +125,15 @@ def active_names(launch, **values) -> set:
     for action in on:
         action._perform_substitutions(context)
     return {a.node_name.split('/')[-1] for a in on}
+
+
+def test_fiducials_are_off_by_default(launch):
+    """With the declared defaults only lidar_sector_node runs: no camera throttle, no detector."""
+    context = LaunchContext()
+    arguments = launch.generate_launch_description().get_launch_arguments()
+    defaults = {a.name: perform_substitutions(context, a.default_value) for a in arguments}
+    assert defaults['fiducials'] == 'false'
+    assert active_names(launch, **defaults) == {'lidar_sector_node'}
 
 
 def test_boolean_arguments_take_every_boolean_word(launch):
