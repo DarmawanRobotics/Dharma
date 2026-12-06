@@ -29,8 +29,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   `docking/status` `DockingStatus`, `docking/goal`). It finds the dock through the dock tag on
   TF (`tag.frame`, any detector: apriltag_ros, ArUco), centres on the tag's approach line, walks
   to `goal.distance` in front of it (forward or backing in), checks the pose, calls the robot's
-  `hooks.sit` and `hooks.charge` Trigger services and waits for the battery to report charging;
-  undocking calls `hooks.stop_charge`, `hooks.stand` and backs away. Omni / legged and diff
+  `hooks.engage` and `hooks.start_charge` Trigger services and, when asked, waits for the
+  battery to report charging; undocking calls `hooks.stop_charge`, `hooks.release` and backs
+  away. Omni / legged and diff
   robots; retries after backing off; e-stop / REMOTE end an attempt, a held robot fails it; the
   goal is checked against the control mux field at start. Pure core in `core/docking/`.
 - `ControlFieldCheck` takes the log messages of its result (reused by docking).
@@ -50,11 +51,18 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- **Breaking:** docking uses neutral names. State 6 is `ENGAGING` (was `SITTING`, the number
+  is the same, as `DockingStatus.ENGAGING`), and the hooks are `hooks.engage` (was
+  `hooks.sit`), `hooks.start_charge` (was `hooks.charge`), `hooks.stop_charge` and
+  `hooks.release` (was `hooks.stand`), with `hooks.engage_settle_sec` and
+  `hooks.release_settle_sec`. An old name stops `docking_node` with an error that names the new
+  one, instead of being ignored as an unknown parameter (a legged robot would then dock
+  without sitting down or charging). Rename the keys in the product's configuration.
 - Docking: `charge.confirm_timeout_sec` defaults to 0 (charging is not confirmed), because the
   driver contract does not promise `power_supply_status`; a robot whose battery reports
   charging sets it (30 s was the default). A hook group without services now skips its step
   and its settle time: with no hooks a wheeled robot on a contact dock goes `SETTLING`,
-  `DOCKED` instead of passing through `SITTING` and `CHARGING`, and undocking backs away at
+  `DOCKED` instead of passing through `ENGAGING` and `CHARGING`, and undocking backs away at
   once.
 - `navigation.launch.py` takes a `sites_dir` argument and passes it to `path_loader_node`, so
   the composition hands one sites directory to localization, mapping and navigation. The

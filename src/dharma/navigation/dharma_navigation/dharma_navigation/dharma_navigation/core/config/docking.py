@@ -8,6 +8,19 @@ from dharma_utils.config import nested, param
 
 DIRECTIONS = ('forward', 'backward')
 TAG_AXES = ('x', 'y', 'z')
+RENAMED = {
+    'hooks.sit': 'hooks.engage',
+    'hooks.charge': 'hooks.start_charge',
+    'hooks.stand': 'hooks.release',
+    'hooks.sit_settle_sec': 'hooks.engage_settle_sec',
+    'hooks.stand_settle_sec': 'hooks.release_settle_sec',
+}
+"""Old parameter names and their new ones: refused at start for one release, not ignored."""
+
+
+def renamed_problems(names) -> list[str]:
+    """Return one problem per old parameter name in names, naming the new one."""
+    return [f'{n} was renamed to {RENAMED[n]}' for n in sorted(set(names) & set(RENAMED))]
 
 
 @dataclass(frozen=True)
@@ -163,14 +176,16 @@ class SupervisionConfig:
 class DockHookConfig:
     """std_srvs/Trigger services of the robot driver, called in order (read-only)."""
 
-    sit: tuple[str, ...] = param((), live=False, doc='called once docked (e.g. robot/sit)')
-    charge: tuple[str, ...] = param(
-        (), live=False, doc='called after sitting (e.g. robot/charge/start)'
+    engage: tuple[str, ...] = param(
+        (), live=False, doc='called once on the dock, to couple with it (e.g. robot/sit)'
+    )
+    start_charge: tuple[str, ...] = param(
+        (), live=False, doc='called after engaging (e.g. robot/charge/start)'
     )
     stop_charge: tuple[str, ...] = param(
         (), live=False, doc='called first when undocking (e.g. robot/charge/stop)'
     )
-    stand: tuple[str, ...] = param(
+    release: tuple[str, ...] = param(
         (), live=False, doc='called before backing off the dock (e.g. robot/stand)'
     )
     navigation_stop: str = param(
@@ -179,11 +194,11 @@ class DockHookConfig:
     timeout_sec: float = param(
         15.0, min=0.1, max=600.0, unit='s', live=False, doc='each hook call times out'
     )
-    sit_settle_sec: float = param(
-        1.5, min=0.0, max=60.0, unit='s', doc='wait after sitting before the charge hooks'
+    engage_settle_sec: float = param(
+        1.5, min=0.0, max=60.0, unit='s', doc='wait after engaging before the charge hooks'
     )
-    stand_settle_sec: float = param(
-        1.5, min=0.0, max=60.0, unit='s', doc='wait after standing before backing off'
+    release_settle_sec: float = param(
+        1.5, min=0.0, max=60.0, unit='s', doc='wait after releasing before backing off'
     )
 
 
@@ -201,7 +216,7 @@ class ChargeConfig:
 
 @dataclass(frozen=True)
 class UndockConfig:
-    """Leaving the dock after the stand hooks."""
+    """Leaving the dock after the release hooks."""
 
     distance: float = param(
         0.5, min=0.0, max=5.0, unit='m', doc='move this far away from the dock (0: stay)'

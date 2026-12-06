@@ -81,7 +81,7 @@ class DockRig:
         if decision.hooks is not None:
             self.hooks.append(decision.hooks.group)
             ok, message = self.hook_answers.get(decision.hooks.group, (True, 'ok'))
-            if decision.hooks.group == 'charge' and ok:
+            if decision.hooks.group == 'start_charge' and ok:
                 self.charge_started = self.now
             self.docking.on_hooks(decision.hooks.ticket, ok, message)
         command = decision.command

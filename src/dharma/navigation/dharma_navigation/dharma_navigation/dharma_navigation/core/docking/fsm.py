@@ -30,12 +30,12 @@ from dharma_utils.math import Pose2D
 
 
 class Docking(SeatedPhases):
-    """Dock onto a charger marked by a tag, sit down, start charging; undock again."""
+    """Dock onto a charger marked by a tag, engage, start charging; undock again."""
 
     def __init__(self, config: DockingConfig, can_strafe: bool, limits: DockLimits):
         self.can_strafe, self.limits = can_strafe, limits
         self.state, self.message = D.IDLE, 'idle'
-        self.attempt, self.ticket, self.seated = 0, 0, False
+        self.attempt, self.ticket, self.on_dock = 0, 0, False
         self.clock, self.lost = Stopwatch(), Stopwatch()
         self.last_now: float | None = None
         self.anchor: Pose2D | None = None  # where backing off / undocking started
@@ -68,8 +68,8 @@ class Docking(SeatedPhases):
         """Start docking from where the robot is (the dock tag should be in view)."""
         if self.state in BUSY:
             return False, f'busy ({self.state.name}): cancel first'
-        if self.seated or self.state is D.DOCKED:
-            return False, 'sitting on the dock: undock first'
+        if self.on_dock or self.state is D.DOCKED:
+            return False, 'on the dock: undock first'
         self.attempt = 1
         self._begin_attempt('docking: looking for the dock tag')
         return True, 'docking started'

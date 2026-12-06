@@ -1,4 +1,4 @@
-"""Docking: centring on the tag, approach, settle check, sit and charge hooks, retries, undock."""
+"""Docking: centring, approach, settle check, engage and charge hooks, retries, undock."""
 
 from __future__ import annotations
 
@@ -17,8 +17,8 @@ CFG = DockingConfig()  # no hooks, charging not confirmed: a wheeled contact doc
 LEGGED = replace(
     CFG,
     hooks=replace(
-        CFG.hooks, sit=('robot/sit',), charge=('robot/charge',),
-        stop_charge=('robot/charge_stop',), stand=('robot/stand',),
+        CFG.hooks, engage=('robot/sit',), start_charge=('robot/charge',),
+        stop_charge=('robot/charge_stop',), release=('robot/stand',),
     ),
     charge=replace(CFG.charge, confirm_timeout_sec=30.0),
 )  # fmt: skip
@@ -37,32 +37,32 @@ def is_zero(c) -> bool:
     return c is not None and c.vx == c.vy == c.wz == 0.0
 
 
-def test_omni_centres_first_then_docks_sits_and_charges():
-    """D1: offset and turned away, the robot centres, walks in, settles, sits, charges."""
+def test_omni_centres_first_then_docks_engages_and_charges():
+    """D1: offset and turned away, the robot centres, walks in, settles, engages, charges."""
     rig = DockRig(Pose2D(1.2, 0.35, math.radians(15.0)), LEGGED)
     rig.charging_after = 2.0
     assert rig.docking.dock()[0]
     decision = rig.run(90.0, until=docked)
     assert decision.report.state is D.DOCKED, decision.report.message
     assert decision.report.charging and at_goal(rig)
-    assert rig.hooks == ['sit', 'charge']
+    assert rig.hooks == ['engage', 'start_charge']
     states = rig.states()  # SEARCHING ends in the first tick: the tag is in view
-    assert states == [D.CENTERING, D.APPROACHING, D.SETTLING, D.SITTING, D.CHARGING, D.DOCKED]
+    assert states == [D.CENTERING, D.APPROACHING, D.SETTLING, D.ENGAGING, D.CHARGING, D.DOCKED]
     assert rig.decisions[0].notes[0].startswith('SEARCHING')
     # centred before walking in: no forward motion while the offset was large
     first_walk = next(i for i, d in enumerate(rig.decisions) if d.report.state is D.APPROACHING)
     assert all(abs(c.vx) < 0.05 for c in rig.commands[: first_walk - 1] if c is not None)
-    assert rig.docking.dock()[0] is False  # sitting on the dock
+    assert rig.docking.dock()[0] is False  # on the dock
 
 
-def test_commands_stop_once_seated():
+def test_commands_stop_once_on_the_dock():
     """D2: one zero when the robot stops on the dock, then nothing while hooks run."""
     rig = DockRig(Pose2D(1.5, 0.0, 0.0), LEGGED)
     rig.charging_after = 0.0
     rig.docking.dock()
-    rig.run(60.0, until=lambda d: d.report.state is D.SITTING)
-    sitting = rig.decisions[-1]
-    assert is_zero(sitting.command)
+    rig.run(60.0, until=lambda d: d.report.state is D.ENGAGING)
+    engaging = rig.decisions[-1]
+    assert is_zero(engaging.command)
     rig.run(10.0, until=docked)
     later = [d.command for d in rig.decisions if d.report.state in (D.CHARGING, D.DOCKED)]
     assert later and all(c is None for c in later)
@@ -164,24 +164,24 @@ def test_held_robot_backs_off_and_retries():
     assert rig.decisions[-1].report.attempt == 2
 
 
-def test_sit_hook_failure_fails_and_charge_not_confirmed_fails():
+def test_engage_hook_failure_fails_and_charge_not_confirmed_fails():
     rig = DockRig(Pose2D(1.5, 0.0, 0.0), LEGGED)
-    rig.hook_answers['sit'] = (False, 'motor fault')
+    rig.hook_answers['engage'] = (False, 'motor fault')
     rig.docking.dock()
     decision = rig.run(60.0, until=docked)
     assert decision.report.state is D.FAILED and 'motor fault' in decision.report.message
-    assert rig.hooks == ['sit'] and not rig.docking.seated
+    assert rig.hooks == ['engage'] and not rig.docking.on_dock
 
     config = replace(LEGGED, charge=replace(LEGGED.charge, confirm_timeout_sec=2.0))
     rig = DockRig(Pose2D(1.5, 0.0, 0.0), config)  # the battery never charges
     rig.docking.dock()
     decision = rig.run(60.0, until=docked)
     assert decision.report.state is D.FAILED and 'charging' in decision.report.message
-    assert rig.docking.seated and not rig.docking.dock()[0]  # undock first
+    assert rig.docking.on_dock and not rig.docking.dock()[0]  # undock first
 
 
-def test_undock_stops_charging_stands_and_backs_away():
-    """D10: from DOCKED: stop_charge, stand, back away undock.distance, IDLE."""
+def test_undock_stops_charging_releases_and_backs_away():
+    """D10: from DOCKED: stop_charge, release, back away undock.distance, IDLE."""
     rig = DockRig(Pose2D(1.5, 0.0, 0.0), LEGGED)
     rig.charging_after = 0.0
     rig.docking.dock()
@@ -191,9 +191,9 @@ def test_undock_stops_charging_stands_and_backs_away():
     assert rig.docking.undock()[0]
     decision = rig.run(30.0, until=lambda d: d.report.state is D.IDLE)
     assert decision.report.state is D.IDLE and decision.report.message == 'undocked'
-    assert rig.hooks == ['sit', 'charge', 'stop_charge', 'stand']
+    assert rig.hooks == ['engage', 'start_charge', 'stop_charge', 'release']
     assert before.x - rig.pose.x >= CFG.undock.distance - 0.01
-    assert is_zero(decision.command) and not rig.docking.seated
+    assert is_zero(decision.command) and not rig.docking.on_dock
 
 
 def test_cancel_drops_late_hook_answers():
@@ -220,7 +220,7 @@ def test_config_validation():
 
 
 def test_wheeled_contact_dock_docks_without_hooks():
-    """A robot with no hooks and no charging report docks: no SITTING, no CHARGING, no wait."""
+    """A robot with no hooks and no charging report docks: no ENGAGING, no CHARGING, no wait."""
     rig = DockRig(Pose2D(1.2, 0.1, 0.0))  # the battery never reports charging
     assert rig.docking.dock()[0]
     decision = rig.run(90.0, until=docked)
@@ -236,15 +236,15 @@ def test_wheeled_contact_dock_docks_without_hooks():
 
 def test_only_the_groups_with_hooks_are_called():
     """An empty group skips its step and its settle time; the others run in order."""
-    hooks = replace(CFG.hooks, charge=('robot/charge',), stand=('robot/stand',))
+    hooks = replace(CFG.hooks, start_charge=('robot/charge',), release=('robot/stand',))
     config = replace(CFG, hooks=hooks, settle=replace(CFG.settle, time_sec=0.0))
     rig = DockRig(Pose2D(1.5, 0.0, 0.0), config)
     rig.docking.dock()
     assert rig.run(60.0, until=docked).report.state is D.DOCKED
-    assert rig.hooks == ['charge']
+    assert rig.hooks == ['start_charge']
     assert rig.states()[-3:] == [D.SETTLING, D.CHARGING, D.DOCKED]
     settled = next(i for i, d in enumerate(rig.decisions) if d.report.state is D.CHARGING)
-    assert rig.decisions[settled - 1].report.state is D.SETTLING  # no sit_settle_sec wait
+    assert rig.decisions[settled - 1].report.state is D.SETTLING  # no engage_settle_sec wait
     rig.docking.undock()
     assert rig.run(30.0, until=lambda d: d.report.state is D.IDLE).report.message == 'undocked'
-    assert rig.hooks == ['charge', 'stand']
+    assert rig.hooks == ['start_charge', 'release']

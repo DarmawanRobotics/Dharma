@@ -69,7 +69,7 @@ docking_node:
     goal.direction: forward
     approach.speed: 0.12 # m/s
     # Robot driver services (std_srvs/Trigger), called in order; an empty group skips its step
-    # and its settle time, e.g. hooks.sit: [robot/sit], hooks.charge: [robot/charge/start],
-    # hooks.stop_charge: [robot/charge/stop], hooks.stand: [robot/stand]
+    # and its settle time, e.g. hooks.engage: [robot/sit], hooks.start_charge:
+    # [robot/charge/start], hooks.stop_charge: [robot/charge/stop], hooks.release: [robot/stand]
     # charge.confirm_timeout_sec: s to wait for battery power_supply_status CHARGING once
     # docked (default 0: not checked); set it when the driver reports charging.
