@@ -22,6 +22,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   (on Foxy a crashed node stays down).
 - `tf2_ros_py` test dependency on Humble / Jazzy, `tf2_ros` on Foxy.
 - CI matrix Foxy, Humble and Jazzy.
+- `test/test_style.py` also runs `check_manifest` from `dharma_utils.testing`: an import that
+  `package.xml` does not declare fails the suite. The manifest already declared everything.
 
 ### Fixed
 
