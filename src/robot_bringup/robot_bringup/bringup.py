@@ -172,6 +172,16 @@ def with_expected_nodes(data: dict, node: str, expected: list[str]) -> dict:
     return merge(data, {node: {'ros__parameters': {'nodes': {'expected': names}}}})
 
 
+def with_sensor_topic(data: dict, node: str, entry: str) -> dict:
+    """Append a `sensors.topics` entry of the health monitor unless its topic is listed."""
+    params = data.get(node, {}).get('ros__parameters', {})
+    listed = list(params.get('sensors', {}).get('topics', []))
+    topic = entry.partition(':')[0]
+    if any(t.partition(':')[0] == topic for t in listed):
+        return data
+    return merge(data, {node: {'ros__parameters': {'sensors': {'topics': [*listed, entry]}}}})
+
+
 def with_sites_dir(data: dict, node: str, sites_dir: str) -> dict:
     """Give the route loader the sites directory of the launch (nothing when empty)."""
     if not sites_dir:
