@@ -56,6 +56,19 @@ comes from and the driver's interface. Every node that calls `declare_robot()` g
 `robot.*` parameters; all are read-only after start. Nothing in the stack reads them yet: the
 bringup and the packages switch to them one by one.
 
+In a node, `declare_robot()` declares the profile once (a second call returns the same value)
+and `declare_sensors()` declares the section of every listed sensor:
+
+```python
+sensors = self.declare_sensors()  # robot.sensors.lidar.<name>.* and robot.sensors.imu.<name>.*
+for name, lidar in sensors.lidars:
+    ...
+```
+
+It raises `ConfigError` naming the parameter for a section of a name that is not listed, an
+unknown field or a missing `topic` / `frame`. A node that never calls it does not warn about the
+sensor sections it is given (every node receives the robot file).
+
 | Parameter                                                   | Default                      | Meaning                                                                   |
 | ----------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------- |
 | `robot.sensors.lidars`                                      | `[]`                         | LiDAR names, in order; the first is the default one                       |

@@ -60,6 +60,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   gives a driver topic's absolute name. `robot.sensors` has `Lidar`, `Imu`, `Sensors`,
   `read(values)` and `known_names(values)` for the per-sensor sections
   `robot.sensors.lidar.<name>.*` and `robot.sensors.imu.<name>.*`.
+- `DharmaNode.declare_sensors()`: declares the section of every listed sensor and returns
+  `Sensors`; a section of an unlisted name, an unknown field or a missing `topic` / `frame`
+  raises `ConfigError` naming the parameter. `declare_robot()` now declares once and returns
+  the same `LiveConfig` on later calls. The unknown-parameter warning skips
+  `robot.sensors.lidar.*` and `robot.sensors.imu.*`, which nodes without `declare_sensors()`
+  receive too.
 - `io.SITES_DIR` (`~/dharma/map`): the one default of the sites directory.
 - `io.SiteTag`, `io.read_site_tags(path)`, `io.TAG_FAMILIES`, `io.TAG_ROLES`: the tags file of a
   site declares each tag's `id`, neutral `family`, `size` (m) and `role` (`dock`); the pose keys

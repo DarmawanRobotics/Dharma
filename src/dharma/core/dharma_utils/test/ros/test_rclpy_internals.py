@@ -91,12 +91,21 @@ class _Log:
 
 
 def test_a_node_warns_about_given_parameters_it_never_declared(ros):
-    names = ('gain', 'gian', 'zeta', 'qos_overrides./tf.publisher.depth')
+    names = (
+        'gain',
+        'gian',
+        'zeta',
+        'qos_overrides./tf.publisher.depth',
+        'robot.sensors.lidar.front.topic',  # sensor sections: read by declare_sensors() only
+        'robot.sensors.imu.main.topic',
+        'robot.limits.typo',
+    )
     node = DharmaNode('typo_probe', parameter_overrides=[Parameter(n, value=1.0) for n in names])
     node.declare_parameter('gain', 0.5)
     node.log = _Log()
     node._warn_unknown_params()
-    assert node.log.warnings == [('unknown parameters ignored (typo?)', {'names': 'gian,zeta'})]
+    expected = {'names': 'gian,robot.limits.typo,zeta'}
+    assert node.log.warnings == [('unknown parameters ignored (typo?)', expected)]
     node.destroy_node()
 
 
