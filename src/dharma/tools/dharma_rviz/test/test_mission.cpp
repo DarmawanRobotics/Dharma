@@ -6,6 +6,7 @@
 #include <QObject>
 
 #include <dharma_interfaces/msg/control_status.hpp>
+#include <dharma_interfaces/msg/planner_status.hpp>
 #include <geometry_msgs/msg/pose_stamped.hpp>
 
 #include "dharma_rviz/control_panel.hpp"
@@ -14,6 +15,7 @@
 #include "panel_fixture.hpp"
 
 using dharma_interfaces::msg::ControlStatus;
+using dharma_interfaces::msg::PlannerStatus;
 using geometry_msgs::msg::PoseStamped;
 
 namespace dharma_rviz
@@ -66,6 +68,8 @@ protected:
     box_ = std::make_unique<GoalBox>();
     box_->connectRos(node_, &caller_);
     publisher_ = server_->create_publisher<PoseStamped>("/goal_ns/goal_pose", rclcpp::QoS(5));
+    status_pub_ = server_->create_publisher<PlannerStatus>(
+      "/goal_ns/planner/status", rclcpp::QoS(1).transient_local());
   }
 
   void TearDown() override
@@ -83,6 +87,7 @@ protected:
   rclcpp::Node::SharedPtr node_;
   std::unique_ptr<GoalBox> box_;
   rclcpp::Publisher<PoseStamped>::SharedPtr publisher_;
+  rclcpp::Publisher<PlannerStatus>::SharedPtr status_pub_;
 };
 
 // The goal topic is relative: a namespaced panel node listens on <ns>/goal_pose.
@@ -120,6 +125,27 @@ TEST_F(PanelTest, MissionMarksControlStatusUnknownAndStale)
   EXPECT_TRUE(waitFor([&panel]() { return !shownLabel(panel.get(), "control status"); }));
   // No further status: after the stale timeout (3 s) the banner comes back.
   EXPECT_TRUE(waitFor([&panel]() { return shownLabel(panel.get(), "control status stale"); }, 6.0));
+}
+
+// The map frame comes from the robot profile: the box takes it from the planner/status header.
+TEST_F(GoalBoxTest, GoalFrameFollowsThePlannerMapFrame)
+{
+  ASSERT_TRUE(waitFor([this]() { return publisher_->get_subscription_count() > 0; }));
+  ASSERT_TRUE(waitFor([this]() { return status_pub_->get_subscription_count() > 0; }));
+  PlannerStatus status;
+  status.header.frame_id = "world";
+  status.message = "world planner";
+  status_pub_->publish(status);
+  ASSERT_TRUE(waitFor([this]() { return hasLabelWith(box_.get(), "world planner"); }));
+
+  publisher_->publish(goal("world", 4.0));
+  EXPECT_TRUE(waitFor([this]() { return xSpin()->value() == 4.0; }));
+  publisher_->publish(goal("/world", 6.0));  // a leading slash names the same frame
+  EXPECT_TRUE(waitFor([this]() { return xSpin()->value() == 6.0; }));
+  publisher_->publish(goal("map", 5.0));
+  EXPECT_TRUE(waitFor([this]() { return hasLabelWith(box_.get(), "'map' refused"); }));
+  EXPECT_TRUE(hasLabelWith(box_.get(), "'world'"));
+  EXPECT_DOUBLE_EQ(xSpin()->value(), 6.0);
 }
 
 }  // namespace dharma_rviz
