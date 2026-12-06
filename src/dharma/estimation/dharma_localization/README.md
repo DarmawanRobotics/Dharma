@@ -124,7 +124,10 @@ Two more things need care in a namespace:
   `tags_file`, `use_sim_time`) arrive in any namespace. `config/localization.yaml` is keyed
   `/**/localization_node`, so its defaults reach the node in any namespace. Foxy matches only
   `/**` or the full name: there the launch file hands the node a copy keyed by its full name
-  (`dharma_utils.ros.launch.defaults_file`).
+  (`dharma_utils.ros.launch.defaults_file`). Foxy applies a node's full-name section over `/**`
+  whatever the file order, so on Foxy a `robot_params` or `params_file` keyed `/**` does not
+  override a value of `config/localization.yaml`. Key the values that must win there with the
+  full name `/<ns>/localization_node` (`/localization_node` at the root).
 - **FAST-LIO** publishes its cloud on the absolute name `/cloud_registered_body`, whatever its
   namespace. For scan matching in a namespace, remap that name on FAST-LIO to
   `/<ns>/cloud_registered_body`. With one robot only, a `scan_match.cloud_topic` with a leading

@@ -97,7 +97,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   Before, rcl dropped the section there and the node started from the defaults in the code. On
   Foxy, which matches only `/**` or the full name, the launch passes the node's namespace to
   `dharma_utils.ros.launch.parameters`, which hands the node a copy of the file keyed by its full
-  name; the launch arguments still win over it.
+  name; the launch arguments still win over it. On Foxy that copy beats a product file keyed
+  `/**`, as the plain-name section already did at the root: key such values with the full name.
 - Foxy: `sites_dir:=`, `tags_file:=` and `use_sim_time:=` lost against the node's section of
   config/localization.yaml; the launch passes them with `dharma_utils.ros.launch.node_overrides`.
 
