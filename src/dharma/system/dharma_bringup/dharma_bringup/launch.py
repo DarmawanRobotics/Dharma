@@ -12,7 +12,7 @@ from __future__ import annotations
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 
-from dharma_bringup import bringup, stack
+from dharma_bringup import bringup, product, stack
 from dharma_bringup import launch_utils as lu
 
 ROBOT_ARGUMENTS = list(lu.ARGUMENTS)
@@ -85,22 +85,23 @@ def _product_defaults(package: str) -> tuple[dict, dict]:
     """Return the product's config/bringup.yaml (defaults, sim: block); empty when absent."""
     sim_own = {name: type(default) for name, (default, _) in SIM_OWN.items()}
     path = lu.share(package, *PRODUCT_FILE)
-    return bringup.product_defaults(path, SIM_ARGUMENTS, sim_own)
+    return product.product_defaults(path, SIM_ARGUMENTS, sim_own)
 
 
 def _robot_setup(context, package: str) -> list:
     """Validate the arguments and build the robot driver and the stack."""
     arg = lu.performer(context)
-    options, notes = lu.resolve(arg, package)
+    options, wired, notes = lu.resolve(arg, package)
     driver = lu.driver_action(options)
     actions = [*notes] + ([driver] if driver is not None else [])
-    return actions + [lu.include_action(i) for i in stack.compose(options)]
+    return actions + [lu.include_action(i) for i in stack.compose(options, wired)]
 
 
 def _sim_setup(context, package: str) -> list:
     """Start the simulated robot, then the stack against it."""
     arg = lu.performer(context)
-    options, notes = lu.resolve(arg, package, sim=True)
+    options, wired, notes = lu.resolve(arg, package, sim=True)
     rviz = bringup.truthy(arg('rviz'))
     simulator = stack.sim_include(options, arg('world'), arg('scenario'), rviz)
-    return [*notes, *(lu.include_action(i) for i in [simulator, *stack.compose(options)])]
+    includes = [simulator, *stack.compose(options, wired)]
+    return [*notes, *(lu.include_action(i) for i in includes)]

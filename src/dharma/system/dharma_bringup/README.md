@@ -80,8 +80,12 @@ default of `Options`. The product's `package.xml` declares only
 | -------------------------------- | ---------------------------------------------------------------------------- |
 | `dharma_bringup/launch.py`       | `robot(package, **defaults)` and `sim(package, **defaults)`                  |
 | `dharma_bringup/stack.py`        | `Options` and the composition: package launches, arguments, nodes they start |
-| `dharma_bringup/bringup.py`      | argument validation, the robot profile check, parameter file merging         |
+| `dharma_bringup/bringup.py`      | argument validation, the robot file check, parameter file merging            |
 | `dharma_bringup/launch_utils.py` | the launch actions shared by `robot()` and `sim()`                           |
+| `dharma_bringup/product.py`      | the product's `config/bringup.yaml`: argument defaults, checked              |
+| `dharma_bringup/driver.py`       | the driver namespace and topics of the robot file as the launch uses them    |
+| `dharma_bringup/params.py`       | parameter file mappings: dotted names, merging, node section names           |
+| `dharma_bringup/wiring.py`       | package parameters derived from the robot file and the estimator preset      |
 | `dharma_bringup/testing.py`      | helpers for a product's tests: overrides that restate a package default      |
 
 ## Arguments
@@ -95,12 +99,12 @@ ros2 launch my_robot_bringup sim.launch.py rviz:=true scenario:=person_crossing
 
 | Argument                       | Default (env)                                                        |                                                                                                                                             |
 | ------------------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `robot_params`                 | `config/robot.yaml`; `sim`: dharma_sim's `config/robot.yaml`         | robot profile file; `sim` without it runs on dharma_sim's simulated robot                                                                   |
+| `robot_params`                 | `config/robot.yaml`; `sim`: dharma_sim's `config/robot.yaml`         | robot file (profile, driver, sensors, odometry); `sim` without it runs on dharma_sim's simulated robot                                      |
 | `params_file`                  |                                                                      | parameters on top of `config/stack.yaml`                                                                                                    |
 | `use_sim_time` / `log_level`   | / `info`                                                             |                                                                                                                                             |
-| `robot_ns`                     | `robot` (`ROBOT_NS`)                                                 | driver namespace: `/<ns>/cmd_vel`, `/<ns>/odom`, `/<ns>/battery`                                                                            |
-| `robot_driver`                 | (`ROBOT_DRIVER`)                                                     | `<package>[/<file>.launch.py]` (default file `bringup.launch.py`), started with `namespace:=<robot_ns>`; empty: started elsewhere           |
-| `odometry`                     | `fast_lio` (`ODOMETRY`)                                              | `fast_lio`, `leg_kilo` or `external` (`robot` only)                                                                                         |
+| `robot_ns`                     | (`ROBOT_NS`)                                                         | driver namespace; empty: `robot.driver.namespace` of the robot file. Set, it replaces that namespace (relative driver topics move with it)  |
+| `robot_driver`                 | (`ROBOT_DRIVER`)                                                     | `<package>[/<file>.launch.py]` (default file `bringup.launch.py`), started with `namespace:=<driver namespace>`; empty: started elsewhere   |
+| `odometry`                     | (`ODOMETRY`)                                                         | `fast_lio`, `leg_kilo` or `external` (`robot` only); empty: `robot.odometry.method` of the robot file                                       |
 | `site` / `sites_dir`           | (`SITE`, `SITES_DIR`); `sim`: `mall_loop` / dharma_sim's `SITES_DIR` | empty: from the parameter files (or the last site); `sites_dir` reaches localization, mapping, navigation and the simulator as one argument |
 | `start_mapping`                | `false`                                                              | map `site` from the start when it is new (odometry keeps its map)                                                                           |
 | `fiducials`                    | `true` (`sim`: `false`)                                              | camera throttle + tag detector                                                                                                              |
@@ -117,32 +121,73 @@ are generated from it. The defaults shown are those of `Options`; the product's
 
 ## What the launch does
 
-1. Validates every argument and the robot profile (`dharma_utils.robot.RobotProfile`: unknown
-   names and out-of-range values stop the launch with the reason). A field that must be measured
+1. Validates every argument and the robot file: the profile (`dharma_utils.robot.RobotProfile`)
+   with the driver, the sensors and the odometry source (unknown names and out-of-range values
+   stop the launch with the reason). The robot file holds `/**` and an optional `bringup` section
+   (`urdf`, `launch`, `run`: not used yet, the launch warns when they are set); it describes
+   exactly one LiDAR, since the stack reads one LiDAR topic (merge several on the robot side). A field that must be measured
    on the robot (`base_height`, the footprint and the limits, `dharma_utils.robot.MEASURED`) and
    is missing from the robot file stops the launch too; the error names every missing one. `sim`
    without `robot_params` reads dharma_sim's simulated robot, which sets them all, so the
    simulator runs before the product's robot is measured. A product package that is not built
    stops the launch with the command that builds it.
 2. Merges the product's `config/stack.yaml` (+ `config/sim.yaml`) and `params_file` into one
-   parameter file (later wins, parameter by parameter), adds every started node to the health
-   monitor's `nodes.expected` (names already listed there, e.g. the driver's, are kept) and the
-   driver's battery `/<robot_ns>/battery:0.5:0` to its `sensors.topics` (unless that topic is
-   listed already; when no file lists `sensors.topics`, the entry is added to `dharma_health`'s
-   default topics), and reports sections that match no node (typos) and `/**` parameters besides
-   `robot.*`: Foxy applies a node's own section after `/**` whatever the file order, so put
-   overrides under the node name.
+   parameter file (later wins, parameter by parameter; a section keyed `/**/<node>` or `/<node>`
+   counts as `<node>`, and the written file keys it `/**/<node>` so that it reaches the node
+   under any namespace. Foxy's rcl skips `/**/<node>`: there a node reads it only through the
+   per-node copy of `dharma_utils.ros.launch.parameters()` in its package launch. `wait_still`
+   (node `odometry_gate`) reads the file without that copy and runs at the root, so on Foxy its
+   section is also named `/odometry_gate`, through `dharma_utils.ros.launch.defaults_file()`),
+   adds every started node to the health monitor's `nodes.expected` (names
+   already listed there, e.g. the driver's, are kept) and the driver's battery
+   `<battery topic>:0.5:0` to its `sensors.topics` (unless that topic is listed already; none when
+   the robot file's `battery_topic` is empty), and reports sections that match no node (typos)
+   and `/**` parameters besides `robot.*`: Foxy applies a node's own section after `/**` whatever
+   the file order, so put overrides under the node name.
 3. Includes each package launch (`dharma_odometry`, `dharma_localization`, `dharma_perception`,
    `dharma_mapping`, `dharma_navigation`, `dharma_control`, `dharma_health`) with
    `robot_params`, the merged `params_file` and only the arguments that are set. Each include runs
    in its own launch scope: no argument of this launch leaks into a package launch (Foxy has no
    `GroupAction(forwarding=False)`: the scope unsets this launch's arguments instead).
-4. Gives the control mux `/<robot_ns>/cmd_vel` (the only publisher); navigation reads
-   `/<robot_ns>/battery` and `/<robot_ns>/odom`, the odometry monitor `/<robot_ns>/odom`.
+4. Takes the driver's namespace and topics from `robot.driver` of the robot file: relative topics
+   sit under the namespace (`robot_ns`, when set, replaces it, also in the robot file the nodes
+   and the simulator read), absolute ones stay as written. The control mux gets the command topic
+   (the only publisher; an empty `cmd_vel_topic` stops the launch); navigation reads the battery
+   and odometry topics, the odometry monitor the odometry topic. A driver without odometry or
+   battery (an empty topic) gives navigation `/_none/odom` or `/_none/battery`, which nothing
+   publishes, and health watches no battery.
+
+5. Derives the package parameters from the robot file (`robot` only; `sim` keeps the product's
+   `config/sim.yaml`). It loads the preset of the estimator that `robot.odometry.method` names
+   (or the `odometry` argument), `dharma_odometry/config/presets/<method>.yaml`, puts its `/**`
+   values under the robot file (the robot file wins) and passes that file as `robot_params`, so
+   every node reads what the estimator publishes. The derived parameters sit below the stack file
+   and `params_file`, the preset's node sections below those: a file that sets a derived parameter
+   wins, and the launch warns with its name. Health's `sensors.topics` and `degradation.rules`
+   are united with the product's lists by topic or rule pattern (the product's entry wins); a
+   stack file without `degradation.rules` keeps the package's rules without its sensor rules. The
+   launch stops when the description does not fit the preset (another number of
+   `odometry.lidars`, no IMU for a preset that needs one, a LiDAR `type` other than the preset's
+   while `odometry.params_file` is empty), when the robot file lists no LiDAR, and for an
+   estimator without a preset unless the robot file writes `robot.odometry.topic` (and for
+   `mode: bridge` `world_frame` and `body_frame`).
+
+   | From the robot file                                     | To                                                                                                                      |
+   | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+   | the LiDAR's `topic`, `rate_hz`, `stamp`                 | health `"<topic>:<rate/2>"` (`:0` for `stamp: arrival`), `sensor:<topic>=0.5`                                           |
+   | `odometry.topic` (empty: the driver's), `rate_hz`       | health `"<topic>:<0.8*rate>"` and its rule, `odometry_monitor_node.odom_topic`; rate 0: a WARNING                       |
+   | `world_frame`, `body_frame` (`mode: bridge`)            | `localization_node` `lio_odom_frame`, `lio_body_frame`; health `tf.edges` `<world>-><body>`                             |
+   | `urdf_frame`, else the IMU's frame                      | `localization_node.imu_frame`                                                                                           |
+   | the IMU of `odometry.imu`                               | `odometry_gate.imu_topic`, monitor `imu_topic`, `leveling.imu_topic`, the preset's IMU parameter                        |
+   | no IMU                                                  | `wait_still:=false`, `leveling.enabled: false`, monitor `imu_topic: ""`                                                 |
+   | the LiDAR of `odometry.lidars`                          | the preset's LiDAR parameter (FAST-LIO `common.lid_topic`)                                                              |
+   | `odometry.params_file` (`<package>/<path>` or absolute) | the preset's file argument (`fast_lio_params_file`)                                                                     |
+   | `cloud_topic`, else the LiDAR when `pointcloud2`        | `grid_mapper_node.cloud_topic`, `localization_node` `scan_match.cloud_topic`                                            |
+   | the LiDAR                                               | `lidar_sector_node` `input.type`, `input.livox_topic` / `input.pointcloud_topic`, `input.frame`, `memory.lower_fov_deg` |
 
 A robot driver package provides `launch/bringup.launch.py` (or the file named) accepting
-`namespace`; it publishes `/<ns>/odom`, `/<ns>/battery`, the LiDAR and IMU, the URDF TF, and
-subscribes `/<ns>/cmd_vel`.
+`namespace` (always passed, also when it is empty); it publishes the topics of `robot.driver`,
+the LiDAR and IMU of `robot.sensors` and the URDF TF, and subscribes the command topic.
 
 The tests that need the whole stack (node names against each package, shipped overrides) live in
 the product, not here: the tests of this repository use stub packages (`test/product` is a stub
