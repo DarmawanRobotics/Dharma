@@ -87,8 +87,11 @@ versions follow [SemVer](https://semver.org).
   (`docking`, `fiducials_detector` now defaults to `aruco`). The new `test/ros/test_composition.py`
   checks against the built stack that the launch files are the thin ones, that every node the
   composition starts or configures is a node of its package (`dharma.console` entry points), that
-  the shipped files configure only known nodes, and that the template's robot file alone stops
-  `robot.launch.py`. The product guide has a migration section for products made before.
+  the shipped files configure only known nodes, and that `robot.launch.py` takes the robot file or
+  names every field it does not set (so a product's measured `robot.yaml` passes it). The product
+  guide has a migration section for products made before; it tells them to declare each site's
+  tags (`id`, `family`, `size`) for the ArUco detector or to set `fiducials_detector: apriltag`, and
+  the Localization and Navigation guides name the ArUco detector as the default.
 - `docs/guide/Safety.md` follows dharma_control (dharma_navigation #18): in REMOTE a sector
   without fresh data counts as blocked, so with one of several LiDARs dead the robot creeps only
   toward the sectors it sees, and a stale or fully blind scan allows turning in place only.
