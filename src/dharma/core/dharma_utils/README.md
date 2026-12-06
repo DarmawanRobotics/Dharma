@@ -67,10 +67,13 @@ for name, lidar in sensors.lidars:
 
 The defaults of the body (`robot.base_height`, `robot.footprint.*`) and of the limits
 (`robot.limits.*`, the braking model included) are placeholders: nobody measured them on your
-robot. A node that moves the robot (the command mux, the path follower, docking) declares the
-profile with `declare_robot(measured=True)`. It raises `ConfigError` naming every one of these
-fields that the robot parameters did not set, so an empty `robot.yaml` stops it at start. A
-value equal to the default counts as set. Nodes that only display, plan or map call
+robot. A node that moves the robot should declare the profile with
+`declare_robot(measured=True)`; no node of the stack does so yet (the command mux, the path
+follower and docking in `dharma_navigation` are to follow). It raises `ConfigError` naming every
+one of these fields that the robot parameters did not set, so an empty `robot.yaml` stops it at
+start. A value equal to the default counts as set, so a `robot.yaml` that still carries the
+template's placeholder values passes the check: keep the measured fields out of a template until
+someone measures them. Nodes that only display, plan or map call
 `declare_robot()` and run on the placeholders. Outside a node, `RobotProfile.given` holds the
 fields the parameters set (`None` when the origin is unknown, for example a profile built in a
 test or changed with `dataclasses.replace`), and `require_measured(profile)` returns the
