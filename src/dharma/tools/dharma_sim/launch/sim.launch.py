@@ -11,7 +11,7 @@ from launch_ros.actions import Node
 
 from dharma_sim.core.site_fixture import write_site
 from dharma_sim.core.world import World
-from dharma_sim.utils.files import DEFAULT_WORLD, SITES_DIR, resolve
+from dharma_sim.utils.files import DEFAULT_WORLD, ROBOT_FILE, SITES_DIR, resolve
 from dharma_utils.io import SiteLayout, read_route
 import dharma_utils.ros.launch as dl
 from launch import LaunchDescription
@@ -59,7 +59,10 @@ def launch_setup(context):
         'scenario_file': arg('scenario'),
         'robot_ns': arg('robot_ns'),
     }
-    files = (arg('robot_params'), arg('params_file'))
+    robot = arg('robot_params') or os.path.join(
+        get_package_share_directory(PACKAGE), 'config', ROBOT_FILE
+    )
+    files = (robot, arg('params_file'))
     rviz = dl.boolean(arg('rviz'), 'rviz')
     actions = [
         dl.node(
@@ -83,7 +86,7 @@ def launch_setup(context):
 def generate_launch_description():
     args = [
         ('params_file', '', 'parameters on top of the package defaults (YAML)'),
-        ('robot_params', '', 'robot profile (robot.* parameters) of the product'),
+        ('robot_params', '', 'robot profile (robot.* parameters); empty: the simulated robot'),
         ('use_sim_time', '', 'empty: from the params files'),
         ('log_level', 'info', 'debug, info, warn, error'),
         ('world', '', 'world file or name in config/worlds; empty: params files (mall_loop)'),

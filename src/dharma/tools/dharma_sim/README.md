@@ -124,7 +124,10 @@ odometry_restarts: [40.0] # FAST-LIO restarts: camera_init at the current pose
 
 Typed parameters with ranges and descriptions (`ros2 param describe /sim_robot_node <name>`);
 the robot (kinematics, footprint, base_height, limits, frames) comes from the shared `robot.*`
-profile. Defaults: [config/sim.yaml](config/sim.yaml).
+profile. Defaults: [config/sim.yaml](config/sim.yaml). Without `robot_params:=` the launch passes
+[config/robot.yaml](config/robot.yaml), the simulated robot: it writes out every measured field
+(`base_height`, `footprint.*`, `limits.*`), because the stack does not start on placeholders for
+the body and the brakes. The tests take the robot from the same file.
 
 The Dharma console's menuconfig ([dharma_console](https://github.com/DarmawanRobotics/dharma_console))
 lists these parameters, typed and checked (`console.py`, entry point `dharma.console`).
@@ -163,7 +166,7 @@ ros2 topic pub --once /sim/obstacles geometry_msgs/msg/PoseArray "{poses: [{posi
 | Argument                     | Default                 |                                                                                                      |
 | ---------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------- |
 | `params_file`                |                         | parameters on top of the package defaults; a set file must exist                                     |
-| `robot_params`               |                         | the product's robot profile (`/**: ros__parameters: robot: ...`); must exist if set                  |
+| `robot_params`               |                         | the product's robot profile; must exist if set; empty: `config/robot.yaml` (the simulated robot)     |
 | `use_sim_time` / `log_level` | / `info`                | empty never overrides a params file; true/1/yes/on or false/0/no/off, else an error                  |
 | `world` / `scenario`         |                         | file or name (empty: from the params files)                                                          |
 | `robot_ns`                   |                         | driver namespace (empty: from the params files)                                                      |
