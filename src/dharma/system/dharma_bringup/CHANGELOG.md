@@ -24,7 +24,7 @@ versions follow [SemVer](https://semver.org).
   `config/bringup.yaml`, `Options`. In `sim()` the simulator defaults of `site`, `sites_dir` and
   `fiducials` win over the top-level keys; only the `sim:` block changes them.
 
-- `Options.docking` and the launch argument `docking` (default `true`, as today): passed to
+- `Options.docking` and the launch argument `docking` (default `false`, see Changed): passed to
   dharma_navigation's launch, which starts `docking_node` only when it is `true`; health expects
   `/docking_node` only then. A word other than `true`, `false`, `yes`, `no`, `on`, `off`, `1` or
   `0` is an error, not silently `false`.
