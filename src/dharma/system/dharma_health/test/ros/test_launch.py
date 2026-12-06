@@ -87,8 +87,25 @@ def test_set_arguments_win_over_node_entries_of_params_files(launch_module, tmp_
 
 
 def test_missing_file_fails(launch_module, tmp_path):
-    with pytest.raises(FileNotFoundError, match='params_file'):
+    with pytest.raises(FileNotFoundError, match=r'typo\.yaml does not exist'):
         launch_module.parameters(context(params_file=str(tmp_path / 'typo.yaml')))
+
+
+def test_home_in_file_argument(launch_module, tmp_path, monkeypatch):
+    monkeypatch.setenv('HOME', str(tmp_path))
+    (tmp_path / 'robot.yaml').write_text('{}')
+    params = launch_module.parameters(context(robot_params='~/robot.yaml'))
+    assert params[1] == str(tmp_path / 'robot.yaml')
+
+
+@pytest.mark.parametrize(('word', 'value'), [('on', True), ('1', True), ('OFF', False)])
+def test_sim_time_words_of_dharma_utils(launch_module, word, value):
+    assert launch_module.parameters(context(use_sim_time=word))[-1] == {'use_sim_time': value}
+
+
+def test_sim_time_that_is_no_boolean_fails(launch_module):
+    with pytest.raises(ValueError, match='use_sim_time'):
+        launch_module.parameters(context(use_sim_time='maybe'))
 
 
 def flatten(prefix: str, value):
