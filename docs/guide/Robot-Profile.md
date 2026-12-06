@@ -207,9 +207,10 @@ to every node as `robot_params`, and stops the launch when the description does 
 number of `odometry.lidars` other than the preset's, no IMU for an estimator that needs one, or
 a LiDAR `type` other than the one the preset is tuned for while `odometry.params_file` is
 empty. For an estimator without a preset (`leg_kilo`, `external`), write its outputs in
-`robot.odometry`. The bringup wires exactly one LiDAR until perception reads the list: a robot
-file with more stops `robot.launch.py`. `sim.launch.py` derives nothing; the simulator has its
-own parameters.
+`robot.odometry`: for a method other than `external` the launch stops, naming the missing
+preset file, when `topic` (and for `mode: bridge` `world_frame` and `body_frame`) is empty. The
+bringup wires exactly one LiDAR until perception reads the list: a robot file with more stops
+`robot.launch.py`. `sim.launch.py` derives nothing; the simulator has its own parameters.
 
 Both launch files take the driver topics from `robot.driver`: the control mux publishes
 `cmd_vel_topic`, navigation reads `battery_topic` and `odom_topic`, the odometry monitor
@@ -220,11 +221,13 @@ empty `odom_topic` or `battery_topic` means none: navigation subscribes the hidd
 `/_none/odom` or `/_none/battery`, which nothing publishes, and health watches no battery. The
 tmux layouts (`scripts/start_tmux.sh`) take the same namespace and topics from the robot file
 (`python3 -m robot_bringup.driver <robot file> [robot_ns]`). The service environment that
-`scripts/provision.sh` writes and the layouts leave `ROBOT_NS` empty. The launch warns at start where it does not follow the file: when `robot_ns` differs from
-`driver.namespace`, when `cmd_vel_type` is `twist_stamped` (the mux publishes `Twist`), when a
-set `odometry` argument differs from `odometry.method` (empty equals `external`), and for every
-set parameter of the `bringup` section, which no launch reads yet: the drivers and launch files
+`scripts/provision.sh` writes and the layouts leave `ROBOT_NS` empty. The launch warns at start
+where it does not follow the file: when `robot_ns` differs from `driver.namespace`, when a set
+`odometry` argument differs from `odometry.method` (empty equals `external`), and for every set
+parameter of the `bringup` section, which no launch reads yet: the drivers and launch files
 written there are not started, start them elsewhere (for example with `robot_driver`).
+`cmd_vel_type` draws no warning: the control mux publishes `cmd_vel` as `Twist` or
+`TwistStamped`, as the file says.
 
 Robots with two RoboSense Airy, three Livox Mid-360 or one Ouster are described in
 `src/robot_bringup/test/unit/data/`.

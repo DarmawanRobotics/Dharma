@@ -1,14 +1,18 @@
 # scripts/start_tmux.sh robot: the stack on the robot, one window per subsystem.
+# robot_bringup.tmux resolves what robot.launch.py would: the robot file with the estimator
+# preset, the stack file with the derived parameters, and the estimator with its arguments.
 session_name: robot
 environment:
   ROBOT_NS: "" # empty: robot.driver.namespace of the robot file
-  ODOMETRY: fast_lio
+  ODOMETRY: "" # empty: robot.odometry.method of the robot file
   SITE: ""
   SITES_DIR: ""
 setup: >-
   source /opt/ros/${ROS_DISTRO}/setup.bash && source ${WS}/install/setup.bash &&
   BRINGUP_CONFIG=$(ros2 pkg prefix robot_bringup)/share/robot_bringup/config &&
-  BRINGUP_ARGS="robot_params:=$BRINGUP_CONFIG/robot.yaml params_file:=$BRINGUP_CONFIG/stack.yaml" &&
+  BRINGUP_ENV=$(python3 -m robot_bringup.tmux robot_params:=$BRINGUP_CONFIG/robot.yaml
+  robot_ns:=${ROBOT_NS} odometry:=${ODOMETRY} site:=${SITE} sites_dir:=${SITES_DIR}) &&
+  eval "$BRINGUP_ENV" &&
   DRIVER_ENV=$(python3 -m robot_bringup.driver $BRINGUP_CONFIG/robot.yaml ${ROBOT_NS}) &&
   eval "$DRIVER_ENV"
 windows:
@@ -20,7 +24,7 @@ windows:
   - window_name: odometry
     panes:
       - shell_command: >-
-          ros2 launch dharma_odometry odometry.launch.py $BRINGUP_ARGS method:=${ODOMETRY}
+          ros2 launch dharma_odometry odometry.launch.py $BRINGUP_ARGS $ODOMETRY_ARGS
           leg_odom_topic:=$DRIVER_LEG_ODOM
   - window_name: localization
     panes:

@@ -51,11 +51,10 @@ What the launch does:
    measured (`base_height`, the footprint and the limits, `bringup.MEASURED`) and is missing from
    `robot_params` stops the launch too; the error names every missing one. The driver topics
    come from `robot.driver` (a set `robot_ns` replaces its namespace; relative topics move with
-   it). The launch still follows a set `odometry` and a `Twist` command: it warns when `robot_ns`,
-   `cmd_vel_type` or `robot.odometry.method` differ from the robot file (empty method equals
-   `external`; the simulator's odometry is not compared), and it names every set parameter of
-   the `bringup` section as not used yet (start those drivers elsewhere, e.g. with
-   `robot_driver`). The template's
+   it). The launch still follows a set `odometry`: it warns when `robot_ns` or
+   `robot.odometry.method` differ from the robot file (empty method equals `external`; the
+   simulator's odometry is not compared), and it names every set parameter of the `bringup`
+   section as not used yet (start those drivers elsewhere, e.g. with `robot_driver`). The template's
    `config/robot.yaml` has none of the measured fields, so `robot.launch.py` does not launch
    until the robot is measured; `sim.launch.py` uses dharma_sim's simulated robot unless
    `robot_params` is set.

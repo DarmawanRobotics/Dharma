@@ -22,7 +22,7 @@ from launch_helpers import (
 import pytest
 import yaml
 
-from robot_bringup import bringup, launch_utils, stack
+from robot_bringup import bringup, launch_utils, stack, tmux
 
 CONTRACT = {'params_file', 'robot_params', 'use_sim_time', 'log_level'}
 
@@ -91,7 +91,7 @@ def test_robot_file_facts_the_launch_does_not_use_are_flagged(packages, tmp_path
     actions = launch.launch_setup(context(robot_params=str(robot), robot_ns='robot'))
     notes = [text(a.msg) for a in actions if isinstance(a, LogInfo)]
     assert any('robot.driver.namespace ""' in n and 'robot_ns:=robot' in n for n in notes), notes
-    assert any('robot.driver.cmd_vel_type "twist_stamped"' in n for n in notes), notes
+    assert not [n for n in notes if 'cmd_vel_type' in n], notes  # the mux publishes either type
     assert any('"bringup" run: not used yet' in n for n in notes), notes
     shipped = load_launch('robot.launch.py').launch_setup(context(robot_params=template_robot))
     assert not [a for a in shipped if isinstance(a, LogInfo) and 'robot file' in text(a.msg)]
@@ -275,6 +275,22 @@ def test_a_robot_without_an_imu_starts_the_estimator_without_the_still_gate(pack
         context(robot_params=str(path), odometry='external')
     )
     assert include_arguments(actions, 'dharma_odometry')['wait_still'] == 'false'
+
+
+def test_an_estimator_without_a_preset_needs_its_outputs_in_the_robot_file(packages):
+    gap = r'presets/leg_kilo\.yaml.*robot\.odometry\.topic, world_frame, body_frame'
+    with pytest.raises(bringup.BringupError, match=gap):
+        load_launch('robot.launch.py').launch_setup(context(odometry='leg_kilo'))
+
+
+def test_the_tmux_layout_gets_the_files_and_estimator_of_the_launch(packages):
+    robot = ROOT / 'test' / 'unit' / 'data' / 'ouster1.yaml'  # method "": none started
+    lines, _ = tmux.exports(context(robot_params=str(robot)).launch_configurations.get)
+    shell = {k: v.strip("'") for k, v in (line.split('=', 1) for line in lines)}
+    assert 'method:=external' in shell['ODOMETRY_ARGS'].split(), shell
+    files = dict(a.split(':=', 1) for a in shell['BRINGUP_ARGS'].split())
+    lidar = bringup.load_params(files['params_file'])['lidar_sector_node']['ros__parameters']
+    assert lidar['input']['type'] == 'pointcloud2'  # derived from the robot file
 
 
 def test_several_lidars_stop_the_robot_launch(packages):

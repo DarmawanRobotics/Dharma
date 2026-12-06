@@ -22,7 +22,7 @@ from launch_ros.actions import SetRemap
 
 from dharma_utils.robot import Driver
 from dharma_utils.ros.launch import group
-from robot_bringup import bringup, stack, wiring
+from robot_bringup import bringup, params, stack, wiring
 from robot_bringup.driver import topics as driver_topics
 
 PACKAGE = 'robot_bringup'
@@ -121,11 +121,14 @@ def resolve(arg, sim: bool = False):
         names = stack.node_names(options, sim=sim)
         data = bringup.with_expected_nodes(data, stack.HEALTH_NODE, names)
         package = stack.COMPONENTS['health'][0]
-        health = bringup.load_params(share(package, 'config', 'health_params.yaml'))
+        # The package keys its defaults '<node>' or '/**/<node>': one section either way.
+        health = params.node_sections(
+            bringup.load_params(share(package, 'config', 'health_params.yaml'))
+        )
         defaults = bringup.sensor_topics(health, stack.HEALTH_NODE) or []
         if wired is not None:
             product = written.get(stack.HEALTH_NODE, {}).get('ros__parameters', {})
-            package_values = health[stack.HEALTH_NODE]['ros__parameters']
+            package_values = health.get(stack.HEALTH_NODE, {}).get('ros__parameters', {})
             defaults, rules = wiring.health_lists(
                 {**product.get('sensors', {}), **product.get('degradation', {})},
                 package_values.get('degradation', {}),
@@ -182,6 +185,8 @@ def wire(options: stack.Options):
     if preset is not None:
         robot_params = bringup.write_params(wiring.robot_with_preset(robot, preset))
     profile, sensors = bringup.robot_description(robot_params)
+    if preset is None and options.odometry != 'external':
+        no_preset(profile.odometry, options.odometry, path)
     spec = wiring.read_preset(preset) if preset is not None else None
     wiring.check(profile, sensors, spec)
     out = wiring.derive(profile, sensors, spec)
@@ -192,6 +197,18 @@ def wire(options: stack.Options):
         options, robot_params=robot_params, odometry_arguments=tuple(arguments.items())
     )
     return options, profile, sensors, out, wiring.preset_nodes(preset) if preset else {}
+
+
+def no_preset(odometry, method: str, path: str) -> None:
+    """Raise BringupError unless the robot file writes what an estimator without a preset does."""
+    # Without them health watches no odometry and localization gets no estimator frames.
+    names = ('topic', 'world_frame', 'body_frame') if odometry.mode == 'bridge' else ('topic',)
+    missing = [n for n in names if not getattr(odometry, n)]
+    if missing:
+        raise bringup.BringupError(
+            f'odometry {method}: {path} does not exist, so set robot.odometry.'
+            f'{", ".join(missing)} in the robot file'
+        )
 
 
 def package_file(value: str) -> str:

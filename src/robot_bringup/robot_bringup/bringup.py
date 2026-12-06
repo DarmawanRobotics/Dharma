@@ -193,11 +193,6 @@ def description_conflicts(profile: RobotProfile, robot_ns: str, odometry: str | 
             f'the robot file says robot.driver.namespace "{namespace}", '
             f'the launch uses robot_ns:={robot_ns}'
         )
-    if profile.driver.cmd_vel_type != 'twist':
-        found.append(
-            f'the robot file says robot.driver.cmd_vel_type "{profile.driver.cmd_vel_type}", '
-            'the mux publishes twist'
-        )
     method = profile.odometry.method
     if odometry is not None and (method or 'external') != odometry:
         found.append(

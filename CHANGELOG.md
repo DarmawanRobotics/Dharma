@@ -12,12 +12,12 @@ versions follow [SemVer](https://semver.org).
   each in its own section) and `robot.odometry` (FAST-LIO on `main`), and the start line lists the
   LiDARs and the described odometry method. `robot.launch.py` derives the sensor, estimator and
   frame parameters and the driver topics from it (see Changed). The launch warns where it does not
-  follow the file: a set `robot_ns` other than `robot.driver.namespace`, a `cmd_vel_type` of
-  `twist_stamped` (the mux publishes `Twist`), a set `odometry` argument other than
-  `robot.odometry.method` (empty equals `external`; not compared in the simulator), and every set
-  parameter of the `bringup` section (drivers and launch files written there are not started
-  yet). The guide's Robot Profile page documents the format; three example robots sit in the
-  bringup's test data.
+  follow the file: a set `robot_ns` other than `robot.driver.namespace`, a set `odometry` argument
+  other than `robot.odometry.method` (empty equals `external`; not compared in the simulator), and
+  every set parameter of the `bringup` section (drivers and launch files written there are not
+  started yet). The guide's Robot Profile page documents the format; three example robots sit in
+  the bringup's test data. The command type `cmd_vel_type` draws no warning: the mux publishes
+  `Twist` or `TwistStamped` as the file says.
 - `dharma_bringup` in `dharma.repos`, in the `system` layer: the composition of the stack as its
   own package, which the template's thin launch files will use next. The guide's repository table
   lists it, and the token step of the product guide says that a token made for selected
@@ -115,15 +115,24 @@ versions follow [SemVer](https://semver.org).
   (`dharma_odometry/config/presets/<method>.yaml`) sits under the robot file and reaches every
   node as `robot_params`, so `config/robot.yaml` no longer restates what FAST-LIO publishes.
   `config/stack.yaml` no longer sets health's `sensors.topics` and `degradation.rules`:
-  `robot.launch.py` derives them, and the tmux robot layout, which starts health without the
-  bringup, keeps `dharma_health`'s defaults. A stack or `params_file` entry for a derived
-  parameter still wins, with a warning. A node section keyed `/**/<node>` or `/<node>` (as the
+  `robot.launch.py` derives them. The tmux robot layout starts what `robot.launch.py` would:
+  `python3 -m robot_bringup.tmux` resolves the robot file with the estimator preset, the merged
+  parameter file with the derived parameters and the estimator of `robot.odometry.method` with
+  its arguments (`ODOMETRY` is empty by default and means the file's method), and every pane
+  starts with them; a robot file the launch refuses stops the panes with the same message. A
+  stack or `params_file` entry for a derived parameter still wins, with a warning. A node section keyed `/**/<node>` or `/<node>` (as the
   namespaced presets write it) is merged into the section `<node>`, so it is neither reported as
   a typo nor escapes that warning. For `mode: bridge` health also watches the estimator's TF edge
-  `<world_frame>-><body_frame>` (`tf.edges`, united with the edges of the files).
+  `<world_frame>-><body_frame>` (`tf.edges`, united with the edges of the files). `dharma_health`'s
+  own defaults are read whether its file keys them `health_monitor_node` or
+  `/**/health_monitor_node`, so the package's re-key does not stop the launch.
 - **Breaking:** `robot.launch.py` stops, naming the parameter, when the robot file does not fit
   the estimator preset (number of LiDARs, a missing IMU, a LiDAR type the preset is not tuned for
-  without `odometry.params_file`) or lists more than one LiDAR. A stack file or `params_file`
+  without `odometry.params_file`) or lists more than one LiDAR. An odometry method other than
+  `external` without a preset (`leg_kilo`, or a `dharma_odometry` install without
+  `presets/<method>.yaml`) stops it too, naming the preset file, unless the robot file sets
+  `robot.odometry.topic` (and for `mode: bridge` `world_frame` and `body_frame`): otherwise health
+  would watch no odometry and localization get no estimator frames. A stack file or `params_file`
   without health's `sensors.topics` now watches only the described sensors instead of
   `dharma_health`'s default LiDAR and odometry topics, and one without `degradation.rules` keeps
   `dharma_health`'s rules without its sensor rules.

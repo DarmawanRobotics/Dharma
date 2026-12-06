@@ -243,15 +243,14 @@ def test_robot_file_bringup_section_takes_the_template_empties(tmp_path):
 
 NS = 'the robot file says robot.driver.namespace "{}", the launch uses robot_ns:={}'
 ODOM = 'the robot file says robot.odometry.method "{}", the launch uses odometry:={}'
-STAMPED = 'the robot file says robot.driver.cmd_vel_type "twist_stamped", the mux publishes twist'
 
 
 @pytest.mark.parametrize(
     ('name', 'robot_ns', 'odometry', 'expected'),
     [
         ('airy2', 'robot', 'fast_lio', []),
-        ('livox3', 'robot', 'fast_lio', [NS.format('', 'robot'), STAMPED]),
-        ('livox3', '', 'fast_lio', [STAMPED]),
+        ('livox3', 'robot', 'fast_lio', [NS.format('', 'robot')]),
+        ('livox3', '', 'fast_lio', []),
         ('ouster1', 'robot', 'fast_lio', [ODOM.format('', 'fast_lio')]),
         ('ouster1', 'robot', 'external', []),  # empty: the bringup starts no estimator
         (
