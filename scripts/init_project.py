@@ -97,7 +97,7 @@ def removed(rel: str, o: Options) -> bool:
 # (path, pattern, replacement) edits applied after the package rename; {ns} {slug} {name}
 PKG = f'src/{PLACEHOLDER}'
 EDITS = (
-    (f'{PKG}/{PLACEHOLDER}/bringup.py', r"NS = '[^']*'", "NS = '{ns}'"),
+    (f'{PKG}/config/bringup.yaml', r'(?m)^robot_ns: [^ #]*', 'robot_ns: {ns}'),
     # the driver namespace lives in the robot file; an empty ROBOT_NS leaves it to the file
     (f'{PKG}/config/robot.yaml', r'(?m)^(        namespace:) .*$', r'\1 {ns}'),
     ('compose.yaml', r'(?m)^name: .*$', 'name: {slug}'),

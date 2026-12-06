@@ -91,6 +91,24 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- The template's bringup keeps only its configuration and two thin launch files:
+  `launch/robot.launch.py` and `launch/sim.launch.py` call `robot('robot_bringup')` and
+  `sim('robot_bringup')` of `dharma_bringup`, and `robot_bringup/stack.py`, `bringup.py`,
+  `launch_utils.py` and their tests are gone, so a product no longer carries a copy of the
+  composition that drifts from the stack. The namespace moves to the new `config/bringup.yaml`
+  (`init_project.py` writes it there), and the launch gains the arguments of `dharma_bringup`
+  (`docking`, `fiducials_detector` now defaults to `aruco`). The new `test/ros/test_composition.py`
+  checks against the built stack that the launch files are the thin ones, that every node the
+  composition starts or configures is a node of its package (`dharma.console` entry points), that
+  the shipped files configure only known nodes, and that `robot.launch.py` takes the robot file or
+  names every field it does not set (so a product's measured `robot.yaml` passes it). The product
+  guide has a migration section for products made before.
+- **Breaking:** a product on the thin launch files gets `dharma_bringup`'s tag detector,
+  `fiducials_detector` `aruco` instead of `apriltag_ros`. It detects only the tags a site declares,
+  so a site whose `tags.json` lacks `id`, `family` and `size` for a tag loses tag localization and
+  docking on that tag. The migration section of the product guide tells products to declare each
+  site's tags or to set `fiducials_detector: apriltag` in `config/bringup.yaml`; the Localization
+  and Navigation guides name the ArUco detector as the default.
 - **Breaking:** the bringup takes the driver topics from `robot.driver` of the robot file: the
   control mux publishes `cmd_vel_topic`, navigation reads `battery_topic` and `odom_topic`, the
   odometry monitor's speed test `odom_topic`, health watches `battery_topic` (no entry when it is

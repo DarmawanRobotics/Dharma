@@ -313,7 +313,8 @@ example with \topic{planner/go_to}.
 
 \subsection{The tag and the docked pose}
 
-The detector (\code{apriltag_ros}, or \code{aruco_detector_node}, Section~\ref{sec:aruco})
+The detector (\code{aruco_detector_node} by default, Section~\ref{sec:aruco}, or
+\code{apriltag_ros} with \code{fiducials_detector:=apriltag})
 publishes the tag on TF under the camera; the node looks up $\T{odom}{tag}$ through the camera,
 so any camera mounting works. The plate normal is the tag axis \param{tag.normal_axis} projected
 on the floor plane; detectors disagree on its sign, so the sign is chosen to point at the robot,
