@@ -59,17 +59,15 @@ def read_text(path: str) -> str:
         return f.read()
 
 
-def outside_namespace(layers, site_values: dict, product: Product, nodes) -> list[str]:
+def outside_namespace(files, namespace: str, nodes) -> list[str]:
     """Return a problem for every <node> or /<node> section that misses the robot's namespace."""
-    ns = product.namespace.strip().strip('/')
-    files = [(layer.path, layer.params) for layer in layers]
-    files.append((product.site_file, site_values))
+    ns = namespace.strip().strip('/')
     return [
-        f'{path}: section "{key[1:]}" does not reach {key[1:]} under /{ns}; '
-        f'key it /{ns}/{key[1:]} or /**/{key[1:]}'
-        for path, params in files
-        for key in params
-        if ns and key.startswith('/') and key[1:] in nodes
+        f'{path}: section "{key}" is not applied: ROS reads it as {node}, '
+        f'not /{ns}{node}; key it /**{node}'
+        for path, keys in files
+        for node, key in keys.items()
+        if ns and node.startswith('/') and node[1:] in nodes
     ]
 
 
@@ -86,11 +84,13 @@ def open_session(product: Product, share_dir: Callable[[str], str], found=None) 
         if not os.path.exists(path):
             problems.append(f'{path}: not found')
     text = read_text(product.site_file)
+    ns, site_keys = product.namespace, {}
     try:
-        site_values = parse_params(yaml.safe_load(text), product.site_file, product.namespace)
+        site_values = parse_params(yaml.safe_load(text), product.site_file, ns, site_keys)
     except (ParamsError, yaml.YAMLError) as error:
         raise ParamsError(f'{product.site_file}: {error}') from error
-    problems += outside_namespace(layers, site_values, product, registry.nodes)
+    files = [(layer.path, layer.keys) for layer in layers] + [(product.site_file, site_keys)]
+    problems += outside_namespace(files, ns, registry.nodes)
     store = ConfigStore(registry, Layers(layers), site_values, product.hide)
     env = None
     if product.env_file:

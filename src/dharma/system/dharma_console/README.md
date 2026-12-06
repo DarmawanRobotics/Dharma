@@ -54,16 +54,20 @@ removes it from the site file, so the site file only holds what this robot chang
 In every one of these files a node's section may be keyed `/**/<node>` (the node under any
 namespace) or by the node's full name `/<namespace>/<node>`, where `<namespace>` is the product's
 `namespace` (`--ns`); `/**` and `/<namespace>/**` hold what applies to every node. Without a
-namespace, `<node>` and `/<node>` name the node too. Under a namespace they do not: on every
-distro ROS reads them as a node outside any namespace, so the menu shows such a section as the
-node `/<node>` of its own and reports it. Humble and Jazzy accept `/**/<node>` and the full name;
-Foxy accepts only the full name, so on a Foxy robot under a namespace key product and site file
-sections `/<namespace>/<node>`. A new section menuconfig writes for a robot under a namespace gets
-the full name, which every distro accepts; a section that already exists in the site file keeps
-its key when menuconfig edits it. A section under any other namespace (`/front/lidar`,
-`/rear/lidar`) is a node of its own. A file may hold only one section per node: menuconfig
-refuses a file with two (say `<node>` and `/**/<node>`), because which one wins differs between
-distros and an edit would reach only one.
+namespace, `<node>` and `/<node>` name the node too. Under a namespace they do not: ROS reads them
+as a node outside any namespace, so such a section is not applied to the robot's node. The menu
+never shows its values as the node's values and warns with the section's key and the key to use
+instead, `/**/<node>`. A section under any other namespace (`/front/lidar`, `/rear/lidar`) is a
+node of its own. A new section menuconfig writes is keyed `/**/<node>`, as the packages' default
+files are; a section that already exists in the site file keeps its key when menuconfig edits it.
+A file may hold only one section per node: menuconfig refuses a file with two (say `<node>` and
+`/**/<node>`), because which one wins differs between distros and an edit would reach only one.
+
+Foxy matches a section only by `/**` or by the node's full name. The `dharma_utils` launch helper
+rewrites the `/**/<node>` sections of the packages' default files for Foxy; product and site files
+are not rewritten yet. On a Foxy robot, key their sections by the node's full name
+(`/<namespace>/<node>`, or `/<node>` without a namespace): a `/**/<node>` section menuconfig
+writes does not reach the node on Foxy until the launch helper rewrites these files too.
 
 A tap selects a line, a second tap on it opens or edits it (`Enter`); the buttons are
 `[Save]`, `[Find]`, `[Help]`, `[Default]`, `[Back]`, `[Monitor]` and `[Quit]`. Dialogs take taps

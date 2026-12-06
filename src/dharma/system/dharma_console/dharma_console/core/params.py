@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import os
 from typing import Any
 
@@ -22,6 +22,7 @@ class Layer:
     label: str
     path: str
     params: dict[str, dict[str, Any]]
+    keys: dict[str, str] = field(default_factory=dict)
 
 
 def node_key(name: str, namespace: str = '') -> str:
@@ -38,14 +39,13 @@ def node_key(name: str, namespace: str = '') -> str:
     return WILDCARD if key == '**' else key
 
 
-def section_name(node: str, namespace: str = '') -> str:
-    """Return the key of a new section of a node: /<namespace>/<node> under a namespace."""
-    ns = namespace.strip().strip('/')
+def section_name(node: str) -> str:
+    """Return the key of a new section of a node: /**/<node>, as the package defaults use."""
     if node == WILDCARD:
         return '/**'
     if '/' in node:
         return node if node.startswith('/') else f'/{node}'
-    return f'/{ns}/{node}' if ns else node
+    return f'/**/{node}'
 
 
 def flatten(values: dict, prefix: str = '') -> dict[str, Any]:
@@ -60,14 +60,16 @@ def flatten(values: dict, prefix: str = '') -> dict[str, Any]:
     return flat
 
 
-def parse_params(data: Any, source: str = '', namespace: str = '') -> dict[str, dict[str, Any]]:
-    """Return node -> dotted values of a parsed parameter file of a robot in namespace."""
+def parse_params(
+    data: Any, source: str = '', namespace: str = '', keys: dict[str, str] | None = None
+) -> dict[str, dict[str, Any]]:
+    """Return node -> dotted values of a parameter file; keys gets node -> section key."""
     if data is None:
         return {}
     if not isinstance(data, dict):
         raise ParamsError(f'{source}: expected a mapping of node names')
     out: dict[str, dict[str, Any]] = {}
-    keys: dict[str, str] = {}
+    keys = {} if keys is None else keys
     for name, section in data.items():
         params = section.get('ros__parameters') if isinstance(section, dict) else None
         if not isinstance(params, dict):
@@ -91,7 +93,8 @@ def read_layer(path: str, label: str = '', namespace: str = '') -> Layer:
             data = yaml.safe_load(f)
     except (OSError, yaml.YAMLError) as error:
         raise ParamsError(f'{path}: {error}') from error
-    return Layer(label, path, parse_params(data, path, namespace))
+    keys: dict[str, str] = {}
+    return Layer(label, path, parse_params(data, path, namespace, keys), keys)
 
 
 class Layers:

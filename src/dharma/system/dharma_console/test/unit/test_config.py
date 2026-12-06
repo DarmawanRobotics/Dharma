@@ -128,16 +128,21 @@ def test_a_bare_section_is_not_the_node_under_a_namespace():
 
 def test_the_session_reports_a_bare_section_under_a_namespace(tmp_path):
     files = write_files(tmp_path)
-    product = Product(site_file=files['site'], namespace='m20')
+    with open(files['stack'], encoding='utf-8') as f:
+        stack = f.read().replace('demo_node:', '/demo_node:', 1)
+    with open(files['stack'], 'w', encoding='utf-8') as f:
+        f.write(stack)
+    product = Product(site_file=files['site'], layers=(files['stack'],), namespace='m20')
     s = open_session(product, lambda pkg: files['share'], [FakeEntry('demo', provider)])
     rate = option(s, 'demo_node:rate_hz')
     assert (s.store.value(rate), s.store.source(rate)) == (10.0, 'default')
-    assert any(
-        p.startswith(files['site']) and '"demo_node"' in p and '/m20/demo_node' in p
-        for p in s.problems
-    )
+    for path, key in ((files['stack'], '/demo_node'), (files['site'], 'demo_node')):
+        assert (
+            f'{path}: section "{key}" is not applied: ROS reads it as /demo_node, '
+            'not /m20/demo_node; key it /**/demo_node'
+        ) in s.problems
     s.store.set(rate, 25.0)
-    assert s.site_text().endswith('/m20/demo_node:\n  ros__parameters:\n    rate_hz: 25.0\n')
+    assert s.site_text().endswith('/**/demo_node:\n  ros__parameters:\n    rate_hz: 25.0\n')
 
 
 def test_nodes_of_one_name_in_other_namespaces_stay_apart():

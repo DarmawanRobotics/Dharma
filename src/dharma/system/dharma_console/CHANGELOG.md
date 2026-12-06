@@ -35,10 +35,11 @@ versions follow [SemVer](https://semver.org).
   dataclass default. A section under any other namespace, such as `/front/lidar` beside
   `/rear/lidar`, stays a node of its own.
 - menuconfig: for a robot under a namespace, a `<node>` or `/<node>` section no longer counts as
-  that node's section, and menuconfig reports it. On every distro ROS reads such a key as a node
-  outside any namespace, so until now the menu showed a value the robot never got. A new section
-  menuconfig writes for a robot under a namespace is keyed `/<namespace>/<node>`, which Foxy,
-  Humble and Jazzy all accept; until now it was keyed `<node>` and did not reach the node.
+  that node's section. ROS reads such a key as a node outside any namespace, so the section is
+  not applied to the robot's node; until now the menu showed its values as the node's values.
+  menuconfig now warns with the section's key and the key to use, `/**/<node>`.
+- menuconfig: a new site file section is keyed `/**/<node>`, as the packages' default files are.
+  Until now it was keyed `<node>`, which does not reach a node under a namespace.
 - menuconfig: a parameter file with two sections of one node (for example `<node>` and
   `/**/<node>`) is refused with an error naming both keys. Until now their values were merged,
   so the menu could show a value the robot does not get, and an edit or a reset reached only one
