@@ -17,7 +17,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   `range_max` give no point. NaN and 0 are no evidence; `+inf` and ranges beyond `range_max`
   are free, so a scan that sees nothing within range (open space) is free, not blind. A scan
   without rays (an empty `ranges[]`) is blind whatever `blind.min_points` says. The sectors the
-  rays do not cover (behind a 270° scanner) and the sectors wholly inside a run of rays without
+  rays do not cover, seen from the sensor's mount position and rotation from the robot body out
+  to the sector's `range_max` (behind a 270° scanner, beside the robot behind a scanner at the
+  front edge), and the sectors wholly inside a run of rays without
   evidence (NaN or 0, or tipped out of the band by a pitched body) are BLOCKED, not free. A scan
   plane outside `filter.height_min..height_max` above the floor, or one where fewer than
   `blind.min_points` rays give evidence in the band (a point in it, or free space along a line

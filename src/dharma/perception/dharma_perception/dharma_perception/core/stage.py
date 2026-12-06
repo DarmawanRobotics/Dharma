@@ -97,7 +97,7 @@ def _filter_scan(
         reason = f'{evidence} rays with a range in the height band (min {least})'
         return replace(unusable, reason=f'LiDAR blind: {reason}')
     obstacles = Obstacles(xy[keep], heights[keep])
-    coverage = Coverage(rays, frame.sensor_to_base[:3, :3])
+    coverage = Coverage(rays, frame.sensor_to_base, robot.footprint, config.filter.self_margin)
     return Filtered(obstacles, frame.stamp, frame.odom_base, unusable.view, '', coverage)
 
 

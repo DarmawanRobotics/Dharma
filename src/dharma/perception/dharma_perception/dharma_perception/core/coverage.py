@@ -1,14 +1,17 @@
-"""Which azimuths a 2D scan's rays see: the sectors they miss are BLOCKED, not free (pure)."""
+"""Which sectors a 2D scan's rays see from its mount: the others are BLOCKED, not free (pure)."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
 from dharma_perception.core.sectors import FULL_CIRCLE, SectorLayout
+from dharma_utils.robot import Footprint
 
-EDGE = 1e-6  # the sector edges are sampled this far inside the sector (rad)
+EDGE = 1e-6  # the sector edges are sampled this far inside the sector (rad), the body (m)
+AZIMUTHS = 5  # samples across a sector
+RADII = 6  # samples along each of them, from the body out to range_max
 
 
 @dataclass(frozen=True, eq=False)
@@ -60,31 +63,48 @@ class Rays:
         return replace(self, seen=self.seen & ~np.asarray(lost, dtype=bool))
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class Coverage:
-    """The rays of one scan and the sensor -> base rotation (3x3; the mount offset ignored)."""
+    """The rays of one scan, its mount (sensor -> base, 4x4) and the robot body (self filter)."""
 
     rays: Rays
-    rotation: np.ndarray
+    mount: np.ndarray
+    footprint: Footprint = field(default_factory=Footprint)
+    margin: float = 0.0
 
     def unseen(self, layout: SectorLayout) -> np.ndarray:
-        """Return True for the sectors partly outside the rays or wholly inside one gap."""
+        """Return True for the sectors partly outside the rays or inside the runs without one."""
         start = layout.angle_min + np.arange(layout.num_sectors) * layout.increment
         width = layout.increment
-        samples = np.stack((start + EDGE, start + width / 2.0, start + width - EDGE), axis=-1)
-        local = self._local(samples)
+        steps = np.linspace(EDGE, width - EDGE, AZIMUTHS)
+        azimuth = (start[:, None] + steps[None, :])[..., None]  # (sectors, azimuths, 1)
+        local = self._local(azimuth, self._radii(azimuth, layout))
         r = self.rays
         span = r.angle_max - r.angle_min
-        inside = np.ones(samples.shape, dtype=bool)
+        inside = np.ones(local.shape, dtype=bool)
         if span < FULL_CIRCLE - EDGE:
             inside = np.mod(local - r.angle_min, FULL_CIRCLE) <= span
-        missed = np.zeros(samples.shape, dtype=bool)
+        missed = np.zeros(local.shape, dtype=bool)
         for low, high in r.gaps:
             missed |= np.mod(local - low, FULL_CIRCLE) <= high - low
-        return ~inside.all(axis=-1) | missed.all(axis=-1)
+        axes = (1, 2)
+        return ~inside.all(axis=axes) | missed.all(axis=axes)
 
-    def _local(self, azimuth: np.ndarray) -> np.ndarray:
-        """Return the sensor frame azimuths of base frame azimuths."""
-        rays = np.stack((np.cos(azimuth), np.sin(azimuth), np.zeros(azimuth.shape)), axis=-1)
-        local = rays @ np.asarray(self.rotation, dtype=float)  # base -> sensor: R^T per row
+    def _radii(self, azimuth: np.ndarray, layout: SectorLayout) -> np.ndarray:
+        """Return the sample radii: from the body's edge (or range_min) out to range_max."""
+        c, s = np.abs(np.cos(azimuth)), np.abs(np.sin(azimuth))
+        f, m = self.footprint, self.margin
+        along = np.where(np.cos(azimuth) > 0.0, f.front + m, f.rear + m)
+        with np.errstate(divide='ignore'):
+            edge = np.minimum(along / c, (f.half_width + m) / s)  # leaves the body here
+        near = np.maximum(edge + EDGE, layout.range_min)
+        far = np.maximum(near, layout.range_max)
+        return near * (far / near) ** np.linspace(0.0, 1.0, RADII)  # denser near the body
+
+    def _local(self, azimuth: np.ndarray, radius: np.ndarray) -> np.ndarray:
+        """Return the sensor frame azimuths of base frame points (azimuth, radius)."""
+        mount = np.asarray(self.mount, dtype=float)
+        height = np.full(np.broadcast(azimuth, radius).shape, mount[2, 3])
+        points = np.stack((radius * np.cos(azimuth), radius * np.sin(azimuth), height), axis=-1)
+        local = (points - mount[:3, 3]) @ mount[:3, :3]  # base -> sensor: R^T (p - t) per row
         return np.arctan2(local[..., 1], local[..., 0])

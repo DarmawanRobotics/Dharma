@@ -66,7 +66,7 @@ def test_rays_report_the_runs_without_a_range_as_gaps():
 
 def test_a_270_deg_scan_leaves_the_sectors_behind_unseen():
     """A 270 deg scanner ahead: the sectors behind are unseen, those it covers are not."""
-    unseen = Coverage(Rays.of_scan(angles(270.0), np.ones(540, dtype=bool)), np.eye(3))
+    unseen = Coverage(Rays.of_scan(angles(270.0), np.ones(540, dtype=bool)), np.eye(4))
     mask = unseen.unseen(CIRCLE)
     assert sector(CIRCLE, mask, 180.0) and sector(CIRCLE, mask, 140.0)
     assert not sector(CIRCLE, mask, 0.0) and not sector(CIRCLE, mask, 120.0)
@@ -74,7 +74,7 @@ def test_a_270_deg_scan_leaves_the_sectors_behind_unseen():
 
 def test_the_mount_rotation_turns_the_covered_azimuths():
     """A 180 deg scanner mounted facing backwards covers the sectors behind the robot."""
-    flipped = make_transform(quat=quat_from_rpy(0.0, 0.0, math.pi))[:3, :3]
+    flipped = make_transform(quat=quat_from_rpy(0.0, 0.0, math.pi))
     coverage = Coverage(Rays.of_scan(angles(180.0), np.ones(360, dtype=bool)), flipped)
     mask = coverage.unseen(CIRCLE)
     assert not sector(CIRCLE, mask, 180.0) and sector(CIRCLE, mask, 0.0)
@@ -85,11 +85,11 @@ def test_a_sector_inside_a_gap_is_unseen_a_single_invalid_ray_is_not():
     a = angles(360.0)
     seen = np.ones(len(a), dtype=bool)
     seen[340:381] = False
-    mask = Coverage(Rays.of_scan(a, seen), np.eye(3)).unseen(CIRCLE)
+    mask = Coverage(Rays.of_scan(a, seen), np.eye(4)).unseen(CIRCLE)
     assert sector(CIRCLE, mask, 0.0) and not sector(CIRCLE, mask, 90.0)
     seen = np.ones(len(a), dtype=bool)
     seen[[360, 365]] = False  # on the edge of two sectors (0 deg) and inside one
-    assert not Coverage(Rays.of_scan(a, seen), np.eye(3)).unseen(CIRCLE).any()
+    assert not Coverage(Rays.of_scan(a, seen), np.eye(4)).unseen(CIRCLE).any()
 
 
 def test_the_pipeline_blocks_what_the_rays_do_not_cover():
@@ -186,3 +186,19 @@ def test_free_rays_tipped_out_of_the_band_are_no_evidence():
     assert sector(layout, result.safety, 0.0) == BLOCKED
     assert sector(layout, result.safety, 180.0) == BLOCKED
     assert sector(layout, result.safety, 90.0) == np.float32(4.0)
+
+
+def test_coverage_is_judged_from_the_sensor_not_from_base_link():
+    """A 180 deg scanner at the front edge cannot see beside the robot: those sectors BLOCKED."""
+    a = angles(180.0)
+    xyz = np.column_stack((3.0 * np.cos(a), 3.0 * np.sin(a), np.zeros(len(a))))
+    rays = Rays.of_scan(a, np.ones(len(a), dtype=bool))
+    mount = make_transform((0.4, 0.0, 0.2))
+    frame = Frame(xyz, mount, 0.0, np.eye(3), Pose2D(), rays=rays, planar=True)
+    pipeline = SectorPipeline(PerceptionConfig(), ROBOT)
+    result = pipeline.process(frame)
+    assert not result.blocked_reason
+    assert sector(pipeline.safety, result.safety, 84.0) == BLOCKED  # (0.05, 0.5): 125 deg there
+    assert sector(pipeline.safety, result.safety, -84.0) == BLOCKED
+    assert sector(pipeline.safety, result.safety, 0.0) > 2.5
+    assert sector(pipeline.safety, result.safety, 30.0) > 2.5

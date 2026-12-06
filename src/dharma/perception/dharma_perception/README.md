@@ -72,10 +72,12 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    and a range of exactly 0 (no return, for several 2D drivers) give no point and are no
    evidence of free space; `+inf` and ranges beyond `range_max` give no point and are free. A
    scan with no rays is blind and blocks. The scan's rays cover `angle_min..angle_max`,
-   half an increment wider on each side, turned into the base frame by the mount rotation: a
-   sector partly outside them (behind a 270° scanner) is BLOCKED, and so is a sector whose
-   every part lies in a run of NaN or 0 rays (a cover on the window); a single invalid ray
-   blocks nothing. A package adds an adapter without a
+   half an increment wider on each side, seen from the sensor's mount (position and
+   rotation): a sector is seen only when all of it, from the robot body (`robot.footprint`
+   grown by `filter.self_margin`, or the scan's `range_min`) out to its `range_max`, lies
+   within the rays. A sector partly outside them is BLOCKED: behind a 270° scanner, and beside
+   the robot behind a scanner mounted at the front edge. So is a sector whose every part lies
+   in a run of NaN or 0 rays (a cover on the window); a single invalid ray blocks nothing. A package adds an adapter without a
    fork: an `InputAdapter` subclass as an entry point in the group `dharma_perception.inputs`.
    An unknown `input.type` stops the node at start with the installed names; an adapter whose
    message package is missing logs an error and the scans stay BLOCKED.
