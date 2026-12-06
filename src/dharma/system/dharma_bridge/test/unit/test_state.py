@@ -44,6 +44,13 @@ def test_estop_and_reasons():
     assert state['estop'] is True and state['estop_reasons'] == ['handheld', 'service']
 
 
+def test_docking_source_while_docking_drives():
+    view = ControlView('auto', '', False, (), True, 'clear', docking_source='docking')
+    assert state_json(Snapshot(1, 'handheld', control=view))['docking_source'] == 'docking'
+    assert state_json(Snapshot(1, 'handheld', control=CONTROL))['docking_source'] == ''
+    assert state_json(Snapshot(1, 'handheld'))['docking_source'] == ''
+
+
 @pytest.mark.parametrize(
     ('field', 'word'),
     [

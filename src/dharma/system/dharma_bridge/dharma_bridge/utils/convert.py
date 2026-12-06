@@ -57,6 +57,7 @@ def control_view(msg: ControlStatus) -> ControlView:
         tuple(msg.estop_reasons),
         bool(msg.armed),
         FIELDS.get(msg.field, 'off'),
+        msg.docking_source,
     )
 
 

@@ -18,6 +18,7 @@ class ControlView:
     estop_reasons: tuple
     armed: bool
     field: str
+    docking_source: str = ''  # the docking source while docking drives in AUTO
 
 
 @dataclass(frozen=True)
@@ -135,11 +136,18 @@ def localization_word(view: LocalizationView) -> str:
 def control_fields(control: ControlView | None, source: str) -> dict:
     """Return mode, estop and field; remote only while this bridge's source drives."""
     if control is None:
-        return {'mode': 'auto', 'estop': False, 'armed': False, 'remote_source': ''}
+        return {
+            'mode': 'auto',
+            'estop': False,
+            'armed': False,
+            'remote_source': '',
+            'docking_source': '',
+        }
     own = control.mode == 'remote' and control.remote_source == source
     return {
         'mode': 'remote' if own else 'auto',
         'remote_source': control.remote_source,
+        'docking_source': control.docking_source,
         'armed': control.armed,
         'estop': control.estop,
         'estop_reasons': list(control.estop_reasons),

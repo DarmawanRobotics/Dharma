@@ -29,7 +29,7 @@ sends the robot state to the live session at `telemetry.state_hz` (10 Hz).
 | Interface                                                   | Type                                       |                                                       |
 | ----------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------- |
 | UDP `link.port`                                             | protocol v2 APDUs, discovery JSON          | one socket, drained every 10 ms (steady clock)        |
-| `control/status`                                            | `dharma_interfaces/ControlStatus`, latched | mode, remote source, e-stop, armed, field (input)     |
+| `control/status`                                            | `dharma_interfaces/ControlStatus`, latched | mode, sources, e-stop, armed, field (input)           |
 | `navigation/status`                                         | `dharma_interfaces/NavigationStatus`       | `nav`, `nav_msg` (input)                              |
 | `localization/status`                                       | `dharma_interfaces/LocalizationStatus`     | `localization` (input)                                |
 | `health/status`                                             | `dharma_interfaces/HealthStatus`           | `health.ok`, `health.issues` (input)                  |
@@ -55,10 +55,12 @@ sends the robot state to the live session at `telemetry.state_hz` (10 Hz).
 
 State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav_msg`,
 `localization`, `battery`, `cmd`, `health`, `speed`, `trip`, `recording`. Added for a later app:
-`remote_source`, `armed`, `estop_reasons`.
+`remote_source`, `armed`, `estop_reasons`, `docking_source`.
 
 - `mode` is `remote` only while the mux reports REMOTE with this bridge's `drive.source`;
   another source driving is shown as `auto` with its name in `remote_source`.
+- `docking_source` names the docking source while docking drives the robot in AUTO (empty
+  otherwise), as `control/status` reports it.
 - A blind protective field is sent as `stale`: the app has no word for it and would show an
   unknown word as "off".
 - `health.issues` starts with the bridge's own problems: `no control status`, or
