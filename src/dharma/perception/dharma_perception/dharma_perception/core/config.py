@@ -16,7 +16,7 @@ class InputConfig:
     type: str = param(
         'livox',
         live=False,
-        doc='input adapter: livox_custom (or livox), pointcloud2, or one a package registers',
+        doc='input adapter: livox_custom (or livox), pointcloud2, laserscan, or a registered one',
     )
     livox_topic: str = param('livox/lidar', live=False, doc='Livox CustomMsg topic')
     pointcloud_topic: str = param(
@@ -260,6 +260,12 @@ class PerceptionConfig:
         problems = []
         for name in ('front', 'safety', 'filter'):
             problems += [f'{name}.{p}' for p in getattr(self, name).validate()]
+        if self.input.type == 'laserscan':  # one point per ray: k 2 loses a leg one ray hits
+            problems += [
+                f'{name}.k must be 1 with input.type laserscan (one point per ray)'
+                for name in ('front', 'safety')
+                if getattr(self, name).k > 1
+            ]
         return problems
 
 

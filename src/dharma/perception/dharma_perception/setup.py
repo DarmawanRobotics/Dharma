@@ -33,6 +33,7 @@ setup(
         'dharma_perception.inputs': [
             'pointcloud2 = dharma_perception.inputs.pointcloud2:PointCloud2Input',
             'livox_custom = dharma_perception.inputs.livox_custom:LivoxCustomInput',
+            'laserscan = dharma_perception.inputs.laserscan:LaserScanInput',
         ],
     },
 )

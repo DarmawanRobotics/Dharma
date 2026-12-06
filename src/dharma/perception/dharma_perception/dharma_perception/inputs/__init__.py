@@ -5,10 +5,18 @@ from __future__ import annotations
 from dharma_perception.inputs.base import (
     INPUTS,
     AdapterUnavailableError,
+    BlindInputError,
     Cloud,
     InputAdapter,
     InputError,
 )
 
 # The built-in adapters are entry points too, so importing this package needs no ROS message.
-__all__ = ['INPUTS', 'AdapterUnavailableError', 'Cloud', 'InputAdapter', 'InputError']
+__all__ = [
+    'INPUTS',
+    'AdapterUnavailableError',
+    'BlindInputError',
+    'Cloud',
+    'InputAdapter',
+    'InputError',
+]

@@ -69,9 +69,15 @@ def obstacle_points(
     """Return the points that can block the robot, leveled and within the height band."""
     points = np.asarray(points, dtype=float).reshape(-1, 3)
     points = points[~self_mask(points, footprint, config.self_margin)]
-    leveled = level(points, tilt)
+    xy, height, keep = in_band(points, base_height, config, tilt)
+    return Obstacles(xy[keep], height[keep])
+
+
+def in_band(points: np.ndarray, base_height: float, config, tilt: np.ndarray | None):
+    """Return the leveled xy, the height above the floor and the mask of the band's points."""
+    leveled = level(np.asarray(points, dtype=float).reshape(-1, 3), tilt)
     xy, height = leveled[:, :2], leveled[:, 2] + base_height
     if config.ground_segmentation and len(height):
         height = height - ground_offsets(xy, height, config.ground_cell, config.ground_max_step)
     keep = (height >= config.height_min) & (height <= config.height_max)
-    return Obstacles(xy[keep], height[keep])
+    return xy, height, keep

@@ -9,6 +9,48 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `laserscan` input adapter (`input.type: laserscan`, on `input.pointcloud_topic`): a 2D
+  `sensor_msgs/LaserScan` becomes points in its scan plane, so a robot whose LiDAR is a 2D
+  scanner gets front and safety scans. `-inf` (REP 117: too close to measure) and ranges below
+  `range_min` become a point at `range_min`, so an object against the scanner is not free;
+  `+inf`, NaN, a range of exactly 0 (no return, for several 2D drivers) and ranges beyond
+  `range_max` give no point. NaN, 0 and a finite range above `range_max` (an error code of
+  several drivers, discarded by the LaserScan definition) are no evidence; `+inf` is free, so
+  a scan that sees nothing within range (open space) is free, not blind. Free space
+  reaches no farther than the scan's own `range_max`: a sector without an obstacle reads at most
+  that range, not `front.range_max` or `safety.range_max`, measured from the sensor's mount (a
+  scanner 0.4 m ahead of `base_link` reads 0.4 m less behind the robot; a tilted plane only as
+  far as it reaches level). The header of every scan is checked in one place: a scan whose
+  `range_min` or `range_max` is not finite or breaks `0 <= range_min < range_max`, whose
+  `angle_min`, `angle_max` or `angle_increment` is not finite, whose `angle_increment` is 0,
+  whose `angle_max` lies more than one increment away from the last ray's azimuth, or whose
+  rays span more than a full turn blocks every sector at once, with a throttled error
+  `input blind, scans BLOCKED` naming the field. Before, a NaN `range_max` read free out to
+  `safety.range_max`, a NaN angle read every sector free, and a negative `range_min` or an
+  `angle_max` that does not fit the rays was not checked at all. A scan without rays (an empty
+  `ranges[]`) is blind whatever `blind.min_points` says. A ray is evidence only for the sector
+  its own direction falls in (seen from the sensor's mount) and is never widened: a sector that
+  no ray with evidence falls in is unmeasured and BLOCKED. Before, each ray covered half an
+  increment on either side, so two, three or four `+inf` rays spread over a turn read the whole
+  circle free, and rays a little closer than a sector missed a sector behind an off-centre
+  mount. The sectors partly outside the rays' field (first to last ray), seen from the sensor's
+  mount position and rotation from the robot body out to the sector's `range_max` (behind a
+  270° scanner, beside the robot behind a scanner at the front edge), and the sectors whose
+  rays all lack evidence (NaN or 0, tipped out of the band by a pitched body, or hitting the
+  robot body, which hides what lies behind it) are BLOCKED, not free. A driver whose scan
+  wraps past one full turn must be cropped to one turn: the header check refuses it. A scan
+  plane outside `filter.height_min..height_max` above the floor, or one where fewer than
+  `blind.min_points` rays give evidence in the band (a point in it, or free space along a line
+  that stays in it out to `safety.range_max`), is blind and blocks every sector with a reason
+  naming the band. A 2D scan gives one point per ray, so `k` 2 would lose a thin obstacle one
+  ray hits: with `input.type: laserscan` the node refuses to start unless `front.k` and
+  `safety.k` are 1. A scanner that does not see all around publishes BLOCKED safety sectors
+  on every scan. The decided behaviour is that AUTO stops only when BLOCKED or blind sectors
+  lie in the direction of motion, so a front-only 2D scanner drives forward; dharma_navigation
+  implements it. Until that change is merged there, its follower and planner take any BLOCKED
+  safety sector for a blind scan and such a robot holds AUTO. The README
+  states that the node takes exactly one LiDAR input and that merging several LiDARs is the
+  robot's job.
 - `aruco_detector_node` detects the AprilTag families `tag16h5`, `tag25h9`, `tag36h10` and
   `tag36h11` (OpenCV's AprilTag dictionaries) next to the ArUco ones, with the camera -> tag
   transform apriltag_ros gives (x right, y up, z out of the printed tag), proven on the

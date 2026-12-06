@@ -9,10 +9,13 @@ import numpy as np
 
 from dharma_perception.core.blindness import check_blind
 from dharma_perception.core.config import PerceptionConfig
-from dharma_perception.core.filtering import Obstacles, obstacle_points, self_mask
+from dharma_perception.core.coverage import Coverage, Rays
+from dharma_perception.core.filtering import Obstacles, in_band, obstacle_points, self_mask
 from dharma_perception.core.memory import NearField
 from dharma_utils.math import Pose2D, transform_points
 from dharma_utils.robot import RobotProfile
+
+NO_TILT = 'no roll/pitch of the base (odom -> base TF)'
 
 
 @dataclass(frozen=True)
@@ -24,6 +27,8 @@ class Frame:
     stamp: float
     tilt: np.ndarray | None = None
     odom_base: Pose2D | None = None
+    rays: Rays | None = None  # of a 2D scan: the sectors they miss are BLOCKED; None: all around
+    planar: bool = False  # True: a 2D scanner, every point in the sensor's z = 0 plane
 
 
 @dataclass(frozen=True)
@@ -35,6 +40,7 @@ class Filtered:
     odom_base: Pose2D | None
     view: NearField
     reason: str = ''  # why this cloud blocks the scans; empty: usable
+    coverage: Coverage | None = None  # the azimuths a 2D scan sees; None: all around
 
 
 def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) -> Filtered:
@@ -46,13 +52,80 @@ def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) ->
     xyz = np.asarray(frame.xyz, dtype=float).reshape(-1, 3)
     base = transform_points(frame.sensor_to_base, xyz)
     on_robot = self_mask(base, robot.footprint, config.filter.self_margin)
+    if frame.planar:
+        return _filter_scan(config, robot, frame, base, on_robot, unusable)
     b = config.blind
     blind = check_blind(xyz[~on_robot], b.min_points, b.regions, b.min_region_points)
     if blind.blind:
         return replace(unusable, reason=f'LiDAR blind: {blind.reason}')
     if config.filter.level_source == 'tf' and frame.tilt is None:
-        return replace(unusable, reason='no roll/pitch of the base (odom -> base TF)')
+        return replace(unusable, reason=NO_TILT)
     obstacles = obstacle_points(
         base[~on_robot], robot.footprint, robot.base_height, config.filter, frame.tilt
     )
     return Filtered(obstacles, frame.stamp, frame.odom_base, view)
+
+
+def _filter_scan(
+    config: PerceptionConfig,
+    robot: RobotProfile,
+    frame: Frame,
+    base: np.ndarray,
+    on_robot: np.ndarray,
+    unusable: Filtered,
+) -> Filtered:
+    """Return the points of a 2D scan; blind with too few rays that give evidence in the band."""
+    rays = frame.rays
+    if rays is None or int(rays.hit.sum()) != len(base):
+        return replace(unusable, reason='LiDAR blind: a scan without rays')
+    if not rays.reach > 0.0:  # NaN, 0 or negative: the scanner reports no range it can measure
+        return replace(unusable, reason=f'LiDAR blind: range_max {rays.reach} is not positive')
+    if config.filter.level_source == 'tf' and frame.tilt is None:
+        return replace(unusable, reason=NO_TILT)
+    tilt = np.eye(3) if frame.tilt is None else np.asarray(frame.tilt, dtype=float)
+    height = float((tilt @ frame.sensor_to_base[:3, 3])[2]) + robot.base_height
+    outside = _plane_outside(config, height)
+    if outside:
+        return replace(unusable, reason=f'LiDAR blind: {outside}')
+    off = ~on_robot
+    xy, heights, keep = in_band(base[off], robot.base_height, config.filter, frame.tilt)
+    lost = np.zeros(len(rays.angles), dtype=bool)
+    hits = np.flatnonzero(rays.hit)
+    lost[hits[on_robot]] = True  # a return on the body: the space behind it is not seen
+    lost[hits[off][~keep]] = True  # a return out of the band: floor, above
+    lost |= ~rays.hit & _leaves_band(config, frame.sensor_to_base, tilt, height, rays.angles)
+    rays = rays.losing(lost)
+    evidence = int(rays.seen.sum())  # free rays and points in the band, off the body
+    least = config.blind.min_points
+    if evidence < least or not rays.seen.any():
+        reason = f'{evidence} rays with a range in the height band (min {least})'
+        return replace(unusable, reason=f'LiDAR blind: {reason}')
+    obstacles = Obstacles(xy[keep], heights[keep])
+    coverage = Coverage(rays, frame.sensor_to_base, robot.footprint, config.filter.self_margin)
+    return Filtered(obstacles, frame.stamp, frame.odom_base, unusable.view, '', coverage)
+
+
+def _plane_outside(config: PerceptionConfig, height: float) -> str:
+    """Return why a scan plane height m above the floor lies outside the height band."""
+    f = config.filter
+    if f.height_min <= height <= f.height_max:
+        return ''
+    side = 'filter.height_min' if height < f.height_min else 'filter.height_max'
+    return (
+        f'scan plane {height:.2f} m above the floor, outside the height band ({side}; '
+        f'filter.height_min..height_max {f.height_min:g}..{f.height_max:g} m)'
+    )
+
+
+def _leaves_band(
+    config: PerceptionConfig,
+    sensor_to_base: np.ndarray,
+    tilt: np.ndarray,
+    height: float,
+    angles: np.ndarray,
+) -> np.ndarray:
+    """Return True for the rays that leave the height band before safety.range_max."""
+    rays = np.column_stack((np.cos(angles), np.sin(angles), np.zeros(len(angles))))
+    rise = rays @ (tilt @ sensor_to_base[:3, :3]).T[:, 2]
+    reach = height + config.safety.range_max * rise
+    return (reach < config.filter.height_min) | (reach > config.filter.height_max)

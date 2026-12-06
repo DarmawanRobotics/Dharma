@@ -13,7 +13,7 @@ from dharma_perception.core.depth import DepthCloud
 from dharma_perception.core.filtering import Obstacles
 from dharma_perception.core.fusion import REWIND_SEC, Timeline, newest, unite, unmergeable
 from dharma_perception.core.memory import ObstacleMemory
-from dharma_perception.core.sectors import SectorLayout, kth_ranges
+from dharma_perception.core.sectors import BLOCKED, SectorLayout, kth_ranges
 from dharma_perception.core.stage import Filtered, Frame, filter_cloud
 from dharma_utils.robot import RobotProfile
 
@@ -86,7 +86,28 @@ class SectorPipeline:
         remembered = self._remember(sets, confirmed, depth)
         if len(remembered):
             safety = np.minimum(safety, kth_ranges(self.safety, remembered, 1))
+        front = np.minimum(front, self._reach(sets, self.front))  # free no farther than seen
+        safety = np.minimum(safety, self._reach(sets, self.safety))
+        front[self._unseen(sets, self.front)] = BLOCKED
+        safety[self._unseen(sets, self.safety)] = BLOCKED
         return ScanResult(front, safety, obstacles, remembered, depth=camera)
+
+    @staticmethod
+    def _unseen(sets: Sequence[Filtered], layout: SectorLayout) -> np.ndarray:
+        """Return True for the sectors no set sees (a set without coverage sees all around)."""
+        unseen = np.ones(layout.num_sectors, dtype=bool)
+        for s in sets:
+            unseen &= s.coverage.unseen(layout) if s.coverage is not None else False
+        return unseen
+
+    @staticmethod
+    def _reach(sets: Sequence[Filtered], layout: SectorLayout) -> np.ndarray:
+        """Return how far each sector is seen: the shortest reach of the 2D scans (inf: none)."""
+        reach = np.full(layout.num_sectors, np.inf, dtype=np.float32)
+        for s in sets:
+            if s.coverage is not None:
+                reach = np.minimum(reach, s.coverage.reach(layout).astype(np.float32))
+        return reach
 
     def _safety(self, obstacles: Obstacles) -> tuple[np.ndarray, Obstacles]:
         """Return the safety ranges and the obstacle points in sectors confirmed by k points."""

@@ -20,12 +20,17 @@ scan for the protective field, and the camera throttled for the fiducial detecto
 
 ## Nodes
 
-| Node                                        | Subscribes                                                                                                                     | Publishes                                                                                                                            |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `lidar_sector_node`                         | `livox/lidar` (Livox CustomMsg, raw bytes, default) or `input.pointcloud_topic` (PointCloud2); TF sensor -> base, odom -> base | `perception/sector_scan` (front, avoidance), `perception/safety_scan` (360°, protective field), `perception/obstacles` (markers)     |
-| `apriltag_throttle` (`image_throttle_node`) | `in/image`, `in/camera_info`                                                                                                   | `out/image` at `rate_hz`, every `out/camera_info`                                                                                    |
-| `apriltag` (`apriltag_ros`)                 | the throttled camera (`fiducials_detector:=apriltag`)                                                                          | tag TF frames for dharma_localization                                                                                                |
-| `aruco_detector_node`                       | the throttled camera (default `fiducials_detector:=aruco`), `site/tags`                                                        | the markers declared on `site/tags` as TF frames under the camera frame, same tag convention as apriltag_ros (docking, localization) |
+| Node                                        | Subscribes                                                                                                                                                    | Publishes                                                                                                                            |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `lidar_sector_node`                         | `livox/lidar` (Livox CustomMsg, raw bytes, default) or `input.pointcloud_topic` (PointCloud2, or LaserScan with `laserscan`); TF sensor -> base, odom -> base | `perception/sector_scan` (front, avoidance), `perception/safety_scan` (360°, protective field), `perception/obstacles` (markers)     |
+| `apriltag_throttle` (`image_throttle_node`) | `in/image`, `in/camera_info`                                                                                                                                  | `out/image` at `rate_hz`, every `out/camera_info`                                                                                    |
+| `apriltag` (`apriltag_ros`)                 | the throttled camera (`fiducials_detector:=apriltag`)                                                                                                         | tag TF frames for dharma_localization                                                                                                |
+| `aruco_detector_node`                       | the throttled camera (default `fiducials_detector:=aruco`), `site/tags`                                                                                       | the markers declared on `site/tags` as TF frames under the camera frame, same tag convention as apriltag_ros (docking, localization) |
+
+`lidar_sector_node` takes exactly one LiDAR input topic, of type `pointcloud2`, `livox_custom`
+or `laserscan` (`input.type`). Merging several LiDARs into one cloud in one frame, and
+publishing the robot model (URDF and the sensor mount TF), is the robot's or the vendor's job:
+the stack only receives the LiDAR data.
 
 With `depth.enabled`, `lidar_sector_node` also subscribes a depth camera's PointCloud2
 (`depth.topic`, see [Depth camera](#depth-camera)). Both scans are
@@ -33,8 +38,15 @@ With `depth.enabled`, `lidar_sector_node` also subscribes a depth camera's Point
 `ranges[i] >= range_max` is free; `ranges[i] <= SectorScan.BLOCKED` (0) means blocked or
 unknown and consumers treat it as an obstacle at the robot. **Every sector is BLOCKED** when:
 
-- the LiDAR is blind: fewer than `blind.min_points` points off the robot body, or (with
+- a 3D LiDAR is blind: fewer than `blind.min_points` points off the robot body, or (with
   `blind.min_region_points`) a quarter of the view is empty;
+- a 2D scan (`laserscan`) has no rays (an empty `ranges[]`, whatever `blind.min_points`
+  says), its plane lies outside `filter.height_min..height_max` above the floor, or fewer than
+  `blind.min_points` of its rays give evidence in the band. A ray gives evidence when its point
+  lies in the band or, with no point (`+inf`), when its line stays in the
+  band out to `safety.range_max`; the rays on the robot body give no evidence. A scan that sees
+  nothing within range (open space) is therefore free, not blind. The rays without evidence (a
+  pitched body tips them onto the floor or above the band) count like NaN rays (see Parse);
 - the sensor mount TF (`robot.frames.base <- sensor`) or, with `filter.level_source: tf`, the
   roll/pitch of the base (`robot.frames.odom -> robot.frames.base`) is missing;
 - processing raised an exception, or no usable cloud arrived for `input.timeout_sec`
@@ -42,7 +54,8 @@ unknown and consumers treat it as an obstacle at the robot. **Every sector is BL
 - with `depth.required`, no usable depth cloud (see [Depth camera](#depth-camera)).
 
 A malformed message (truncated CDR, wrong encapsulation, bad PointCloud2 layout) is dropped
-with a throttled error; the node keeps running, and launch sets `respawn: true` anyway (Humble
+with a throttled error (a well-formed message that says its sensor measures nothing, such as a
+LaserScan without a valid `range_max` or valid angles, blocks at once instead); the node keeps running, and launch sets `respawn: true` anyway (Humble
 and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
 
 ## Pipeline
@@ -52,10 +65,55 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    `livox`): the serialized CustomMsg is read with numpy (~1 ms per Mid-360 scan, no per-point
    Python objects, `livox_ros_driver2` only needed to subscribe). Every length is validated.
    `pointcloud2`: `dharma_utils.ros.pointcloud.read_xyz`, without all-zero points (the missing
-   returns of an organised cloud). A package adds an adapter without a
-   fork: an `InputAdapter` subclass as an entry point in the group `dharma_perception.inputs`.
+   returns of an organised cloud). `laserscan`: a 2D `sensor_msgs/LaserScan` on
+   `input.pointcloud_topic`, each range up to its `range_max` a point in the scan plane (z = 0
+   in the scan frame). `-inf` (REP 117: too close to measure) and other ranges below
+   `range_min` are a point at `range_min`, so an object against the scanner is not free (the
+   self filter still drops that point when it lies on the footprint). NaN (REP 117: invalid), a
+   range of exactly 0 (no return, for several 2D drivers) and a finite range above `range_max`
+   (discarded by the LaserScan definition; several drivers put error codes such as 65.5 there)
+   give no point and are no evidence of free space; `+inf` gives no point and is free. Free
+   space is seen out to the scan's own `range_max` only: a sector without an obstacle reads at
+   most that range (a 4 m scanner gives free front sectors of 4 m, not `front.range_max`),
+   measured from the sensor's mount: a 4 m scanner 0.4 m ahead of `base_link` reads at most
+   3.6 m behind the robot, and a tilted scan plane only as far as it reaches level. The
+   header of every scan is checked in one place before any range is read. A scan with an
+   invalid header blocks every sector at once, with a throttled error
+   `input blind, scans BLOCKED` naming the field; it never reads free. A header is invalid
+   when `range_min` or `range_max` is not finite or `0 <= range_min < range_max` does not
+   hold; when `angle_min`, `angle_max` or `angle_increment` is not finite, or
+   `angle_increment` is 0; when `angle_max` lies more than one `angle_increment` (plus
+   1e-4 rad of rounding) away from `angle_min + angle_increment * (len(ranges) - 1)`; or
+   when the rays span more than a full turn (`|angle_increment| * (len(ranges) - 1)` above
+   2π; a full turn may repeat its first azimuth). `intensities`, `scan_time` and
+   `time_increment` are not read. A scan with no rays is blind and blocks. A driver whose scan
+   wraps past one full turn must be cropped to one turn (in the driver or a filter node before
+   this one): the header check refuses it and every sector stays BLOCKED. A ray is evidence only
+   for the sector its own direction falls in, seen from the sensor's mount; a ray is never
+   widened. A sector that no ray with evidence falls in is unmeasured and BLOCKED: with rays
+   farther apart than a sector, the sectors between them are BLOCKED, and so is a sector whose
+   rays are all NaN or 0 (a cover on the window) or hit the robot body (a mast or a handle in
+   the scan plane hides what lies behind it); one invalid ray among valid ones blocks nothing.
+   The rays' field runs from the first to the last ray (all around when they close a full turn),
+   seen from the sensor's mount (position and rotation): a sector is seen only when all of it,
+   from the robot body (`robot.footprint` grown by `filter.self_margin`, or the scan's
+   `range_min`) out to its `range_max`, lies within the field. A sector partly outside it is
+   BLOCKED: behind a 270° scanner, and beside the robot behind a scanner mounted at the front
+   edge.
+   **A scanner that does not see all around:** the stack's decided behaviour is that AUTO stops
+   only when BLOCKED or blind sectors lie in the direction of motion (the sectors the planned
+   motion sweeps, turning included): a blind rear blocks reversing only, so a robot with a
+   front-only 2D scanner drives forward in AUTO, and a fully blind or stale scan still stops
+   AUTO. dharma_navigation implements this. Until that change is merged there,
+   `path_follower_node` and `planner_node` treat any BLOCKED safety sector as a blind scan, so
+   with one 180° or 270° scanner (or a front scanner whose sides are unseen) the follower holds
+   AUTO and the planner uses no live obstacles.
+
+   A package adds an adapter without a fork: an `InputAdapter` subclass as an entry point in
+   the group `dharma_perception.inputs`.
    An unknown `input.type` stops the node at start with the installed names; an adapter whose
    message package is missing logs an error and the scans stay BLOCKED.
+
 2. **Livox noise** (in the `livox_custom` adapter). The tag byte marks points per field (bits
    0-1 adhesion between objects, 2-3 rain / fog / dust, 4-5 other; 0 high, 1 medium, 2 low
    confidence). Points at `filter.noise_level` (default: low) in the enabled fields are dropped.
@@ -70,7 +128,9 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    set is moved to the newest set's pose through odom. Several sets block when one has no odom
    pose or is older than `input.timeout_sec` relative to the newest. Each sector's range is the
    `k`-th nearest point (`front.k`, `safety.k`, default 2): a single dust return does not stop
-   the robot; a sector with fewer than k points is free.
+   the robot; a sector with fewer than k points is free. A 2D scan gives one point per ray, so a
+   thin obstacle (a table leg, a pole) may be hit by one ray only: with `input.type: laserscan`
+   both `k` must be 1, and the node refuses to start otherwise.
 7. **Obstacle memory.** Confirmed safety points are kept in the odom frame for
    `memory.memory_sec` and merged into the safety scan while they are hidden below the lowest
    beam (`memory.lower_fov_deg`) of every sensor. An odometry jump clears the memory, and so
@@ -158,7 +218,7 @@ parameters found in the files.
 | `input.frame`                                                             | `livox_frame`                                 | sensor frame when the header has none                                                                                |
 | `input.timeout_sec`                                                       | `0.5`                                         | no usable cloud this long: BLOCKED                                                                                   |
 | `front.num_sectors` / `fov_deg` / `range_max` / `k`                       | `32` / `180` / `8.0` / `2`                    | avoidance scan, centred ahead; `fov_deg: 360` with `num_sectors: 72` for 360 deg avoidance (reversing)               |
-| `safety.enabled` / `num_sectors` / `range_max` / `k`                      | `true` / `72` / `4.0` / `2`                   | protective field scan                                                                                                |
+| `safety.enabled` / `num_sectors` / `range_max` / `k`                      | `true` / `72` / `4.0` / `2`                   | protective field scan; `laserscan`: `k: 1` in both scans                                                             |
 | `filter.level_source`                                                     | `tf`                                          | `tf`: level with odom -> base (missing: BLOCKED); `none`: base assumed level                                         |
 | `filter.height_min` / `height_max`                                        | `0.10` / `1.60`                               | band above the floor (m)                                                                                             |
 | `filter.self_margin`                                                      | `0.05`                                        | footprint margin of the self filter (m)                                                                              |
