@@ -357,6 +357,13 @@ def test_a_robot_without_an_imu_starts_the_estimator_without_the_still_gate(pack
     assert include_arguments(actions, 'dharma_odometry')['wait_still'] == 'false'
 
 
+def test_an_estimator_without_a_preset_needs_its_outputs_in_the_robot_file(packages):
+    # ouster1 writes them, so it starts leg_kilo (test_the_robot_file_picks_the_estimator).
+    gap = r'presets/leg_kilo\.yaml.*robot\.odometry\.topic, world_frame, body_frame'
+    with pytest.raises(bringup.BringupError, match=gap):
+        load_launch('robot.launch.py').launch_setup(context(odometry='leg_kilo'))
+
+
 def test_several_lidars_stop_the_robot_launch(packages):
     robot = ROOT / 'test' / 'unit' / 'data' / 'airy2.yaml'
     with pytest.raises(bringup.BringupError, match=r'robot\.sensors\.lidars'):

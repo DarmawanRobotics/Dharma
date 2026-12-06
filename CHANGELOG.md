@@ -108,7 +108,11 @@ versions follow [SemVer](https://semver.org).
   `/**/health_monitor_node`, so the package's re-key does not stop the launch.
 - **Breaking:** `robot.launch.py` stops, naming the parameter, when the robot file does not fit
   the estimator preset (number of LiDARs, a missing IMU, a LiDAR type the preset is not tuned for
-  without `odometry.params_file`) or lists more than one LiDAR. A stack file or `params_file`
+  without `odometry.params_file`) or lists more than one LiDAR. An odometry method other than
+  `external` without a preset (`leg_kilo`, or a `dharma_odometry` install without
+  `presets/<method>.yaml`) stops it too, naming the preset file, unless the robot file sets
+  `robot.odometry.topic` (and for `mode: bridge` `world_frame` and `body_frame`): otherwise health
+  would watch no odometry and localization get no estimator frames. A stack file or `params_file`
   without health's `sensors.topics` now watches only the described sensors instead of
   `dharma_health`'s default LiDAR and odometry topics, and one without `degradation.rules` keeps
   `dharma_health`'s rules without its sensor rules.

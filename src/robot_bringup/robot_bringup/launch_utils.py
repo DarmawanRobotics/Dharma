@@ -178,6 +178,8 @@ def wire(options: stack.Options):
     if preset is not None:
         robot_params = bringup.write_params(wiring.robot_with_preset(robot, preset))
     profile, sensors = bringup.robot_description(robot_params)
+    if preset is None and options.odometry != 'external':
+        no_preset(profile.odometry, options.odometry, path)
     spec = wiring.read_preset(preset) if preset is not None else None
     wiring.check(profile, sensors, spec)
     out = wiring.derive(profile, sensors, spec)
@@ -188,6 +190,18 @@ def wire(options: stack.Options):
         options, robot_params=robot_params, odometry_arguments=tuple(arguments.items())
     )
     return options, profile, sensors, out, wiring.preset_nodes(preset) if preset else {}
+
+
+def no_preset(odometry, method: str, path: str) -> None:
+    """Raise BringupError unless the robot file writes what an estimator without a preset does."""
+    # Without them health watches no odometry and localization gets no estimator frames.
+    names = ('topic', 'world_frame', 'body_frame') if odometry.mode == 'bridge' else ('topic',)
+    missing = [n for n in names if not getattr(odometry, n)]
+    if missing:
+        raise bringup.BringupError(
+            f'odometry {method}: {path} does not exist, so set robot.odometry.'
+            f'{", ".join(missing)} in the robot file'
+        )
 
 
 def package_file(value: str) -> str:
