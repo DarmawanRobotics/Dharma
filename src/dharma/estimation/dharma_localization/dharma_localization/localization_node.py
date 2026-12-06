@@ -55,9 +55,12 @@ class LocalizationNode(DharmaNode):
         )
         self.create_subscription(PoseWithCovarianceStamped, 'initialpose', self.on_pose_estimate,
                                  10, callback_group=main)  # fmt: skip
+        match = cfg.scan_match
+        if match.enabled and not match.cloud_topic:
+            self.log.error('scan matching off: scan_match.cloud_topic is empty')
         self.scan_input = (
-            ScanInput(self, cfg.scan_match, self.odom, self.base, main)
-            if cfg.scan_match.enabled
+            ScanInput(self, match, self.odom, self.base, main)
+            if match.enabled and match.cloud_topic
             else None
         )
         for name, callback in (('start', self.srv_start), ('reset', self.srv_reset),

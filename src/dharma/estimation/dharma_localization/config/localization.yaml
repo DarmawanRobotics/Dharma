@@ -5,19 +5,14 @@ localization_node:
   ros__parameters:
     tags_file: "" # the site manager hands <site>/tags.json over with localization/load_tags
 
-    # REP-105 bridge of the LiDAR-inertial odometry (FAST-LIO frames)
-    lio_odom_frame: camera_init # LIO world frame = the IMU at start
-    lio_body_frame: body # LIO body frame = the IMU now
-    imu_frame: livox_imu_frame # the same physical frame in the URDF
-
-    leveling: # odom gravity-aligned: roll/pitch of base_link at start removed
-      # The IMU header frame must be on TF: samples are turned into imu_frame by it, and a sample
-      # with no TF is ignored. livox_ros_driver2 stamps its IMU livox_frame: keep it in the URDF.
-      imu_topic: livox/imu
+    # Mode bridge: the estimator's frames and IMU come from the robot description (the bringup
+    # derives them from robot.odometry.*); none is a default. With an empty frame the bridge does
+    # not start and localization/status names it. The IMU header frame must be on TF: samples are
+    # turned into imu_frame by it, and a sample with no TF is ignored.
 
     tag:
       auto_localize: true # a known tag in view localizes while NONE
       auto_correct: true # while localized, tags in view are fused through the gate
 
     scan_match:
-      enabled: false # matches cloud_registered_body against map when true
+      enabled: false # matches scan_match.cloud_topic against map when true

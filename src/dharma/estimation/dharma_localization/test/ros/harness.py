@@ -24,6 +24,14 @@ BASE_CAM = make_transform((0.25, 0.0, 0.1), quat_from_rpy(-math.pi / 2, 0.0, -ma
 START_TILT = (math.radians(2.0), math.radians(-1.5))  # base roll, pitch at start
 BASE_HEIGHT = 0.35
 TAG_IN_MAP = make_transform((2.5, 0.4, 0.5), quat_from_rpy(-math.pi / 2, 0.0, math.pi / 2))
+# What the bringup derives from the robot description for this fake FAST-LIO robot
+ESTIMATOR = {
+    'lio_odom_frame': 'camera_init',
+    'lio_body_frame': 'body',
+    'imu_frame': 'livox_imu_frame',
+    'leveling.imu_topic': 'livox/imu',
+    'scan_match.cloud_topic': 'cloud_registered_body',
+}
 
 
 class FakeRobot(Node):
@@ -104,7 +112,8 @@ class Harness:
     def __init__(self, name: str, overrides: dict, namespace: str = '', **robot):
         compat.init()
         self.namespace = namespace
-        params = [Parameter(k, value=v) for k, v in overrides.items()]
+        values = {**ESTIMATOR, **overrides}
+        params = [Parameter(k, value=v) for k, v in values.items()]
         self.node = LocalizationNode(parameter_overrides=params, namespace=namespace)
         self.records = Records()
         self.node.log.sinks.append(self.records)

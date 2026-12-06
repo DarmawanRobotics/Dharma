@@ -17,6 +17,7 @@ from dharma_utils.math import make_transform
 from dharma_utils.ros import SENSOR
 
 MODES = ('bridge', 'tf', 'topic')
+BRIDGE_FRAMES = ('lio_odom_frame', 'lio_body_frame', 'imu_frame')  # mode bridge needs all three
 STALE_PERIODS = 5  # mode topic: odometry older than this many robot.odometry.rate_hz periods
 STALE_SEC = 1.0  # mode topic: the age limit when robot.odometry.rate_hz is 0
 QUAT_NORM_TOL = 0.1  # mode topic: a quaternion whose norm is further from 1 is refused
@@ -27,16 +28,21 @@ class BridgeInput:
 
     def __init__(self, node, group):
         self.node = node
-        lv = node.config.value.leveling
+        cfg = node.config.value
+        self.missing = tuple(name for name in BRIDGE_FRAMES if not getattr(cfg, name))
+        lv = cfg.leveling
+        if lv.enabled and not lv.imu_topic:
+            node.log.warning('leveling off: leveling.imu_topic is empty')
+        leveling = lv.enabled and bool(lv.imu_topic)
         limits = StillLimits(lv.window_sec, math.radians(lv.max_rate_deg_s),
                              lv.max_accel_spread, math.radians(lv.max_tilt_deg))  # fmt: skip
-        self.leveler = Leveler(limits, lv.timeout_sec, lv.enabled)
+        self.leveler = Leveler(limits, lv.timeout_sec, leveling)
         self.bridge: Bridge | None = None
         self.relevel = True  # (re)compute the bridge: at start and after an odometry restart
         self.static = StaticTransforms(node)
         self.imu_rotations: dict[str, np.ndarray] = {}  # header frame -> into imu_frame axes
         self.no_tf = ''  # header frame of the last IMU sample ignored for lack of TF
-        if lv.enabled:
+        if leveling:
             node.create_subscription(Imu, lv.imu_topic, self.on_imu, SENSOR, callback_group=group)
 
     @property
@@ -51,11 +57,17 @@ class BridgeInput:
         return None if lio is None or self.bridge is None else self.bridge.odom_base(lio.matrix)
 
     def problem(self) -> str:
-        """Return '': the estimator reports its own odometry state (odometry/status)."""
+        """Return the empty bridge frames, or '': the estimator reports its own state."""
+        if self.missing:
+            return f'{", ".join(self.missing)} empty: mode bridge cannot start'
         return ''
 
     def poll(self) -> bool:
         """Bring the bridge up when due; return True only the first time it comes up."""
+        if self.missing:
+            self.node.log.error('mode bridge cannot start: estimator frames empty',
+                                missing=self.missing, throttle=10.0)  # fmt: skip
+            return False
         first = self.bridge is None
         return self.relevel and self.try_bridge() and first
 
