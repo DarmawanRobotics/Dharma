@@ -82,12 +82,17 @@ class SimRobotNode(DharmaNode):
         if cfg.initial_pose_hz > 0.0:
             self.every(1.0 / cfg.initial_pose_hz, self.publish_initial_pose)
         self.every(1.0, self.publish_battery)
-        if cfg.camera.rate_hz > 0.0 and self.sim.camera.tags:
+        if self.camera_on:
             self.every(1.0 / cfg.camera.rate_hz, self.publish_tags)
 
     def now(self) -> float:
         """Return the node clock in seconds."""
         return self.get_clock().now().nanoseconds * 1e-9
+
+    @property
+    def camera_on(self) -> bool:
+        """Return True when the tag camera runs and the world has tags for it."""
+        return self.cfg.camera.rate_hz > 0.0 and bool(self.sim.camera.tags)
 
     # ------------------------------------------------------------------ inputs
 
@@ -175,10 +180,13 @@ class SimRobotNode(DharmaNode):
         self._battery_pub.publish(conv.battery_msg(self.now(), self.sim.battery, charging))
 
     def publish_tags(self):
-        """Publish the dock tags in view as TF base_link -> tag (a camera with a detector)."""
-        stamp = to_stamp(self.now())
-        for frame, matrix in self.sim.tag_detections(self.now()).items():
-            self.tf_out.send(matrix, self.frames.base, frame, stamp)
+        """Publish the dock tags in view as TF camera -> tag, stamped like their image."""
+        sample = self.sim.tag_detections(self.now())
+        if sample is None:
+            return
+        stamp = to_stamp(sample.stamp)
+        for frame, matrix in sample.tags.items():
+            self.tf_out.send(matrix, self.cfg.camera.frame, frame, stamp)
 
     def publish_initial_pose(self):
         """Send the true pose as /initialpose while localization is NONE (or silent)."""
@@ -188,14 +196,15 @@ class SimRobotNode(DharmaNode):
         self._initial_pub.publish(conv.initial_pose(self.now(), self.frames.map, pose))
 
     def _publish_static(self):
-        """Publish the URDF transforms base_link -> livox_frame -> livox_imu_frame."""
-        lidar = self.cfg.lidar
-        self.tf_out.send_static(
-            [
-                (make_transform(lidar.mount_xyz), self.frames.base, lidar.frame),
-                (make_transform(lidar.imu_xyz), lidar.frame, lidar.imu_frame),
-            ]
-        )
+        """Publish the URDF transforms: base_link -> livox_frame -> IMU, base_link -> camera."""
+        lidar, base = self.cfg.lidar, self.frames.base
+        transforms = [
+            (make_transform(lidar.mount_xyz), base, lidar.frame),
+            (make_transform(lidar.imu_xyz), lidar.frame, lidar.imu_frame),
+        ]
+        if self.camera_on:
+            transforms.append((self.sim.camera.base_camera, base, self.cfg.camera.frame))
+        self.tf_out.send_static(transforms)
 
 
 def main(args=None):

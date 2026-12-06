@@ -25,9 +25,11 @@ sim_robot_node:
     latency: # stamps are t - latency; commands act latency after they arrive
       lidar_sec: 0.05
       odometry_sec: 0.01
+      camera_sec: 0.08 # a tag carries the stamp of its image; above the odometry period
       command_sec: 0.02
-    camera: # a camera with a tag detector: the dock tags in view as TF base_link -> tag
+    camera: # a camera with a tag detector: the dock tags in view as TF camera -> tag
       rate_hz: 10.0 # 0: off
+      frame: camera_color_optical_frame # optical frame (z ahead), static in base_link
       tags: [charging_dock]
       mount_xyz: [0.30, 0.0, 0.25] # in base_link
       yaw_deg: 0.0 # 180: a rear camera (docking goal.direction: backward)

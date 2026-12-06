@@ -9,29 +9,40 @@ import numpy as np
 
 from dharma_sim.core.config import CameraConfig
 from dharma_sim.core.world import World, cast_rays
-from dharma_utils.math import Pose2D, compose, inverse, make_transform, planar_transform
+from dharma_utils.math import (
+    Pose2D,
+    compose,
+    inverse,
+    make_transform,
+    planar_transform,
+    quat_from_rpy,
+)
 
 OCCLUSION_SLACK = 0.05  # m, a wall hit this much before the tag still shows the tag (its wall)
+# the optical frame of a camera looking along x: z ahead, x right, y down (REP-103)
+OPTICAL = make_transform(quat=quat_from_rpy(-math.pi / 2.0, 0.0, -math.pi / 2.0))
 
 
 class TagCamera:
-    """Which tags a forward (or rear) camera on the robot sees, as base_link -> tag."""
+    """Which tags a forward (or rear) camera on the robot sees, as camera -> tag."""
 
     def __init__(self, config: CameraConfig, world: World, rng):
         self.config, self.world, self.rng = config, world, rng
         self.tags = {name: world.tags[name] for name in config.tags if name in world.tags}
-        mx, my, _ = config.mount_xyz
+        mx, my, mz = config.mount_xyz
         self.mount = Pose2D(mx, my, math.radians(config.yaw_deg))
+        self.base_camera = compose(planar_transform(mx, my, self.mount.yaw, mz), OPTICAL)
 
     def detections(self, pose: Pose2D) -> dict[str, np.ndarray]:
-        """Return {tag frame: 4x4 base_link -> tag} for the tags in view from pose (map)."""
+        """Return {tag frame: 4x4 camera -> tag} for the tags in view from pose (map)."""
         out = {}
         base = pose.to_matrix()
         camera = pose @ self.mount
         for name, (x, y, z, qx, qy, qz, qw) in self.tags.items():
             tag = make_transform((x, y, z), (qx, qy, qz, qw))
             if self._sees(camera, tag):
-                out[name] = self._noisy(compose(inverse(base), tag))
+                base_tag = self._noisy(compose(inverse(base), tag))
+                out[name] = compose(inverse(self.base_camera), base_tag)
         return out
 
     def _sees(self, camera: Pose2D, tag: np.ndarray) -> bool:

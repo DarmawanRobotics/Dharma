@@ -84,15 +84,23 @@ class LatencyConfig:
 
     lidar_sec: float = param(0.05, min=0.0, max=1.0, unit='s', live=False, doc='cloud age')
     odometry_sec: float = param(0.01, min=0.0, max=1.0, unit='s', live=False, doc='pose age')
+    camera_sec: float = param(
+        0.08, min=0.0, max=1.0, unit='s', live=False, doc='tag age: the image and its detection'
+    )
     command_sec: float = param(0.02, min=0.0, max=1.0, unit='s', live=False, doc='cmd_vel delay')
 
 
 @dataclass(frozen=True)
 class CameraConfig:
-    """A camera with a fiducial detector: the dock tags it sees, as TF base_link -> tag."""
+    """A camera with a fiducial detector: the dock tags it sees, as TF camera -> tag."""
 
     rate_hz: float = param(
         10.0, min=0.0, max=60.0, unit='Hz', live=False, doc='detections per second (0: off)'
+    )
+    frame: str = param(
+        'camera_color_optical_frame',
+        live=False,
+        doc='optical frame (z ahead) the tags are under, static in base_link',
     )
     tags: tuple[str, ...] = param(
         ('charging_dock',), live=False, doc='world tags the detector publishes on TF'
