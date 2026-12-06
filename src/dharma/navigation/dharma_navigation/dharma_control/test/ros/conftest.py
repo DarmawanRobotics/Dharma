@@ -9,7 +9,7 @@ import time
 from geometry_msgs.msg import Twist
 import pytest
 import rclpy
-from rclpy.executors import MultiThreadedExecutor
+from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
 from std_msgs.msg import Bool, String
 from std_srvs.srv import Trigger
@@ -30,7 +30,7 @@ def twist(vx: float = 0.0, vy: float = 0.0, wz: float = 0.0) -> Twist:
 
 
 class Rig:
-    """Mux under test, scan producer (10 Hz) and recorders."""
+    """Mux under test, scan producer (10 Hz) and recorders, on one thread like run() spins it."""
 
     count = 0
 
@@ -59,7 +59,10 @@ class Rig:
         self.scanning = True
         self._lock = threading.Lock()
         h.create_timer(0.1, self.publish_scan)
-        self.executor = MultiThreadedExecutor(num_threads=2)
+        # Not a MultiThreadedExecutor: on Jazzy (Fast DDS) it wakes thousands of times a second
+        # for QoS event handlers with nothing ready, holds the GIL and delays scans and commands
+        # by up to 2 s, so the mux rightly reports a stale field and the tests fail at random.
+        self.executor = SingleThreadedExecutor()
         self.executor.add_node(self.mux)
         self.executor.add_node(h)
         self.spinner = Spinner(self.executor)

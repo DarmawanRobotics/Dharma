@@ -36,6 +36,17 @@ def rearm(rig, pub, timeout: float = 3.0):
     raise AssertionError('neutral commands did not re-arm the source')
 
 
+def test_rig_delivers_every_scan_in_time(make_rig):
+    """The rig itself: 10 Hz scans reach the mux well inside scan_timeout_sec (0.5 s)."""
+    rig = make_rig()
+    scans = rig.mux._gate.scan
+    worst, end = 0.0, time.monotonic() + 3.0
+    while time.monotonic() < end:
+        rig.stream(rig.nav, MOVE, 0.1)
+        worst = max(worst, time.monotonic() - scans._received)
+    assert worst < 0.3, f'a scan reached the mux {worst:.2f} s after the one before'
+
+
 def test_auto_forwards_navigation_and_status_reports(make_rig):
     rig = make_rig()
     out = drive(rig, rig.nav)
