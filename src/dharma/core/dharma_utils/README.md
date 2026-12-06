@@ -302,8 +302,15 @@ launch file works on every distro:
 ```python
 namespace = dl.node_namespace(context, arg('namespace'))
 parameters = dl.parameters(NODE, defaults, files, extra, namespace=namespace)
-return [dl.node(package='greeter', executable=NODE, name=NODE, namespace=namespace or None,
-                parameters=parameters)]
+return [
+    dl.node(
+        package='greeter',
+        executable=NODE,
+        name=NODE,
+        namespace=namespace or None,
+        parameters=parameters,
+    )
+]
 ```
 
 On Foxy `defaults_file` writes a temporary copy in which each `/**/<node>` section becomes
