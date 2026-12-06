@@ -485,7 +485,8 @@ ros2 service call /planner/go_to dharma_interfaces/srv/GoTo "{x: 8.0, y: 4.0, ya
 Arguments: `params_file`, `robot_params`, `use_sim_time`, `log_level`, `battery_topic`,
 `odom_topic`. Parameters are passed as `[package defaults, robot_params, params_file]` (empty
 arguments are skipped), then the set launch arguments (`use_sim_time`), which win on every
-distro; every node respawns (Humble and Jazzy; on Foxy a crashed node stays down and health
+distro. `use_sim_time` takes true / 1 / yes / on or false / 0 / no / off; another word, or a
+`robot_params` or `params_file` that does not exist, stops the launch with an error; every node respawns (Humble and Jazzy; on Foxy a crashed node stays down and health
 reports it). On Foxy, entries under a node's name win over `/**` entries whatever the file
 order: to change a value of `config/navigation_params.yaml` in `params_file`, write it under the
 node's name.

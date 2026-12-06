@@ -50,6 +50,13 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- The launch file builds the parameters with `dharma_utils.ros.launch.parameters` (`boolean`,
+  `sim_time`, `parameter_files`) instead of parsing `use_sim_time` and assembling the list
+  itself. Two behaviour changes come with it: `use_sim_time:=` with a word that is not a
+  boolean (for example `maybe`) stops the launch with an error instead of meaning false, and a
+  `robot_params:=` or `params_file:=` that does not exist stops the launch instead of being
+  passed on to the node. `use_sim_time:=on` now means true, as in every other package (it
+  meant false here).
 - **Breaking:** `shared.emergency_distance` of `obstacle_avoidance_node` is measured from the
   leading edge of the footprint (`robot.footprint.front`, the rear while reversing), no
   longer from `base_link`; the default is 0.35 m instead of 0.75 m, the same reach for the
