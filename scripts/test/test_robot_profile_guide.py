@@ -70,3 +70,16 @@ def test_the_guide_names_the_required_fields_and_what_a_missing_one_does():
     assert 'template has no value for them' in required
     assert 'simulated robot of dharma_sim' in required
     assert 'node that moves the robot does not start' not in required  # not on main yet
+
+
+def test_the_docs_say_the_robot_launch_needs_its_one_lidar():
+    # wiring.check stops robot.launch.py without a LiDAR; robot_description stops several.
+    guide = section(GUIDE, 'Sensors, odometry and driver')
+    row = next(line for line in guide.splitlines() if line.startswith('| `sensors.lidars`'))
+    assert '[""]' not in row and 'none or several stop it' in row, row
+    assert 'on `robot.launch.py` none stops it too' in guide
+    comment = ROBOT.read_text(encoding='utf-8')
+    assert 'No sensor: [""]' not in comment
+    assert 'none stops robot.launch.py' in comment
+    readme = (ROOT / 'src' / 'robot_bringup' / 'README.md').read_text(encoding='utf-8')
+    assert 'lists no LiDAR or more than one, stops the launch' in readme

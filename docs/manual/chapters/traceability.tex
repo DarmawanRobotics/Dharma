@@ -345,12 +345,16 @@ is verified only by review or indirectly.
     u/\code{test_arbiter::test_silent_hardware_estop_engages_when_required} \\
   N3 & own stopping model & \code{dharma_utils.safety} only &
     u/\code{test_field::test_wall_ahead_limits_with_the_shared_stopping_model} \\
-  -- & field off in REMOTE by default & \param{field.in_remote} true with its own margin &
+  -- & field off in REMOTE by default & \param{field.in_remote} true with its own margin;
+    switched off only per robot, with a lasting WARN on \topic{diagnostics} &
     r/\code{test_control_mux_node::test_field_on_in_remote_by_default},
-    u/\code{test_field::test_remote_uses_its_margin_and_can_be_switched_off} \\
+    u/\code{test_field::test_remote_uses_its_margin_and_can_be_switched_off},
+    r/\code{test_remote_avoidance::test_avoidance_off_is_a_lasting_warning_and_every_change_is_logged} \\
   B1 & blind LiDAR (all sectors 0) read as clear & blocked sectors are obstacles, BLIND $\to$
-    zero & u/\code{test_scan::test_all_sectors_zero_is_blind_not_clear},
+    zero in AUTO; in REMOTE a fully blind or stale scan allows no motion (S9) &
+    u/\code{test_scan::test_all_sectors_zero_is_blind_not_clear},
     u/\code{test_field::test_blind_scan_stops_auto},
+    u/\code{test_field::test_stale_scan_stops_auto_and_remote},
     r/\code{test_control_mux_node::test_blind_scan_stops_auto_and_creeps_remote} \\
   B3 & e-stop resumed through \code{set_mode}; fire-and-forget pause calls; release forwarded
     the held stick command & no navigation calls; re-arm with neutral commands
