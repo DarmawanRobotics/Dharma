@@ -25,7 +25,7 @@ from dharma_utils.ros.time import monotonic
 
 
 class PlannerNode(DharmaNode):
-    """planner/go_to, planner/plan and planner/cancel on /map."""
+    """planner/go_to, planner/plan and planner/cancel on the map topic."""
 
     def __init__(self, **kwargs):
         super().__init__('planner_node', **kwargs)
@@ -48,7 +48,7 @@ class PlannerNode(DharmaNode):
         self.stop = self.create_client(Trigger, 'navigation/stop', callback_group=clients)
         # One exclusive group per input: reentrant subscriptions busy-wake the executor.
         sub = self.create_subscription
-        sub(OccupancyGrid, '/map', self.on_map, LATCHED,
+        sub(OccupancyGrid, 'map', self.on_map, LATCHED,
             callback_group=MutuallyExclusiveCallbackGroup())  # fmt: skip
         sub(NavigationStatus, 'navigation/status', self.on_nav, LATCHED,
             callback_group=MutuallyExclusiveCallbackGroup())  # fmt: skip

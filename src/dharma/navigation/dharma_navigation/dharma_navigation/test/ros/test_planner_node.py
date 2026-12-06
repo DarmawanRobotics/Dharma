@@ -74,7 +74,7 @@ def start_rig(name, delay=0.0, hidden=False):
     world = World(name, pose=(2.0, 4.0, 0.0))
     world.hidden = hidden
     follower = FakeFollower(world.node, delay)
-    world.node.create_publisher(OccupancyGrid, '/map', LATCHED).publish(room_map())
+    world.node.create_publisher(OccupancyGrid, 'map', LATCHED).publish(room_map())
     status = Collector(world.node, PlannerStatus, 'planner/status', LATCHED)
     spinner = spin(planner, world.node, threads=6)
     assert wait_for(lambda: planner.grid is not None, 5.0)
