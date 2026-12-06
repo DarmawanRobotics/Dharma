@@ -89,26 +89,28 @@ versions follow [SemVer](https://semver.org).
 ### Changed
 
 - `robot.launch.py` derives package parameters from the robot file (`robot_bringup/wiring.py`):
-  health watches every described LiDAR at half its rate and the estimator's odometry at 0.8 of
-  its rate, each with a `sensor:<topic>=0.5` rule; the estimator, `odometry_gate` and
-  `odometry_monitor_node` get their LiDAR, IMU and odometry topics, `localization_node` the
-  estimator frames, the leveling IMU and the scan-matching cloud, `grid_mapper_node` the cloud,
-  and `lidar_sector_node` its LiDAR input. No IMU starts the estimator without the still gate and
-  turns leveling and the tilt check off. The estimator preset of the odometry method
-  (`dharma_odometry/config/presets/<method>.yaml`) sits under the robot file and reaches every
-  node as `robot_params`, so `config/robot.yaml` no longer restates what FAST-LIO publishes.
-  `config/stack.yaml` no longer sets health's `sensors.topics` and `degradation.rules`:
+  health watches every described LiDAR at half its rate and the estimator's odometry at 0.8 of its
+  rate (the driver's `odom_topic` when `robot.odometry.topic` is empty; a WARNING names
+  `robot.odometry.rate_hz` or `topic` when no odometry is watched), each with a `sensor:<topic>=0.5`
+  rule; the estimator, `odometry_gate` and `odometry_monitor_node` get their LiDAR, IMU and odometry
+  topics, `localization_node` the estimator frames, the leveling IMU and the scan-matching cloud,
+  `grid_mapper_node` the cloud, and `lidar_sector_node` its LiDAR input. No IMU starts the estimator
+  without the still gate and turns leveling and the tilt check off. The estimator preset of the
+  odometry method (`dharma_odometry/config/presets/<method>.yaml`) sits under the robot file and
+  reaches every node as `robot_params`, so `config/robot.yaml` no longer restates what FAST-LIO
+  publishes. `config/stack.yaml` no longer sets health's `sensors.topics` and `degradation.rules`:
   `robot.launch.py` derives them. The tmux robot layout starts what `robot.launch.py` would:
   `python3 -m robot_bringup.tmux` resolves the robot file with the estimator preset, the merged
-  parameter file with the derived parameters and the estimator of `robot.odometry.method` with
-  its arguments (`ODOMETRY` is empty by default and means the file's method), and every pane
-  starts with them; a robot file the launch refuses stops the panes with the same message. A
-  stack or `params_file` entry for a derived parameter still wins, with a warning. A node section keyed `/**/<node>` or `/<node>` (as the
-  namespaced presets write it) is merged into the section `<node>`, so it is neither reported as
-  a typo nor escapes that warning. For `mode: bridge` health also watches the estimator's TF edge
-  `<world_frame>-><body_frame>` (`tf.edges`, united with the edges of the files). `dharma_health`'s
-  own defaults are read whether its file keys them `health_monitor_node` or
-  `/**/health_monitor_node`, so the package's re-key does not stop the launch.
+  parameter file with the derived parameters and the estimator of `robot.odometry.method` with its
+  arguments (`ODOMETRY` is empty by default and means the file's method), and every pane starts with
+  them; a robot file the launch refuses stops the panes with the same message. A stack or
+  `params_file` entry for a derived parameter still wins, with a warning. A node section keyed
+  `/**/<node>` or `/<node>` (as the namespaced presets write it) is merged into the section
+  `<node>`, so it is neither reported as a typo nor escapes that warning. For `mode: bridge` health
+  also watches the estimator's TF edge `<world_frame>-><body_frame>` (`tf.edges`, united with the
+  edges of the files). `dharma_health`'s own defaults are read whether its file keys them
+  `health_monitor_node` or `/**/health_monitor_node`, so the package's re-key does not stop the
+  launch.
 - **Breaking:** `robot.launch.py` stops, naming the parameter, when the robot file does not fit
   the estimator preset (number of LiDARs, a missing IMU, a LiDAR type the preset is not tuned for
   without `odometry.params_file`) or lists more than one LiDAR. An odometry method other than

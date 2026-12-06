@@ -186,6 +186,20 @@ def test_unsynchronised_lidar_and_unwatched_odometry(tmp_path):
     assert out.sensor_topics == ['/livox/lidar:5.0:0']
     assert out.sensor_rules == ['sensor:/livox/lidar=0.5']
     assert 'odom_topic' not in node(out, 'odometry_monitor_node')
+    assert any('robot.odometry.rate_hz' in w and '/robot/odom' in w for w in out.warnings)
+
+
+def test_external_odometry_watches_the_driver_odometry(tmp_path):
+    # robot.odometry.topic empty means the driver's odometry: health watches that topic.
+    out = derive(tmp_path, robot(odometry__method='', odometry__rate_hz=50.0))
+    assert out.sensor_topics == ['/livox/lidar:5.0', '/robot/odom:40.0']
+    assert out.sensor_rules == ['sensor:/livox/lidar=0.5', 'sensor:/robot/odom=0.5']
+    assert out.warnings == []
+    unwatched = derive(tmp_path, robot(odometry__method=''))  # no rate: a warning, not silence
+    assert unwatched.sensor_topics == ['/livox/lidar:5.0']
+    assert [w for w in unwatched.warnings if 'robot.odometry.rate_hz' in w]
+    none = robot(odometry__method='', odometry__rate_hz=50.0, driver__odom_topic='')
+    assert [w for w in derive(tmp_path, none).warnings if 'robot.odometry.topic' in w]
 
 
 def test_the_cloud_falls_back_to_the_first_pointcloud2_lidar(tmp_path):
