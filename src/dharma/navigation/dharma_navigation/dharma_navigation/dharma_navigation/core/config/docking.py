@@ -192,7 +192,7 @@ class ChargeConfig:
     """Confirming that the robot charges (sensor_msgs/BatteryState power_supply_status)."""
 
     confirm_timeout_sec: float = param(
-        30.0, min=0.0, max=600.0, unit='s', doc='wait for the battery to charge (0: do not)'
+        0.0, min=0.0, max=600.0, unit='s', doc='wait for the battery to charge (0: do not)'
     )
     battery_timeout_sec: float = param(
         5.0, min=0.1, max=120.0, unit='s', doc='an older battery state counts as unknown'
