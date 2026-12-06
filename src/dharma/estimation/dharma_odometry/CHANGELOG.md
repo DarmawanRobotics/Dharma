@@ -47,6 +47,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- A tilted or upside-down IMU held the start forever (`wait_still`: "tilted 180.0 deg") and made
+  the monitor report odom tilted, because both took the IMU axes for the estimator body axes.
+  With `robot.odometry.urdf_frame` set, they now rotate every IMU sample into that frame by the
+  TF of the IMU frame (`robot.sensors.imu.<name>.frame`, or the message `frame_id`). While that
+  TF is missing the samples are not used: `wait_still` holds and names the transform, the
+  monitor measures no tilt. With `urdf_frame` empty (the default) nothing changes.
 - A jump of the estimator that did not end at the origin never sent `odometry/restarted`, so
   localization kept a `map → odom` of the old frame. A step the robot cannot have made
   (`jump.*`, against `robot.limits` and the time between the two stamps) sends it now, wherever

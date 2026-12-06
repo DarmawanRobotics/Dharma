@@ -90,8 +90,15 @@ bringup starts both). The defaults are for a Livox Mid-360 indoors.
 - **Tilt.** While the IMU is still, `tilt` is the roll / pitch of the body in odom. The gravity
   measured by the IMU, rotated into odom, gives the tilt of odom itself: above `tilt.max_deg`
   the estimator started tilted and z drifts with distance. A robot standing on a ramp tilts its
-  body, not odom, and stays `OK`. Assumes the IMU axes are the `/Odometry` body axes (FAST-LIO,
-  Leg-KILO); set `imu_topic: ""` for an estimator where they are not.
+  body, not odom, and stays `OK`.
+- **IMU axes.** Both `wait_still` and the monitor read the IMU in the axes of the estimator
+  body, `robot.odometry.urdf_frame`. Empty (the default), the IMU axes are the body axes
+  (FAST-LIO, Leg-KILO: the body is the IMU). Set, each sample is rotated by the TF
+  `urdf_frame <- IMU frame`, where the IMU frame is `robot.sensors.imu.<robot.odometry.imu>.frame`
+  or, empty, the `frame_id` of the message; so a tilted or upside-down IMU passes the still gate
+  on a level robot. While that TF is missing the samples are not used: `wait_still` holds the
+  start and names the missing transform (until `timeout_sec`), the monitor measures no tilt and
+  warns.
 
 ## Trip
 
@@ -128,7 +135,7 @@ lists these parameters, typed and checked (`console.py`, entry point `dharma.con
 | `still_sec`       | `2.0`        | this long without motion before the start [s]        |
 | `max_gyro_rad_s`  | `0.03`       | largest angular rate in the window [rad/s]           |
 | `max_acc_rel_std` | `0.01`       | std of \|acc\| / mean \|acc\| (unit-free: m/s² or g) |
-| `max_tilt_deg`    | `3.0`        | gravity against the IMU z axis; 0: off [deg]         |
+| `max_tilt_deg`    | `3.0`        | gravity against the body z axis; 0: off [deg]        |
 | `min_samples`     | `20`         | IMU samples needed in the window                     |
 | `timeout_sec`     | `60.0`       | start anyway (with an error); 0: wait forever [s]    |
 
@@ -141,7 +148,7 @@ lists these parameters, typed and checked (`console.py`, entry point `dharma.con
 | ----------------------------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------ |
 | `odom_topic`                                                                        | `/Odometry`                 | estimator odometry                                           |
 | `leg_odom_topic`                                                                    | `""`                        | robot leg / wheel odometry for the speed test; empty: off    |
-| `imu_topic`                                                                         | `/livox/imu`                | IMU with the axes of the odometry body; empty: no tilt check |
+| `imu_topic`                                                                         | `/livox/imu`                | IMU for the tilt, rotated into the body axes; empty: no tilt |
 | `status_period_sec`                                                                 | `0.2`                       | odometry/status period [s]                                   |
 | `stale_sec`                                                                         | `0.5`                       | no odometry this long: LOST [s]                              |
 | `hold_sec`                                                                          | `5.0`                       | a jump or restart stays LOST this long [s]                   |

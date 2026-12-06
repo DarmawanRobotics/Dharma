@@ -7,28 +7,32 @@ import math
 import time
 
 from nav_msgs.msg import Odometry
+import numpy as np
 import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
+from sensor_msgs.msg import Imu
 from std_msgs.msg import Empty
 from std_srvs.srv import Trigger
 
 from dharma_interfaces.msg import OdometryStatus, TripStatus
 from dharma_odometry.odometry_monitor_node import OdometryMonitorNode
-from dharma_utils.ros import LATCHED, compat
+from dharma_utils.ros import LATCHED, SENSOR, compat
+from dharma_utils.ros.tf import TfPublisher
 from dharma_utils.testing import Collector
 
 
 class Rig:
     """The monitor, a helper node publishing /Odometry and collecting the outputs."""
 
-    def __init__(self, name: str, trip_file: str = ''):
+    def __init__(self, name: str, trip_file: str = '', extra: tuple = ()):
         self.node = OdometryMonitorNode(
             parameter_overrides=[
                 Parameter('imu_topic', value=''),
                 Parameter('leg_odom_topic', value=f'/{name}/leg_odom'),
                 Parameter('robot.limits.max_vx', value=1.0),
                 Parameter('trip.file', value=trip_file),  # never the real ~/.dharma
+                *extra,
             ]
         )
         self.helper = rclpy.create_node(f'{name}_helper')
@@ -140,6 +144,43 @@ def test_turn_in_place_at_the_start_is_no_restart():
         rig.spin(0.3)
         assert not rig.restarts.messages
         assert rig.status.last.state == OdometryStatus.OK
+    finally:
+        rig.close()
+        compat.try_shutdown()
+
+
+def test_pitched_imu_rotated_into_the_body_leaves_odom_level():
+    """An IMU pitched 90 deg on a level body: by the TF of its frame, odom is not tilted."""
+    compat.init()
+    topic = '/monitor_pitch/imu'
+    extra = (
+        Parameter('imu_topic', value=topic),
+        Parameter('robot.sensors.imus', value=['main']),
+        Parameter('robot.sensors.imu.main.topic', value=topic),
+        Parameter('robot.sensors.imu.main.frame', value='imu_pitched'),
+        Parameter('robot.odometry.imu', value='main'),
+        Parameter('robot.odometry.urdf_frame', value='body'),
+    )
+    rig = Rig('monitor_pitch', extra=extra)
+    try:
+        pitch = np.eye(4)  # body <- IMU: pitched 90 deg, IMU x along body -z
+        pitch[:3, :3] = ((0.0, 0.0, 1.0), (0.0, 1.0, 0.0), (-1.0, 0.0, 0.0))
+        TfPublisher(rig.helper).send_static([(pitch, 'body', 'imu_pitched')])
+        imu = rig.helper.create_publisher(Imu, topic, SENSOR)
+        sample = Imu()
+        sample.header.frame_id = 'livox_frame'  # the described frame wins
+        sample.linear_acceleration.x = -9.81  # gravity on IMU -x: body +z
+        rig.wait_matched()
+        for _ in range(20):  # standing still for 2 s
+            for _ in range(10):
+                imu.publish(sample)
+                rig.spin(0.01)
+            rig.odom(x=0.0, dt=0.1)
+        samples = rig.node.monitor.imu.samples
+        assert samples, 'no IMU sample reached the tilt window'
+        assert np.allclose(samples[-1][2], (0.0, 0.0, 9.81))  # body <- IMU, not IMU <- body
+        last = rig.status.last
+        assert last.state == OdometryStatus.OK, last.message
     finally:
         rig.close()
         compat.try_shutdown()
