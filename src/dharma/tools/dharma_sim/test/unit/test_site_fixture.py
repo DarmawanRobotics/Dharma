@@ -111,6 +111,21 @@ def test_an_old_site_gets_its_tags_rewritten_with_the_map_untouched(tmp_path):
     assert tags['charging_dock'].role == 'dock'
 
 
+def test_the_world_decides_the_site_tags_when_it_changes(tmp_path):
+    """Moving dock.tag leaves one dock tag; a tag the world dropped leaves the tags file."""
+    layout = SiteLayout(str(tmp_path), 'mall')
+    assert write_site(WORLD, layout)
+    data = yaml.safe_load((ROOT / 'config' / 'worlds' / 'mall_loop.yaml').read_text())
+    del data['tags']['base_map']
+    data['dock']['tag'] = 'patrol_start'
+    assert not write_site(World.from_dict(data), layout)
+    tags, problems = read_site_tags(layout.tags)
+    assert not problems
+    assert {k: t.role for k, t in tags.items()} == {'charging_dock': '', 'patrol_start': 'dock'}
+    assert write_site(WORLD, layout, overwrite=True)
+    assert [k for k, t in read_site_tags(layout.tags)[0].items() if t.role] == ['charging_dock']
+
+
 def test_site_is_written_once(tmp_path):
     """An existing map is left alone unless overwrite is set."""
     layout = SiteLayout(str(tmp_path), 'mall')

@@ -34,9 +34,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   still loads as a plate without a declaration, so existing experiment worlds keep working; the
   site manager will report it as incomplete. mall_loop: `base_map` id 2, `patrol_start` id 3,
   `charging_dock` id 4 (role `dock`), all `tag36h11`, 0.16 m. `site:=` writes the declarations
-  into the site's `tags.json`; a site that already has a map keeps its map and its surveyed
-  poses and gets only the declarations written, so a site drawn before this change needs no
-  manual edit.
+  into the site's `tags.json`; a site that already has a map keeps its map and the surveyed
+  poses of the world's tags, and its tags file follows the world: declarations and roles come
+  from the world, and a tag the world no longer has is dropped (the old file stays as
+  `tags.json.bak`). A site drawn before this change, or after `dock.tag` moved, needs no manual
+  edit.
 - The tag camera publishes every tag of the world; `camera.tags` is removed (it was
   `[charging_dock, patrol_start]`, so `base_map` was never published).
 - Tidy-up: one-line docstrings (the details are in this README). No change in behaviour.
