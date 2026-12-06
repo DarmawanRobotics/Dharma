@@ -7,6 +7,10 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- A dead-code check in the `experiments` job: `experiments/test/test_dead_code.py` fails when a
+  public `dharma_utils` name (the `__all__` of its subpackages) has no caller in the stack, the
+  bringup, the experiments or the scripts. A check inside `dharma_utils` cannot see the other
+  repositories. Names kept on purpose are listed with a reason in `common/dead_code.py`.
 - Health watches the driver's battery: the bringup adds `/<robot_ns>/battery:0.5:0` to the
   health monitor's `sensors.topics` (unless the stack file lists that topic already; a stack file
   without `sensors.topics` keeps `dharma_health`'s default lidar and odometry topics), so a driver

@@ -28,6 +28,11 @@ python3 -m pytest experiments/test           # smoke tests, one seed (about 1 mi
 make -C docs paper                           # the paper with the regenerated tables
 ```
 
+The same tests hold a dead-code check: `test_dead_code.py` reads the `__all__` of every
+`dharma_utils` subpackage and fails when a name has no caller in the stack, the bringup, the
+experiments or the scripts (tests and the defining module do not count). A name kept on purpose
+goes into `ALLOWED` in `common/dead_code.py`, with the reason.
+
 `run_all.py` writes `results/<experiment>.csv` (one row per run, every seed), then
 `report.py` writes `docs/paper/tables/e*.tex` (the tables), `docs/paper/tables/results.tex`
 (the numbers quoted in the text) and `docs/paper/figures/e3_error.pdf`. Every run is
