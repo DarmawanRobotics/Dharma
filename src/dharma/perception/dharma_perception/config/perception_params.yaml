@@ -38,7 +38,7 @@ lidar_sector_node:
       memory_sec: 10.0
       lower_fov_deg: -7.0 # Mid-360
     blind:
-      min_points: 100 # fewer points in a cloud (robot body excluded): LiDAR blind
+      min_points: 100 # fewer points off the robot body (2D scan: rays with evidence): blind
       regions: 4
       min_region_points: 0 # > 0: also blind when a quarter of the view is empty (covered)
     depth: # a depth camera pitched down: the low objects near the robot, below the LiDAR

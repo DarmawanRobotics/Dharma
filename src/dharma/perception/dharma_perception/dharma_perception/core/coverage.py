@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -11,28 +11,53 @@ from dharma_perception.core.sectors import FULL_CIRCLE, SectorLayout
 EDGE = 1e-6  # the sector edges are sampled this far inside the sector (rad)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class Rays:
-    """The azimuths (rad, sensor frame) a scan's rays cover and the runs without a range."""
+    """The rays of a scan (rad, sensor frame, scan order): which have a range, which a point."""
 
-    angle_min: float
-    angle_max: float
-    gaps: tuple[tuple[float, float], ...] = ()  # inside angle_min..angle_max, not seen
+    angles: np.ndarray
+    seen: np.ndarray  # a range: a point, or free space up to range_max (evidence)
+    hit: np.ndarray  # a point: the scan's points are those of these rays, in ray order
 
     @staticmethod
-    def of_scan(angles: np.ndarray, seen: np.ndarray) -> Rays | None:
-        """Return the rays of a scan, each half an increment wide on either side; None: no ray."""
+    def of_scan(angles: np.ndarray, seen: np.ndarray, hit: np.ndarray | None = None):
+        """Return the Rays of a scan (hit: the seen ones by default); None: no ray."""
         angles = np.asarray(angles, dtype=float)
         if len(angles) == 0:
             return None
-        half = abs(angles[1] - angles[0]) / 2.0 if len(angles) > 1 else 0.0
-        edges = np.diff(np.concatenate(([0], (~np.asarray(seen)).astype(np.int8), [0])))
+        seen = np.asarray(seen, dtype=bool)
+        hit = seen if hit is None else np.asarray(hit, dtype=bool)
+        return Rays(angles, seen, hit)
+
+    @property
+    def half(self) -> float:
+        """Half the increment: each ray covers this much on either side."""
+        return abs(self.angles[1] - self.angles[0]) / 2.0 if len(self.angles) > 1 else 0.0
+
+    @property
+    def angle_min(self) -> float:
+        """The lowest azimuth the rays cover."""
+        return float(self.angles.min() - self.half)
+
+    @property
+    def angle_max(self) -> float:
+        """The highest azimuth the rays cover."""
+        return float(self.angles.max() + self.half)
+
+    @property
+    def gaps(self) -> tuple[tuple[float, float], ...]:
+        """The runs of rays without a range: inside angle_min..angle_max, not seen."""
+        a, half = self.angles, self.half
+        edges = np.diff(np.concatenate(([0], (~self.seen).astype(np.int8), [0])))
         starts, ends = np.flatnonzero(edges == 1), np.flatnonzero(edges == -1) - 1
-        gaps = tuple(
-            (float(min(angles[i], angles[j]) - half), float(max(angles[i], angles[j]) + half))
+        return tuple(
+            (float(min(a[i], a[j]) - half), float(max(a[i], a[j]) + half))
             for i, j in zip(starts, ends)
         )
-        return Rays(float(angles.min() - half), float(angles.max() + half), gaps)
+
+    def losing(self, lost: np.ndarray) -> Rays:
+        """Return these rays with the lost ones no longer seen (no evidence)."""
+        return replace(self, seen=self.seen & ~np.asarray(lost, dtype=bool))
 
 
 @dataclass(frozen=True)

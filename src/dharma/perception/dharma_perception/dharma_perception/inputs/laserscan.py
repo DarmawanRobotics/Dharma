@@ -30,4 +30,5 @@ class LaserScanInput(InputAdapter):
         a = angles[valid]
         xyz = np.column_stack((r * np.cos(a), r * np.sin(a), np.zeros(len(r))))
         stamp = to_sec(msg.header.stamp)
-        return Cloud(msg.header.frame_id, stamp, xyz, Rays.of_scan(angles, seen), planar=True)
+        rays = Rays.of_scan(angles, seen, valid)
+        return Cloud(msg.header.frame_id, stamp, xyz, rays, planar=True)

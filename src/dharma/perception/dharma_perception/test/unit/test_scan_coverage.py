@@ -35,6 +35,7 @@ def planar(z: float = 0.2, tilt=None, rays: Rays | None = None, xyz=None) -> Fra
     """A level LaserScan frame with its plane z m above base_link."""
     tilt = np.eye(3) if tilt is None else tilt
     xyz = scan() if xyz is None else xyz
+    rays = Rays.of_scan(angles(360.0), np.ones(720, dtype=bool)) if rays is None else rays
     mount = make_transform((0.0, 0.0, z))
     return Frame(xyz, mount, 0.0, tilt, Pose2D(), rays=rays, planar=True)
 
@@ -135,3 +136,53 @@ def test_a_scan_plane_tilted_out_of_the_band_blocks():
     result = SectorPipeline(config, ROBOT).process(planar(0.2, tilt))
     assert set(result.safety.tolist()) == {BLOCKED}
     assert 'blind' in result.blocked_reason
+
+
+def test_an_empty_scan_is_blind_even_with_blind_min_points_0():
+    """ranges[] empty (no rays): every sector BLOCKED, whatever blind.min_points says."""
+    config = PerceptionConfig(blind=BlindConfig(min_points=0))
+    frame = Frame(np.empty((0, 3)), make_transform((0.0, 0.0, 0.2)), 0.0, np.eye(3), Pose2D(),
+                  rays=None, planar=True)  # fmt: skip
+    result = SectorPipeline(config, ROBOT).process(frame)
+    assert set(result.safety.tolist()) == {BLOCKED} and set(result.front.tolist()) == {BLOCKED}
+    assert 'blind' in result.blocked_reason
+
+
+def test_a_scan_that_sees_nothing_in_range_is_free():
+    """Every ray +inf (open space): free evidence, so every sector is free, not blind."""
+    a = angles(360.0)
+    rays = Rays.of_scan(a, np.ones(len(a), dtype=bool), np.zeros(len(a), dtype=bool))
+    result = SectorPipeline(PerceptionConfig(), ROBOT).process(
+        planar(rays=rays, xyz=np.empty((0, 3)))
+    )
+    assert not result.blocked_reason
+    assert (result.safety == np.float32(4.0)).all() and (result.front == np.float32(8.0)).all()
+
+
+def test_returns_tipped_onto_the_floor_are_no_evidence():
+    """Nose down: the rays ahead hit the floor (out of the band), those behind see nothing."""
+    a = angles(360.0)
+    ahead = np.abs(a) < math.pi / 2.0
+    xyz = np.column_stack((3.0 * np.cos(a[ahead]), 3.0 * np.sin(a[ahead]), np.zeros(ahead.sum())))
+    rays = Rays.of_scan(a, np.ones(len(a), dtype=bool), ahead)
+    tilt = make_transform(quat=quat_from_rpy(0.0, 0.3, 0.0))[:3, :3]
+    pipeline = SectorPipeline(PerceptionConfig(), ROBOT)
+    result = pipeline.process(planar(tilt=tilt, rays=rays, xyz=xyz))
+    assert sector(pipeline.safety, result.safety, 0.0) == BLOCKED
+    assert sector(pipeline.safety, result.safety, 30.0) == BLOCKED
+    assert sector(pipeline.safety, result.safety, 75.0) == pytest.approx(3.0, abs=0.05)
+
+
+def test_free_rays_tipped_out_of_the_band_are_no_evidence():
+    """Nose up 0.3 rad, every ray +inf: ahead and behind leave the band (BLOCKED), sides free."""
+    a = angles(360.0)
+    rays = Rays.of_scan(a, np.ones(len(a), dtype=bool), np.zeros(len(a), dtype=bool))
+    tilt = make_transform(quat=quat_from_rpy(0.0, -0.3, 0.0))[:3, :3]
+    result = SectorPipeline(PerceptionConfig(), ROBOT).process(
+        planar(tilt=tilt, rays=rays, xyz=np.empty((0, 3)))
+    )
+    assert not result.blocked_reason
+    layout = CIRCLE
+    assert sector(layout, result.safety, 0.0) == BLOCKED
+    assert sector(layout, result.safety, 180.0) == BLOCKED
+    assert sector(layout, result.safety, 90.0) == np.float32(4.0)

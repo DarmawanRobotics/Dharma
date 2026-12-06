@@ -320,7 +320,7 @@ def scanner(**params) -> Rig:
 
 
 def test_laserscan_input_gives_a_safety_scan_and_an_empty_scan_blocks():
-    """A box 1.2 m ahead reaches the safety scan; all inf is blind; -inf ahead is not free."""
+    """A box 1.2 m ahead reaches the safety scan; all inf is free; -inf ahead is not free."""
     r = scanner()
     try:
         pub = r.helper.create_publisher(LaserScan, '/test/scan', 10)
@@ -331,7 +331,7 @@ def test_laserscan_input_gives_a_safety_scan_and_an_empty_scan_blocks():
         assert min(safety.ranges) == pytest.approx(1.2, abs=0.01)
         assert min(front.ranges) == pytest.approx(1.2, abs=0.01)
         front, safety = r._next(lambda: pub.publish(laserscan(ranges=np.full(720, math.inf))))
-        assert blocked(safety) and blocked(front)
+        assert min(safety.ranges) == pytest.approx(4.0) and min(front.ranges) == pytest.approx(8.0)
         scan = laserscan(ranges=np.where(ranges < 2.0, -math.inf, ranges))  # REP 117: too close
         scan.range_min = 0.6  # beyond the footprint: a too-close return is not self-filtered
         front, safety = r._next(lambda: pub.publish(scan))
@@ -355,6 +355,17 @@ def test_laserscan_sectors_without_rays_or_valid_ranges_are_blocked():
             _, safety = r._next(lambda rs=ranges: pub.publish(laserscan(ranges=rs)))
             assert at(safety, 0.0) <= SectorScan.BLOCKED
             assert at(safety, 90.0) > 2.5 and at(safety, 180.0) > 2.5
+    finally:
+        r.close()
+
+
+def test_laserscan_without_ranges_blocks_with_blind_min_points_0():
+    """An empty ranges[] gives no evidence: every sector BLOCKED, even with blind.min_points 0."""
+    r = scanner(**{'blind.min_points': 0})
+    try:
+        pub = r.helper.create_publisher(LaserScan, '/test/scan', 10)
+        front, safety = r._next(lambda: pub.publish(laserscan(ranges=[])))
+        assert blocked(safety) and blocked(front)
     finally:
         r.close()
 

@@ -38,10 +38,15 @@ With `depth.enabled`, `lidar_sector_node` also subscribes a depth camera's Point
 `ranges[i] >= range_max` is free; `ranges[i] <= SectorScan.BLOCKED` (0) means blocked or
 unknown and consumers treat it as an obstacle at the robot. **Every sector is BLOCKED** when:
 
-- the LiDAR is blind: fewer than `blind.min_points` points off the robot body, or (with
+- a 3D LiDAR is blind: fewer than `blind.min_points` points off the robot body, or (with
   `blind.min_region_points`) a quarter of the view is empty;
-- a 2D scan (`laserscan`) whose plane lies outside `filter.height_min..height_max` above the
-  floor, or that leaves fewer than `blind.min_points` points in the band (a pitched body);
+- a 2D scan (`laserscan`) has no rays (an empty `ranges[]`, whatever `blind.min_points`
+  says), its plane lies outside `filter.height_min..height_max` above the floor, or fewer than
+  `blind.min_points` of its rays give evidence in the band. A ray gives evidence when its point
+  lies in the band or, with no point (`+inf`, beyond `range_max`), when its line stays in the
+  band out to `safety.range_max`; the rays on the robot body do not count. A scan that sees
+  nothing within range (open space) is therefore free, not blind. The rays without evidence (a
+  pitched body tips them onto the floor or above the band) count like NaN rays (see Parse);
 - the sensor mount TF (`robot.frames.base <- sensor`) or, with `filter.level_source: tf`, the
   roll/pitch of the base (`robot.frames.odom -> robot.frames.base`) is missing;
 - processing raised an exception, or no usable cloud arrived for `input.timeout_sec`
@@ -66,7 +71,7 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    self filter still drops that point when it lies on the footprint). NaN (REP 117: invalid)
    and a range of exactly 0 (no return, for several 2D drivers) give no point and are no
    evidence of free space; `+inf` and ranges beyond `range_max` give no point and are free. A
-   scan with no valid range is blind and blocks. The scan's rays cover `angle_min..angle_max`,
+   scan with no rays is blind and blocks. The scan's rays cover `angle_min..angle_max`,
    half an increment wider on each side, turned into the base frame by the mount rotation: a
    sector partly outside them (behind a 270° scanner) is BLOCKED, and so is a sector whose
    every part lies in a run of NaN or 0 rays (a cover on the window); a single invalid ray

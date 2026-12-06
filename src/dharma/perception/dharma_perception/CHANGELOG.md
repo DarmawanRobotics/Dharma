@@ -14,12 +14,15 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   scanner gets front and safety scans. `-inf` (REP 117: too close to measure) and ranges below
   `range_min` become a point at `range_min`, so an object against the scanner is not free;
   `+inf`, NaN, a range of exactly 0 (no return, for several 2D drivers) and ranges beyond
-  `range_max` give no point, and a scan with no valid range is blind and every sector is
-  BLOCKED. The sectors the rays do not cover (behind a 270° scanner) and the sectors wholly
-  inside a run of NaN or 0 rays are BLOCKED, not free. A scan plane outside
-  `filter.height_min..height_max` above the floor, or one that leaves fewer than
-  `blind.min_points` points in the band, is blind and blocks every sector with a reason naming
-  the band. The README states that the node takes exactly one LiDAR input and that merging
+  `range_max` give no point. NaN and 0 are no evidence; `+inf` and ranges beyond `range_max`
+  are free, so a scan that sees nothing within range (open space) is free, not blind. A scan
+  without rays (an empty `ranges[]`) is blind whatever `blind.min_points` says. The sectors the
+  rays do not cover (behind a 270° scanner) and the sectors wholly inside a run of rays without
+  evidence (NaN or 0, or tipped out of the band by a pitched body) are BLOCKED, not free. A scan
+  plane outside `filter.height_min..height_max` above the floor, or one where fewer than
+  `blind.min_points` rays give evidence in the band (a point in it, or free space along a line
+  that stays in it out to `safety.range_max`), is blind and blocks every sector with a reason
+  naming the band. The README states that the node takes exactly one LiDAR input and that merging
   several LiDARs is the robot's job.
 - `aruco_detector_node` detects the AprilTag families `tag16h5`, `tag25h9`, `tag36h10` and
   `tag36h11` (OpenCV's AprilTag dictionaries) next to the ArUco ones, with the camera -> tag
