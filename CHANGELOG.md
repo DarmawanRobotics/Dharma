@@ -87,7 +87,9 @@ versions follow [SemVer](https://semver.org).
   `charge.confirm_timeout_sec: 30.0` since the package default is 0 (dharma_navigation #14).
   `config/bringup.yaml` turns docking on for the simulator (`sim: {docking: true}`), so the sim
   keeps docking once dharma_bringup turns it off by default. A test of the template rejects an old
-  hook name in the shipped files. The Navigation and Getting Started guides name the state
+  hook name in the shipped files, and one checks that simulator docking has a charging
+  confirmation; the check that docking is on in the simulator runs in the template only, so a
+  product may turn it off. The Navigation and Getting Started guides name the state
   ENGAGING, the new hooks and the optional charging confirmation.
 - The template's `config/stack.yaml` holds only what differs from the package defaults:
   `remote_sources`, `nodes.expected: [""]`, the docking section (`tag.frame`, `goal.distance` and

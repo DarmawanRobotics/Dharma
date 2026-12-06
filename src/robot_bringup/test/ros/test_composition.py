@@ -123,11 +123,32 @@ def test_shipped_files_use_no_old_docking_name(name):
     assert sorted(set(params) & set(RENAMED)) == []
 
 
-def test_docking_runs_on_the_simulator_with_its_charging_confirmation():
-    sim = yaml.safe_load((CONFIG / 'bringup.yaml').read_text())['sim']
-    assert sim['docking'] is True
-    params = bringup.load_params(str(CONFIG / 'sim.yaml'))[stack.DOCKING_NODE]['ros__parameters']
+def sim_docking(bringup_file: Path) -> bool:
+    """Return whether bringup_file turns docking on for sim.launch.py."""
+    return (yaml.safe_load(bringup_file.read_text()) or {}).get('sim', {}).get('docking') is True
+
+
+def check_sim_docking(bringup_file: Path, sim_file: Path) -> None:
+    """Fail when the simulator docks without a charging confirmation."""
+    if not sim_docking(bringup_file):
+        return  # a product may leave docking off on the simulator
+    params = bringup.load_params(str(sim_file))[stack.DOCKING_NODE]['ros__parameters']
     assert params['charge.confirm_timeout_sec'] > 0  # the simulated battery reports charging
+
+
+@pytest.mark.skipif(PACKAGE != 'robot_bringup', reason='the template only')
+def test_the_template_docks_on_the_simulator():
+    assert sim_docking(CONFIG / 'bringup.yaml')
+
+
+def test_simulator_docking_has_its_charging_confirmation():
+    check_sim_docking(CONFIG / 'bringup.yaml', CONFIG / 'sim.yaml')
+
+
+def test_a_product_may_turn_docking_off_on_the_simulator(tmp_path):
+    product = tmp_path / 'bringup.yaml'
+    product.write_text('robot_ns: robot\nsim:\n  docking: false\n')
+    check_sim_docking(product, CONFIG / 'sim.yaml')  # a product's choice keeps its CI green
 
 
 def test_the_shipped_files_configure_only_known_nodes():
