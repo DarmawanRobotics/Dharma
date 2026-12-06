@@ -9,6 +9,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- The node sections of `config/odometry_params.yaml`, `config/fast_lio.yaml` and
+  `config/presets/fast_lio.yaml` are keyed `/**/<node>` instead of `<node>`, so the defaults
+  reach `odometry_gate`, `odometry_monitor_node` and `fastlio_mapping_node` when the stack runs
+  under a namespace; before, a namespaced node got none of them. A reader of these files looks
+  for the new keys.
 - Tidy-up: one-line docstrings (the details are in this README). No change in behaviour.
 - `from __future__ import annotations` in every module; ruff targets Python 3.8.
 - `wait_still` uses `dharma_utils.ros.compat` (`init`, `try_shutdown`, `ExternalShutdownException`)

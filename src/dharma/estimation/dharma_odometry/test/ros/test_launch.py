@@ -165,7 +165,7 @@ def test_leg_kilo_config_sets_backend(launch_module):
 def test_fast_lio_does_not_estimate_the_factory_extrinsic():
     """#8: the Mid-360 IMU is factory calibrated."""
     config = yaml.safe_load((ROOT / 'config' / 'fast_lio.yaml').read_text())
-    mapping = config['fastlio_mapping_node']['ros__parameters']['mapping']
+    mapping = config['/**/fastlio_mapping_node']['ros__parameters']['mapping']
     assert mapping['extrinsic_est_en'] is False
 
 
@@ -177,7 +177,7 @@ def test_default_params_are_known_parameters():
     config = yaml.safe_load((ROOT / 'config' / 'odometry_params.yaml').read_text())
     for section, cls in (('odometry_gate', StillConfig), ('odometry_monitor_node', MonitorConfig)):
         names = {e.name for e in entries(cls)}
-        assert set(config[section]['ros__parameters']) <= names
+        assert set(config[f'/**/{section}']['ros__parameters']) <= names
 
 
 PRESET = Path('config') / 'presets' / 'fast_lio.yaml'
@@ -219,25 +219,25 @@ def test_fast_lio_preset_names_only_known_parameters(launch_module):
 
     preset = yaml.safe_load((ROOT / PRESET).read_text())
     monitor_name = launch_module.MONITOR
-    assert set(preset) <= {'preset', '/**', monitor_name}
+    assert set(preset) <= {'preset', '/**', f'/**/{monitor_name}'}
     facts = preset['preset']['ros__parameters']
     assert set(facts) == PRESET_KEYS
     assert facts['node'] == launch_module.FAST_LIO
     assert facts['params_argument'] in DEFAULTS
     fast_lio = yaml.safe_load((ROOT / 'config' / 'fast_lio.yaml').read_text())
-    common = fast_lio[facts['node']]['ros__parameters']['common']
+    common = fast_lio[f'/**/{facts["node"]}']['ros__parameters']['common']
     for name in (facts['lidar_param'], facts['imu_param']):
         assert name.split('.', 1)[1] in common
     robot = preset['/**']['ros__parameters']['robot']
     assert set(robot) == {'odometry'} and set(robot['odometry']) <= ROBOT_ODOMETRY
-    monitor = preset.get(monitor_name, {}).get('ros__parameters', {})
+    monitor = preset.get(f'/**/{monitor_name}', {}).get('ros__parameters', {})
     assert set(flatten(monitor)) <= {e.name for e in entries(MonitorConfig)}
 
 
 def test_fast_lio_preset_keeps_the_origin_restart_rule(launch_module):
     """FAST-LIO starts over at the identity pose: its preset turns the origin rule on."""
     preset = yaml.safe_load((ROOT / PRESET).read_text())
-    monitor = preset[launch_module.MONITOR]['ros__parameters']
+    monitor = preset[f'/**/{launch_module.MONITOR}']['ros__parameters']
     assert monitor['restart'] == {'at_origin': True, 'after_gap': False}
 
 
