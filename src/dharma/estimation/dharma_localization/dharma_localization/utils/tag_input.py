@@ -61,7 +61,7 @@ class TagInput:
     def poll(self):
         """Record and fuse every fresh detection (timer)."""
         node, loc = self.node, self.node.localizer
-        if node.bridge is None:
+        if not node.odometry.ready:
             return
         session = loc.session
         frames = set(loc.tags) | (set(session.frames) if session is not None else set())
@@ -94,8 +94,8 @@ class TagInput:
     def localize_now(self) -> tuple[bool, str]:
         """Localize explicitly from the most precise known tag in view (no gate)."""
         node, loc = self.node, self.node.localizer
-        if node.bridge is None:
-            return False, 'frame bridge not ready'
+        if not node.odometry.ready:
+            return False, 'odometry not ready'
         if not loc.tags:
             return False, 'no tags loaded'
         best, reasons = None, []

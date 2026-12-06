@@ -37,6 +37,17 @@ measured by the IMU while standing still. So `odom` is **gravity-aligned** (z up
 heading) and starts at `base_link`. After `odometry/restarted` it is leveled again for the new
 start. `map → odom` is broadcast on `/tf` at `publish_hz`.
 
+How odometry reaches the node is `robot.odometry.mode`, from the robot description:
+
+| Mode     | Odometry                                                      | The node publishes                        |
+| -------- | ------------------------------------------------------------- | ----------------------------------------- |
+| `bridge` | the estimator's own TF edge `lio_odom_frame → lio_body_frame` | the leveled static bridge above (default) |
+| `tf`     | `odom → base_link` already on TF (the robot's own odometry)   | no static transform; no IMU, no leveling  |
+
+In mode `tf` the `lio_*` frames, `imu_frame` and `leveling.*` are not used, and an
+`odometry/restarted` only resets `map → odom`. Mode `topic` is not built yet: the node refuses to
+start and names the parameter.
+
 | Interface                      | Type                                            |                                                                                   |
 | ------------------------------ | ----------------------------------------------- | --------------------------------------------------------------------------------- |
 | `localization/start`           | `std_srvs/Trigger`                              | localize from a tag in view, **explicitly** (no gate)                             |
@@ -49,7 +60,7 @@ start. `map → odom` is broadcast on `/tf` at `publish_hz`.
 | `localization/tag_markers`     | `visualization_msgs/MarkerArray`, latched       | the known tags                                                                    |
 | `odometry/restarted`           | `std_msgs/Empty`                                | the odometry started over: `map → odom` and the level are void                    |
 | `initialpose`                  | `geometry_msgs/PoseWithCovarianceStamped`       | RViz 2D Pose Estimate (operator, trusted, no gate)                                |
-| `livox/imu`                    | `sensor_msgs/Imu`                               | leveling (`leveling.imu_topic`)                                                   |
+| `livox/imu`                    | `sensor_msgs/Imu`                               | leveling (`leveling.imu_topic`), mode `bridge` only                               |
 | `map`, `cloud_registered_body` | `OccupancyGrid`, `PointCloud2`                  | scan matching, only with `scan_match.enabled` (`scan_match.cloud_topic`)          |
 
 `record_tags` writes site anchors, so it refuses unless the state is `LOCALIZED`, and it never
@@ -111,6 +122,7 @@ parameter has a description, a unit and a range: `ros2 param describe /localizat
 | -------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------- |
 | `sites_dir`                                              | `~/dharma/map` (`dharma_utils.io.SITES_DIR`) | `load_tags` paths must resolve inside                   |
 | `tags_file`                                              | `""`                                         | tags file at start (`~` and `$VAR` expanded)            |
+| `robot.odometry.mode`                                    | `bridge`                                     | `bridge` or `tf`, see [Node](#node)                     |
 | `lio_odom_frame`, `lio_body_frame`, `imu_frame`          | `camera_init`, `body`, `livox_imu_frame`     | the bridge                                              |
 | `publish_hz`, `pose_hz`                                  | `20`, `10`                                   | `map → odom`, `localization/pose`                       |
 | `assume_start_origin`                                    | `false`                                      | the odometry origin is the map origin at start          |

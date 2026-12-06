@@ -9,6 +9,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `robot.odometry.mode: tf` (from the robot description): the robot's own `odom → base_link` on
+  TF is the odometry. The node then publishes no static bridge and subscribes no IMU, so
+  `base_link` no longer gets a second parent. `bridge` stays the default and behaves as before.
+  `topic` refuses to start with an error naming the parameter until it is built. The odometry
+  inputs live in `utils/odom_input.py`.
 - `console.py` (entry point `dharma.console`): the nodes and their configurations for the
   Dharma console's menuconfig (dharma_console).
 

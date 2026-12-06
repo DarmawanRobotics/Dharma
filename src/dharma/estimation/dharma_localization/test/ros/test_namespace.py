@@ -80,7 +80,7 @@ def test_imu_levels_odom_in_the_namespace(start, namespace):
     """The default IMU topic is relative: the IMU inside the namespace levels odom."""
     loc = start(namespace, {})
     assert loc.bridge_up()
-    assert loc.node.bridge.leveled
+    assert loc.node.odometry.bridge.leveled
 
 
 def test_tf_stays_global_for_a_namespaced_node(start):
