@@ -1,15 +1,20 @@
-"""The robot description every package reads: footprint, height, limits, kinematics, frames."""
+"""The robot description every package reads: body, limits, frames, sensors, odometry, driver."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 import math
+import re
 
 import numpy as np
 
 from dharma_utils.config import nested, param
 
 KINEMATICS = ('omni', 'diff')
+ODOMETRY_MODES = ('bridge', 'tf', 'topic')
+CMD_VEL_TYPES = ('twist', 'twist_stamped')
+SENSOR_NAME = re.compile(r'^[a-z][a-z0-9_]*$')
+YAML_WORDS = frozenset(('on', 'off', 'yes', 'no', 'y', 'n', 'true', 'false'))
 
 
 def fixed(default, **spec):
@@ -74,6 +79,72 @@ class Frames:
     base: str = fixed('base_link', doc='robot body frame')
 
 
+def name_problems(field: str, names: tuple[str, ...]) -> list[str]:
+    """Return the sensor names that are invalid or repeated, under field."""
+    bad = [n for n in names if not SENSOR_NAME.match(n) or n in YAML_WORDS]
+    out = [f'{field}: invalid name {n!r} (^[a-z][a-z0-9_]*$, no YAML boolean word)' for n in bad]
+    repeated = sorted({n for n in names if names.count(n) > 1})
+    if repeated:
+        out.append(f'{field}: repeated {repeated}')
+    return out
+
+
+@dataclass(frozen=True)
+class SensorNames:
+    """The described sensors by name, in order; each has a section robot.sensors.<kind>.<name>."""
+
+    lidars: tuple[str, ...] = fixed((), doc='LiDAR names; the first is the default one')
+    imus: tuple[str, ...] = fixed((), doc='IMU names')
+
+    def validate(self) -> list[str]:
+        """Return invalid or repeated names."""
+        return name_problems('lidars', self.lidars) + name_problems('imus', self.imus)
+
+
+@dataclass(frozen=True)
+class OdometrySource:
+    """Where odometry comes from: the estimator the bringup starts and how it reaches the stack."""
+
+    method: str = fixed('', doc='estimator preset the bringup starts; empty: none')
+    params_file: str = fixed(
+        '', doc="estimator file, '<package>/<path>' or absolute; empty: preset"
+    )
+    lidars: tuple[str, ...] = fixed((), doc='LiDAR names the estimator reads; first is primary')
+    imu: str = fixed('', doc='IMU name the estimator reads; empty: no IMU')
+    mode: str = fixed('bridge', choices=ODOMETRY_MODES, doc='how odometry reaches localization')
+    topic: str = fixed('', doc="nav_msgs/Odometry of the source; empty: the driver's")
+    rate_hz: float = fixed(0.0, min=0.0, max=1000.0, unit='Hz', doc='nominal rate; 0: not watched')
+    world_frame: str = fixed('', doc="bridge: the estimator's own world frame")
+    body_frame: str = fixed('', doc="bridge: the estimator's own body frame")
+    urdf_frame: str = fixed('', doc='URDF frame equal to the estimator body; empty: frame of imu')
+    cloud_topic: str = fixed(
+        '', doc='PointCloud2 for mapping and scan matching; empty: first lidar'
+    )
+
+
+@dataclass(frozen=True)
+class Driver:
+    """The robot driver's interface: its namespace and topics."""
+
+    namespace: str = fixed('robot', doc='namespace of the driver topics; may be empty')
+    cmd_vel_topic: str = fixed('cmd_vel', doc='velocity command; relative: under the namespace')
+    odom_topic: str = fixed('odom', doc='driver odometry; empty: none')
+    battery_topic: str = fixed('battery', doc='sensor_msgs/BatteryState; empty: none')
+    cmd_vel_type: str = fixed('twist', choices=CMD_VEL_TYPES, doc='message type of commands')
+
+    @staticmethod
+    def resolve(namespace: str, topic: str) -> str:
+        """Return topic as an absolute name: relative ones under namespace, empty stays empty."""
+        if not topic or topic.startswith('/'):
+            return topic
+        ns = namespace.strip('/')
+        return f'/{ns}/{topic}' if ns else f'/{topic}'
+
+    def topic(self, name: str) -> str:
+        """Return the absolute name of cmd_vel, odom or battery."""
+        return self.resolve(self.namespace, getattr(self, f'{name}_topic'))
+
+
 @dataclass(frozen=True)
 class RobotProfile:
     """One description of the robot, shared by every node through the robot.* parameters."""
@@ -86,6 +157,9 @@ class RobotProfile:
     footprint: Footprint = nested(Footprint)
     limits: Limits = nested(Limits)
     frames: Frames = nested(Frames)
+    sensors: SensorNames = nested(SensorNames)
+    odometry: OdometrySource = nested(OdometrySource)
+    driver: Driver = nested(Driver)
 
     @property
     def can_strafe(self) -> bool:
@@ -99,4 +173,9 @@ class RobotProfile:
             problems.append('limits.max_vy must be 0 for diff kinematics')
         if len({self.frames.map, self.frames.odom, self.frames.base}) < 3:
             problems.append('frames.map, frames.odom and frames.base must differ')
+        unknown = [n for n in self.odometry.lidars if n not in self.sensors.lidars]
+        if unknown:
+            problems.append(f'odometry.lidars: {unknown} not in sensors.lidars')
+        if self.odometry.imu and self.odometry.imu not in self.sensors.imus:
+            problems.append(f'odometry.imu: {self.odometry.imu!r} not in sensors.imus')
         return problems

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 
 import numpy as np
 import pytest
@@ -176,3 +177,55 @@ def test_ros_helpers_without_a_caller_are_gone():
 
     assert not hasattr(convert, 'pose_to_matrix')
     assert not hasattr(ros_time, 'stamp_age')
+
+
+def test_a_node_declares_the_sensors_of_the_robot_description(ros):
+    overrides = [
+        Parameter('robot.sensors.lidars', value=['front', 'rear']),
+        Parameter('robot.sensors.lidar.front.topic', value='/a'),
+        Parameter('robot.sensors.lidar.front.frame', value='lidar_front'),
+        Parameter('robot.sensors.lidar.rear.topic', value='/b'),
+        Parameter('robot.sensors.lidar.rear.frame', value='lidar_rear'),
+        Parameter('robot.sensors.imus', value=['main']),
+        Parameter('robot.sensors.imu.main.topic', value='/imu'),
+    ]
+    node = DharmaNode('sensors_probe', parameter_overrides=overrides)
+    try:
+        robot = node.declare_robot()
+        sensors = node.declare_sensors()  # declares robot.* once only
+        assert node.declare_robot() is robot and node.declare_sensors() is sensors
+        assert [name for name, _ in sensors.lidars] == ['front', 'rear']
+        assert sensors.lidar('rear').topic == '/b' and sensors.imu('main').topic == '/imu'
+        assert node.has_parameter('robot.sensors.lidar.rear.rate_hz')
+        change = Parameter('robot.sensors.lidar.front.topic', value='/x')
+        assert not node.set_parameters([change])[0].successful
+    finally:
+        node.destroy_node()
+
+
+def test_a_misspelt_sensor_section_stops_declare_sensors(ros):
+    overrides = [
+        Parameter('robot.sensors.lidars', value=['front']),
+        Parameter('robot.sensors.lidar.front.topic', value='/a'),
+        Parameter('robot.sensors.lidar.front.frame', value='lidar_front'),
+        Parameter('robot.sensors.lidar.fron.topic', value='/a'),
+    ]
+    node = DharmaNode('sensors_typo', parameter_overrides=overrides)
+    try:
+        with pytest.raises(ConfigError, match=re.escape('robot.sensors.lidar.fron.topic')):
+            node.declare_sensors()
+    finally:
+        node.destroy_node()
+
+
+def test_a_sensor_without_frame_stops_declare_sensors(ros):
+    overrides = [
+        Parameter('robot.sensors.lidars', value=['front']),
+        Parameter('robot.sensors.lidar.front.topic', value='/a'),
+    ]
+    node = DharmaNode('sensors_no_frame', parameter_overrides=overrides)
+    try:
+        with pytest.raises(ConfigError, match=re.escape('robot.sensors.lidar.front.frame')):
+            node.declare_sensors()
+    finally:
+        node.destroy_node()

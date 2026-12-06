@@ -6,8 +6,10 @@ from typing import TypeVar
 
 from rclpy.node import Node
 
+from dharma_utils.config import ConfigError
 from dharma_utils.log import Logger, ros_logger
-from dharma_utils.robot import RobotProfile
+from dharma_utils.robot import Imu, Lidar, RobotProfile, Sensors
+from dharma_utils.robot.sensors import IMU_SECTION, LIDAR_SECTION, imu_prefix, lidar_prefix
 from dharma_utils.ros import compat
 from dharma_utils.ros.params import LiveConfig, ParamBinder
 from dharma_utils.ros.qos import LATCHED
@@ -15,6 +17,9 @@ from dharma_utils.ros.tf import TfCache, TfPublisher
 from dharma_utils.ros.time import steady_clock
 
 T = TypeVar('T')
+
+SENSOR_SECTIONS = (f'robot.{LIDAR_SECTION}', f'robot.{IMU_SECTION}')
+"""robot.sensors.lidar. and robot.sensors.imu.: declared by declare_sensors() only."""
 
 
 class DharmaNode(Node):
@@ -28,6 +33,8 @@ class DharmaNode(Node):
         self._binder = ParamBinder(self)
         self._tf_cache: TfCache | None = None
         self._tf_publisher: TfPublisher | None = None
+        self._robot: LiveConfig[RobotProfile] | None = None
+        self._sensors: Sensors | None = None
         self._shutdown_hooks: list = []
         self._param_check = self.create_timer(0.5, self._warn_unknown_params)
 
@@ -36,8 +43,36 @@ class DharmaNode(Node):
         return self._binder.declare(cls, prefix)
 
     def declare_robot(self) -> LiveConfig[RobotProfile]:
-        """Declare the shared robot.* parameters."""
-        return self.declare_config(RobotProfile, 'robot.')
+        """Declare the shared robot.* parameters (once; later calls return the same value)."""
+        if self._robot is None:
+            self._robot = self.declare_config(RobotProfile, 'robot.')
+        return self._robot
+
+    def declare_sensors(self) -> Sensors:
+        """Declare the section of every listed sensor (once); raise ConfigError on a bad one."""
+        if self._sensors is not None:
+            return self._sensors
+        names = self.declare_robot().value.sensors
+        problems, lidars, imus = [], [], []
+        for cls, listed, prefix, out in (
+            (Lidar, names.lidars, lidar_prefix, lidars),
+            (Imu, names.imus, imu_prefix, imus),
+        ):
+            for name in listed:
+                try:
+                    out.append((name, self.declare_config(cls, prefix(name)).value))
+                except ConfigError as error:
+                    problems += error.problems
+        given = compat.parameter_overrides(self)
+        problems += [
+            f'{n}: not a field of a listed sensor (robot.sensors.lidars, robot.sensors.imus)'
+            for n in sorted(given)
+            if n.startswith(SENSOR_SECTIONS) and not self.has_parameter(n)
+        ]
+        if problems:
+            raise ConfigError(problems)
+        self._sensors = Sensors(tuple(lidars), tuple(imus))
+        return self._sensors
 
     @property
     def tf(self) -> TfCache:
@@ -121,6 +156,7 @@ class DharmaNode(Node):
     def _warn_unknown_params(self):
         self._param_check.cancel()
         given = compat.parameter_overrides(self)
-        unknown = sorted(n for n in given if not (self.has_parameter(n) or n.startswith('qos_')))
+        skipped = ('qos_', *SENSOR_SECTIONS)  # sensor sections: nodes without declare_sensors()
+        unknown = sorted(n for n in given if not (self.has_parameter(n) or n.startswith(skipped)))
         if unknown:
             self.log.warning('unknown parameters ignored (typo?)', names=','.join(unknown))

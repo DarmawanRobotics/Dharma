@@ -40,7 +40,7 @@ module other than `compat.py` reads an underscore name it does not define itself
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `math`    | angles, quaternions (x, y, z, w), SE(3) 4x4 transforms, `Pose2D` (SE(2), compose with `@`), filters (`Ema`, `SlewLimiter`, `RateMeter`, `Cusum`, `Hold`), `clamp` (NaN-safe), chi-square gates, `default_rng` / `default_rngs` (numpy 1.14+)                                                     |
 | `config`  | configuration as frozen dataclasses: `param(default, doc=, unit=, min=, max=, choices=, live=)`, `nested(...)`, `build()` validates and raises `ConfigError`                                                                                                                                     |
-| `robot`   | `RobotProfile`: kinematics, base height, footprint, motion limits, frames, shared by every node as the `robot.*` parameters, read at start and read-only afterwards                                                                                                                              |
+| `robot`   | `RobotProfile`: kinematics, base height, footprint, motion limits, frames, sensor names, odometry source and driver topics, shared by every node as the `robot.*` parameters, read at start and read-only afterwards; `robot.sensors`: one section per LiDAR and IMU (see Robot description)     |
 | `safety`  | one braking model `d = v t_r + v^2 / 2a`, swept clearance of the footprint along a translation and around a rotation, `SectorScan` semantics (blocked sectors are obstacles)                                                                                                                     |
 | `io`      | atomic writes with `.bak`, tolerant JSON reads, path guards against traversal, route CSV, site layout and fiducial files                                                                                                                                                                         |
 | `grid`    | grid geometry, distance and likelihood fields, correlative scan-to-map matching with covariance                                                                                                                                                                                                  |
@@ -48,6 +48,75 @@ module other than `compat.py` reads an underscore name it does not define itself
 | `log`     | structured logging (`log.info('scan', points=n)`, `throttle=`, `once=`, `event()`), colored console through loguru, rotated JSON lines files with `DHARMA_LOG_DIR`                                                                                                                               |
 | `ros`     | `DharmaNode` (typed parameters with live validation, logger, TF on `/tf` also in a namespace, guarded timers, shutdown hooks), `run()`, QoS profiles, message conversions, validated PointCloud2, markers, diagnostics; `ros.compat` and `ros.launch` hide the Foxy / Humble / Jazzy differences |
 | `testing` | in-process node tests (`Spinner`, `Collector`, `wait_for`), `check_package` (module size, pure `core/`, no shadowed Node members) and `check_manifest` (imports against `package.xml`)                                                                                                           |
+
+## Robot description
+
+Next to the body and the limits, `RobotProfile` describes the robot's sensors, where odometry
+comes from and the driver's interface. Every node that calls `declare_robot()` gets these
+`robot.*` parameters; all are read-only after start. Nothing in the stack reads them yet: the
+bringup and the packages switch to them one by one.
+
+In a node, `declare_robot()` declares the profile once (a second call returns the same value)
+and `declare_sensors()` declares the section of every listed sensor:
+
+```python
+sensors = self.declare_sensors()  # robot.sensors.lidar.<name>.* and robot.sensors.imu.<name>.*
+for name, lidar in sensors.lidars:
+    ...
+```
+
+It raises `ConfigError` naming the parameter for a section of a name that is not listed, an
+unknown field or a missing `topic` / `frame`. A node that never calls it does not warn about the
+sensor sections it is given (every node receives the robot file).
+
+| Parameter                                                   | Default                      | Meaning                                                                   |
+| ----------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------- |
+| `robot.sensors.lidars`                                      | `[]`                         | LiDAR names, in order; the first is the default one                       |
+| `robot.sensors.imus`                                        | `[]`                         | IMU names                                                                 |
+| `robot.odometry.method`                                     | `""`                         | estimator preset the bringup starts; empty: none                          |
+| `robot.odometry.params_file`                                | `""`                         | estimator file, `<package>/<path>` or absolute; empty: the preset's       |
+| `robot.odometry.lidars`                                     | `[]`                         | LiDAR names the estimator reads (from `sensors.lidars`); first is primary |
+| `robot.odometry.imu`                                        | `""`                         | IMU name the estimator reads (from `sensors.imus`); empty: no IMU         |
+| `robot.odometry.mode`                                       | `bridge`                     | how odometry reaches localization: `bridge`, `tf` or `topic`              |
+| `robot.odometry.topic`                                      | `""`                         | `nav_msgs/Odometry` of the source; empty: the driver's                    |
+| `robot.odometry.rate_hz`                                    | `0.0`                        | nominal rate; 0: not watched                                              |
+| `robot.odometry.world_frame`, `body_frame`                  | `""`                         | bridge: the estimator's own TF edge                                       |
+| `robot.odometry.urdf_frame`                                 | `""`                         | URDF frame equal to the estimator body; empty: the frame of `imu`         |
+| `robot.odometry.cloud_topic`                                | `""`                         | PointCloud2 for mapping and scan matching; empty: the first LiDAR         |
+| `robot.driver.namespace`                                    | `robot`                      | namespace of the driver topics; may be empty                              |
+| `robot.driver.cmd_vel_topic`, `odom_topic`, `battery_topic` | `cmd_vel`, `odom`, `battery` | relative: under the namespace; `/x`: as written; empty: none              |
+| `robot.driver.cmd_vel_type`                                 | `twist`                      | `twist` or `twist_stamped`                                                |
+
+Each listed sensor has its own section. A LiDAR, `robot.sensors.lidar.<name>.`:
+
+| Field             | Default       | Meaning                                                                      |
+| ----------------- | ------------- | ---------------------------------------------------------------------------- |
+| `topic`           | required      | the cloud topic, as the driver publishes it                                  |
+| `type`            | `pointcloud2` | input adapter name                                                           |
+| `frame`           | required      | TF frame of the points                                                       |
+| `frame_policy`    | `check`       | `check`: another header frame is rejected; `override`: the header is ignored |
+| `rate_hz`         | `10.0`        | nominal scan rate                                                            |
+| `stamp`           | `header`      | `arrival`: the sensor clock is not synchronised                              |
+| `required`        | `true`        | false: adds points, never blocks                                             |
+| `lowest_beam_deg` | `0.0`         | lowest beam in the sensor frame (-90 to 0)                                   |
+
+An IMU, `robot.sensors.imu.<name>.`: `topic` (required), `frame` (set: wins over the header),
+`rate_hz` (0: not watched).
+
+```yaml
+robot:
+  sensors:
+    lidars: [front, rear]
+    lidar:
+      front: { topic: /front/points, frame: lidar_front }
+      rear: { topic: /rear/points, frame: lidar_rear, required: false }
+```
+
+Rules: a name matches `^[a-z][a-z0-9_]*$`, is unique and is not a YAML boolean word (`on`, `no`,
+...); `[""]` is the empty list; `odometry.lidars` and `odometry.imu` name described sensors; a
+section of a name that is not listed, or an unknown field, is an error. Without ROS,
+`robot.sensors.read(values)` builds the sections from flat parameter values (the bringup) and
+`robot.sensors.known_names(values)` returns every valid `robot.*` name.
 
 ## TF
 
