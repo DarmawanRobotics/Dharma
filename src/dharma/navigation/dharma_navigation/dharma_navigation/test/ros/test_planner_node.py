@@ -155,6 +155,21 @@ def test_blocked_replans_and_blind_scan_fails(ros):
         stop_rig(planner, world, spinner)
 
 
+def test_a_replan_waits_for_the_robot_pose(ros):
+    """A robot pose late at the replan (TF lag under load) is waited for, not a failed goal."""
+    planner, world, follower, status, spinner = start_rig('planner_world_f')
+    try:
+        assert call(spinner, world.node, GoTo, 'planner/go_to', x=8.0, y=2.0, yaw=0.0).success
+        world.hidden = True
+        follower.state = NavigationStatus.BLOCKED
+        assert wait_for(lambda: last(status) in (P.REPLANNING, P.FAILED), 6.0)
+        world.hidden = False
+        assert wait_for(lambda: len(follower.paths) == 2, 3.0), status.last.message
+        assert last(status) != P.FAILED
+    finally:
+        stop_rig(planner, world, spinner)
+
+
 def test_cancel_is_not_blocked_by_a_slow_send(ros):
     """F10: cancel answers at once while go_to waits for the follower, and nothing starts."""
     planner, world, follower, status, spinner = start_rig('planner_world_c', delay=2.0)

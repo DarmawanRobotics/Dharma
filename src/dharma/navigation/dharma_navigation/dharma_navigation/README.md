@@ -79,7 +79,8 @@ or `AvoidancePolicy` (with a `Config` dataclass) and register it under the entry
 4. `navigation/set_path`, then `navigation/start`. Arrival is tested against the goal the plan
    really ends at. `BLOCKED` for `monitor.replan_after_sec` or `OFF_PATH` plans again with the
    obstacles of the safety scan, up to `monitor.max_replans`; a blind or stale safety scan is
-   never read as clear (the goal fails). Every failure after `set_path` stops the follower.
+   never read as clear (the goal fails). A replan waits up to `pose_wait_sec` for a fresh robot
+   pose, as `go_to` does. Every failure after `set_path` stops the follower.
 5. `planner/cancel` has its own callback group and is never blocked by a plan in progress; a
    cancel flag is checked between planning, `set_path` and `start`. `planner/plan` previews a
    plan without moving. The robot pose is used only when TF is younger than `tf_timeout_sec`;

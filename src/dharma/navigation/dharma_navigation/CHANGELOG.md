@@ -150,6 +150,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- A replan waits up to `pose_wait_sec` for a fresh robot pose, as `go_to` and `plan` do.
+  Before, a robot pose older than `tf_timeout_sec` at the moment of the replan (TF lagging under
+  load for half a second) ended the goal as FAILED (`robot pose unknown`). `planner/cancel` ends
+  the wait.
 - `package.xml` declares what the package imports: `rcl_interfaces` (the control check and the
   kinematics check), `ament_index_python` (launch) and `python3-yaml` (launch test). A test
   (`check_manifest` of dharma_utils) compares the imports with `package.xml`.

@@ -240,7 +240,7 @@ class PlannerNode(DharmaNode):
         elif step.action is Action.REPLAN:
             self.session.replanning(step.reason)
             self.publish_status()
-            self.walk(live=True, reason=step.reason)
+            self.walk(live=True, reason=step.reason, wait=True)
         if self.session.state is not PlannerState.FOLLOWING:
             self.log.info('goal ended', state=self.session.state.name, detail=self.session.message)
             self.publish_status()
