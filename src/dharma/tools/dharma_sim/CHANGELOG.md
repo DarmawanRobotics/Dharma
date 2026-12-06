@@ -24,7 +24,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   `robot.driver.*` parameter makes the driver topics and command type (`twist_stamped`) those
   of the description. A set `robot_ns` still wins over `robot.driver.namespace`, so the hub's
   `robot_ns:=r2` drives `/r2/cmd_vel`; the described namespace applies when `robot_ns` is
-  empty. A described empty driver topic is not used. Without a description the topics and frames are unchanged.
+  empty. A described empty driver topic is not used. A described IMU frame that the TF tree
+  already has (`base_link`, `lidar.frame`, the estimator frames, ...) is not used: the IMU keeps
+  `lidar.imu_frame` and the node warns with the field name. Without a description the topics and frames are unchanged.
 
 ### Changed
 

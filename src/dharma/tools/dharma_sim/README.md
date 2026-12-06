@@ -55,7 +55,10 @@ value:
 
 A set `robot_ns` still wins over `robot.driver.namespace`: relative driver topics go under
 `/<robot_ns>/`, as the hub builds them (its control and health use `/<robot_ns>/...`). The
-described namespace applies only when `robot_ns` is empty. Without a description the node
+described namespace applies only when `robot_ns` is empty. A described IMU frame that is already
+in the TF tree (`base_link`, `map`, `odom`, `lidar.frame`, `camera.frame`, the estimator world or
+body frame) is not used: the sim would send it as a child of `lidar.frame` and make a cycle or a
+second parent. The IMU then keeps `lidar.imu_frame`, and the node warns with the field name. Without a description the node
 behaves as before. The LiDAR sections (`robot.sensors.lidar.*`)
 are declared but not simulated: the scan is the estimator's cloud.
 

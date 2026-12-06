@@ -46,6 +46,8 @@ class SimRobotNode(DharmaNode):
         self.cfg = cfg = self.sim.config
         self.frames = self.robot.frames
         self.io = interfaces(cfg, self.robot, self.declare_sensors(), driver_given)
+        for note in self.io.notes:
+            self.log.warning('robot description not followed', reason=note)
         self.base_imu = make_transform(cfg.lidar.imu_in_base)
         self.localization: int | None = None  # LocalizationStatus.state, None: never heard
         self._collision_sent: bool | None = None

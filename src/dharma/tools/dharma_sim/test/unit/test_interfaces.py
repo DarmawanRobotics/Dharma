@@ -94,3 +94,36 @@ def test_a_set_robot_ns_wins_over_the_described_namespace():
     got = interfaces(SimConfig(robot_ns='/r2'), RobotProfile(driver=driver), Sensors(), True)
     assert (got.cmd_vel, got.odom, got.battery) == ('/r2/cmd_vel', '/wheel/odom', '/r2/battery')
     assert got.cmd_vel_type == 'twist_stamped'
+
+
+def imu_in(frame: str, **odometry):
+    """Return the interfaces for one described IMU 'main' with this frame."""
+    profile = RobotProfile(
+        sensors=SensorNames(imus=('main',)), odometry=OdometrySource(**odometry)
+    )
+    sensors = Sensors(imus=(('main', Imu(topic='/imu/data', frame=frame)),))
+    return interfaces(SimConfig(), profile, sensors, driver_given=False)
+
+
+def test_imu_frame_that_is_already_in_the_tree_is_not_used():
+    """base_link, livox_frame or the body: a static child of livox_frame would make a TF cycle."""
+    for frame, odometry in (
+        ('base_link', {}),
+        ('livox_frame', {}),
+        ('body', {}),
+        ('lio_body', {'body_frame': 'lio_body'}),
+        ('lio_world', {'world_frame': 'lio_world'}),
+        ('camera_color_optical_frame', {}),
+        ('map', {}),
+        ('odom', {}),
+    ):
+        got = imu_in(frame, **odometry)
+        assert got.imu_topic == '/imu/data', frame
+        assert got.imu_frame == 'livox_imu_frame', frame
+        assert any('robot.sensors.imu.main.frame' in note for note in got.notes), frame
+
+
+def test_imu_frame_of_its_own_is_used_without_a_note():
+    """A frame no other part of the tree uses: the IMU's own, no note."""
+    got = imu_in('airy_imu_frame')
+    assert got.imu_frame == 'airy_imu_frame' and got.notes == ()
