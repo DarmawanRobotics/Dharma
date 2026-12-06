@@ -23,6 +23,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - package.xml: `tf2_ros_py`, or `tf2_ros` on Foxy.
 - CI: Foxy in the build and test matrix.
 
+### Removed
+
+- The `sources` plugin registry in `core/sources/__init__.py`: it was filled and never queried,
+  because the node builds its inputs directly. Construct `TagSource`, `PoseEstimateSource` or
+  `ScanMatchSource` instead. No change in behaviour.
+
 ### Fixed
 
 - Topic names are relative, so the node runs in a namespace: it subscribed to `/map` and
