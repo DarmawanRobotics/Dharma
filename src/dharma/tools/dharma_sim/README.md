@@ -196,15 +196,20 @@ ros2 topic pub --once /sim/obstacles geometry_msgs/msg/PoseArray "{poses: [{posi
 | `rviz`                       | `false`                 | RViz with the [dharma_rviz](https://github.com/DarmawanRobotics/dharma_rviz) layout (a boolean word) |
 
 [config/routes/mall_loop.csv](config/routes/mall_loop.csv) is a taught loop of the mall world
-with one stop point; `site:=` copies it into the site's `routes/`. To change a value of
-`config/sim.yaml` in `params_file`, write it under `/**/sim_robot_node` (or `/**`): such a section
-reaches the node under any namespace and applies in file order on Foxy, Humble and Jazzy. A
-section under the plain name `sim_robot_node` reaches only the node at the root, so under a
-namespace (`/r1/sim_robot_node`) it is ignored. On Foxy a section under the full name
+with one stop point; `site:=` copies it into the site's `routes/`. To change a value in
+`params_file`, write it under `/**`: that section reaches the node under any namespace and wins
+over `config/sim.yaml` and over the robot profile on Foxy, Humble and Jazzy. Do not write it
+under `/**/sim_robot_node`: rcl applies each section name once, in the order the name first
+appears across the files, and a later file's values are laid over that section. The defaults
+name `/**/sim_robot_node` first and the robot profile (`config/robot.yaml` or `robot_params:=`)
+names `/**` after it, so the robot profile wins over such a section for every key it sets: every
+`robot.*` key, the limits included, would silently keep the profile's value. A section under the
+plain name `sim_robot_node` reaches only the node at the root, so under a namespace
+(`/r1/sim_robot_node`) it is ignored. On Foxy a section under the full name
 (`/r1/sim_robot_node`) beats every `/**` section whatever the file order. Foxy's rclpy matches
-only `/**` and the exact node name, so on Foxy the launch hands the node its own copy of `config/sim.yaml` (and of each
-parameter file with a `/**` section) with the values under `/**`, resolved as Humble and Jazzy
-resolve them. The launch arguments come last and win on every distro: launch_ros writes them
+only `/**` and the exact node name, so on Foxy the launch hands the node its own copy of
+`config/sim.yaml` (and of each parameter file with a `/**` section) with the values under `/**`,
+resolved as Humble and Jazzy resolve them. The launch arguments come last and win on every distro: launch_ros writes them
 under the node's full name when a namespace is pushed, and dharma_utils also writes them in a
 file under the full name, so on Foxy they beat a full-name section at the root too. The launch
 passes the namespace the node gets (its own, or the one pushed with `PushRosNamespace`) to
