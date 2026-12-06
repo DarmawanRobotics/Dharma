@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from dharma_utils.config import nested, param
+from dharma_utils.io import SITES_DIR
 
 MAX_POINTS = 20000
 
@@ -26,7 +27,7 @@ class LoaderConfig:
     """path_loader_node parameters."""
 
     sites_dir: str = param(
-        '~/dharma/map', live=False, doc='routes are loaded from inside this directory only'
+        SITES_DIR, live=False, doc='routes are loaded from inside this directory only'
     )
     route: str = param('', live=False, doc='route CSV loaded at start (inside sites_dir)')
     remember_file: str = param(
