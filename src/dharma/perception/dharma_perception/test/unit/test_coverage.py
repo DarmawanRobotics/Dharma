@@ -77,3 +77,38 @@ def test_coverage_follows_the_mount_rotation():
     flipped = Coverage(0.1, 1.0, make_transform(quat=quat_from_rpy(math.pi, 0.0, 0.0))[:3, :3])
     assert flipped.contains(np.array([-0.5, 0.5])).tolist() == [True, False]
     assert Coverage(-math.pi, math.pi, np.eye(3)).contains(np.array([3.0, -3.0])).all()
+
+
+def bare(mount, fov=None) -> Frame:
+    """A level frame of the room (inside fov) from a sensor that reports no field of view."""
+    return Frame(walls(fov=fov), mount, 0.0, np.eye(3), Pose2D())
+
+
+def test_without_a_field_of_view_a_left_out_lidar_blocks_where_no_other_had_returns():
+    """3D LiDARs: the rear one left out, the sectors the front one had no returns in BLOCKED."""
+    pipeline = SectorPipeline(PerceptionConfig(), ROBOT, sources=2)
+    front, rear = pipeline.filter(bare(FRONT, HALF)), pipeline.filter(bare(REAR, HALF))
+    assert (pipeline.merge([front, rear]).safety > BLOCKED).all()  # every LiDAR merged
+    alone = pipeline.merge([front])
+    rear_side = behind(pipeline.safety)
+    assert not alone.blocked_reason
+    assert (alone.safety[rear_side] == BLOCKED).all()
+    assert (alone.safety[~rear_side] > BLOCKED).any()
+    assert (alone.front[1:-1] > BLOCKED).all()  # the outer two: beside the mount, no returns
+
+
+def test_without_a_field_of_view_one_lidar_alone_never_blocks_by_returns():
+    """One LiDAR (sources 1) with returns ahead only: the sectors behind stay free, as before."""
+    result = SectorPipeline(PerceptionConfig(), ROBOT).process(bare(FRONT, HALF))
+    assert not result.blocked_reason
+    assert (result.safety > BLOCKED).all()
+
+
+def test_returns_on_the_robot_body_do_not_count_as_seeing():
+    """Points the self filter removes (the robot body) do not make a sector seen."""
+    body = np.array([[-0.5, 0.0, 0.0], [-0.6, 0.001, 0.0]])  # behind the front mount, on the base
+    cloud = np.vstack((walls(fov=HALF), body))
+    pipeline = SectorPipeline(PerceptionConfig(), ROBOT, sources=2)
+    front = pipeline.filter(Frame(cloud, FRONT, 0.0, np.eye(3), Pose2D()))
+    assert pipeline.merge([front]).safety[pipeline.safety.num_sectors // 2] > BLOCKED  # ahead
+    assert pipeline.merge([front]).safety[0] == BLOCKED  # behind: only the body
