@@ -5,10 +5,11 @@ from __future__ import annotations
 import time
 
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
-from geometry_msgs.msg import TransformStamped
+from geometry_msgs.msg import TransformStamped, Twist, TwistStamped
 import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
+from rclpy.qos import QoSProfile, ReliabilityPolicy
 from rclpy.serialization import serialize_message
 from sensor_msgs.msg import PointCloud2
 from tf2_ros import TransformBroadcaster
@@ -47,6 +48,7 @@ class Rig:
             Parameter('startup_grace_sec', value=0.0),
             Parameter('sensors.discover_period_sec', value=0.2),
             Parameter('tf.enabled', value=tf),
+            Parameter('driver.enabled', value=False),
             *QUIET_SYSTEM,
             *overrides,
         ]
@@ -87,6 +89,14 @@ class Rig:
             self.cloud.publish(cloud)
             self.scan.publish(SectorScan(angle_increment=0.1, range_max=10.0, ranges=[5.0] * 8))
             self.spin(1.0 / hz)
+
+    def spin_until(self, condition, seconds: float = 5.0) -> bool:
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if condition():
+                return True
+            self.spin(0.05)
+        return condition()
 
     def diagnostic(self, name: str) -> DiagnosticStatus | None:
         last = self.diagnostics.last
@@ -190,6 +200,40 @@ def test_tf_edge_with_a_steady_offset_is_a_clock_problem():
         diag = rig.diagnostic(f'tf:{parent}->{child}')
         assert diag is not None and diag.level == DiagnosticStatus.WARN
         assert 'steady (source clock offset?)' in diag.message
+    finally:
+        stop_rig(rig)
+
+
+def test_driver_contract_names_topic_type_and_qos():
+    """A1: no driver, a wrong type and an incompatible QoS each give a named error."""
+    overrides = [
+        Parameter('driver.enabled', value=True),
+        Parameter('robot.driver.namespace', value='health_driver'),
+        Parameter('robot.driver.odom_topic', value=''),
+        Parameter('robot.driver.battery_topic', value=''),
+    ]
+    rig = start_rig('health_driver', overrides=overrides)
+    topic = '/health_driver/cmd_vel'
+
+    def says(text):
+        diag = rig.diagnostic('driver:cmd_vel')
+        return diag is not None and text in diag.message
+
+    try:
+        assert rig.spin_until(lambda: says(f'no driver subscribes {topic}'))
+        assert rig.diagnostic('driver:cmd_vel').level == DiagnosticStatus.ERROR
+        assert rig.diagnostic('driver:odom') is None
+        stamped = rig.helper.create_subscription(TwistStamped, topic, lambda _: None, 10)
+        assert rig.spin_until(lambda: says('uses geometry_msgs/msg/TwistStamped'))
+        rig.helper.destroy_subscription(stamped)
+        best_effort = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
+        mux = rig.helper.create_publisher(Twist, topic, best_effort)
+        rig.helper.create_subscription(Twist, topic, lambda _: None, 10)
+        assert rig.spin_until(lambda: says('QoS incompatible'))
+        assert 'publishes best effort' in rig.diagnostic('driver:cmd_vel').message
+        rig.helper.destroy_publisher(mux)
+        assert rig.spin_until(lambda: says(f'{topic} ok'))
+        assert rig.diagnostic('driver:cmd_vel').level == DiagnosticStatus.OK
     finally:
         stop_rig(rig)
 

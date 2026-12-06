@@ -10,6 +10,7 @@ from rosidl_runtime_py.utilities import get_message
 
 from dharma_health.core.checks import Check, Issue, Level, registry
 from dharma_health.core.checks.clock import ClockCheck
+from dharma_health.core.checks.driver import DriverCheck, contracts
 from dharma_health.core.checks.nodes import NodesCheck
 from dharma_health.core.checks.scan import SafetyScanCheck
 from dharma_health.core.checks.sensors import SensorCheck
@@ -22,6 +23,7 @@ from dharma_health.core.stamp import cdr_stamp, starts_with_header
 from dharma_health.utils.convert import (
     control_input,
     diagnostic_array,
+    endpoint,
     health_status,
     localization_input,
     odometry_input,
@@ -56,6 +58,9 @@ class HealthMonitorNode(DharmaNode):
             )
         self.tf_check = TfCheck(c.tf, self._chain()) if c.tf.enabled else None
         self.clock_check = ClockCheck(c.clock) if c.clock.enabled else None
+        self.driver_check = None
+        if c.driver.enabled:
+            self.driver_check = DriverCheck(contracts(self.robot.driver), grace_until)
         self.extra_checks: list[Check] = [registry.create(name) for name in c.extra_checks]
         self.config.on_change(self.reconfigure)
         self.raw_subscriptions: dict[str, object] = {}
@@ -173,10 +178,20 @@ class HealthMonitorNode(DharmaNode):
         if self.tf_check is not None:
             self.tf_check.chain = self._chain()
             self.tf_check.observe(self.clock_now(), self.tf.edge_ages(), self._chain_age())
+        if self.driver_check is not None:
+            self._observe_driver(self.driver_check)
+
+    def _observe_driver(self, check: DriverCheck):
+        """Feed the endpoints of every driver topic and the topics of the graph."""
+        for item in check.items:
+            publishers = self.get_publishers_info_by_topic(item.topic)
+            subscriptions = self.get_subscriptions_info_by_topic(item.topic)
+            check.observe(item.topic, map(endpoint, publishers), map(endpoint, subscriptions))
+        check.topics(dict(self.get_topic_names_and_types()))
 
     def _checks(self) -> list[Check]:
         checks = [self.sensor_check, self.system_check, self.node_check, self.state_check]
-        optional = [self.scan_check, self.tf_check, self.clock_check]
+        optional = [self.scan_check, self.tf_check, self.clock_check, self.driver_check]
         return checks + [c for c in optional if c is not None] + self.extra_checks
 
     def evaluate(self) -> Report:

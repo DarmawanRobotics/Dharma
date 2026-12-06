@@ -9,6 +9,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- Driver contract check (`driver:cmd_vel`, `driver:odom`, `driver:battery`): from `robot.driver`
+  the node checks that a driver subscribes the command topic and publishes odometry and battery,
+  that every endpoint uses the expected type, and that the QoS of every publisher serves every
+  subscription. A broken contract is a warning during the start-up grace and an error after it,
+  so a driver on another topic or with another type stops the robot with a named reason instead
+  of leaving it standing still in silence. New parameter `driver.enabled` (default `true`).
 - `console.py` (entry point `dharma.console`): the nodes and their configurations for the
   Dharma console's menuconfig (dharma_console).
 - README: how the `clock:ntp` check is turned on and what it needs (chrony from the Dharma

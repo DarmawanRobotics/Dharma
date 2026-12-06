@@ -130,6 +130,13 @@ class ClockConfig:
 
 
 @dataclass(frozen=True)
+class DriverConfig:
+    """The driver contract of robot.driver: the driver on cmd_vel, odom, battery, type and QoS."""
+
+    enabled: bool = param(True, live=False, doc='check the robot.driver topics')
+
+
+@dataclass(frozen=True)
 class DegradationConfig:
     """Speed scale on health/status: errors 0, warnings by rule, otherwise 1."""
 
@@ -164,4 +171,5 @@ class HealthConfig:
     state: StateConfig = nested(StateConfig)
     tf: TfConfig = nested(TfConfig)
     clock: ClockConfig = nested(ClockConfig)
+    driver: DriverConfig = nested(DriverConfig)
     degradation: DegradationConfig = nested(DegradationConfig)
