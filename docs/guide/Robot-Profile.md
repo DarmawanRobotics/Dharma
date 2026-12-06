@@ -221,9 +221,11 @@ the file: when `driver.namespace` differs from `robot_ns`, when a driver topic d
 section, which no launch reads yet: the drivers and launch files written there are not started,
 start them elsewhere (for example with `robot_driver`). `cmd_vel_type` draws no warning: the
 control mux publishes `cmd_vel` as `Twist` or `TwistStamped`, as the file says.
-Robots with two RoboSense Airy (merged into one topic by a node of the robot), three Livox
-Mid-360 (merged by their driver, `multi_topic:=0`) or one Ouster are described in
-`src/robot_bringup/test/unit/data/`.
+Robots with two RoboSense Airy or three Livox Mid-360 (each merged into one topic by a node of
+the robot) or one Ouster are described in `src/robot_bringup/test/unit/data/`. The Livox driver
+does not merge: with `multi_topic:=0` it puts every sensor's scans and IMU on the shared
+`livox/lidar` and `livox/imu`, so the example runs it with `multi_topic:=1` (`livox/lidar_<ip>`,
+`livox/imu_<ip>`) and merges the scans on the robot.
 
 ## Frames
 
