@@ -48,10 +48,31 @@ def generate_launch_description():
 | `config/robot.yaml`         | `robot` and `sim` | the robot profile, `/**: ros__parameters: robot: {...}` (unless `robot_params` is set) |
 | `config/stack.yaml`         | `robot` and `sim` | per-node overrides of the package defaults for this robot                              |
 | `config/sim.yaml`           | `sim`             | on top of `stack.yaml` (PointCloud2 input, simulator topics)                           |
+| `config/bringup.yaml`       | `robot` and `sim` | the product's launch argument defaults (optional)                                      |
 
-Keyword arguments change the declared defaults of the product's launch, for example
-`robot('my_robot_bringup', log_level='debug')`. A keyword that names no argument of that launch
-stops it with the list of arguments. The product's `package.xml` declares only
+`config/bringup.yaml` holds the product's defaults of the launch arguments, for example its
+namespace, and a `sim:` block that only `sim` reads (it overrides the simulator defaults of the
+table below):
+
+```yaml
+robot_ns: acme
+odometry: fast_lio
+sim:
+  site: mall_loop
+  rviz: true
+```
+
+It is checked like the robot profile: a key that names no launch argument (in `sim:`, no argument
+of `sim`) or a value of the wrong type stops the launch. `sim` takes the top-level keys it
+declares too, except `site`, `sites_dir` and `fiducials`: there the simulator defaults win, so the
+simulator never loads the real robot's site or writes its sites directory. Only the `sim:` block
+changes those. Keyword arguments of the launch call change the declared defaults as well, for
+example `robot('my_robot_bringup', log_level='debug')`; a keyword that names no argument of that
+launch stops it with the list of arguments.
+
+Precedence, first wins: the command line, a set environment variable (`robot` only; a variable
+that is set but empty counts as unset), a keyword argument, `config/bringup.yaml`, the field
+default of `Options`. The product's `package.xml` declares only
 `<exec_depend>dharma_bringup</exec_depend>`: `dharma_bringup` declares the stack packages it starts.
 
 | Module                           |                                                                              |
@@ -89,7 +110,8 @@ ros2 launch my_robot_bringup sim.launch.py rviz:=true scenario:=person_crossing
 
 The environment variables are read by `robot` only; `sim` ignores them. Each default and
 description is defined once, as a field of `dharma_bringup.stack.Options`: the launch arguments
-are generated from it.
+are generated from it. The defaults shown are those of `Options`; the product's
+`config/bringup.yaml` changes them for that product.
 
 ## What the launch does
 

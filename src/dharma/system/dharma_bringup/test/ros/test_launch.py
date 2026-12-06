@@ -148,7 +148,7 @@ def test_robot_launch_reads_the_configuration_of_the_named_package(packages, mon
     assert str(product / 'config' / 'robot.yaml') in notes(actions)[0]
 
 
-def test_arguments_of_both_launch_files():
+def test_arguments_of_both_launch_files(packages):
     robot_args = set(declared(product_launch.robot(PRODUCT)))
     sim_args = set(declared(product_launch.sim(PRODUCT)))
     assert CONTRACT | {'robot_ns', 'robot_driver', 'odometry', 'site', 'sites_dir'} <= robot_args
@@ -156,7 +156,7 @@ def test_arguments_of_both_launch_files():
     assert not {'robot_driver', 'odometry'} & sim_args
 
 
-def test_argument_defaults_come_from_options():
+def test_argument_defaults_come_from_options(packages):
     """Each launch argument is a field of Options; its declared default is that field's default."""
     defaults = {
         e.name: stack.flag(e.default) if e.kind is bool else str(e.default)
@@ -176,7 +176,7 @@ def test_robot_reads_the_environment_and_sim_does_not(packages, monkeypatch):
     assert '/robot/battery:0.5:0' in health_topics(sim())
 
 
-def test_keyword_defaults_of_the_product_launch():
+def test_keyword_defaults_of_the_product_launch(packages):
     assert declared(product_launch.robot(PRODUCT, log_level='debug'))['log_level'] == 'debug'
     sim_args = declared(product_launch.sim(PRODUCT, site='hall'))
     assert (sim_args['site'], sim_args['fiducials']) == ('hall', 'false')
@@ -257,6 +257,77 @@ def test_sim_launch_adds_the_simulator(packages):
     expected = data[stack.HEALTH_NODE]['ros__parameters']['nodes']['expected']
     assert '/sim_robot_node' in expected
     assert '/fastlio_mapping_node' not in expected
+
+
+@pytest.fixture
+def product_file(packages, monkeypatch):
+    """Serve config/bringup.yaml of the stub product from data written by the test."""
+    path = packages / 'bringup.yaml'
+    served = launch_utils.share
+
+    def share(package, *parts):
+        if package == PRODUCT and parts == ('config', 'bringup.yaml'):
+            return str(path)
+        return served(package, *parts)
+
+    monkeypatch.setattr(launch_utils, 'share', share)
+    return lambda data: path.write_text(yaml.safe_dump(data))
+
+
+def test_product_file_sets_the_namespace(product_file):
+    product_file({'robot_ns': 'acme', 'log_level': 'debug', 'sim': {'site': 'hall'}})
+    robot_args = declared(product_launch.robot(PRODUCT))
+    assert (robot_args['robot_ns'], robot_args['log_level']) == ('acme', 'debug')
+    assert robot_args['site'] == ''
+    sim_args = declared(product_launch.sim(PRODUCT))
+    assert (sim_args['robot_ns'], sim_args['site']) == ('acme', 'hall')
+    assert '/acme/battery:0.5:0' in health_topics(robot())
+    assert declared(product_launch.robot(PRODUCT, robot_ns='kw'))['robot_ns'] == 'kw'
+
+
+def test_unknown_key_stops_the_launch(product_file):
+    product_file({'robot_nss': 'acme'})
+    with pytest.raises(bringup.BringupError, match=r'bringup\.yaml.*robot_nss'):
+        product_launch.robot(PRODUCT)
+    product_file({'sim': {'odometry': 'fast_lio'}})
+    with pytest.raises(bringup.BringupError, match=r'bringup\.yaml.*sim.*odometry'):
+        product_launch.sim(PRODUCT)
+    product_file({'fiducials': 'yes'})
+    with pytest.raises(bringup.BringupError, match=r'bringup\.yaml.*fiducials'):
+        product_launch.robot(PRODUCT)
+
+
+def test_set_environment_wins_over_the_file(product_file, monkeypatch):
+    product_file({'robot_ns': 'acme', 'odometry': 'leg_kilo'})
+    monkeypatch.setenv('ROBOT_NS', 'r2')
+    robot_args = declared(product_launch.robot(PRODUCT))
+    assert (robot_args['robot_ns'], robot_args['odometry']) == ('r2', 'leg_kilo')
+    assert declared(product_launch.sim(PRODUCT))['robot_ns'] == 'acme'
+
+
+def test_the_simulator_keeps_its_own_site(product_file):
+    product_file({'site': 'lobby', 'sites_dir': '~/dharma/map', 'fiducials': True})
+    robot_args = declared(product_launch.robot(PRODUCT))
+    assert (robot_args['site'], robot_args['sites_dir']) == ('lobby', '~/dharma/map')
+    sim_args = declared(product_launch.sim(PRODUCT))
+    for name in ('site', 'sites_dir', 'fiducials'):
+        assert sim_args[name] == product_launch.SIM_DEFAULTS[name]
+
+
+def test_empty_environment_keeps_the_file_value(product_file, monkeypatch):
+    product_file({'robot_driver': 'acme_driver', 'site': 'lobby'})
+    monkeypatch.setenv('ROBOT_DRIVER', '')
+    monkeypatch.setenv('SITE', '')
+    robot_args = declared(product_launch.robot(PRODUCT))
+    assert (robot_args['robot_driver'], robot_args['site']) == ('acme_driver', 'lobby')
+
+
+def test_command_line_wins(product_file, monkeypatch):
+    product_file({'robot_ns': 'acme', 'sim': {'robot_ns': 'sim_acme'}})
+    monkeypatch.setenv('ROBOT_NS', 'r2')
+    assert '/cli/battery:0.5:0' in health_topics(robot(robot_ns='cli'))
+    assert '/cli/battery:0.5:0' in health_topics(sim(robot_ns='cli'))
+    assert '/sim_acme/battery:0.5:0' in health_topics(sim())
 
 
 def health_topics(actions) -> list:

@@ -22,13 +22,15 @@ SIM_DEFAULTS = {'site': 'mall_loop', 'sites_dir': '/tmp/dharma_sim/sites', 'fidu
 SIM_OWN = {
     'world': ('', 'world file or name; empty: mall_loop'),
     'scenario': ('', 'scenario file or name; empty: none'),
-    'rviz': ('false', 'RViz (dharma_rviz)'),
+    'rviz': (False, 'RViz (dharma_rviz)'),
 }
+PRODUCT_FILE = ('config', 'bringup.yaml')  # the product's argument defaults
 
 
 def robot(package: str, **defaults) -> LaunchDescription:
     """Return the whole robot: the driver (robot_driver) and the stack with package's files."""
     _check_defaults('robot', ROBOT_ARGUMENTS, defaults)
+    defaults = {**_product_defaults(package)[0], **defaults}
     return LaunchDescription(
         [
             *lu.declare(ROBOT_ARGUMENTS, defaults),
@@ -40,9 +42,14 @@ def robot(package: str, **defaults) -> LaunchDescription:
 def sim(package: str, **defaults) -> LaunchDescription:
     """Return the stack with package's files on the simulated robot of dharma_sim."""
     _check_defaults('sim', [*SIM_ARGUMENTS, *SIM_OWN], defaults)
-    defaults = {**SIM_DEFAULTS, **defaults}
+    shared, block = _product_defaults(package)
+    shared = {k: v for k, v in shared.items() if k in SIM_ARGUMENTS}
+    # The simulator's own defaults (site, sites_dir) beat the robot's top-level keys.
+    defaults = {**shared, **SIM_DEFAULTS, **block, **defaults}
     own = [
-        DeclareLaunchArgument(name, default_value=defaults.get(name, default), description=text)
+        DeclareLaunchArgument(
+            name, default_value=defaults.get(name, lu.launch_text(default)), description=text
+        )
         for name, (default, text) in SIM_OWN.items()
     ]
     return LaunchDescription(
@@ -61,6 +68,13 @@ def _check_defaults(launch: str, names: list, defaults: dict) -> None:
         raise bringup.BringupError(
             f'{launch}(): no launch argument {", ".join(unknown)}; use {", ".join(names)}'
         )
+
+
+def _product_defaults(package: str) -> tuple[dict, dict]:
+    """Return the product's config/bringup.yaml (defaults, sim: block); empty when absent."""
+    sim_own = {name: type(default) for name, (default, _) in SIM_OWN.items()}
+    path = lu.share(package, *PRODUCT_FILE)
+    return bringup.product_defaults(path, SIM_ARGUMENTS, sim_own)
 
 
 def _robot_setup(context, package: str) -> list:
