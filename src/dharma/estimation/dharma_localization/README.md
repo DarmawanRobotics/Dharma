@@ -158,7 +158,10 @@ ros2 topic echo /localization/status
 
 Arguments: `params_file`, `robot_params`, `use_sim_time`, `log_level`, `tags_file`, `sites_dir`.
 Parameters are `[package defaults, robot_params, params_file, non-empty arguments]`: an empty
-argument never overrides a params file. In a namespace the key of a params file decides whether
+argument never overrides a params file. `use_sim_time` takes `true`, `1`, `yes`, `on` or `false`,
+`0`, `no`, `off`; any other word stops the launch with an error, and so does a `robot_params` or
+`params_file` that does not exist. The launch file builds this with `dharma_utils.ros.launch`
+(`parameters`). In a namespace the key of a params file decides whether
 it arrives, see [Namespace](#namespace). The node respawns (Humble and Jazzy; Foxy's launch
 cannot respawn).
 
