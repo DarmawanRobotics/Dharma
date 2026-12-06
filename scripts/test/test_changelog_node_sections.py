@@ -21,10 +21,11 @@ def test_the_reason_is_a_pushed_namespace_not_the_driver_namespace():
     entry = node_key_entry()
     # The stack nodes run at the root: only the driver gets namespace:=<robot_ns>.
     assert 'runs under the driver namespace' not in entry
-    assert 'pushed namespace' in entry
+    assert 'whatever namespace a product pushes' in entry
 
 
-def test_the_entry_names_the_bare_section_kept_on_foxy():
+def test_on_foxy_the_entry_names_the_per_node_copies_of_dharma_utils():
     entry = node_key_entry()
-    assert 'Foxy' in entry
-    assert 'also keeps the bare `<node>` section' in entry
+    assert 'On Foxy, whose rcl skips `/**/<node>`, the per-node copies of `dharma_utils`' in entry
+    # The bare section serves only a process that reads the file outside those copies.
+    assert 'outside `dharma_utils.ros.launch.parameters`' in entry
