@@ -122,7 +122,6 @@ composition. Details in the [package README](src/robot_bringup/README.md).
 | `scripts/dev.sh`          | dev container: `up`, `shell`, `build`, `test`, `vnc`, `down`, `clean`, `import`, `doctor`; `--distro foxy\|humble\|jazzy`                                                             |
 | `scripts/setup.sh`        | robot / dev machine: `check [component]`, `install ros tools repos livox rosdep build service`; the build stamp holds every checkout's commit                                         |
 | `scripts/provision.sh`    | the computer only (no workspace): `check`, `install ros tools livox service timesync ptp`; `setup.sh` uses it, the dev image runs it                                                  |
-| `scripts/start_tmux.sh`   | tmux session with one window per subsystem (`robot` or `sim` layout in `scripts/tmux/`)                                                                                               |
 | `scripts/brake_test.py`   | commissioning: measure the braking limits of the robot profile (`drive` on the robot, `analyze`, `demo`), see [Robot Profile](docs/guide/Robot-Profile.md#measure-the-braking-limits) |
 | `scripts/init_project.py` | turn the template into a product                                                                                                                                                      |
 | `scripts/sync_tooling.sh` | maintainers: copy `tooling/` (lint configuration, per-repository CI) into every `dharma_*` checkout                                                                                   |

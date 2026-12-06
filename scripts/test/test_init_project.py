@@ -77,6 +77,7 @@ def test_edits():
         path = f'.devcontainer/{distro}/devcontainer.json'
         text = init.edit(path, f'"name": "dharma ({distro})"', o)
         assert text == f'"name": "my_robot ({distro})"'
+    assert not [e for e in init.EDITS if 'tmux' in e[0]]
     assert 'MyRobot' in init.edit('README.md', '# Dharma', o)
     assert '[Unreleased]' in init.edit('CHANGELOG.md', '', o)
 
@@ -129,15 +130,13 @@ def test_conversion(copy):
     robot = yaml.safe_load((package / 'config' / 'robot.yaml').read_text())
     assert robot['/**']['ros__parameters']['robot']['driver']['namespace'] == 'lite3'
     assert "'ROBOT_NS='" in (copy / 'scripts' / 'provision.sh').read_text()
-    for name in ('robot.yaml', 'sim.yaml'):
-        tmux = yaml.safe_load((copy / 'scripts' / 'tmux' / name).read_text())
-        assert tmux['environment']['ROBOT_NS'] in ('', None), name
     assert '<version>0.1.0</version>' in (package / 'package.xml').read_text()
     assert '# MyRobot' in (copy / 'README.md').read_text()
     assert 'name: my_robot' in (copy / 'compose.yaml').read_text()
     for source in package.rglob('*.py'):
         py_compile.compile(str(source), doraise=True)
-    for script in ('dev.sh', 'setup.sh', 'provision.sh', 'start_tmux.sh'):
+    assert not (copy / 'scripts' / 'tmux').exists()  # no tmux layouts: the launch files start all
+    for script in ('dev.sh', 'setup.sh', 'provision.sh'):
         assert (copy / 'scripts' / script).stat().st_mode & 0o100  # still executable
     with pytest.raises(SystemExit):  # the placeholder is gone: a second run refuses
         init.main(['--name', 'MyRobot', '--package', 'mr_bringup', '--root', str(copy)])
