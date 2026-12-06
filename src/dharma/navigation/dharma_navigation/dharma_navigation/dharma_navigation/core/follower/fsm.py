@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 
 from dharma_navigation.core.config.follower import FollowerConfig
+from dharma_navigation.core.config.kinematics import for_robot
 from dharma_navigation.core.controllers.base import Command, PathController
 from dharma_navigation.core.follower.approach import FinalApproach
 from dharma_navigation.core.follower.backtrack import Backtrack, BacktrackSteps
@@ -38,6 +39,7 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps):
     """Follow a route: join it, follow it, stop at its stop points, reach its end."""
 
     def __init__(self, config: FollowerConfig, robot: RobotProfile, controller: PathController):
+        config = for_robot(config, robot)  # empty controller / avoidance_mode: from kinematics
         self.config, self.robot = config, robot
         self.controller, self.controller_name = controller, config.controller
         self.pauses = PauseReasons()
@@ -86,7 +88,7 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps):
 
     def configure(self, config: FollowerConfig):
         """Apply new parameters, keeping the route and the progress."""
-        self.config = config
+        config = self.config = for_robot(config, self.robot)
         self.supervisor.configure(config)
         self.approach = FinalApproach(config.approach, self.robot.can_strafe)
         if self.tracker is not None:

@@ -6,6 +6,14 @@ shift around obstacles, stop points and a safety supervisor, and reactive obstac
 Footprint, kinematics, limits and frames come from the shared `robot.*` parameters
 (`dharma_utils.robot.RobotProfile`); nothing robot-specific is in the code.
 
+**Kinematics: omni and diff only.** `robot.kinematics` is `omni` (vx, vy, wz: legged and
+omnidirectional bases) or `diff` (vx, wz: differential drive). Ackermann and other car-like
+bases are not supported: the final approach, docking, detours and backing up turn in place.
+With `controller` and `avoidance_mode` left empty (the default) the follower takes
+`holonomic` and `path_shift` on an omni robot, `pure_pursuit` and `reactive` on a diff robot.
+`path_shift` slides sideways and is refused on a diff robot, at start and on
+`ros2 param set`.
+
 ## Nodes
 
 | Node                      | Role                                                                                                                                                   |
@@ -91,8 +99,8 @@ follower starts over on a new route from where the robot is.
 - **Speed profile**: curvature limit, approach speed at stop points and the end, backward pass
   `v[i] <= sqrt(v[i+1]² + 2 a_dec ds)`, the braking model of `dharma_utils.safety` (reaction time
   included) before every stop, forward pass `v[i+1] <= sqrt(v[i]² + 2 a_acc ds)`.
-- **Path shift** (`avoidance_mode: path_shift`, holonomic controller): slide sideways around
-  obstacles of the 360° safety scan along a line parallel to the route, up to
+- **Path shift** (`avoidance_mode: path_shift`, omni robots, holonomic controller): slide
+  sideways around obstacles of the 360° safety scan along a line parallel to the route, up to
   `path_shift.max_offset`, keeping its side, back to the route only after
   `path_shift.return_delay_sec`. Only offsets the robot reaches from where it is without sliding
   through an obstacle beside it count (the scan sees only the near side of a person). Points
@@ -409,36 +417,36 @@ The same parameters, typed and checked, are in the Dharma console's menuconfig
 ([dharma_console](https://github.com/DarmawanRobotics/dharma_console)): `console.py` lists the
 nodes with the configurations they declare (entry point `dharma.console`).
 
-| `path_follower_node`                                        | Default            |                                                           |
-| ----------------------------------------------------------- | ------------------ | --------------------------------------------------------- |
-| `controller`                                                | `holonomic`        | any registered controller; its parameters: `<name>.*`     |
-| `avoidance_mode`                                            | `path_shift`       | `path_shift`, `reactive`, `off`                           |
-| `speed.cruise`, `speed.approach_speed`, `speed.min_speed`   | 0.4, 0.15, 0.1     | m/s, never above `robot.limits`                           |
-| `speed.accel`, `speed.decel`, `speed.lateral_accel`         | 0.3, 0.3, 0.3      | m/s², capped by `robot.limits`                            |
-| `safety.tf_timeout_sec`, `safety.tf_compensate_sec`         | 0.5, 0.1           | s                                                         |
-| `safety.scan_timeout_sec`, `safety.avoidance_timeout_sec`   | 0.5, 0.5           | s                                                         |
-| `safety.stop_margin`, `safety.blocked_timeout_sec`          | 0.3, 10.0          | m, s                                                      |
-| `safety.lateral_margin`, `safety.human_speed`               | 0.10, 0.5          | m, m/s; >= the mux `field.*` values                       |
-| `safety.pass_margin`                                        | 0.15               | m, gap to a point passed in the margin; >= `field.margin` |
-| `safety.stall_distance`, `safety.stall_yaw_deg`             | 0.1, 10.0          | m, deg: standing still (BLOCKED)                          |
-| `inspection.reverse_distance_m`, `inspection.reverse_speed` | 0.0, 0.1           | m (0: off), m/s: back up after a stop point               |
-| `safety.off_path_slow`, `safety.off_path_stop`              | 0.6, 1.5           | m                                                         |
-| `path_shift.max_offset`, `path_shift.look_ahead`            | 0.8, 2.0           | m                                                         |
-| `path_shift.max_lead`                                       | 0.25               | m, committed offset ahead of the robot                    |
-| `path_shift.patience_sec`, `path_shift.search_offset`       | 3.0, 1.5           | s, m: held with no clear offset, search this far          |
-| `path_shift.emergency_slide`                                | true               | an emergency holds only the forward motion (slide out)    |
-| `path_shift.centre_room`                                    | 0.25               | m beside the body: a tighter lane is driven in its middle |
-| `detour.after_sec`, `detour.speed`                          | 1.5, 0.25          | s stuck before a detour (0.5 at least), m/s on its run    |
-| `detour.max_angle_deg`, `detour.length`                     | 75, 2.0            | deg off the route direction, m of one straight run        |
-| `backtrack.after_sec`, `backtrack.distance`                 | 30, 1.0            | s without progress, m back along the driven path          |
-| `backtrack.speed`, `backtrack.max_attempts`                 | 0.15, 3            | m/s backing up, attempts at one place (then BLOCKED)      |
-| `control_node`                                              | `control_mux_node` | mux whose field the guard is checked against ("": off)    |
-| `approach.radius`, `approach.position_tolerance`            | 0.5, 0.05          | m                                                         |
-| `join.max_distance`                                         | 3.0                | m (0: never join)                                         |
-| `hooks.start`, `hooks.stop`, `hooks.inspection`             | `[]`               | `std_srvs/Trigger` services                               |
-| `loop_route`, `low_battery`, `critical_battery`             | false, 0.2, 0.1    |                                                           |
-| `battery_scale`                                             | 1.0                | `battery` percentage times this is 0..1 (0..100: 0.01)    |
-| `pose_wait_sec`                                             | 2                  | s, `navigation/start` waits for the robot pose            |
+| `path_follower_node`                                        | Default            |                                                                                                         |
+| ----------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------- |
+| `controller`                                                | `""`               | any registered controller; its parameters: `<name>.*`; empty: `holonomic` (omni), `pure_pursuit` (diff) |
+| `avoidance_mode`                                            | `""`               | `path_shift` (omni only), `reactive`, `off`; empty: `path_shift` (omni), `reactive` (diff)              |
+| `speed.cruise`, `speed.approach_speed`, `speed.min_speed`   | 0.4, 0.15, 0.1     | m/s, never above `robot.limits`                                                                         |
+| `speed.accel`, `speed.decel`, `speed.lateral_accel`         | 0.3, 0.3, 0.3      | m/s², capped by `robot.limits`                                                                          |
+| `safety.tf_timeout_sec`, `safety.tf_compensate_sec`         | 0.5, 0.1           | s                                                                                                       |
+| `safety.scan_timeout_sec`, `safety.avoidance_timeout_sec`   | 0.5, 0.5           | s                                                                                                       |
+| `safety.stop_margin`, `safety.blocked_timeout_sec`          | 0.3, 10.0          | m, s                                                                                                    |
+| `safety.lateral_margin`, `safety.human_speed`               | 0.10, 0.5          | m, m/s; >= the mux `field.*` values                                                                     |
+| `safety.pass_margin`                                        | 0.15               | m, gap to a point passed in the margin; >= `field.margin`                                               |
+| `safety.stall_distance`, `safety.stall_yaw_deg`             | 0.1, 10.0          | m, deg: standing still (BLOCKED)                                                                        |
+| `inspection.reverse_distance_m`, `inspection.reverse_speed` | 0.0, 0.1           | m (0: off), m/s: back up after a stop point                                                             |
+| `safety.off_path_slow`, `safety.off_path_stop`              | 0.6, 1.5           | m                                                                                                       |
+| `path_shift.max_offset`, `path_shift.look_ahead`            | 0.8, 2.0           | m                                                                                                       |
+| `path_shift.max_lead`                                       | 0.25               | m, committed offset ahead of the robot                                                                  |
+| `path_shift.patience_sec`, `path_shift.search_offset`       | 3.0, 1.5           | s, m: held with no clear offset, search this far                                                        |
+| `path_shift.emergency_slide`                                | true               | an emergency holds only the forward motion (slide out)                                                  |
+| `path_shift.centre_room`                                    | 0.25               | m beside the body: a tighter lane is driven in its middle                                               |
+| `detour.after_sec`, `detour.speed`                          | 1.5, 0.25          | s stuck before a detour (0.5 at least), m/s on its run                                                  |
+| `detour.max_angle_deg`, `detour.length`                     | 75, 2.0            | deg off the route direction, m of one straight run                                                      |
+| `backtrack.after_sec`, `backtrack.distance`                 | 30, 1.0            | s without progress, m back along the driven path                                                        |
+| `backtrack.speed`, `backtrack.max_attempts`                 | 0.15, 3            | m/s backing up, attempts at one place (then BLOCKED)                                                    |
+| `control_node`                                              | `control_mux_node` | mux whose field the guard is checked against ("": off)                                                  |
+| `approach.radius`, `approach.position_tolerance`            | 0.5, 0.05          | m                                                                                                       |
+| `join.max_distance`                                         | 3.0                | m (0: never join)                                                                                       |
+| `hooks.start`, `hooks.stop`, `hooks.inspection`             | `[]`               | `std_srvs/Trigger` services                                                                             |
+| `loop_route`, `low_battery`, `critical_battery`             | false, 0.2, 0.1    |                                                                                                         |
+| `battery_scale`                                             | 1.0                | `battery` percentage times this is 0..1 (0..100: 0.01)                                                  |
+| `pose_wait_sec`                                             | 2                  | s, `navigation/start` waits for the robot pose                                                          |
 
 | `planner_node`                                                                 | Default       |     |
 | ------------------------------------------------------------------------------ | ------------- | --- |

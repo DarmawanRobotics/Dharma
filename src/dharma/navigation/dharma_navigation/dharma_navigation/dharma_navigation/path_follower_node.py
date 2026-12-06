@@ -18,7 +18,7 @@ from dharma_interfaces.msg import (
 )
 from dharma_interfaces.srv import SetPath
 from dharma_navigation.core.config.follower import FollowerConfig
-from dharma_navigation.core.controllers import CONTROLLERS, Command, ControllerLimits
+from dharma_navigation.core.controllers import CONTROLLERS, Command
 from dharma_navigation.core.follower.fsm import Follower
 from dharma_navigation.core.follower.state import Inputs, PoseInput, ScanInput
 from dharma_navigation.core.path.processing import process
@@ -26,6 +26,7 @@ from dharma_navigation.core.path.route import Route
 from dharma_navigation.utils import conversions as conv
 from dharma_navigation.utils.control_check import ControlFieldCheck
 from dharma_navigation.utils.hooks import FollowerHooks
+from dharma_navigation.utils.kinematics import Kinematics
 from dharma_navigation.utils.outputs import FollowerOutputs
 from dharma_navigation.utils.pose_wait import wait_for_pose
 from dharma_utils.ros import COMMAND, LATCHED, SENSOR, DharmaNode, compat, run
@@ -44,6 +45,7 @@ class PathFollowerNode(DharmaNode):
             for name in CONTROLLERS.names()
         }
         self.lock = threading.RLock()
+        self.kinematics = Kinematics(self)
         self.follower = Follower(self.config.value, self.robot.value, self.make_controller())
         self.scan, self.avoidance, self.twist = None, None, None
         self.waypoints_stamp, self.last_tick = None, None
@@ -95,13 +97,8 @@ class PathFollowerNode(DharmaNode):
         return run_locked
 
     def make_controller(self, name: str | None = None):
-        """Build the configured path controller with the robot's limits."""
-        name = name or self.config.controller
-        limits = self.robot.limits
-        period = 1.0 / self.config.control_rate
-        lim = ControllerLimits(limits.max_vx, limits.max_vy if self.robot.can_strafe else 0.0,
-                               limits.max_wz, period)  # fmt: skip
-        return CONTROLLERS.create(name, self.controller_configs[name].value, lim)
+        """Build the path controller (default: the one for this robot) with its limits."""
+        return self.kinematics.controller(name)
 
     def pose_input(self) -> PoseInput | None:
         """Return the robot pose from TF with its age (frames from robot.frames)."""
@@ -253,15 +250,17 @@ class PathFollowerNode(DharmaNode):
     def on_config(self, old, new):
         """Apply new parameters (under the state lock)."""
         with self.lock:
-            self.follower.configure(new)
+            resolved = self.kinematics.config(new)
+            self.follower.configure(resolved)
             self.hooks.config = new.hooks
-            if new.controller != old.controller:
-                self.follower.set_controller(new.controller, self.make_controller(new.controller))
-            self.log.info('parameters applied', controller=new.controller)
+            name = resolved.controller
+            if name != self.follower.controller_name:
+                self.follower.set_controller(name, self.make_controller(name))
+            self.log.info('parameters applied', controller=name)
 
     def on_controller_config(self, name: str):
         """Rebuild the controller whose parameters changed."""
-        if name == self.config.controller:
+        if name == self.follower.controller_name:
             self.follower.set_controller(name, self.make_controller(name))
 
     def on_robot(self):
