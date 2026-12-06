@@ -7,7 +7,7 @@ import time
 
 from dharma_bridge import __version__
 from dharma_bridge.core.asdu import Asdu
-from dharma_bridge.core.commands import Ledger, parse_command
+from dharma_bridge.core.commands import parse_command
 from dharma_bridge.core.config import BridgeConfig
 from dharma_bridge.core.drive import Drive
 from dharma_bridge.core.elements import decode_time, encode_json, encode_time
@@ -15,6 +15,7 @@ from dharma_bridge.core.link import Ended, Link, Message, Opened, Refused
 from dharma_bridge.core.secrets import read_key, read_password
 from dharma_bridge.core.state import beacon_json, state_json, welcome_json
 from dharma_bridge.core.types import Cause, TypeId
+from dharma_bridge.utils.commands import Commands
 from dharma_bridge.utils.inputs import Inputs
 from dharma_bridge.utils.udp import Udp
 from dharma_utils.ros import DharmaNode, run
@@ -47,10 +48,10 @@ class BridgeNode(DharmaNode):
             drive_cfg.source, self._limits, drive_cfg.joy_timeout_sec, drive_cfg.status_timeout_sec
         )
         self._name = link_cfg.robot_name or self._robot.name
-        self._ledger = Ledger()
         self._seq = 0
         self._denied: dict = {}
         self._inputs = Inputs(self, self._drive, self._robot.frames)
+        self._commands = Commands(self, self._link, self._inputs, self._cfg)
         self._udp = Udp(link_cfg.bind_address, link_cfg.port)
         self.every(DRAIN_PERIOD_SEC, self._drain, steady=True)
         self.every(1.0 / self._cfg.telemetry.state_hz, self._send_state, steady=True)
@@ -84,6 +85,7 @@ class BridgeNode(DharmaNode):
             else:
                 self._on_events(self._link.receive(data, address, now))
         self._on_events(self._link.tick(now))
+        self._commands.tick(now)
         self._flush()
 
     def _flush(self):
@@ -134,7 +136,6 @@ class BridgeNode(DharmaNode):
 
     def _on_opened(self, event: Opened):
         if event.fresh:
-            self._ledger = Ledger()
             self.log.info(
                 'session opened', handheld=event.name, address=self._link.live.address[0]
             )
@@ -144,18 +145,15 @@ class BridgeNode(DharmaNode):
         return welcome_json(
             self._name,
             self._cfg.link.robot_kind,
-            self._commands(),
+            self._commands.offered(),
             [],
             self._limits,
             f'dharma_bridge {__version__}',
         )
 
-    def _commands(self) -> list:
-        """Return the named commands this bridge offers."""
-        return []
-
     def _on_ended(self, event: Ended):
         self._drive.end()
+        self._commands.reset()
         self.log.info('session ended', handheld=event.name, reason=event.reason)
 
     def _on_message(self, event: Message):
@@ -167,15 +165,7 @@ class BridgeNode(DharmaNode):
         elif asdu.type == TypeId.C_NC_NA_1:
             command = parse_command(asdu.element)
             if command is not None:
-                self._on_command(command)
-
-    def _on_command(self, command):
-        """Answer a named command once per id."""
-        repeat = self._ledger.answer(command.id)
-        if repeat is not None:
-            self._link.send(repeat)
-            return
-        self._link.send(self._ledger.finish(command.id, False, 'unknown command'))
+                self._commands.on_command(command, time.monotonic())
 
     def _send(self, kind: int, cause: int, element: bytes):
         self._link.send(Asdu(kind, cause, ((0, element),)))

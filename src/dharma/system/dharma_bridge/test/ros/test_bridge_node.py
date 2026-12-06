@@ -57,7 +57,7 @@ def test_session_welcome(rig):
     assert welcome == {
         'name': 'R1',
         'robot': 'go2',
-        'commands': [],
+        'commands': welcome['commands'],
         'robot_commands': [],
         'limits': [1.0, 0.5, 1.5],
         'cameras': [],

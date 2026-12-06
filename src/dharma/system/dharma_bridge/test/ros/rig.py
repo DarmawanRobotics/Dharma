@@ -142,3 +142,51 @@ class Rig:
         self.sock.close()
         self.node.destroy_node()
         self.helper.destroy_node()
+
+
+class FakeMux:
+    """The control mux as the bridge sees it: control/status at 2 Hz, the e-stop inputs."""
+
+    def __init__(self, rig: Rig, on_request: bool = True, engage: bool = True):
+        from std_msgs.msg import String
+        from std_srvs.srv import Trigger
+
+        from dharma_utils.ros import EVENTS
+
+        self.rig = rig
+        self.on_request, self.engage = on_request, engage
+        self.mode, self.source, self.armed = ControlStatus.MODE_AUTO, '', True
+        self.reasons: list = []
+        self.requests: list = []
+        self.engage_calls = 0
+        h = rig.helper
+        h.create_subscription(String, 'control/estop_request', self._on_request, EVENTS)
+        h.create_service(Trigger, 'control/estop/engage', self._on_engage)
+        self._timer = h.create_timer(0.5, self.publish)
+        self.publish()
+
+    def publish(self):
+        self.rig.control.publish(
+            ControlStatus(
+                mode=self.mode,
+                remote_source=self.source,
+                estop=bool(self.reasons),
+                estop_reasons=list(self.reasons),
+                armed=self.armed and not self.reasons,
+                field=ControlStatus.FIELD_CLEAR,
+            )
+        )
+
+    def _on_request(self, msg):
+        self.requests.append(msg.data)
+        if self.on_request and msg.data not in self.reasons:
+            self.reasons.append(msg.data)
+            self.publish()
+
+    def _on_engage(self, _request, response):
+        self.engage_calls += 1
+        if self.engage and 'service' not in self.reasons:
+            self.reasons.append('service')
+            self.publish()
+        response.success = self.engage
+        return response

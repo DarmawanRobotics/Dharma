@@ -68,3 +68,8 @@ follow [SemVer](https://semver.org).
 - `launch/bridge.launch.py` (arguments `params_file`, `robot_params`, `use_sim_time`,
   `log_level`), `config/bridge_params.yaml`, the console entry point (`dharma.console`), and
   node tests against a fake stack and a handheld socket (`test/ros`).
+- **Safety:** the `estop` command, accepted in any mode and with a stale `control/status`. It
+  publishes one zero for the bridge's source and the reason `<drive.source>` on
+  `control/estop_request` at once, calls `control/estop/engage` when `control/status` does not
+  report the e-stop within 0.2 s, and answers positive only once `control/status.estop` is true
+  (negative after 1 s). Not tried on a robot yet.

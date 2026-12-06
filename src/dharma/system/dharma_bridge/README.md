@@ -12,7 +12,7 @@ DharmaController app, as one remote source of the control mux.**
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-[Node](#node) · [Session](#session) · [Security](#security) · [Parameters](#parameters) ·
+[Node](#node) · [Session](#session) · [E-stop](#e-stop) · [Security](#security) · [Parameters](#parameters) ·
 [Launch](#launch) · [Build](#build) · [Docs](docs/README.md)
 
 </div>
@@ -61,13 +61,26 @@ State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav
 - **Keep-alive.** The live session ends after `link.session_timeout_sec` (3 s) without an
   authentic APDU, on a STOPDT act, or when the node stops (it sends a STOPDT act first).
 - **Test.** A test ASDU is echoed with the handheld's time.
-- **Commands.** Answered once per id and cached for the session (200 answers). An unknown
-  command fails with `unknown command`.
+- **Commands.** Answered once per id and cached for the session (200 answers); a repeat of a
+  running command is answered "running" again and never runs it twice. An unknown command fails
+  with `unknown command`. Offered today: `estop`.
 - **Discovery.** `{"t":"discover"}` is answered with a clear-text beacon (name, model, battery,
   mode, who drives) while `link.discovery` is true. A v1 `hello` is answered with the v1
   `denied`, at most once per second per address. The bridge speaks v2 only.
 - Station: ASDUs for another common address than `link.station_address` (or `0xFFFF`) are
   dropped and do not keep the session alive.
+
+## E-stop
+
+`estop` is accepted on the live session in any mode, also while `control/status` is stale. In
+the same callback the bridge publishes one zero on `control/remote/<drive.source>/cmd_vel` and
+the reason `<drive.source>` on `control/estop_request`, and answers "running". When
+`control/status` does not report the e-stop within 0.2 s it also calls `control/estop/engage`.
+The answer is positive only once `control/status.estop` is true, negative
+(`e-stop not confirmed by control/status`) after 1 s.
+
+A handheld that was told `busy` has no session and cannot stop the robot: that is the hardware
+e-stop's job.
 
 ## Security
 
