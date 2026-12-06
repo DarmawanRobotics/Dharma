@@ -35,8 +35,9 @@ planner/go_to ─► planner_node ─► path_follower_node ─► control/nav_c
 
 Geometry, kinematics, limits and frames come from the shared `robot.*` parameters (the product's
 robot params file); nothing robot-specific is in the code. Navigation never publishes the robot's
-`cmd_vel`: the follower writes `control/nav_cmd_vel` and pauses itself while `control/status`
-reports the e-stop (sticky, cleared by `navigation/resume`) or REMOTE mode.
+`cmd_vel`: the follower writes `control/nav_cmd_vel`, docking writes `control/dock_cmd_vel`, and
+the follower pauses itself while `control/status` reports the e-stop (sticky, cleared by
+`navigation/resume`) or REMOTE mode.
 
 ## Launch
 

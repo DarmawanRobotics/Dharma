@@ -43,6 +43,7 @@ class Rig:
         self.out = Collector(h, Twist, 'cmd_vel', 100)
         self.status = Collector(h, ControlStatus, 'control/status', LATCHED)
         self.nav = h.create_publisher(Twist, 'control/nav_cmd_vel', 10)
+        self.dock = h.create_publisher(Twist, 'control/dock_cmd_vel', 10)
         self.remote = {
             s: h.create_publisher(Twist, f'control/remote/{s}/cmd_vel', 10)
             for s in ('handheld', 'dashboard')
@@ -116,6 +117,7 @@ class Rig:
         """Wait for discovery (every publisher matched), the first scans and nav re-armed."""
         assert wait_for(lambda: self.scan_pub.get_subscription_count() > 0, timeout)
         assert wait_for(lambda: self.nav.get_subscription_count() > 0, timeout)
+        assert wait_for(lambda: self.dock.get_subscription_count() > 0, timeout)
         assert wait_for(lambda: self.helper.count_publishers('cmd_vel') > 0, timeout)
         for pub in (*self.remote.values(), self.request, self.hw):  # sent before they match: lost
             assert wait_for(lambda pub=pub: pub.get_subscription_count() > 0, timeout)

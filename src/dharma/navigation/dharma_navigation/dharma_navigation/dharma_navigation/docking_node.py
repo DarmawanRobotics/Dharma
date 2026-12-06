@@ -28,7 +28,7 @@ SHUTDOWN_ZERO_GAP_SEC = 0.01
 
 
 class DockingNode(DharmaNode):
-    """Docking onto a tag-marked charger; publishes control/nav_cmd_vel while it moves."""
+    """Docking onto a tag-marked charger; publishes control/dock_cmd_vel while it moves."""
 
     def __init__(self, **kwargs):
         super().__init__('docking_node', **kwargs)
@@ -40,7 +40,7 @@ class DockingNode(DharmaNode):
         self.battery: tuple[bool, float] | None = None  # (charging, monotonic time)
         group = MutuallyExclusiveCallbackGroup()
         self.hooks = dk.DockHooks(self, self.config.hooks, ReentrantCallbackGroup())
-        self.cmd_pub = self.create_publisher(Twist, 'control/nav_cmd_vel', COMMAND)
+        self.cmd_pub = self.create_publisher(Twist, 'control/dock_cmd_vel', COMMAND)
         self.status_pub = self.latched(DockingStatus, 'docking/status')
         self.goal_pub = self.create_publisher(PoseStamped, 'docking/goal', 1)
         sub = self.create_subscription

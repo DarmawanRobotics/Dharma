@@ -10,13 +10,14 @@ from rcl_interfaces.msg import SetParametersResult
 from std_msgs.msg import Bool, String
 from std_srvs.srv import Trigger
 
-from dharma_control.core.arbiter import NAV, Arbiter, ArbiterState, Mode
+from dharma_control.core.arbiter import DOCK, NAV, Arbiter, ArbiterState, Mode
 from dharma_control.core.command import ZERO, Command
 from dharma_control.core.config import FieldConfig, MuxConfig
 from dharma_control.core.field import FieldState
 from dharma_control.core.gate import Gate
 from dharma_control.utils.convert import status_msg, to_command, to_scan, to_twist
 from dharma_control.utils.log import node_logger
+from dharma_control.utils.sources import PERIOD_SEC, SourceWatch
 from dharma_interfaces.msg import ControlStatus, HealthStatus, SectorScan
 from dharma_interfaces.srv import SetMode
 from dharma_utils.ros import COMMAND, EVENTS, SENSOR, DharmaNode, run
@@ -44,6 +45,7 @@ class ControlMuxNode(DharmaNode):
         self._reported = None
         self._health_fresh: bool | None = None
         self._cmd_pub = self.create_publisher(Twist, 'cmd_vel', COMMAND)
+        self._sources = SourceWatch(self, self.log, self._arb, self._cmd_pub)
         self._status_pub = self.latched(ControlStatus, 'control/status')
         self._wire()
         self.add_shutdown_hook(self._stop_on_shutdown)
@@ -61,6 +63,7 @@ class ControlMuxNode(DharmaNode):
         """Create subscriptions, services and steady-clock timers."""
         guard = self._guarded
         self.create_subscription(Twist, 'control/nav_cmd_vel', guard(self._on_nav), COMMAND)
+        self.create_subscription(Twist, 'control/dock_cmd_vel', guard(self._on_dock), COMMAND)
         for source in self._mux.remote_sources:
             callback = guard(functools.partial(self._on_remote, source))
             self.create_subscription(Twist, f'control/remote/{source}/cmd_vel', callback, COMMAND)
@@ -80,11 +83,16 @@ class ControlMuxNode(DharmaNode):
         hold = 1.0 / self._mux.estop_hold_hz
         self.every(hold, self._hold, steady=True, on_error=self._fail)
         self.every(1.0 / self._mux.status_hz, self._status_tick, steady=True, on_error=self._fail)
+        watch = self._sources.check_publishers
+        self.every(PERIOD_SEC, watch, steady=True, on_error=self._fail)
 
     # inputs -------------------------------------------------------------------------------
 
     def _on_nav(self, msg: Twist):
         self._forward(NAV, to_command(msg))
+
+    def _on_dock(self, msg: Twist):
+        self._forward(DOCK, to_command(msg))
 
     def _on_remote(self, source: str, msg: Twist):
         self._forward(source, to_command(msg))
@@ -93,6 +101,7 @@ class ControlMuxNode(DharmaNode):
         """Arbitrate, gate and publish one command of a source."""
         mono = time.monotonic()
         out = self._arb.on_command(source, cmd, mono)
+        self._sources.on_command(source)
         if out is None:
             return
         remote = self._arb.mode is Mode.REMOTE

@@ -50,6 +50,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- **Breaking:** `docking_node` publishes on `control/dock_cmd_vel`, its own source of the
+  control mux, instead of the follower's `control/nav_cmd_vel`. It needs a dharma_control with
+  that source (same release); with an older mux docking does not move.
 - Tidy-up: one-line docstrings (the details are in the README), the detour planner split into
   one run per angle. No change in behaviour.
 - Path shift passes things beside it parallel: a point beside the body only holds the robot
