@@ -97,6 +97,9 @@ def resolve(arg, sim: bool = False):
         data = bringup.with_sensor_topic(data, stack.HEALTH_NODE, battery, defaults)
     options = replace(options, params_file=bringup.write_params(data))
     used = ', '.join(f for f in files if f)
+    odometry = None if sim else options.odometry  # sim: the simulator is the odometry
+    conflicts = bringup.description_conflicts(profile, options.robot_ns, odometry)
+    unused = bringup.unused_bringup(bringup.load_params(robot_params))
     notes = [
         LogInfo(
             msg=f'{PACKAGE}: robot {profile.name} ({profile.kinematics}), ns /{options.robot_ns}, '
@@ -106,6 +109,11 @@ def resolve(arg, sim: bool = False):
             f'parameters {robot_params}, {used}'
         ),
         *[LogInfo(msg=f'WARNING no node is called "{n}" (typo?)') for n in unknown],
+        *[LogInfo(msg=f'WARNING {c} (the launch value counts)') for c in conflicts],
+        *[
+            LogInfo(msg=f'WARNING robot file "bringup" {name}: not used yet, start it elsewhere')
+            for name in unused
+        ],
         *[
             LogInfo(msg=f'WARNING "/**" {name}: on Foxy a node section of the defaults wins')
             for name in bringup.shared_parameters(data)

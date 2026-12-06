@@ -158,6 +158,30 @@ def robot_description(path: str) -> tuple[RobotProfile, Sensors]:
     return profile, sensors
 
 
+def unused_bringup(data: dict) -> list[str]:
+    """Return the parameters of the robot file's 'bringup' section: no launch reads them yet."""
+    return sorted(flatten(data.get(BRINGUP_SECTION, {}).get('ros__parameters', {})))
+
+
+def description_conflicts(profile: RobotProfile, robot_ns: str, odometry: str | None) -> list[str]:
+    """Return where the robot file's driver namespace or odometry differ from the launch's."""
+    # The launch still acts on robot_ns and odometry (None: not compared, the simulator's own).
+    found = []
+    namespace = profile.driver.namespace.strip('/')
+    if namespace != robot_ns:
+        found.append(
+            f'the robot file says robot.driver.namespace "{namespace}", '
+            f'the launch uses robot_ns:={robot_ns}'
+        )
+    method = profile.odometry.method
+    if odometry is not None and (method or 'external') != odometry:
+        found.append(
+            f'the robot file says robot.odometry.method "{method}", '
+            f'the launch uses odometry:={odometry}'
+        )
+    return found
+
+
 def unknown_sections(data: dict, nodes: list[str]) -> list[str]:
     """Return the sections of a parameter file that match no started node (typos)."""
     known = {n.lstrip('/') for n in nodes}

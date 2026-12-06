@@ -175,7 +175,11 @@ Rules the bringup checks at launch (each stops the launch and names the paramete
 
 No node acts on these blocks yet: the package parameters (perception input, health topics,
 localization frames, the driver topics through `robot_ns`) still decide, and the template's
-values equal them. Until the bringup reads the FAST-LIO preset, the template also writes what
+values equal them. The launch warns at start where it does not follow the file: when
+`driver.namespace` differs from `robot_ns`, when `odometry.method` differs from the `odometry`
+argument (empty equals `external`), and for every parameter of the `bringup` section, which no
+launch reads yet: the drivers and launch files written there are not started, start them
+elsewhere (for example with `robot_driver`). Until the bringup reads the FAST-LIO preset, the template also writes what
 FAST-LIO publishes (`mode`, `topic`, `rate_hz`, `world_frame`, `body_frame`, `cloud_topic`).
 Robots with two RoboSense Airy, three Livox Mid-360 or one Ouster are described in
 `src/robot_bringup/test/unit/data/`.

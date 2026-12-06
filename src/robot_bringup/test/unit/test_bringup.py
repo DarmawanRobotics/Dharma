@@ -191,6 +191,43 @@ def test_robot_file_holds_only_the_shared_and_bringup_sections(tmp_path):
         bringup.robot_description(profile_file(tmp_path, one_lidar(), planner_node=planner))
 
 
+def test_unused_bringup_names_every_key_of_the_section():
+    section = {'urdf': 'u', 'launch': ['a/b.launch.py'], 'run': {'lidar': 'x'}}
+    data = {'/**': {'ros__parameters': {}}, 'bringup': {'ros__parameters': section}}
+    assert bringup.unused_bringup(data) == ['launch', 'run.lidar', 'urdf']
+    assert bringup.unused_bringup({'/**': {'ros__parameters': {}}}) == []
+
+
+def test_example_robot_bringup_sections_are_reported_unused():
+    data = bringup.load_params(str(DATA / 'airy2.yaml'))
+    assert bringup.unused_bringup(data) == ['launch', 'run', 'urdf']
+
+
+NS = 'the robot file says robot.driver.namespace "{}", the launch uses robot_ns:={}'
+ODOM = 'the robot file says robot.odometry.method "{}", the launch uses odometry:={}'
+
+
+@pytest.mark.parametrize(
+    ('name', 'robot_ns', 'odometry', 'expected'),
+    [
+        ('airy2', 'robot', 'fast_lio', []),
+        ('livox3', 'robot', 'fast_lio', [NS.format('', 'robot')]),
+        ('ouster1', 'robot', 'fast_lio', [ODOM.format('', 'fast_lio')]),
+        ('ouster1', 'robot', 'external', []),  # empty: the bringup starts no estimator
+        (
+            'airy2',
+            'fleet/r1',
+            'leg_kilo',
+            [NS.format('robot', 'fleet/r1'), ODOM.format('fast_lio', 'leg_kilo')],
+        ),
+        ('ouster1', 'robot', None, []),  # sim: the simulator is the odometry
+    ],
+)
+def test_description_conflicts_with_the_launch(name, robot_ns, odometry, expected):
+    profile, _ = bringup.robot_description(str(DATA / f'{name}.yaml'))
+    assert bringup.description_conflicts(profile, robot_ns, odometry) == expected
+
+
 def test_flatten_and_merge():
     nested = {'a': {'b': 1, 'c': {'d': 2}}, 'e': 3}
     assert bringup.flatten(nested) == {'a.b': 1, 'a.c.d': 2, 'e': 3}
