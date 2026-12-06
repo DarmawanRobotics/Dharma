@@ -49,7 +49,8 @@ What the launch does:
    (later wins, parameter by parameter), adds every started node to the health monitor's
    `nodes.expected` (names already listed there, e.g. the driver's, are kept) and the driver's
    battery `/<robot_ns>/battery:0.5:0` to its `sensors.topics` (unless that topic is listed
-   already), and reports
+   already; when no file lists `sensors.topics`, the entry is added to `dharma_health`'s default
+   topics, so the lidar and odometry stay watched), and reports
    sections that match no node (typos) and `/**` parameters besides `robot.*`: Foxy applies a
    node's own section after `/**` whatever the file order, so put overrides under the node name.
 3. Includes each package launch (`dharma_odometry`, `dharma_localization`, `dharma_perception`,
