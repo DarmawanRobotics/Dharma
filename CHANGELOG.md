@@ -91,6 +91,13 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- The template's `config/stack.yaml` holds only what differs from the package defaults:
+  `remote_sources`, `nodes.expected: [""]`, the docking section (`tag.frame`, `goal.distance` and
+  the `hooks.*` placeholders) and, in `config/sim.yaml`, `initial_pose_hz: 0.0` are gone; a
+  comment keeps that `goal.distance` is measured on the dock. A restated default hid a later
+  change of the package default. `test_shipped_overrides_differ_from_the_defaults` fails on an
+  entry equal to its package default (for `sim.yaml`, the value after `stack.yaml`); the
+  simulator's `goal.distance` is kept on purpose.
 - The template's bringup keeps only its configuration and two thin launch files:
   `launch/robot.launch.py` and `launch/sim.launch.py` call `robot('robot_bringup')` and
   `sim('robot_bringup')` of `dharma_bringup`, and `robot_bringup/stack.py`, `bringup.py`,

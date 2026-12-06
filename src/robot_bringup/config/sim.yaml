@@ -1,11 +1,8 @@
 # Overrides for the simulator (sim.launch.py), on top of stack.yaml: dharma_sim publishes the
 # registered cloud as PointCloud2, /Odometry and /livox/imu, no Livox CustomMsg and no camera.
 
-sim_robot_node:
-  ros__parameters:
-    # No true pose for localization: the stack localizes from the tag in view of the start pose
-    # (patrol_start in mall_loop), as on the robot. 1.0 sends the true pose while it is NONE.
-    initial_pose_hz: 0.0
+# sim_robot_node sends no true pose by default: the stack localizes from the tag in view of the
+# start pose (patrol_start in mall_loop), as on the robot. initial_pose_hz: 1.0 sends it.
 
 lidar_sector_node:
   ros__parameters:

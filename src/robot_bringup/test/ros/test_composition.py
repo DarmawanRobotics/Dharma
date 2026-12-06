@@ -12,12 +12,18 @@ import subprocess
 import pytest
 import yaml
 
-from dharma_bringup import bringup, launch, stack
+from dharma_bringup import bringup, launch, stack, testing
 from dharma_utils.robot import MEASURED
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT.name  # the product package: robot_bringup until init_project.py renames it
 CONFIG = ROOT / 'config'
+# Shipped overrides that restate a package default on purpose (file, 'node:parameter').
+RESTATED_ON_PURPOSE = {
+    # Pairs the simulated robot with the world's contact distance (mall_loop.yaml), so a change
+    # of the navigation default cannot make the simulator miss its contacts.
+    ('sim.yaml', 'docking_node:goal.distance'),
+}
 
 
 def load_launch(name: str):
@@ -34,19 +40,36 @@ def argument_names(description) -> list[str]:
     return [a.name for a in description.get_launch_arguments()]
 
 
-def console_nodes() -> dict[str, list[str]]:
-    """Return package -> node names of every dharma.console entry point of the built stack."""
+def console_entries() -> list[dict]:
+    """Return the nodes() dictionary of every dharma.console entry point of the built stack."""
     found = entry_points()
     group = (
         found.select(group='dharma.console')
         if hasattr(found, 'select')
         else found.get('dharma.console', [])
     )
+    return [point.load()() for point in group]
+
+
+def console_nodes() -> dict[str, list[str]]:
+    """Return package -> node names of every dharma.console entry point of the built stack."""
     out = {}
-    for point in group:
-        info = point.load()()
+    for info in console_entries():
         out.setdefault(info['package'], []).extend(n['node'] for n in info['nodes'])
     return out
+
+
+def package_defaults(below=()) -> dict:
+    """Return node -> {parameter: Entry}: the package defaults, then the files below (in order)."""
+    from ament_index_python.packages import get_package_share_directory
+
+    defaults = {}
+    under = [bringup.load_params(str(CONFIG / name)) for name in below]
+    for info in console_entries():
+        root = Path(get_package_share_directory(info['package']))
+        files = [bringup.load_params(str(root / name)) for name in info['defaults']]
+        defaults.update(testing.package_defaults(info, files + under))
+    return defaults
 
 
 @pytest.mark.parametrize(
@@ -74,6 +97,18 @@ def test_composition_node_names_match_the_packages():
         assert not missing, f'{name}: {package} starts no node {missing}'
     every = {n for names in nodes.values() for n in names}
     assert sorted(set(stack.known_sections()) - every) == []
+
+
+@pytest.mark.parametrize(('name', 'below'), [('stack.yaml', ()), ('sim.yaml', ('stack.yaml',))])
+def test_shipped_overrides_differ_from_the_defaults(name, below):
+    defaults = package_defaults(below)  # sim.yaml is merged on top of stack.yaml
+    if not defaults:
+        pytest.skip('no dharma.console entry point: the stack is not built')
+    allowed = {entry for file, entry in RESTATED_ON_PURPOSE if file == name}
+    overrides = bringup.load_params(str(CONFIG / name))
+    assert testing.restated(overrides, defaults, allowed) == []
+    # An allowed entry that no longer restates its default is stale: drop it from the list.
+    assert sorted(allowed - set(testing.restated(overrides, defaults))) == []
 
 
 def test_the_shipped_files_configure_only_known_nodes():
