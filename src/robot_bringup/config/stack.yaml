@@ -18,8 +18,7 @@ health_monitor_node:
     # robot.odometry.topic means the driver's odom_topic, a rate_hz of 0 a WARNING), keeps
     # dharma_health's other rules, and adds robot.driver.battery_topic as <topic>:0.5:0 (a
     # missing battery is a warning at full speed; none when the topic is empty). Set a list here
-    # to change an entry; listed entries win. The tmux robot layout starts health with the same
-    # lists (python3 -m robot_bringup.tmux).
+    # to change an entry; listed entries win.
     nodes:
       # The bringup adds every node it starts; list the robot driver's nodes here.
       expected: [""]
