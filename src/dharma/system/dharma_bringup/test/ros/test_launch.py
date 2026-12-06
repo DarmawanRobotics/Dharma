@@ -309,9 +309,8 @@ def test_the_simulator_keeps_its_own_site(product_file):
     product_file({'site': 'lobby', 'sites_dir': '~/dharma/map', 'fiducials': True})
     robot_args = declared(product_launch.robot(PRODUCT))
     assert (robot_args['site'], robot_args['sites_dir']) == ('lobby', '~/dharma/map')
-    sim_args = declared(product_launch.sim(PRODUCT))
-    for name in ('site', 'sites_dir', 'fiducials'):
-        assert sim_args[name] == product_launch.sim_defaults()[name]
+    sim_args, simulator = declared(product_launch.sim(PRODUCT)), product_launch.sim_defaults()
+    assert all(sim_args[n] == simulator[n] for n in ('site', 'sites_dir', 'fiducials'))
 
 
 def test_empty_environment_keeps_the_file_value(product_file, monkeypatch):
