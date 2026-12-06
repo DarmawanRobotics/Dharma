@@ -133,7 +133,8 @@ experiments/e2e/run.sh <workspace> [runs]   # launch, drive, stop; one row per r
 ```
 
 Each run starts `ros2 launch robot_bringup sim.launch.py params_file:=experiments/e2e/sim_params.yaml`
-and `e2e/drive_route.py`. It waits until localization is up, places two standing people on the mall
+and `e2e/drive_route.py`. It waits until localization is up from a tag (`patrol_start`, in view of
+the start pose; the bringup sends no true pose), places two standing people on the mall
 route (`sim/obstacles`, the simulator's default radius 0.25 m and height 1.7 m), loads the site's
 route (`navigation/load_path`), starts navigation and records the true pose (`sim/ground_truth`),
 `navigation/status`, `control/status` and `sim/collision` until the goal, a final state or the

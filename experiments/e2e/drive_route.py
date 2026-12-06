@@ -46,7 +46,7 @@ class Recorder(Node):
         self.first: float | None = None  # first ground truth stamp: the scenario clock starts
         self.nav: list[int] = []
         self.fields: Counter = Counter()
-        self.localized = False
+        self.localization = LocalizationStatus()
         self.message = ''
         self.state = -1
         self.obstacles = self.create_publisher(PoseArray, 'sim/obstacles', 1)
@@ -76,8 +76,8 @@ class Recorder(Node):
         self.fields[FIELD.get(int(msg.field), str(msg.field))] += 1
 
     def on_loc(self, msg: LocalizationStatus):
-        """Note when localization is up."""
-        self.localized = msg.state != LocalizationStatus.NONE
+        """Keep the last localization status."""
+        self.localization = msg
 
     def on_collision(self, msg: Bool):
         """Latch a collision of the simulated body."""
@@ -91,6 +91,11 @@ class Recorder(Node):
         future = client.call_async(request)
         rclpy.spin_until_future_complete(self, future, timeout_sec=timeout)
         return future.result()
+
+
+def from_a_tag(status: LocalizationStatus) -> bool:
+    """Return whether localization is up from a tag (not a pose estimate or the origin)."""
+    return status.state != LocalizationStatus.NONE and status.source.startswith('tag:')
 
 
 def spin_until(node: Recorder, condition, timeout: float) -> bool:
@@ -167,8 +172,10 @@ def main():
     args = parser.parse_args()
     rclpy.init()
     node = Recorder()
-    if not spin_until(node, lambda: node.localized, 90.0):
-        raise SystemExit('localization did not come up')
+    if not spin_until(node, lambda: from_a_tag(node.localization), 90.0):
+        last = node.localization
+        raise SystemExit(f'localization did not come up from a tag ({last.state} {last.source})')
+    node.get_logger().info(f'localized from {node.localization.source}')
     if not spin_until(node, lambda: node.obstacles.get_subscription_count() > 0, 30.0):
         raise SystemExit('the simulator does not listen on sim/obstacles')
     node.obstacles.publish(PoseArray(poses=[_pose(x, y) for x, y in PEOPLE]))

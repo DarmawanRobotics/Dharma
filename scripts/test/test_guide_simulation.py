@@ -1,4 +1,4 @@
-"""The simulator docs say why the bringup sends the true initial pose, and that it is temporary."""
+"""The simulator docs say that the bringup localizes from a tag, without the true initial pose."""
 
 from __future__ import annotations
 
@@ -9,19 +9,30 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 FILES = (
     ROOT / 'docs' / 'guide' / 'Simulation.md',
+    ROOT / 'docs' / 'guide' / 'Getting-Started.md',
     ROOT / 'src' / 'robot_bringup' / 'config' / 'sim.yaml',
 )
-# dharma_sim 0.2.0 still sends the true initial pose by default.
-WRONG = ("dharma_sim's default is 0", 'dharma_sim` sends no initial pose by default')
+# The bringup no longer asks dharma_sim for the true pose; mall_loop has a tag at the start.
+WRONG = (
+    'initial_pose_hz: 1.0` under',
+    'initial_pose_hz: 1.0\n',
+    'has the simulator send its true pose',
+    'has no tag in view',
+)
+
+
+def flat(file: Path) -> str:
+    return ' '.join(file.read_text(encoding='utf-8').lstrip('# ').split()).replace(' # ', ' ')
 
 
 @pytest.mark.parametrize('file', FILES, ids=lambda f: f.name)
-def test_dharma_sim_default_is_not_claimed_off(file):
-    text = ' '.join(file.read_text(encoding='utf-8').split())
-    assert not [w for w in WRONG if w in text]
+def test_the_bringup_is_not_said_to_send_the_true_pose(file):
+    text = file.read_text(encoding='utf-8')
+    assert not [w for w in WRONG if w in text or w in flat(file)]
 
 
 @pytest.mark.parametrize('file', FILES, ids=lambda f: f.name)
-def test_the_override_waits_for_a_tag_at_the_start_pose(file):
-    text = ' '.join(file.read_text(encoding='utf-8').lstrip('# ').split()).replace(' # ', ' ')
+def test_the_tag_in_view_of_the_start_pose_is_named(file):
+    text = flat(file)
     assert 'tag in view of the start pose' in text
+    assert 'patrol_start' in text
