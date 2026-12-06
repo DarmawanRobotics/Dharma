@@ -98,9 +98,12 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   `field.scan_clock_tolerance_sec` in the future). Any blocked or NaN sector makes it BLIND.
   AUTO: STALE or BLIND -> zero. REMOTE: the fastest point of the body is capped at
   `field.remote_degraded_speed`, and with `field.in_remote` a sector without fresh data counts
-  as blocked (an obstacle at the robot): the robot translates only toward sectors it sees. With
-  one of two LiDARs silent it creeps toward the side the other one covers; with a fully blind
-  or a stale scan it does not translate at all and may only turn in place.
+  as blocked for translation: the robot translates only toward sectors it sees. With one of two
+  LiDARs silent it creeps toward the side the other one covers; with a fully blind or a stale
+  scan it does not translate at all and may only turn in place. Turning in place does not treat
+  those sectors as blocked: with a partly blind scan the yaw rate is limited by the points that
+  are seen, with a stale scan it is only capped, so a body that is not round can swing a corner
+  into a sector without data.
 - **Command type.** `cmd_vel` is a `geometry_msgs/Twist` by default. With
   `robot.driver.cmd_vel_type: twist_stamped` it is a `geometry_msgs/TwistStamped`, stamped with
   the node clock at publishing and in `robot.frames.base`, for drivers that take only stamped
@@ -155,7 +158,8 @@ lists them too (`console.py`, entry point `dharma.console`).
 Measure `robot.limits.max_decel`, `max_yaw_accel` and `reaction_time` on the robot (worst case:
 floor, payload, battery) before it drives on its own. The mux does not start until the robot
 parameters set `robot.base_height`, every `robot.footprint.*` and every `robot.limits.*`: their
-defaults are placeholders, and the error names each field that is missing.
+defaults are placeholders, and the error names each field that is missing. Such a
+configuration error ends the launch (exit code 78) instead of a respawn loop.
 
 ## Launch
 

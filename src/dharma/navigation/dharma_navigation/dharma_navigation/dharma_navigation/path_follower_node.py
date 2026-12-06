@@ -29,7 +29,8 @@ from dharma_navigation.utils.hooks import FollowerHooks
 from dharma_navigation.utils.kinematics import Kinematics
 from dharma_navigation.utils.outputs import FollowerOutputs
 from dharma_navigation.utils.pose_wait import wait_for_pose
-from dharma_utils.ros import COMMAND, LATCHED, SENSOR, DharmaNode, compat, run
+from dharma_navigation.utils.startup import run_or_exit
+from dharma_utils.ros import COMMAND, LATCHED, SENSOR, DharmaNode, compat
 from dharma_utils.ros.time import monotonic
 
 
@@ -291,7 +292,7 @@ class PathFollowerNode(DharmaNode):
 
 def main(args=None):
     """Run the node (a second thread serves the hook clients)."""
-    run(PathFollowerNode, threads=2, args=args)
+    run_or_exit(PathFollowerNode, threads=2, args=args)
 
 
 if __name__ == '__main__':

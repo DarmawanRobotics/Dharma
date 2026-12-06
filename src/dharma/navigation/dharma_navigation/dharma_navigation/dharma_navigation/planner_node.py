@@ -19,8 +19,9 @@ from dharma_navigation.core.planning.session import Action, GoalSession, Planner
 from dharma_navigation.utils import conversions as conv
 from dharma_navigation.utils.clients import AsyncCall, call_and_wait
 from dharma_navigation.utils.pose_wait import wait_for_pose
+from dharma_navigation.utils.startup import run_or_exit
 from dharma_utils.math import Pose2D
-from dharma_utils.ros import LATCHED, SENSOR, DharmaNode, run
+from dharma_utils.ros import LATCHED, SENSOR, DharmaNode
 from dharma_utils.ros.time import monotonic
 
 
@@ -260,7 +261,7 @@ class PlannerNode(DharmaNode):
 
 def main(args=None):
     """Run the node (planning, cancel and service clients on separate threads)."""
-    run(PlannerNode, threads=4, args=args)
+    run_or_exit(PlannerNode, threads=4, args=args)
 
 
 if __name__ == '__main__':

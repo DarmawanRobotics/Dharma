@@ -14,7 +14,8 @@ from dharma_navigation.core.avoidance.base import reach_problems, travel_directi
 from dharma_navigation.core.config.avoidance import AvoidanceConfig
 from dharma_navigation.utils.conversions import avoidance_msg, scan_data
 from dharma_navigation.utils.markers import avoidance_markers
-from dharma_utils.ros import COMMAND, SENSOR, DharmaNode, run
+from dharma_navigation.utils.startup import run_or_exit
+from dharma_utils.ros import COMMAND, SENSOR, DharmaNode
 from dharma_utils.ros.time import monotonic
 
 COMMAND_TIMEOUT_SEC = 0.5  # an older control/nav_cmd_vel: forward travel
@@ -104,7 +105,7 @@ class ObstacleAvoidanceNode(DharmaNode):
 
 def main(args=None):
     """Run the node."""
-    run(ObstacleAvoidanceNode, args=args)
+    run_or_exit(ObstacleAvoidanceNode, args=args)
 
 
 if __name__ == '__main__':

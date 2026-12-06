@@ -19,9 +19,10 @@ from dharma_control.utils.convert import status_msg, to_command, to_scan
 from dharma_control.utils.log import node_logger
 from dharma_control.utils.output import CommandPublisher
 from dharma_control.utils.sources import PERIOD_SEC, SourceWatch
+from dharma_control.utils.startup import run_or_exit
 from dharma_interfaces.msg import ControlStatus, HealthStatus, SectorScan
 from dharma_interfaces.srv import SetMode
-from dharma_utils.ros import COMMAND, EVENTS, SENSOR, DharmaNode, run
+from dharma_utils.ros import COMMAND, EVENTS, SENSOR, DharmaNode
 
 INTERNAL_ERROR = 'internal error'
 WATCHDOG_PERIOD_SEC = 0.02
@@ -69,9 +70,8 @@ class ControlMuxNode(DharmaNode):
         for source in self._mux.remote_sources:
             callback = guard(functools.partial(self._on_remote, source))
             self.create_subscription(Twist, f'control/remote/{source}/cmd_vel', callback, COMMAND)
-        self.create_subscription(
-            SectorScan, 'perception/safety_scan', guard(self._on_scan), SENSOR
-        )
+        scan = guard(self._on_scan)
+        self.create_subscription(SectorScan, 'perception/safety_scan', scan, SENSOR)
         self.create_subscription(String, 'control/estop_request', guard(self._on_request), EVENTS)
         self.create_subscription(Bool, 'control/hw_estop', guard(self._on_hardware), EVENTS)
         if self._mux.use_health_limit:
@@ -292,7 +292,7 @@ class ControlMuxNode(DharmaNode):
 
 def main(args=None):
     """Run the control mux."""
-    run(ControlMuxNode, args=args)
+    run_or_exit(ControlMuxNode, args=args)
 
 
 if __name__ == '__main__':
