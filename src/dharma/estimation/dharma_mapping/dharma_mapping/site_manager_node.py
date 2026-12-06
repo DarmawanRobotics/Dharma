@@ -1,4 +1,4 @@
-"""site_manager_node: the active site (map, fiducials, routes), /map and mapping sessions."""
+"""site_manager_node: the active site (map, fiducials, routes), map and mapping sessions."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ class SiteManagerNode(MappingServices, DharmaNode):
         self._last_tags = None
         self.caller = Caller(self, self.config.service_timeout_sec)
         group = MutuallyExclusiveCallbackGroup()  # one site operation at a time
-        self._map_pub = self.latched(OccupancyGrid, '/map')
+        self._map_pub = self.latched(OccupancyGrid, 'map')
         self._status_pub = self.latched(SiteStatus, 'site/status')
         self._tags_pub = self.latched(SiteTags, 'site/tags')
         self.create_subscription(OccupancyGrid, 'mapping/grid', self._on_grid, LATCHED)
@@ -245,7 +245,7 @@ class SiteManagerNode(MappingServices, DharmaNode):
         self.site_message('tags changed in', s.problems)
 
     def _on_grid(self, msg: OccupancyGrid):
-        """Relay the live grid to /map while mapping."""
+        """Relay the live grid to map while mapping."""
         if self.mapping:
             self._map_pub.publish(msg)
 
