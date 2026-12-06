@@ -16,7 +16,7 @@ class InputConfig:
     type: str = param(
         'livox',
         live=False,
-        doc='input adapter: livox_custom (or livox), pointcloud2, or one a package registers',
+        doc='input adapter: livox_custom (or livox), pointcloud2, laserscan, or a registered one',
     )
     livox_topic: str = param('livox/lidar', live=False, doc='Livox CustomMsg topic')
     pointcloud_topic: str = param(

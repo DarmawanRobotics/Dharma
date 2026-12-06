@@ -9,6 +9,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `laserscan` input adapter (`input.type: laserscan`, on `input.pointcloud_topic`): a 2D
+  `sensor_msgs/LaserScan` becomes points in its scan plane, so a robot with a 2D safety scanner
+  gets front and safety scans. Ranges outside `range_min..range_max`, inf and NaN are dropped; a
+  scan with no valid range is blind and every sector is BLOCKED.
 - `aruco_detector_node` detects the AprilTag families `tag16h5`, `tag25h9`, `tag36h10` and
   `tag36h11` (OpenCV's AprilTag dictionaries) next to the ArUco ones, with the camera -> tag
   transform apriltag_ros gives (x right, y up, z out of the printed tag), proven on the

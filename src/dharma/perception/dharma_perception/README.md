@@ -20,12 +20,12 @@ scan for the protective field, and the camera throttled for the fiducial detecto
 
 ## Nodes
 
-| Node                                        | Subscribes                                                                                                                     | Publishes                                                                                                                            |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `lidar_sector_node`                         | `livox/lidar` (Livox CustomMsg, raw bytes, default) or `input.pointcloud_topic` (PointCloud2); TF sensor -> base, odom -> base | `perception/sector_scan` (front, avoidance), `perception/safety_scan` (360°, protective field), `perception/obstacles` (markers)     |
-| `apriltag_throttle` (`image_throttle_node`) | `in/image`, `in/camera_info`                                                                                                   | `out/image` at `rate_hz`, every `out/camera_info`                                                                                    |
-| `apriltag` (`apriltag_ros`)                 | the throttled camera (`fiducials_detector:=apriltag`)                                                                          | tag TF frames for dharma_localization                                                                                                |
-| `aruco_detector_node`                       | the throttled camera (default `fiducials_detector:=aruco`), `site/tags`                                                        | the markers declared on `site/tags` as TF frames under the camera frame, same tag convention as apriltag_ros (docking, localization) |
+| Node                                        | Subscribes                                                                                                                                                    | Publishes                                                                                                                            |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `lidar_sector_node`                         | `livox/lidar` (Livox CustomMsg, raw bytes, default) or `input.pointcloud_topic` (PointCloud2, or LaserScan with `laserscan`); TF sensor -> base, odom -> base | `perception/sector_scan` (front, avoidance), `perception/safety_scan` (360°, protective field), `perception/obstacles` (markers)     |
+| `apriltag_throttle` (`image_throttle_node`) | `in/image`, `in/camera_info`                                                                                                                                  | `out/image` at `rate_hz`, every `out/camera_info`                                                                                    |
+| `apriltag` (`apriltag_ros`)                 | the throttled camera (`fiducials_detector:=apriltag`)                                                                                                         | tag TF frames for dharma_localization                                                                                                |
+| `aruco_detector_node`                       | the throttled camera (default `fiducials_detector:=aruco`), `site/tags`                                                                                       | the markers declared on `site/tags` as TF frames under the camera frame, same tag convention as apriltag_ros (docking, localization) |
 
 With `depth.enabled`, `lidar_sector_node` also subscribes a depth camera's PointCloud2
 (`depth.topic`, see [Depth camera](#depth-camera)). Both scans are
@@ -52,7 +52,9 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    `livox`): the serialized CustomMsg is read with numpy (~1 ms per Mid-360 scan, no per-point
    Python objects, `livox_ros_driver2` only needed to subscribe). Every length is validated.
    `pointcloud2`: `dharma_utils.ros.pointcloud.read_xyz`, without all-zero points (the missing
-   returns of an organised cloud). A package adds an adapter without a
+   returns of an organised cloud). `laserscan`: a 2D `sensor_msgs/LaserScan`, each range within
+   its `range_min..range_max` a point in the scan plane (z = 0 in the scan frame); a scan with no
+   valid range is blind and blocks. A package adds an adapter without a
    fork: an `InputAdapter` subclass as an entry point in the group `dharma_perception.inputs`.
    An unknown `input.type` stops the node at start with the installed names; an adapter whose
    message package is missing logs an error and the scans stay BLOCKED.

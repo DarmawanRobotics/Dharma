@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
-from sensor_msgs.msg import PointCloud2
+from sensor_msgs.msg import LaserScan, PointCloud2
 from std_msgs.msg import Header
 
 from dharma_interfaces.msg import SectorScan
@@ -293,5 +293,29 @@ def test_input_type_names_an_adapter():
     try:
         front, _ = r.livox(np.vstack((room(), box(1.0))))
         assert min(front.ranges) == pytest.approx(1.0, abs=0.01)
+    finally:
+        r.close()
+
+
+def test_laserscan_input_gives_a_safety_scan_and_an_empty_scan_blocks():
+    """A 2D scan of a room with a box 1.2 m ahead reaches the safety scan; all inf is blind."""
+    r = Rig(**{'input.type': 'laserscan', 'input.pointcloud_topic': '/test/scan'})
+    try:
+        pub = r.helper.create_publisher(LaserScan, '/test/scan', 10)
+        n = 720
+        ranges = np.full(n, 3.0)
+        ranges[n // 2 - 3 : n // 2 + 4] = 1.2  # angle 0 is index n / 2
+        scan = LaserScan(
+            header=Header(frame_id='livox_frame'), angle_min=-math.pi,
+            angle_increment=2.0 * math.pi / n, range_min=0.1, range_max=30.0,
+            ranges=ranges.tolist(),
+        )  # fmt: skip
+        front, safety = r._next(lambda: pub.publish(scan))
+        assert not blocked(safety)
+        assert min(safety.ranges) == pytest.approx(1.2, abs=0.01)
+        assert min(front.ranges) == pytest.approx(1.2, abs=0.01)
+        scan.ranges = [math.inf] * n
+        front, safety = r._next(lambda: pub.publish(scan))
+        assert blocked(safety) and blocked(front)
     finally:
         r.close()

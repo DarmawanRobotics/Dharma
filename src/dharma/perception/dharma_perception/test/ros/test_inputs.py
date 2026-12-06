@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import ast
+import math
 from pathlib import Path
 import sys
 
 from livox_pack import pack
 import numpy as np
 import pytest
-from sensor_msgs.msg import PointCloud2
+from sensor_msgs.msg import LaserScan, PointCloud2
 from std_msgs.msg import Header
 
 from dharma_perception.core.config import FilterConfig, PerceptionConfig
@@ -23,9 +24,9 @@ DUST = np.tile([[1.0, 0.0, -0.2]], (5, 1))
 
 
 def test_built_in_adapters_are_registered():
-    """pointcloud2 and livox_custom are known by name and implement InputAdapter."""
-    assert {'pointcloud2', 'livox_custom'} <= set(INPUTS.names())
-    for name in ('pointcloud2', 'livox_custom'):
+    """pointcloud2, livox_custom and laserscan are known by name and implement InputAdapter."""
+    assert {'pointcloud2', 'livox_custom', 'laserscan'} <= set(INPUTS.names())
+    for name in ('pointcloud2', 'livox_custom', 'laserscan'):
         assert issubclass(INPUTS.get(name), InputAdapter)
 
 
@@ -54,6 +55,25 @@ def test_pointcloud2_adapter_drops_all_zero_points():
     msg.row_step = msg.point_step * len(WALL)
     cloud = INPUTS.create('pointcloud2', PerceptionConfig()).read(msg)
     np.testing.assert_allclose(cloud.xyz, WALL, atol=1e-6)
+
+
+def test_laserscan_adapter_turns_ranges_into_points():
+    """Each valid range becomes a point in the scan plane; inf, NaN and out-of-limits do not."""
+    adapter = INPUTS.create('laserscan', PerceptionConfig())
+    assert adapter.message_type() is LaserScan and not adapter.raw
+    scan = LaserScan(
+        header=Header(frame_id='laser', stamp=to_stamp(4.25)),
+        angle_min=-math.pi / 2.0,
+        angle_increment=math.pi / 2.0,
+        range_min=0.05,
+        range_max=10.0,
+        ranges=[1.0, math.inf, 2.0, math.nan, 0.01, 12.0],
+    )
+    cloud = adapter.read(scan)
+    assert cloud.frame_id == 'laser' and cloud.stamp == pytest.approx(4.25)
+    np.testing.assert_allclose(cloud.xyz, [[0.0, -1.0, 0.0], [0.0, 2.0, 0.0]], atol=1e-6)
+    scan.ranges = [math.inf] * 6
+    assert adapter.read(scan).xyz.shape == (0, 3)  # nothing seen: blind, not free
 
 
 def test_malformed_pointcloud2_raises_an_input_error():
