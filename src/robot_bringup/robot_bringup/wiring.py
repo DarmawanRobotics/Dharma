@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field, fields
 
 from dharma_utils.robot import RobotProfile, Sensors
-from robot_bringup.bringup import WILDCARD, BringupError, flatten, merge
+from robot_bringup.bringup import BringupError
+from robot_bringup.params import WILDCARD, flatten, merge, node_sections
 
 PRESET_SECTION = 'preset'  # read by the bringup only
 HEALTH_LIDAR_SHARE = 0.5  # a LiDAR below half its rate is a health warning
@@ -34,6 +35,7 @@ class Wiring:
     sensor_topics: list = field(default_factory=list)
     sensor_rules: list = field(default_factory=list)
     odometry_arguments: dict = field(default_factory=dict)
+    tf_edges: list = field(default_factory=list)  # health tf.edges: 'parent->child'
 
 
 def read_preset(data: dict) -> Preset:
@@ -54,7 +56,7 @@ def robot_with_preset(robot: dict, preset: dict) -> dict:
 
 def preset_nodes(preset: dict) -> dict:
     """Return the preset's node sections (below the stack file)."""
-    return {k: v for k, v in preset.items() if k not in (PRESET_SECTION, WILDCARD)}
+    return node_sections({k: v for k, v in preset.items() if k not in (PRESET_SECTION, WILDCARD)})
 
 
 def check(profile: RobotProfile, sensors: Sensors, preset: Preset | None) -> None:
@@ -102,7 +104,10 @@ def derive(profile: RobotProfile, sensors: Sensors, preset: Preset | None) -> Wi
     put('lidar_sector_node', f'input.{topic_name}', lidar.topic)
     put('lidar_sector_node', 'input.frame', lidar.frame)
     put('lidar_sector_node', 'memory.lower_fov_deg', lidar.lowest_beam_deg)
-    return Wiring(nest(params), topics, rules, arguments)
+    odometry = profile.odometry
+    bridge = odometry.mode == 'bridge' and odometry.world_frame and odometry.body_frame
+    edges = [f'{odometry.world_frame}->{odometry.body_frame}'] if bridge else []
+    return Wiring(nest(params), topics, rules, arguments, edges)
 
 
 def _health(profile: RobotProfile, sensors: Sensors) -> tuple[list, list]:
@@ -187,6 +192,7 @@ def unite(product: list, derived: list, key) -> list:
 def overridden(derived: dict, files: dict) -> list[str]:
     """Return 'node name' for every derived parameter a parameter file sets as well."""
     found = []
+    files = node_sections(files)
     for node, section in derived.items():
         written = flatten(files.get(node, {}).get('ros__parameters', {}))
         found += [f'{node} {n}' for n in flatten(section['ros__parameters']) if n in written]

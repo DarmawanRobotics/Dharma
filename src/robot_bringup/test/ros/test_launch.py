@@ -19,7 +19,10 @@ from robot_bringup import bringup, launch_utils, stack
 ROOT = Path(__file__).resolve().parents[2]
 CONTRACT = {'params_file', 'robot_params', 'use_sim_time', 'log_level'}
 # dharma_health's defaults as the stub share serves them (config/health_params.yaml).
-HEALTH = {'sensors': {'topics': ['/livox/lidar:5.0', '/Odometry:8.0']}}
+HEALTH = {
+    'sensors': {'topics': ['/livox/lidar:5.0', '/Odometry:8.0']},
+    'degradation': {'rules': ['sensor:/livox/lidar=0.5', 'sensor:/Odometry=0.5', 'tf:*=0.5']},
+}
 STUB = """from launch import LaunchDescription
 
 
@@ -280,6 +283,24 @@ def test_health_follows_the_robot_file_not_the_package_defaults(packages):
     ]
 
 
+def test_the_robot_file_picks_the_estimator(packages):
+    launch = load_launch('robot.launch.py')
+    robot = ROOT / 'test' / 'unit' / 'data' / 'ouster1.yaml'  # method "": none started
+    actions = launch.launch_setup(context(robot_params=str(robot)))
+    assert include_arguments(actions, 'dharma_odometry')['method'] == 'external'
+    params = merged_parameters(actions)[stack.HEALTH_NODE]['ros__parameters']
+    assert '/fastlio_mapping_node' not in params['nodes']['expected']
+    assert params['tf']['edges'] == ['lio_init->lio_body']
+    notes = [text(a.msg) for a in actions if isinstance(a, LogInfo)]
+    assert not [n for n in notes if 'robot.odometry.method' in n], notes
+    shipped = launch.launch_setup(context())
+    assert include_arguments(shipped, 'dharma_odometry')['method'] == 'fast_lio'
+    chosen = launch.launch_setup(context(robot_params=str(robot), odometry='leg_kilo'))
+    assert include_arguments(chosen, 'dharma_odometry')['method'] == 'leg_kilo'
+    notes = [text(a.msg) for a in chosen if isinstance(a, LogInfo)]
+    assert any('robot.odometry.method ""' in n and 'odometry:=leg_kilo' in n for n in notes)
+
+
 def test_robot_launch_wires_the_estimator_preset(packages):
     actions = load_launch('robot.launch.py').launch_setup(context())
     data = merged_parameters(actions)
@@ -290,8 +311,11 @@ def test_robot_launch_wires_the_estimator_preset(packages):
         'camera_init',
         'livox_imu_frame',
     )
-    monitor = [v for k, v in data.items() if k.split('/')[-1] == 'odometry_monitor_node']
-    assert any(m['ros__parameters'].get('restart', {}).get('at_origin') for m in monitor)
+    # The preset's node sections ('<node>' or '/**/<node>') merge into one section per node.
+    assert data['odometry_monitor_node']['ros__parameters']['restart']['at_origin'] is True
+    assert not [k for k in data if k != '/**' and '/' in k], list(data)
+    notes = [text(a.msg) for a in actions if isinstance(a, LogInfo)]
+    assert not [n for n in notes if 'no node is called' in n], notes
     arguments = include_arguments(actions, 'dharma_odometry')
     robot = bringup.load_params(arguments['robot_params'])['/**']['ros__parameters']['robot']
     assert robot['odometry']['topic'] == '/Odometry'  # the preset's, for every node

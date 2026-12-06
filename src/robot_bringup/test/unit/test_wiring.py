@@ -80,6 +80,7 @@ def test_todays_robot_gives_todays_values(tmp_path):
         'memory.lower_fov_deg': -7.0,
     }
     assert out.odometry_arguments == {}
+    assert out.tf_edges == ['camera_init->body']  # health: the estimator keeps publishing
 
 
 def console_names() -> dict[str, set[str]]:
@@ -118,6 +119,10 @@ def test_an_external_estimator_is_wired_from_the_robot_file(tmp_path):
         'memory.lower_fov_deg': -22.5,
     }
     assert 'fastlio_mapping_node' not in out.params
+    assert out.tf_edges == ['lio_init->lio_body']
+    data = bringup.load_params(str(DATA / 'ouster1.yaml'))
+    data['/**']['ros__parameters']['robot']['odometry']['mode'] = 'topic'
+    assert derive(tmp_path, data).tf_edges == []  # odometry by topic: no estimator TF to watch
 
 
 @pytest.mark.parametrize('name', ['airy2', 'livox3'])
@@ -212,3 +217,20 @@ def test_unite_keeps_the_product_entry():
         '/extra:1.0',
         '/Odometry:8.0',
     ]
+
+
+def test_wildcard_node_sections_count_as_the_node(tmp_path):
+    # Presets and stack files may key a node '/**/<node>' (runs under any namespace) or '/<node>'.
+    restart = {'ros__parameters': {'restart': {'at_origin': True}}}
+    preset = {'/**/odometry_monitor_node': restart}
+    assert wiring.preset_nodes(preset) == {'odometry_monitor_node': restart}
+    derived = {'grid_mapper_node': {'ros__parameters': {'cloud_topic': '/derived'}}}
+    stack = {'/**/grid_mapper_node': {'ros__parameters': {'cloud_topic': '/mine'}}}
+    assert wiring.overridden(derived, stack) == ['grid_mapper_node cloud_topic']
+    assert bringup.unknown_sections(stack, ['/grid_mapper_node']) == []
+    first, second = tmp_path / 'a.yaml', tmp_path / 'b.yaml'
+    first.write_text(yaml.safe_dump({'grid_mapper_node': {'ros__parameters': {'a': 1, 'b': 1}}}))
+    second.write_text(yaml.safe_dump({'/grid_mapper_node': {'ros__parameters': {'b': 2}}}))
+    merged = bringup.merge_files([str(first), str(second)])
+    assert merged == {'grid_mapper_node': {'ros__parameters': {'a': 1, 'b': 2}}}
+    assert wiring.node_sections({'/**': {}, '/**/ns/x': {}}) == {'/**': {}, '/**/ns/x': {}}

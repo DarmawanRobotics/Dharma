@@ -39,7 +39,11 @@ ARGUMENTS = {
         'driver namespace; empty: robot.driver.namespace of the robot file',
     ),
     'robot_driver': ('ROBOT_DRIVER', '', '<package>[/<file>.launch.py]; empty: started elsewhere'),
-    'odometry': ('ODOMETRY', 'fast_lio', 'fast_lio | leg_kilo | external'),
+    'odometry': (
+        'ODOMETRY',
+        '',
+        'fast_lio | leg_kilo | external; empty: robot.odometry.method of the robot file',
+    ),
     'site': ('SITE', '', 'site to load (or to map); empty: from the files or the last one'),
     'sites_dir': ('SITES_DIR', '', 'sites directory; empty: from the parameter files'),
     'start_mapping': (None, 'false', 'true: map `site` from the start when it is new'),
@@ -113,6 +117,10 @@ def resolve(arg, sim: bool = False):
                 wired,
             )
             lists = {'sensors': {'topics': defaults}, 'degradation': {'rules': rules}}
+            edges = product.get('tf', {}).get('edges') or []
+            edges = wiring.unite([e for e in edges if e], wired.tf_edges, str)
+            if edges:  # an empty list has no parameter type
+                lists['tf'] = {'edges': edges}
             data = bringup.merge(data, {stack.HEALTH_NODE: {'ros__parameters': lists}})
         battery = stack.battery_health(options)
         if battery:
@@ -189,7 +197,9 @@ def _options(arg, robot_params: str, sim: bool, driver: Driver) -> stack.Options
         cmd_vel_topic=Driver.resolve(namespace, driver.cmd_vel_topic),
         odom_topic=Driver.resolve(namespace, driver.odom_topic),
         battery_topic=Driver.resolve(namespace, driver.battery_topic),
-        odometry='external' if sim else bringup.resolve_odometry(arg('odometry')),
+        odometry='external'
+        if sim
+        else bringup.resolve_odometry(arg('odometry'), bringup.described_method(robot_params)),
         use_sim_time=arg('use_sim_time').strip(),
         log_level=arg('log_level').strip() or 'info',
         site=bringup.resolve_site(arg('site')),

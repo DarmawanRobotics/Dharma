@@ -40,10 +40,14 @@ def test_namespace():
 
 
 def test_odometry_and_site():
-    assert bringup.resolve_odometry('') == 'fast_lio'
-    assert bringup.resolve_odometry(' Leg_Kilo ') == 'leg_kilo'
-    with pytest.raises(BringupError, match='odometry'):
-        bringup.resolve_odometry('slam')
+    assert bringup.resolve_odometry('', 'fast_lio') == 'fast_lio'  # robot.odometry.method
+    assert bringup.resolve_odometry('', '') == 'external'  # the robot file starts no estimator
+    assert bringup.resolve_odometry('', None) == 'fast_lio'  # no method in the file: as before
+    assert bringup.resolve_odometry(' Leg_Kilo ', '') == 'leg_kilo'  # the argument wins
+    with pytest.raises(BringupError, match='odometry:='):
+        bringup.resolve_odometry('slam', '')
+    with pytest.raises(BringupError, match=r'robot\.odometry\.method'):
+        bringup.resolve_odometry('', 'slam')
     assert bringup.resolve_site(' lobby_2 ') == 'lobby_2'
     assert bringup.resolve_site('') == ''
     with pytest.raises(BringupError, match='site'):
