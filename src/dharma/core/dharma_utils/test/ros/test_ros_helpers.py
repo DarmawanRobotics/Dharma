@@ -54,6 +54,24 @@ def test_config_binding(ros):
     node.destroy_node()
 
 
+@dataclass(frozen=True)
+class Mode:
+    mode: str = param('slow', choices=('slow', 'fast'))
+
+
+def test_a_refused_atomic_set_changes_no_section(ros):
+    """A set spanning two sections that the later one refuses leaves the first one untouched."""
+    node = DharmaNode('atomic')
+    first, second = node.declare_config(Cfg, 'a.'), node.declare_config(Mode, 'b.')
+    seen = []
+    first.on_change(lambda old, new: seen.append(new.gain))
+    change = [Parameter('a.gain', value=3.0), Parameter('b.mode', value='bad')]
+    assert not node.set_parameters_atomically(change).successful
+    assert first.gain == 1.0 and second.mode == 'slow' and seen == []
+    assert node.get_parameter('a.gain').value == 1.0
+    node.destroy_node()
+
+
 def test_the_robot_profile_is_set_at_start_only(ros):
     """Two nodes must never hold different brake models: robot.* is read-only once declared."""
     overrides = [Parameter('robot.limits.max_decel', value=1.2)]
