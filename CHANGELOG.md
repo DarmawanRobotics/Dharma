@@ -10,14 +10,16 @@ versions follow [SemVer](https://semver.org).
 - The robot file describes the driver, the sensors and the odometry source: `config/robot.yaml`
   states today's robot under `robot.driver`, `robot.sensors` (one LiDAR and one IMU called `main`,
   each in its own section) and `robot.odometry` (FAST-LIO on `main`), and the start line lists the
-  LiDARs and the described odometry method. `robot.launch.py` derives the sensor, estimator and
-  frame parameters and the driver topics from it (see Changed). The launch warns where it does not
-  follow the file: a set `robot_ns` other than `robot.driver.namespace`, a set `odometry` argument
-  other than `robot.odometry.method` (empty equals `external`; not compared in the simulator), and
-  every set parameter of the `bringup` section (drivers and launch files written there are not
-  started yet). The guide's Robot Profile page documents the format; three example robots sit in
-  the bringup's test data. The command type `cmd_vel_type` draws no warning: the mux publishes
-  `Twist` or `TwistStamped` as the file says.
+  LiDAR and the described odometry method. The stack reads one LiDAR topic: a robot file that lists
+  more than one stops the launch and says to merge the clouds into one topic on the robot side
+  (driver or vendor). `robot.launch.py` derives the sensor, estimator and frame parameters and the
+  driver topics from it (see Changed). The launch warns where it does not follow the file: a set
+  `robot_ns` other than `robot.driver.namespace`, a set `odometry` argument other than
+  `robot.odometry.method` (empty equals `external`; not compared in the simulator), and every set
+  parameter of the `bringup` section (drivers and launch files written there are not started yet).
+  The guide's Robot Profile page documents the format; three example robots sit in the bringup's
+  test data. The command type `cmd_vel_type` draws no warning: the mux publishes `Twist` or
+  `TwistStamped` as the file says.
 - `dharma_bringup` in `dharma.repos`, in the `system` layer: the composition of the stack as its
   own package, which the template's thin launch files will use next. The guide's repository table
   lists it, and the token step of the product guide says that a token made for selected
@@ -108,7 +110,7 @@ versions follow [SemVer](https://semver.org).
   `scripts/init_project.py --robot-ns` writes the namespace into the product's robot file. The
   template's values give the previous topics (`/robot/cmd_vel`, `/robot/odom`, `/robot/battery`).
 - `robot.launch.py` derives package parameters from the robot file (`robot_bringup/wiring.py`):
-  health watches every described LiDAR at half its rate and the estimator's odometry at 0.8 of its
+  health watches the described LiDAR at half its rate and the estimator's odometry at 0.8 of its
   rate (the driver's `odom_topic` when `robot.odometry.topic` is empty; a WARNING names
   `robot.odometry.rate_hz` or `topic` when no odometry is watched), each with a `sensor:<topic>=0.5`
   rule; the estimator, `odometry_gate` and `odometry_monitor_node` get their LiDAR, IMU and odometry

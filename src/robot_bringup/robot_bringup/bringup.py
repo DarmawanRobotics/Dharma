@@ -149,6 +149,12 @@ def robot_description(path: str) -> tuple[RobotProfile, Sensors]:
         sensors = read_sensors(values, ROBOT_PREFIX)
     except ConfigError as error:
         raise BringupError(f'{path}: {error}') from error
+    if len(sensors.lidars) > 1:  # the stack reads one LiDAR topic
+        names = ', '.join(name for name, _ in sensors.lidars)
+        raise BringupError(
+            f'{path}: {ROBOT_PREFIX}sensors.lidars [{names}]: the stack reads one LiDAR; merge '
+            'the clouds into one topic on the robot side (driver or vendor) and describe that'
+        )
     check_bringup_section(path, data)
     missing = [name for name in MEASURED if name not in values]
     if missing:

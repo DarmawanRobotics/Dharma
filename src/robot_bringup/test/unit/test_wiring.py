@@ -131,12 +131,6 @@ def test_an_external_estimator_is_wired_from_the_robot_file(tmp_path):
     assert derive(tmp_path, data).tf_edges == []  # odometry by topic: no estimator TF to watch
 
 
-@pytest.mark.parametrize('name', ['airy2', 'livox3'])
-def test_several_lidars_are_refused_until_perception_reads_the_list(tmp_path, name):
-    with pytest.raises(BringupError, match=r'robot\.sensors\.lidars'):
-        wiring.check(*described(tmp_path, DATA / f'{name}.yaml', None))
-
-
 def robot(**changes) -> dict:
     data = shipped()
     params = data['/**']['ros__parameters']['robot']
@@ -144,6 +138,14 @@ def robot(**changes) -> dict:
         section, _, field = key.partition('__')
         params[section][field] = value
     return data
+
+
+def test_a_robot_without_a_lidar_is_refused(tmp_path):
+    # More than one stops robot_description; none leaves perception without its input.
+    data = robot(sensors__lidars=[''], odometry__lidars=[''], odometry__method='')
+    del data['/**']['ros__parameters']['robot']['sensors']['lidar']
+    with pytest.raises(BringupError, match=r'robot\.sensors\.lidars lists no LiDAR'):
+        wiring.check(*described(tmp_path, data, None))
 
 
 def test_no_imu_turns_off_what_needs_one(tmp_path):
@@ -159,13 +161,9 @@ def test_no_imu_turns_off_what_needs_one(tmp_path):
 
 
 def test_preset_mismatches_stop_the_launch(tmp_path):
-    two = robot(sensors__lidars=['main', 'top'], odometry__lidars=['main', 'top'])
-    two['/**']['ros__parameters']['robot']['sensors']['lidar']['top'] = {
-        'topic': '/t',
-        'frame': 't',
-    }
-    with pytest.raises(BringupError, match=r'robot\.odometry\.lidars'):
-        wiring.check(*described(tmp_path, two, preset_data()))
+    none = robot(odometry__lidars=[''])  # FAST-LIO reads one
+    with pytest.raises(BringupError, match=r'robot\.odometry\.lidars names 0'):
+        wiring.check(*described(tmp_path, none, preset_data()))
     cloud = robot()
     cloud['/**']['ros__parameters']['robot']['sensors']['lidar']['main']['type'] = 'pointcloud2'
     with pytest.raises(BringupError, match='livox_custom'):

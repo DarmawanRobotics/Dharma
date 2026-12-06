@@ -45,9 +45,10 @@ What the launch does:
 
 1. Validates every argument and the robot file (`dharma_utils.robot.RobotProfile` and the
    sensor sections of `dharma_utils.robot.sensors`: unknown names, out-of-range values, a section
-   of an unlisted sensor, sections besides `/**` and `bringup`, and in `bringup` a parameter
+   of an unlisted sensor, more than one LiDAR (merge them into one topic on the robot side),
+   sections besides `/**` and `bringup`, and in `bringup` a parameter
    other than `urdf` (a string), `launch` and `run` (lists of strings) stop the launch with the
-   reason); the start line names the described LiDARs and odometry method. A field that must be
+   reason); the start line names the described LiDAR and odometry method. A field that must be
    measured (`base_height`, the footprint and the limits, `bringup.MEASURED`) and is missing from
    `robot_params` stops the launch too; the error names every missing one. The driver topics
    come from `robot.driver` (a set `robot_ns` replaces its namespace, also in the robot file the
