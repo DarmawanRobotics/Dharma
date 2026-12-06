@@ -27,5 +27,21 @@ def test_the_reason_is_a_pushed_namespace_not_the_driver_namespace():
 def test_on_foxy_the_entry_names_the_per_node_copies_of_dharma_utils():
     entry = node_key_entry()
     assert 'On Foxy, whose rcl skips `/**/<node>`, the per-node copies of `dharma_utils`' in entry
-    # The bare section serves only a process that reads the file outside those copies.
-    assert 'outside `dharma_utils.ros.launch.parameters`' in entry
+    assert 'dharma_utils.ros.launch.parameters()' in entry
+
+
+def test_on_foxy_only_wait_still_is_named_for_the_root():
+    entry = node_key_entry()
+    # dharma_bringup #12 writes no bare <node> section: it names only wait_still's section
+    # /odometry_gate (through defaults_file); other processes outside parameters() get nothing.
+    assert 'bare `<node>`' not in entry
+    assert '`wait_still` (node `odometry_gate`)' in entry
+    assert '`/odometry_gate`' in entry
+    assert '`dharma_utils.ros.launch.defaults_file()`' in entry
+    assert 'other than `wait_still`, is not covered on Foxy' in entry
+
+
+def test_the_entry_lines_fit_100_columns():
+    text = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
+    long = [n for n, line in enumerate(text.splitlines(), 1) if len(line) > 100]
+    assert not long, f'CHANGELOG lines over 100 columns: {long}'
