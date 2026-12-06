@@ -63,7 +63,7 @@ def test_missing_params_file_fails_the_launch(launch, tmp_path):
         launch.compose('d.yaml', [str(tmp_path / 'typo.yaml')], {}, 'grid_mapper_node')
 
 
-def effective(parameters: list, node: str, names: tuple, tmp_path) -> dict:
+def effective(parameters: list, node: str, names: tuple, tmp_path, namespace: str = '/') -> dict:
     """Return the parameters rcl gives node for a launch `parameters` list (dicts as /**)."""
     args = ['--ros-args']
     for i, entry in enumerate(parameters):
@@ -75,13 +75,76 @@ def effective(parameters: list, node: str, names: tuple, tmp_path) -> dict:
     compat.init()
     try:
         probe = rclpy.create_node(
-            node, cli_args=args, automatically_declare_parameters_from_overrides=True
+            node,
+            namespace=namespace,
+            cli_args=args,
+            automatically_declare_parameters_from_overrides=True,
         )
         values = {name: probe.get_parameter(name).value for name in names}
         probe.destroy_node()
         return values
     finally:
         compat.try_shutdown()
+
+
+@pytest.mark.parametrize('foxy', [False, True], ids=['this-distro', 'foxy-rewrite'])
+@pytest.mark.parametrize('node', ['grid_mapper_node', 'site_manager_node', 'route_recorder_node'])
+def test_defaults_and_arguments_reach_a_node_under_a_namespace(
+    launch, node, foxy, tmp_path, monkeypatch
+):
+    """H10: '/**/<node>' defaults reach /robot1/<node> on every distro; arguments still win."""
+    if foxy:  # the rewrite Foxy needs, forced on any distro
+        monkeypatch.setattr(launch.dl, 'WILDCARD_SECTIONS', False)
+    default = str(ROOT / 'config' / 'mapping_params.yaml')
+    params = launch.compose(default, [], {'sites_dir': '/data/sites'}, node, '/robot1')
+    data = yaml.safe_load(Path(default).read_text())[f'/**/{node}']['ros__parameters']
+    names = tuple(name for name, value in data.items() if not isinstance(value, dict))
+    read = effective(params, node, (*names, 'sites_dir'), tmp_path, '/robot1')
+    assert read == {**{name: data[name] for name in names}, 'sites_dir': '/data/sites'}
+
+
+@pytest.mark.parametrize('foxy', [False, True], ids=['this-distro', 'foxy-rewrite'])
+def test_params_file_under_the_full_name_wins_under_a_namespace(
+    launch, foxy, tmp_path, monkeypatch
+):
+    """README: a params_file section under the full name beats the defaults; plain does not."""
+    if foxy:
+        monkeypatch.setattr(launch.dl, 'WILDCARD_SECTIONS', False)
+    default = str(ROOT / 'config' / 'mapping_params.yaml')
+    params = tmp_path / 'robot1.yaml'
+    params.write_text(
+        yaml.safe_dump(
+            {
+                '/robot1/route_recorder_node': {'ros__parameters': {'min_spacing_m': 0.5}},
+                'route_recorder_node': {'ros__parameters': {'output_path': '/plain'}},
+            }
+        )
+    )
+    entries = launch.compose(default, [str(params)], {}, 'route_recorder_node', '/robot1')
+    names = ('min_spacing_m', 'output_path')
+    read = effective(entries, 'route_recorder_node', names, tmp_path, '/robot1')
+    assert read == {'min_spacing_m': 0.5, 'output_path': ''}
+
+
+def test_the_launch_hands_each_node_the_pushed_namespace(launch, monkeypatch):
+    """H10: under PushRosNamespace('robot1') Foxy's defaults and overrides use /robot1/<node>."""
+    from launch import LaunchContext
+
+    monkeypatch.setattr(launch.dl, 'WILDCARD_SECTIONS', False)
+    made = {}
+    monkeypatch.setattr(launch.dl, 'node', lambda **kw: made.setdefault(kw['name'], kw))
+    context = LaunchContext()
+    arguments = {'params_file': '', 'robot_params': '', 'log_level': 'info', 'site': 'hall'}
+    context.launch_configurations.update(
+        {**arguments, 'sites_dir': '', 'start_mapping': '', 'use_sim_time': ''}
+    )
+    context.launch_configurations['ros_namespace'] = 'robot1'
+    launch._nodes(context)
+    for node in launch.NODES:
+        defaults = yaml.safe_load(Path(made[node]['parameters'][0]).read_text())
+        assert f'/robot1/{node}' in defaults
+    overrides = yaml.safe_load(Path(made['site_manager_node']['parameters'][1]).read_text())
+    assert overrides == {'/robot1/site_manager_node': {'ros__parameters': {'site': 'hall'}}}
 
 
 def test_set_arguments_win_over_the_defaults_file(launch, tmp_path):

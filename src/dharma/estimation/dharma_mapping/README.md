@@ -122,10 +122,15 @@ Arguments: `params_file`, `robot_params`, `use_sim_time`, `log_level`, `sites_di
 `start_mapping`. Empty arguments never override a value from a params file. `use_sim_time` and
 `start_mapping` take `true`, `1`, `yes`, `on` or `false`, `0`, `no`, `off`; any other word fails
 the launch, and so does a `params_file` or `robot_params` that does not exist. The nodes respawn
-after a crash (Humble and Jazzy; Foxy's launch cannot). On Foxy, entries under a node's name
-win over `/**` entries whatever the file order: to change a value of `config/mapping_params.yaml`
-in `params_file`, write it in a node section (`/**/<node_name>` as in the defaults, or the
-node's name).
+after a crash (Humble and Jazzy; Foxy's launch cannot). The nodes take the namespace pushed
+around the launch (`PushRosNamespace`). Foxy matches only `/**` and a node's full name, so there
+the launch hands the nodes a copy of `config/mapping_params.yaml` with each `/**/<node_name>`
+section renamed to the node's full name (`/robot1/grid_mapper_node`, `/grid_mapper_node` at the
+root); a launch argument still wins over it. On Foxy a node section wins over `/**` whatever the
+file order, so to change a value of a node section in `params_file`, write it in a node section:
+under the node's full name (`/robot1/site_manager_node`, every distro)
+or under `/**/<node_name>` (Humble and Jazzy only; Foxy ignores it). A plain `<node_name>`
+section matches only a node at the root: under a namespace it is silently ignored.
 
 ## Build
 

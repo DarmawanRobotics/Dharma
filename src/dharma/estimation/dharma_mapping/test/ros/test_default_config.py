@@ -9,6 +9,7 @@ import rclpy
 import yaml
 
 from dharma_utils.ros import compat
+import dharma_utils.ros.launch as dl
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULTS = ROOT / 'config' / 'mapping_params.yaml'
@@ -43,13 +44,15 @@ def test_every_node_section_matches_any_namespace():
 @pytest.mark.parametrize('node', NODES)
 @pytest.mark.parametrize('namespace', ['/', '/robot1'])
 def test_a_node_reads_its_defaults(node, namespace):
+    """The file as the launch hands it over (on Foxy a copy under full names) reaches node."""
     expected = section(node)
+    defaults = dl.defaults_file(str(DEFAULTS), namespace)
     compat.init()
     try:
         probe = rclpy.create_node(
             node,
             namespace=namespace,
-            cli_args=['--ros-args', '--params-file', str(DEFAULTS)],
+            cli_args=['--ros-args', '--params-file', defaults],
             automatically_declare_parameters_from_overrides=True,
         )
         try:
