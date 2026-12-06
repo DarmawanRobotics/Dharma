@@ -55,6 +55,20 @@ def angle_to_up(vector) -> float:
     return math.acos(max(-1.0, min(1.0, float(v[2]) / n)))
 
 
+def imu_frames(header: str, described: str, body: str) -> tuple[str, str] | None:
+    """Return (body, IMU) frames for the TF lookup, or None when the IMU axes are the body's."""
+    imu = described or header
+    if not body or not imu or imu == body:
+        return None
+    return body, imu
+
+
+def to_body(rotation, gyro, acc) -> tuple[np.ndarray, np.ndarray]:
+    """Return gyro and acc rotated into the body axes (rotation: 3 x 3, body <- IMU)."""
+    r = np.asarray(rotation, dtype=float)
+    return r @ np.asarray(gyro, dtype=float), r @ np.asarray(acc, dtype=float)
+
+
 class StillWindow:
     """The IMU samples of the last window_sec seconds."""
 
@@ -111,16 +125,23 @@ class StillGate:
         self.config = config
         self.start = start
         self.window = StillWindow(config.still_sec, config.min_samples)
+        self.skipped = ''
 
     def add(self, t: float, gyro, acc):
         """Add an IMU sample received at t (s)."""
         self.window.add(t, gyro, acc)
 
+    def skip(self, reason: str):
+        """Note why a received sample could not be used (e.g. its frame has no TF yet)."""
+        self.skipped = reason
+
     def decide(self, now: float) -> GateDecision:
         """Return whether to start the estimator now and why (not)."""
         c = self.config
         stillness = self.window.measure(now)
-        reason = 'no IMU data yet' if not self.window.samples else 'collecting IMU samples'
+        reason = self.skipped or 'no IMU data yet'
+        if self.window.samples:
+            reason = 'collecting IMU samples'
         if stillness is not None:
             problems = stillness.problems(
                 c.max_gyro_rad_s, c.max_acc_rel_std, math.radians(c.max_tilt_deg)

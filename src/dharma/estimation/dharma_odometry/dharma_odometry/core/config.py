@@ -22,7 +22,7 @@ class StillConfig:
         0.01, min=0.0, max=1.0, doc='std of |acc| / mean |acc| (unit-free: m/s^2 or g)'
     )
     max_tilt_deg: float = param(
-        3.0, min=0.0, max=90.0, unit='deg', doc='gravity against the IMU z axis; 0: off'
+        3.0, min=0.0, max=90.0, unit='deg', doc='gravity against the body z axis; 0: off'
     )
     min_samples: int = param(20, min=2, max=10000, doc='IMU samples needed in the window')
     timeout_sec: float = param(
@@ -140,7 +140,9 @@ class MonitorConfig:
         '', live=False, doc='robot leg / wheel odometry for the speed test; empty: off'
     )
     imu_topic: str = param(
-        '/livox/imu', live=False, doc='IMU with the axes of the odometry body; empty: no tilt'
+        '/livox/imu',
+        live=False,
+        doc='IMU for the tilt, rotated into the body axes; empty: no tilt',
     )
     status_period_sec: float = param(
         0.2, min=0.01, max=10.0, unit='s', live=False, doc='odometry/status period'

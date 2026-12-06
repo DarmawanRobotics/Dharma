@@ -13,6 +13,7 @@ from sensor_msgs.msg import Imu
 
 from dharma_odometry.core.config import StillConfig
 from dharma_odometry.core.still import GateDecision, StillGate
+from dharma_odometry.imu_axes import ImuAxes
 from dharma_utils.ros import SENSOR, DharmaNode, compat
 
 LOG_PERIOD_SEC = 5.0
@@ -24,7 +25,7 @@ class StillGateNode(DharmaNode):
     def __init__(self, **kwargs):
         super().__init__('odometry_gate', **kwargs)
         self.settings = self.declare_config(StillConfig).value
-        self.declare_robot()  # the shared robot.* file reaches every node: accept it quietly
+        self.axes = ImuAxes(self)  # reads robot.odometry and the section of its IMU
         self.gate = StillGate(self.settings, time.monotonic())
         self.decision: GateDecision | None = None
         self.last_log = -LOG_PERIOD_SEC
@@ -44,9 +45,12 @@ class StillGateNode(DharmaNode):
         return self.decision is not None and self.decision.release
 
     def on_imu(self, msg: Imu):
-        """Add a sample to the window."""
-        w, a = msg.angular_velocity, msg.linear_acceleration
-        self.gate.add(time.monotonic(), (w.x, w.y, w.z), (a.x, a.y, a.z))
+        """Add a sample, in the body axes, to the window."""
+        sample = self.axes.sample(msg)
+        if sample is None:
+            self.gate.skip(self.axes.error)
+            return
+        self.gate.add(time.monotonic(), *sample)
 
     def evaluate(self):
         """Ask the gate; log why the start is held now and then."""

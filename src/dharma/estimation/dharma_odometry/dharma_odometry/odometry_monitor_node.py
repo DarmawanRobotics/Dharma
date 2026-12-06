@@ -16,6 +16,7 @@ from dharma_odometry.core.config import MonitorConfig
 from dharma_odometry.core.monitor import EventKind, OdometryMonitor, OdometryState
 from dharma_odometry.core.restart import PoseSample
 from dharma_odometry.core.trip import TripMeter, TripTotals
+from dharma_odometry.imu_axes import ImuAxes
 from dharma_utils.io import read_json, write_json_atomic
 from dharma_utils.io.paths import expand
 from dharma_utils.ros import EVENTS, SENSOR, DharmaNode, run
@@ -34,6 +35,7 @@ class OdometryMonitorNode(DharmaNode):
         super().__init__('odometry_monitor_node', **kwargs)
         self.config = self.declare_config(MonitorConfig)
         self.robot = self.declare_robot()
+        self.axes = ImuAxes(self)
         self.monitor = OdometryMonitor(self.config.value, robot_speed_limit(self.robot.value))
         self.config.on_change(lambda _old, _new: self.reconfigure())
         self.robot.on_change(lambda _old, _new: self.reconfigure())
@@ -76,9 +78,12 @@ class OdometryMonitorNode(DharmaNode):
             self.trip.configure(self.config.value.trip)
 
     def on_imu(self, msg: Imu):
-        """Feed the stillness window (IMU axes = odometry body axes)."""
-        w, a = msg.angular_velocity, msg.linear_acceleration
-        self.monitor.on_imu(time.monotonic(), (w.x, w.y, w.z), (a.x, a.y, a.z))
+        """Feed the stillness window, in the odometry body axes."""
+        sample = self.axes.sample(msg)
+        if sample is None:
+            self.log.warning('IMU not used for the tilt', reason=self.axes.error, throttle=10.0)
+            return
+        self.monitor.on_imu(time.monotonic(), *sample)
 
     def on_leg_odometry(self, msg: Odometry):
         """Feed the robot's own planar speed (twist in the base frame)."""

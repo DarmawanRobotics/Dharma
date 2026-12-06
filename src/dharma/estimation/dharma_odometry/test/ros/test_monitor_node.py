@@ -7,28 +7,32 @@ import math
 import time
 
 from nav_msgs.msg import Odometry
+import numpy as np
 import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
+from sensor_msgs.msg import Imu
 from std_msgs.msg import Empty
 from std_srvs.srv import Trigger
 
 from dharma_interfaces.msg import OdometryStatus, TripStatus
 from dharma_odometry.odometry_monitor_node import OdometryMonitorNode
-from dharma_utils.ros import LATCHED, compat
+from dharma_utils.ros import LATCHED, SENSOR, compat
+from dharma_utils.ros.tf import TfPublisher
 from dharma_utils.testing import Collector
 
 
 class Rig:
     """The monitor, a helper node publishing /Odometry and collecting the outputs."""
 
-    def __init__(self, name: str, trip_file: str = ''):
+    def __init__(self, name: str, trip_file: str = '', extra: tuple = ()):
         self.node = OdometryMonitorNode(
             parameter_overrides=[
                 Parameter('imu_topic', value=''),
                 Parameter('leg_odom_topic', value=f'/{name}/leg_odom'),
                 Parameter('robot.limits.max_vx', value=1.0),
                 Parameter('trip.file', value=trip_file),  # never the real ~/.dharma
+                *extra,
             ]
         )
         self.helper = rclpy.create_node(f'{name}_helper')
@@ -140,6 +144,39 @@ def test_turn_in_place_at_the_start_is_no_restart():
         rig.spin(0.3)
         assert not rig.restarts.messages
         assert rig.status.last.state == OdometryStatus.OK
+    finally:
+        rig.close()
+        compat.try_shutdown()
+
+
+def test_inverted_imu_rotated_into_the_body_leaves_odom_level():
+    """An IMU upside down under a level body: by the TF of its frame, odom is not tilted."""
+    compat.init()
+    topic = '/monitor_flip/imu'
+    extra = (
+        Parameter('imu_topic', value=topic),
+        Parameter('robot.sensors.imus', value=['main']),
+        Parameter('robot.sensors.imu.main.topic', value=topic),
+        Parameter('robot.sensors.imu.main.frame', value='imu_flipped'),
+        Parameter('robot.odometry.imu', value='main'),
+        Parameter('robot.odometry.urdf_frame', value='body'),
+    )
+    rig = Rig('monitor_flip', extra=extra)
+    try:
+        TfPublisher(rig.helper).send_static([(np.diag([1.0, -1.0, -1.0, 1.0]), 'body',
+                                              'imu_flipped')])  # fmt: skip
+        imu = rig.helper.create_publisher(Imu, topic, SENSOR)
+        sample = Imu()
+        sample.header.frame_id = 'livox_frame'  # the described frame wins
+        sample.linear_acceleration.z = -9.81
+        rig.wait_matched()
+        for _ in range(20):  # standing still for 2 s
+            for _ in range(10):
+                imu.publish(sample)
+                rig.spin(0.01)
+            rig.odom(x=0.0, dt=0.1)
+        last = rig.status.last
+        assert last.state == OdometryStatus.OK, last.message
     finally:
         rig.close()
         compat.try_shutdown()

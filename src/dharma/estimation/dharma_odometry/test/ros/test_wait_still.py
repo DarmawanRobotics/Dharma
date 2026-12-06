@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 
+import numpy as np
 import pytest
 import rclpy
 from rclpy.executors import SingleThreadedExecutor
@@ -17,6 +18,7 @@ from sensor_msgs.msg import Imu
 
 from dharma_odometry.wait_still import StillGateNode, split_args
 from dharma_utils.ros import compat
+from dharma_utils.ros.tf import TfPublisher
 
 
 def test_split_args(tmp_path):
@@ -79,6 +81,47 @@ def test_gate_node(tilt_deg, gyro, released):
         assert gate.done is released
         if not released:
             assert gate.decision.reason.startswith('tilted')
+    finally:
+        executor.shutdown()
+        helper.destroy_node()
+        gate.destroy_node()
+        compat.try_shutdown()
+
+
+def body_imu_params(topic: str) -> list[Parameter]:
+    """The robot description of an IMU whose estimator body is base_link."""
+    return [
+        Parameter('imu_topic', value=topic),
+        Parameter('still_sec', value=0.5),
+        Parameter('timeout_sec', value=0.0),
+        Parameter('robot.sensors.imus', value=['main']),
+        Parameter('robot.sensors.imu.main.topic', value=topic),
+        Parameter('robot.odometry.imu', value='main'),
+        Parameter('robot.odometry.urdf_frame', value='base_link'),
+    ]
+
+
+@pytest.mark.parametrize(('frame', 'released'), [('imu_flipped', True), ('imu_unknown', False)])
+def test_gate_node_rotates_the_imu_into_the_body(frame, released):
+    """Upside down on a level robot: released by the TF of its frame; no TF: held, named."""
+    compat.init()
+    topic = f'/gate_body_test_{frame}/imu'
+    gate = StillGateNode(parameter_overrides=body_imu_params(topic))
+    helper = rclpy.create_node(f'gate_body_helper_{frame}')
+    executor = SingleThreadedExecutor()
+    executor.add_node(gate)
+    executor.add_node(helper)
+    try:
+        flip = np.diag([1.0, -1.0, -1.0, 1.0])  # roll 180 deg
+        TfPublisher(helper).send_static([(flip, 'base_link', 'imu_flipped')])
+        pub = helper.create_publisher(Imu, topic, 50)
+        sample = imu()
+        sample.linear_acceleration.z = -1.0
+        sample.header.frame_id = frame
+        drive(executor, pub, 1.5, sample)
+        assert gate.done is released
+        if not released:
+            assert gate.decision.reason.startswith('no TF base_link <- imu_unknown')
     finally:
         executor.shutdown()
         helper.destroy_node()
