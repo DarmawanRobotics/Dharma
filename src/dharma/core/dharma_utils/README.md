@@ -329,9 +329,12 @@ already carry a full name are left alone, and a full name that would appear twic
 pushed into a namespace (`PushRosNamespace`) must pass its namespace. A file without `/**/`
 sections, and every file from Galactic on, is returned unchanged. `parameters` rewrites every
 file it passes on, the defaults and each robot, site or product file in `files`, each in its
-place in the list: a later file still wins over an earlier one and the launch arguments over
-every file, on Foxy too. A launch that hands a file to a node without `parameters` passes it
-through `defaults_file` itself.
+place in the list. Foxy puts a section named after the node over `/**` whatever the file
+order, so on Foxy `parameters` also copies the `/**` values of each file into that file's
+section for the node (`/**` first, the node's own values over them). A later file then still
+wins over an earlier one and the launch arguments over every file, on Foxy too, whether a file
+uses `/**`, `/**/<node>` or the full name. A launch that hands a file to a node without
+`parameters` passes it through `defaults_file` itself, which does not copy `/**`.
 
 ## Build
 

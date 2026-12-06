@@ -335,3 +335,26 @@ def test_parameters_put_a_wildcard_site_section_over_a_full_name_on_foxy(tmp_pat
     assert params[0] == defaults and params[1] != site
     assert list(yaml.safe_load(Path(params[1]).read_text())) == [f'/{name}']
     assert _effective(params, name, ('mode', 'kept')) == {'mode': 'site', 'kept': 'set'}
+
+
+@pytest.mark.parametrize('earlier', ['wildcard', 'full'])
+@pytest.mark.parametrize('namespace', [None, 'robot1'])
+@pytest.mark.parametrize('rewrite', [False, True])
+def test_parameters_put_a_later_plain_wildcard_file_over_an_earlier_node_section(
+    tmp_path, monkeypatch, rewrite, namespace, earlier
+):
+    """A later file's '/**' beats an earlier node section; the YAML check runs on every distro."""
+    if rewrite:
+        monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
+    name = 'plain_order_probe'
+    key = f'/**/{name}' if earlier == 'wildcard' else dl.full_name(name, namespace or '')
+    defaults = _site_file(tmp_path, 'defaults', {key: {'mode': 'd', 'kept': 'd'}})
+    robot = _site_file(tmp_path, 'robot', {key: {'mode': 'robot', 'robot': 'robot'}})
+    site = _site_file(tmp_path, 'site', {'/**': {'mode': 'site'}})
+    params = dl.parameters(name, defaults, [robot, site], namespace=namespace)
+    if rewrite:
+        sections = yaml.safe_load(Path(params[2]).read_text())
+        node_section = sections[dl.full_name(name, namespace or '')]['ros__parameters']
+        assert node_section == {'mode': 'site'} and '/**' in sections
+    values = _effective(params, name, ('mode', 'robot', 'kept'), namespace=namespace)
+    assert values == {'mode': 'site', 'robot': 'robot', 'kept': 'd'}
