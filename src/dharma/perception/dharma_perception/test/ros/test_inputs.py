@@ -92,6 +92,15 @@ def test_laserscan_adapter_counts_finite_ranges_beyond_range_max_as_no_evidence(
     assert 'blind' in result.blocked_reason and not result.safety.any()
 
 
+@pytest.mark.parametrize('range_max', [math.nan, math.inf, -2.0, 0.05, 0.0])
+def test_laserscan_adapter_refuses_a_scan_without_a_valid_range_max(range_max):
+    """A range_max that is not finite or not above range_min (0.05) raises InputError."""
+    scan = laser([1.0, math.inf, 2.0, math.inf])
+    scan.range_max = range_max
+    with pytest.raises(InputError, match='range_max'):
+        INPUTS.create('laserscan', PerceptionConfig()).read(scan)
+
+
 def test_laserscan_adapter_puts_too_close_returns_at_range_min():
     """-inf (REP 117: too close to measure) and a range below range_min give a point there."""
     cloud = INPUTS.create('laserscan', PerceptionConfig()).read(

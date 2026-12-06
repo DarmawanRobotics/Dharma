@@ -78,6 +78,8 @@ def _filter_scan(
     rays = frame.rays
     if rays is None or int(rays.hit.sum()) != len(base):
         return replace(unusable, reason='LiDAR blind: a scan without rays')
+    if not rays.reach > 0.0:  # NaN, 0 or negative: the scanner reports no range it can measure
+        return replace(unusable, reason=f'LiDAR blind: range_max {rays.reach} is not positive')
     if config.filter.level_source == 'tf' and frame.tilt is None:
         return replace(unusable, reason=NO_TILT)
     tilt = np.eye(3) if frame.tilt is None else np.asarray(frame.tilt, dtype=float)

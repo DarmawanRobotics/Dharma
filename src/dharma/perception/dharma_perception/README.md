@@ -75,8 +75,11 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    space is seen out to the scan's own `range_max` only: a sector without an obstacle reads at
    most that range (a 4 m scanner gives free front sectors of 4 m, not `front.range_max`),
    measured from the sensor's mount: a 4 m scanner 0.4 m ahead of `base_link` reads at most
-   3.6 m behind the robot, and a tilted scan plane only as far as it reaches level. A
-   scan with no rays is blind and blocks. The scan's rays cover `angle_min..angle_max`,
+   3.6 m behind the robot, and a tilted scan plane only as far as it reaches level. A scan
+   whose `range_max` is not finite or not above its `range_min` (NaN, `+inf`, 0, negative) is
+   dropped with a logged error, so the scans turn BLOCKED after `input.timeout_sec`; it never
+   reads free out to `front.range_max` or `safety.range_max`. A scan with no rays is blind and
+   blocks. The scan's rays cover `angle_min..angle_max`,
    half an increment wider on each side, seen from the sensor's mount (position and
    rotation): a sector is seen only when all of it, from the robot body (`robot.footprint`
    grown by `filter.self_margin`, or the scan's `range_min`) out to its `range_max`, lies

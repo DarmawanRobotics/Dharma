@@ -267,3 +267,16 @@ def test_a_tilted_scan_plane_reaches_no_farther_than_its_level_part():
     pitched = make_transform(quat=quat_from_rpy(0.0, math.radians(60.0), 0.0))
     coverage = Coverage(Rays.of_scan(a, np.ones(len(a), dtype=bool), reach=2.0), pitched)
     np.testing.assert_allclose(coverage.reach(CIRCLE), 1.0, atol=1e-6)
+
+
+@pytest.mark.parametrize('reach', [math.nan, -2.0])
+def test_a_scan_without_a_valid_range_max_reaches_nothing(reach):
+    """A range_max that is NaN or negative caps free space at 0 m and blinds the scan."""
+    a = angles(360.0)
+    rays = Rays.of_scan(a, np.ones(len(a), dtype=bool), np.zeros(len(a), dtype=bool), reach=reach)
+    coverage = Coverage(rays, make_transform((0.4, 0.0, 0.2)))
+    np.testing.assert_array_equal(coverage.reach(CIRCLE), BLOCKED)
+    result = SectorPipeline(PerceptionConfig(), ROBOT).process(
+        planar(rays=rays, xyz=np.empty((0, 3)))
+    )
+    assert 'range_max' in result.blocked_reason and not result.safety.any()

@@ -20,8 +20,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   reaches no farther than the scan's own `range_max`: a sector without an obstacle reads at most
   that range, not `front.range_max` or `safety.range_max`, measured from the sensor's mount (a
   scanner 0.4 m ahead of `base_link` reads 0.4 m less behind the robot; a tilted plane only as
-  far as it reaches level). A scan
-  without rays (an empty `ranges[]`) is blind whatever `blind.min_points` says. The sectors the
+  far as it reaches level). A scan whose `range_max` is not finite or not above its `range_min`
+  (NaN, `+inf`, 0, negative) is dropped with a logged error and the scans turn BLOCKED after
+  `input.timeout_sec`, instead of reading free out to `safety.range_max`. A scan without rays (an empty `ranges[]`) is blind whatever `blind.min_points` says. The sectors the
   rays do not cover, seen from the sensor's mount position and rotation from the robot body out
   to the sector's `range_max` (behind a 270° scanner, beside the robot behind a scanner at the
   front edge), and the sectors wholly inside a run of rays without

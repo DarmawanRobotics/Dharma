@@ -103,7 +103,9 @@ class Coverage:
         azimuth = start[:, None] + np.linspace(EDGE, layout.increment - EDGE, AZIMUTHS)[None, :]
         mount = np.asarray(self.mount, dtype=float)
         far = self.rays.reach * abs(mount[2, 2])  # the shortest level reach of a tilted plane
-        if not math.isfinite(far):
+        if not far >= 0.0:  # NaN or negative: no range is measured, nothing is seen (fail safe)
+            return np.zeros(layout.num_sectors)
+        if math.isinf(far):
             return np.full(layout.num_sectors, math.inf)
         x, y = mount[0, 3], mount[1, 3]
         along = x * np.cos(azimuth) + y * np.sin(azimuth)  # the mount offset along the azimuth
