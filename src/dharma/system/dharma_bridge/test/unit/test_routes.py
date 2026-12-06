@@ -9,6 +9,7 @@ import pytest
 from dharma_bridge.core.elements import encode_json
 from dharma_bridge.core.routes import (
     RouteError,
+    RouteTooLargeError,
     file_refusal,
     list_routes,
     route_info,
@@ -85,6 +86,13 @@ def test_route_info_fits_one_answer_with_every_stop(tmp_path):
     assert len(encode_json({'id': 1, 'msg': 'x' * 100, 'data': info})) <= MAX_JSON
     assert sum(1 for p in info['points'] if p[2] > 0) == 10
     assert info['points'][0][0] == 0.123 and info['points'][-1][0] == round(4999 * 0.1 + 0.123, 3)
+
+
+def test_route_info_too_large_with_its_stops(tmp_path):
+    rows = [(i * 0.1 + 0.123, -i * 0.1 - 0.456, 5.0) for i in range(5000)]
+    write(tmp_path, 'stops.csv', rows)
+    with pytest.raises(RouteTooLargeError):
+        route_info(str(tmp_path), 'stops.csv')
 
 
 def test_route_info_errors(tmp_path):

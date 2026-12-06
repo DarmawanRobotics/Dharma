@@ -7,7 +7,14 @@ import math
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
 
-from dharma_bridge.core.routes import RouteError, file_refusal, list_routes, route_info, site_path
+from dharma_bridge.core.routes import (
+    RouteError,
+    RouteTooLargeError,
+    file_refusal,
+    list_routes,
+    route_info,
+    site_path,
+)
 from dharma_bridge.core.streams import FrameCounter, route_payload, stream_asdus
 from dharma_bridge.core.types import Cause, TypeId
 from dharma_bridge.utils.clients import Step
@@ -128,6 +135,9 @@ class Routes:
             return
         try:
             info = route_info(directory, file)
+        except RouteTooLargeError:
+            self._commands.finish(command.id, False, 'route too large for one answer')
+            return
         except RouteError as error:
             self._node.log.warning('route_info', file=file, error=str(error))
             self._commands.finish(command.id, False, f'{file} cannot be read')
