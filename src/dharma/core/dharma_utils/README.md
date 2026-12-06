@@ -295,8 +295,8 @@ def generate_launch_description():
 | `parameter_files(defaults, files)`                            | the defaults file, then the set files in order. Empty and repeated ones are skipped, `~` is expanded, a set file that does not exist raises `FileNotFoundError`                                  |
 | `parameters(node, defaults, files, overrides, use_sim_time=)` | the `parameters` of a node: `parameter_files`, then the launch arguments, which win over every file (`node_overrides`). An override that is empty or None is dropped: the files keep their value |
 | `node_overrides(node, values)`                                | the entries that put `values` over the node's section of the defaults file, on Foxy too                                                                                                          |
-| `parameters(..., namespace=)`                                 | the same, for a node under `namespace` (`''` is the root): the launch arguments go under the node's full name. The defaults go through `defaults_file` with or without `namespace=`              |
-| `defaults_file(path, namespace)`                              | the defaults file; on Foxy a copy in which each `/**/<node>` section is named `/<namespace>/<node>` (see below)                                                                                  |
+| `parameters(..., namespace=)`                                 | the same, for a node under `namespace` (`''` is the root): the launch arguments go under the node's full name. On Foxy every file gets a copy for the node alone (see below)                     |
+| `defaults_file(path, namespace)`                              | a file for several nodes; on Foxy a copy in which each `/**/<node>` section is named `/<namespace>/<node>` (see below)                                                                           |
 | `full_name(node, namespace)` / `node_namespace(context, ns)`  | `/<namespace>/<node>`; the namespace a node gets in the launch context: its own when absolute, else under the pushed one (`PushRosNamespace`)                                                    |
 | `node(...)`                                                   | a `launch_ros` `Node`; `respawn` and `ros_arguments` are applied the way the distro can (Foxy cannot respawn)                                                                                    |
 | `group(actions, scoped=, forwarding=)`                        | a `GroupAction`; `forwarding=False` where the distro supports it                                                                                                                                 |
@@ -304,32 +304,32 @@ def generate_launch_description():
 ### Defaults under a namespace
 
 A package's defaults key each node section `/**/<node>`, so the same file reaches the node at
-the root and under `/robot1`. Humble and Jazzy match such a section; Foxy matches only `/**` and
-the node's full name, so the section would reach no node there. Pass the namespace and the
-launch file works on every distro:
+the root and under `/robot1`; a robot, site or product file may do the same. Humble and Jazzy
+match such a section; Foxy matches only `/**` and the node's full name, so the section would
+reach no node there. `parameters` makes it work on every distro, with no namespace to pass:
 
 ```python
-namespace = dl.node_namespace(context, arg('namespace'))
-parameters = dl.parameters(NODE, defaults, files, extra, namespace=namespace)
-return [
-    dl.node(
-        package='greeter',
-        executable=NODE,
-        name=NODE,
-        namespace=namespace or None,
-        parameters=parameters,
-    )
-]
+parameters = dl.parameters(NODE, defaults, files, extra)
+return [dl.node(package='greeter', executable=NODE, name=NODE, parameters=parameters)]
 ```
 
-On Foxy `defaults_file` writes a temporary copy in which each `/**/<node>` section becomes
-`/<namespace>/<node>`; the order of the sections and every value stay, `/**` and sections that
-already carry a full name are left alone, and a full name that would appear twice raises
-`ValueError`. `parameters` without `namespace=` rewrites for the root (`/<node>`), so a node
-pushed into a namespace (`PushRosNamespace`) must pass its namespace. A file without `/**/`
-sections, and every file from Galactic on, is returned unchanged. Only the defaults file is
-rewritten: a robot or site file passed in `files` must use `/**` or full names to reach a node
-on Foxy.
+On Foxy `parameters` hands the node, for each file with a `/**/` section, a temporary copy of
+its own: the file's `/**` section merged with its `/**/<node>` section (inside one file the
+node's values win), keyed `/**`. Sections for other nodes are left out, sections that carry a
+full name are kept. A parameter file given to one `Node` reaches only that node, so `/**` in
+the copy means this node, at the root, under `PushRosNamespace` or with its own `namespace`.
+Each copy keeps its file's place in the list, so a later file wins over an earlier one and the
+launch arguments over every file, as on Humble and Jazzy. The entries are plain paths. A file
+without `/**/` sections, and every file from Galactic on, is passed unchanged. A file that names
+the node both as `/**/<node>` and by its full name (`/<namespace>/<node>`, the root without
+`namespace=`) raises `ValueError`. One Foxy limit is left: rcl puts an exact full-name section,
+in any file, over every `/**` section, so on Foxy a full-name section beats a later file's
+`/**` or `/**/<node>`; key sections `/**` or `/**/<node>` to keep the file order.
+
+`defaults_file(path, namespace)` is for a launch that hands one file to several nodes: on Foxy it
+writes a copy in which each `/**/<node>` section becomes `/<namespace>/<node>`; the order of the
+sections and every value stay, `/**` and sections that already carry a full name are left alone,
+and a full name that would appear twice raises `ValueError`.
 
 ## Build
 

@@ -112,11 +112,11 @@ def parameters(
     # an empty argument overrides nothing: the files keep their value
     values = {name: value for name, value in values.items() if value not in (None, '')}
     values.update(sim_time(use_sim_time))
-    # without a namespace the node sits at the root: Foxy still needs '/**/<node>' as '/<node>'
-    defaults = defaults_file(defaults, namespace or '')
+    # each file keeps its place in the list, so a later file still wins over an earlier one
+    found = [_node_file(f, node, namespace or '') for f in parameter_files(defaults, files)]
     if namespace is None:
-        return parameter_files(defaults, files) + node_overrides(node, values)
-    return parameter_files(defaults, files) + node_overrides(full_name(node, namespace), values)
+        return found + node_overrides(node, values)
+    return found + node_overrides(full_name(node, namespace), values)
 
 
 def full_name(node: str, namespace: str = '') -> str:
@@ -156,6 +156,51 @@ def defaults_file(path: str, namespace: str = '') -> str:
     with tempfile.NamedTemporaryFile('w', prefix=f'{stem}_', suffix='.yaml', delete=False) as f:
         yaml.safe_dump(sections, f, sort_keys=False)
     return f.name
+
+
+def _node_file(path: str, node: str, namespace: str = '') -> str:
+    """Return path, or on Foxy a copy for node alone with its '/**/<node>' section in '/**'."""
+    if WILDCARD_SECTIONS:
+        return path
+    with open(path) as f:
+        data = {str(key): section for key, section in (yaml.safe_load(f) or {}).items()}
+    own = WILDCARD + node
+    if not any(key.startswith(WILDCARD) for key in data):
+        return path
+    name = full_name(node, namespace)
+    if own in data and name in data:
+        first, second = sorted((own, name), key=list(data).index)
+        raise ValueError(f'{path}: {first!r} and {second!r} both name {name}')
+    # the copy goes to this node only, so '/**' in it means this node in any namespace;
+    # other nodes' '/**/<node>' sections are left out, full-name sections are kept
+    sections = {ALL: _merged(data.get(ALL), data.get(own))}
+    sections.update((k, v) for k, v in data.items() if k != ALL and not k.startswith(WILDCARD))
+    if sections[ALL] is None:
+        del sections[ALL]
+    stem = os.path.splitext(os.path.basename(path))[0]
+    with tempfile.NamedTemporaryFile('w', prefix=f'{stem}_', suffix='.yaml', delete=False) as f:
+        yaml.dump(sections, f, Dumper=_NoAliases, sort_keys=False)
+    return f.name
+
+
+ALL = '/**'
+
+
+def _merged(base, over):
+    """Return over laid on base, dict by dict (a value of over wins)."""
+    if not isinstance(base, dict) or not isinstance(over, dict):
+        return base if over is None else over
+    merged = dict(base)
+    for key, value in over.items():
+        merged[key] = _merged(base.get(key), value)
+    return merged
+
+
+class _NoAliases(yaml.SafeDumper):
+    """A YAML dumper that writes a shared section out in full (rcl refuses YAML aliases)."""
+
+    def ignore_aliases(self, data) -> bool:
+        return True
 
 
 def _stripped(value):

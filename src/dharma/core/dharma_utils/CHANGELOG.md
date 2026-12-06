@@ -140,8 +140,20 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   `ROS_DISTRO`.
 - `ros.launch.parameters` without `namespace=` passed the defaults file on untouched, so on
   Foxy no `/**/<node>` section reached its node and the node ran on its code defaults without
-  an error. The defaults now always go through `defaults_file`; without `namespace=` the node
-  is taken to sit at the root (`/<node>`). A node pushed into a namespace must pass it.
+  an error. The defaults now reach the node on Foxy with or without `namespace=` (see the
+  next entry).
+- `ros.launch.parameters` rewrote only the defaults file for Foxy, and named its sections for
+  one namespace: a robot, site or product file in `files` with a `/**/<node>` section (as
+  `dharma_console menuconfig` writes them) reached no node on Foxy, and a node pushed into a
+  namespace (`PushRosNamespace`) without `namespace=` lost its defaults; the node ran on its
+  code defaults without an error. On Foxy every file with a `/**/` section is now handed to the
+  node as its own copy, in its place in the list: the file's `/**` section merged with its
+  `/**/<node>` section (the node's values win inside one file), keyed `/**`. A parameter file
+  given to one `Node` reaches only that node, so `/**` in the copy means this node in any
+  namespace, however it gets it; no namespace is needed, and a later file wins over an earlier
+  one as from Galactic on. The entries stay plain paths. A file that names the node both as
+  `/**/<node>` and by its full name still raises `ValueError`. One Foxy limit is left: an exact
+  full-name section in any file still beats every `/**` section.
 - `robot.*` could be changed with `ros2 param set` in every node but the control mux, so two
   nodes could hold different footprints or brake models. Every field of `RobotProfile` is now
   read-only after start (`robot.profile.fixed`): change the robot's parameter file and restart.
