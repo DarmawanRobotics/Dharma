@@ -12,6 +12,7 @@ from dharma_utils.math.quaternion import (
     quat_from_matrix,
     quat_from_yaw,
     quat_to_matrix,
+    rpy_from_quat,
 )
 
 
@@ -50,6 +51,12 @@ def compose(*matrices: np.ndarray) -> np.ndarray:
 def yaw_of(m: np.ndarray) -> float:
     """Return the yaw of a transform."""
     return math.atan2(m[1, 0], m[0, 0])
+
+
+def tilt_of(m: np.ndarray) -> tuple[float, float]:
+    """Return roll and pitch of a transform."""
+    roll, pitch, _ = rpy_from_quat(*quat_from_matrix(m[:3, :3]))
+    return roll, pitch
 
 
 def flatten(m: np.ndarray) -> np.ndarray:
