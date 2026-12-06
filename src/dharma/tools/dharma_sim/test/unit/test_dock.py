@@ -36,6 +36,12 @@ def test_camera_sees_the_dock_tag_in_front_with_the_world_convention():
     assert tag_in_map[:2, 2] == pytest.approx([1.0, 0.0], abs=1e-9)  # z toward the viewer
 
 
+def test_default_camera_sees_every_world_tag():
+    """A9: no list of tags to publish: the camera sees base_map like the dock tag."""
+    cam = TagCamera(replace(CameraConfig(), noise_m=0.0), WORLD, default_rng(0))
+    assert set(cam.detections(Pose2D(4.5, -3.0, 0.0))) == {'base_map'}  # 1.5 m in front
+
+
 def test_camera_reports_the_tag_in_its_optical_frame_like_a_detector():
     cam = camera()
     assert cam.base_camera[:3, 3] == pytest.approx([0.30, 0.0, 0.25])  # camera.mount_xyz

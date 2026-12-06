@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 import os
 import zlib
@@ -15,6 +16,7 @@ from dharma_utils.io import (
     PathError,
     RoutePoint,
     SiteLayout,
+    read_site_tags,
     valid_name,
     write_route,
     write_tags,
@@ -93,15 +95,26 @@ def write_site(
     routes: dict[str, list[RoutePoint]] | None = None,
     overwrite: bool = False,
 ) -> bool:
-    """Write map, tags and routes of a world into a site; False when it already has a map."""
+    """Write map, tags and routes of a world into a site; with a map there, only the tags."""
     bad = [name for name in routes or {} if not valid_name(name)]
     if bad:
         raise PathError(f'invalid route names {bad}')
     if not overwrite and os.path.isfile(layout.map_yaml):
+        declare_tags(world, layout)
         return False
     write_map(layout, *rasterize(world))
-    write_tags(layout.tags, world.tags)
+    write_tags(layout.tags, world.declared)
     os.makedirs(layout.routes, exist_ok=True)
     for name, points in (routes or {}).items():
         write_route(os.path.join(layout.routes, f'{name}.csv'), points)
     return True
+
+
+def declare_tags(world: World, layout: SiteLayout):
+    """Write the world's tag declarations into a site's tags file; surveyed poses stay."""
+    old, _ = read_site_tags(layout.tags)  # an unreadable file is replaced (its .bak keeps it)
+    tags = {frame: tag.pose for frame, tag in old.items() if tag.pose is not None}
+    for frame, tag in world.declared.items():
+        surveyed = tags.get(frame)
+        tags[frame] = tag if surveyed is None else replace(tag, pose=surveyed)
+    write_tags(layout.tags, tags)

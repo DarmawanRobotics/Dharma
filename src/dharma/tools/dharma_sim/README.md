@@ -33,7 +33,7 @@ robot; its end-to-end tests run the same way in CI.
 | URDF                       | static TF `base_link -> livox_frame -> livox_imu_frame` and `base_link -> <camera.frame>` (the mount of the tag camera)       |
 | a pose estimate (optional) | `initialpose` at the true pose while `localization/status` is `NONE` or not yet published; off unless `initial_pose_hz` > 0   |
 | inspection at a stop point | `sim/inspect` (`std_srvs/Trigger`) answers `clear`                                                                            |
-| camera + tag detector      | TF `<camera.frame> -> <tag>` for each of `camera.tags`, stamped like its image, while in view, in range, not hidden by a wall |
+| camera + tag detector      | TF `<camera.frame> -> <tag>` for each tag of the world, stamped like its image, while in view, in range, not hidden by a wall |
 | charging dock              | `sim/sit`, `sim/stand`, `sim/charge/start` (sitting on the world's `dock` contacts), `sim/charge/stop`; `battery` charges     |
 | people and boxes           | `sim/obstacles` (`geometry_msgs/PoseArray`, map frame) replaces the dynamic circles                                           |
 | the truth                  | `sim/ground_truth` (PoseStamped, `robot.frames.map`), `sim/collision` (Bool, latched; true on contact, the body stops there)  |
@@ -57,6 +57,13 @@ stack with the drawn site's tags localizes without help. `initial_pose_hz` > 0 s
 pose on `initialpose` (relative, so `/<namespace>/initialpose` in a namespace) while
 localization is `NONE`. That starts a run without a tag in view, and it hides
 localization problems: use it for tests that are not about localization.
+
+The world file is the source of the site's tags. Each plate has `id`, `family`, `size` (m, the
+black square) and its place (`at: [x, y, z, facing_deg]`); the tag named by `dock.tag` gets the
+role `dock`. A plate written as `[x, y, z, facing_deg]` has a pose and no declaration. `site:=` writes them into the site's `tags.json` (dharma_utils' tags file), each
+surveyed at its true pose. A site that already has a map keeps its map, its routes and the poses
+in its `tags.json`; only the declarations are written into it, so a site drawn before the
+declarations existed gets them on the next launch.
 
 Every topic and service name is relative, so in a namespace the node publishes
 `/<namespace>/Odometry`, `/<namespace>/cloud_registered_body`, `/<namespace>/livox/imu`,
@@ -120,27 +127,27 @@ profile. Defaults: [config/sim.yaml](config/sim.yaml).
 The Dharma console's menuconfig ([dharma_console](https://github.com/DarmawanRobotics/dharma_console))
 lists these parameters, typed and checked (`console.py`, entry point `dharma.console`).
 
-| Parameter                                            | Default                                               |                                                    |
-| ---------------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------- |
-| `world_file` / `scenario_file`                       | `''` / `''`                                           | path or name in `config/worlds` (`''`: mall_loop)  |
-| `robot_ns`                                           | `''`                                                  | driver namespace (`''`: relative driver topics)    |
-| `seed`                                               | `0`                                                   | RNG seed (a scenario's seed wins)                  |
-| `rate_hz` / `odom_rate_hz` / `imu_rate_hz`           | `100` / `20` / `50`                                   | physics, `Odometry`, IMU (0: off)                  |
-| `max_dt` / `cmd_timeout_sec`                         | `0.1` / `0.5`                                         | longest physics step, stale command                |
-| `lidar.rate_hz` / `rings` / `azimuth_rays`           | `10` / `16` / `360`                                   |                                                    |
-| `lidar.fov_min_deg` / `fov_max_deg`                  | `-7` / `52`                                           | vertical field of view                             |
-| `lidar.range_min` / `range_max` / `noise_m`          | `0.1` / `40` / `0.01`                                 | m                                                  |
-| `lidar.mount_xyz` / `imu_xyz`                        | URDF / Livox manual                                   | `livox_frame` in `base_link`, IMU in `livox_frame` |
-| `odometry.sigma_x` / `sigma_y` / `sigma_yaw_deg`     | `0.005` / `0.005` / `0.1`                             | per sqrt(m) travelled                              |
-| `odometry.scale_error` / `yaw_bias_deg_per_m`        | `0` / `0`                                             |                                                    |
-| `latency.lidar_sec` / `odometry_sec` / `command_sec` | `0.05` / `0.01` / `0.02`                              | s                                                  |
-| `latency.camera_sec`                                 | `0.08`                                                | s, the age of a tag when it is published           |
-| `obstacle_radius` / `obstacle_height`                | `0.25` / `1.7`                                        | `sim/obstacles` circles (live)                     |
-| `initial_pose_hz`                                    | `0`                                                   | true pose on `initialpose` while NONE (0: off)     |
-| `camera.rate_hz` / `tags` / `fov_deg` / `range_max`  | `10` / `[charging_dock, patrol_start]` / `80` / `4.0` | tag camera (0 Hz: off)                             |
-| `camera.frame`                                       | `camera_color_optical_frame`                          | optical frame the tags are under                   |
-| `camera.mount_xyz` / `yaw_deg`                       | `[0.30, 0, 0.25]` / `0`                               | camera in `base_link`, `yaw_deg: 180`: rear        |
-| `charge_per_hour`                                    | `1.0`                                                 | battery gained per hour on the dock                |
+| Parameter                                            | Default                      |                                                    |
+| ---------------------------------------------------- | ---------------------------- | -------------------------------------------------- |
+| `world_file` / `scenario_file`                       | `''` / `''`                  | path or name in `config/worlds` (`''`: mall_loop)  |
+| `robot_ns`                                           | `''`                         | driver namespace (`''`: relative driver topics)    |
+| `seed`                                               | `0`                          | RNG seed (a scenario's seed wins)                  |
+| `rate_hz` / `odom_rate_hz` / `imu_rate_hz`           | `100` / `20` / `50`          | physics, `Odometry`, IMU (0: off)                  |
+| `max_dt` / `cmd_timeout_sec`                         | `0.1` / `0.5`                | longest physics step, stale command                |
+| `lidar.rate_hz` / `rings` / `azimuth_rays`           | `10` / `16` / `360`          |                                                    |
+| `lidar.fov_min_deg` / `fov_max_deg`                  | `-7` / `52`                  | vertical field of view                             |
+| `lidar.range_min` / `range_max` / `noise_m`          | `0.1` / `40` / `0.01`        | m                                                  |
+| `lidar.mount_xyz` / `imu_xyz`                        | URDF / Livox manual          | `livox_frame` in `base_link`, IMU in `livox_frame` |
+| `odometry.sigma_x` / `sigma_y` / `sigma_yaw_deg`     | `0.005` / `0.005` / `0.1`    | per sqrt(m) travelled                              |
+| `odometry.scale_error` / `yaw_bias_deg_per_m`        | `0` / `0`                    |                                                    |
+| `latency.lidar_sec` / `odometry_sec` / `command_sec` | `0.05` / `0.01` / `0.02`     | s                                                  |
+| `latency.camera_sec`                                 | `0.08`                       | s, the age of a tag when it is published           |
+| `obstacle_radius` / `obstacle_height`                | `0.25` / `1.7`               | `sim/obstacles` circles (live)                     |
+| `initial_pose_hz`                                    | `0`                          | true pose on `initialpose` while NONE (0: off)     |
+| `camera.rate_hz` / `fov_deg` / `range_max`           | `10` / `80` / `4.0`          | tag camera (0 Hz: off), every tag of the world     |
+| `camera.frame`                                       | `camera_color_optical_frame` | optical frame the tags are under                   |
+| `camera.mount_xyz` / `yaw_deg`                       | `[0.30, 0, 0.25]` / `0`      | camera in `base_link`, `yaw_deg: 180`: rear        |
+| `charge_per_hour`                                    | `1.0`                        | battery gained per hour on the dock                |
 
 ## Launch
 
@@ -158,7 +165,7 @@ ros2 topic pub --once /sim/obstacles geometry_msgs/msg/PoseArray "{poses: [{posi
 | `use_sim_time` / `log_level` | / `info`                | empty never overrides a params file; true/1/yes/on or false/0/no/off, else an error                  |
 | `world` / `scenario`         |                         | file or name (empty: from the params files)                                                          |
 | `robot_ns`                   |                         | driver namespace (empty: from the params files)                                                      |
-| `site`                       |                         | draw this site (map, tags, the world's route) if it has no map                                       |
+| `site`                       |                         | draw this site (map, tags, the world's route); with a map there, only its tag declarations           |
 | `sites_dir`                  | `/tmp/dharma_sim/sites` | where `site` is drawn (`dharma_sim.utils.files.SITES_DIR`)                                           |
 | `rviz`                       | `false`                 | RViz with the [dharma_rviz](https://github.com/DarmawanRobotics/dharma_rviz) layout (a boolean word) |
 
