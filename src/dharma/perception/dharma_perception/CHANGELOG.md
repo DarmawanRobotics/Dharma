@@ -43,10 +43,19 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - **Breaking:** the launch argument `fiducials` defaults to `false`: `perception.launch.py`
   alone starts `lidar_sector_node` only, without the camera throttle and a tag detector that
   need a camera and fiducials not every robot has. Pass `fiducials:=true` where tags are used.
-  The robot_bringup `robot.launch.py` composition sets the argument itself, but the hub's tmux
-  robot layout (`scripts/tmux/robot.yaml`) starts `perception.launch.py` without it and loses
-  tag detection until it passes `fiducials:=true`; that hub change must merge together with
-  this one.
+  The robot_bringup `robot.launch.py` composition sets the argument itself, and the hub's tmux
+  robot layout (`scripts/tmux/robot.yaml`) passes `fiducials:=true` since hub pull request #19.
+- The sector pipeline filters each cloud, then merges: `core/stage.py` (self filter, blindness,
+  leveling, height band of one cloud) and `core/fusion.py` (the obstacle points of several sets
+  in the newest set's base frame, older ones moved through odom; one memory timeline), with
+  `SectorPipeline.filter` and `SectorPipeline.merge` next to `process`. The memory keeps a point
+  while it is below the lowest beam of every sensor (`ObstacleMemory.hidden` takes several
+  views). One LiDAR gives the same scans as before, held by a golden test: with one cloud per
+  merge, any stamp older than the previous one still clears the obstacle memories. A merge of
+  several sets keeps the memories for a newest stamp up to 1 s older than the previous one
+  (interleaved sensors); a stamp further back clears them. Several sets block every sector,
+  with a reason, when one has no odom pose (its points cannot be moved to the newest pose) or
+  is older than `input.timeout_sec` relative to the newest.
 - Input adapters behind a registry (`dharma_perception.inputs`, entry point group
   `dharma_perception.inputs`): `pointcloud2` and `livox_custom` are built in, and a package adds
   another without a fork. `input.type` names the adapter (`livox` stays the name of
@@ -76,6 +85,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- `pointcloud2` input drops all-zero points, as the Livox parser does: organised clouds (one row
+  per beam) fill a missing return with 0, 0, 0, which was read as an obstacle at the LiDAR's
+  mount and could hold a sector at the mount's distance when the mount lies outside the
+  footprint.
 - `front.fov_deg` between 180 and 360 deg: points beyond +-90 deg were dropped by the sector
   binning (wrap-around); every fov up to 360 deg now bins counter-clockwise from `angle_min`.
 - Foxy: `use_sim_time:=` lost against a node's section of a params file; the launch passes it with
