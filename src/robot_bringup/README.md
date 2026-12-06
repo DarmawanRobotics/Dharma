@@ -45,8 +45,9 @@ warns when that file sets `ROBOT_NS`, `ODOMETRY` or `SITES_DIR`.
 `test/ros/test_composition.py` needs the built stack (`colcon build`): the launch files declare
 the arguments of `dharma_bringup`, every node the composition starts or configures is a node of
 its package (`dharma.console` entry points), the shipped files configure only known nodes and set
-nothing that equals the package default (except `RESTATED_ON_PURPOSE`), and the
-template's robot file alone stops `robot.launch.py`. `test/test_style.py` checks the package
+nothing that equals the package default (except `RESTATED_ON_PURPOSE`), and `robot.launch.py`
+takes `config/robot.yaml` or names every measured field it does not set: the template's file
+stops the launch, a product's measured file passes. `test/test_style.py` checks the package
 conventions.
 
 ```bash
