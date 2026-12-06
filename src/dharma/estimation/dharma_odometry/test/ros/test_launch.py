@@ -129,7 +129,8 @@ def params_files(action: Node, ctx: LaunchContext) -> list[str]:
     return [texts[i + 1] for i, text in enumerate(texts) if text == '--params-file']
 
 
-def test_empty_arguments_never_override(launch_module):
+def test_empty_arguments_never_override(launch_module, monkeypatch):
+    monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', True)  # Foxy gets a rewritten copy instead
     ctx = context()
     (monitor,) = launch_module.launch_setup(ctx)
     assert params_files(monitor, ctx) == [str(ROOT / 'config' / 'odometry_params.yaml')]
