@@ -248,3 +248,19 @@ def test_only_the_groups_with_hooks_are_called():
     rig.docking.undock()
     assert rig.run(30.0, until=lambda d: d.report.state is D.IDLE).report.message == 'undocked'
     assert rig.hooks == ['start_charge', 'release']
+
+
+def test_the_docking_core_reads_the_same_for_every_robot():
+    """A8: no legged words in the docking core names or in the status it publishes."""
+    from importlib.util import find_spec
+
+    from dharma_navigation.core.docking.fsm import Docking
+    from dharma_navigation.core.docking.hooks import HookPhases
+
+    assert find_spec('dharma_navigation.core.docking.seated') is None
+    assert HookPhases in Docking.__mro__
+    assert not [name for name in dir(Docking) if 'seated' in name or 'walk' in name]
+    rig = DockRig(Pose2D(1.5, 0.0, 0.0))
+    rig.docking.dock()
+    rig.run(30.0, until=lambda d: d.report.state is D.APPROACHING)
+    assert rig.decisions[-1].report.message == 'approaching the dock'

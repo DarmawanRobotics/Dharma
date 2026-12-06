@@ -14,7 +14,7 @@ from dharma_navigation.core.docking.geometry import (
     dock_errors,
     goal_from_tag,
 )
-from dharma_navigation.core.docking.seated import SeatedPhases
+from dharma_navigation.core.docking.hooks import HookPhases
 from dharma_navigation.core.docking.state import (
     ATTEMPT,
     BUSY,
@@ -29,7 +29,7 @@ from dharma_navigation.core.docking.state import (
 from dharma_utils.math import Pose2D
 
 
-class Docking(SeatedPhases):
+class Docking(HookPhases):
     """Dock onto a charger marked by a tag, engage, start charging; undock again."""
 
     def __init__(self, config: DockingConfig, can_strafe: bool, limits: DockLimits):
@@ -94,7 +94,7 @@ class Docking(SeatedPhases):
         if moving:
             command = self._moving(inputs, dt)
         else:
-            command = self._seated(inputs, dt) if self.state in BUSY | {D.DOCKED} else None
+            command = self._hook_phases(inputs, dt) if self.state in BUSY | {D.DOCKED} else None
         if command is None and self.zero_once:
             command = Command()
         self.zero_once = False
@@ -176,7 +176,7 @@ class Docking(SeatedPhases):
         if self.controller.centered(e):
             self.centered_for = getattr(self, 'centered_for', 0.0) + dt
             if self.centered_for >= self.config.centering.hold_sec:
-                self._go(D.APPROACHING, 'walking to the dock')
+                self._go(D.APPROACHING, 'approaching the dock')
                 return self.controller.walk(e)
             return Command()
         self.centered_for = 0.0
@@ -207,7 +207,7 @@ class Docking(SeatedPhases):
         goal = goal_from_tag(tag, self.config.goal) if tag is not None else self.estimate.goal
         e = dock_errors(pose, goal, self.sign)
         if e.within(s.distance_tolerance, s.lateral_tolerance, math.radians(s.yaw_tolerance_deg)):
-            self._start_seated()
+            self._start_on_dock()
         else:
             self._attempt_failed(
                 f'not on the dock: remaining {e.remaining:+.3f} m, lateral {e.lateral:+.3f} m,'
