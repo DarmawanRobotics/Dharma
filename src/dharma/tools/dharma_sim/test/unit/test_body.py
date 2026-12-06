@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 
 import numpy as np
@@ -11,7 +12,6 @@ from dharma_sim.core.body import Body, BodyLimits, Twist, integrate
 from dharma_sim.core.latency import CommandQueue
 from dharma_sim.core.world import World
 from dharma_utils.math import Pose2D
-from dharma_utils.robot import RobotProfile
 
 LIMITS = BodyLimits(accel=1.0, decel=2.0, yaw_accel=2.0, max_dt=0.1)
 CORRIDOR = World.from_dict({'walls': [[[2.0, -5.0], [2.0, 5.0]]]})
@@ -44,12 +44,12 @@ def test_sideways_while_facing_y_moves_to_minus_x():
     assert body.pose.x == pytest.approx(-1.0, abs=0.02) and abs(body.pose.y) < 1e-9
 
 
-def test_diff_drive_ignores_vy():
+def test_diff_drive_ignores_vy(robot):
     """A diff-drive body never moves sideways."""
     body = Body(Pose2D(), BodyLimits(omni=False))
     run(body, Twist(0.0, 0.5, 0.0), 1.0)
     assert body.twist.vy == 0.0 and body.pose.y == 0.0
-    profile = RobotProfile(kinematics='diff')
+    profile = replace(robot, kinematics='diff', limits=replace(robot.limits, max_vy=0.0))
     assert not BodyLimits.from_robot(profile, 0.1).omni
 
 

@@ -17,6 +17,7 @@ from dharma_utils.ros import compat
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULTS = Path(get_package_share_directory('dharma_sim')) / 'config' / 'sim.yaml'
+ROBOT = Path(get_package_share_directory('dharma_sim')) / 'config' / 'robot.yaml'
 
 
 def load_launch():
@@ -45,7 +46,7 @@ def test_parameter_files_in_order_and_empty_arguments_never_override(monkeypatch
     robot.write_text('{}')
     extra.write_text('{}')
     params, _ = configured(monkeypatch)
-    assert params == [str(DEFAULTS)]
+    assert params == [str(DEFAULTS), str(ROBOT)]  # S1: no robot_params, the simulated robot
     params, _ = configured(monkeypatch, robot_params=str(robot), params_file=str(extra))
     assert params == [str(DEFAULTS), str(robot), str(extra)]
     params, _ = configured(monkeypatch, world='w', robot_ns=' ')
@@ -58,7 +59,7 @@ def test_use_sim_time_takes_every_boolean_word(monkeypatch):
         params, _ = configured(monkeypatch, use_sim_time=word)
         assert params[-1] == {'use_sim_time': value}, word
     params, _ = configured(monkeypatch)
-    assert params == [str(DEFAULTS)]  # empty: the parameter files decide
+    assert params == [str(DEFAULTS), str(ROBOT)]  # empty: the parameter files decide
 
 
 def test_a_word_that_is_not_a_boolean_stops_the_launch(monkeypatch):

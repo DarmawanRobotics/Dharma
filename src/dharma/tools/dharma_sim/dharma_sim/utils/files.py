@@ -10,6 +10,7 @@ from dharma_utils.io import expand
 
 PACKAGE = 'dharma_sim'
 DEFAULT_WORLD = 'mall_loop'
+ROBOT_FILE = 'robot.yaml'  # config/robot.yaml: the simulated robot's profile
 SITES_DIR = '/tmp/dharma_sim/sites'
 """Scratch sites directory of the simulator, apart from the robot's (which remembers its site)."""
 

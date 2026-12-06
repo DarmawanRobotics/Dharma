@@ -27,13 +27,16 @@ import yaml
 
 from dharma_interfaces.msg import LocalizationStatus
 from dharma_sim.sim_robot_node import SimRobotNode
+from dharma_utils.config import entries
 from dharma_utils.math import Pose2D
+from dharma_utils.robot import RobotProfile
 from dharma_utils.ros import LATCHED, DharmaNode, compat
 from dharma_utils.ros.pointcloud import read_xyz
 from dharma_utils.ros.time import to_sec
 from dharma_utils.testing import Collector, Spinner, wait_for
 
 WORLD = str(Path(__file__).resolve().parents[2] / 'config' / 'worlds' / 'mall_loop.yaml')
+ROBOT = str(Path(__file__).resolve().parents[2] / 'config' / 'robot.yaml')
 CAMERA = 'camera_color_optical_frame'  # dharma_localization's tag.camera_frame
 NAMES = itertools.count()
 
@@ -58,6 +61,7 @@ class Rig:
         self.node = SimRobotNode(
             parameter_overrides=[Parameter(k, value=v) for k, v in values.items()],
             namespace=namespace,
+            cli_args=['--ros-args', '--params-file', ROBOT],  # as the launch passes it
         )
         self.probe = DharmaNode(f'sim_test_probe_{next(NAMES)}')
         p = self.probe
@@ -303,6 +307,17 @@ def test_scenario_dropout_silences_the_lidar(tmp_path):
         assert r.node.cfg.seed == 9
     finally:
         r.close()
+
+
+def test_the_robot_is_given_every_measured_field(rig):
+    """S1: base_height, the footprint and the limits come from parameters, not defaults."""
+    given = compat.parameter_overrides(rig.node)
+    measured = ['robot.base_height'] + [
+        f'robot.{e.name}'
+        for e in entries(RobotProfile)
+        if e.name.startswith(('footprint.', 'limits.'))
+    ]
+    assert [name for name in measured if name not in given] == []
 
 
 def test_diff_robot_never_strafes():

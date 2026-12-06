@@ -9,6 +9,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `config/robot.yaml`: the simulated robot's profile, with every measured field written out
+  (`base_height`, `footprint.*`, `limits.*`, the values of the template robot). The launch
+  passes it when `robot_params:=` is empty, so the simulator alone and the stack nodes started
+  with it no longer rely on the profile's placeholder defaults (S1). The tests build the robot
+  from this file too (`test/conftest.py`), and a style test rejects a `RobotProfile(...)` built
+  from the defaults in a test.
 - `console.py` (entry point `dharma.console`): the nodes and their configurations for the
   Dharma console's menuconfig (dharma_console).
 - A charging dock: a tag camera (`camera.*`) publishes the world's dock tags in view as TF

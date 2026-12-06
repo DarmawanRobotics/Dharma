@@ -16,7 +16,6 @@ from dharma_sim.core.scenario import scenario_from_dict
 from dharma_sim.core.simulation import Simulation
 from dharma_sim.core.world import World
 from dharma_utils.math import Pose2D, compose, default_rng
-from dharma_utils.robot import RobotProfile
 
 WORLD = World.from_yaml(str(Path(__file__).resolve().parents[2] / 'config/worlds/mall_loop.yaml'))
 EXACT = replace(CameraConfig(), noise_m=0.0)
@@ -84,9 +83,9 @@ def test_default_camera_sees_a_tag_from_the_start_within_the_localization_limits
         assert distance <= 4.0 and incidence <= 55.0
 
 
-def test_tags_carry_the_stamp_and_the_view_of_the_image():
+def test_tags_carry_the_stamp_and_the_view_of_the_image(robot):
     latency = replace(LatencyConfig(), camera_sec=0.2)
-    sim = Simulation(replace(SimConfig(), camera=EXACT, latency=latency), RobotProfile(), WORLD)
+    sim = Simulation(replace(SimConfig(), camera=EXACT, latency=latency), robot, WORLD)
     assert sim.tag_detections(0.0) is None  # no image before the first step
     sim.body.pose = Pose2D(-4.5, 0.0, math.pi)  # facing the dock tag
     sim.step(0.0)
@@ -98,7 +97,7 @@ def test_tags_carry_the_stamp_and_the_view_of_the_image():
     late = sim.tag_detections(0.8)
     assert late.stamp == pytest.approx(0.6) and not late.tags
     blind = scenario_from_dict({'dropouts': [{'start': 0.0, 'duration': 9.0, 'sensor': 'all'}]})
-    silent = Simulation(SimConfig(), RobotProfile(), WORLD, blind)
+    silent = Simulation(SimConfig(), robot, WORLD, blind)
     silent.step(0.0)
     assert silent.tag_detections(0.5) is None
 
@@ -123,9 +122,9 @@ def test_station_charges_only_sitting_on_the_contacts():
     assert station.stop_charge()[0] and station.stand()[0] and not station.sitting
 
 
-def test_sitting_holds_the_body_and_charging_fills_the_battery():
+def test_sitting_holds_the_body_and_charging_fills_the_battery(robot):
     config = replace(SimConfig(), charge_per_hour=36.0, battery_drain_per_hour=0.0)
-    sim = Simulation(config, RobotProfile(), WORLD)
+    sim = Simulation(config, robot, WORLD)
     sim.body.pose = sim.station.contact
     sim.step(0.0)
     sim.station.sit()

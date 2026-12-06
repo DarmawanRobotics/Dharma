@@ -1,0 +1,21 @@
+# The simulated robot: its profile (robot.*), used when the launch gets no robot_params:=. Every
+# measured field is written out (S1): the stack refuses placeholders for the body and the brakes.
+# A product passes its own robot.yaml (robot_params:=), which replaces this file.
+/**:
+  ros__parameters:
+    robot:
+      name: sim_robot # model, for logs
+      kinematics: omni # the simulated body strafes (vx, vy, wz)
+      base_height: 0.35 # m, base_link above the floor (the LiDAR's mount height adds to it)
+      footprint: # m, base_link to the edges (x forward, y left); the body collides with it
+        front: 0.40
+        rear: 0.40
+        half_width: 0.28
+      limits: # what the simulated driver accepts; the body accelerates and brakes with these
+        max_vx: 0.8 # m/s
+        max_vy: 0.4 # m/s
+        max_wz: 1.0 # rad/s
+        max_accel: 0.5 # m/s^2
+        max_decel: 0.6 # m/s^2
+        max_yaw_accel: 1.5 # rad/s^2
+        reaction_time: 0.25 # s, command to braking (sensing + transport)
