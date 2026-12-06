@@ -8,10 +8,12 @@ import tempfile
 
 import yaml
 
-from dharma_utils.config import ConfigError, build, entries
+from dharma_utils.config import ConfigError, build
 from dharma_utils.io import valid_name
 from dharma_utils.robot import MEASURED as PROFILE_MEASURED
-from dharma_utils.robot import RobotProfile
+from dharma_utils.robot import RobotProfile, Sensors
+from dharma_utils.robot.sensors import known_names
+from dharma_utils.robot.sensors import read as read_sensors
 
 DEFAULT_ROBOT_NS = 'robot'
 ODOMETRY_METHODS = ('fast_lio', 'leg_kilo', 'external')  # external: simulator, own estimator
@@ -23,6 +25,10 @@ DRIVER_RE = re.compile(
 DEFAULT_DRIVER_LAUNCH = 'bringup.launch.py'
 WILDCARD = '/**'
 ROBOT_PREFIX = 'robot.'
+BRINGUP_SECTION = 'bringup'  # launch-only facts of the robot file (no node reads it)
+# The bringup section's parameters: the robot's URDF, launch files and executables to start.
+BRINGUP_KEYS = {'urdf': str, 'launch': list, 'run': list}
+DRIVER_TOPICS = ('cmd_vel', 'odom', 'battery')  # the launch wires /<robot_ns>/<name>
 # The body and the brakes: no default fits another robot (docs/guide/Robot-Profile.md).
 MEASURED = tuple(f'{ROBOT_PREFIX}{name}' for name in PROFILE_MEASURED)
 
@@ -116,26 +122,88 @@ def flatten(values: dict, prefix: str = '') -> dict:
     return flat
 
 
-def robot_profile(path: str) -> RobotProfile:
-    """Read and validate the robot profile (the robot.* parameters of the '/**' section)."""
+def robot_description(path: str) -> tuple[RobotProfile, Sensors]:
+    """Read and validate the robot file: the profile and the sensors of its '/**' section."""
     data = load_params(path)
+    others = sorted(set(data) - {WILDCARD, BRINGUP_SECTION})
+    if others:
+        raise BringupError(
+            f'{path}: sections {", ".join(others)}: a robot file holds "{WILDCARD}" and '
+            f'"{BRINGUP_SECTION}" only (node overrides go into the stack file)'
+        )
     params = flatten(data.get(WILDCARD, {}).get('ros__parameters', {}))
     values = {k: v for k, v in params.items() if k.startswith(ROBOT_PREFIX)}
-    known = {entry.name for entry in entries(RobotProfile, ROBOT_PREFIX)}
-    unknown = sorted(set(values) - known)
+    unknown = sorted(set(values) - known_names(values, ROBOT_PREFIX))
     if unknown:
         raise BringupError(f'{path}: unknown robot parameters {", ".join(unknown)} (typo?)')
     try:
         profile = build(RobotProfile, values, ROBOT_PREFIX)
+        sensors = read_sensors(values, ROBOT_PREFIX)
     except ConfigError as error:
         raise BringupError(f'{path}: {error}') from error
+    if len(sensors.lidars) > 1:  # the stack reads one LiDAR topic
+        names = ', '.join(name for name, _ in sensors.lidars)
+        raise BringupError(
+            f'{path}: {ROBOT_PREFIX}sensors.lidars [{names}]: the stack reads one LiDAR; merge '
+            'the clouds into one topic on the robot side (driver or vendor) and describe that'
+        )
+    check_bringup_section(path, data)
     missing = [name for name in MEASURED if name not in values]
     if missing:
         raise BringupError(
             f'{path}: set under "{WILDCARD}" what must be measured on the robot: '
             + ', '.join(missing)
         )
-    return profile
+    return profile, sensors
+
+
+def check_bringup_section(path: str, data: dict) -> None:
+    """Raise BringupError for a parameter of the 'bringup' section that is unknown or mistyped."""
+    section = data.get(BRINGUP_SECTION, {}).get('ros__parameters', {})
+    for key, value in section.items():
+        kind = BRINGUP_KEYS.get(key)
+        name = f'{BRINGUP_SECTION}.{key}'
+        if kind is None:
+            raise BringupError(
+                f'{path}: unknown parameter {name}, use {", ".join(BRINGUP_KEYS)} (typo?)'
+            )
+        if not isinstance(value, kind) or (
+            kind is list and not all(isinstance(item, str) for item in value)
+        ):
+            wanted = 'a string' if kind is str else 'a list of strings'
+            raise BringupError(f'{path}: {name} must be {wanted}, not {value!r}')
+
+
+def unused_bringup(data: dict) -> list[str]:
+    """Return the set parameters of the robot file's 'bringup' section (no launch reads them)."""
+    section = data.get(BRINGUP_SECTION, {}).get('ros__parameters', {})
+    return sorted(k for k, v in section.items() if (any(v) if isinstance(v, list) else v))
+
+
+def description_conflicts(profile: RobotProfile, robot_ns: str, odometry: str | None) -> list[str]:
+    """Return where the robot file's driver or odometry method differ from what the launch uses."""
+    # The launch still acts on robot_ns and odometry (None: not compared, the simulator's own).
+    found = []
+    namespace = profile.driver.namespace.strip('/')
+    if namespace != robot_ns:
+        found.append(
+            f'the robot file says robot.driver.namespace "{namespace}", '
+            f'the launch uses robot_ns:={robot_ns}'
+        )
+    for name in DRIVER_TOPICS:
+        described, used = profile.driver.topic(name), f'/{robot_ns}/{name}'
+        if described != used:
+            found.append(
+                f'the robot file says robot.driver.{name}_topic "{described}", '
+                f'the launch uses {used}'
+            )
+    method = profile.odometry.method
+    if odometry is not None and (method or 'external') != odometry:
+        found.append(
+            f'the robot file says robot.odometry.method "{method}", '
+            f'the launch uses odometry:={odometry}'
+        )
+    return found
 
 
 def unknown_sections(data: dict, nodes: list[str]) -> list[str]:

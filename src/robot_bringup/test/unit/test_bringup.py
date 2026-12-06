@@ -15,6 +15,7 @@ from robot_bringup import bringup
 BringupError = bringup.BringupError
 
 CONFIG = Path(__file__).resolve().parents[2] / 'config'
+DATA = Path(__file__).resolve().parent / 'data'
 MEASURED_ROBOT = Path(__file__).resolve().parents[1] / 'measured_robot.yaml'
 
 
@@ -98,13 +99,14 @@ def test_the_template_alone_fails_require_measured():
 
 def test_the_template_alone_does_not_launch():
     with pytest.raises(BringupError, match='measured') as error:
-        bringup.robot_profile(str(CONFIG / 'robot.yaml'))
+        bringup.robot_description(str(CONFIG / 'robot.yaml'))
     for name in MEASURED:
         assert name in str(error.value), name
 
 
-def profile_file(tmp_path, robot: dict) -> str:
-    return write(tmp_path / 'robot.yaml', {'/**': {'ros__parameters': {'robot': robot}}})
+def profile_file(tmp_path, robot: dict, **sections) -> str:
+    data = {'/**': {'ros__parameters': {'robot': robot}}, **sections}
+    return write(tmp_path / 'robot.yaml', data)
 
 
 MEASURED = (
@@ -131,9 +133,9 @@ def shipped_robot() -> dict:
 def test_an_empty_robot_file_stops_the_launch_naming_every_measured_field(tmp_path):
     empty = tmp_path / 'empty.yaml'
     empty.write_text('')
-    for path in (str(empty), write(tmp_path / 'r.yaml', {'n': {'ros__parameters': {}}})):
+    for path in (str(empty), write(tmp_path / 'r.yaml', {'/**': {'ros__parameters': {}}})):
         with pytest.raises(BringupError, match='measured') as error:
-            bringup.robot_profile(path)
+            bringup.robot_description(path)
         for name in MEASURED:
             assert name in str(error.value), name
 
@@ -142,7 +144,7 @@ def test_one_missing_measured_field_is_named(tmp_path):
     robot = shipped_robot()
     del robot['limits']['max_decel']
     with pytest.raises(BringupError, match='measured') as error:
-        bringup.robot_profile(profile_file(tmp_path, robot))
+        bringup.robot_description(profile_file(tmp_path, robot))
     named = [name for name in MEASURED if name in str(error.value)]
     assert named == ['robot.limits.max_decel']
 
@@ -151,16 +153,137 @@ def test_the_other_fields_take_their_default(tmp_path):
     robot = shipped_robot()
     for key in ('name', 'frames'):
         robot.pop(key, None)
-    assert bringup.robot_profile(profile_file(tmp_path, robot)).frames.base == 'base_link'
+    profile, _ = bringup.robot_description(profile_file(tmp_path, robot))
+    assert profile.frames.base == 'base_link'
 
 
 def test_robot_profile_errors(tmp_path):
     with pytest.raises(BringupError, match=r'footprint\.frnt'):
-        bringup.robot_profile(profile_file(tmp_path, {'footprint': {'frnt': 0.3}}))
+        bringup.robot_description(profile_file(tmp_path, {'footprint': {'frnt': 0.3}}))
     with pytest.raises(BringupError, match='max_vx'):
-        bringup.robot_profile(profile_file(tmp_path, {'limits': {'max_vx': -1.0}}))
+        bringup.robot_description(profile_file(tmp_path, {'limits': {'max_vx': -1.0}}))
     with pytest.raises(BringupError, match='max_vy'):
-        bringup.robot_profile(profile_file(tmp_path, {'kinematics': 'diff'}))
+        bringup.robot_description(profile_file(tmp_path, {'kinematics': 'diff'}))
+
+
+def one_lidar(**odometry) -> dict:
+    lidar = {'main': {'topic': '/points', 'frame': 'lidar'}}
+    sensors = {'lidars': ['main'], 'lidar': lidar}
+    return {**shipped_robot(), 'sensors': sensors, 'odometry': odometry}
+
+
+def test_robot_description_errors(tmp_path):
+    unlisted = one_lidar()
+    unlisted['sensors']['lidar']['rear'] = {'topic': '/b', 'frame': 'rear'}
+    with pytest.raises(BringupError, match=r'robot\.sensors\.lidar\.rear\.topic'):
+        bringup.robot_description(profile_file(tmp_path, unlisted))
+    typo = one_lidar()
+    typo['sensors']['lidar']['main']['rate'] = 10.0
+    with pytest.raises(BringupError, match=r'robot\.sensors\.lidar\.main\.rate'):
+        bringup.robot_description(profile_file(tmp_path, typo))
+    with pytest.raises(BringupError, match="'rear'"):
+        bringup.robot_description(profile_file(tmp_path, one_lidar(lidars=['rear'])))
+    with pytest.raises(BringupError, match=r'robot\.sensors\.lidar\.main\.frame'):
+        missing = one_lidar()
+        del missing['sensors']['lidar']['main']['frame']
+        bringup.robot_description(profile_file(tmp_path, missing))
+
+
+def test_a_robot_file_describes_one_lidar(tmp_path):
+    # The stack reads one LiDAR topic: merging several is the robot's or vendor's job.
+    two = one_lidar(lidars=['main'])
+    two['sensors']['lidars'] = ['main', 'rear']
+    two['sensors']['lidar']['rear'] = {'topic': '/rear/points', 'frame': 'rear'}
+    with pytest.raises(BringupError, match=r'robot\.sensors\.lidars \[main, rear\].*merge'):
+        bringup.robot_description(profile_file(tmp_path, two))
+
+
+def test_robot_file_holds_only_the_shared_and_bringup_sections(tmp_path):
+    bringup_section = {'ros__parameters': {'urdf': ''}}
+    path = profile_file(tmp_path, one_lidar(), bringup=bringup_section)
+    assert bringup.robot_description(path)[1].lidar('main').frame == 'lidar'
+    planner = {'ros__parameters': {'x': 1}}
+    with pytest.raises(BringupError, match='planner_node'):
+        bringup.robot_description(profile_file(tmp_path, one_lidar(), planner_node=planner))
+
+
+def test_unused_bringup_names_the_set_keys_of_the_section():
+    section = {'urdf': 'u', 'launch': ['a/b.launch.py'], 'run': ['']}
+    data = {'/**': {'ros__parameters': {}}, 'bringup': {'ros__parameters': section}}
+    assert bringup.unused_bringup(data) == ['launch', 'urdf']  # run [""]: none
+    assert bringup.unused_bringup({'/**': {'ros__parameters': {}}}) == []
+
+
+def test_example_robot_bringup_sections_are_reported_unused():
+    data = bringup.load_params(str(DATA / 'airy2.yaml'))
+    assert bringup.unused_bringup(data) == ['launch', 'run', 'urdf']
+
+
+@pytest.mark.parametrize(
+    ('section', 'named'),
+    [
+        ({'drivers': ['a']}, r'bringup\.drivers'),
+        ({'run': {'lidar': 'x'}}, r'bringup\.run'),
+        ({'launch': 'a/b.launch.py'}, r'bringup\.launch'),
+        ({'launch': ['a', 3]}, r'bringup\.launch'),
+        ({'urdf': ['a.urdf']}, r'bringup\.urdf'),
+    ],
+)
+def test_robot_file_bringup_section_is_checked(tmp_path, section, named):
+    path = profile_file(tmp_path, one_lidar(), bringup={'ros__parameters': section})
+    with pytest.raises(BringupError, match=named):
+        bringup.robot_description(path)
+
+
+def test_robot_file_bringup_section_takes_the_template_empties(tmp_path):
+    section = {'urdf': '', 'launch': [''], 'run': ['']}
+    path = profile_file(tmp_path, one_lidar(), bringup={'ros__parameters': section})
+    assert bringup.robot_description(path)[1].lidar('main').frame == 'lidar'
+
+
+NS = 'the robot file says robot.driver.namespace "{}", the launch uses robot_ns:={}'
+ODOM = 'the robot file says robot.odometry.method "{}", the launch uses odometry:={}'
+TOPIC = 'the robot file says robot.driver.{}_topic "{}", the launch uses {}'
+
+
+def topics(described: str, used: str) -> list[str]:
+    names = ('cmd_vel', 'odom', 'battery')
+    return [TOPIC.format(n, f'{described}/{n}', f'{used}/{n}') for n in names]
+
+
+@pytest.mark.parametrize(
+    ('name', 'robot_ns', 'odometry', 'expected'),
+    [
+        ('airy2', 'robot', 'fast_lio', []),
+        (
+            'livox3',
+            'robot',
+            'fast_lio',
+            [
+                NS.format('', 'robot'),
+                TOPIC.format('cmd_vel', '/cmd_vel', '/robot/cmd_vel'),
+                TOPIC.format('odom', '/wheel/odom', '/robot/odom'),
+                TOPIC.format('battery', '', '/robot/battery'),
+            ],
+        ),
+        ('ouster1', 'robot', 'fast_lio', [ODOM.format('', 'fast_lio')]),
+        ('ouster1', 'robot', 'external', []),  # empty: the bringup starts no estimator
+        (
+            'airy2',
+            'fleet/r1',
+            'leg_kilo',
+            [
+                NS.format('robot', 'fleet/r1'),
+                *topics('/robot', '/fleet/r1'),
+                ODOM.format('fast_lio', 'leg_kilo'),
+            ],
+        ),
+        ('ouster1', 'robot', None, []),  # sim: the simulator is the odometry
+    ],
+)
+def test_description_conflicts_with_the_launch(name, robot_ns, odometry, expected):
+    profile, _ = bringup.robot_description(str(DATA / f'{name}.yaml'))
+    assert bringup.description_conflicts(profile, robot_ns, odometry) == expected
 
 
 def test_flatten_and_merge():

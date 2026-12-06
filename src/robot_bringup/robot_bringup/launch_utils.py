@@ -30,7 +30,7 @@ ARGUMENTS = {
     'robot_params': (
         None,
         '',
-        'robot profile (robot.* parameters); empty: config/robot.yaml, '
+        'robot file (profile, sensors, driver); empty: config/robot.yaml, '
         "on the simulator dharma_sim's simulated robot",
     ),
     'params_file': (None, '', 'parameters on top of config/stack.yaml; empty: none'),
@@ -90,7 +90,7 @@ def resolve(arg, sim: bool = False):
     """Validate the arguments and merge the parameter files; return (Options, log actions)."""
     robot_params = bringup.existing_file('robot_params', arg('robot_params'))
     robot_params = robot_params or default_robot_params(sim)
-    profile = bringup.robot_profile(robot_params)
+    profile, sensors = bringup.robot_description(robot_params)
     files = [share(PACKAGE, 'config', 'stack.yaml')]
     if sim:
         files.append(share(PACKAGE, 'config', 'sim.yaml'))
@@ -111,13 +111,23 @@ def resolve(arg, sim: bool = False):
         data = bringup.with_sensor_topic(data, stack.HEALTH_NODE, battery, defaults)
     options = replace(options, params_file=bringup.write_params(data))
     used = ', '.join(f for f in files if f)
+    odometry = None if sim else options.odometry  # sim: the simulator is the odometry
+    conflicts = bringup.description_conflicts(profile, options.robot_ns, odometry)
+    unused = bringup.unused_bringup(bringup.load_params(robot_params))
     notes = [
         LogInfo(
             msg=f'{PACKAGE}: robot {profile.name} ({profile.kinematics}), ns /{options.robot_ns}, '
+            f'lidars {", ".join(name for name, _ in sensors.lidars) or "none"}, '
+            f'described odometry {profile.odometry.method or "none"}, '
             f'odometry {options.odometry}, site {options.site or "(from files)"}, '
             f'parameters {robot_params}, {used}'
         ),
         *[LogInfo(msg=f'WARNING no node is called "{n}" (typo?)') for n in unknown],
+        *[LogInfo(msg=f'WARNING {c} (the launch value counts)') for c in conflicts],
+        *[
+            LogInfo(msg=f'WARNING robot file "bringup" {name}: not used yet, start it elsewhere')
+            for name in unused
+        ],
         *[
             LogInfo(msg=f'WARNING "/**" {name}: on Foxy a node section of the defaults wins')
             for name in bringup.shared_parameters(data)

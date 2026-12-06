@@ -7,6 +7,19 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- The robot file describes the driver, the sensors and the odometry source: `config/robot.yaml`
+  states today's robot under `robot.driver`, `robot.sensors` (one LiDAR and one IMU called
+  `main`, each in its own section) and `robot.odometry` (FAST-LIO on `main`), and the start line
+  lists the LiDAR and the described odometry method. The stack reads one LiDAR topic: a robot
+  file that lists more than one stops the launch and says to merge the clouds into one topic on
+  the robot side (driver or vendor). No node acts on it yet, so the launch warns
+  where it does not follow the file: a `robot.driver.namespace` other than `robot_ns`, a driver
+  topic other than `/<robot_ns>/cmd_vel`, `odom` or `battery`, a `robot.odometry.method` other
+  than `odometry` (empty equals `external`; not compared in the simulator), and every set
+  parameter of the `bringup` section (drivers and launch files written there are not started
+  yet). The guide's Robot Profile page documents the format; three example robots sit in the
+  bringup's test data. The command type `cmd_vel_type` draws no warning: the mux publishes
+  `Twist` or `TwistStamped` as the file says.
 - `dharma_bringup` in `dharma.repos`, in the `system` layer: the composition of the stack as its
   own package, which the template's thin launch files will use next. The guide's repository table
   lists it, and the token step of the product guide says that a token made for selected
@@ -78,6 +91,12 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- **Breaking:** the bringup checks the description in the robot file (`bringup.robot_description`)
+  and stops the launch, naming the parameter, on a section of an unlisted sensor, an unknown
+  sensor field, a LiDAR without `topic` or `frame`, `odometry.lidars` or `odometry.imu` naming an
+  unlisted sensor, a section besides `/**` and `bringup` (node overrides belong in the stack
+  file), and in `bringup` a parameter other than `urdf` (a string), `launch` and `run` (lists of
+  strings). A robot file that launched before with node sections in it no longer does.
 - `docs/guide/Safety.md` follows dharma_control (dharma_navigation #18): in REMOTE a sector
   without fresh data counts as blocked, so with one of several LiDARs dead the robot creeps only
   toward the sectors it sees, and a stale or fully blind scan allows turning in place only.
