@@ -277,3 +277,12 @@ def test_parameters_in_a_namespace_put_overrides_over_wildcard_defaults(
     params = dl.parameters(name, defaults, overrides={'mode': 'set'}, namespace='robot1')
     values = _effective(params, name, ('mode', 'kept'), namespace='robot1')
     assert values == {'mode': 'set', 'kept': 'd'}
+
+
+def test_parameters_without_a_namespace_name_each_wildcard_section_on_foxy(tmp_path, monkeypatch):
+    """Without namespace= Foxy still gets the '/**/<node>' section under '/<node>'."""
+    monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
+    name = 'wildcard_root_probe'
+    params = dl.parameters(name, _wildcard_defaults(tmp_path, name), overrides={'mode': 'set'})
+    assert list(yaml.safe_load(Path(params[0]).read_text())) == [f'/{name}']
+    assert _effective(params, name, ('mode', 'kept')) == {'mode': 'set', 'kept': 'd'}
