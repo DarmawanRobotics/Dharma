@@ -2,7 +2,7 @@
 # `ros2 param describe /sim_robot_node <name>`. The robot (kinematics, footprint, base_height,
 # limits, frames) comes from the product's robot.* parameters (robot_params:=robot.yaml);
 # without them, from config/robot.yaml (the simulated robot).
-sim_robot_node:
+/**/sim_robot_node: # any namespace
   ros__parameters:
     world_file: "" # path or name in config/worlds ("": mall_loop)
     scenario_file: "" # path or name in config/scenarios ("": none)

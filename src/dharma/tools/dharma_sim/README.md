@@ -144,7 +144,8 @@ odometry_restarts: [40.0] # FAST-LIO restarts: camera_init at the current pose
 
 Typed parameters with ranges and descriptions (`ros2 param describe /sim_robot_node <name>`);
 the robot (kinematics, footprint, base_height, limits, frames) comes from the shared `robot.*`
-profile. Defaults: [config/sim.yaml](config/sim.yaml). Without `robot_params:=` the launch passes
+profile. Defaults: [config/sim.yaml](config/sim.yaml), its section keyed `/**/sim_robot_node`
+so that it applies to the node under any namespace (`/r1/sim_robot_node`). Without `robot_params:=` the launch passes
 [config/robot.yaml](config/robot.yaml), the simulated robot: it writes out every measured field
 (`base_height`, `footprint.*`, `limits.*`), because the stack does not start on placeholders for
 the body and the brakes. The tests take the robot from the same file.
@@ -197,7 +198,8 @@ ros2 topic pub --once /sim/obstacles geometry_msgs/msg/PoseArray "{poses: [{posi
 [config/routes/mall_loop.csv](config/routes/mall_loop.csv) is a taught loop of the mall world
 with one stop point; `site:=` copies it into the site's `routes/`. On Foxy, entries under a
 node's name win over `/**` entries whatever the file order: to change a value of `config/sim.yaml`
-in `params_file`, write it under `sim_robot_node`.
+in `params_file`, write it under `sim_robot_node`. Foxy's rclpy matches only `/**` and the exact
+node name, so it does not read a section keyed `/**/sim_robot_node`.
 
 ## Build
 

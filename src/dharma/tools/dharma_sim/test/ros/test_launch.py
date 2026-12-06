@@ -174,3 +174,24 @@ def test_robot_ns_wins_over_the_described_driver_namespace(monkeypatch, tmp_path
             node.destroy_node()
     finally:
         compat.try_shutdown()
+
+
+def test_a_node_under_a_namespace_reads_the_defaults_file(monkeypatch, tmp_path):
+    """H10: /r1/sim_robot_node reads config/sim.yaml, and set arguments still win over it."""
+    params, _ = configured(monkeypatch, scenario='drift')
+    args = ros_args(params, tmp_path)
+    compat.init()
+    try:
+        probe = rclpy.create_node(
+            'sim_robot_node',
+            namespace='r1',
+            cli_args=args,
+            automatically_declare_parameters_from_overrides=True,
+        )
+        try:
+            assert probe.has_parameter('initial_pose_hz')  # only in config/sim.yaml
+            assert probe.get_parameter('scenario_file').value == 'drift'
+        finally:
+            probe.destroy_node()
+    finally:
+        compat.try_shutdown()
