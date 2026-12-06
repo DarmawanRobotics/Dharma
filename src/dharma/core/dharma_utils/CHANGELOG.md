@@ -54,6 +54,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - `run(..., exit_deadline_sec=8.0)`: the first stop signal arms a deadline; a node still alive
   then (stuck in a callback, a shutdown hook or a thread the interpreter waits for at exit)
   prints the stack of every thread and exits with 1 instead of hanging until SIGKILL.
+- `safety.swept_clearance` (with `box_distance`, `entry_distances`, `rounded_entry_distances`,
+  `ALLOWANCE_M`) and `safety.protective_distance` / `separation_speed`: the swept footprint and
+  the ISO/TS 15066 speed and separation model, until now copied byte for byte in
+  dharma_navigation and dharma_control. Those packages switch to these in their own pull
+  requests; the code is unchanged.
 - `RobotProfile` describes the sensors, the odometry source and the driver:
   `robot.sensors.lidars` / `imus`, `robot.odometry.*` and `robot.driver.*` (README, Robot
   description), all read-only after start, with defaults that change nothing. `Driver.resolve`
