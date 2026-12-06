@@ -123,6 +123,13 @@ Defaults in the dataclasses (`dharma_odometry/core/config.py`), sensor values in
 [config/odometry_params.yaml](config/odometry_params.yaml). All are validated on start and on
 `ros2 param set`; both nodes also read the shared `robot.*` profile.
 
+Every node section of the files in [config/](config) is keyed `/**/<node>` (for example
+`/**/odometry_monitor_node`), so it reaches its node under any namespace (`/robot1/...`) as well.
+A product file may use either form. Foxy matches only `/**` and a node's full name; there
+`odometry.launch.py` hands each node a copy of the defaults keyed by its full name (the
+namespace pushed around the launch; the `wait_still` gate runs at the root). A robot, params or
+site file is passed as written, so on Foxy it must use `/**` or full names.
+
 The Dharma console's menuconfig ([dharma_console](https://github.com/DarmawanRobotics/dharma_console))
 lists these parameters, typed and checked (`console.py`, entry point `dharma.console`).
 

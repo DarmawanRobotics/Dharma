@@ -1,12 +1,12 @@
 # dharma_odometry defaults. Every parameter, its unit and range: README.md (or
 # `ros2 param describe`). Only sensor-specific values are spelled out here.
 
-odometry_gate: # wait_still, the launch prefix of the estimator
+/**/odometry_gate: # wait_still, the launch prefix of the estimator
   ros__parameters:
     imu_topic: /livox/imu
     max_tilt_deg: 3.0 # gravity against the IMU z axis at the start (sitting robot); 0: off
 
-odometry_monitor_node:
+/**/odometry_monitor_node:
   ros__parameters:
     odom_topic: /Odometry
     imu_topic: /livox/imu # axes of the /Odometry body (FAST-LIO, Leg-KILO); "": no tilt check
