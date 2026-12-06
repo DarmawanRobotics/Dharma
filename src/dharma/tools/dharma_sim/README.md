@@ -214,8 +214,9 @@ the sections are applied in the order their names first appear. The last applied
 So write overrides under `/**`, or change `robot.*` values in the robot profile itself. rcl
 would ignore a key under `/**/sim_robot_node` that the profile (or any `/**` section of the same
 or an earlier file) also sets: every measured `robot.*` key, the limits included. The same holds
-for a full-name section (`/r1/sim_robot_node`) that a file names before its first `/**`
-section. So the launch reads the files first and stops with a `ValueError` that names the file,
+for any other section that matches the node and that a file names before its first `/**`
+section: the full name (`/r1/sim_robot_node`), a wildcard name (`/*/sim_robot_node`, `/r1/*`;
+`*` is one name, `**` any number) or the same name written as nested keys. So the launch reads the files first and stops with a `ValueError` that names the file,
 the keys and the section, and says to put them in the robot file's `/**` section or under `/**`
 in a later file, instead of running on the profile's values; a key no `/**` section sets
 (`seed` above) still works there. Foxy's rclpy matches only `/**` and

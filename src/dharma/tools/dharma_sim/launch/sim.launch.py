@@ -65,22 +65,43 @@ def _keys(section) -> set[str]:
     return names
 
 
+def _sections(data, prefix: str = '') -> dict:
+    """Return a file's sections by the name rcl gives them (nested keys joined with '/')."""
+    found = {}
+    for key, value in data.items() if isinstance(data, dict) else ():
+        name = f'{prefix.rstrip("/")}/{str(key).lstrip("/")}' if prefix else str(key)
+        if isinstance(value, dict) and 'ros__parameters' in value:
+            found[name] = value
+        elif isinstance(value, dict):
+            found.update(_sections(value, name))
+    return found
+
+
+def _matches(pattern: list[str], name: list[str]) -> bool:
+    """Return whether the tokens of a section name match a node's ('*' one, '**' any number)."""
+    if not pattern:
+        return not name
+    if pattern[0] == '**':
+        return any(_matches(pattern[1:], name[i:]) for i in range(len(name) + 1))
+    return bool(name) and pattern[0] in ('*', name[0]) and _matches(pattern[1:], name[1:])
+
+
 def check_node_sections(paths, namespace: str = '') -> None:
     """Raise when a node section's key would lose to a '/**' value of this or an earlier file."""
     # rcl applies the sections in the order their names first appear; config/sim.yaml's
     # '/**/<node>' comes first, so a '/**' value hides the same key in it (H10, S1)
-    full = dl.full_name(NODE, namespace)
-    names = {f'/**/{NODE}', full} | ({NODE} if full == f'/{NODE}' else set())
+    node = dl.full_name(NODE, namespace).strip('/').split('/')
+    ours = lambda name: name != '/**' and _matches(name.strip('/').split('/'), node)  # noqa: E731
     order, under_all = [f'/**/{NODE}'], set()
     for file in (os.path.expanduser(p.strip()) for p in paths):
         if not os.path.isfile(file):
             continue  # an empty one is not set; dl.parameters refuses a missing one
         with open(file) as f:
-            data = {str(k): v for k, v in (yaml.safe_load(f) or {}).items()}
+            data = _sections(yaml.safe_load(f))
         order += [name for name in data if name not in order]
         under_all |= _keys(data.get('/**'))
         before = order[: order.index('/**')] if '/**' in order else []
-        for name in (n for n in before if n in names and n in data):
+        for name in (n for n in before if n in data and ours(n)):
             hidden = sorted(under_all & _keys(data[name]))
             if hidden:
                 raise ValueError(

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+import re
 
 from ament_index_python.packages import get_package_share_directory
 from launch.launch_context import LaunchContext
@@ -310,3 +311,52 @@ def test_the_refusal_says_where_to_put_the_key(monkeypatch, tmp_path):
     message = str(refused.value)
     assert "robot.limits.max_vx under '/**/sim_robot_node'" in message
     assert 'robot file' in message and "'/**' in a later file" in message
+
+
+@pytest.mark.parametrize(
+    ('namespace', 'section', 'refused'),
+    [
+        ('r1', '/*/sim_robot_node', True),
+        ('r1', '*/sim_robot_node', True),
+        ('r1', '/r1/*', True),
+        ('r1', '/**/*', True),
+        ('r1', '/*/**/sim_robot_node', True),
+        ('', '/*', True),
+        ('', 'sim_robot_node', True),
+        ('', '/*/sim_robot_node', False),  # '*' is one name, never none
+        ('r1', '/r2/*', False),
+        ('r1', '/*', False),
+    ],
+)
+def test_a_wildcard_section_the_profile_would_hide_stops_the_launch(
+    monkeypatch, tmp_path, namespace, section, refused
+):
+    """A section that matches the node under rcl's wildcards ('*' one name, '**' any) counts."""
+    robot = tmp_path / 'robot.yaml'
+    sections = {section: {'ros__parameters': {'robot': {'base_height': 0.5}}}}
+    sections['/**'] = {'ros__parameters': {'robot': {'base_height': 0.4}}}
+    robot.write_text(yaml.safe_dump(sections, sort_keys=False))
+    given = {'robot_params': str(robot), 'ros_namespace': namespace}
+    if refused:
+        with pytest.raises(ValueError, match=rf"robot\.base_height under '{re.escape(section)}'"):
+            configured(monkeypatch, **given)
+    else:
+        configured(monkeypatch, **given)  # not this node's section: nothing is hidden
+
+
+@pytest.mark.parametrize(
+    ('outer', 'shown'), [('/*', '/*/sim_robot_node'), ('r1', 'r1/sim_robot_node')]
+)
+def test_a_nested_section_the_profile_would_hide_stops_the_launch(
+    monkeypatch, tmp_path, outer, shown
+):
+    """rcl joins nested keys into one section name ('/*': sim_robot_node:): that one counts too."""
+    robot = tmp_path / 'robot.yaml'
+    own = {'sim_robot_node': {'ros__parameters': {'robot': {'base_height': 0.5}}}}
+    sections = {outer: own, '/**': {'ros__parameters': {'robot': {'base_height': 0.4}}}}
+    robot.write_text(yaml.safe_dump(sections, sort_keys=False))
+    given = {'robot_params': str(robot), 'ros_namespace': 'r1'}
+    with pytest.raises(ValueError, match=rf"robot\.base_height under '{re.escape(shown)}'"):
+        configured(monkeypatch, **given)
+    robot.write_text(yaml.safe_dump(dict(reversed(sections.items())), sort_keys=False))
+    configured(monkeypatch, **given)  # seen after '/**': applied after it, so it wins
