@@ -156,6 +156,20 @@ def test_status_and_uncertain_state_after_a_long_drive():
     assert status.state is State.UNCERTAIN and status.since_correction == pytest.approx(400.0)
 
 
+def test_stale_odometry_makes_the_status_uncertain_and_names_it():
+    loc = localizer()
+    stale = 'odometry stale: nothing valid on /robot/odom for 1.2 s'
+    status = loc.status(0.0, odometry=stale)
+    assert status.state is State.NONE and status.message == stale
+    loc.track(Pose2D(), 0.0)
+    loc.assume_origin(0.0)
+    status = loc.status(1.0, odometry=stale)
+    assert status.state is State.UNCERTAIN and status.message == stale
+    assert status.source == 'origin' and math.isfinite(status.sigma_xy)
+    status = loc.status(2.0)
+    assert status.state is State.LOCALIZED and status.message == 'localized from origin'
+
+
 def test_unknown_tag_and_missing_file():
     loc = localizer()
     assert 'not in the tags file' in loc.measure_tag('dock', BASE_CAM, np.eye(4), 0.0)

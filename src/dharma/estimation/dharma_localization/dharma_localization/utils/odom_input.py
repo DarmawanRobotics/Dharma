@@ -50,6 +50,10 @@ class BridgeInput:
         lio = self.node.tf.lookup(cfg.lio_odom_frame, cfg.lio_body_frame, stamp)
         return None if lio is None or self.bridge is None else self.bridge.odom_base(lio.matrix)
 
+    def problem(self) -> str:
+        """Return '': the estimator reports its own odometry state (odometry/status)."""
+        return ''
+
     def poll(self) -> bool:
         """Bring the bridge up when due; return True only the first time it comes up."""
         first = self.bridge is None
@@ -130,6 +134,10 @@ class TfInput:
         found = self.node.tf.lookup(self.node.odom, self.node.base, stamp)
         return None if found is None else found.matrix
 
+    def problem(self) -> str:
+        """Return '': TF holds the robot's own odom->base, whose age TF lookups judge."""
+        return ''
+
     def poll(self) -> bool:
         """Return True only the first time odom->base is on TF."""
         if self.seen:
@@ -165,16 +173,21 @@ class TopicInput(TfInput):
     def odom_base(self, stamp=None) -> np.ndarray | None:
         """Return odom->base like mode tf; the latest is None once the topic is stale."""
         if stamp is None:
-            last = self.last
-            if last is None:
+            if self.last is None:
                 return None
-            age = self.node.now() - last
-            if age > self.max_age:
-                self.node.log.warning('odometry stale: no tracking until it resumes',
-                                      topic=self.topic, age=round(age, 2), limit=self.max_age,
-                                      throttle=5.0)  # fmt: skip
+            problem = self.problem()
+            if problem:
+                self.node.log.error(f'{problem}: no tracking until it resumes', throttle=5.0)
                 return None
         return super().odom_base(stamp)
+
+    def problem(self) -> str:
+        """Return why the odometry is stale (no valid message for max_age), or ''."""
+        last = self.last
+        age = 0.0 if last is None else self.node.now() - last
+        if age <= self.max_age:
+            return ''
+        return f'odometry stale: nothing valid on {self.topic} for {age:.1f} s'
 
     def on_odometry(self, msg: Odometry):
         """Broadcast a valid pose as odom->base at its stamp (now when it has none)."""

@@ -16,8 +16,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   odometry published only as a topic is now usable. A message with a non-finite position or an
   orientation that is not a unit quaternion (an unset, all-zero one included) is dropped with a
   warning instead of reaching `/tf`. When no valid message has arrived for 5 periods of
-  `robot.odometry.rate_hz` (1 s when it is `0`), the node warns that the odometry is stale and
-  stops tracking until it resumes, instead of tracking the last pose.
+  `robot.odometry.rate_hz` (1 s when it is `0`), the odometry is stale: the node logs an error,
+  stops tracking until it resumes instead of tracking the last pose, and `localization/status`
+  reports `UNCERTAIN` (`NONE` while not localized) with a message that names the topic.
 - `robot.odometry.mode: tf` (from the robot description): the robot's own `odom → base_link` on
   TF is the odometry. The node then publishes no static bridge and subscribes no IMU, so
   `base_link` no longer gets a second parent. `bridge` stays the default and behaves as before.

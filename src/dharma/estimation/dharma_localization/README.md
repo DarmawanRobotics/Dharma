@@ -61,7 +61,8 @@ frames with a warning, so nothing else may broadcast `odom → base_link`. A mes
 non-finite position, or an orientation that is not finite or not a unit quaternion (an unset,
 all-zero one included), is dropped with a warning and never reaches `/tf`. When no valid message
 has arrived for 5 periods of `robot.odometry.rate_hz` (1 s when it is `0`), the odometry is
-stale: the node logs a warning and stops tracking until messages resume.
+stale: the node logs an error, stops tracking until messages resume, and `localization/status`
+reports `UNCERTAIN` (`NONE` while not localized) with a message that names the topic.
 
 | Interface                      | Type                                            |                                                                                   |
 | ------------------------------ | ----------------------------------------------- | --------------------------------------------------------------------------------- |
