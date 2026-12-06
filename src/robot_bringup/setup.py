@@ -2,14 +2,14 @@ from __future__ import annotations
 
 from glob import glob
 
-from setuptools import find_packages, setup
+from setuptools import setup
 
 package_name = 'robot_bringup'
 
 setup(
     name=package_name,
     version='0.2.0',
-    packages=find_packages(exclude=['test', 'test.*']),
+    packages=[],
     data_files=[
         ('share/ament_index/resource_index/packages', [f'resource/{package_name}']),
         (f'share/{package_name}', ['package.xml', 'README.md']),

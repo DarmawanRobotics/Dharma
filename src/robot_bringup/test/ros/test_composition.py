@@ -1,0 +1,170 @@
+"""The template against the built stack: thin launch files, node names, the shipped files."""
+
+from __future__ import annotations
+
+from importlib.metadata import entry_points
+import importlib.util
+import os
+from pathlib import Path
+import shutil
+import subprocess
+
+import pytest
+import yaml
+
+from dharma_bringup import bringup, launch, stack, testing
+from dharma_utils.robot import MEASURED
+
+ROOT = Path(__file__).resolve().parents[2]
+PACKAGE = ROOT.name  # the product package: robot_bringup until init_project.py renames it
+CONFIG = ROOT / 'config'
+# Shipped overrides that restate a package default on purpose (file, 'node:parameter').
+RESTATED_ON_PURPOSE = {
+    # Pairs the simulated robot with the world's contact distance (mall_loop.yaml), so a change
+    # of the navigation default cannot make the simulator miss its contacts.
+    ('sim.yaml', 'docking_node:goal.distance'),
+}
+
+
+def load_launch(name: str):
+    """Import launch/<name> as a module."""
+    module_name = name.split('.', maxsplit=1)[0]
+    spec = importlib.util.spec_from_file_location(module_name, ROOT / 'launch' / name)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def argument_names(description) -> list[str]:
+    """Return the launch argument names a launch description declares, in order."""
+    return [a.name for a in description.get_launch_arguments()]
+
+
+def console_entries() -> list[dict]:
+    """Return the nodes() dictionary of every dharma.console entry point of the built stack."""
+    found = entry_points()
+    group = (
+        found.select(group='dharma.console')
+        if hasattr(found, 'select')
+        else found.get('dharma.console', [])
+    )
+    return [point.load()() for point in group]
+
+
+def console_nodes() -> dict[str, list[str]]:
+    """Return package -> node names of every dharma.console entry point of the built stack."""
+    out = {}
+    for info in console_entries():
+        out.setdefault(info['package'], []).extend(n['node'] for n in info['nodes'])
+    return out
+
+
+def package_defaults(below=()) -> dict:
+    """Return node -> {parameter: Entry}: the package defaults, then the files below (in order)."""
+    from ament_index_python.packages import get_package_share_directory
+
+    defaults = {}
+    under = [bringup.load_params(str(CONFIG / name)) for name in below]
+    for info in console_entries():
+        root = Path(get_package_share_directory(info['package']))
+        files = [bringup.load_params(str(root / name)) for name in info['defaults']]
+        defaults.update(testing.package_defaults(info, files + under))
+    return defaults
+
+
+@pytest.mark.parametrize(
+    ('name', 'build'), [('robot.launch.py', launch.robot), ('sim.launch.py', launch.sim)]
+)
+def test_the_launch_files_are_the_thin_ones_of_dharma_bringup(name, build):
+    module = load_launch(name)
+    expected = argument_names(build(PACKAGE))
+    assert argument_names(module.generate_launch_description()) == expected
+    assert 'docking' in expected
+    assert f'from {PACKAGE}' not in (ROOT / 'launch' / name).read_text()
+
+
+def test_the_package_has_no_composition_of_its_own():
+    assert not list((ROOT / PACKAGE).glob('*.py'))
+    assert not list((ROOT / 'test').rglob('test_stack.py'))
+
+
+def test_composition_node_names_match_the_packages():
+    nodes = console_nodes()
+    if not nodes:
+        pytest.skip('no dharma.console entry point: the stack is not built')
+    for name, (package, _, started) in stack.COMPONENTS.items():
+        missing = sorted(set(started) - set(nodes.get(package, ())))
+        assert not missing, f'{name}: {package} starts no node {missing}'
+    every = {n for names in nodes.values() for n in names}
+    assert sorted(set(stack.known_sections()) - every) == []
+
+
+@pytest.mark.parametrize(('name', 'below'), [('stack.yaml', ()), ('sim.yaml', ('stack.yaml',))])
+def test_shipped_overrides_differ_from_the_defaults(name, below):
+    defaults = package_defaults(below)  # sim.yaml is merged on top of stack.yaml
+    if not defaults:
+        pytest.skip('no dharma.console entry point: the stack is not built')
+    allowed = {entry for file, entry in RESTATED_ON_PURPOSE if file == name}
+    overrides = bringup.load_params(str(CONFIG / name))
+    assert testing.restated(overrides, defaults, allowed) == []
+    # An allowed entry that no longer restates its default is stale: drop it from the list.
+    assert sorted(allowed - set(testing.restated(overrides, defaults))) == []
+
+
+def test_the_shipped_files_configure_only_known_nodes():
+    data = bringup.merge_files([str(CONFIG / 'stack.yaml'), str(CONFIG / 'sim.yaml')])
+    assert bringup.unknown_sections(data, stack.known_sections()) == []
+
+
+def check_robot_file(robot_file: str) -> None:
+    """Fail unless the robot launch takes robot_file or names every field it does not set."""
+    data = bringup.load_params(robot_file).get(bringup.WILDCARD, {})
+    given = bringup.flatten(data.get('ros__parameters', {}))
+    unset = [f'robot.{name}' for name in MEASURED if given.get(f'robot.{name}') is None]
+    if not unset:
+        bringup.robot_profile(robot_file)  # measured: the launch takes it
+        return
+    with pytest.raises(bringup.BringupError, match='measured') as error:
+        bringup.robot_profile(robot_file)
+    missing = [name for name in unset if name not in str(error.value)]
+    assert missing == [], 'the error names every field that must be measured'
+
+
+def test_the_robot_file_is_measured_or_the_robot_launch_names_what_is_missing():
+    check_robot_file(str(CONFIG / 'robot.yaml'))  # the template: unmeasured, a product: measured
+
+
+def test_a_measured_robot_file_passes_the_robot_file_check(tmp_path):
+    data = yaml.safe_load((CONFIG / 'robot.yaml').read_text())
+    robot = data['/**']['ros__parameters']['robot']
+    for name in MEASURED:
+        *parents, leaf = name.split('.')
+        node = robot
+        for key in parents:
+            node = node.setdefault(key, {})
+        node[leaf] = 0.3
+    measured = tmp_path / 'robot.yaml'
+    measured.write_text(yaml.safe_dump(data))
+    check_robot_file(str(measured))  # a product's measured robot.yaml keeps its CI green
+
+
+@pytest.mark.skipif(shutil.which('ros2') is None, reason='ros2 CLI not available')
+def test_show_args_smoke():
+    """ros2 launch --show-args, when the package is installed (colcon test)."""
+    try:
+        from ament_index_python.packages import get_package_share_directory
+
+        get_package_share_directory(PACKAGE)
+    except LookupError:
+        pytest.skip(f'{PACKAGE} is not installed')
+    for name in ('robot.launch.py', 'sim.launch.py'):
+        result = subprocess.run(
+            ['ros2', 'launch', PACKAGE, name, '--show-args'],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env={**os.environ, 'ROS_LOG_DIR': '/tmp'},
+            check=False,
+        )
+        assert result.returncode == 0, result.stderr
+        assert 'docking' in result.stdout

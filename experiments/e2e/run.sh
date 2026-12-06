@@ -8,10 +8,11 @@ logs=$(mktemp -d)
 export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-42}
 # shellcheck disable=SC1091
 source "$ws/install/setup.bash"
+# sim.launch.py's default sites_dir: dharma_sim's scratch directory, named once there
+sites=$(python3 -c 'from dharma_sim.utils.files import SITES_DIR; print(SITES_DIR)')
 for run in $(seq "$runs"); do
-  rm -rf /tmp/dharma_sim/sites/mall_loop ~/.dharma/last_route
-  ros2 launch robot_bringup sim.launch.py params_file:="$here/sim_params.yaml" \
-    > "$logs/launch_$run.log" 2>&1 &
+  rm -rf "$sites/mall_loop" ~/.dharma/last_route
+  ros2 launch robot_bringup sim.launch.py > "$logs/launch_$run.log" 2>&1 &
   launch=$!
   sleep 20
   timeout 270 python3 "$here/drive_route.py" --run "$run" > "$logs/drive_$run.log" 2>&1

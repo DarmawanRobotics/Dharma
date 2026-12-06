@@ -109,7 +109,9 @@ ros2 launch my_robot_bringup robot.launch.py odometry:=leg_kilo                 
 
 `config/stack.yaml` holds only what differs from the package defaults for this robot (e.g. the
 camera topics, the health topics and nodes, the field margins). `config/sim.yaml` adds what
-differs on the simulator. Check everything on the simulator first:
+differs on the simulator. `test/ros/test_composition.py` fails on an entry that equals its package
+default (for `sim.yaml`: the value after `stack.yaml`); an entry kept on purpose goes in its
+`RESTATED_ON_PURPOSE` with the reason. Check everything on the simulator first:
 
 ```bash
 ros2 launch my_robot_bringup sim.launch.py rviz:=true
@@ -141,3 +143,34 @@ Product features live in the product: new nodes that use the Dharma interfaces (
 Algorithms that fit a Dharma family are plugins: a controller, an avoidance policy or a health
 check registered through an entry point, without forking (example in the manual's development
 chapter).
+
+## 9. Products made before dharma_bringup
+
+A product made from the template before the composition moved to
+[dharma_bringup](https://github.com/DarmawanRobotics/dharma_bringup) carries its own copy in
+`<package>/stack.py`, `bringup.py` and `launch_utils.py`. To move it onto `dharma_bringup`:
+
+1. Add `dharma/system/dharma_bringup` to `dharma.repos` (as in the hub's file), add the repository
+   to the access of the `DHARMA_TOKEN` token ([step 2](#2-give-ci-access-to-the-stack)), then
+   `vcs import --recursive src < dharma.repos`.
+2. In the bringup's `package.xml`, replace the `exec_depend` entries with
+   `<exec_depend>dharma_bringup</exec_depend>` (it declares the stack packages it starts).
+3. Replace `launch/robot.launch.py` and `launch/sim.launch.py` with the thin ones of the template,
+   with your package name in `robot('<package>')` and `sim('<package>')`.
+4. Write `config/bringup.yaml` with the namespace of your `bringup.py` (`DEFAULT_ROBOT_NS`), for
+   example `robot_ns: my_robot`.
+5. Delete `<package>/stack.py`, `bringup.py`, `launch_utils.py` and `__init__.py`,
+   `test/unit/test_stack.py`, `test/unit/test_bringup.py` and `test/ros/test_launch.py`; in
+   `setup.py`, set `packages=[]`. Copy the template's `test/ros/test_composition.py`: its
+   robot-file check takes your measured `robot.yaml`.
+6. **Breaking:** the tag detector is now `dharma_bringup`'s default,
+   `fiducials_detector: aruco`: it detects only the tags a site declares, so give every tag in
+   each site's `tags.json` its `id`, `family` (for example `tag36h11`) and `size` (edge length in
+   metres). Until every site declares its tags, set `fiducials_detector: apriltag` in
+   `config/bringup.yaml` to keep `apriltag_ros`; without either, the robot sees no tag, so
+   neither tag localization nor docking works.
+7. If you changed your `stack.py`, add your own launch actions after `robot(...)` in your launch
+   file instead: `generate_launch_description()` returns a `LaunchDescription`, and
+   `add_action()` appends to it.
+7. In `config/stack.yaml`, remove the entries that restate a package default:
+   `test/ros/test_composition.py` names them.

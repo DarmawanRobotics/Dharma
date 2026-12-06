@@ -1,7 +1,7 @@
 """End-to-end check: drive the site's route on the real nodes of robot_bringup sim.launch.py."""
 
 # Next to the launch (same ROS domain, workspace sourced), as e2e/run.sh does:
-#   ros2 launch robot_bringup sim.launch.py params_file:=experiments/e2e/sim_params.yaml
+#   ros2 launch robot_bringup sim.launch.py
 #   python3 experiments/e2e/drive_route.py
 
 from __future__ import annotations
