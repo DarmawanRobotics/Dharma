@@ -50,6 +50,13 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- **Breaking:** `controller` and `avoidance_mode` default to empty, which means "from
+  `robot.kinematics`": `holonomic` and `path_shift` on an omni robot (as before),
+  `pure_pursuit` and `reactive` on a diff robot. `avoidance_mode: path_shift` on a diff robot
+  is refused at start and on `ros2 param set`, because path shift slides sideways. Before, a
+  diff robot got the holonomic controller and path shift unless its configuration said
+  otherwise, also through `config/navigation_params.yaml`. The README says what is supported:
+  omni and diff kinematics only, no Ackermann.
 - **Breaking:** `docking_node` publishes on `control/dock_cmd_vel`, its own source of the
   control mux, instead of the follower's `control/nav_cmd_vel`. It needs a dharma_control with
   that source (same release); with an older mux docking does not move.

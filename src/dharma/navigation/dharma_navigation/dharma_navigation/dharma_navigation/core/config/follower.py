@@ -224,9 +224,13 @@ class FollowerConfig:
     """path_follower_node parameters."""
 
     control_rate: float = param(20.0, min=1.0, max=200.0, unit='Hz', live=False, doc='loop rate')
-    controller: str = param('holonomic', doc='path controller (dharma.controllers)')
+    controller: str = param(
+        '', doc='path controller (dharma.controllers; empty: holonomic omni, pure_pursuit diff)'
+    )
     avoidance_mode: str = param(
-        'path_shift', choices=AVOIDANCE_MODES, doc='path_shift: slide sideways (holonomic)'
+        '',
+        choices=('', *AVOIDANCE_MODES),
+        doc='path_shift: slide sideways (omni only); empty: path_shift omni, reactive diff',
     )
     loop_route: bool = param(False, doc='restart a closed route at its end (patrol)')
     loop_close_distance: float = param(
@@ -269,7 +273,7 @@ class FollowerConfig:
         from dharma_navigation.core.controllers import CONTROLLERS
 
         problems = []
-        if self.controller not in CONTROLLERS:
+        if self.controller and self.controller not in CONTROLLERS:
             problems.append(f'controller: unknown {self.controller!r}, use {CONTROLLERS.names()}')
         if self.critical_battery > self.low_battery:
             problems.append('critical_battery must not exceed low_battery')

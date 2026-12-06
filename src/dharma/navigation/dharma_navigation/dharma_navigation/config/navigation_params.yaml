@@ -19,9 +19,11 @@ path_loader_node:
 path_follower_node:
   ros__parameters:
     # holonomic (omni / legged: x, y, yaw) | pure_pursuit | pid | lqr | stanley | mppi
-    controller: holonomic
-    # path_shift: slide sideways around obstacles (holonomic), reactive: obstacle_avoidance_node
-    avoidance_mode: path_shift
+    # "": from robot.kinematics (omni: holonomic, diff: pure_pursuit)
+    controller: ""
+    # path_shift: slide sideways around obstacles (omni only), reactive: obstacle_avoidance_node,
+    # off; "": from robot.kinematics (omni: path_shift, diff: reactive)
+    avoidance_mode: ""
     loop_route: false # true: patrol a closed route
     speed.cruise: 0.4 # m/s, never above robot.limits.max_vx
     safety.blocked_timeout_sec: 10.0 # s standing still (measured): BLOCKED (the planner replans)
