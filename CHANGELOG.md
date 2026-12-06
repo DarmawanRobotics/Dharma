@@ -109,9 +109,13 @@ versions follow [SemVer](https://semver.org).
   composition starts or configures is a node of its package (`dharma.console` entry points), that
   the shipped files configure only known nodes, and that `robot.launch.py` takes the robot file or
   names every field it does not set (so a product's measured `robot.yaml` passes it). The product
-  guide has a migration section for products made before; it tells them to declare each site's
-  tags (`id`, `family`, `size`) for the ArUco detector or to set `fiducials_detector: apriltag`, and
-  the Localization and Navigation guides name the ArUco detector as the default.
+  guide has a migration section for products made before.
+- **Breaking:** a product on the thin launch files gets `dharma_bringup`'s tag detector,
+  `fiducials_detector` `aruco` instead of `apriltag_ros`. It detects only the tags a site declares,
+  so a site whose `tags.json` lacks `id`, `family` and `size` for a tag loses tag localization and
+  docking on that tag. The migration section of the product guide tells products to declare each
+  site's tags or to set `fiducials_detector: apriltag` in `config/bringup.yaml`; the Localization
+  and Navigation guides name the ArUco detector as the default.
 - `docs/guide/Safety.md` follows dharma_control (dharma_navigation #18): in REMOTE a sector
   without fresh data counts as blocked, so with one of several LiDARs dead the robot creeps only
   toward the sectors it sees, and a stale or fully blind scan allows turning in place only.
