@@ -164,6 +164,10 @@ versions follow [SemVer](https://semver.org).
 
 ### Removed
 
+- `experiments/e2e/sim_params.yaml`: it pinned the route loader to `/tmp/dharma_sim/sites`, which
+  `sim.launch.py` already passes to localization, mapping, navigation and the simulator as one
+  `sites_dir` (dharma_bringup #7). `e2e/run.sh` starts the launch without it and takes the
+  directory it clears from `dharma_sim.utils.files.SITES_DIR` instead of restating it.
 - The tmux layouts: `scripts/start_tmux.sh`, `scripts/tmux/` and their test. They started each
   package by hand and had drifted from the bringup (a driver form it rejects, the stack file not
   merged, perception and health without the stack file); `robot.launch.py` and `sim.launch.py`
