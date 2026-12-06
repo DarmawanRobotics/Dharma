@@ -107,14 +107,14 @@ def rewrite_unless(monkeypatch, launch, wildcard: bool) -> None:
 
 
 def assert_foxy_copy(launch, wildcard: bool, pushed: str = 'robot1', **values) -> None:
-    """Unless wildcard, the node gets the defaults under its full name and no '/**/' section."""
+    """Unless wildcard, the node gets its own copy of the defaults keyed '/**', no '/**/' left."""
     if wildcard:
         return
     keys = set()
     for name in params_files(launch, pushed, **values):
         with open(name) as f:
             keys |= {str(key) for key in yaml.safe_load(f) or {}}
-    assert f'/{pushed}/localization_node' in keys
+    assert '/**' in keys
     assert not [key for key in keys if key.startswith('/**/')]
 
 
@@ -134,3 +134,17 @@ def test_set_arguments_win_over_the_defaults_under_a_namespace(launch, monkeypat
     values = effective(launch, namespace='/robot1', pushed='robot1', tags_file='/srv/a.json')
     assert values['tags_file'] == '/srv/a.json' and values['imu_frame'] == 'livox_imu_frame'
     assert_foxy_copy(launch, wildcard, tags_file='/srv/a.json')
+
+
+@FOXY_REWRITE
+@pytest.mark.parametrize('key', ['/**', '/**/localization_node'], ids=['wildcard', 'node'])
+def test_a_product_file_beats_the_defaults_under_a_namespace(
+    launch, monkeypatch, tmp_path, wildcard, key
+):
+    """A params_file keyed '/**' or '/**/localization_node' wins over the defaults, Foxy too."""
+    rewrite_unless(monkeypatch, launch, wildcard)
+    product = tmp_path / 'product.yaml'
+    product.write_text(f'{key}:\n  ros__parameters:\n    imu_frame: imu_link\n')
+    values = effective(launch, namespace='/robot1', pushed='robot1', params_file=str(product))
+    assert values['imu_frame'] == 'imu_link'
+    assert_foxy_copy(launch, wildcard, params_file=str(product))

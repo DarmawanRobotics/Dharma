@@ -20,8 +20,8 @@ def launch_node(context):
     arg = lambda name: LaunchConfiguration(name).perform(context)  # noqa: E731
     defaults = os.path.join(get_package_share_directory(PACKAGE), 'config', 'localization.yaml')
     # [defaults, robot_params, params_file, set arguments]; the arguments also go under the
-    # node's full name: on Foxy only that beats the defaults file's section, and Foxy gets a
-    # copy of the defaults with '/**/localization_node' under that full name
+    # node's full name: on Foxy only that beats every '/**' section, and Foxy gets a copy of
+    # each file keyed '/**' for this node alone
     parameters = dl.parameters(
         NODE,
         defaults,
