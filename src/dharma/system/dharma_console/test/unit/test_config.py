@@ -85,16 +85,47 @@ def test_a_wildcard_namespace_section_belongs_to_its_node():
     assert data == {'n': {'a': 1, 'b': 2}}
 
 
-def test_a_full_name_section_belongs_to_its_node():
+def test_a_full_name_section_belongs_to_its_node_in_the_robot_namespace():
     data = parse_params(
         {
             '/m20/n': {'ros__parameters': {'a': 1}},
-            '/**/ns/n': {'ros__parameters': {'b': 2}},
-            '/*/n': {'ros__parameters': {'c': 3}},
+            '/**/m20/k': {'ros__parameters': {'b': 2}},
+            '/other/n': {'ros__parameters': {'c': 3}},
+            '/m20/**': {'ros__parameters': {'d': 4}},
+        },
+        namespace='/m20/',
+    )
+    assert data == {'n': {'a': 1}, 'k': {'b': 2}, 'other/n': {'c': 3}, '*': {'d': 4}}
+
+
+def test_nodes_of_one_name_in_other_namespaces_stay_apart():
+    data = parse_params(
+        {
+            '/front/lidar': {'ros__parameters': {'frame': 'f'}},
+            '/rear/lidar': {'ros__parameters': {'frame': 'r'}},
             '/m20/**': {'ros__parameters': {'d': 4}},
         }
     )
-    assert data == {'n': {'a': 1, 'b': 2, 'c': 3}, '*': {'d': 4}}
+    assert data == {
+        'front/lidar': {'frame': 'f'},
+        'rear/lidar': {'frame': 'r'},
+        'm20/**': {'d': 4},
+    }
+
+
+def test_the_session_reads_and_edits_sections_under_the_robot_namespace(tmp_path):
+    files = write_files(tmp_path)
+    with open(files['site'], 'w', encoding='utf-8') as f:
+        f.write('/m20/demo_node:\n  ros__parameters:\n    rate_hz: 20.0\n')
+    product = Product(site_file=files['site'], layers=(files['stack'],), namespace='m20')
+    s = open_session(product, lambda pkg: files['share'], [FakeEntry('demo', provider)])
+    rate = option(s, 'demo_node:rate_hz')
+    assert (s.store.value(rate), s.store.source(rate)) == (20.0, 'site')
+    s.store.set(rate, 25.0)
+    assert s.site_text() == '/m20/demo_node:\n  ros__parameters:\n    rate_hz: 25.0\n'
+    s.committed(s.site_text())
+    s.store.reset(rate)
+    assert s.site_text() == ''
 
 
 def test_values_come_from_the_highest_layer(tmp_path):

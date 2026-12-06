@@ -28,11 +28,14 @@ versions follow [SemVer](https://semver.org).
   form the packages' defaults move to) counts as that node's section. Until now such a section
   was not matched to its node, so the menu showed the dataclass default; a site file section of
   that form is edited in place.
-- menuconfig: a section keyed by the node's full name `/<ns>/<node>` (the form Foxy needs, as
-  the packages' launch rewrites `/**/<node>` there) or `/**/<ns>/<node>` counts as that node's
-  section too, and `/<ns>/**` as the section for every node. A site file edit given a slashed
-  node name (`/<node>`, `/**/<node>`) now finds the existing section instead of replacing it
-  with a new one that dropped its other values.
+- menuconfig: a section keyed by the node's full name `/<namespace>/<node>` or
+  `/**/<namespace>/<node>`, where `<namespace>` is the product's `namespace` (`--ns`), counts as
+  that node's section, and `/<namespace>/**` as the section for every node. On Foxy a product or
+  site file section reaches a node under a namespace only by its full name (the Foxy rewrite in
+  dharma_utils covers the packages' defaults only), so these sections are written by hand. A
+  section under any other namespace, such as `/front/lidar` beside `/rear/lidar`, stays a node of
+  its own. A site file edit given a slashed node name (`/<node>`, `/**/<node>`) now finds the
+  existing section instead of replacing it with a new one that dropped its other values.
 
 ## [0.2.0] - 2026-11-15
 

@@ -24,10 +24,13 @@ class Layer:
     params: dict[str, dict[str, Any]]
 
 
-def node_key(name: str) -> str:
-    """Return the node of a <node>, /<ns>/<node> or /**/<node> section; /** as WILDCARD."""
-    last = str(name).strip().rstrip('/').rsplit('/', 1)[-1]
-    return WILDCARD if last in ('**', '*') else last
+def node_key(name: str, namespace: str = '') -> str:
+    """Return the node of a <node>, /**/<node> or /<namespace>/<node> section; /** as WILDCARD."""
+    key = str(name).strip().lstrip('/')
+    key = key[3:] if key.startswith('**/') else key
+    prefix = f'{namespace.strip().strip("/")}/'
+    key = key[len(prefix) :] if prefix != '/' and key.startswith(prefix) else key
+    return WILDCARD if key == '**' else key
 
 
 def flatten(values: dict, prefix: str = '') -> dict[str, Any]:
@@ -42,8 +45,8 @@ def flatten(values: dict, prefix: str = '') -> dict[str, Any]:
     return flat
 
 
-def parse_params(data: Any, source: str = '') -> dict[str, dict[str, Any]]:
-    """Return node -> dotted values of a parsed parameter file."""
+def parse_params(data: Any, source: str = '', namespace: str = '') -> dict[str, dict[str, Any]]:
+    """Return node -> dotted values of a parsed parameter file of a robot in namespace."""
     if data is None:
         return {}
     if not isinstance(data, dict):
@@ -53,12 +56,12 @@ def parse_params(data: Any, source: str = '') -> dict[str, dict[str, Any]]:
         params = section.get('ros__parameters') if isinstance(section, dict) else None
         if not isinstance(params, dict):
             raise ParamsError(f'{source}: "{name}" needs a ros__parameters mapping')
-        out.setdefault(node_key(name), {}).update(flatten(params))
+        out.setdefault(node_key(name, namespace), {}).update(flatten(params))
     return out
 
 
-def read_layer(path: str, label: str = '') -> Layer:
-    """Read a parameter file; a missing file is an empty layer."""
+def read_layer(path: str, label: str = '', namespace: str = '') -> Layer:
+    """Read a parameter file of a robot in namespace; a missing file is an empty layer."""
     label = label or os.path.basename(path)
     if not os.path.exists(path):
         return Layer(label, path, {})
@@ -67,7 +70,7 @@ def read_layer(path: str, label: str = '') -> Layer:
             data = yaml.safe_load(f)
     except (OSError, yaml.YAMLError) as error:
         raise ParamsError(f'{path}: {error}') from error
-    return Layer(label, path, parse_params(data, path))
+    return Layer(label, path, parse_params(data, path, namespace))
 
 
 class Layers:

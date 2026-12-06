@@ -31,7 +31,7 @@ class ConfigSession:
 
     def site_text(self) -> str:
         """Return the site file with the pending edits applied."""
-        edited = SiteFile(self.site.text())
+        edited = SiteFile(self.site.text(), self.product.namespace)
         for change in self.store.changes():
             if change.remove:
                 edited.remove(change.option.node, change.option.name)
@@ -45,7 +45,7 @@ class ConfigSession:
 
     def committed(self, site_text: str) -> None:
         """Take the saved texts as the new state."""
-        self.site = SiteFile(site_text)
+        self.site = SiteFile(site_text, self.product.namespace)
         self.store.commit()
         if self.env is not None:
             self.env.commit()
@@ -66,14 +66,14 @@ def open_session(product: Product, share_dir: Callable[[str], str], found=None) 
     layers = []
     for path in (*registry.defaults, *product.layers):
         try:
-            layers.append(read_layer(path))
+            layers.append(read_layer(path, namespace=product.namespace))
         except ParamsError as error:
             problems.append(str(error))
         if not os.path.exists(path):
             problems.append(f'{path}: not found')
     text = read_text(product.site_file)
     try:
-        site_values = parse_params(yaml.safe_load(text), product.site_file)
+        site_values = parse_params(yaml.safe_load(text), product.site_file, product.namespace)
     except (ParamsError, yaml.YAMLError) as error:
         raise ParamsError(f'{product.site_file}: {error}') from error
     store = ConfigStore(registry, Layers(layers), site_values, product.hide)
@@ -83,4 +83,4 @@ def open_session(product: Product, share_dir: Callable[[str], str], found=None) 
         env = EnvStore(keys, EnvFile(read_text(product.env_file)))
     env_name = os.path.basename(product.env_file)
     menu = build_menu(product.title, store, env, env_name)
-    return ConfigSession(product, store, SiteFile(text), env, menu, problems)
+    return ConfigSession(product, store, SiteFile(text, product.namespace), env, menu, problems)

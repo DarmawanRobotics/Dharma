@@ -51,9 +51,19 @@ def test_a_wildcard_namespace_section_is_edited_in_place():
 
 
 def test_a_full_name_section_is_edited_in_place():
-    site = SiteFile('/m20/docking_node:\n  ros__parameters:\n    goal.distance: 0.75\n')
+    site = SiteFile('/m20/docking_node:\n  ros__parameters:\n    goal.distance: 0.75\n', '/m20')
     site.set('docking_node', 'goal.distance', 0.6)
     assert site.text() == '/m20/docking_node:\n  ros__parameters:\n    goal.distance: 0.6\n'
+
+
+def test_a_section_of_another_namespace_is_left_alone():
+    site = SiteFile('/front/lidar:\n  ros__parameters:\n    frame: f\n', 'm20')
+    site.set('lidar', 'frame', 'x')
+    assert not site.remove('lidar', 'missing')
+    assert site.text() == (
+        '/front/lidar:\n  ros__parameters:\n    frame: f\n'
+        'lidar:\n  ros__parameters:\n    frame: x\n'
+    )
 
 
 def test_a_slashed_node_name_finds_its_section():

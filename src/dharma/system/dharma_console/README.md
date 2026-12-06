@@ -52,10 +52,12 @@ file menuconfig writes) and `changed` (not saved yet). Setting a value back to t
 removes it from the site file, so the site file only holds what this robot changes.
 
 In every one of these files a node's section may be keyed `<node>`, `/<node>`, `/**/<node>`
-(the node under any namespace) or the node's full name `/<ns>/<node>` (the form Foxy needs);
-menuconfig matches a section to a node by the last part of its key, so it does not tell nodes of
-the same name in different namespaces apart. `/**` (and `/<ns>/**`) holds what applies to every
-node. A section that already exists in the site file keeps its key when menuconfig edits it.
+(the node under any namespace) or the node's full name `/<namespace>/<node>`, where
+`<namespace>` is the product's `namespace` (`--ns`); `/**` and `/<namespace>/**` hold what
+applies to every node. On Foxy a section in a product or site file reaches a node under a
+namespace only by its full name, so write such sections by hand as `/<namespace>/<node>`. A
+section under any other namespace (`/front/lidar`, `/rear/lidar`) is a node of its own. A
+section that already exists in the site file keeps its key when menuconfig edits it.
 
 A tap selects a line, a second tap on it opens or edits it (`Enter`); the buttons are
 `[Save]`, `[Find]`, `[Help]`, `[Default]`, `[Back]`, `[Monitor]` and `[Quit]`. Dialogs take taps
