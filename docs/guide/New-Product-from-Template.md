@@ -172,7 +172,7 @@ A product made from the template before the composition moved to
 7. If you changed your `stack.py`, add your own launch actions after `robot(...)` in your launch
    file instead: `generate_launch_description()` returns a `LaunchDescription`, and
    `add_action()` appends to it.
-7. In `config/stack.yaml`, remove the entries that restate a package default:
+8. In `config/stack.yaml`, remove the entries that restate a package default:
    `test/ros/test_composition.py` names them.
 8. On a robot already installed, delete the `ROBOT_NS`, `ODOMETRY` and `SITES_DIR` lines of
    `/etc/<service>/robot.env` (`scripts/setup.sh check service` names them), so the service starts
