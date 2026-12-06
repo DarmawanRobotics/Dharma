@@ -5,7 +5,6 @@ control_mux_node:
 
 health_monitor_node:
   ros__parameters:
-    sensors:
-      topics: ["/livox/lidar:5.0", "/Odometry:8.0"]
+    # sensors.topics and degradation.rules are not set: robot() derives them from the robot file.
     nodes:
       expected: [""]

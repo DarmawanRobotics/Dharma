@@ -373,23 +373,13 @@ def test_a_listed_battery_entry_is_kept(packages, tmp_path):
     topics = ['/livox/lidar:5.0', '/robot/battery:0.2:0']
     params = {'sensors': {'topics': topics}}
     extra.write_text(yaml.safe_dump({stack.HEALTH_NODE: {'ros__parameters': params}}))
-    assert health_topics(robot(params_file=str(extra))) == topics
+    # The robot file adds its estimator's odometry; the listed entries keep their rates.
+    assert health_topics(robot(params_file=str(extra))) == [*topics, '/Odometry:8.0']
 
 
-def test_a_stack_file_without_sensor_topics_keeps_the_health_defaults(packages, monkeypatch):
-    stack_yaml = packages / 'stack.yaml'
-    data = yaml.safe_load((PRODUCT_ROOT / 'config' / 'stack.yaml').read_text())
-    del data[stack.HEALTH_NODE]['ros__parameters']['sensors']
-    stack_yaml.write_text(yaml.safe_dump(data))
-    served = launch_utils.share
-
-    def share(package, *path):
-        if package == PRODUCT and path == ('config', 'stack.yaml'):
-            return str(stack_yaml)
-        return served(package, *path)
-
-    monkeypatch.setattr(launch_utils, 'share', share)
-    assert health_topics(robot()) == [*HEALTH['sensors']['topics'], '/robot/battery:0.5:0']
+def test_a_stack_file_without_sensor_topics_watches_the_described_ones(packages):
+    # Not dharma_health's defaults: the robot file's LiDAR, odometry and battery.
+    assert health_topics(robot()) == ['/livox/lidar:5.0', '/Odometry:8.0', '/robot/battery:0.5:0']
 
 
 def test_docking_false_reaches_navigation_and_health(packages):

@@ -84,6 +84,7 @@ default of `Options`. The product's `package.xml` declares only
 | `dharma_bringup/product.py`      | the product's `config/bringup.yaml`: argument defaults, checked              |
 | `dharma_bringup/driver.py`       | the driver namespace and topics of the robot file as the launch uses them    |
 | `dharma_bringup/params.py`       | parameter file mappings: dotted names, merging, node section names           |
+| `dharma_bringup/wiring.py`       | package parameters derived from the robot file and the estimator preset      |
 | `dharma_bringup/testing.py`      | helpers for a product's tests: overrides that restate a package default      |
 
 ## Arguments
@@ -149,6 +150,34 @@ are generated from it. The defaults shown are those of `Options`; the product's
    and odometry topics, the odometry monitor the odometry topic. A driver without odometry or
    battery (an empty topic) gives navigation `/_none/odom` or `/_none/battery`, which nothing
    publishes, and health watches no battery.
+
+5. Derives the package parameters from the robot file (`robot` only; `sim` keeps the product's
+   `config/sim.yaml`). It loads the preset of the estimator that `robot.odometry.method` names
+   (or the `odometry` argument), `dharma_odometry/config/presets/<method>.yaml`, puts its `/**`
+   values under the robot file (the robot file wins) and passes that file as `robot_params`, so
+   every node reads what the estimator publishes. The derived parameters sit below the stack file
+   and `params_file`, the preset's node sections below those: a file that sets a derived parameter
+   wins, and the launch warns with its name. Health's `sensors.topics` and `degradation.rules`
+   are united with the product's lists by topic or rule pattern (the product's entry wins); a
+   stack file without `degradation.rules` keeps the package's rules without its sensor rules. The
+   launch stops when the description does not fit the preset (another number of
+   `odometry.lidars`, no IMU for a preset that needs one, a LiDAR `type` other than the preset's
+   while `odometry.params_file` is empty), when the robot file lists no LiDAR, and for an
+   estimator without a preset unless the robot file writes `robot.odometry.topic` (and for
+   `mode: bridge` `world_frame` and `body_frame`).
+
+   | From the robot file                                     | To                                                                                                                      |
+   | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+   | the LiDAR's `topic`, `rate_hz`, `stamp`                 | health `"<topic>:<rate/2>"` (`:0` for `stamp: arrival`), `sensor:<topic>=0.5`                                           |
+   | `odometry.topic` (empty: the driver's), `rate_hz`       | health `"<topic>:<0.8*rate>"` and its rule, `odometry_monitor_node.odom_topic`; rate 0: a WARNING                       |
+   | `world_frame`, `body_frame` (`mode: bridge`)            | `localization_node` `lio_odom_frame`, `lio_body_frame`; health `tf.edges` `<world>-><body>`                             |
+   | `urdf_frame`, else the IMU's frame                      | `localization_node.imu_frame`                                                                                           |
+   | the IMU of `odometry.imu`                               | `odometry_gate.imu_topic`, monitor `imu_topic`, `leveling.imu_topic`, the preset's IMU parameter                        |
+   | no IMU                                                  | `wait_still:=false`, `leveling.enabled: false`, monitor `imu_topic: ""`                                                 |
+   | the LiDAR of `odometry.lidars`                          | the preset's LiDAR parameter (FAST-LIO `common.lid_topic`)                                                              |
+   | `odometry.params_file` (`<package>/<path>` or absolute) | the preset's file argument (`fast_lio_params_file`)                                                                     |
+   | `cloud_topic`, else the LiDAR when `pointcloud2`        | `grid_mapper_node.cloud_topic`, `localization_node` `scan_match.cloud_topic`                                            |
+   | the LiDAR                                               | `lidar_sector_node` `input.type`, `input.livox_topic` / `input.pointcloud_topic`, `input.frame`, `memory.lower_fov_deg` |
 
 A robot driver package provides `launch/bringup.launch.py` (or the file named) accepting
 `namespace` (always passed, also when it is empty); it publishes the topics of `robot.driver`,

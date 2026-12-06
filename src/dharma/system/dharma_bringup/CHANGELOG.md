@@ -85,6 +85,17 @@ versions follow [SemVer](https://semver.org).
 - **Breaking:** `odometry` (`ODOMETRY`) defaults to empty, which means `robot.odometry.method` of
   the robot file: an empty method starts no estimator (as `external`), a robot file that does not
   set it starts `fast_lio` as before. A set value replaces the method, with a warning.
+- **Breaking:** `robot()` derives the package parameters from the robot file and the estimator
+  preset (`wiring.py`, pure): health's `sensors.topics`, `degradation.rules` and `tf.edges`, the
+  estimator's LiDAR and IMU topics, the odometry monitor, gate and leveling IMU, localization's
+  frames and cloud, the mapper's cloud and the sector node's input. The preset of
+  `dharma_odometry/config/presets/<method>.yaml` sits under the robot file passed as
+  `robot_params`. A parameter file that sets a derived parameter wins, with a warning. A stack
+  file without `sensors.topics` now watches the described sensors, not `dharma_health`'s
+  defaults, and one without `degradation.rules` keeps the package's rules without its sensor
+  rules. The launch stops when the description does not fit the preset, when the robot file lists
+  no LiDAR, and for an estimator without a preset whose outputs the robot file does not write.
+  `dharma_health`'s defaults are read under any of their node keys. `sim()` derives nothing.
 
 ### Removed
 
