@@ -17,6 +17,7 @@ from dharma_interfaces.msg import SectorScan
 from dharma_perception.core import slots
 from dharma_perception.core.memory import NearField
 from dharma_perception.lidar_sector_node import LidarSectorNode
+from dharma_perception.utils.diagnostics import SCANS
 from dharma_utils.config import ConfigError
 from dharma_utils.math import make_transform, quat_from_rpy
 from dharma_utils.ros import DharmaNode, compat
@@ -138,6 +139,18 @@ def sector(scan: SectorScan, angle: float) -> float:
     """The range of the sector at angle (rad)."""
     i = int((angle - scan.angle_min) // scan.angle_increment) % len(scan.ranges)
     return scan.ranges[i]
+
+
+def statuses(r: Rig) -> dict:
+    """The statuses of the newest diagnostics array, by name."""
+    arrays = list(r.diagnostics.messages)
+    return {s.name: s for s in arrays[-1].status} if arrays else {}
+
+
+def scans_level(r: Rig) -> int | None:
+    """The level of the scans' status in the newest diagnostics array (None: not there)."""
+    found = statuses(r).get(SCANS)
+    return None if found is None else found.level
 
 
 def test_two_publishers_merge_into_one_scan(make):
@@ -266,6 +279,25 @@ def test_no_lidar_described_blocks_and_names_the_parameter(make):
     assert r.safety.wait(count=2, timeout=3.0)
     assert blocked(r.safety.last)
     assert 'robot.sensors.lidars' in r.node.slots.blocked()
+    assert wait_for(lambda: scans_level(r) == DiagnosticStatus.ERROR, 3.0)
+    assert 'robot.sensors.lidars' in statuses(r)[SCANS].message
+
+
+def test_only_optional_lidars_all_down_is_an_error_on_diagnostics(make):
+    """One optional LiDAR, silent: every sector BLOCKED, so the scans' status is ERROR."""
+    rear = {'robot.sensors.lidars': ['rear'], **lidar('rear', 'rear_lidar', required=False)}
+    r = make(**rear, **{'input.timeout_sec': 0.2})
+    assert r.safety.wait(count=2, timeout=3.0)
+    assert blocked(r.safety.last)
+    assert wait_for(lambda: scans_level(r) == DiagnosticStatus.ERROR, 3.0)
+    assert statuses(r)['perception: lidar rear'].level == DiagnosticStatus.WARN
+    pub = r.helper.create_publisher(PointCloud2, '/test/rear', 10)
+
+    def heard() -> bool:
+        pub.publish(r.cloud(room(), 'rear_lidar'))
+        return scans_level(r) == DiagnosticStatus.OK
+
+    assert wait_for(heard, 5.0)  # the LiDAR back: the scans' status returns to OK
 
 
 def test_one_described_lidar_gives_the_scans_of_the_old_parameters():
