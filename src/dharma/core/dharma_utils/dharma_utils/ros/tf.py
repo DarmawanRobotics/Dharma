@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from rclpy.callback_groups import ReentrantCallbackGroup
+from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile
 from rclpy.time import Time
 from tf2_msgs.msg import TFMessage
@@ -43,7 +43,10 @@ class GlobalTfListener:
     def __init__(self, buffer, node, depth: int = 100):
         self.buffer = buffer
         self.node = node
-        self.group = ReentrantCallbackGroup()
+        # One group of its own, so a long node callback never delays TF; no QoS event handlers,
+        # which busy-wake a MultiThreadedExecutor on Jazzy (README, TF).
+        self.group = MutuallyExclusiveCallbackGroup()
+        events = compat.no_event_handlers()
         dynamic = QoSProfile(
             depth=depth, durability=DurabilityPolicy.VOLATILE, history=HistoryPolicy.KEEP_LAST
         )
@@ -53,10 +56,20 @@ class GlobalTfListener:
             history=HistoryPolicy.KEEP_LAST,
         )
         self.tf_sub = node.create_subscription(
-            TFMessage, GLOBAL_TF, self.callback, dynamic, callback_group=self.group
+            TFMessage,
+            GLOBAL_TF,
+            self.callback,
+            dynamic,
+            callback_group=self.group,
+            event_callbacks=events,
         )
         self.tf_static_sub = node.create_subscription(
-            TFMessage, GLOBAL_TF_STATIC, self.static_callback, latched, callback_group=self.group
+            TFMessage,
+            GLOBAL_TF_STATIC,
+            self.static_callback,
+            latched,
+            callback_group=self.group,
+            event_callbacks=events,
         )
 
     def callback(self, msg: TFMessage):

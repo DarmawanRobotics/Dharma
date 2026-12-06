@@ -161,3 +161,14 @@ def test_resolve_topic_name_in_a_namespace(ros):
     assert compat.resolve_topic_name(node, '~/out') == '/compat_ns/resolve_probe/out'
     assert compat.resolve_topic_name(node, 'cloud', only_expand=True) == '/compat_ns/cloud'
     node.destroy_node()
+
+
+def test_subscription_without_event_handlers(ros):
+    node = rclpy.create_node('compat_quiet_sub')
+    try:
+        quiet = node.create_subscription(
+            String, 'quiet', lambda _: None, 10, event_callbacks=compat.no_event_handlers()
+        )
+        assert list(quiet.event_handlers) == []
+    finally:
+        node.destroy_node()

@@ -49,6 +49,16 @@ module other than `compat.py` reads an underscore name it does not define itself
 | `ros`     | `DharmaNode` (typed parameters with live validation, logger, TF on `/tf` also in a namespace, guarded timers, shutdown hooks), `run()`, QoS profiles, message conversions, validated PointCloud2, markers, diagnostics; `ros.compat` and `ros.launch` hide the Foxy / Humble / Jazzy differences |
 | `testing` | in-process node tests (`Spinner`, `Collector`, `wait_for`), `check_package` (module size, pure `core/`, no shadowed Node members) and `check_manifest` (imports against `package.xml`)                                                                                                           |
 
+## TF
+
+`DharmaNode.tf` (a `TfCache`) listens on `/tf` and `/tf_static` through `GlobalTfListener`, also
+for a node in a namespace. Both subscriptions share one mutually exclusive callback group of their
+own and have no QoS event handlers. On Jazzy, any subscription with rclpy's default event handlers
+makes a `MultiThreadedExecutor` wake 7,000 to 17,000 times a second once a publisher is matched
+(about 200 without them, measured with four threads and a 50 Hz `/tf`): the executor thread then
+holds the GIL and delays every other callback. A node that spins a multi-threaded executor should
+create its own subscriptions with `event_callbacks=compat.no_event_handlers()` for the same reason.
+
 ## Example
 
 ```python
