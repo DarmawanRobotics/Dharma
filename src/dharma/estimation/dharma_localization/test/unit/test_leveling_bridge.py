@@ -12,7 +12,6 @@ from dharma_localization.core.leveling import (
     StillLimits,
     StillWindow,
     level_rotation,
-    tilt_angle,
 )
 from dharma_localization.core.timeline import MapOdomTimeline
 from dharma_utils.math import (
@@ -62,7 +61,7 @@ def test_level_rotation_removes_the_start_tilt_of_the_base():
     assert np.allclose(odom_base[:3, 3], 0.0)
     assert yaw_of(odom_base) == pytest.approx(0.0, abs=1e-12)  # odom x = base heading at start
     world_odom = start @ inverse(odom_base)
-    assert tilt_angle(world_odom[:3, :3]) == pytest.approx(0.0, abs=2e-3)
+    assert tilt_of(world_odom) == pytest.approx((0.0, 0.0), abs=2e-3)
 
 
 def test_level_uses_the_lio_rotation_since_start():
