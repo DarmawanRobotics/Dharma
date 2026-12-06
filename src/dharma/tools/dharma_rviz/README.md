@@ -28,7 +28,7 @@ and fail with a message after a timeout instead of leaving buttons disabled.
 | Panel                    | Calls                                                                                                                                                                          | Shows                                                                                                                    |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
 | Mission (`ControlPanel`) | `localization/start`, `route/start`, `route/stop`, `route/mark_stop_point`, `navigation/load_path`, `navigation/start\|stop\|pause\|resume`, `planner/go_to`, `planner/cancel` | `localization/status`, `navigation/status` (state, progress, pause reasons), `planner/status`, `route/saved`, the e-stop |
-| Safety (`SafetyPanel`)   | `control/estop/engage` (+ `control/estop_request`), `control/estop/release`, `control/set_mode`                                                                                | `control/status`: mode, remote source, e-stop reasons, armed, protective field, clearance, speed scale                   |
+| Safety (`SafetyPanel`)   | `control/estop/engage` (+ `control/estop_request`), `control/estop/release`, `control/set_mode`                                                                                | `control/status`: mode, remote source, docking source, e-stop reasons, armed, protective field, clearance, speed scale   |
 | Status (`StatusPanel`)   | —                                                                                                                                                                              | `battery`, `motor_temperature`, `diagnostics` (worst of all), `health/status`, `odometry/status`, `cmd_vel`              |
 | Tuning (`TuningPanel`)   | parameter services of any node                                                                                                                                                 | its parameters, ranges and read-only flags from the node's descriptors                                                   |
 | Tags (`TagPanel`)        | `localization/record_tags`, `localization/start`                                                                                                                               | `localization/status`                                                                                                    |
@@ -37,7 +37,9 @@ and fail with a message after a timeout instead of leaving buttons disabled.
   (navigation refuses them anyway); Stop is always available. RViz's _2D Goal Pose_ tool only
   fills in the Go To pose, Go sends it.
 - **Safety**: the E-STOP button is never disabled and sends both the Trigger service and the
-  `control/estop_request` topic on every press.
+  `control/estop_request` topic on every press. The mode names who drives: the remote source in
+  REMOTE (`REMOTE (joy)`), the docking source in AUTO while docking drives
+  (`AUTO (docking: docking)`).
 - **Status**: values that stop arriving for 3 s are greyed out with their age.
 - **Tuning**: edits wait for **Apply** (_Apply on change_ is off by default); spin boxes take the
   mouse wheel only once focused; ranges come from `describe_parameters` and read-only
