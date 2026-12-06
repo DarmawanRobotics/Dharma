@@ -19,6 +19,12 @@ follow [SemVer](https://semver.org).
 - Panel tests: services that answer late or never run on a node the test spins itself (Foxy has
   no deferred service responses); the fixture no longer needs `SetUpTestSuite` (gtest 1.8).
 
+### Removed
+
+- Status: the diagnostics line no longer appends the values of the keys `control_mode` and
+  `function_mode`; no Dharma package publishes them (a vendor driver's leftover in a
+  robot-agnostic panel). The line shows the status message only.
+
 ### Fixed
 
 - Mission: the Go To box refuses a 2D Goal Pose in any frame other than the planner's map frame

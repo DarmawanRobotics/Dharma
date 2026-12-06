@@ -7,6 +7,7 @@
 #include <QObject>
 
 #include <dharma_interfaces/msg/control_status.hpp>
+#include <diagnostic_msgs/msg/diagnostic_array.hpp>
 #include <std_msgs/msg/string.hpp>
 #include <std_srvs/srv/trigger.hpp>
 
@@ -225,6 +226,30 @@ TEST_F(PanelTest, SafetyModeNamesWhoDrives)
   msg.mode = ControlStatus::MODE_REMOTE;
   publisher->publish(msg);
   EXPECT_TRUE(waitFor([&panel]() { return hasLabel(panel.get(), "REMOTE (joy)"); }));
+}
+
+// The diagnostics line is robot-agnostic: no vendor value keys are appended to the message.
+TEST_F(PanelTest, StatusDiagnosticsShowTheMessageOnly)
+{
+  auto panel = std::make_unique<StatusPanel>();
+  panel->onInitialize();
+  auto publisher =
+    server_->create_publisher<diagnostic_msgs::msg::DiagnosticArray>("diagnostics", 10);
+  diagnostic_msgs::msg::DiagnosticArray array;
+  diagnostic_msgs::msg::DiagnosticStatus status;
+  status.level = diagnostic_msgs::msg::DiagnosticStatus::WARN;
+  status.name = "driver";
+  status.message = "warm";
+  diagnostic_msgs::msg::KeyValue mode;
+  mode.key = "control_mode";
+  mode.value = "vendor_mode";
+  status.values.push_back(mode);
+  array.status.push_back(status);
+  EXPECT_TRUE(waitFor([&]() {
+    publisher->publish(array);
+    return hasLabel(panel.get(), "WARN driver: warm");
+  }));
+  EXPECT_FALSE(hasLabel(panel.get(), "WARN driver: warm | vendor_mode"));
 }
 
 // Finding #16: the tag buttons are disabled while a call runs and come back with the answer.
