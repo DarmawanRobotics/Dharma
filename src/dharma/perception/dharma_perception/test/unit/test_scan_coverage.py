@@ -1,0 +1,137 @@
+"""A 2D scan: the sectors its rays miss are BLOCKED, a plane outside the height band is blind."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pytest
+
+from dharma_perception.core.config import BlindConfig, FilterConfig, PerceptionConfig
+from dharma_perception.core.coverage import Coverage, Rays
+from dharma_perception.core.pipeline import Frame, SectorPipeline
+from dharma_perception.core.sectors import BLOCKED, SectorLayout
+from dharma_utils.math import Pose2D, make_transform, quat_from_rpy
+from dharma_utils.robot import RobotProfile
+
+ROBOT = RobotProfile(base_height=0.35)
+CIRCLE = SectorLayout.circle(72, 0.1, 4.0)  # 5 deg sectors, the first one behind the robot
+
+
+def angles(degrees: float, step: float = 0.5) -> np.ndarray:
+    """The ray azimuths (rad) of a scan over degrees centred ahead, step deg apart."""
+    n = round(degrees / step)
+    return np.radians(-degrees / 2.0 + step * np.arange(n))
+
+
+def scan(degrees: float = 360.0, radius: float = 3.0, step: float = 0.5) -> np.ndarray:
+    """The points of a round room in the scan plane (z = 0), a box 1 m ahead."""
+    a = angles(degrees, step)
+    r = np.where(np.abs(a) < 0.05, 1.0, radius)
+    return np.column_stack((r * np.cos(a), r * np.sin(a), np.zeros(len(a))))
+
+
+def planar(z: float = 0.2, tilt=None, rays: Rays | None = None, xyz=None) -> Frame:
+    """A level LaserScan frame with its plane z m above base_link."""
+    tilt = np.eye(3) if tilt is None else tilt
+    xyz = scan() if xyz is None else xyz
+    mount = make_transform((0.0, 0.0, z))
+    return Frame(xyz, mount, 0.0, tilt, Pose2D(), rays=rays, planar=True)
+
+
+def sector(layout: SectorLayout, ranges: np.ndarray, degrees: float) -> float:
+    """Return the range of the sector that holds the azimuth (deg)."""
+    rel = (math.radians(degrees) - layout.angle_min) % (2.0 * math.pi)
+    return float(ranges[min(int(rel / layout.increment), layout.num_sectors - 1)])
+
+
+def test_rays_cover_half_an_increment_beyond_the_first_and_the_last():
+    """Seven rays 45 deg apart from -135 deg: they cover -157.5 .. 157.5 deg, either direction."""
+    a = -0.75 * math.pi + math.pi / 4.0 * np.arange(7)
+    rays = Rays.of_scan(a, np.ones(7, dtype=bool))
+    assert (rays.angle_min, rays.angle_max) == pytest.approx((-0.875 * math.pi, 0.875 * math.pi))
+    clockwise = Rays.of_scan(0.5 - 0.25 * np.arange(3), np.ones(3, dtype=bool))
+    assert (clockwise.angle_min, clockwise.angle_max) == pytest.approx((-0.125, 0.625))
+    assert Rays.of_scan(np.empty(0), np.empty(0, dtype=bool)) is None
+
+
+def test_rays_report_the_runs_without_a_range_as_gaps():
+    """Two runs of rays without a range: two gaps, each half an increment wider on either side."""
+    a = np.radians(np.arange(10.0))
+    seen = np.array([1, 0, 0, 1, 1, 1, 0, 1, 1, 1], dtype=bool)
+    gaps = Rays.of_scan(a, seen).gaps
+    np.testing.assert_allclose(np.degrees(gaps), [[0.5, 2.5], [5.5, 6.5]])
+
+
+def test_a_270_deg_scan_leaves_the_sectors_behind_unseen():
+    """A 270 deg scanner ahead: the sectors behind are unseen, those it covers are not."""
+    unseen = Coverage(Rays.of_scan(angles(270.0), np.ones(540, dtype=bool)), np.eye(3))
+    mask = unseen.unseen(CIRCLE)
+    assert sector(CIRCLE, mask, 180.0) and sector(CIRCLE, mask, 140.0)
+    assert not sector(CIRCLE, mask, 0.0) and not sector(CIRCLE, mask, 120.0)
+
+
+def test_the_mount_rotation_turns_the_covered_azimuths():
+    """A 180 deg scanner mounted facing backwards covers the sectors behind the robot."""
+    flipped = make_transform(quat=quat_from_rpy(0.0, 0.0, math.pi))[:3, :3]
+    coverage = Coverage(Rays.of_scan(angles(180.0), np.ones(360, dtype=bool)), flipped)
+    mask = coverage.unseen(CIRCLE)
+    assert not sector(CIRCLE, mask, 180.0) and sector(CIRCLE, mask, 0.0)
+
+
+def test_a_sector_inside_a_gap_is_unseen_a_single_invalid_ray_is_not():
+    """Rays -10 .. 10 deg without a range: those sectors unseen; one invalid ray: none."""
+    a = angles(360.0)
+    seen = np.ones(len(a), dtype=bool)
+    seen[340:381] = False
+    mask = Coverage(Rays.of_scan(a, seen), np.eye(3)).unseen(CIRCLE)
+    assert sector(CIRCLE, mask, 0.0) and not sector(CIRCLE, mask, 90.0)
+    seen = np.ones(len(a), dtype=bool)
+    seen[[360, 365]] = False  # on the edge of two sectors (0 deg) and inside one
+    assert not Coverage(Rays.of_scan(a, seen), np.eye(3)).unseen(CIRCLE).any()
+
+
+def test_the_pipeline_blocks_what_the_rays_do_not_cover():
+    """A 270 deg scan: the safety sectors behind are BLOCKED, the box ahead is in both scans."""
+    xyz = scan(270.0)
+    rays = Rays.of_scan(angles(270.0), np.ones(len(xyz), dtype=bool))
+    pipeline = SectorPipeline(PerceptionConfig(), ROBOT)
+    result = pipeline.process(planar(rays=rays, xyz=xyz))
+    assert not result.blocked_reason
+    assert sector(pipeline.safety, result.safety, 180.0) == BLOCKED
+    assert sector(pipeline.safety, result.safety, 0.0) == pytest.approx(1.0)
+    assert result.front.min() == pytest.approx(1.0)
+    assert (result.front > BLOCKED).all()  # the front scan lies within the 270 deg
+
+
+def test_a_scan_plane_inside_the_band_sees_the_box():
+    """The plane 0.55 m above the floor: the box 1 m ahead is in the safety scan."""
+    result = SectorPipeline(PerceptionConfig(), ROBOT).process(planar(0.2))
+    assert not result.blocked_reason
+    assert result.safety.min() == np.float32(1.0)
+
+
+def test_a_scan_plane_below_the_band_blocks_and_names_the_parameters():
+    """The plane 0.05 m above the floor (below filter.height_min 0.10): every sector BLOCKED."""
+    result = SectorPipeline(PerceptionConfig(), ROBOT).process(planar(-0.3))
+    assert set(result.safety.tolist()) == {BLOCKED}
+    assert 'filter.height_min' in result.blocked_reason
+    assert '0.05 m' in result.blocked_reason
+
+
+def test_a_scan_plane_above_the_band_blocks():
+    """filter.height_max below the plane: every sector BLOCKED, not free."""
+    config = PerceptionConfig(filter=FilterConfig(height_max=0.5))
+    result = SectorPipeline(config, ROBOT).process(planar(0.2))
+    assert set(result.safety.tolist()) == {BLOCKED}
+    assert 'filter.height_max' in result.blocked_reason
+
+
+def test_a_scan_plane_tilted_out_of_the_band_blocks():
+    """A pitch that tips most of the plane out of the band leaves too few points: BLOCKED."""
+    config = PerceptionConfig(blind=BlindConfig(min_points=300))
+    assert not SectorPipeline(config, ROBOT).process(planar(0.2)).blocked_reason
+    tilt = make_transform(quat=quat_from_rpy(0.0, 0.6, 0.0))[:3, :3]
+    result = SectorPipeline(config, ROBOT).process(planar(0.2, tilt))
+    assert set(result.safety.tolist()) == {BLOCKED}
+    assert 'blind' in result.blocked_reason

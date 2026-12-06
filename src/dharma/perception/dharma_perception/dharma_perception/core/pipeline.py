@@ -13,7 +13,7 @@ from dharma_perception.core.depth import DepthCloud
 from dharma_perception.core.filtering import Obstacles
 from dharma_perception.core.fusion import REWIND_SEC, Timeline, newest, unite, unmergeable
 from dharma_perception.core.memory import ObstacleMemory
-from dharma_perception.core.sectors import SectorLayout, kth_ranges
+from dharma_perception.core.sectors import BLOCKED, SectorLayout, kth_ranges
 from dharma_perception.core.stage import Filtered, Frame, filter_cloud
 from dharma_utils.robot import RobotProfile
 
@@ -86,7 +86,17 @@ class SectorPipeline:
         remembered = self._remember(sets, confirmed, depth)
         if len(remembered):
             safety = np.minimum(safety, kth_ranges(self.safety, remembered, 1))
+        front[self._unseen(sets, self.front)] = BLOCKED
+        safety[self._unseen(sets, self.safety)] = BLOCKED
         return ScanResult(front, safety, obstacles, remembered, depth=camera)
+
+    @staticmethod
+    def _unseen(sets: Sequence[Filtered], layout: SectorLayout) -> np.ndarray:
+        """Return True for the sectors no set sees (a set without coverage sees all around)."""
+        unseen = np.ones(layout.num_sectors, dtype=bool)
+        for s in sets:
+            unseen &= s.coverage.unseen(layout) if s.coverage is not None else False
+        return unseen
 
     def _safety(self, obstacles: Obstacles) -> tuple[np.ndarray, Obstacles]:
         """Return the safety ranges and the obstacle points in sectors confirmed by k points."""

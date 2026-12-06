@@ -9,6 +9,18 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `laserscan` input adapter (`input.type: laserscan`, on `input.pointcloud_topic`): a 2D
+  `sensor_msgs/LaserScan` becomes points in its scan plane, so a robot whose LiDAR is a 2D
+  scanner gets front and safety scans. `-inf` (REP 117: too close to measure) and ranges below
+  `range_min` become a point at `range_min`, so an object against the scanner is not free;
+  `+inf`, NaN, a range of exactly 0 (no return, for several 2D drivers) and ranges beyond
+  `range_max` give no point, and a scan with no valid range is blind and every sector is
+  BLOCKED. The sectors the rays do not cover (behind a 270° scanner) and the sectors wholly
+  inside a run of NaN or 0 rays are BLOCKED, not free. A scan plane outside
+  `filter.height_min..height_max` above the floor, or one that leaves fewer than
+  `blind.min_points` points in the band, is blind and blocks every sector with a reason naming
+  the band. The README states that the node takes exactly one LiDAR input and that merging
+  several LiDARs is the robot's job.
 - `aruco_detector_node` detects the AprilTag families `tag16h5`, `tag25h9`, `tag36h10` and
   `tag36h11` (OpenCV's AprilTag dictionaries) next to the ArUco ones, with the camera -> tag
   transform apriltag_ros gives (x right, y up, z out of the printed tag), proven on the

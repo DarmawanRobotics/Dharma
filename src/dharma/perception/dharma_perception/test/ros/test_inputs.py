@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import ast
+import math
 from pathlib import Path
 import sys
 
 from livox_pack import pack
 import numpy as np
 import pytest
-from sensor_msgs.msg import PointCloud2
+from sensor_msgs.msg import LaserScan, PointCloud2
 from std_msgs.msg import Header
 
 from dharma_perception.core.config import FilterConfig, PerceptionConfig
@@ -23,9 +24,9 @@ DUST = np.tile([[1.0, 0.0, -0.2]], (5, 1))
 
 
 def test_built_in_adapters_are_registered():
-    """pointcloud2 and livox_custom are known by name and implement InputAdapter."""
-    assert {'pointcloud2', 'livox_custom'} <= set(INPUTS.names())
-    for name in ('pointcloud2', 'livox_custom'):
+    """pointcloud2, livox_custom and laserscan are known by name and implement InputAdapter."""
+    assert {'pointcloud2', 'livox_custom', 'laserscan'} <= set(INPUTS.names())
+    for name in ('pointcloud2', 'livox_custom', 'laserscan'):
         assert issubclass(INPUTS.get(name), InputAdapter)
 
 
@@ -54,6 +55,62 @@ def test_pointcloud2_adapter_drops_all_zero_points():
     msg.row_step = msg.point_step * len(WALL)
     cloud = INPUTS.create('pointcloud2', PerceptionConfig()).read(msg)
     np.testing.assert_allclose(cloud.xyz, WALL, atol=1e-6)
+
+
+def laser(ranges, angle_min=0.0, increment=math.pi / 2.0, range_min=0.05) -> LaserScan:
+    """A LaserScan in frame laser, range_max 10 m."""
+    return LaserScan(
+        header=Header(frame_id='laser', stamp=to_stamp(4.25)), angle_min=angle_min,
+        angle_increment=increment, range_min=range_min, range_max=10.0, ranges=ranges,
+    )  # fmt: skip
+
+
+def test_laserscan_adapter_turns_ranges_into_points():
+    """Each range becomes a point in the scan plane; +inf, NaN and beyond range_max do not."""
+    adapter = INPUTS.create('laserscan', PerceptionConfig())
+    assert adapter.message_type() is LaserScan and not adapter.raw
+    scan = laser([1.0, math.inf, 2.0, math.nan, 12.0], angle_min=-math.pi / 2.0)
+    cloud = adapter.read(scan)
+    assert cloud.frame_id == 'laser' and cloud.stamp == pytest.approx(4.25)
+    np.testing.assert_allclose(cloud.xyz, [[0.0, -1.0, 0.0], [0.0, 2.0, 0.0]], atol=1e-6)
+    scan.ranges = [math.inf] * 5
+    assert adapter.read(scan).xyz.shape == (0, 3)  # nothing seen: blind, not free
+
+
+def test_laserscan_adapter_puts_too_close_returns_at_range_min():
+    """-inf (REP 117: too close to measure) and a range below range_min give a point there."""
+    cloud = INPUTS.create('laserscan', PerceptionConfig()).read(
+        laser([-math.inf, 0.01, 0.0, math.inf])
+    )
+    near = [[0.05, 0.0, 0.0], [0.0, 0.05, 0.0]]  # 0.0 is no return, not an object
+    np.testing.assert_allclose(cloud.xyz, near, atol=1e-6)
+
+
+@pytest.mark.parametrize('range_min', [0.05, 0.0])
+def test_laserscan_adapter_drops_a_range_of_zero(range_min):
+    """Several 2D drivers report no return as 0.0: no point, so an all-zero scan is blind."""
+    scan = laser([0.0, 0.0, -0.5, 0.0], range_min=range_min)
+    adapter = INPUTS.create('laserscan', PerceptionConfig())
+    np.testing.assert_allclose(adapter.read(scan).xyz, [[-range_min, 0.0, 0.0]], atol=1e-6)
+    scan.ranges = [0.0] * 4
+    assert adapter.read(scan).xyz.shape == (0, 3)
+
+
+def test_laserscan_adapter_reports_its_rays_and_its_plane():
+    """The cloud is planar, covers its rays, and the NaN and 0.0 rays are gaps, not seen."""
+    scan = laser([1.0, math.nan, 0.0, 1.0, -math.inf, math.inf, 1.0], angle_min=-0.75 * math.pi,
+                 increment=math.pi / 4.0)  # fmt: skip
+    cloud = INPUTS.create('laserscan', PerceptionConfig()).read(scan)
+    assert cloud.planar
+    rays = cloud.rays
+    assert (rays.angle_min, rays.angle_max) == pytest.approx((-0.875 * math.pi, 0.875 * math.pi))
+    np.testing.assert_allclose(rays.gaps, [[-0.625 * math.pi, -0.125 * math.pi]])
+
+
+def test_3d_adapters_report_no_rays():
+    """A PointCloud2 is judged by its points: no rays, not planar."""
+    cloud = INPUTS.create('pointcloud2', PerceptionConfig()).read(xyz_cloud(Header(), WALL))
+    assert cloud.rays is None and not cloud.planar
 
 
 def test_malformed_pointcloud2_raises_an_input_error():

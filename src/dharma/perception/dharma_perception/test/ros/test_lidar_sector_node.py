@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
-from sensor_msgs.msg import PointCloud2
+from sensor_msgs.msg import LaserScan, PointCloud2
 from std_msgs.msg import Header
 
 from dharma_interfaces.msg import SectorScan
@@ -293,5 +293,78 @@ def test_input_type_names_an_adapter():
     try:
         front, _ = r.livox(np.vstack((room(), box(1.0))))
         assert min(front.ranges) == pytest.approx(1.0, abs=0.01)
+    finally:
+        r.close()
+
+
+def laserscan(degrees: float = 360.0, ranges=None) -> LaserScan:
+    """A LaserScan of the room in livox_frame over degrees centred ahead, 0.5 deg per ray."""
+    n = round(degrees * 2.0)
+    ranges = np.full(n, 3.0) if ranges is None else ranges
+    return LaserScan(
+        header=Header(frame_id='livox_frame'), angle_min=-math.radians(degrees) / 2.0,
+        angle_increment=math.radians(0.5), range_min=0.1, range_max=30.0,
+        ranges=[float(x) for x in ranges],
+    )  # fmt: skip
+
+
+def at(scan: SectorScan, degrees: float) -> float:
+    """Return the range of the sector of scan that holds the azimuth (deg)."""
+    rel = (math.radians(degrees) - scan.angle_min) % (2.0 * math.pi)
+    return scan.ranges[min(int(rel / scan.angle_increment), len(scan.ranges) - 1)]
+
+
+def scanner(**params) -> Rig:
+    """A rig whose input is a LaserScan on /test/scan."""
+    return Rig(**{'input.type': 'laserscan', 'input.pointcloud_topic': '/test/scan', **params})
+
+
+def test_laserscan_input_gives_a_safety_scan_and_an_empty_scan_blocks():
+    """A box 1.2 m ahead reaches the safety scan; all inf is blind; -inf ahead is not free."""
+    r = scanner()
+    try:
+        pub = r.helper.create_publisher(LaserScan, '/test/scan', 10)
+        ranges = np.full(720, 3.0)
+        ranges[357:364] = 1.2  # angle 0 is index 360
+        front, safety = r._next(lambda: pub.publish(laserscan(ranges=ranges)))
+        assert not blocked(safety)
+        assert min(safety.ranges) == pytest.approx(1.2, abs=0.01)
+        assert min(front.ranges) == pytest.approx(1.2, abs=0.01)
+        front, safety = r._next(lambda: pub.publish(laserscan(ranges=np.full(720, math.inf))))
+        assert blocked(safety) and blocked(front)
+        scan = laserscan(ranges=np.where(ranges < 2.0, -math.inf, ranges))  # REP 117: too close
+        scan.range_min = 0.6  # beyond the footprint: a too-close return is not self-filtered
+        front, safety = r._next(lambda: pub.publish(scan))
+        assert min(safety.ranges) == pytest.approx(0.6, abs=0.01)  # not free
+    finally:
+        r.close()
+
+
+def test_laserscan_sectors_without_rays_or_valid_ranges_are_blocked():
+    """A 270 deg scan: the rear BLOCKED; NaN or 0.0 rays ahead: those sectors BLOCKED too."""
+    r = scanner()
+    try:
+        pub = r.helper.create_publisher(LaserScan, '/test/scan', 10)
+        front, safety = r._next(lambda: pub.publish(laserscan(270.0)))
+        assert not blocked(safety) and at(safety, 0.0) > 2.5 and at(safety, 120.0) > 2.5
+        assert at(safety, 180.0) <= SectorScan.BLOCKED and at(safety, 150.0) <= SectorScan.BLOCKED
+        assert min(front.ranges) > SectorScan.BLOCKED  # the front scan is within the 270 deg
+        for invalid in (math.nan, 0.0):
+            ranges = np.full(720, 3.0)
+            ranges[340:381] = invalid  # -10 .. +10 deg: a cover on the window
+            _, safety = r._next(lambda rs=ranges: pub.publish(laserscan(ranges=rs)))
+            assert at(safety, 0.0) <= SectorScan.BLOCKED
+            assert at(safety, 90.0) > 2.5 and at(safety, 180.0) > 2.5
+    finally:
+        r.close()
+
+
+def test_laserscan_plane_outside_the_height_band_blocks():
+    """The scan plane 0.55 m above the floor, filter.height_min 0.6: every sector BLOCKED."""
+    r = scanner(**{'filter.height_min': 0.6})
+    try:
+        pub = r.helper.create_publisher(LaserScan, '/test/scan', 10)
+        front, safety = r._next(lambda: pub.publish(laserscan()))
+        assert blocked(safety) and blocked(front)
     finally:
         r.close()

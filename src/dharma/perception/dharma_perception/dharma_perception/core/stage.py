@@ -9,6 +9,7 @@ import numpy as np
 
 from dharma_perception.core.blindness import check_blind
 from dharma_perception.core.config import PerceptionConfig
+from dharma_perception.core.coverage import Coverage, Rays
 from dharma_perception.core.filtering import Obstacles, obstacle_points, self_mask
 from dharma_perception.core.memory import NearField
 from dharma_utils.math import Pose2D, transform_points
@@ -24,6 +25,8 @@ class Frame:
     stamp: float
     tilt: np.ndarray | None = None
     odom_base: Pose2D | None = None
+    rays: Rays | None = None  # of a 2D scan: the sectors they miss are BLOCKED; None: all around
+    planar: bool = False  # True: a 2D scanner, every point in the sensor's z = 0 plane
 
 
 @dataclass(frozen=True)
@@ -35,6 +38,7 @@ class Filtered:
     odom_base: Pose2D | None
     view: NearField
     reason: str = ''  # why this cloud blocks the scans; empty: usable
+    coverage: Coverage | None = None  # the azimuths a 2D scan sees; None: all around
 
 
 def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) -> Filtered:
@@ -42,7 +46,9 @@ def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) ->
     view = NearField.of_mount(
         frame.sensor_to_base, robot.base_height, math.radians(config.memory.lower_fov_deg)
     )
-    unusable = Filtered(Obstacles.empty(), frame.stamp, frame.odom_base, view)
+    rotation = frame.sensor_to_base[:3, :3]
+    coverage = None if frame.rays is None else Coverage(frame.rays, rotation)
+    unusable = Filtered(Obstacles.empty(), frame.stamp, frame.odom_base, view, '', coverage)
     xyz = np.asarray(frame.xyz, dtype=float).reshape(-1, 3)
     base = transform_points(frame.sensor_to_base, xyz)
     on_robot = self_mask(base, robot.footprint, config.filter.self_margin)
@@ -55,4 +61,24 @@ def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) ->
     obstacles = obstacle_points(
         base[~on_robot], robot.footprint, robot.base_height, config.filter, frame.tilt
     )
-    return Filtered(obstacles, frame.stamp, frame.odom_base, view)
+    missed = _plane_missed(config, robot, frame, len(obstacles.xy)) if frame.planar else ''
+    if missed:
+        return replace(unusable, reason=f'LiDAR blind: {missed}')
+    return Filtered(obstacles, frame.stamp, frame.odom_base, view, '', coverage)
+
+
+def _plane_missed(config: PerceptionConfig, robot: RobotProfile, frame: Frame, kept: int) -> str:
+    """Return why a 2D scan cannot see obstacles: plane outside the band, too few in it."""
+    f, origin = config.filter, frame.sensor_to_base[:3, 3]
+    tilt = np.eye(3) if frame.tilt is None else np.asarray(frame.tilt, dtype=float)
+    height = float((tilt @ origin)[2]) + robot.base_height
+    if not f.height_min <= height <= f.height_max:
+        side = 'filter.height_min' if height < f.height_min else 'filter.height_max'
+        return (
+            f'scan plane {height:.2f} m above the floor, outside the height band ({side}; '
+            f'filter.height_min..height_max {f.height_min:g}..{f.height_max:g} m)'
+        )
+    least = config.blind.min_points
+    if kept < least:
+        return f'{kept} points of the scan plane in the height band (min {least})'
+    return ''

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from dharma_perception.core.config import PerceptionConfig
+from dharma_perception.core.coverage import Rays
 from dharma_utils.plugins import Registry
 
 
@@ -25,6 +26,8 @@ class Cloud:
     frame_id: str
     stamp: float
     xyz: np.ndarray
+    rays: Rays | None = None  # the azimuths a 2D scan's rays cover; None: all around
+    planar: bool = False  # True: every point lies in the sensor's z = 0 plane (a 2D scanner)
 
 
 class InputAdapter:

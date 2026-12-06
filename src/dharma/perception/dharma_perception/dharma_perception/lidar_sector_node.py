@@ -13,7 +13,13 @@ from dharma_perception.core.config import PerceptionConfig
 from dharma_perception.core.depth import DepthCloud, DepthFilter
 from dharma_perception.core.filtering import tilt_rotation
 from dharma_perception.core.pipeline import Frame, ScanResult, SectorPipeline
-from dharma_perception.inputs import INPUTS, AdapterUnavailableError, InputAdapter, InputError
+from dharma_perception.inputs import (
+    INPUTS,
+    AdapterUnavailableError,
+    Cloud,
+    InputAdapter,
+    InputError,
+)
 from dharma_perception.utils.conversions import sector_scan
 from dharma_perception.utils.markers import scan_markers
 from dharma_utils.config import ConfigError
@@ -96,7 +102,7 @@ class LidarSectorNode(DharmaNode):
         except InputError as error:
             self.log.error('cloud dropped', reason=str(error), throttle=2.0)
             return
-        self._guarded(cloud.frame_id, cloud.stamp, cloud.xyz)
+        self._guarded(cloud)
 
     def on_depth(self, msg: PointCloud2):
         """Filter one depth camera cloud into obstacles: the next LiDAR scan merges the newest."""
@@ -159,14 +165,15 @@ class LidarSectorNode(DharmaNode):
             floor_m=round(floor.c, 3),
         )
 
-    def _guarded(self, frame_id: str, stamp: float, xyz):
+    def _guarded(self, cloud: Cloud):
         try:
-            self._process(frame_id or self.config.input.frame, stamp, xyz)
+            self._process(cloud)
         except Exception:
             self.log.exception('cloud processing failed, scans BLOCKED', throttle=2.0)
-            self._publish(stamp, self.pipeline.blocked('internal error'))
+            self._publish(cloud.stamp, self.pipeline.blocked('internal error'))
 
-    def _process(self, frame_id: str, stamp: float, xyz):
+    def _process(self, cloud: Cloud):
+        frame_id, stamp = cloud.frame_id or self.config.input.frame, cloud.stamp
         mount = self.tf.static(self.base, frame_id)
         if mount is None:
             self.log.warning(
@@ -179,7 +186,8 @@ class LidarSectorNode(DharmaNode):
         tilt = None if odom_base is None else tilt_rotation(odom_base)
         pose = None if odom_base is None else Pose2D.from_matrix(odom_base)
         depth = self._depth_now()
-        result = self.pipeline.process(Frame(xyz, mount, stamp, tilt, pose), depth)
+        frame = Frame(cloud.xyz, mount, stamp, tilt, pose, cloud.rays, cloud.planar)
+        result = self.pipeline.process(frame, depth)
         if depth is not None and depth.reason and not result.blocked_reason:
             self.log.warning(
                 'depth camera not merged: scans from the LiDAR alone',

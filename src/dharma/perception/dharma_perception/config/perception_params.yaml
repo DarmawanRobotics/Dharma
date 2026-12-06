@@ -9,6 +9,8 @@ lidar_sector_node:
       # Input adapter. livox (or livox_custom): Livox CustomMsg on livox/lidar, read from the
       # serialized bytes (~1 ms per scan). pointcloud2: any PointCloud2 in a frame fixed to the robot (FAST-LIO's
       # /cloud_registered_body has its `blind` radius cut out: near obstacles are missed).
+      # laserscan: a 2D LaserScan on input.pointcloud_topic. Exactly one LiDAR input: merging
+      # several LiDARs into one cloud is the robot's job.
       type: livox
       frame: livox_frame # used when the cloud header has no frame_id
       timeout_sec: 0.5 # no usable cloud for this long: every sector BLOCKED
