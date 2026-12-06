@@ -2,155 +2,39 @@
 
 from __future__ import annotations
 
-import itertools
 import math
 
-from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
+from diagnostic_msgs.msg import DiagnosticStatus
+from lidar_rig import (
+    BASE_HEIGHT,
+    MOUNTS,
+    Rig,
+    blocked,
+    box,
+    lidar,
+    rigs,
+    room,
+    scans_level,
+    sector,
+    statuses,
+    two,
+)
 import numpy as np
 import pytest
-from rclpy.executors import SingleThreadedExecutor
-from rclpy.parameter import Parameter
-from sensor_msgs.msg import LaserScan, PointCloud2
-from std_msgs.msg import Header
+from sensor_msgs.msg import PointCloud2
 
 from dharma_interfaces.msg import SectorScan
 from dharma_perception.core import slots
 from dharma_perception.core.memory import NearField
-from dharma_perception.lidar_sector_node import LidarSectorNode
 from dharma_perception.utils.diagnostics import SCANS
 from dharma_utils.config import ConfigError
-from dharma_utils.math import make_transform, quat_from_rpy
-from dharma_utils.ros import DharmaNode, compat
-from dharma_utils.ros.pointcloud import xyz_cloud
-from dharma_utils.ros.time import to_stamp
-from dharma_utils.testing import Collector, Spinner, wait_for
-
-BASE_HEIGHT = 0.35
-MOUNT_Z = 0.2
-NAMES = itertools.count()
-MOUNTS = {
-    'front_lidar': make_transform((0.2, 0.0, MOUNT_Z)),
-    'rear_lidar': make_transform((-0.2, 0.0, MOUNT_Z), quat_from_rpy(0.0, 0.0, math.pi)),
-}
-
-
-def room(radius: float = 3.0, n: int = 720) -> np.ndarray:
-    """A round room around the sensor, 0.3 m above the floor (sensor frame)."""
-    a = np.linspace(-math.pi, math.pi, n, endpoint=False)
-    z = 0.3 - BASE_HEIGHT - MOUNT_Z
-    return np.column_stack((radius * np.cos(a), radius * np.sin(a), np.full(n, z)))
-
-
-def box(x: float) -> np.ndarray:
-    """A box face x m ahead of the sensor (sensor frame)."""
-    z = 0.6 - BASE_HEIGHT - MOUNT_Z
-    return np.array([[x, y, z] for y in np.linspace(-0.1, 0.1, 5)])
-
-
-def lidar(name: str, frame: str, **fields) -> dict:
-    """The robot.sensors.lidar.<name>. overrides of one PointCloud2 LiDAR."""
-    section = {'topic': f'/test/{name}', 'frame': frame, **fields}
-    return {f'robot.sensors.lidar.{name}.{k}': v for k, v in section.items()}
-
-
-def two(**rear) -> dict:
-    """front (required) and rear LiDARs; rear fields as given."""
-    return {
-        'robot.sensors.lidars': ['front', 'rear'],
-        **lidar('front', 'front_lidar'),
-        **lidar('rear', 'rear_lidar', **rear),
-    }
-
-
-class Rig:
-    """lidar_sector_node with front and rear LiDAR mounts, a helper node and scan collectors."""
-
-    def __init__(self, **params):
-        compat.init()
-        defaults = {'input.timeout_sec': 0.5, 'robot.base_height': BASE_HEIGHT}
-        overrides = [Parameter(k, value=v) for k, v in {**defaults, **params}.items()]
-        try:
-            self.node = LidarSectorNode(parameter_overrides=overrides)
-        except Exception:
-            compat.try_shutdown()
-            raise
-        self.helper = DharmaNode(f'several_lidars_helper_{next(NAMES)}')
-        statics = [(m, 'base_link', f) for f, m in MOUNTS.items()]
-        statics.append((make_transform((1.0, 2.0, BASE_HEIGHT)), 'odom', 'base_link'))
-        self.helper.tf_out.send_static(statics)
-        self.safety = Collector(self.helper, SectorScan, 'perception/safety_scan')
-        self.front = Collector(self.helper, SectorScan, 'perception/sector_scan')
-        self.diagnostics = Collector(self.helper, DiagnosticArray, 'diagnostics')
-        executor = SingleThreadedExecutor()
-        executor.add_node(self.node)
-        executor.add_node(self.helper)
-        self.spinner = Spinner(executor)
-        assert wait_for(
-            lambda: (
-                all(self.node.tf.static('base_link', f) is not None for f in MOUNTS)
-                and self.node.tf.lookup('odom', 'base_link') is not None
-            ),
-            5.0,
-        )
-
-    def now(self) -> float:
-        """The node clock (s)."""
-        return self.node.get_clock().now().nanoseconds * 1e-9
-
-    def cloud(self, points, frame: str, ago: float = 0.0) -> PointCloud2:
-        """A cloud stamped ago s before now."""
-        return xyz_cloud(Header(frame_id=frame, stamp=to_stamp(self.now() - ago)), points)
-
-    def feed(self, index: int, msg) -> SectorScan:
-        """Hand one cloud to the callback of LiDAR index; return the next safety scan."""
-        count = len(self.safety.messages)
-        self.node.on_input(msg, index)
-        assert wait_for(lambda: len(self.safety.messages) > count, 2.0)
-        return self.safety.last
-
-    def close(self):
-        """Stop spinning and shut down."""
-        self.spinner.stop()
-        self.helper.destroy_node()
-        self.node.destroy_node()
-        compat.try_shutdown()
+from dharma_utils.testing import wait_for
 
 
 @pytest.fixture
 def make():
     """Build rigs; close them all afterwards."""
-    rigs = []
-
-    def build(**params) -> Rig:
-        rigs.append(Rig(**params))
-        return rigs[-1]
-
-    yield build
-    for r in rigs:
-        r.close()
-
-
-def blocked(scan: SectorScan) -> bool:
-    """True when every sector is BLOCKED."""
-    return len(scan.ranges) > 0 and all(r <= SectorScan.BLOCKED for r in scan.ranges)
-
-
-def sector(scan: SectorScan, angle: float) -> float:
-    """The range of the sector at angle (rad)."""
-    i = int((angle - scan.angle_min) // scan.angle_increment) % len(scan.ranges)
-    return scan.ranges[i]
-
-
-def statuses(r: Rig) -> dict:
-    """The statuses of the newest diagnostics array, by name."""
-    arrays = list(r.diagnostics.messages)
-    return {s.name: s for s in arrays[-1].status} if arrays else {}
-
-
-def scans_level(r: Rig) -> int | None:
-    """The level of the scans' status in the newest diagnostics array (None: not there)."""
-    found = statuses(r).get(SCANS)
-    return None if found is None else found.level
+    yield from rigs()
 
 
 def test_two_publishers_merge_into_one_scan(make):
@@ -336,69 +220,3 @@ def test_an_unknown_described_type_refuses_to_start_naming_its_field():
     """A LiDAR whose type no adapter provides stops the node, naming its type parameter."""
     with pytest.raises(ConfigError, match=r'robot\.sensors\.lidar\.rear\.type: .*velodyne_xyz'):
         Rig(**two(type='velodyne_xyz'))
-
-
-def laserscan(r: Rig, frame: str, degrees: float = 360.0, ranges=None) -> LaserScan:
-    """A LaserScan of the room over degrees centred ahead of the sensor, 0.5 deg per ray."""
-    n = round(degrees * 2.0)
-    ranges = np.full(n, 3.0) if ranges is None else ranges
-    return LaserScan(
-        header=Header(frame_id=frame, stamp=to_stamp(r.now())),
-        angle_min=-math.radians(degrees) / 2.0, angle_increment=math.radians(0.5),
-        range_min=0.1, range_max=30.0, ranges=[float(x) for x in ranges],
-    )  # fmt: skip
-
-
-def scanner(name: str, frame: str, **fields) -> dict:
-    """The robot.sensors.lidar.<name>. overrides of one described LaserScan LiDAR."""
-    return lidar(name, frame, type='laserscan', **fields)
-
-
-def test_a_described_laserscan_lidar_sees_a_box_and_an_empty_scan_blocks(make):
-    """robot.sensors with type laserscan: a box reaches the safety scan, all inf blocks."""
-    r = make(**{'robot.sensors.lidars': ['front'], **scanner('front', 'front_lidar')})
-    ranges = np.full(720, 3.0)
-    ranges[357:364] = 1.0  # angle 0 is index 360
-    scan = r.feed(0, laserscan(r, 'front_lidar', ranges=ranges))
-    assert not blocked(scan)
-    assert sector(scan, 0.0) == pytest.approx(1.2, abs=0.02)  # 1.0 ahead of the front mount
-    assert blocked(r.feed(0, laserscan(r, 'front_lidar', ranges=np.full(720, math.inf))))
-    assert r.node.slots[0].state == slots.BLIND
-
-
-def test_the_sectors_a_270_deg_scanner_does_not_see_are_blocked(make):
-    """A 270 deg scanner ahead: the sectors behind the robot are BLOCKED, not free."""
-    r = make(**{'robot.sensors.lidars': ['front'], **scanner('front', 'front_lidar')})
-    scan = r.feed(0, laserscan(r, 'front_lidar', 270.0))
-    assert not blocked(scan)
-    assert sector(scan, math.pi) <= SectorScan.BLOCKED
-    assert sector(scan, math.radians(150.0)) <= SectorScan.BLOCKED
-    assert sector(scan, 0.0) > 2.5 and sector(scan, math.radians(120.0)) > 2.5
-    assert min(r.front.last.ranges) > SectorScan.BLOCKED  # the front scan is within the 270 deg
-
-
-def test_an_optional_rear_scanner_that_goes_blind_leaves_the_rear_blocked(make):
-    """Front and optional rear 180 deg scanners: the rear blind, the rear sectors BLOCKED."""
-    r = make(**{
-        'robot.sensors.lidars': ['front', 'rear'], **scanner('front', 'front_lidar'),
-        **scanner('rear', 'rear_lidar', required=False),
-    })  # fmt: skip
-    r.feed(1, laserscan(r, 'rear_lidar', 180.0))
-    scan = r.feed(0, laserscan(r, 'front_lidar', 180.0))
-    assert all(x > SectorScan.BLOCKED for x in scan.ranges)
-    r.feed(1, laserscan(r, 'rear_lidar', 180.0, np.full(360, math.inf)))
-    scan = r.feed(0, laserscan(r, 'front_lidar', 180.0))
-    assert r.node.slots[1].state == slots.BLIND
-    assert not blocked(scan)
-    assert sector(scan, math.pi) <= SectorScan.BLOCKED
-    assert sector(scan, 0.0) > 2.5
-
-
-def test_a_scan_plane_outside_the_height_band_blocks(make):
-    """The scan plane 0.55 m above the floor, filter.height_min 0.6: every sector BLOCKED."""
-    r = make(**{
-        'robot.sensors.lidars': ['front'], **scanner('front', 'front_lidar'),
-        'filter.height_min': 0.6,
-    })  # fmt: skip
-    assert blocked(r.feed(0, laserscan(r, 'front_lidar')))
-    assert 'filter.height_min' in r.node.slots.blocked()
