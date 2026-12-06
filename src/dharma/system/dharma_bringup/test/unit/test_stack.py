@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import fields
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -59,7 +60,11 @@ def test_robot_namespace_topics():
     assert (nav['battery_topic'], nav['odom_topic']) == ('/lite3/battery', '/lite3/odom')
     # the control mux is the only publisher of the driver's cmd_vel
     assert includes['dharma_control'].arguments['cmd_vel_topic'] == '/lite3/cmd_vel'
-    assert all(not i.remappings for i in includes.values())
+
+
+def test_include_has_package_file_and_arguments_only():
+    """A package launch gets its arguments; a remapping would hide a topic from its README."""
+    assert [f.name for f in fields(stack.Include)] == ['package', 'launch_file', 'arguments']
 
 
 def test_mapping_site_and_odometry():
