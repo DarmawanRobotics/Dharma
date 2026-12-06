@@ -65,7 +65,22 @@ for name, lidar in sensors.lidars:
     ...
 ```
 
-It raises `ConfigError` naming the parameter for a section of a name that is not listed, an
+The defaults of the body (`robot.base_height`, `robot.footprint.*`) and of the limits
+(`robot.limits.*`, the braking model included) are placeholders: nobody measured them on your
+robot. A node that moves the robot (the command mux, the path follower, docking) declares the
+profile with `declare_robot(measured=True)`. It raises `ConfigError` naming every one of these
+fields that the robot parameters did not set, so an empty `robot.yaml` stops it at start. A
+value equal to the default counts as set. Nodes that only display, plan or map call
+`declare_robot()` and run on the placeholders. Outside a node, `RobotProfile.given` holds the
+fields the parameters set (`None` when the origin is unknown, for example a profile built in a
+test or changed with `dataclasses.replace`), and `require_measured(profile)` returns the
+missing `robot.*` names; a profile of unknown origin misses all of them.
+
+```python
+self.robot = self.declare_robot(measured=True)  # ConfigError: robot.limits.max_decel: not set; ...
+```
+
+`declare_sensors()` raises `ConfigError` naming the parameter for a section of a name that is not listed, an
 unknown field or a missing `topic` / `frame`. A node that never calls it does not warn about the
 sensor sections it is given (every node receives the robot file).
 

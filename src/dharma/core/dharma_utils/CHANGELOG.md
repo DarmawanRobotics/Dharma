@@ -78,6 +78,15 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   poses are reported as problems.
 - `ros.compat.no_event_handlers()`: `event_callbacks` for `create_subscription` that add no QoS
   event handler, on Foxy, Humble and Jazzy.
+- `robot.MEASURED` and `robot.require_measured(profile)`: the body (`base_height`,
+  `footprint.*`) and the limits (`limits.*`) have defaults that are placeholders, not
+  measurements. `RobotProfile.given` holds the fields the `robot.*` parameters set (`None` when
+  the origin is unknown, as for a profile built in a test), `placeholders()` the fields left at
+  their default, and `require_measured` returns the `robot.*` names of the measured fields that
+  were not set. `DharmaNode.declare_robot(measured=True)` raises `ConfigError` naming each of
+  them, so a node that moves the robot refuses to start with an empty `robot.yaml`. Without
+  `measured` nothing changes: nodes that only display, plan or map still run on the defaults.
+- `ParamBinder.declare(cls, prefix, mark)`: `mark(value)` may annotate the built value.
 
 ### Changed
 

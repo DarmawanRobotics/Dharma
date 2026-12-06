@@ -2,19 +2,33 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 import re
 
 import numpy as np
 
-from dharma_utils.config import nested, param
+from dharma_utils.config import entries, nested, param
 
 KINEMATICS = ('omni', 'diff')
 ODOMETRY_MODES = ('bridge', 'tf', 'topic')
 CMD_VEL_TYPES = ('twist', 'twist_stamped')
 SENSOR_NAME = re.compile(r'^[a-z][a-z0-9_]*$')
 YAML_WORDS = frozenset(('on', 'off', 'yes', 'no', 'y', 'n', 'true', 'false'))
+MEASURED = (
+    'base_height',
+    'footprint.front',
+    'footprint.rear',
+    'footprint.half_width',
+    'limits.max_vx',
+    'limits.max_vy',
+    'limits.max_wz',
+    'limits.max_accel',
+    'limits.max_decel',
+    'limits.max_yaw_accel',
+    'limits.reaction_time',
+)
+"""Fields a node that moves the robot needs measured: their defaults are placeholders."""
 
 
 def fixed(default, **spec):
@@ -162,6 +176,22 @@ class RobotProfile:
     driver: Driver = nested(Driver)
 
     @property
+    def given(self) -> frozenset[str] | None:
+        """Dotted field names the robot parameters set; None when the origin is unknown."""
+        return self.__dict__.get('_given')
+
+    def with_given(self, names) -> RobotProfile:
+        """Return an equal profile that records the dotted field names its parameters set."""
+        copy = replace(self)  # a new instance; the frozen sections are shared
+        object.__setattr__(copy, '_given', frozenset(names))
+        return copy
+
+    def placeholders(self) -> tuple[str, ...]:
+        """Return the dotted field names left at their default (every one when not known)."""
+        given = self.given or frozenset()
+        return tuple(e.name for e in entries(RobotProfile) if e.name not in given)
+
+    @property
     def can_strafe(self) -> bool:
         """True when the robot moves sideways."""
         return self.kinematics == 'omni'
@@ -179,3 +209,9 @@ class RobotProfile:
         if self.odometry.imu and self.odometry.imu not in self.sensors.imus:
             problems.append(f'odometry.imu: {self.odometry.imu!r} not in sensors.imus')
         return problems
+
+
+def require_measured(profile: RobotProfile) -> list[str]:
+    """Return the robot.* names of the MEASURED fields the parameters did not set."""
+    placeholders = set(profile.placeholders())
+    return [f'robot.{name}' for name in MEASURED if name in placeholders]

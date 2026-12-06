@@ -6,9 +6,9 @@ from typing import TypeVar
 
 from rclpy.node import Node
 
-from dharma_utils.config import ConfigError
+from dharma_utils.config import ConfigError, entries
 from dharma_utils.log import Logger, ros_logger
-from dharma_utils.robot import Imu, Lidar, RobotProfile, Sensors
+from dharma_utils.robot import Imu, Lidar, RobotProfile, Sensors, require_measured
 from dharma_utils.robot.sensors import IMU_SECTION, LIDAR_SECTION, imu_prefix, lidar_prefix
 from dharma_utils.ros import compat
 from dharma_utils.ros.params import LiveConfig, ParamBinder
@@ -42,10 +42,19 @@ class DharmaNode(Node):
         """Declare a configuration dataclass as parameters and return its live value."""
         return self._binder.declare(cls, prefix)
 
-    def declare_robot(self) -> LiveConfig[RobotProfile]:
-        """Declare the shared robot.* parameters (once; later calls return the same value)."""
+    def declare_robot(self, measured: bool = False) -> LiveConfig[RobotProfile]:
+        """Declare robot.* once; measured: raise ConfigError for unset body or limit fields."""
         if self._robot is None:
-            self._robot = self.declare_config(RobotProfile, 'robot.')
+            names = {e.name for e in entries(RobotProfile, 'robot.')}
+            given = [n[len('robot.') :] for n in compat.parameter_overrides(self) if n in names]
+            self._robot = self._binder.declare(
+                RobotProfile, 'robot.', lambda profile: profile.with_given(given)
+            )
+        missing = require_measured(self._robot.value) if measured else []
+        if missing:
+            raise ConfigError(
+                [f'{n}: not set; a node that moves the robot needs it measured' for n in missing]
+            )
         return self._robot
 
     def declare_sensors(self) -> Sensors:

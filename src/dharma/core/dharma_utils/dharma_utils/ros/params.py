@@ -67,11 +67,12 @@ class ParamBinder:
         self.sections: list[tuple[LiveConfig, list[Entry]]] = []
         node.add_on_set_parameters_callback(self._on_set)
 
-    def declare(self, cls: type, prefix: str = '') -> LiveConfig:
-        """Declare every field of cls as a parameter; raise ConfigError on invalid values."""
+    def declare(self, cls: type, prefix: str = '', mark=None) -> LiveConfig:
+        """Declare every field of cls as a parameter; mark(value) may annotate the built value."""
         items = entries(cls, prefix)
         values = {e.name: self._declare(e) for e in items}
-        config = LiveConfig(cls, prefix, build(cls, values, prefix))
+        value = build(cls, values, prefix)
+        config = LiveConfig(cls, prefix, value if mark is None else mark(value))
         self.sections.append((config, items))
         return config
 
