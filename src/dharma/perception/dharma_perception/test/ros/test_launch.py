@@ -254,3 +254,48 @@ def test_foxy_refuses_a_file_that_names_a_namespaced_node_twice(launch, tmp_path
     params = node_sections(tmp_path / 'site.yaml', {'use_sim_time': False}, keys)
     with pytest.raises(ValueError, match='both name /robot1/lidar_sector_node'):
         nodes(launch, namespace='robot1', params_file=params)
+
+
+class Recorder:
+    """Stand-in for the launch file's logger: keeps the warnings."""
+
+    def __init__(self):
+        self.warnings = []
+
+    def warning(self, message, *args):
+        self.warnings.append(message % args if args else message)
+
+
+@pytest.mark.parametrize('namespace', ['', 'robot1'])
+@pytest.mark.parametrize('foxy', [False, True], ids=['distro', 'foxy-copies'])
+def test_a_later_wildcard_override_that_loses_to_an_exact_section_is_reported(
+    launch, tmp_path, monkeypatch, namespace, foxy
+):
+    """rcl applies the node's bare or full name after '/**/<node>': the earlier file wins."""
+    if foxy:
+        monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
+    recorder = Recorder()
+    monkeypatch.setattr(launch, 'LOGGER', recorder)
+    exact = 'lidar_sector_node' if not namespace else '/robot1/lidar_sector_node'
+    robot = node_sections(tmp_path / 'robot.yaml', {'front': {'num_sectors': 8}}, (exact,))
+    site = node_sections(
+        tmp_path / 'site.yaml', {'front': {'num_sectors': 16}}, ('/**/lidar_sector_node',)
+    )
+    action = nodes(launch, namespace=namespace, robot_params=robot, params_file=site)
+    names = ('front.num_sectors',)
+    assert effective(action['lidar_sector_node'], 'lidar_sector_node', names) == {
+        'front.num_sectors': 8
+    }
+    (warning,) = recorder.warnings
+    assert 'front.num_sectors' in warning and site in warning and robot in warning
+
+
+def test_a_later_exact_section_is_not_reported(launch, tmp_path, monkeypatch):
+    """The hub's bare section in params_file wins over robot_params '/**/<node>' as expected."""
+    recorder = Recorder()
+    monkeypatch.setattr(launch, 'LOGGER', recorder)
+    values = {'front': {'num_sectors': 8}}
+    robot = node_sections(tmp_path / 'robot.yaml', values, ('/**/lidar_sector_node',))
+    site = node_sections(tmp_path / 'site.yaml', values, ('lidar_sector_node',))
+    nodes(launch, robot_params=robot, params_file=site)
+    assert recorder.warnings == []

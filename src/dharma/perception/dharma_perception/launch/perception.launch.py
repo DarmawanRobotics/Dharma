@@ -7,7 +7,9 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.conditions import IfCondition
+import launch.logging
 from launch.substitutions import LaunchConfiguration
+import yaml
 
 import dharma_utils.ros.launch as dl
 from launch import LaunchDescription
@@ -16,6 +18,7 @@ PACKAGE = 'dharma_perception'
 DETECTORS = ('apriltag', 'aruco')
 TAG_IMAGE = 'perception/apriltag/image_rect'
 TAG_INFO = 'perception/apriltag/camera_info'
+LOGGER = launch.logging.get_logger('perception.launch')
 
 
 def _arg(context, name: str) -> str:
@@ -32,12 +35,57 @@ def _parameters(context):
     namespace = dl.node_namespace(context)  # the one PushRosNamespace set, '' at the root
 
     def params(node: str) -> list:
+        _report_shadowed(dl.parameter_files(defaults, files)[1:], node, namespace)
         # '/**/<node>' sections reach the node in any namespace; Foxy matches only '/**' and
         # the full name, so there each file becomes a copy for this node; the launch arguments
         # also go under the node's full name, where they beat its sections of the files
         return dl.parameters(node, defaults, files, use_sim_time=sim_time, namespace=namespace)
 
     return params
+
+
+def _keys(section) -> set:
+    """Return the dotted parameter names of a section's ros__parameters."""
+    found = set()
+
+    def walk(value, prefix: str):
+        if isinstance(value, dict):
+            for key, item in value.items():
+                walk(item, f'{prefix}{key}.')
+        else:
+            found.add(prefix[:-1])
+
+    walk((section or {}).get('ros__parameters') or {}, '')
+    return found
+
+
+def _report_shadowed(paths: list, node: str, namespace: str) -> None:
+    """Warn when a later file's '/**/<node>' key loses to an earlier file's bare or full name."""
+    # rcl applies each section name where it first appears; the defaults bring '/**/<node>'
+    # first, so the node's bare or full name comes after it and wins whatever the file order
+    name = dl.full_name(node, namespace)
+    datas = []
+    for found in paths:
+        with open(found) as f:
+            datas.append({str(k): v for k, v in (yaml.safe_load(f) or {}).items()})
+    for i, (early, data) in enumerate(zip(paths, datas)):
+        exact = set()
+        for key, section in data.items():
+            if (key if key.startswith('/') else f'/{key}') == name:
+                exact |= _keys(section)
+        for later, other in zip(paths[i + 1 :], datas[i + 1 :]):
+            lost = sorted(exact & _keys(other.get(f'/**/{node}')))
+            if lost:
+                LOGGER.warning(
+                    "%s: '/**/%s' sets %s, but %s sets them under %s, which rcl applies after "
+                    "'/**/%s': the earlier file wins; name the node the same way in both files",
+                    later,
+                    node,
+                    ', '.join(lost),
+                    early,
+                    name,
+                    node,
+                )
 
 
 def _node(name: str, executable: str, params, log: list, package: str = PACKAGE, **extra):

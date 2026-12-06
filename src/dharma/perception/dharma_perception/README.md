@@ -287,10 +287,15 @@ The defaults key each node's section `/**/<node>`, so the launch file works insi
 `PushRosNamespace` group: the nodes then run as `/<namespace>/<node>` and still read them. To
 change a default in `params_file` or `robot_params`, write it under `/**/<node>` (for example
 `/**/lidar_sector_node`); that works at the root and in any namespace, on Foxy too, where the
-launch file hands each node a copy of every file that Foxy matches. A `/**/<node>` entry wins
-over a `/**` entry (the robot profile's `robot.*`) whatever the file order, because the
-defaults start with an empty `/**` section and rcl applies the sections in the order their
-names first appear; between files the later one wins. The launch arguments win over every file.
+launch file hands each node a copy of every file that Foxy matches. rcl applies each section
+name once, where it first appears across the files (the defaults, then `robot_params`, then
+`params_file`); for the same name the later file wins. The defaults bring an empty `/**` and
+then `/**/<node>` first, so a `/**/<node>` entry wins over a `/**` entry (the robot profile's
+`robot.*`) whatever the file order, and a section by the node's bare or full name
+(`lidar_sector_node`, `/robot1/lidar_sector_node`) wins over both whatever the file order: a
+`/**/<node>` override in `params_file` loses to the same key under the bare name in
+`robot_params`. Name a node the same way in every file; the launch warns about such a lost
+override. The launch arguments win over every file.
 On Foxy, one file must not name the same node both as `/**/<node>` and by its full name: the
 launch stops with an error.
 
