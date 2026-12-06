@@ -28,6 +28,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   `robot.driver`. Before turning it on, `robot.driver.namespace` must match the driver's
   namespace (today `ROBOT_NS`) and a robot without a battery topic must set
   `robot.driver.battery_topic: ''`.
+- The health monitor runs under a namespace: `config/health_params.yaml` keys its section
+  `/**/health_monitor_node`, and `health.launch.py` passes the namespace that `PushRosNamespace`
+  set to `dharma_utils.ros.launch.parameters`, so the defaults reach
+  `/<namespace>/health_monitor_node` on Foxy, Humble and Jazzy (on Foxy through a copy of the
+  defaults under the node's full name). Launched at the root nothing changes.
 - `console.py` (entry point `dharma.console`): the nodes and their configurations for the
   Dharma console's menuconfig (dharma_console).
 - README: how the `clock:ntp` check is turned on and what it needs (chrony from the Dharma

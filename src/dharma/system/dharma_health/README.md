@@ -183,9 +183,16 @@ Parameters are applied as `[config/health_params.yaml, robot_params, params_file
 but does not exist fails the launch. Arguments: `params_file`, `robot_params`, `use_sim_time`,
 `log_level` (`info`). `use_sim_time` takes `true` / `1` / `yes` / `on` or `false` / `0` / `no` /
 `off` (any case); another word fails the launch. A `~` in a file argument is the home folder. The
-node respawns (Humble and Jazzy; Foxy's launch cannot respawn). On
-Foxy, entries under a node's name win over `/**` entries whatever the file order: to change a
-value of `config/health_params.yaml` in `params_file`, write it under `health_monitor_node`.
+node respawns (Humble and Jazzy; Foxy's launch cannot respawn).
+
+The defaults key the node's section `/**/health_monitor_node`, so the launch file works inside a
+`PushRosNamespace` group: the node then runs as `/<namespace>/health_monitor_node` and still reads
+them. Foxy matches only `/**` and a node's full name, so there the launch file passes a copy of the
+defaults in which the section is named `/<namespace>/health_monitor_node`. On Foxy, entries under
+a node's name win over `/**` entries whatever the file order: to change a value of
+`config/health_params.yaml` in `params_file`, write it under `health_monitor_node` at the root
+and under `/<namespace>/health_monitor_node` in a namespace; Humble and Jazzy also accept
+`/**/health_monitor_node`. The launch arguments still win over such a section.
 
 ## Build
 
