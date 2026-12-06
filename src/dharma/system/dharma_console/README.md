@@ -91,7 +91,7 @@ else what it does now. A tap on a line (or `Enter`) shows that part in detail, `
 
 | Panel        | From                                                                                   |
 | ------------ | -------------------------------------------------------------------------------------- |
-| Robot        | `control/status` (mode, e-stop, protective field), the battery (`battery_topic`)       |
+| Robot        | `control/status` (mode, driver, e-stop, protective field), battery (`battery_topic`)   |
 | Navigation   | `navigation/status`, `planner/status`, `docking/status`                                |
 | Localization | `localization/status`, `odometry/status`, `odometry/trip`, `site/status`               |
 | Health       | `health/status` and every check of `diagnostics` (sensor rates, TF ages, nodes, clock) |
