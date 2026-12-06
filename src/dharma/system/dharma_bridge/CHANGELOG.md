@@ -5,6 +5,10 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
+First release.
+
 ### Added
 
 - Package skeleton: manifests, the shared Dharma tooling (ruff, prettier, pre-commit, CI on
@@ -57,14 +61,13 @@ follow [SemVer](https://semver.org).
 - `core/config.py`: the parameters of the node in four sections (`link`, `drive`, `telemetry`,
   `commands`). The key and the password are named by `link.key_file` and `link.password_file`,
   never given as values; every value is read at start only.
-- `bridge_node`, monitor only: one non-blocking UDP socket drained every 10 ms, discovery
+- `bridge_node`: one non-blocking UDP socket drained every 10 ms, discovery
   beacons, v1 `hello` answered `denied` (at most once per second and address), handshakes and
   the session, the test echo, and the robot state at 10 Hz from `control/status`,
   `navigation/status`, `localization/status`, `health/status`, `odometry/trip`, `battery`,
-  `cmd_vel` and TF. The welcome offers no commands yet; any command fails with
-  `unknown command`. The node refuses to start without the key file and the password file, or
-  when either is readable by group or others (`core/secrets.py`). On shutdown it sends a STOPDT
-  act.
+  `cmd_vel` and TF. An unknown command fails with `unknown command`. The node refuses to start
+  without the key file and the password file, or when either is readable by group or others
+  (`core/secrets.py`). On shutdown it sends a STOPDT act.
 - `launch/bridge.launch.py` (arguments `params_file`, `robot_params`, `use_sim_time`,
   `log_level`), `config/bridge_params.yaml`, the console entry point (`dharma.console`), and
   node tests against a fake stack and a handheld socket (`test/ros`).
