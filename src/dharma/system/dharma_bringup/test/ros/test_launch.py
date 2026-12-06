@@ -27,6 +27,14 @@ def generate_launch_description():
 """
 
 
+@pytest.fixture(autouse=True)
+def hermetic(monkeypatch):
+    """Unset the environment variables robot() reads, so the caller's environment is ignored."""
+    for variable, _, _ in launch_utils.ARGUMENTS.values():
+        if variable:
+            monkeypatch.delenv(variable, raising=False)
+
+
 @pytest.fixture
 def packages(tmp_path, monkeypatch):
     """Serve the stub product from the test tree and the other packages from stub shares."""
@@ -145,6 +153,14 @@ def test_arguments_of_both_launch_files():
     assert CONTRACT | {'robot_ns', 'robot_driver', 'odometry', 'site', 'sites_dir'} <= robot_args
     assert CONTRACT | {'world', 'scenario', 'rviz', 'site'} <= sim_args
     assert not {'robot_driver', 'odometry'} & sim_args
+
+
+def test_robot_reads_the_environment_and_sim_does_not(packages, monkeypatch):
+    monkeypatch.setenv('ROBOT_NS', 'r2')
+    assert declared(product_launch.robot(PRODUCT))['robot_ns'] == 'r2'
+    assert '/r2/battery:0.5:0' in health_topics(robot())
+    assert declared(product_launch.sim(PRODUCT))['robot_ns'] == 'robot'
+    assert '/robot/battery:0.5:0' in health_topics(sim())
 
 
 def test_keyword_defaults_of_the_product_launch():
