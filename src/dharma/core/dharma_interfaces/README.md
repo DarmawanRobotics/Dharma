@@ -44,13 +44,13 @@ ros2 interface show dharma_interfaces/msg/ControlStatus
 
 **Data**
 
-| Message                    |                                                                                                                                                                                                                                                                                             |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SectorScan`               | nearest obstacle per angular sector; `ranges <= BLOCKED` or NaN means blocked or unknown and is an obstacle at the robot, tested first and winning over `range_max`; a scan with `range_max <= 0`, `angle_increment <= 0` or empty `ranges` is invalid and must be treated as fully blocked |
-| `AvoidanceCommand`         | reactive avoidance: heading offset (rad), yaw-rate bias (rad/s), lateral bias, speed scale, emergency                                                                                                                                                                                       |
-| `Waypoint`, `WaypointPath` | a path in the map frame (yaw in rad, `dwell_sec > 0`: stop point)                                                                                                                                                                                                                           |
-| `StopPointEvent`           | ARRIVED, INSPECTED, DEPARTED, SKIPPED at a stop point                                                                                                                                                                                                                                       |
-| `SiteTag`, `SiteTags`      | `site/tags` (latched): tags declared by the active site, each with frame, id, family, size (m) and role (`dock`)                                                                                                                                                                            |
+| Message                    |                                                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `SectorScan`               | nearest obstacle per angular sector; blocked or NaN wins over `range_max`; an invalid scan is fully blocked: see the msg |
+| `AvoidanceCommand`         | reactive avoidance: heading offset (rad), yaw-rate bias (rad/s), lateral bias, speed scale, emergency                    |
+| `Waypoint`, `WaypointPath` | a path in the map frame (yaw in rad, `dwell_sec > 0`: stop point)                                                        |
+| `StopPointEvent`           | ARRIVED, INSPECTED, DEPARTED, SKIPPED at a stop point                                                                    |
+| `SiteTag`, `SiteTags`      | `site/tags` (latched): tags declared by the active site, each with frame, id, family, size (m) and role (`dock`)         |
 
 **Services**
 
