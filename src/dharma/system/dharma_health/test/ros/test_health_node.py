@@ -170,21 +170,43 @@ def test_silent_odometry_warns_then_stops_then_recovers():
         diag = rig.diagnostic(name)
         return None if diag is None else diag.level
 
-    def stream(seconds):
+    def feed(seconds, odometry=True):
+        """Keep clouds, clear scans and states healthy; publish odometry only when asked."""
         end = time.monotonic() + seconds
         while time.monotonic() < end:
-            odom.publish(Odometry())
+            rig.publish_states()
+            cloud = PointCloud2()
+            cloud.header.stamp = to_stamp(rig.now())
+            rig.cloud.publish(cloud)
+            rig.scan.publish(SectorScan(angle_increment=0.1, range_max=10.0, ranges=[5.0] * 8))
+            if odometry:
+                odom.publish(Odometry())
             rig.spin(0.05)
 
+    def status_is(level_, scale):
+        last = rig.status.last
+        return last is not None and last.level == level_ and last.speed_scale == scale
+
     try:
-        stream(1.0)
+        feed(1.0)
         assert level() == DiagnosticStatus.OK
-        assert rig.spin_until(lambda: level() == DiagnosticStatus.WARN, 1.5)
+        assert status_is(HealthStatus.OK, 1.0), rig.status.last
+        end = time.monotonic() + 1.5
+        while level() != DiagnosticStatus.WARN and time.monotonic() < end:
+            feed(0.05, odometry=False)
+        assert level() == DiagnosticStatus.WARN
         assert 'odom silent for' in rig.diagnostic(name).message
-        assert rig.spin_until(lambda: level() == DiagnosticStatus.ERROR, 3.0)
-        assert rig.status.last.speed_scale == 0.0
-        stream(0.6)
+        end = time.monotonic() + 3.0
+        while level() != DiagnosticStatus.ERROR and time.monotonic() < end:
+            feed(0.05, odometry=False)
+        assert level() == DiagnosticStatus.ERROR
+        feed(0.5, odometry=False)
+        status = rig.status.last
+        assert status.level == HealthStatus.ERROR and status.speed_scale == 0.0
+        assert len(status.issues) == 1 and 'odom silent for' in status.issues[0], status.issues
+        feed(0.6)
         assert level() == DiagnosticStatus.OK
+        assert status_is(HealthStatus.OK, 1.0), rig.status.last
     finally:
         stop_rig(rig)
 
