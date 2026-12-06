@@ -8,7 +8,7 @@ from std_srvs.srv import Trigger
 
 from dharma_interfaces.msg import DockingStatus
 from dharma_navigation.core.docking.geometry import tag_pose
-from dharma_navigation.core.docking.seated import HOOK_GROUPS
+from dharma_navigation.core.docking.hooks import HOOK_GROUPS
 from dharma_navigation.core.docking.state import DockReport, PoseInput
 from dharma_navigation.utils.clients import AsyncCall, TriggerHooks
 from dharma_utils.math import Pose2D

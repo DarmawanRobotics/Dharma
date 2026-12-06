@@ -1,10 +1,11 @@
-"""docking_node in-process: a kinematic robot, a tag on TF, sit / charge hooks, a battery."""
+"""docking_node in-process: a kinematic robot, a tag on TF, engage / charge hooks, a battery."""
 
 from __future__ import annotations
 
 import math
 
 from geometry_msgs.msg import TransformStamped, Twist
+import pytest
 import rclpy
 from rclpy.parameter import Parameter
 from ros_rig import call, spin
@@ -13,7 +14,9 @@ from std_srvs.srv import Trigger
 from tf2_ros import TransformBroadcaster
 
 from dharma_interfaces.msg import ControlStatus, DockingStatus
+from dharma_navigation.core.docking.state import DockState
 from dharma_navigation.docking_node import DockingNode
+from dharma_utils.config import ConfigError
 from dharma_utils.math import Pose2D, quat_from_rpy
 from dharma_utils.ros import LATCHED
 from dharma_utils.testing import Collector, wait_for
@@ -77,12 +80,12 @@ class DockWorld:
 
 def start_rig(name):
     params = [
-        Parameter('hooks.sit', value=['/robot/sit']),
-        Parameter('hooks.charge', value=['/robot/charge']),
+        Parameter('hooks.engage', value=['/robot/sit']),
+        Parameter('hooks.start_charge', value=['/robot/charge']),
         Parameter('hooks.stop_charge', value=['/robot/charge_stop']),
-        Parameter('hooks.stand', value=['/robot/stand']),
-        Parameter('hooks.sit_settle_sec', value=0.2),
-        Parameter('hooks.stand_settle_sec', value=0.2),
+        Parameter('hooks.release', value=['/robot/stand']),
+        Parameter('hooks.engage_settle_sec', value=0.2),
+        Parameter('hooks.release_settle_sec', value=0.2),
         Parameter('settle.time_sec', value=0.3),
         Parameter('charge.confirm_timeout_sec', value=30.0),  # off by default
     ]
@@ -92,7 +95,7 @@ def start_rig(name):
     return docking, world, status, spin(docking, world.node)
 
 
-def test_dock_sit_charge_and_undock(ros):
+def test_dock_engage_charge_and_undock(ros):
     """K1: dock onto the tag, call the hooks in order, confirm charging, undock again."""
     docking, world, status, spinner = start_rig('dock_world_a')
     try:
@@ -138,3 +141,26 @@ def test_estop_fails_docking_and_zero_is_published(ros):
         spinner.stop()
         docking.destroy_node()
         world.node.destroy_node()
+
+
+def test_dock_states_are_the_message_constants():
+    """The core's states carry the names and numbers of DockingStatus, both ways."""
+    constants = {n: getattr(S, n) for n in dir(S) if n.isupper() and n != 'SLOT_TYPES'}
+    assert {s.name: s.value for s in DockState} == constants
+
+
+@pytest.mark.parametrize(
+    ('old', 'new'),
+    [
+        ('hooks.sit', 'hooks.engage'),
+        ('hooks.charge', 'hooks.start_charge'),
+        ('hooks.stand', 'hooks.release'),
+        ('hooks.sit_settle_sec', 'hooks.engage_settle_sec'),
+        ('hooks.stand_settle_sec', 'hooks.release_settle_sec'),
+    ],
+)
+def test_old_hook_name_stops_the_node_with_the_new_name(ros, old, new):
+    """An old hook name is not ignored as a typo: the node names the new one and stops."""
+    value = 1.0 if old.endswith('_sec') else ['/robot/hook']
+    with pytest.raises(ConfigError, match=rf'{old}.*{new}'):
+        DockingNode(parameter_overrides=[Parameter(old, value=value)])

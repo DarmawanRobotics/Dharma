@@ -1,4 +1,4 @@
-"""docking_node: dock onto a charger marked by a fiducial tag, sit down and start charging."""
+"""docking_node: dock onto a charger marked by a fiducial tag, engage and start charging."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from std_msgs.msg import Header
 from std_srvs.srv import Trigger
 
 from dharma_interfaces.msg import ControlStatus, DockingStatus
-from dharma_navigation.core.config.docking import DockingConfig
+from dharma_navigation.core.config.docking import DockingConfig, renamed_problems
 from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.core.docking.control import DockLimits
 from dharma_navigation.core.docking.fsm import Docking
@@ -21,7 +21,8 @@ from dharma_navigation.core.docking.state import ATTEMPT, D, DockInputs, PoseInp
 from dharma_navigation.utils import conversions as conv
 from dharma_navigation.utils import docking as dk
 from dharma_navigation.utils.control_check import ControlFieldCheck
-from dharma_utils.ros import COMMAND, LATCHED, SENSOR, DharmaNode, run
+from dharma_utils.config import ConfigError
+from dharma_utils.ros import COMMAND, LATCHED, SENSOR, DharmaNode, compat, run
 from dharma_utils.ros.time import monotonic
 
 SHUTDOWN_ZERO_GAP_SEC = 0.01
@@ -32,6 +33,9 @@ class DockingNode(DharmaNode):
 
     def __init__(self, **kwargs):
         super().__init__('docking_node', **kwargs)
+        renamed = renamed_problems(compat.parameter_overrides(self))
+        if renamed:  # ignored, a legged robot would dock without engaging or charging
+            raise ConfigError(renamed)
         self.config = self.declare_config(DockingConfig)
         self.robot = self.declare_robot()
         self.lock = threading.RLock()
@@ -121,7 +125,7 @@ class DockingNode(DharmaNode):
         return response
 
     def on_undock(self, request, response):
-        """Service: stop charging, stand up, back away from the dock."""
+        """Service: stop charging, release the dock, back away from it."""
         response.success, response.message = self.docking.undock()
         self.log.info('undock requested', ok=response.success, detail=response.message)
         return response

@@ -1,19 +1,19 @@
-"""The hook phases of docking (sit, charge, confirm; undock); an empty hook group is skipped."""
+"""Docking's hook phases (engage, charge, confirm; undock); an empty hook group is skipped."""
 
 from __future__ import annotations
 
 from dharma_navigation.core.docking.state import BUSY, D, DockInputs, HookRequest
 
-HOOK_GROUPS = ('sit', 'charge', 'stop_charge', 'stand')
+HOOK_GROUPS = ('engage', 'start_charge', 'stop_charge', 'release')
 
 
-class SeatedPhases:
+class HookPhases:
     """Mixin of Docking: the states driven by the robot's Trigger hooks."""
 
     answer: tuple[bool, str] | None = None
 
     def undock(self) -> tuple[bool, str]:
-        """Stop charging, stand up and back away from the dock (also after a failure)."""
+        """Stop charging, release the dock and back away from it (also after a failure)."""
         if self.state in BUSY:
             return False, f'busy ({self.state.name}): cancel first'
         self.attempt = 0
@@ -22,7 +22,7 @@ class SeatedPhases:
             self.message = 'undocking: stopping the charge'
             self._request('stop_charge')
         else:
-            self._stand_up()
+            self._release()
         return True, 'undocking started'
 
     def on_hooks(self, ticket: int, ok: bool, message: str) -> bool:
@@ -32,14 +32,14 @@ class SeatedPhases:
         self.answer = (bool(ok), message)
         return True
 
-    def _start_seated(self):
-        """Stop on the dock (one zero), then call the sit hooks (none: start charging)."""
+    def _start_on_dock(self):
+        """Stop on the dock (one zero), then call the engage hooks (none: start charging)."""
         self.zero_once = True
-        if self._has('sit'):
-            self._go(D.SITTING, 'on the dock: sitting down')
-            self._request('sit')
+        if self._has('engage'):
+            self._go(D.ENGAGING, 'on the dock: engaging')
+            self._request('engage')
         else:
-            self.seated = True  # on the dock: undock first
+            self.on_dock = True  # undock first
             self._start_charge('on the dock: starting the charge')
 
     def _has(self, group: str) -> bool:
@@ -48,9 +48,9 @@ class SeatedPhases:
 
     def _start_charge(self, message: str):
         """Call the charge hooks (none: confirm or dock at once)."""
-        if self._has('charge'):
+        if self._has('start_charge'):
             self._go(D.CHARGING, message)
-            self._request('charge')
+            self._request('start_charge')
         else:
             self._charge_started()
 
@@ -84,11 +84,11 @@ class SeatedPhases:
             self._fail(f'{what} failed: {message or "no reason given"}')
         return ok
 
-    def _seated(self, inputs: DockInputs, dt: float):
-        """Run one tick of SITTING, CHARGING, DOCKED or the hook steps of UNDOCKING."""
+    def _hook_phases(self, inputs: DockInputs, dt: float):
+        """Run one tick of ENGAGING, CHARGING, DOCKED or the hook steps of UNDOCKING."""
         self.clock.run(dt)
         handler = {
-            D.SITTING: self._sitting,
+            D.ENGAGING: self._engaging,
             D.CHARGING: self._charging,
             D.DOCKED: self._docked,
             D.UNDOCKING: self._undocking,
@@ -96,17 +96,17 @@ class SeatedPhases:
         if handler is not None:
             handler(inputs)
 
-    def _sitting(self, inputs: DockInputs):
+    def _engaging(self, inputs: DockInputs):
         hooks = self.config.hooks
-        if self.step == 'sit' and self._answered('sitting down'):
-            self.seated = True
-            self._next_step('sit_settle')
-        elif self.step == 'sit_settle' and self.clock.elapsed >= hooks.sit_settle_sec:
-            self._start_charge('sitting: starting the charge')
+        if self.step == 'engage' and self._answered('engaging'):
+            self.on_dock = True
+            self._next_step('engage_settle')
+        elif self.step == 'engage_settle' and self.clock.elapsed >= hooks.engage_settle_sec:
+            self._start_charge('engaged: starting the charge')
 
     def _charging(self, inputs: DockInputs):
         timeout = self.config.charge.confirm_timeout_sec
-        if self.step == 'charge' and self._answered('starting the charge'):
+        if self.step == 'start_charge' and self._answered('starting the charge'):
             self._charge_started()
         elif self.step == 'confirm':
             if inputs.charging:
@@ -129,20 +129,20 @@ class SeatedPhases:
     def _undocking(self, inputs: DockInputs):
         hooks = self.config.hooks
         if self.step == 'stop_charge' and self._answered('stopping the charge'):
-            self._stand_up()
-        elif self.step == 'stand' and self._answered('standing up'):
-            self.seated = False
-            self._next_step('stand_settle')
-        elif self.step == 'stand_settle' and self.clock.elapsed >= hooks.stand_settle_sec:
+            self._release()
+        elif self.step == 'release' and self._answered('releasing'):
+            self.on_dock = False
+            self._next_step('release_settle')
+        elif self.step == 'release_settle' and self.clock.elapsed >= hooks.release_settle_sec:
             self._leave()
 
-    def _stand_up(self):
-        """Call the stand hooks (none: leave the dock at once)."""
-        if self._has('stand'):
-            self.message = 'standing up'
-            self._request('stand')
+    def _release(self):
+        """Call the release hooks (none: leave the dock at once)."""
+        if self._has('release'):
+            self.message = 'releasing the dock'
+            self._request('release')
         else:
-            self.seated = False
+            self.on_dock = False
             self._leave()
 
     def _leave(self):

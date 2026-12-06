@@ -20,7 +20,7 @@ class DockState(Enum):
     APPROACHING = 3
     SETTLING = 4
     BACKING_OFF = 5
-    SITTING = 6
+    ENGAGING = 6
     CHARGING = 7
     DOCKED = 8
     UNDOCKING = 9
@@ -30,7 +30,7 @@ class DockState(Enum):
 D = DockState
 ATTEMPT = frozenset({D.SEARCHING, D.CENTERING, D.APPROACHING, D.SETTLING, D.BACKING_OFF})
 """States of one docking attempt: the robot is commanded every tick."""
-BUSY = ATTEMPT | {D.SITTING, D.CHARGING, D.UNDOCKING}
+BUSY = ATTEMPT | {D.ENGAGING, D.CHARGING, D.UNDOCKING}
 """States that only cancel may interrupt."""
 
 NO_ERRORS = DockErrors(math.nan, math.nan, math.nan)
@@ -62,7 +62,7 @@ class HookRequest:
     """Call the Trigger hooks of one group; answer with on_hooks(ticket, ...)."""
 
     ticket: int
-    group: str  # sit, charge, stop_charge, stand
+    group: str  # engage, start_charge, stop_charge, release
 
 
 @dataclass(frozen=True)
