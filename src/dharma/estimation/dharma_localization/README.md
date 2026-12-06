@@ -19,8 +19,10 @@ matching correct the LiDAR-inertial odometry, through a gate that grows with the
 ---
 
 A map's frame is the frame its tags were recorded in: a tag in view puts the robot back on that
-map wherever it starts. Any marker detector works as long as it puts the marker frames under the
-camera optical frame on TF (`apriltag_ros` today).
+map wherever it starts. Any marker detector works as long as it publishes each marker frame on TF
+under the camera that saw it (`apriltag_ros` today). The camera is the TF parent of the tag frame,
+so no parameter names it and a robot may have several cameras; `base_link → camera` must be in
+the URDF (static). A tag frame only published on `/tf_static` is not a detection.
 
 ```
 map → odom → camera_init → body → base_link
@@ -72,8 +74,8 @@ the namespace, a value with a leading slash stays global.
 
 `/tf` and `/tf_static` stay global on purpose (as everywhere in the stack, see `dharma_utils`):
 all robots share one TF tree, so two robots need different frame names (`robot.frames.*`,
-`lio_odom_frame`, `lio_body_frame`, `imu_frame`, `tag.camera_frame`) and different tag frames in
-the site's tags file.
+`lio_odom_frame`, `lio_body_frame`, `imu_frame`) and different tag frames in the site's tags
+file.
 
 RViz uses absolute names. A bringup that runs the stack in a namespace `<ns>` remaps them on
 RViz, or gives it a configuration with the names of the namespace. For this node these are its
@@ -116,7 +118,6 @@ parameter has a description, a unit and a range: `ros2 param describe /localizat
 | `estimator.sigma_yaw_deg_per_sqrt_m`, `..._per_sqrt_rad` | `0.1`, `0.5`                                 | heading drift per metre and per radian turned           |
 | `estimator.gate_confidence`                              | `0.99`                                       | chi-square gate of automatic corrections (3 dof)        |
 | `estimator.max_sigma_xy`, `max_sigma_yaw_deg`            | `0.5`, `10`                                  | above: `UNCERTAIN`                                      |
-| `tag.camera_frame`                                       | `camera_color_optical_frame`                 |                                                         |
 | `tag.auto_localize`, `tag.auto_correct`                  | `true`, `true`                               | tags in view localize / correct through the gate        |
 | `tag.max_distance_m`, `tag.max_view_angle_deg`           | `4.0`, `60`                                  | farther or more oblique detections are ignored          |
 | `tag.sigma_xy_at_1m`, `tag.sigma_yaw_deg_at_1m`          | `0.02`, `1.0`                                | detection noise, growing with d² (position) and d (yaw) |
