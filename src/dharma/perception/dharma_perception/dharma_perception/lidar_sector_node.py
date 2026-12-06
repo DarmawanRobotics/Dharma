@@ -26,7 +26,6 @@ from dharma_perception.core.slots import (
     sources,
 )
 from dharma_perception.inputs import INPUTS, AdapterUnavailableError, InputAdapter, InputError
-from dharma_perception.inputs.base import Cloud
 from dharma_perception.utils.conversions import sector_scan
 from dharma_perception.utils.diagnostics import PERIOD_SEC, lidar_statuses, scan_status
 from dharma_perception.utils.markers import scan_markers
@@ -172,8 +171,7 @@ class LidarSectorNode(DharmaNode):
             return DepthCloud.unusable(f'no TF {self.base} <- {frame_id}')
         tilt = None
         if self.config.filter.level_source == 'tf':
-            odom_base = self._odom_base(to_sec(msg.header.stamp))
-            tilt = None if odom_base is None else tilt_rotation(odom_base)
+            tilt, _ = self._attitude(to_sec(msg.header.stamp))
         cloud = self.depth.process(xyz, mount, tilt, received)  # confirmed in arrival time
         self._log_floor(cloud)
         return cloud
@@ -197,7 +195,7 @@ class LidarSectorNode(DharmaNode):
             floor_m=round(floor.c, 3),
         )
 
-    def _guarded(self, slot: Slot, frame_id: str, stamp: float, cloud: Cloud):
+    def _guarded(self, slot: Slot, frame_id: str, stamp: float, cloud):
         try:
             self._process(slot, frame_id, stamp, cloud)
         except Exception:
@@ -205,7 +203,7 @@ class LidarSectorNode(DharmaNode):
             slot.fail(MALFORMED, 'internal error', time.monotonic())
             self._publish(stamp, self.pipeline.blocked('internal error'))
 
-    def _process(self, slot: Slot, frame_id: str, stamp: float, cloud: Cloud):
+    def _process(self, slot: Slot, frame_id: str, stamp: float, cloud):
         mount = self.tf.static(self.base, frame_id)
         if mount is None:
             self.log.warning(
@@ -215,9 +213,7 @@ class LidarSectorNode(DharmaNode):
             slot.fail(NO_TF, f'no TF {self.base} <- {frame_id}', time.monotonic())
             self._fuse(stamp)
             return
-        odom_base = self._odom_base(stamp)
-        tilt = None if odom_base is None else tilt_rotation(odom_base)
-        pose = None if odom_base is None else Pose2D.from_matrix(odom_base)
+        tilt, pose = self._attitude(stamp)
         beam = slot.source.lowest_beam_deg
         frame = Frame(cloud.xyz, mount, stamp, tilt, pose, beam, cloud.fov, cloud.planar)
         slot.accept(self.pipeline.filter(frame), time.monotonic())
@@ -251,13 +247,15 @@ class LidarSectorNode(DharmaNode):
             self._last_ok = time.monotonic()
         self._publish(stamp, result)
 
-    def _odom_base(self, stamp: float):
-        """Return odom <- base at the cloud stamp (or the latest fresh one), or None."""
+    def _attitude(self, stamp: float):
+        """Return the tilt and pose of odom <- base at the stamp (or the latest fresh one)."""
         odom = self.robot.frames.odom
         result = self.tf.lookup(odom, self.base, to_stamp(stamp))
         if result is None:
             result = self.tf.fresh(odom, self.base, self.config.filter.tilt_max_age)
-        return None if result is None else result.matrix
+        if result is None:
+            return None, None
+        return tilt_rotation(result.matrix), Pose2D.from_matrix(result.matrix)
 
     def _now(self) -> float:
         return self.get_clock().now().nanoseconds * 1e-9
