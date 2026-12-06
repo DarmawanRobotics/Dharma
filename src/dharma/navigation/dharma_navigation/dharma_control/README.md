@@ -28,15 +28,24 @@ it too.
 
 ```
 control/nav_cmd_vel ─────────┐
+control/dock_cmd_vel ────────┤
 control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health scale ─► field ─► cmd_vel
                   (mode, watchdog, e-stop latch, re-arm)                   (translation, rotation,
                                                                             combined arc, stale/blind)
 ```
 
-- **Arbitration.** AUTO forwards `control/nav_cmd_vel`, REMOTE forwards
+- **Arbitration.** AUTO forwards `control/nav_cmd_vel` (the follower) or
+  `control/dock_cmd_vel` (docking): the AUTO source that drives keeps AUTO while it commands,
+  commands of the other one are ignored (a throttled warning), and it takes over once the
+  first has been silent for `nav_timeout_sec`. REMOTE forwards
   `control/remote/<source>/cmd_vel` of the selected source only (`remote_sources`, default
-  `[handheld, dashboard]`). `control/set_mode` with the current mode and source is a no-op; a
-  change publishes one zero. Unknown modes or sources are rejected.
+  `[handheld, dashboard]`; `navigation` and `docking` are reserved names). `control/set_mode`
+  with the current mode and source is a no-op; a change publishes one zero. Unknown modes or
+  sources are rejected.
+- **One publisher.** Once a second the mux counts the publishers on its `cmd_vel` (after
+  remapping). More than one is logged as an error and reported on `diagnostics`
+  (`control_mux: cmd_vel publishers`, ERROR, with the count); `control/status` has no field for
+  it. The mux cannot stop another publisher: find and remove it.
 - **Watchdog.** The active source silent for `nav_timeout_sec` / `remote_timeout_sec` gets one
   zero. All timeouts and the e-stop hold run on the **steady clock**: clock jumps and
   `use_sim_time` never disable them.
@@ -48,9 +57,9 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
 - **Re-arm.** At start, after a release and after switching to a remote source, the source is
   disarmed: it must send `rearm_neutral_count` consecutive neutral commands (every axis below
   `neutral_eps`) before anything it sends is forwarded, so a stick held during a release never
-  moves the robot. Navigation also re-arms by staying silent for `nav_timeout_sec`. The mux never
-  calls navigation services: the follower reads `control/status` and pauses itself (`estop` is a
-  sticky pause reason there, `remote` a transient one, `disarmed` while `armed` is false: it
+  moves the robot. Navigation and docking also re-arm by AUTO staying silent for
+  `nav_timeout_sec`. The mux never calls navigation services: the follower reads
+  `control/status` and pauses itself (`estop` is a sticky pause reason there, `remote` a transient one, `disarmed` while `armed` is false: it
   then sends neutral commands, so a follower started before, right after or across a respawn of
   the mux is armed and drives).
 - **Envelope.** `|vx| <= max_vx`, `|vy| <= max_vy` (0 for `diff` kinematics), `|wz| <= max_wz`
@@ -99,6 +108,8 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
 | `cmd_vel`                                       | `geometry_msgs/Twist`                      | out: the robot's command (the only publisher)                                                                     |
 | `control/status`                                | `dharma_interfaces/ControlStatus`, latched | mode, remote source, e-stop and reasons, armed, field state, clearance, speed scale; on change and at `status_hz` |
 | `control/nav_cmd_vel`                           | `geometry_msgs/Twist`                      | in: navigation (AUTO)                                                                                             |
+| `control/dock_cmd_vel`                          | `geometry_msgs/Twist`                      | in: docking (AUTO)                                                                                                |
+| `diagnostics`                                   | `diagnostic_msgs/DiagnosticArray`          | out, 1 Hz: `control_mux: cmd_vel publishers`, ERROR with the count when another node publishes on `cmd_vel`       |
 | `control/remote/<source>/cmd_vel`               | `geometry_msgs/Twist`                      | in: one per `remote_sources` entry (REMOTE)                                                                       |
 | `perception/safety_scan`                        | `dharma_interfaces/SectorScan`             | in: 360° scan in the base frame                                                                                   |
 | `control/estop_request`                         | `std_msgs/String`                          | in: engage with a reason                                                                                          |

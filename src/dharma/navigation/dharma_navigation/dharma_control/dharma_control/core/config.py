@@ -8,6 +8,7 @@ import re
 from dharma_utils.config import param
 
 MODES = ('auto', 'remote')
+RESERVED_SOURCES = ('navigation', 'docking')  # the AUTO sources of the arbiter
 SOURCE_RE = re.compile(r'^[a-zA-Z][a-zA-Z0-9_]*$')
 
 
@@ -76,6 +77,11 @@ class MuxConfig:
             f'remote_sources: {name!r} is not a valid topic name token'
             for name in self.remote_sources
             if not SOURCE_RE.match(name)
+        ]
+        problems += [
+            f'remote_sources: {name!r} is reserved for an AUTO source'
+            for name in self.remote_sources
+            if name in RESERVED_SOURCES
         ]
         if len(set(self.remote_sources)) != len(self.remote_sources):
             problems.append('remote_sources: duplicate names')

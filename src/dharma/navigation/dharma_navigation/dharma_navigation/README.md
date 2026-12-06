@@ -310,9 +310,10 @@ robot then keeps about `1.6 t_r` ≈ 0.4 m more distance and slows much earlier)
 `docking_node` docks onto a charger marked by a fiducial tag and starts charging. The detector
 (apriltag_ros, dharma_perception's ArUco detector, ...) puts the dock tag on TF under the
 camera (`tag.frame`, default `charging_dock`); the node looks up `odom -> tag` through the
-camera, so it works with any mounting and detector. Its commands go to `control/nav_cmd_vel`
-like the follower's (the control mux and its protective field apply); `docking/dock` stops the
-follower first (`hooks.navigation_stop`).
+camera, so it works with any mounting and detector. Its commands go to `control/dock_cmd_vel`,
+its own source of the control mux (the mux's protective field applies); `docking/dock` stops
+the follower first (`hooks.navigation_stop`), and the mux lets docking drive once the follower
+has been silent for `nav_timeout_sec`.
 
 ```
 SEARCHING ─► CENTERING ◄─► APPROACHING ─► SETTLING ─► SITTING ─► CHARGING ─► DOCKED

@@ -2,7 +2,14 @@ from __future__ import annotations
 
 import pytest
 
-from dharma_control.core.arbiter import HARDWARE_REASON, HW_SILENT_REASON, NAV, Arbiter, Mode
+from dharma_control.core.arbiter import (
+    DOCK,
+    HARDWARE_REASON,
+    HW_SILENT_REASON,
+    NAV,
+    Arbiter,
+    Mode,
+)
 from dharma_control.core.command import ZERO, Command
 from dharma_control.core.config import MuxConfig
 from dharma_utils.config import ConfigError, build
@@ -204,6 +211,9 @@ def test_config_validation():
         build(MuxConfig, {'remote_sources': ['a', 'a']})
     with pytest.raises(ConfigError):
         build(MuxConfig, {'mode': 'remote', 'remote_sources': []})
+    for reserved in (NAV, DOCK):
+        with pytest.raises(ConfigError, match=reserved):
+            build(MuxConfig, {'remote_sources': ['handheld', reserved]})
     with pytest.raises(ConfigError):
         build(MuxConfig, {'nav_timeout_sec': 0.0})
     with pytest.raises(ConfigError):
@@ -211,3 +221,35 @@ def test_config_validation():
     auto_only = build(MuxConfig, {'remote_sources': []})
     arb = Arbiter(auto_only, now=0.0)
     assert not arb.set_mode('remote', '', 0.0).success
+
+
+def test_docking_drives_in_auto_once_navigation_is_silent():
+    """S6: docking is its own AUTO source; the one that drives keeps AUTO while it commands."""
+    arb = armed_auto()
+    assert arb.on_command(NAV, MOVE, 1.0) == MOVE
+    assert arb.on_command(DOCK, MOVE, 1.1) is None  # navigation still drives
+    assert arb.active_source == NAV
+    t = 1.0 + CFG.nav_timeout_sec + 0.01
+    assert arb.on_command(DOCK, MOVE, t) == MOVE  # navigation went silent: docking takes over
+    assert arb.active_source == DOCK
+    assert arb.on_command(NAV, MOVE, t + 0.05) is None
+    assert arb.on_command(DOCK, STILL, t + 0.1) == STILL
+
+
+def test_docking_never_drives_in_remote():
+    arb = armed_auto()
+    assert arb.set_mode('remote', 'handheld', 1.0).changed
+    assert arb.on_command(DOCK, MOVE, 5.0) is None
+
+
+def test_docking_is_disarmed_by_a_release_and_rearms_like_navigation():
+    arb = armed_auto()
+    arb.engage('service')
+    arb.release(1.0)
+    assert arb.on_command(DOCK, MOVE, 1.1) == ZERO and not arb.armed
+    t = rearm(arb, DOCK, 1.2)
+    assert arb.armed and arb.on_command(DOCK, MOVE, t) == MOVE
+    arb.engage('again')
+    arb.release(t + 1.0)
+    arb.tick(t + 1.0 + CFG.nav_timeout_sec + 0.01)
+    assert arb.on_command(DOCK, MOVE, t + 2.0) == MOVE  # silence re-arms docking too

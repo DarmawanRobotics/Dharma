@@ -9,6 +9,8 @@ from dharma_control.core.command import ZERO, Command
 from dharma_control.core.config import MuxConfig
 
 NAV = 'navigation'
+DOCK = 'docking'
+AUTO_SOURCES = (NAV, DOCK)  # control/nav_cmd_vel, control/dock_cmd_vel
 HARDWARE_REASON = 'hardware e-stop'
 HW_SILENT_REASON = 'hardware e-stop signal lost'
 
@@ -50,7 +52,8 @@ class Arbiter:
         self.remote_source = config.remote_sources[0] if config.remote_sources else ''
         self.reasons: list[str] = []
         self.hw_pressed = False
-        self._disarmed = {NAV, *config.remote_sources}
+        self.auto_source = NAV  # the AUTO source that drives: it keeps AUTO while it commands
+        self._disarmed = {*AUTO_SOURCES, *config.remote_sources}
         self._neutral = 0
         self._last: float | None = None  # last command of the active source
         self._quiet_since = now  # start of the current navigation silence
@@ -65,8 +68,8 @@ class Arbiter:
 
     @property
     def active_source(self) -> str:
-        """NAV in AUTO, the remote source name in REMOTE."""
-        return NAV if self.mode is Mode.AUTO else self.remote_source
+        """The AUTO source that drives in AUTO, the remote source name in REMOTE."""
+        return self.auto_source if self.mode is Mode.AUTO else self.remote_source
 
     @property
     def armed(self) -> bool:
@@ -103,6 +106,8 @@ class Arbiter:
 
     def on_command(self, source: str, cmd: Command, now: float) -> Command | None:
         """Return what to send for a command of source: the command, zero, or None (ignored)."""
+        if self.mode is Mode.AUTO and source in AUTO_SOURCES and self._silent(now):
+            self.auto_source = source  # the other AUTO source went silent: this one drives
         if source != self.active_source:
             return None
         self._last, self._zero_sent = now, False
@@ -123,11 +128,12 @@ class Arbiter:
         heard, timeout = self._hw_heard, self.config.hw_estop_timeout_sec
         if heard is not None and now - heard > timeout and self.engage(HW_SILENT_REASON):
             return True
-        silent = self._last is None or now - self._last > self._timeout()
-        if self.mode is Mode.AUTO and not self.engaged and NAV in self._disarmed:
+        silent = self._silent(now)
+        if self.mode is Mode.AUTO and not self.engaged and self._disarmed & set(AUTO_SOURCES):
             last = self._quiet_since if self._last is None else max(self._quiet_since, self._last)
             if now - last > self.config.nav_timeout_sec:
-                self._rearm()
+                self._disarmed -= set(AUTO_SOURCES)  # AUTO was quiet: a fresh start
+                self._neutral = 0
         if not silent or self._zero_sent:
             return False
         self._zero_sent = True
@@ -168,8 +174,12 @@ class Arbiter:
         self._neutral = 0
 
     def _disarm_all(self):
-        self._disarmed = {NAV, *self.config.remote_sources}
+        self._disarmed = {*AUTO_SOURCES, *self.config.remote_sources}
         self._neutral = 0
+
+    def _silent(self, now: float) -> bool:
+        """Return True when the active source sent nothing within its timeout."""
+        return self._last is None or now - self._last > self._timeout()
 
     def _timeout(self) -> float:
         cfg = self.config
