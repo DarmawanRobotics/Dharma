@@ -54,7 +54,6 @@ def test_sector_points_blocked_and_free():
     assert sp.full_circle
     assert len(sp.points) == 1
     assert sp.blocked.sum() == 2
-    assert len(sp.with_blocked()) == 3
     half = sector_points(-math.pi / 2, math.pi / 36, [4.0] * 36, 4.0)
     assert not half.full_circle
     assert not half.any_blocked

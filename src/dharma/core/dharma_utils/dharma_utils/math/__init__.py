@@ -1,28 +1,26 @@
 from __future__ import annotations
 
-from dharma_utils.math.angles import angle_diff, circular_std, mean_angle, wrap_angle, wrap_angles
+from dharma_utils.math.angles import angle_diff, circular_std, wrap_angle, wrap_angles
 from dharma_utils.math.filters import Cusum, Ema, Hold, RateMeter, SlewLimiter
 from dharma_utils.math.geometry import (
     arc_lengths,
     clamp,
     clamp_abs,
     finite,
-    point_segment_distance,
     polar_to_xy,
 )
 from dharma_utils.math.quaternion import (
     quat_from_matrix,
     quat_from_rpy,
     quat_from_yaw,
-    quat_multiply,
     quat_normalize,
     quat_to_matrix,
     rpy_from_quat,
     yaw_from_quat,
 )
 from dharma_utils.math.rng import LegacyGenerator, default_rng, default_rngs
-from dharma_utils.math.se2 import Pose2D, adjoint
-from dharma_utils.math.stats import chi2_threshold, kth_smallest, mahalanobis2
+from dharma_utils.math.se2 import Pose2D
+from dharma_utils.math.stats import chi2_threshold
 from dharma_utils.math.transforms import (
     compose,
     flatten,
@@ -30,7 +28,6 @@ from dharma_utils.math.transforms import (
     make_transform,
     planar_transform,
     rotation_aligning,
-    tilt_of,
     transform_parts,
     transform_points,
     yaw_of,
@@ -44,7 +41,6 @@ __all__ = [
     'Pose2D',
     'RateMeter',
     'SlewLimiter',
-    'adjoint',
     'angle_diff',
     'arc_lengths',
     'chi2_threshold',
@@ -57,22 +53,16 @@ __all__ = [
     'finite',
     'flatten',
     'inverse',
-    'kth_smallest',
-    'mahalanobis2',
     'make_transform',
-    'mean_angle',
     'planar_transform',
-    'point_segment_distance',
     'polar_to_xy',
     'quat_from_matrix',
     'quat_from_rpy',
     'quat_from_yaw',
-    'quat_multiply',
     'quat_normalize',
     'quat_to_matrix',
     'rotation_aligning',
     'rpy_from_quat',
-    'tilt_of',
     'transform_parts',
     'transform_points',
     'wrap_angle',

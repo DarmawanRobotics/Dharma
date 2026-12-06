@@ -22,15 +22,12 @@ from dharma_utils.math import (
     default_rngs,
     flatten,
     inverse,
-    kth_smallest,
     make_transform,
-    mean_angle,
     quat_from_matrix,
     quat_from_rpy,
     quat_to_matrix,
     rotation_aligning,
     rpy_from_quat,
-    tilt_of,
     transform_points,
     wrap_angle,
     yaw_of,
@@ -42,10 +39,6 @@ def test_wrap_angle():
     assert wrap_angle(-3 * math.pi) == pytest.approx(-math.pi)
     assert angle_diff(0.1, -0.1) == pytest.approx(0.2)
     assert angle_diff(-math.pi + 0.05, math.pi - 0.05) == pytest.approx(0.1)
-
-
-def test_mean_angle_across_pi():
-    assert abs(wrap_angle(mean_angle([math.pi - 0.1, -math.pi + 0.1]) - math.pi)) < 1e-9
 
 
 def test_quaternion_roundtrip():
@@ -72,7 +65,7 @@ def test_flatten_keeps_xy_yaw():
     f = flatten(m)
     assert f[2, 3] == 0.0
     assert yaw_of(f) == pytest.approx(yaw_of(m))
-    assert tilt_of(f) == pytest.approx((0.0, 0.0), abs=1e-12)
+    assert rpy_from_quat(*quat_from_matrix(f[:3, :3]))[:2] == pytest.approx((0.0, 0.0), abs=1e-12)
 
 
 def test_rotation_aligning_levels_gravity():
@@ -130,8 +123,6 @@ def test_ema_rate_cusum_hold():
 
 def test_stats():
     assert chi2_threshold(3) == pytest.approx(11.345)
-    assert kth_smallest([5, 1, 3, 2], 2) == 2
-    assert math.isinf(kth_smallest([1.0], 3))
 
 
 def test_rate_window_ends_now_not_at_the_last_message():

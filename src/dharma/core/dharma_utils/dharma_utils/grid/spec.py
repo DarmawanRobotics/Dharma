@@ -43,8 +43,3 @@ class GridSpec:
             & (cells[:, 1] >= 0)
             & (cells[:, 1] < self.height)
         )
-
-    @property
-    def size_m(self) -> tuple[float, float]:
-        """Return (width, height) in metres."""
-        return self.width * self.resolution, self.height * self.resolution

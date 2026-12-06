@@ -51,18 +51,6 @@ def quat_normalize(q) -> Quaternion:
     return (q[0] / n, q[1] / n, q[2] / n, q[3] / n)
 
 
-def quat_multiply(a, b) -> Quaternion:
-    """Return the Hamilton product a * b."""
-    ax, ay, az, aw = a
-    bx, by, bz, bw = b
-    return (
-        aw * bx + ax * bw + ay * bz - az * by,
-        aw * by - ax * bz + ay * bw + az * bx,
-        aw * bz + ax * by - ay * bx + az * bw,
-        aw * bw - ax * bx - ay * by - az * bz,
-    )
-
-
 def quat_to_matrix(q) -> np.ndarray:
     """Return the 3x3 rotation matrix of a quaternion."""
     x, y, z, w = quat_normalize(q)

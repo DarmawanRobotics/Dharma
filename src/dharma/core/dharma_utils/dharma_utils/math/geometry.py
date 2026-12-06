@@ -34,15 +34,6 @@ def arc_lengths(points: np.ndarray) -> np.ndarray:
     return np.concatenate(([0.0], np.cumsum(steps)))
 
 
-def point_segment_distance(p, a, b) -> float:
-    """Return the distance from point p to segment ab."""
-    p, a, b = (np.asarray(v, dtype=float) for v in (p, a, b))
-    ab = b - a
-    denom = float(ab @ ab)
-    t = 0.0 if denom < 1e-12 else max(0.0, min(1.0, float((p - a) @ ab) / denom))
-    return float(np.linalg.norm(p - (a + t * ab)))
-
-
 def polar_to_xy(angles: np.ndarray, ranges: np.ndarray) -> np.ndarray:
     """Return (N, 2) points from angles (rad) and ranges (m)."""
     angles, ranges = np.asarray(angles, dtype=float), np.asarray(ranges, dtype=float)

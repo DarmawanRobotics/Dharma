@@ -37,14 +37,6 @@ class LegacyGenerator:
         """Return a random sample of a."""
         return self._state.choice(a, size, replace, p)
 
-    def permutation(self, x):
-        """Return a shuffled copy (or a permuted range)."""
-        return self._state.permutation(x)
-
-    def shuffle(self, x):
-        """Shuffle x in place."""
-        self._state.shuffle(x)
-
     def __getattr__(self, name: str):
         if name.startswith('_'):
             raise AttributeError(name)

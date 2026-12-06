@@ -56,11 +56,6 @@ class Pose2D:
         return planar_transform(self.x, self.y, self.yaw)
 
     @staticmethod
-    def from_array(values) -> Pose2D:
-        """Build from [x, y, yaw]."""
-        return Pose2D(float(values[0]), float(values[1]), wrap_angle(float(values[2])))
-
-    @staticmethod
     def from_matrix(m: np.ndarray) -> Pose2D:
         """Build from the planar part of a 4x4 transform."""
         return Pose2D(float(m[0, 3]), float(m[1, 3]), yaw_of(m))
@@ -68,9 +63,3 @@ class Pose2D:
     def is_finite(self) -> bool:
         """Return True when every component is finite."""
         return math.isfinite(self.x) and math.isfinite(self.y) and math.isfinite(self.yaw)
-
-
-def adjoint(pose: Pose2D) -> np.ndarray:
-    """Return the 3x3 adjoint of a pose, mapping tangent vectors through it."""
-    c, s = math.cos(pose.yaw), math.sin(pose.yaw)
-    return np.array([[c, -s, pose.y], [s, c, -pose.x], [0.0, 0.0, 1.0]])

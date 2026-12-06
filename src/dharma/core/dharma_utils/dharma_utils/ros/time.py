@@ -29,8 +29,3 @@ def to_stamp(seconds: float) -> TimeMsg:
     seconds = max(0.0, seconds)
     sec = math.floor(seconds)
     return TimeMsg(sec=sec, nanosec=round((seconds - sec) * 1e9) % 1_000_000_000)
-
-
-def stamp_age(node, stamp) -> float:
-    """Return how old a header stamp is on the node's clock (negative: from the future)."""
-    return node.get_clock().now().nanoseconds * 1e-9 - to_sec(stamp)
