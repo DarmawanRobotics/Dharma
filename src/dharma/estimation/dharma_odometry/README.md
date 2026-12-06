@@ -130,15 +130,15 @@ lists these parameters, typed and checked (`console.py`, entry point `dharma.con
 <details>
 <summary><b>wait_still (node <code>odometry_gate</code>)</b></summary>
 
-| Parameter         | Default |                                                      |
-| ----------------- | ------- | ---------------------------------------------------- |
-| `imu_topic`       | `""`    | IMU topic; empty: start at once, with a warning      |
-| `still_sec`       | `2.0`   | this long without motion before the start [s]        |
-| `max_gyro_rad_s`  | `0.03`  | largest angular rate in the window [rad/s]           |
-| `max_acc_rel_std` | `0.01`  | std of \|acc\| / mean \|acc\| (unit-free: m/s² or g) |
-| `max_tilt_deg`    | `3.0`   | gravity against the body z axis; 0: off [deg]        |
-| `min_samples`     | `20`    | IMU samples needed in the window                     |
-| `timeout_sec`     | `60.0`  | start anyway (with an error); 0: wait forever [s]    |
+| Parameter         | Default |                                                                                                      |
+| ----------------- | ------- | ---------------------------------------------------------------------------------------------------- |
+| `imu_topic`       | `""`    | IMU topic; empty: start at once, with a warning (refused for an estimator whose preset needs an IMU) |
+| `still_sec`       | `2.0`   | this long without motion before the start [s]                                                        |
+| `max_gyro_rad_s`  | `0.03`  | largest angular rate in the window [rad/s]                                                           |
+| `max_acc_rel_std` | `0.01`  | std of \|acc\| / mean \|acc\| (unit-free: m/s² or g)                                                 |
+| `max_tilt_deg`    | `3.0`   | gravity against the body z axis; 0: off [deg]                                                        |
+| `min_samples`     | `20`    | IMU samples needed in the window                                                                     |
+| `timeout_sec`     | `60.0`  | start anyway (with an error); 0: wait forever [s]                                                    |
 
 </details>
 
@@ -216,8 +216,12 @@ FAST-LIO runs with `extrinsic_est_en: false`: the Mid-360 IMU is built in and fa
 bringup: the node and parameters that take the LiDAR and IMU topics, the input type of
 `config/fast_lio.yaml`, one LiDAR and an IMU needed, and the `robot.odometry` values of its output
 (`/Odometry` at 10 Hz, `camera_init -> body`, `/cloud_registered_body`), and the restart rules of
-`odometry_monitor_node` (`restart.at_origin` on, `restart.after_gap` off). This launch file does
-not read it.
+`odometry_monitor_node` (`odom_topic: /Odometry`, `restart.at_origin` on, `restart.after_gap`
+off). For a method with a preset this launch file loads it after the defaults and before
+`robot_params`, so `method:=fast_lio` on its own watches `/Odometry` and keeps the origin rule.
+Since the preset sets `needs_imu: true`, `wait_still` refuses to start FAST-LIO while `imu_topic`
+is empty (exit 2, an error that names `imu_topic`); set it, or pass `wait_still:=false` to start
+unchecked.
 
 ## Leg-KILO
 

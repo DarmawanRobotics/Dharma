@@ -167,6 +167,28 @@ def test_timeout_execs_the_command(tmp_path):
     assert marker.read_text() == 'ok'
 
 
+def test_required_imu_without_imu_topic_refuses_the_command(tmp_path):
+    """Review O2: an estimator that needs an IMU never starts unchecked; exit 2, named."""
+    params = tmp_path / 'gate.yaml'
+    params.write_text('odometry_gate:\n  ros__parameters:\n    timeout_sec: 0.5\n')
+    marker = tmp_path / 'started'
+    command = [sys.executable, '-c', f'open({str(marker)!r}, "w").write("ok")']
+    code = 'import sys; from dharma_odometry.wait_still import main; sys.exit(main(sys.argv[1:]))'
+    gate = [sys.executable, '-c', code, '--params-file', str(params), '--require-imu']
+    result = subprocess.run(
+        [*gate, '--', *command],
+        env=os.environ.copy(),
+        check=False,
+        timeout=30,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 2, result.stderr
+    assert 'imu_topic' in result.stderr + result.stdout
+    assert 'wait_still:=false' in result.stderr + result.stdout
+    assert not marker.exists()
+
+
 @pytest.mark.parametrize('sig', [signal.SIGINT, signal.SIGTERM])
 def test_signal_while_held_exits_without_the_command(tmp_path, sig):
     """Ctrl-C or SIGTERM while the start is held: exit 130, the command never runs (any distro)."""

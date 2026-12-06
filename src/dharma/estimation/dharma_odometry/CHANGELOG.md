@@ -14,6 +14,12 @@ follow [SemVer](https://semver.org).
   from the robot file and the estimator preset. `restart.at_origin` defaults to `false`; the
   FAST-LIO preset turns it on. With an empty `odom_topic` the monitor reports `LOST` and names the
   parameter; with an empty `imu_topic` `wait_still` starts the estimator at once with a warning.
+- `odometry.launch.py` loads the preset of the method (`config/presets/<method>.yaml`) after the
+  defaults and before `robot_params`, so `method:=fast_lio` without the bringup still watches
+  `/Odometry` (now in the preset) and keeps the origin restart rule. For a preset with
+  `needs_imu: true` the launch passes `--require-imu` to `wait_still`, which then exits with 2
+  instead of starting the estimator unchecked when `imu_topic` is empty; `wait_still:=false`
+  starts it unchecked on purpose.
 
 Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 

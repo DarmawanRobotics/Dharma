@@ -10,6 +10,7 @@ import tempfile
 from ament_index_python.packages import get_package_prefix, get_package_share_directory
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
+import yaml
 
 import dharma_utils.ros.launch as dl
 from launch import LaunchDescription
@@ -41,10 +42,28 @@ def flag(arg, name: str) -> bool:
     return dl.boolean(arg(name), name)
 
 
+def preset(method: str) -> str | None:
+    """Return the estimator preset of the method (config/presets/), or None when it has none."""
+    path = config_file(os.path.join('presets', f'{method}.yaml'))
+    return path if os.path.isfile(path) else None
+
+
+def needs_imu(method: str) -> bool:
+    """Return whether the preset of the method says the estimator initialises from an IMU."""
+    path = preset(method)
+    if path is None:
+        return False
+    with open(path) as f:
+        facts = (yaml.safe_load(f) or {}).get('preset', {}).get('ros__parameters', {})
+    return bool(facts.get('needs_imu', False))
+
+
 def parameter_files(arg) -> list[str]:
-    """Return [defaults, robot_params?, params_file?, site_config?]; set files must exist."""
+    """Return [defaults, preset?, robot_params?, params_file?, site_config?]; set files exist."""
     files = [arg(name) for name in ('robot_params', 'params_file', 'site_config')]
-    return dl.parameter_files(config_file('odometry_params.yaml'), files)
+    files = dl.parameter_files(config_file('odometry_params.yaml'), files)
+    extra = preset(arg('method').strip())
+    return files[:1] + ([extra] if extra else []) + files[1:]
 
 
 def gate_prefix(arg, files: list[str]) -> str | None:
@@ -53,7 +72,8 @@ def gate_prefix(arg, files: list[str]) -> str | None:
         return None
     gate = os.path.join(get_package_prefix(PACKAGE), 'lib', PACKAGE, 'wait_still')
     params = ' '.join(f'--params-file {shlex.quote(f)}' for f in files)
-    return f'{shlex.quote(gate)} {params} --'
+    required = ' --require-imu' if needs_imu(arg('method').strip()) else ''
+    return f'{shlex.quote(gate)} {params}{required} --'
 
 
 def leg_kilo_config(path: str, backend: bool) -> str:

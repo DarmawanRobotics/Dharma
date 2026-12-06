@@ -317,3 +317,22 @@ def test_empty_arguments_keep_the_defaults_files(launch_module):
     assert found == {'pcd_save.pcd_save_en': False}  # save_map defaults to false
     found = effective(monitor, ctx, 'odometry_monitor_node', ('leg_odom_topic',))
     assert found == {'leg_odom_topic': ''}
+
+
+def test_fast_lio_alone_applies_its_preset(launch_module):
+    """Review O2: without the bringup, method:=fast_lio kept no monitor topic or origin rule."""
+    ctx = context(method='fast_lio')
+    files = launch_module.parameter_files(args(method='fast_lio'))
+    assert files[:2] == [str(ROOT / 'config' / 'odometry_params.yaml'), str(ROOT / PRESET)]
+    _, monitor = launch_module.launch_setup(ctx)
+    names = ('odom_topic', 'restart.at_origin')
+    found = effective(monitor, ctx, 'odometry_monitor_node', names)
+    assert found == {'odom_topic': '/Odometry', 'restart.at_origin': True}
+    assert launch_module.parameter_files(args())[1:] == []  # external has no preset
+
+
+def test_gate_of_an_imu_estimator_refuses_an_empty_imu_topic(launch_module):
+    """Review O2: the gate released FAST-LIO unchecked when no IMU was named; now it refuses."""
+    files = ['/a/odometry_params.yaml']
+    assert launch_module.gate_prefix(args(method='fast_lio'), files).endswith(' --require-imu --')
+    assert '--require-imu' not in launch_module.gate_prefix(args(method='external'), files)
