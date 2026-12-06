@@ -22,6 +22,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- The hardware e-stop input always has a timeout: `hw_estop_timeout_sec` defaults to 0.5 s and
+  must be above 0 (0 refuses to start). Once a `control/hw_estop` message arrived, silence for
+  that long engages the e-stop (`hardware e-stop signal lost`). The new `use_hw_estop` (false)
+  makes the signal required from start. Before, the default 0 meant a dead e-stop publisher was
+  never noticed. Migration: a robot that set `hw_estop_timeout_sec > 0` to require the signal
+  from start now also sets `use_hw_estop: true`.
 - With `use_health_limit`, a missing or stale `health/status` no longer means full speed: the
   mux scales by the new `health_stale_scale` (default 0: stop), never above the last requested
   scale, logs a warning and reports the limit in `control/status` `speed_scale`, also while

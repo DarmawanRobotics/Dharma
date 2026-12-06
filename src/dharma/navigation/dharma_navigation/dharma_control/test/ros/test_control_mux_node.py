@@ -85,7 +85,7 @@ def test_estop_request_topic_appends_reasons(make_rig):
 
 def test_hardware_estop_blocks_release(make_rig):
     """Finding C2: control/hw_estop engages; release is refused while it is pressed."""
-    rig = make_rig()
+    rig = make_rig(hw_estop_timeout_sec=5.0)  # the button here, not the signal timeout
     assert wait_for(lambda: rig.hw.get_subscription_count() > 0, 3.0)
     rig.hw.publish(Bool(data=True))
     assert rig.wait_status(lambda s: s.estop and 'hardware e-stop' in s.estop_reasons)
@@ -96,6 +96,19 @@ def test_hardware_estop_blocks_release(make_rig):
     assert rig.last_status().estop  # the button alone never releases
     assert rig.call(rig.release).success
     assert rig.wait_status(lambda s: not s.estop)
+
+
+def test_silent_hardware_estop_engages(make_rig):
+    """S3: a hardware e-stop publisher that goes silent engages the e-stop."""
+    rig = make_rig(hw_estop_timeout_sec=0.3)
+    rig.hw.publish(Bool(data=False))
+    time.sleep(0.1)
+    assert not rig.last_status().estop
+    assert rig.wait_status(lambda s: 'hardware e-stop signal lost' in s.estop_reasons, 2.0)
+    assert not moving(drive(rig, rig.nav))
+    required = make_rig(ready=False, use_hw_estop=True, hw_estop_timeout_sec=0.3)
+    assert wait_for(lambda: required.status.last is not None, 3.0)
+    assert required.wait_status(lambda s: 'hardware e-stop signal lost' in s.estop_reasons)
 
 
 def test_remote_sources_and_set_mode(make_rig):
@@ -246,6 +259,7 @@ def test_safety_parameters_are_read_only(make_rig):
     [
         {'robot.limits.max_decel': 0.0},
         {'nav_timeout_sec': 0.0},
+        {'hw_estop_timeout_sec': 0.0},
         {'field.margin': -0.1},
         {'robot.limits.max_wz': float('nan')},
         {'remote_sources': ['bad name']},

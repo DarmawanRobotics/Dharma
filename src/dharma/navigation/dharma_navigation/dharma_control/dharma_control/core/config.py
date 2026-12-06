@@ -40,13 +40,18 @@ class MuxConfig:
     neutral_eps: float = param(
         0.01, min=1e-4, max=0.2, unit='m/s, rad/s', live=False, doc='neutral: every axis below'
     )
+    use_hw_estop: bool = param(
+        False,
+        live=False,
+        doc='the robot publishes control/hw_estop: its silence engages the e-stop from start',
+    )
     hw_estop_timeout_sec: float = param(
-        0.0,
-        min=0.0,
+        0.5,
+        min=0.05,
         max=10.0,
         unit='s',
         live=False,
-        doc='engage when control/hw_estop is silent this long (0: the input is optional)',
+        doc='engage when control/hw_estop is silent this long (always, once it was heard)',
     )
     use_health_limit: bool = param(
         False, live=False, doc='scale every command by health/status speed_scale'

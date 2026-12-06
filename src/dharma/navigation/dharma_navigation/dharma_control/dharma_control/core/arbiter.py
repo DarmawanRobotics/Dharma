@@ -55,7 +55,8 @@ class Arbiter:
         self._last: float | None = None  # last command of the active source
         self._quiet_since = now  # start of the current navigation silence
         self._zero_sent = True  # the watchdog already zeroed the robot for this silence
-        self._hw_heard = now  # last control/hw_estop message (start: grace of one timeout)
+        # last control/hw_estop message; required from start (one timeout of grace) or once heard
+        self._hw_heard: float | None = now if config.use_hw_estop else None
 
     @property
     def engaged(self) -> bool:
@@ -119,8 +120,8 @@ class Arbiter:
 
     def tick(self, now: float) -> bool:
         """Run the watchdogs; return True when one zero must be sent (silence or e-stop)."""
-        timeout = self.config.hw_estop_timeout_sec
-        if timeout > 0.0 and now - self._hw_heard > timeout and self.engage(HW_SILENT_REASON):
+        heard, timeout = self._hw_heard, self.config.hw_estop_timeout_sec
+        if heard is not None and now - heard > timeout and self.engage(HW_SILENT_REASON):
             return True
         silent = self._last is None or now - self._last > self._timeout()
         if self.mode is Mode.AUTO and not self.engaged and NAV in self._disarmed:
