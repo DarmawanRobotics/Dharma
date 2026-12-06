@@ -98,3 +98,10 @@ follow [SemVer](https://semver.org).
   offered only while `odometry/trip` is received).
 - The state's `docking_source`: the docking source while docking drives the robot in AUTO
   (empty otherwise), from the new `docking_source` of `control/status`, for a later app.
+
+### Fixed
+
+- **Safety:** an `estop` whose session ends within 0.2 s (STOPDT, or an app restart that
+  replaces the session) still calls `control/estop/engage` when `control/status` does not report
+  the e-stop. The session end dropped the running e-stop, so it rested on the single
+  `control/estop_request` message alone.

@@ -52,9 +52,13 @@ class Commands:
         return [name for name in self._handlers if name not in hidden]
 
     def reset(self):
-        """Forget the answers and the running commands (a new session)."""
+        """Forget the answers and the running commands; an e-stop runs on, unanswered."""
         self.ledger = Ledger()
-        self._jobs = []
+        self._jobs = [
+            (job, self._poll_estop_unanswered)
+            for job, _ in self._jobs
+            if isinstance(job, EstopJob)
+        ]
 
     def zero(self):
         """Publish one zero command for this bridge's source."""
@@ -145,7 +149,10 @@ class Commands:
         self._node.log.error('E-STOP requested by the handheld', id=command.id)
         self.running(command.id, EstopJob(command.id, now), self._poll_estop)
 
-    def _poll_estop(self, job: EstopJob, now: float) -> bool:
+    def _poll_estop_unanswered(self, job: EstopJob, now: float) -> bool:
+        return self._poll_estop(job, now, answer=False)  # its session has ended
+
+    def _poll_estop(self, job: EstopJob, now: float, answer: bool = True) -> bool:
         control = self._inputs.control
         step = job.poll(now, engaged=control is not None and control.estop)
         if step == ENGAGE:
@@ -156,10 +163,12 @@ class Commands:
             self._node.log.warning(
                 'e-stop not confirmed, calling the engage service', sent=bool(call)
             )
-        elif step == DONE:
+        elif step == DONE and answer:
             self.finish(job.cid, True, 'e-stop engaged')
-        elif step == FAILED:
+        elif step == FAILED and answer:
             self.finish(job.cid, False, 'e-stop not confirmed by control/status')
+        elif step == FAILED:
+            self._node.log.error('e-stop not confirmed by control/status', id=job.cid)
         return step in (DONE, FAILED)
 
     def _estop_release(self, command, now: float):
