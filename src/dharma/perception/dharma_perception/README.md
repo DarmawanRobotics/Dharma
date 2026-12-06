@@ -81,9 +81,10 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    **A scanner that does not see all around holds AUTO today:** `path_follower_node` and
    `planner_node` of dharma_navigation treat any BLOCKED safety sector as a blind scan, so with
    one 180° or 270° scanner (or a front scanner whose sides are unseen) the follower holds and
-   the planner uses no live obstacles. How the stack should treat the unseen sectors of such a
-   scanner is an open decision; until then a 2D-only robot needs scanners that cover 360°. A package adds an adapter without a
-   fork: an `InputAdapter` subclass as an entry point in the group `dharma_perception.inputs`.
+   the planner uses no live obstacles. With today's navigation, AUTO does not move with such a
+   scanner unless the robot merges its scanners into one input that covers 360° (merging is
+   the robot's job). How the stack should treat the unseen sectors of such a scanner is an
+   open owner decision. A package adds an adapter without a fork: an `InputAdapter` subclass as an entry point in the group `dharma_perception.inputs`.
    An unknown `input.type` stops the node at start with the installed names; an adapter whose
    message package is missing logs an error and the scans stay BLOCKED.
 2. **Livox noise** (in the `livox_custom` adapter). The tag byte marks points per field (bits
