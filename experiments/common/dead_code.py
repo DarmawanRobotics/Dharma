@@ -13,13 +13,8 @@ TEST_DIRS = frozenset(('test', 'tests'))
 ALLOWED = {
     # The A9 tag declarations: their readers (localization, sim, mapping, docking, perception)
     # come in the pull requests that follow dharma_utils #17.
-    'io.SiteTag': 'A9, readers follow',
-    'io.read_site_tags': 'A9, readers follow',
     'io.TAG_FAMILIES': 'A9, readers follow',
-    'io.TAG_KEYS': 'A9, readers follow',
     'io.TAG_ROLES': 'A9, readers follow',
-    'io.TAG_ROLE_DOCK': 'A9, readers follow',
-    'io.SITES_DIR': 'T7, the packages take their default from it next',
     # T5: dharma_navigation and dharma_control still hold copies; they switch to these.
     'safety.swept_clearance': 'T5, navigation and control switch to it',
     'safety.ALLOWANCE_M': 'T5, navigation and control switch to it',

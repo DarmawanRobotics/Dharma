@@ -10,6 +10,7 @@ from dharma_navigation.core.avoidance import POLICIES
 from dharma_navigation.core.avoidance.base import travel_direction
 from dharma_navigation.core.config.avoidance import AvoidanceConfig
 from dharma_navigation.core.config.follower import FollowerConfig
+from dharma_navigation.core.config.kinematics import for_robot
 from dharma_navigation.core.controllers import CONTROLLERS, Command, ControllerLimits
 from dharma_navigation.core.follower.fsm import Follower
 from dharma_navigation.core.follower.state import FollowerState, Inputs, PoseInput, ScanInput
@@ -37,8 +38,8 @@ class FollowerDriver:
         start_sec: float = 1.0,
         pose: Callable[[Rig, float], Pose2D] | None = None,
     ):
-        self.config = cfg = config or FollowerConfig()
         robot = rig.robot
+        self.config = cfg = for_robot(config or FollowerConfig(), robot)  # empty controller
         lim = robot.limits
         limits = ControllerLimits(lim.max_vx, lim.max_vy if robot.can_strafe else 0.0,
                                   lim.max_wz, 1.0 / cfg.control_rate)  # fmt: skip
