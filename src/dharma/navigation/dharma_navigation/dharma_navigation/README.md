@@ -22,7 +22,7 @@ With `controller` and `avoidance_mode` left empty (the default) the follower tak
 | `path_loader_node`        | `navigation/load_path`: read a route CSV inside `sites_dir`, resample and smooth it (stop points never move), publish it latched                          |
 | `path_follower_node`      | follow the route: join it, follow, final x / y / yaw approach, stop points, pause reasons, publishes `control/nav_cmd_vel`                                |
 | `obstacle_avoidance_node` | a reactive policy on `perception/sector_scan` around the direction of travel -> `navigation/avoidance` (heading offset, speed scale, emergency stop)      |
-| `docking_node`            | `docking/dock`: centre on the dock tag (TF), walk to the docked pose, settle, engage and start charging (robot hooks); `docking/undock`, `docking/cancel` |
+| `docking_node`            | `docking/dock`: centre on the dock tag (TF), move to the docked pose, settle, engage and start charging (robot hooks); `docking/undock`, `docking/cancel` |
 
 ```
 planner/go_to ─► planner_node ─► navigation/set_path ─┐
