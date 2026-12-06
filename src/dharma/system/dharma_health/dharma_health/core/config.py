@@ -96,7 +96,7 @@ class StateConfig:
 
 @dataclass(frozen=True)
 class OdometryConfig:
-    """Arrival age of the odometry the stack drives on: silent warns, then stops."""
+    """Arrival age of one odometry topic: silent warns, then stops."""
 
     enabled: bool = param(True, live=False, doc='watch the odometry topic')
     topic: str = param(

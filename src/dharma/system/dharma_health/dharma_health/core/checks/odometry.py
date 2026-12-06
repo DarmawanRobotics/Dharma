@@ -1,4 +1,4 @@
-"""The odometry the stack drives on: silent too long warns, then stops the robot."""
+"""One odometry topic (by default the driver's): silent too long warns, then stops the robot."""
 
 from __future__ import annotations
 
