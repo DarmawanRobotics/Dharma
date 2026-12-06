@@ -25,10 +25,12 @@ follow [SemVer](https://semver.org).
   comments no longer assume a legged robot. The value 6 is unchanged; code that names
   `SITTING` must use `ENGAGING`.
 - `SectorScan`: the contract now says that a blocked or NaN range is tested first and wins over
-  `range_max`, and that a scan with `range_max <= 0`, `angle_increment <= 0` or empty `ranges`
-  is invalid and must be treated as fully blocked. Before, a `range_max` of 0.0 made a 0.0 range
-  both clear and blocked, and a consumer that tested clear first read a blind sensor as free
-  space. The fields and constants are unchanged.
+  `range_max`, and that a scan is invalid and must be treated as fully blocked when
+  `angle_min`, `angle_increment` or `range_max` is not finite, when `angle_increment == 0` or
+  `range_max <= 0`, or when `ranges` is empty. A negative `angle_increment` is valid (clockwise
+  sectors), as `dharma_utils` and `dharma_control` already accept it. Before, a `range_max` of
+  0.0 made a 0.0 range both clear and blocked, and a consumer that tested clear first read a
+  blind sensor as free space. The fields and constants are unchanged.
 
 ## [0.2.0] - 2026-10-23
 
