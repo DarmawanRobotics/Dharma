@@ -34,13 +34,13 @@ class Rig:
 
     count = 0
 
-    def __init__(self, **params):
+    def __init__(self, out_type=Twist, **params):
         Rig.count += 1
         overrides = [Parameter(k, value=v) for k, v in params.items()]
         self.mux = ControlMuxNode(parameter_overrides=overrides)
         self.helper = rclpy.create_node(f'control_test_helper_{Rig.count}')
         h = self.helper
-        self.out = Collector(h, Twist, 'cmd_vel', 100)
+        self.out = Collector(h, out_type, 'cmd_vel', 100)  # one type per topic and process
         self.status = Collector(h, ControlStatus, 'control/status', LATCHED)
         self.nav = h.create_publisher(Twist, 'control/nav_cmd_vel', 10)
         self.dock = h.create_publisher(Twist, 'control/dock_cmd_vel', 10)
@@ -135,8 +135,8 @@ def make_rig():
     compat.init()
     rigs = []
 
-    def factory(ready: bool = True, **params) -> Rig:
-        rig = Rig(**params)
+    def factory(ready: bool = True, out_type=Twist, **params) -> Rig:
+        rig = Rig(out_type, **params)
         rigs.append(rig)
         if ready:
             rig.ready()

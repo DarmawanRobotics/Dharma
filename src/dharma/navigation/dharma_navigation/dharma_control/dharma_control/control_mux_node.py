@@ -15,8 +15,9 @@ from dharma_control.core.command import ZERO, Command
 from dharma_control.core.config import FieldConfig, MuxConfig
 from dharma_control.core.field import FieldState
 from dharma_control.core.gate import Gate
-from dharma_control.utils.convert import status_msg, to_command, to_scan, to_twist
+from dharma_control.utils.convert import status_msg, to_command, to_scan
 from dharma_control.utils.log import node_logger
+from dharma_control.utils.output import CommandPublisher
 from dharma_control.utils.sources import PERIOD_SEC, SourceWatch
 from dharma_interfaces.msg import ControlStatus, HealthStatus, SectorScan
 from dharma_interfaces.srv import SetMode
@@ -44,7 +45,7 @@ class ControlMuxNode(DharmaNode):
         self._field_time: float | None = None
         self._reported = None
         self._health_fresh: bool | None = None
-        self._cmd_pub = self.create_publisher(Twist, 'cmd_vel', COMMAND)
+        self._cmd_pub = CommandPublisher(self, self._robot)
         self._sources = SourceWatch(self, self.log, self._arb, self._cmd_pub)
         self._status_pub = self.latched(ControlStatus, 'control/status')
         self._wire()
@@ -56,6 +57,7 @@ class ControlMuxNode(DharmaNode):
             mode=self._mux.mode,
             sources=','.join(self._mux.remote_sources),
             robot=self._robot.name,
+            cmd_vel_type=self._robot.driver.cmd_vel_type,
             field_in_remote=self._field_cfg.in_remote,
         )
 
@@ -112,7 +114,7 @@ class ControlMuxNode(DharmaNode):
             self.log.warning(
                 'command above the speed envelope, scaled', source=source, throttle=5.0
             )
-        self._cmd_pub.publish(to_twist(result.command))
+        self._cmd_pub.publish(result.command)
         self._set_field(result.field, result.clearance, result.speed_scale, mono)
         self._publish_status()
 
@@ -240,7 +242,7 @@ class ControlMuxNode(DharmaNode):
         )
 
     def _publish_zero(self):
-        self._cmd_pub.publish(to_twist(ZERO))
+        self._cmd_pub.publish(ZERO)
 
     def _now(self) -> float:
         return self.get_clock().now().nanoseconds * 1e-9
