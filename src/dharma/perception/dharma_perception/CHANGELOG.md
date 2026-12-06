@@ -9,6 +9,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `aruco_detector_node` takes its markers from `site/tags` (`dharma_interfaces/SiteTags`, latched):
+  every tag of the active site with an id, an ArUco family (`aruco_4x4_50` ... `aruco_7x7_1000`,
+  `aruco_original`, `aruco_mip_36h12`) and a size becomes a marker, and each message replaces
+  the table, so a site switch needs no restart. Incomplete, unsupported or duplicate tags are
+  skipped with a warning; until the first message nothing is detected and one warning says so.
 - `console.py` (entry point `dharma.console`): the nodes as launched and their configurations
   for the Dharma console's menuconfig (dharma_console).
 - Depth camera obstacles (`depth.*`, off by default): a depth camera's PointCloud2 (e.g. the
@@ -30,6 +35,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- **Breaking:** `aruco_detector_node` parameters `dictionary`, `ids`, `frames` and `sizes` are
+  removed; declare the markers in the site's `tags.json` instead (one edit per site).
 - Tidy-up: one-line docstrings (details in this README, the Livox CDR layout as a comment), one
   helper for the respawning nodes of the launch file. No change in behaviour.
 - `ThrottleConfig` moved to `core/config.py` (importable without ROS).

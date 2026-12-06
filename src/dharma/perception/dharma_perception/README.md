@@ -20,12 +20,12 @@ scan for the protective field, and the camera throttled for the fiducial detecto
 
 ## Nodes
 
-| Node                                        | Subscribes                                                                                                                     | Publishes                                                                                                                        |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| `lidar_sector_node`                         | `livox/lidar` (Livox CustomMsg, raw bytes, default) or `input.pointcloud_topic` (PointCloud2); TF sensor -> base, odom -> base | `perception/sector_scan` (front, avoidance), `perception/safety_scan` (360°, protective field), `perception/obstacles` (markers) |
-| `apriltag_throttle` (`image_throttle_node`) | `in/image`, `in/camera_info`                                                                                                   | `out/image` at `rate_hz`, every `out/camera_info`                                                                                |
-| `apriltag` (`apriltag_ros`)                 | the throttled camera                                                                                                           | tag TF frames for dharma_localization                                                                                            |
-| `aruco_detector_node`                       | the throttled camera (`fiducials_detector:=aruco`)                                                                             | ArUco markers `ids` as TF frames `frames` under the camera frame, same tag convention as apriltag_ros (docking, localization)    |
+| Node                                        | Subscribes                                                                                                                     | Publishes                                                                                                                            |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `lidar_sector_node`                         | `livox/lidar` (Livox CustomMsg, raw bytes, default) or `input.pointcloud_topic` (PointCloud2); TF sensor -> base, odom -> base | `perception/sector_scan` (front, avoidance), `perception/safety_scan` (360°, protective field), `perception/obstacles` (markers)     |
+| `apriltag_throttle` (`image_throttle_node`) | `in/image`, `in/camera_info`                                                                                                   | `out/image` at `rate_hz`, every `out/camera_info`                                                                                    |
+| `apriltag` (`apriltag_ros`)                 | the throttled camera                                                                                                           | tag TF frames for dharma_localization                                                                                                |
+| `aruco_detector_node`                       | the throttled camera (`fiducials_detector:=aruco`), `site/tags`                                                                | the markers declared on `site/tags` as TF frames under the camera frame, same tag convention as apriltag_ros (docking, localization) |
 
 With `depth.enabled`, `lidar_sector_node` also subscribes a depth camera's PointCloud2
 (`depth.topic`, see [Depth camera](#depth-camera)). Both scans are
@@ -165,22 +165,23 @@ parameters found in the files.
 
 ## ArUco markers
 
-`aruco_detector_node` (OpenCV `cv2.aruco`, 4.2 to 4.7+ APIs) detects the markers of `ids` in
-`dictionary` on the rectified, throttled camera (mono8, rgb8, bgr8, rgba8, bgra8), estimates
-each pose with `solvePnP` (IPPE_SQUARE, edge length `sizes`) and broadcasts
-`<image frame> -> <frames>` at the image stamp, turned into the apriltag_ros convention (z
-toward the viewer, x to its left, y down). Poses beyond `max_distance` are dropped. The default
-publishes marker 4 of `DICT_4X4_50` (15 cm) as `charging_dock`, the frame dharma_navigation's
-`docking_node` docks onto:
+`aruco_detector_node` (OpenCV `cv2.aruco`, 4.2 to 4.7+ APIs) detects the markers the active site
+declares. It subscribes to `site/tags` (`dharma_interfaces/SiteTags`, latched, published by
+dharma_mapping's `site_manager_node` from the site's `tags.json`): every tag with an `id`, a
+`family` and a `size` becomes a marker, and each new message replaces the whole table, so a site
+switch needs no restart. Supported families are the ArUco ones: `aruco_4x4_50` to
+`aruco_7x7_1000`, `aruco_original` and `aruco_mip_36h12` where the installed OpenCV has it. A tag
+without id, family or size, of another family, or with an id declared twice is skipped with a
+warning that names its frame. Until the first message the node detects nothing and warns once.
 
-```yaml
-aruco_detector_node:
-  ros__parameters:
-    dictionary: DICT_4X4_50
-    ids: [4, 2]
-    frames: [charging_dock, base_map]
-    sizes: [0.15, 0.15]
-```
+On the rectified, throttled camera (mono8, rgb8, bgr8, rgba8, bgra8) it estimates each pose with
+`solvePnP` (IPPE_SQUARE, edge length `size`) and broadcasts `<image frame> -> <frame>` at the
+image stamp, turned into the apriltag_ros convention (z toward the viewer, x to its left, y
+down). Poses beyond `max_distance` are dropped.
+
+| Parameter      | Default |                                        |
+| -------------- | ------- | -------------------------------------- |
+| `max_distance` | `6.0`   | m, poses further than this are dropped |
 
 ## Launch
 
