@@ -17,3 +17,7 @@ follow [SemVer](https://semver.org).
   `python3-cryptography`), SHA-256, HMAC and Noise's HKDF from the standard library. A shared
   secret of all zero bytes (a point of low order) gives no secret. Checked with the RFC 7748
   and RFC 8439 vectors.
+- `core/noise.py`: the `Noise_NNpsk0_25519_ChaChaPoly_SHA256` responder with the prologue
+  `pashupati-teleop-v2` plus the 16 APCI bytes of the request, and an initiator for tests. It
+  answers the vectors' request with their answer and keys; another key, another session number,
+  a changed byte or a point of low order gives no answer.
