@@ -16,6 +16,7 @@ from std_msgs.msg import Header
 
 from dharma_interfaces.msg import SectorScan
 from dharma_perception.lidar_sector_node import LidarSectorNode
+from dharma_utils.config import ConfigError
 from dharma_utils.math import make_transform, quat_from_rpy
 from dharma_utils.ros import DharmaNode, compat
 from dharma_utils.ros.pointcloud import xyz_cloud
@@ -280,7 +281,7 @@ def test_unknown_input_type_refuses_to_start():
     """An input type no installed adapter provides is rejected at start, naming the known ones."""
     compat.init()
     try:
-        with pytest.raises(Exception, match=r'velodyne_xyz.*pointcloud2'):
+        with pytest.raises(ConfigError, match=r'velodyne_xyz.*livox_custom.*pointcloud2'):
             LidarSectorNode(parameter_overrides=[Parameter('input.type', value='velodyne_xyz')])
     finally:
         compat.try_shutdown()
