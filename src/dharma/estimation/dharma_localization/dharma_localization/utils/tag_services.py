@@ -9,7 +9,7 @@ from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from std_srvs.srv import Trigger
 
 from dharma_interfaces.srv import LoadFile
-from dharma_localization.core.tags import load_tags
+from dharma_localization.core.tags import load_site_tags
 from dharma_utils.io import PathError, resolve_inside, write_tags
 
 RECORD_MARGIN_SEC = 3.0
@@ -67,25 +67,28 @@ class TagServices:
 
     def load(self, path: str) -> tuple[bool, str]:
         """Use path as the tags file (missing: no tags yet; broken entries are reported)."""
-        tags, problems = load_tags(path)
+        declared, problems = load_site_tags(path)
         for problem in problems:
             self.node.log.error('tags file problem', problem=problem)
         with self.node.lock:
             self.path = path
-            self.node.localizer.tags = tags
+            self.node.localizer.set_tags(declared)
+            known = len(self.node.localizer.tags)
         self.node.publish_markers()
-        message = f'{len(tags)} tag(s) from {path or "(no file)"}'
+        message = f'{known} tag(s) surveyed of {len(declared)} from {path or "(no file)"}'
         if problems:
             message += f'; {len(problems)} problem(s): ' + '; '.join(problems)
-        self.node.log.info('tags file', path=path, tags=len(tags), problems=len(problems))
+        self.node.log.info(
+            'tags file', path=path, surveyed=known, tags=len(declared), problems=len(problems)
+        )
         return True, message
 
     def srv_record(self, _request, response):
-        """Record the map pose of the visible tags over record_duration_sec."""
+        """Record the map pose of the visible declared tags over record_duration_sec."""
         node = self.node
         with node.lock:
             self.done.clear()
-            reason = node.localizer.start_record(node.config.tag.frames, node.now())
+            reason = node.localizer.start_record(node.now())
         if reason:
             response.success, response.message = False, f'record_tags refused: {reason}'
             node.log.error(response.message)

@@ -67,8 +67,9 @@ def test_set_arguments_win_over_the_defaults_file(launch):
 
 
 def test_empty_arguments_keep_the_defaults(launch):
+    """The defaults file leaves sites_dir to the dataclass default (dharma_utils SITES_DIR)."""
     values = effective(launch, use_sim_time='true')
-    assert values['sites_dir'] == '~/dharma/map' and values['tags_file'] == ''
+    assert 'sites_dir' not in values and values['tags_file'] == ''
     assert values['use_sim_time'] is True
 
 

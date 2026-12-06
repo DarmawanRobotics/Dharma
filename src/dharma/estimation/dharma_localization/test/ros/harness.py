@@ -29,15 +29,16 @@ TAG_IN_MAP = make_transform((2.5, 0.4, 0.5), quat_from_rpy(-math.pi / 2, 0.0, ma
 class FakeRobot(Node):
     """Publishes what the robot, FAST-LIO and the detector would; the robot moves in the map."""
 
-    def __init__(self, name: str, imu_topic: str):
+    def __init__(self, name: str, imu_topic: str, camera: str = 'camera_color_optical_frame'):
         super().__init__(name)
+        self.camera = camera
         self.static = tf2_ros.StaticTransformBroadcaster(self)
         self.dynamic = tf2_ros.TransformBroadcaster(self)
         stamp = self.get_clock().now().to_msg()
         self.static.sendTransform(
             [
                 transform_stamped(BASE_IMU, 'base_link', 'livox_imu_frame', stamp),
-                transform_stamped(BASE_CAM, 'base_link', 'camera_color_optical_frame', stamp),
+                transform_stamped(BASE_CAM, 'base_link', camera, stamp),
             ]
         )
         self.imu = self.create_publisher(Imu, imu_topic, 50)
@@ -60,7 +61,7 @@ class FakeRobot(Node):
         out = [transform_stamped(init_body, 'camera_init', 'body', stamp)]
         if self.tag_visible:
             cam_tag = inverse(world_base @ BASE_CAM) @ TAG_IN_MAP
-            out.append(transform_stamped(cam_tag, 'camera_color_optical_frame', 'base_map', stamp))
+            out.append(transform_stamped(cam_tag, self.camera, 'base_map', stamp))
         self.dynamic.sendTransform(out)
         imu = Imu()
         imu.header.stamp, imu.header.frame_id = stamp, 'livox_imu_frame'
@@ -74,12 +75,12 @@ class FakeRobot(Node):
 class Harness:
     """The node under test, the fake robot and a probe node, spinning in the background."""
 
-    def __init__(self, name: str, overrides: dict, namespace: str = ''):
+    def __init__(self, name: str, overrides: dict, namespace: str = '', camera: str = ''):
         compat.init()
         self.namespace = namespace
         params = [Parameter(k, value=v) for k, v in overrides.items()]
         self.node = LocalizationNode(parameter_overrides=params, namespace=namespace)
-        self.robot = FakeRobot(f'{name}_robot', self.topic('livox/imu'))
+        self.robot = FakeRobot(f'{name}_robot', self.topic('livox/imu'), *filter(None, [camera]))
         self.probe = Node(f'{name}_probe')  # in the root namespace, like RViz
         status = self.topic('localization/status')
         self.status = Collector(self.probe, LocalizationStatus, status, LATCHED)

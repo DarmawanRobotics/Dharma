@@ -19,6 +19,7 @@ class Detection:
     """A fresh camera->tag transform; stamp kept as the message (exact TF lookups)."""
 
     frame: str
+    camera: str  # the TF parent of the tag frame
     matrix: np.ndarray
     stamp_msg: object
 
@@ -29,42 +30,47 @@ class Detection:
 
 
 class TagInput:
-    """Polls the detector's tag frames under the camera and hands them to the localizer."""
+    """Polls the tag frames under their camera (TF parent) and hands them to the localizer."""
 
-    def __init__(self, node, camera_frame: str):
+    def __init__(self, node):
         self.node = node
-        self.camera = camera_frame
 
     def detections(self, frames) -> list[Detection]:
-        """Return every fresh detection among frames."""
+        """Return every fresh detection among frames, each under the camera that published it."""
         max_age = self.node.config.tag.max_age_sec
         now = self.node.now()
+        edges = self.node.tf.edge_ages()
         out = []
         for frame in sorted(frames):
+            camera = edges.get(frame, ('', 0.0))[0]
+            if not camera:
+                continue
             try:
-                t = self.node.tf.buffer.lookup_transform(self.camera, frame, Time())
+                t = self.node.tf.buffer.lookup_transform(camera, frame, Time())
             except TransformException:
                 continue
             if now - to_sec(t.header.stamp) <= max_age:
-                out.append(Detection(frame, transform_to_matrix(t.transform), t.header.stamp))
+                m = transform_to_matrix(t.transform)
+                out.append(Detection(frame, camera, m, t.header.stamp))
         return out
 
-    def _context(self):
-        node = self.node
-        if not node.odometry.ready:
-            return None
-        return node.tf.static(node.base, self.camera)
+    def base_cam(self, camera: str):
+        """Return base->camera from the URDF, or None while it is missing."""
+        return self.node.tf.static(self.node.base, camera)
 
     def poll(self):
         """Record and fuse every fresh detection (timer)."""
         node, loc = self.node, self.node.localizer
-        base_cam = self._context()
-        if base_cam is None:
+        if not node.odometry.ready:
             return
         session = loc.session
         frames = set(loc.tags) | (set(session.frames) if session is not None else set())
         for seen in self.detections(frames):
             frame = seen.frame
+            base_cam = self.base_cam(seen.camera)
+            if base_cam is None:
+                node.log.debug('tag not used', reason=f'no URDF {node.base}->{seen.camera}')
+                continue
             m_odom_base = node.odom_base_matrix(Time.from_msg(seen.stamp_msg))
             if m_odom_base is None:
                 continue  # odometry not there yet for this stamp: retried at the next poll
@@ -88,14 +94,17 @@ class TagInput:
     def localize_now(self) -> tuple[bool, str]:
         """Localize explicitly from the most precise known tag in view (no gate)."""
         node, loc = self.node, self.node.localizer
-        base_cam = self._context()
-        if base_cam is None:
-            return False, f'odometry or URDF {node.base}->{self.camera} not ready'
+        if not node.odometry.ready:
+            return False, 'odometry not ready'
         if not loc.tags:
             return False, 'no tags loaded'
         best, reasons = None, []
         for seen in self.detections(loc.tags):
             frame = seen.frame
+            base_cam = self.base_cam(seen.camera)
+            if base_cam is None:
+                reasons.append(f'{frame}: no URDF {node.base}->{seen.camera}')
+                continue
             m_odom_base = node.odom_base_matrix(Time.from_msg(seen.stamp_msg))
             if m_odom_base is None:
                 reasons.append(f'{frame}: no odometry at the detection time')

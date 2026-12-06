@@ -19,8 +19,10 @@ matching correct the LiDAR-inertial odometry, through a gate that grows with the
 ---
 
 A map's frame is the frame its tags were recorded in: a tag in view puts the robot back on that
-map wherever it starts. Any marker detector works as long as it puts the marker frames under the
-camera optical frame on TF (`apriltag_ros` today).
+map wherever it starts. Any marker detector works as long as it publishes each marker frame on TF
+under the camera that saw it (`apriltag_ros` today). The camera is the TF parent of the tag frame,
+so no parameter names it and a robot may have several cameras; `base_link → camera` must be in
+the URDF (static). A tag frame only published on `/tf_static` is not a detection.
 
 ```
 map → odom → camera_init → body → base_link
@@ -46,25 +48,31 @@ In mode `tf` the `lio_*` frames, `imu_frame` and `leveling.*` are not used, and 
 `odometry/restarted` only resets `map → odom`. Mode `topic` is not built yet: the node refuses to
 start and names the parameter.
 
-| Interface                      | Type                                            |                                                                               |
-| ------------------------------ | ----------------------------------------------- | ----------------------------------------------------------------------------- |
-| `localization/start`           | `std_srvs/Trigger`                              | localize from a tag in view, **explicitly** (no gate)                         |
-| `localization/reset`           | `std_srvs/Trigger`                              | forget `map → odom`; tags in view localize again                              |
-| `localization/assume_origin`   | `std_srvs/Trigger`                              | `map → odom` = identity: a new map starts at the odometry origin              |
-| `localization/record_tags`     | `std_srvs/Trigger`                              | average the map pose of the visible `tag.frames` and merge them into the file |
-| `localization/load_tags`       | `dharma_interfaces/LoadFile`                    | switch the tags file (inside `sites_dir`); `create` starts an empty one       |
-| `localization/status`          | `dharma_interfaces/LocalizationStatus`, latched | `NONE` / `LOCALIZED` / `UNCERTAIN`, source, sigma_xy, sigma_yaw               |
-| `localization/pose`            | `geometry_msgs/PoseWithCovarianceStamped`       | `map → base_link` with its planar covariance, while localized                 |
-| `localization/tag_markers`     | `visualization_msgs/MarkerArray`, latched       | the known tags                                                                |
-| `odometry/restarted`           | `std_msgs/Empty`                                | the odometry started over: `map → odom` and the level are void                |
-| `initialpose`                  | `geometry_msgs/PoseWithCovarianceStamped`       | RViz 2D Pose Estimate (operator, trusted, no gate)                            |
-| `livox/imu`                    | `sensor_msgs/Imu`                               | leveling (`leveling.imu_topic`), mode `bridge` only                           |
-| `map`, `cloud_registered_body` | `OccupancyGrid`, `PointCloud2`                  | scan matching, only with `scan_match.enabled` (`scan_match.cloud_topic`)      |
+| Interface                      | Type                                            |                                                                                   |
+| ------------------------------ | ----------------------------------------------- | --------------------------------------------------------------------------------- |
+| `localization/start`           | `std_srvs/Trigger`                              | localize from a tag in view, **explicitly** (no gate)                             |
+| `localization/reset`           | `std_srvs/Trigger`                              | forget `map → odom`; tags in view localize again                                  |
+| `localization/assume_origin`   | `std_srvs/Trigger`                              | `map → odom` = identity: a new map starts at the odometry origin                  |
+| `localization/record_tags`     | `std_srvs/Trigger`                              | average the map pose of the visible tags the file declares and merge them into it |
+| `localization/load_tags`       | `dharma_interfaces/LoadFile`                    | switch the tags file (inside `sites_dir`); `create` starts an empty one           |
+| `localization/status`          | `dharma_interfaces/LocalizationStatus`, latched | `NONE` / `LOCALIZED` / `UNCERTAIN`, source, sigma_xy, sigma_yaw                   |
+| `localization/pose`            | `geometry_msgs/PoseWithCovarianceStamped`       | `map → base_link` with its planar covariance, while localized                     |
+| `localization/tag_markers`     | `visualization_msgs/MarkerArray`, latched       | the known tags                                                                    |
+| `odometry/restarted`           | `std_msgs/Empty`                                | the odometry started over: `map → odom` and the level are void                    |
+| `initialpose`                  | `geometry_msgs/PoseWithCovarianceStamped`       | RViz 2D Pose Estimate (operator, trusted, no gate)                                |
+| `livox/imu`                    | `sensor_msgs/Imu`                               | leveling (`leveling.imu_topic`), mode `bridge` only                               |
+| `map`, `cloud_registered_body` | `OccupancyGrid`, `PointCloud2`                  | scan matching, only with `scan_match.enabled` (`scan_match.cloud_topic`)          |
 
 `record_tags` writes site anchors, so it refuses unless the state is `LOCALIZED`, and it never
 records a tag the current `map → odom` was derived from (circular). It runs as a session over the
 node's timers: `map → odom` keeps flowing while it records. A corrupt tags file is reported
 (`success: false`) and left untouched; a `.bak` is kept on every write.
+
+The tags file (`<site>/tags.json`, dharma_utils `read_site_tags`) is keyed by TF frame. Each entry
+declares the tag (`id`, `family`, `size` in m, `role`) and, once recorded, its map pose. The tags
+to record are the ones the file declares, so a new tag is added to the file before `record_tags`
+can survey it. Only surveyed tags localize; `localization/tag_markers` draws each plate with the
+size the file declares. Recording keeps every declaration.
 
 ### Namespace
 
@@ -77,7 +85,8 @@ the namespace, a value with a leading slash stays global.
 
 `/tf` and `/tf_static` stay global on purpose (as everywhere in the stack, see `dharma_utils`):
 all robots share one TF tree, so two robots need different frame names (`robot.frames.*`,
-`lio_odom_frame`, `lio_body_frame`, `imu_frame`, `tag.camera_frame`, `tag.frames`).
+`lio_odom_frame`, `lio_body_frame`, `imu_frame`) and different tag frames in the site's tags
+file.
 
 RViz uses absolute names. A bringup that runs the stack in a namespace `<ns>` remaps them on
 RViz, or gives it a configuration with the names of the namespace. For this node these are its
@@ -109,26 +118,25 @@ Two more things need care in a namespace:
 Frames and `base_height` come from the shared `robot.*` parameters of the product. Every
 parameter has a description, a unit and a range: `ros2 param describe /localization_node <name>`.
 
-| Parameter                                                | Default                                                   |                                                         |
-| -------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------- |
-| `sites_dir`                                              | `~/dharma/map`                                            | `load_tags` paths must resolve inside                   |
-| `tags_file`                                              | `""`                                                      | tags file at start (`~` and `$VAR` expanded)            |
-| `robot.odometry.mode`                                    | `bridge`                                                  | `bridge` or `tf`, see [Node](#node)                     |
-| `lio_odom_frame`, `lio_body_frame`, `imu_frame`          | `camera_init`, `body`, `livox_imu_frame`                  | the bridge                                              |
-| `publish_hz`, `pose_hz`                                  | `20`, `10`                                                | `map → odom`, `localization/pose`                       |
-| `assume_start_origin`                                    | `false`                                                   | the odometry origin is the map origin at start          |
-| `estimator.sigma_xy_per_sqrt_m`                          | `0.03`                                                    | drift per metre travelled (not per second)              |
-| `estimator.sigma_yaw_deg_per_sqrt_m`, `..._per_sqrt_rad` | `0.1`, `0.5`                                              | heading drift per metre and per radian turned           |
-| `estimator.gate_confidence`                              | `0.99`                                                    | chi-square gate of automatic corrections (3 dof)        |
-| `estimator.max_sigma_xy`, `max_sigma_yaw_deg`            | `0.5`, `10`                                               | above: `UNCERTAIN`                                      |
-| `tag.camera_frame`, `tag.frames`                         | `camera_color_optical_frame`, `[base_map, charging_dock]` |                                                         |
-| `tag.auto_localize`, `tag.auto_correct`                  | `true`, `true`                                            | tags in view localize / correct through the gate        |
-| `tag.max_distance_m`, `tag.max_view_angle_deg`           | `4.0`, `60`                                               | farther or more oblique detections are ignored          |
-| `tag.sigma_xy_at_1m`, `tag.sigma_yaw_deg_at_1m`          | `0.02`, `1.0`                                             | detection noise, growing with d² (position) and d (yaw) |
-| `tag.record_duration_sec`, `record_min_samples`          | `2.0`, `5`                                                | `record_tags`; noisier recordings are refused           |
-| `leveling.enabled`, `leveling.imu_topic`                 | `true`, `livox/imu`                                       | gravity alignment of odom                               |
-| `leveling.timeout_sec`                                   | `15`                                                      | then the bridge goes up unleveled (warning)             |
-| `scan_match.enabled`, `scan_match.cloud_topic`           | `false`, `cloud_registered_body`                          | scan-to-map corrections against `map`                   |
+| Parameter                                                | Default                                      |                                                         |
+| -------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------- |
+| `sites_dir`                                              | `~/dharma/map` (`dharma_utils.io.SITES_DIR`) | `load_tags` paths must resolve inside                   |
+| `tags_file`                                              | `""`                                         | tags file at start (`~` and `$VAR` expanded)            |
+| `robot.odometry.mode`                                    | `bridge`                                     | `bridge` or `tf`, see [Node](#node)                     |
+| `lio_odom_frame`, `lio_body_frame`, `imu_frame`          | `camera_init`, `body`, `livox_imu_frame`     | the bridge                                              |
+| `publish_hz`, `pose_hz`                                  | `20`, `10`                                   | `map → odom`, `localization/pose`                       |
+| `assume_start_origin`                                    | `false`                                      | the odometry origin is the map origin at start          |
+| `estimator.sigma_xy_per_sqrt_m`                          | `0.03`                                       | drift per metre travelled (not per second)              |
+| `estimator.sigma_yaw_deg_per_sqrt_m`, `..._per_sqrt_rad` | `0.1`, `0.5`                                 | heading drift per metre and per radian turned           |
+| `estimator.gate_confidence`                              | `0.99`                                       | chi-square gate of automatic corrections (3 dof)        |
+| `estimator.max_sigma_xy`, `max_sigma_yaw_deg`            | `0.5`, `10`                                  | above: `UNCERTAIN`                                      |
+| `tag.auto_localize`, `tag.auto_correct`                  | `true`, `true`                               | tags in view localize / correct through the gate        |
+| `tag.max_distance_m`, `tag.max_view_angle_deg`           | `4.0`, `60`                                  | farther or more oblique detections are ignored          |
+| `tag.sigma_xy_at_1m`, `tag.sigma_yaw_deg_at_1m`          | `0.02`, `1.0`                                | detection noise, growing with d² (position) and d (yaw) |
+| `tag.record_duration_sec`, `record_min_samples`          | `2.0`, `5`                                   | `record_tags`; noisier recordings are refused           |
+| `leveling.enabled`, `leveling.imu_topic`                 | `true`, `livox/imu`                          | gravity alignment of odom                               |
+| `leveling.timeout_sec`                                   | `15`                                         | then the bridge goes up unleveled (warning)             |
+| `scan_match.enabled`, `scan_match.cloud_topic`           | `false`, `cloud_registered_body`             | scan-to-map corrections against `map`                   |
 
 Defaults that differ from the code: [config/localization.yaml](config/localization.yaml).
 

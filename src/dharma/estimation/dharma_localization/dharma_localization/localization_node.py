@@ -44,7 +44,7 @@ class LocalizationNode(DharmaNode):
         self.markers_pub = self.latched(MarkerArray, 'localization/tag_markers')
         main, services = MutuallyExclusiveCallbackGroup(), MutuallyExclusiveCallbackGroup()
         self.odometry = odom_input(self, main)  # robot.odometry.mode
-        self.tag_input = TagInput(self, cfg.tag.camera_frame)
+        self.tag_input = TagInput(self)
         self.every(1.0 / cfg.publish_hz, self.tick, group=main)
         self.every(1.0 / cfg.tag.update_hz, self.tag_input.poll, group=main)
         self.every(1.0, self.publish_status, group=main)
@@ -209,9 +209,9 @@ class LocalizationNode(DharmaNode):
 
     def publish_markers(self):
         """Publish the known tags (latched)."""
-        tags = dict(self.localizer.tags)
+        tags = dict(self.localizer.declared)
         stamp = self.get_clock().now().to_msg()
-        self.markers_pub.publish(tag_markers(tags, self.map, self.config.tag.marker_size, stamp))
+        self.markers_pub.publish(tag_markers(tags, self.map, stamp))
 
 
 def main(args=None):
