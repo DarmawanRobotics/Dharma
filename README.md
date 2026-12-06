@@ -107,7 +107,7 @@ ros2 launch robot_bringup sim.launch.py       # the whole stack on the simulator
 | `config/robot.yaml`      | the robot profile (`/**: ros__parameters: robot: ...`), validated at launch                                          |
 | `config/stack.yaml`      | per-node overrides of the package defaults for this robot                                                            |
 | `config/sim.yaml`        | what differs on the simulator                                                                                        |
-| `config/bringup.yaml`    | the product's defaults of the launch arguments (its namespace)                                                       |
+| `config/bringup.yaml`    | the product's defaults of the launch arguments, for example `fiducials_detector`                                     |
 | `launch/robot.launch.py` | odometry, localization, perception, mapping, navigation, control, health; driver with `robot_driver:=<pkg>[/<file>]` |
 | `launch/sim.launch.py`   | the same stack on dharma_sim (odometry external)                                                                     |
 

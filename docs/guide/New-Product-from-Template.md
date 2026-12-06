@@ -157,8 +157,10 @@ A product made from the template before the composition moved to
    `<exec_depend>dharma_bringup</exec_depend>` (it declares the stack packages it starts).
 3. Replace `launch/robot.launch.py` and `launch/sim.launch.py` with the thin ones of the template,
    with your package name in `robot('<package>')` and `sim('<package>')`.
-4. Write `config/bringup.yaml` with the namespace of your `bringup.py` (`DEFAULT_ROBOT_NS`), for
-   example `robot_ns: my_robot`.
+4. Write the namespace of your `bringup.py` (`DEFAULT_ROBOT_NS`) into `robot.driver.namespace`
+   of `config/robot.yaml`, for example `namespace: my_robot`. Copy the template's
+   `config/bringup.yaml` and write no `robot_ns` in it: a set `robot_ns` replaces the robot
+   file's namespace.
 5. Delete `<package>/stack.py`, `bringup.py`, `launch_utils.py` and `__init__.py`,
    `test/unit/test_stack.py`, `test/unit/test_bringup.py` and `test/ros/test_launch.py`; in
    `setup.py`, set `packages=[]`. Copy the template's `test/ros/test_composition.py`: its

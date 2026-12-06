@@ -102,9 +102,10 @@ versions follow [SemVer](https://semver.org).
   `launch/robot.launch.py` and `launch/sim.launch.py` call `robot('robot_bringup')` and
   `sim('robot_bringup')` of `dharma_bringup`, and `robot_bringup/stack.py`, `bringup.py`,
   `launch_utils.py` and their tests are gone, so a product no longer carries a copy of the
-  composition that drifts from the stack. The namespace moves to the new `config/bringup.yaml`
-  (`init_project.py` writes it there), and the launch gains the arguments of `dharma_bringup`
-  (`docking`, `fiducials_detector` now defaults to `aruco`). The new `test/ros/test_composition.py`
+  composition that drifts from the stack. The new `config/bringup.yaml` holds the product's
+  launch argument defaults (no `robot_ns`: the robot file carries the namespace), and the launch
+  gains the arguments of `dharma_bringup` (`docking`, `fiducials_detector` now defaults to
+  `aruco`). The new `test/ros/test_composition.py`
   checks against the built stack that the launch files are the thin ones, that every node the
   composition starts or configures is a node of its package (`dharma.console` entry points), that
   the shipped files configure only known nodes, and that `robot.launch.py` takes the robot file or
@@ -284,11 +285,13 @@ versions follow [SemVer](https://semver.org).
   `scripts/provision.sh` (`/etc/<service>/robot.env`) no longer writes `ROBOT_NS`, `ODOMETRY`
   and `SITES_DIR` (before `ROBOT_NS=robot`, `ODOMETRY=fast_lio`, then empty, and
   `SITES_DIR=$HOME/sites`), only commented examples. A set variable wins
-  over the launch default, so the service ignored the product's namespace in
-  `config/bringup.yaml` and kept its maps in `~/sites` while a hand launch used `~/dharma/map`.
+  over the launch default, so the service ignored the product's namespace and kept its maps in
+  `~/sites` while a hand launch used `~/dharma/map`.
   `scripts/setup.sh check service` warns when an existing file still sets one of them (no
-  automatic edit of `/etc`). `init_project.py` writes the namespace into `config/bringup.yaml`
-  and the robot file's `robot.driver.namespace` only, no longer into `provision.sh`.
+  automatic edit of `/etc`). `init_project.py` writes the namespace into the robot file's
+  `robot.driver.namespace` only, no longer into `provision.sh` or `config/bringup.yaml`: the
+  template's `config/bringup.yaml` sets no `robot_ns`, which would replace the robot file's
+  namespace, so a product that edits `robot.driver.namespace` gets the topics it describes.
 - `scripts/start_tmux.sh robot` keeps the camera throttle and the tag detector:
   `scripts/tmux/robot.yaml` starts perception with `fiducials:=true` instead of relying on
   `perception.launch.py`'s default, which dharma_perception #6 turns off. A test checks that

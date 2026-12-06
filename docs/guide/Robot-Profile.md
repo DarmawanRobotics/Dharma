@@ -220,14 +220,14 @@ simulator has its own parameters.
 Both launch files take the driver topics from `robot.driver`: the control mux publishes
 `cmd_vel_topic`, navigation reads `battery_topic` and `odom_topic`, the odometry monitor
 `odom_topic`, health watches `battery_topic`, and `robot_driver` is started with
-`namespace:=<driver.namespace>`. A set `robot_ns` argument (or `ROBOT_NS`) replaces
-`driver.namespace`; relative topics move with it, and every node and the simulator get a robot
-file with that namespace, so nodes that read `robot.driver` (health's driver check) agree. An
-empty `cmd_vel_topic` stops the launch. An
-empty `odom_topic` or `battery_topic` means none: navigation subscribes the hidden topic
-`/_none/odom` or `/_none/battery`, which nothing publishes, and health watches no battery. The
-service environment that `scripts/provision.sh` writes leaves `ROBOT_NS` empty. The launch warns at start
-where it does not follow the file: when `robot_ns` differs from `driver.namespace`, when a set
+`namespace:=<driver.namespace>`. The namespace lives in this file only: a set `robot_ns`
+argument, `ROBOT_NS` or a `robot_ns` key in `config/bringup.yaml` replaces `driver.namespace`,
+so the template's `config/bringup.yaml` and its service environment (`scripts/provision.sh`) set
+none. Relative topics move with a replaced namespace, and every node and the simulator get a
+robot file with that namespace, so nodes that read `robot.driver` (health's driver check) agree.
+An empty `cmd_vel_topic` stops the launch. An empty `odom_topic` or `battery_topic` means none:
+navigation subscribes the hidden topic `/_none/odom` or `/_none/battery`, which nothing
+publishes, and health watches no battery. The launch warns at start where it does not follow the file: when `robot_ns` differs from `driver.namespace`, when a set
 `odometry` argument differs from `odometry.method` (empty equals `external`), and for every set
 parameter of the `bringup` section, which no launch reads yet: the drivers and launch files
 written there are not started, start them elsewhere (for example with `robot_driver`).
