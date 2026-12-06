@@ -28,7 +28,7 @@ from dharma_perception.core.slots import (
 from dharma_perception.inputs import INPUTS, AdapterUnavailableError, InputAdapter, InputError
 from dharma_perception.inputs.base import Cloud
 from dharma_perception.utils.conversions import sector_scan
-from dharma_perception.utils.diagnostics import PERIOD_SEC, lidar_statuses
+from dharma_perception.utils.diagnostics import PERIOD_SEC, lidar_statuses, scan_status
 from dharma_perception.utils.markers import scan_markers
 from dharma_utils.config import ConfigError
 from dharma_utils.math import Pose2D
@@ -55,6 +55,7 @@ class LidarSectorNode(DharmaNode):
             self.log.warning('robot.sensors.lidars is empty: one LiDAR from input.* (deprecated)')
         self.base = self.robot.frames.base
         self._last_ok = time.monotonic()
+        self._last_result: ScanResult | None = None  # the newest scans published
         for slot in self.slots:
             self.tf.static(self.base, slot.source.frame)  # start listening now
         self._front_pub = self.create_publisher(SectorScan, 'perception/sector_scan', COMMAND)
@@ -273,11 +274,13 @@ class LidarSectorNode(DharmaNode):
             self._publish(self._now(), self.pipeline.blocked(reason))
 
     def _diagnose(self):
-        """Publish each LiDAR's state on diagnostics."""
-        stamp = self.get_clock().now().to_msg()
-        self._diagnostics_pub.publish(lidar_statuses(self.slots, stamp))
+        """Publish each LiDAR's state and the scans' state on diagnostics."""
+        msg = lidar_statuses(self.slots, self.get_clock().now().to_msg())
+        msg.status.append(scan_status(self._last_result, self.config.safety.enabled))
+        self._diagnostics_pub.publish(msg)
 
     def _publish(self, stamp: float, result: ScanResult):
+        self._last_result = result
         header = Header(frame_id=self.base, stamp=to_stamp(stamp))
         self._front_pub.publish(sector_scan(header, self.pipeline.front, result.front))
         if self._safety_pub is not None:
