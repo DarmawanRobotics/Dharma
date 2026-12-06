@@ -44,7 +44,8 @@ def sim(package: str, **defaults) -> LaunchDescription:
     _check_defaults('sim', [*SIM_ARGUMENTS, *SIM_OWN], defaults)
     shared, block = _product_defaults(package)
     shared = {k: v for k, v in shared.items() if k in SIM_ARGUMENTS}
-    defaults = {**sim_defaults(), **shared, **block, **defaults}
+    # The simulator's own defaults (site, sites_dir) beat the robot's top-level keys.
+    defaults = {**shared, **sim_defaults(), **block, **defaults}
     own = [
         DeclareLaunchArgument(
             name, default_value=defaults.get(name, lu.launch_text(default)), description=text

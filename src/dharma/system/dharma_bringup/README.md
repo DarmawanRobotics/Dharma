@@ -64,12 +64,15 @@ sim:
 
 It is checked like the robot profile: a key that names no launch argument (in `sim:`, no argument
 of `sim`) or a value of the wrong type stops the launch. `sim` takes the top-level keys it
-declares too, then the `sim:` block. Keyword arguments of the launch call change the declared
-defaults as well, for example `robot('my_robot_bringup', log_level='debug')`; a keyword that names
-no argument of that launch stops it with the list of arguments.
+declares too, except `site`, `sites_dir` and `fiducials`: there the simulator defaults win, so the
+simulator never loads the real robot's site or writes its sites directory. Only the `sim:` block
+changes those. Keyword arguments of the launch call change the declared defaults as well, for
+example `robot('my_robot_bringup', log_level='debug')`; a keyword that names no argument of that
+launch stops it with the list of arguments.
 
-Precedence, first wins: the command line, a set environment variable (`robot` only), a keyword
-argument, `config/bringup.yaml`, the field default of `Options`. The product's `package.xml` declares only
+Precedence, first wins: the command line, a set environment variable (`robot` only; a variable
+that is set but empty counts as unset), a keyword argument, `config/bringup.yaml`, the field
+default of `Options`. The product's `package.xml` declares only
 `<exec_depend>dharma_bringup</exec_depend>`: `dharma_bringup` declares the stack packages it starts.
 
 | Module                           |                                                                              |
