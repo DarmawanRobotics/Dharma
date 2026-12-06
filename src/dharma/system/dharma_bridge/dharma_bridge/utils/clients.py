@@ -43,8 +43,9 @@ class Clients:
 class Step:
     """One service call of a chain; an optional step may be missing or fail."""
 
-    def __init__(self, srv_type, name: str, request, required: bool = True):
+    def __init__(self, srv_type, name: str, request, required: bool = True, judge=None):
         self.srv_type, self.name, self.request, self.required = srv_type, name, request, required
+        self.judge = judge or success  # response -> (ok, message)
 
 
 class Chain:
@@ -80,16 +81,18 @@ class Chain:
         self._call = None
 
     def _done(self, step: Step, response, now: float):
-        ok = response is not None and getattr(response, 'success', True)
-        if not ok and step.required:
-            if response is None:
-                text = f'{step.name} did not answer'
-            else:
-                text = response.message or f'{step.name} failed'
-            self._result = (False, text, response)
-            return
-        if not self._steps:
-            message = getattr(response, 'message', '') if response is not None else ''
+        if response is None:
+            ok, message = False, f'{step.name} did not answer'
+        else:
+            ok, message = step.judge(response)
+            if not ok and not message:
+                message = f'{step.name} failed'
+        if (not ok and step.required) or not self._steps:
             self._result = (ok, message, response)
             return
         self._start(now)
+
+
+def success(response) -> tuple:
+    """Return (success, message) of a response with those fields (std_srvs/Trigger and alike)."""
+    return bool(getattr(response, 'success', True)), getattr(response, 'message', '')

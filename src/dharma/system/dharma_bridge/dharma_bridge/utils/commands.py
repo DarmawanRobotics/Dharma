@@ -9,6 +9,7 @@ from std_srvs.srv import Trigger
 from dharma_bridge.core.commands import Ledger
 from dharma_bridge.core.drive import mode_refusal
 from dharma_bridge.core.estop import DONE, ENGAGE, FAILED, EstopJob, release_refusal
+from dharma_bridge.utils import navigation
 from dharma_bridge.utils.clients import Chain, Clients, Step
 from dharma_interfaces.srv import SetMode
 from dharma_utils.ros import COMMAND, EVENTS
@@ -35,6 +36,11 @@ class Commands:
             'estop_release': self._estop_release,
             'set_mode': self._set_mode,
         }
+        cmd_cfg = config.commands
+        self.speed = navigation.SpeedWatch(
+            self._clients, cmd_cfg.follower_node, drive.limits[0], cmd_cfg.call_timeout_sec
+        )
+        self._handlers.update(navigation.handlers(self, self.speed))
 
     def offered(self) -> list:
         """Return the command names for the welcome."""
@@ -74,7 +80,8 @@ class Commands:
         handler(command, now)
 
     def tick(self, now: float):
-        """Poll the running commands."""
+        """Poll the running commands and the patrol speed."""
+        self.speed.tick(now)
         for job, poll in list(self._jobs):
             if poll(job, now):
                 self._jobs.remove((job, poll))

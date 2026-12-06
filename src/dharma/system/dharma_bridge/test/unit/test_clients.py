@@ -92,3 +92,17 @@ def test_required_step_failures():
     chain = Chain(Clients(node), [Step(object, 'e', None)], 1, 0)
     answer(node, 'e', False, '')
     assert chain.poll(0.1)[:2] == (False, 'e failed')
+
+
+def test_step_with_its_own_judgement():
+    node = Node()
+
+    def judge(response):
+        return response.value > 1, f'value {response.value}'
+
+    chain = Chain(Clients(node), [Step(object, 'a', None, judge=judge)], 1, 0)
+    node.clients['a'].futures[-1].value = SimpleNamespace(value=2)
+    assert chain.poll(0.1)[:2] == (True, 'value 2')
+    chain = Chain(Clients(node), [Step(object, 'a', None, judge=judge)], 1, 0)
+    node.clients['a'].futures[-1].value = SimpleNamespace(value=0)
+    assert chain.poll(0.1)[:2] == (False, 'value 0')

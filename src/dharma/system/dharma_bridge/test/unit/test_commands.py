@@ -72,3 +72,18 @@ def test_ledger_keeps_200_answers():
 def test_finish_without_begin():
     ledger = Ledger()
     assert ledger.finish(3, False, 'refused').negative
+
+
+def test_speed_refusal():
+    from dharma_bridge.core.commands import speed_refusal
+    from dharma_bridge.core.state import Speed
+
+    speed = Speed(0.4, 0.15, 1.0)
+    assert speed_refusal(0.6, speed) is None
+    assert speed_refusal(0.15, speed) is None and speed_refusal(1.0, speed) is None
+    assert speed_refusal(1.01, speed) == 'speed must be within 0.15..1.0 m/s'
+    assert speed_refusal(0.1, speed) == 'speed must be within 0.15..1.0 m/s'
+    assert speed_refusal('fast', speed) == 'speed must be a number'
+    assert speed_refusal(True, speed) == 'speed must be a number'
+    assert speed_refusal(float('nan'), speed) == 'speed must be a number'
+    assert speed_refusal(0.5, None) == 'navigation is not running'

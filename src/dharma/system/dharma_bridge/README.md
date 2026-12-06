@@ -12,7 +12,8 @@ DharmaController app, as one remote source of the control mux.**
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-[Node](#node) · [Session](#session) · [Driving](#driving) · [E-stop](#e-stop) · [Security](#security) · [Parameters](#parameters) ·
+[Node](#node) · [Session](#session) · [Driving](#driving) · [Navigation](#navigation) ·
+[E-stop](#e-stop) · [Security](#security) · [Parameters](#parameters) ·
 [Launch](#launch) · [Build](#build) · [Docs](docs/README.md)
 
 </div>
@@ -25,26 +26,27 @@ DharmaController app, as one remote source of the control mux.**
 v2: sealed sessions keyed by a shared key and a password. It reads the stack's status topics and
 sends the robot state to the live session at `telemetry.state_hz` (10 Hz).
 
-| Interface                               | Type                                       |                                                     |
-| --------------------------------------- | ------------------------------------------ | --------------------------------------------------- |
-| UDP `link.port`                         | protocol v2 APDUs, discovery JSON          | one socket, drained every 10 ms (steady clock)      |
-| `control/status`                        | `dharma_interfaces/ControlStatus`, latched | mode, remote source, e-stop, armed, field (input)   |
-| `navigation/status`                     | `dharma_interfaces/NavigationStatus`       | `nav`, `nav_msg` (input)                            |
-| `localization/status`                   | `dharma_interfaces/LocalizationStatus`     | `localization` (input)                              |
-| `health/status`                         | `dharma_interfaces/HealthStatus`           | `health.ok`, `health.issues` (input)                |
-| `odometry/trip`                         | `dharma_interfaces/TripStatus`             | `trip` (input)                                      |
-| `battery`                               | `sensor_msgs/BatteryState`                 | `battery` (input, percent = `percentage` x 100)     |
-| `cmd_vel`                               | `geometry_msgs/Twist`                      | `cmd`, the mux output (input)                       |
-| TF                                      | `robot.frames.map` -> `robot.frames.base`  | `pose` (input)                                      |
-| `control/remote/<drive.source>/cmd_vel` | `geometry_msgs/Twist`                      | sticks and zeros (output)                           |
-| `control/estop_request`                 | `std_msgs/String`                          | reason `<drive.source>` on `estop` (output)         |
-| `control/estop/engage`                  | `std_srvs/Trigger`                         | when the request is not confirmed in 0.2 s (client) |
-| `control/estop/release`                 | `std_srvs/Trigger`                         | `estop_release`, own e-stop only (client)           |
-| `control/set_mode`                      | `dharma_interfaces/SetMode`                | `set_mode` (client)                                 |
-| `navigation/pause`                      | `std_srvs/Trigger`                         | before entering REMOTE (client, optional)           |
+| Interface                                                   | Type                                       |                                                       |
+| ----------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------- |
+| UDP `link.port`                                             | protocol v2 APDUs, discovery JSON          | one socket, drained every 10 ms (steady clock)        |
+| `control/status`                                            | `dharma_interfaces/ControlStatus`, latched | mode, remote source, e-stop, armed, field (input)     |
+| `navigation/status`                                         | `dharma_interfaces/NavigationStatus`       | `nav`, `nav_msg` (input)                              |
+| `localization/status`                                       | `dharma_interfaces/LocalizationStatus`     | `localization` (input)                                |
+| `health/status`                                             | `dharma_interfaces/HealthStatus`           | `health.ok`, `health.issues` (input)                  |
+| `odometry/trip`                                             | `dharma_interfaces/TripStatus`             | `trip` (input)                                        |
+| `battery`                                                   | `sensor_msgs/BatteryState`                 | `battery` (input, percent = `percentage` x 100)       |
+| `cmd_vel`                                                   | `geometry_msgs/Twist`                      | `cmd`, the mux output (input)                         |
+| TF                                                          | `robot.frames.map` -> `robot.frames.base`  | `pose` (input)                                        |
+| `control/remote/<drive.source>/cmd_vel`                     | `geometry_msgs/Twist`                      | sticks and zeros (output)                             |
+| `control/estop_request`                                     | `std_msgs/String`                          | reason `<drive.source>` on `estop` (output)           |
+| `control/estop/engage`                                      | `std_srvs/Trigger`                         | when the request is not confirmed in 0.2 s (client)   |
+| `control/estop/release`                                     | `std_srvs/Trigger`                         | `estop_release`, own e-stop only (client)             |
+| `control/set_mode`                                          | `dharma_interfaces/SetMode`                | `set_mode` (client)                                   |
+| `navigation/start`, `stop`, `pause`, `resume`               | `std_srvs/Trigger`                         | `nav_*`; `pause` also before entering REMOTE (client) |
+| `<commands.follower_node>/get_parameters`, `set_parameters` | `rcl_interfaces`                           | `speed` and `nav_speed`, `speed.cruise` only (client) |
 
 State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav_msg`,
-`localization`, `battery`, `cmd`, `health`, `trip`, `recording`. Added for a later app:
+`localization`, `battery`, `cmd`, `health`, `speed`, `trip`, `recording`. Added for a later app:
 `remote_source`, `armed`, `estop_reasons`.
 
 - `mode` is `remote` only while the mux reports REMOTE with this bridge's `drive.source`;
@@ -53,7 +55,10 @@ State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav
   unknown word as "off".
 - `health.issues` starts with the bridge's own problems: `no control status`, or
   `control status stale` when `control/status` is older than `drive.status_timeout_sec`.
-- Not reported yet: `speed`, `mission`, the computer's figures (`health.cpu` and so on).
+- `speed` is `{target, min, max}`: the follower's `speed.cruise`, the larger of its
+  `speed.min_speed` and `speed.approach_speed`, and `robot.limits.max_vx`. It is read from
+  `commands.follower_node` once a second and left out while the follower does not answer.
+- Not reported yet: `mission`, the computer's figures (`health.cpu` and so on).
 
 ## Session
 
@@ -70,7 +75,8 @@ State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav
 - **Commands.** Answered once per id and cached for the session (200 answers); a repeat of a
   running command is answered "running" again and never runs it twice. An unknown command fails
   with `unknown command`. Every command except `estop` is refused while `control/status` is
-  missing or stale. Offered today: `estop`, `estop_release`, `set_mode`.
+  missing or stale. Offered today: `estop`, `estop_release`, `set_mode`, `nav_start`, `nav_stop`,
+  `nav_pause`, `nav_resume`, `nav_speed`.
 - **Discovery.** `{"t":"discover"}` is answered with a clear-text beacon (name, model, battery,
   mode, who drives) while `link.discovery` is true. A v1 `hello` is answered with the v1
   `denied`, at most once per second per address. The bridge speaks v2 only.
@@ -101,6 +107,15 @@ envelope, protective field, watchdog and e-stop latch.
   REMOTE stays REMOTE with the robot stopped. It never switches to AUTO (that would restart a
   paused patrol with nobody watching) and never engages the e-stop. The mux also zeroes the
   robot on its own 0.3 s after the last command, so this holds when the bridge crashes too.
+
+## Navigation
+
+- `nav_start`, `nav_stop`, `nav_pause`, `nav_resume` call `navigation/start`, `stop`, `pause`,
+  `resume` and answer with their result; a missing service answers
+  `navigation/<name> is not available`.
+- `nav_speed {speed}` sets `speed.cruise` of `commands.follower_node`, the only parameter the
+  bridge ever sets, and only inside the `speed` range of the state. Anything else, or a follower
+  that does not answer, is refused.
 
 ## E-stop
 

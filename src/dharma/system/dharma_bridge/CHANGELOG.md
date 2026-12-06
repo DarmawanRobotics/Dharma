@@ -84,3 +84,7 @@ follow [SemVer](https://semver.org).
   called only when every reason in `control/status` is the bridge's source; any other reason
   (RViz, health, an internal error, the engage service, the hardware e-stop) refuses it. Not
   tried on a robot yet.
+- Navigation commands `nav_start`, `nav_stop`, `nav_pause`, `nav_resume` (the
+  `navigation/*` services) and `nav_speed`, which sets `speed.cruise` of the path follower
+  inside the range the state reports. The state's `speed` is read from the follower once a
+  second.

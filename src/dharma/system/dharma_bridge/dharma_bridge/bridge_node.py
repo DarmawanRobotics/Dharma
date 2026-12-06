@@ -186,7 +186,9 @@ class BridgeNode(DharmaNode):
         if self._link.live is None:
             return
         self._seq += 1
-        snapshot = self._inputs.snapshot(self._seq, self._cfg.drive.source)
+        snapshot = self._inputs.snapshot(
+            self._seq, self._cfg.drive.source, speed=self._commands.speed.speed
+        )
         self._send(TypeId.M_RS_NA_1, Cause.PERIODIC, encode_json(state_json(snapshot)))
         self._flush()
 
