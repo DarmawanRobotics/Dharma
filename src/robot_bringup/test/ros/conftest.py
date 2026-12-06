@@ -5,11 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 import shutil
 
-from launch_helpers import DEFAULT, HEALTH, MEASURED_ROBOT, ROOT, STUB, real_share
+from launch_helpers import DEFAULT, MEASURED_ROBOT, ROOT, STUB, real_share
 import pytest
-import yaml
 
 from robot_bringup import launch_utils, stack
+
+HEALTH_FILE = ('dharma_health', 'health_params.yaml')
 
 
 @pytest.fixture
@@ -24,14 +25,12 @@ def packages(tmp_path, monkeypatch, template_robot):
         target = root.joinpath(*path)
         if package.startswith('dharma_') and target.suffix == '.py':
             target.write_text(STUB)
-        installed = Path(real_share(package)).joinpath(*path) if 'presets' in path else None
-        if installed is not None and installed.is_file():  # the estimator preset
+        # The installed estimator presets and dharma_health's defaults, as the launch reads them.
+        real = 'presets' in path or (package, target.name) == HEALTH_FILE
+        installed = Path(real_share(package)).joinpath(*path) if real else None
+        if installed is not None and installed.is_file() and not target.exists():  # kept edits
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(installed, target)
-        if package == 'dharma_health' and target.name == 'health_params.yaml':
-            target.parent.mkdir(parents=True, exist_ok=True)
-            section = f'/**/{stack.HEALTH_NODE}'  # dharma_health keys its defaults '/**/<node>'
-            target.write_text(yaml.safe_dump({section: {'ros__parameters': HEALTH}}))
         if package == stack.SIM[0] and target.name == 'robot.yaml':  # the simulated robot
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(MEASURED_ROBOT, target)

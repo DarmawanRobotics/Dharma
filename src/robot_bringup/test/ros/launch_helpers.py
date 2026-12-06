@@ -14,11 +14,6 @@ from robot_bringup import bringup, launch_utils
 ROOT = Path(__file__).resolve().parents[2]
 # Every measured field set; the template's config/robot.yaml has none, so it does not launch.
 MEASURED_ROBOT = str(ROOT / 'test' / 'measured_robot.yaml')
-# dharma_health's defaults as the stub share serves them (config/health_params.yaml).
-HEALTH = {
-    'sensors': {'topics': ['/livox/lidar:5.0', '/Odometry:8.0']},
-    'degradation': {'rules': ['sensor:/livox/lidar=0.5', 'sensor:/Odometry=0.5', 'tf:*=0.5']},
-}
 STUB = """from launch import LaunchDescription
 
 

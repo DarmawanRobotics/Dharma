@@ -22,7 +22,7 @@ from launch_helpers import (
 import pytest
 import yaml
 
-from robot_bringup import bringup, launch_utils, stack, tmux
+from robot_bringup import bringup, launch_utils, params, stack, tmux
 
 CONTRACT = {'params_file', 'robot_params', 'use_sim_time', 'log_level'}
 
@@ -206,6 +206,17 @@ def test_a_listed_battery_entry_is_kept(packages, tmp_path):
     extra.write_text(yaml.safe_dump({stack.HEALTH_NODE: {'ros__parameters': params}}))
     actions = load_launch('robot.launch.py').launch_setup(context(params_file=str(extra)))
     assert health_topics(actions) == [*topics, '/Odometry:8.0']  # the robot file adds odometry
+
+
+@pytest.mark.parametrize('key', ['', '/', '/**/'])
+def test_health_defaults_under_any_node_key(packages, key):
+    # dharma_health's installed defaults re-keyed: '<node>' before H10, '/**/<node>' after it.
+    path = Path(launch_utils.share('dharma_health', 'config', 'health_params.yaml'))
+    launch = load_launch('robot.launch.py')
+    before = merged_parameters(launch.launch_setup(context()))[stack.HEALTH_NODE]
+    section = params.node_sections(bringup.load_params(str(path)))[stack.HEALTH_NODE]
+    path.write_text(yaml.safe_dump({key + stack.HEALTH_NODE: section}))
+    assert merged_parameters(launch.launch_setup(context()))[stack.HEALTH_NODE] == before
 
 
 def test_health_follows_the_robot_file_not_the_package_defaults(packages):
