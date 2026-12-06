@@ -54,6 +54,15 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- AUTO with partial coverage (owner decision, option A): a sector of the safety scan without
+  data stops the follower only when the motion would take the body into it, over the braking
+  distance and with the arc when turning, instead of stopping every motion. A robot with a
+  front-only scanner drives forward and refuses to back up; a scan without data in every
+  sector, or a stale one, still stops it. Directions a scan does not cover count as without
+  data. A replan with such sectors goes on unless the path starts into one. Before, any blocked
+  sector held the follower (`SCAN_BLIND`) and failed every replan. The control mux still
+  stops AUTO on such a scan (field `BLIND`); that is a change of its own.
+
 - **Breaking:** `path_follower_node` and `docking_node` refuse to start on a robot nobody
   measured (S1). They declare the robot profile with `declare_robot(measured=True)`
   (dharma_utils): when the robot parameters leave out `robot.base_height`,

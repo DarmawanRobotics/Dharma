@@ -78,8 +78,11 @@ or `AvoidancePolicy` (with a `Config` dataclass) and register it under the entry
    every `search.spacing`, smoothing when it stays clear.
 4. `navigation/set_path`, then `navigation/start`. Arrival is tested against the goal the plan
    really ends at. `BLOCKED` for `monitor.replan_after_sec` or `OFF_PATH` plans again with the
-   obstacles of the safety scan, up to `monitor.max_replans`; a blind or stale safety scan is
-   never read as clear (the goal fails). A replan waits up to `pose_wait_sec` for a fresh robot
+   obstacles of the safety scan, up to `monitor.max_replans`; a stale safety scan, or one
+   without data in every sector, is never read as clear (the goal fails). With only some
+   sectors without data (a 270° scanner, one of two lidars silent) the replan goes on, but a
+   path whose first stopping distance at full speed (`robot.limits`) would take the body,
+   turns included, into a direction without data is refused (the goal fails). A replan waits up to `pose_wait_sec` for a fresh robot
    pose, as `go_to` does. Every failure after `set_path` stops the follower.
 5. `planner/cancel` has its own callback group and is never blocked by a plan in progress; a
    cancel flag is checked between planning, `set_path` and `start`. `planner/plan` previews a
@@ -218,6 +221,12 @@ follower starts over on a new route from where the robot is.
   so the follower never plans a motion the mux refuses; the follower asks `control_node`
   (`control_mux_node`) for its field parameters once and logs an error when the guard is less
   cautious.
+- **Sectors without data** (blocked, NaN, or a scan that does not cover the full circle) count
+  as obstacles from the body edge outward in their direction, so in AUTO only the motion toward
+  them stops: a robot whose rear is not seen drives forward and refuses to back up. Turning is
+  limited by the sweep of the body into them, and a command whose braking arc (driving and
+  turning together) would take the body into one is refused. A rectangular body whose corners
+  lie in such sectors cannot turn there. With no sector with data the scan is blind.
 - **Command shaper**: robot envelope (x and y scaled together, `vy = 0` for diff robots),
   smoothing of yaw rate and sideways speed, slew limits from `robot.limits`, non-finite -> 0.
 
@@ -254,7 +263,7 @@ once, with the topic; NaN (not measured) is unknown without a warning.
 **Holds with a zero command every tick** (status message prefix): `TF_STARTING` (no pose yet),
 `TF_STALE` (older than `safety.tf_timeout_sec`; between `safety.tf_compensate_sec` and the
 timeout the pose is predicted forward with the odometry twist), `TF_CLOCK` (a pose from the
-future), `SCAN_STALE`, `SCAN_BLIND` (blocked sectors), `AVOIDANCE_STALE`, `EMERGENCY` (held for
+future), `SCAN_STALE`, `SCAN_BLIND` (no sector has data, or the scan is not in `robot.frames.base`), `AVOIDANCE_STALE`, `EMERGENCY` (held for
 `safety.emergency_release_sec`; a following, path-shifting robot is only held forward, see
 `path_shift.emergency_slide`). Stop, shutdown and a failing control tick publish zero.
 

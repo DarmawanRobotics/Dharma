@@ -72,7 +72,9 @@ class ReverseSteps:
         rev.seconds += inputs.dt
         travelled = rev.travelled(pose)
         command = Command(-cfg.reverse_speed, 0.0, 0.0)
-        rear = self.guard.limit(command, inputs.scan.guard_points, inputs.scan.blocked)
+        rear = self.guard.limit(
+            command, inputs.scan.guard_points, inputs.scan.blocked, inputs.scan.unseen
+        )
         timeout = TIMEOUT_FACTOR * rev.distance / cfg.reverse_speed + TIMEOUT_EXTRA_SEC
         note = ''
         if travelled >= rev.distance - DONE_TOLERANCE_M:

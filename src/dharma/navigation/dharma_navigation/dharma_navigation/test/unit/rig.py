@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 
 import numpy as np
@@ -53,6 +54,7 @@ class Rig:
         self.decisions = []
         self.commands = []
         self.sectors = 0  # > 0: the scan is a sector scan of that many sectors, as on the robot
+        self.unseen = None  # (from, to) deg: those sectors of the sector scan have no data
         self.emergency_zone = None  # (distance, cone_deg): avoidance's emergency from obstacles
 
     def scan(self) -> ScanInput:
@@ -62,8 +64,10 @@ class Rig:
         if not self.sectors:
             return ScanInput(local, self.blind, self.scan_age)
         data = sector_scan(local, self.sectors)
-        edges, centres = data.points(), data.points(edges=False)
-        return ScanInput(edges.points, self.blind, self.scan_age, centres.points)
+        if self.unseen is not None:
+            data = darken(data, *self.unseen)
+        view = data.view(self.robot.footprint, self.follower.guard.reach())
+        return ScanInput.of(view, self.blind or not view.seen, self.scan_age)
 
     def frontal(self) -> bool:
         """Return True when an obstacle is in emergency_zone (obstacle_avoidance_node's cone)."""
@@ -117,6 +121,14 @@ def sector_scan(points: np.ndarray, sectors: int, range_max: float = 8.0) -> Sec
         i = np.floor((np.arctan2(points[:, 1], points[:, 0]) + math.pi) / inc).astype(int)
         np.minimum.at(ranges, i % sectors, np.hypot(points[:, 0], points[:, 1]))
     return SectorScanData.of(-math.pi, inc, range_max, ranges)
+
+
+def darken(data: SectorScanData, start_deg: float, end_deg: float) -> SectorScanData:
+    """Return the scan with every sector centred from start_deg to end_deg (ccw) without data."""
+    centres = np.degrees(data.angles)
+    width = end_deg - start_deg
+    inside = ((centres - start_deg) % 360.0 < width % 360.0) | (width >= 360.0)
+    return replace(data, ranges=np.where(inside, math.nan, data.ranges))
 
 
 def front_scan(points: np.ndarray, sectors: int = 32, range_max: float = 8.0) -> SectorScanData:

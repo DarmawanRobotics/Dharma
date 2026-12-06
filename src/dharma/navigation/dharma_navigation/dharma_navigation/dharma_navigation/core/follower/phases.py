@@ -65,7 +65,7 @@ class Phases:
         self.shaper.hold_forward()
         scan = inputs.scan
         return self.guard.limit(
-            Command(0.0, command.vy, command.wz), scan.guard_points, scan.blocked
+            Command(0.0, command.vy, command.wz), scan.guard_points, scan.blocked, scan.unseen
         )
 
     def _route_end(self):

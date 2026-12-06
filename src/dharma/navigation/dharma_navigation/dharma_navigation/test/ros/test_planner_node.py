@@ -169,6 +169,24 @@ def test_blocked_replans_and_blind_scan_fails(ros):
         stop_rig(planner, world, spinner)
 
 
+def test_a_blind_rear_fails_a_replan_only_when_the_path_starts_backward(ros):
+    """A 270 deg scanner: a replan ahead goes on; one that starts into the blind rear fails."""
+    planner, world, follower, status, spinner = start_rig('planner_world_g')
+    try:
+        world.unseen = (135.0, 225.0)
+        time.sleep(0.3)
+        assert call(spinner, world.node, GoTo, 'planner/go_to', x=4.0, y=4.0, yaw=0.0).success
+        follower.state = NavigationStatus.BLOCKED
+        assert wait_for(lambda: len(follower.paths) == 2, 6.0), status.last.message
+        follower.state = NavigationStatus.FOLLOWING
+        assert call(spinner, world.node, GoTo, 'planner/go_to', x=0.8, y=4.0, yaw=math.pi).success
+        follower.state = NavigationStatus.BLOCKED
+        assert wait_for(lambda: last(status) == P.FAILED, 6.0)
+        assert 'without data' in status.last.message
+    finally:
+        stop_rig(planner, world, spinner)
+
+
 def test_a_replan_waits_for_the_robot_pose(ros):
     """A robot pose late at the replan (TF lag under load) is waited for, not a failed goal."""
     planner, world, follower, status, spinner = start_rig('planner_world_f')

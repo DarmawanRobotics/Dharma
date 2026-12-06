@@ -11,10 +11,12 @@ from dharma_navigation.core.config.follower import SafetyConfig
 from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.core.separation import separation_speed
 from dharma_navigation.core.sweep import swept_clearance
+from dharma_utils.math import Pose2D
 from dharma_utils.robot import RobotProfile
-from dharma_utils.safety import rotation_room, stopping_yaw_rate
+from dharma_utils.safety import rotation_room, stopping_distance, stopping_yaw_rate
 
 STALL_SPEED = 0.03
+ARC_STEPS = 24  # poses checked along the braking arc
 
 
 @dataclass(frozen=True)
@@ -53,10 +55,46 @@ class MotionGuard:
         """Return the highest speed (m/s) for the free distances of free()."""
         return min(self.allowed_speed(body), self.allowed_speed(band, self.config.pass_margin))
 
-    def limit(self, command: Command, points: np.ndarray, blocked: bool) -> Guarded:
-        """Return the command limited by obstacle points (robot frame) and blocked sectors."""
+    def reach(self) -> float:
+        """Return how far beyond the body (m) a point can limit a command at full speed."""
+        lim, cfg = self.robot.limits, self.config
+        speed = math.hypot(lim.max_vx, lim.max_vy)
+        braking = lim.reaction_time + speed / lim.max_decel
+        stop = stopping_distance(speed, lim.max_decel, lim.reaction_time)
+        margins = cfg.stop_margin + cfg.pass_margin + cfg.lateral_margin
+        return (
+            stop + cfg.human_speed * braking + margins + self.robot.footprint.circumscribed_radius
+        )
+
+    def sweeps(self, command: Command, points: np.ndarray) -> bool:
+        """Return True when the body, braking from command on its arc, covers a point."""
+        lim = self.robot.limits
+        speed, turn = math.hypot(command.vx, command.vy), abs(command.wz)
+        if len(points) == 0 or (speed <= 1e-6 and turn <= 1e-6):
+            return False
+        # braking keeps the curvature: the slower of the two stops sets the extent of the arc
+        horizon = lim.reaction_time + max(speed / lim.max_decel, turn / lim.max_yaw_accel) / 2.0
+        dt = horizon / ARC_STEPS
+        step, pose = Pose2D(command.vx * dt, command.vy * dt, command.wz * dt), Pose2D(0, 0, 0)
+        for _ in range(ARC_STEPS):
+            pose = pose @ step
+            if np.any(self.robot.footprint.contains(pose.inverse().apply(points))):
+                return True
+        return False
+
+    def limit(
+        self, command: Command, points: np.ndarray, blocked: bool, unseen: np.ndarray | None = None
+    ) -> Guarded:
+        """Return the command limited by obstacle points (robot frame) and directions unseen."""
         if blocked:
             return Guarded(Command(), 0.0, True)
+        guarded = self._limit(command, points)
+        if unseen is not None and self.sweeps(guarded.command, unseen):
+            stalled = math.hypot(command.vx, command.vy) > STALL_SPEED
+            return Guarded(Command(), 0.0, stalled)  # the arc enters a direction without data
+        return guarded
+
+    def _limit(self, command: Command, points: np.ndarray) -> Guarded:
         fp, limits = self.robot.footprint, self.robot.limits
         speed = math.hypot(command.vx, command.vy)
         vx, vy, clearance = command.vx, command.vy, math.inf
