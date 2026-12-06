@@ -23,6 +23,7 @@ from dharma_utils.io import valid_name as _valid_name
 TAGS_FILE, ROUTES_DIR = 'tags.json', 'routes'
 CONTENT = (MAP_YAML, MAP_IMAGE, TAGS_FILE)
 ARCHIVE_PREFIX = 'backup'
+INT32_MAX, FLOAT32_MAX = 2**31 - 1, 3.4028234663852886e38  # SiteTag.id, SiteTag.size
 
 
 def valid_name(name: str) -> bool:
@@ -35,10 +36,23 @@ def surveyed(tags: list[SiteTag]) -> int:
     return sum(t.pose is not None for t in tags)
 
 
+def out_of_range(tag: SiteTag) -> str:
+    """Return why a tag does not fit a SiteTag message (int32 id, float32 size), or ''."""
+    if tag.id > INT32_MAX:
+        return f'id {tag.id} is above {INT32_MAX}'
+    if tag.size > FLOAT32_MAX:
+        return f'size {tag.size} m is above {FLOAT32_MAX:.4g}'
+    return ''
+
+
 def declaration_problems(tags: list[SiteTag]) -> list[str]:
     """Return the tags that miss an id, family or size, and the ids two tags share."""
     out, seen = [], {}
     for tag in tags:
+        reason = out_of_range(tag)
+        if reason:
+            out.append(f'tag {tag.frame!r} left out of site/tags: {reason}')
+            continue
         declared = (('id', tag.id >= 0), ('family', tag.family), ('size', tag.size > 0.0))
         missing = [key for key, present in declared if not present]
         if missing:

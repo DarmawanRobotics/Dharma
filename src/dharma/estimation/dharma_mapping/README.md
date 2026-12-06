@@ -42,8 +42,9 @@ surveyed the tag. `site_manager_node` publishes the declarations of the active s
 `site/tags`, surveyed or not, and republishes when the site or the file changes (checked every
 `refresh_sec`). A tag without `id`, `family` or `size`, two tags with the same family and id, and
 an unknown family or role are notes in `site/status` when the site loads, and warnings in the log
-when the file changes. A site written before declarations existed needs one edit per tag. A
-mapping reset archives the tag poses and keeps the declarations in `tags.json`.
+when the file changes. A site written before declarations existed needs one edit per tag. A tag
+whose id is above 2147483647 (int32) or whose size is beyond float32 is a note and is left out of
+`site/tags`. A mapping reset archives the tag poses and keeps the declarations in `tags.json`.
 
 ## Nodes
 

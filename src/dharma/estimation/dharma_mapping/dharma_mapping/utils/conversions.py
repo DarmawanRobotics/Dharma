@@ -12,6 +12,7 @@ from dharma_interfaces.msg import LocalizationStatus, MappingStatus, SiteTag, Si
 from dharma_mapping.core.grid import LogOddsGrid
 from dharma_mapping.core.map_io import GridMap
 from dharma_mapping.core.session import Localization, LocState
+from dharma_mapping.core.site_store import out_of_range
 from dharma_utils import io
 
 
@@ -74,11 +75,12 @@ def mapping_status(
 
 
 def site_tags_msg(site: str, tags: list[io.SiteTag], stamp) -> SiteTags:
-    """Return the declared tags of a site as a SiteTags."""
+    """Return the declared tags of a site as a SiteTags (tags that do not fit are left out)."""
     msg = SiteTags(site=site)
     msg.header.stamp = stamp
     msg.tags = [
         SiteTag(frame=t.frame, id=int(t.id), family=t.family, size=float(t.size), role=t.role)
         for t in tags
+        if not out_of_range(t)
     ]
     return msg

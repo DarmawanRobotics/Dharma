@@ -15,7 +15,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   switch without reading files.
 - A tag without `id`, `family` or `size`, and two tags with the same family and id, are notes in
   `site/status` when a site loads and warnings when the file changes. A `tags.json` with poses
-  only still loads; each of its tags is named until it is declared.
+  only still loads; each of its tags is named until it is declared. A tag whose id does not fit
+  an int32 or whose size does not fit a float32 is named too and left out of `site/tags`, so it
+  can neither wrap onto another id nor stop the node.
 - `console.py` (entry point `dharma.console`): the nodes and their configurations for the
   Dharma console's menuconfig (dharma_console).
 
