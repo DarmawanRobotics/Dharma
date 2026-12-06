@@ -51,15 +51,19 @@ the package's own parameter file, the product's files (`layers`), `site` (the si
 file menuconfig writes) and `changed` (not saved yet). Setting a value back to the inherited one
 removes it from the site file, so the site file only holds what this robot changes.
 
-In every one of these files a node's section may be keyed `<node>`, `/<node>`, `/**/<node>`
-(the node under any namespace) or the node's full name `/<namespace>/<node>`, where
-`<namespace>` is the product's `namespace` (`--ns`); `/**` and `/<namespace>/**` hold what
-applies to every node. On Foxy a section in a product or site file reaches a node under a
-namespace only by its full name, so write such sections by hand as `/<namespace>/<node>`. A
-section under any other namespace (`/front/lidar`, `/rear/lidar`) is a node of its own. A
-section that already exists in the site file keeps its key when menuconfig edits it. A file may
-hold only one section per node: menuconfig refuses a file with two (say `<node>` and
-`/**/<node>`), because which one wins differs between distros and an edit would reach only one.
+In every one of these files a node's section may be keyed `/**/<node>` (the node under any
+namespace) or by the node's full name `/<namespace>/<node>`, where `<namespace>` is the product's
+`namespace` (`--ns`); `/**` and `/<namespace>/**` hold what applies to every node. Without a
+namespace, `<node>` and `/<node>` name the node too. Under a namespace they do not: on every
+distro ROS reads them as a node outside any namespace, so the menu shows such a section as the
+node `/<node>` of its own and reports it. Humble and Jazzy accept `/**/<node>` and the full name;
+Foxy accepts only the full name, so on a Foxy robot under a namespace key product and site file
+sections `/<namespace>/<node>`. A new section menuconfig writes for a robot under a namespace gets
+the full name, which every distro accepts; a section that already exists in the site file keeps
+its key when menuconfig edits it. A section under any other namespace (`/front/lidar`,
+`/rear/lidar`) is a node of its own. A file may hold only one section per node: menuconfig
+refuses a file with two (say `<node>` and `/**/<node>`), because which one wins differs between
+distros and an edit would reach only one.
 
 A tap selects a line, a second tap on it opens or edits it (`Enter`); the buttons are
 `[Save]`, `[Find]`, `[Help]`, `[Default]`, `[Back]`, `[Monitor]` and `[Quit]`. Dialogs take taps

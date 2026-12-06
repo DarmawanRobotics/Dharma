@@ -59,6 +59,20 @@ def read_text(path: str) -> str:
         return f.read()
 
 
+def outside_namespace(layers, site_values: dict, product: Product, nodes) -> list[str]:
+    """Return a problem for every <node> or /<node> section that misses the robot's namespace."""
+    ns = product.namespace.strip().strip('/')
+    files = [(layer.path, layer.params) for layer in layers]
+    files.append((product.site_file, site_values))
+    return [
+        f'{path}: section "{key[1:]}" does not reach {key[1:]} under /{ns}; '
+        f'key it /{ns}/{key[1:]} or /**/{key[1:]}'
+        for path, params in files
+        for key in params
+        if ns and key.startswith('/') and key[1:] in nodes
+    ]
+
+
 def open_session(product: Product, share_dir: Callable[[str], str], found=None) -> ConfigSession:
     """Load the registry, the layers, the site file and the env file."""
     registry = discover(share_dir, found)
@@ -76,6 +90,7 @@ def open_session(product: Product, share_dir: Callable[[str], str], found=None) 
         site_values = parse_params(yaml.safe_load(text), product.site_file, product.namespace)
     except (ParamsError, yaml.YAMLError) as error:
         raise ParamsError(f'{product.site_file}: {error}') from error
+    problems += outside_namespace(layers, site_values, product, registry.nodes)
     store = ConfigStore(registry, Layers(layers), site_values, product.hide)
     env = None
     if product.env_file:

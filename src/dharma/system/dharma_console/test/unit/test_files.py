@@ -62,7 +62,27 @@ def test_a_section_of_another_namespace_is_left_alone():
     assert not site.remove('lidar', 'missing')
     assert site.text() == (
         '/front/lidar:\n  ros__parameters:\n    frame: f\n'
-        'lidar:\n  ros__parameters:\n    frame: x\n'
+        '/m20/lidar:\n  ros__parameters:\n    frame: x\n'
+    )
+
+
+def test_a_new_section_under_a_namespace_gets_the_node_full_name():
+    site = SiteFile('n:\n  ros__parameters:\n    a: 1\n', 'm20')
+    site.set('n', 'b', 2)
+    assert site.text() == (
+        'n:\n  ros__parameters:\n    a: 1\n/m20/n:\n  ros__parameters:\n    b: 2\n'
+    )
+    plain = SiteFile()
+    plain.set('n', 'b', 2)
+    assert plain.text() == 'n:\n  ros__parameters:\n    b: 2\n'
+
+
+def test_a_new_section_of_a_node_outside_the_namespace_keeps_its_name():
+    site = SiteFile('', 'm20')
+    site.set('/k', 'a', 1)
+    site.set('front/lidar', 'b', 2)
+    assert site.text() == (
+        '/k:\n  ros__parameters:\n    a: 1\n/front/lidar:\n  ros__parameters:\n    b: 2\n'
     )
 
 

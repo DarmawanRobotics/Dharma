@@ -32,9 +32,13 @@ versions follow [SemVer](https://semver.org).
   `/**/<namespace>/<node>`, where `<namespace>` is the product's `namespace` (`--ns`), counts as
   that node's section, and `/<namespace>/**` as the section for every node. Until now such a
   section was not matched to its node, so the menu showed the value of a lower file or the
-  dataclass default. Foxy matches a section only by `/**` or the node's full name, so on Foxy a product or
-  site file section for a node under a namespace has to use this form. A section under any other
-  namespace, such as `/front/lidar` beside `/rear/lidar`, stays a node of its own.
+  dataclass default. A section under any other namespace, such as `/front/lidar` beside
+  `/rear/lidar`, stays a node of its own.
+- menuconfig: for a robot under a namespace, a `<node>` or `/<node>` section no longer counts as
+  that node's section, and menuconfig reports it. On every distro ROS reads such a key as a node
+  outside any namespace, so until now the menu showed a value the robot never got. A new section
+  menuconfig writes for a robot under a namespace is keyed `/<namespace>/<node>`, which Foxy,
+  Humble and Jazzy all accept; until now it was keyed `<node>` and did not reach the node.
 - menuconfig: a parameter file with two sections of one node (for example `<node>` and
   `/**/<node>`) is refused with an error naming both keys. Until now their values were merged,
   so the menu could show a value the robot does not get, and an edit or a reset reached only one

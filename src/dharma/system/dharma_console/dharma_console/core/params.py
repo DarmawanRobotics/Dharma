@@ -25,12 +25,27 @@ class Layer:
 
 
 def node_key(name: str, namespace: str = '') -> str:
-    """Return the node of a <node>, /**/<node> or /<namespace>/<node> section; /** as WILDCARD."""
+    """Return the node of a section key; /** as WILDCARD, /<node> if it misses the namespace."""
     key = str(name).strip().lstrip('/')
-    key = key[3:] if key.startswith('**/') else key
-    prefix = f'{namespace.strip().strip("/")}/'
-    key = key[len(prefix) :] if prefix != '/' and key.startswith(prefix) else key
+    wild = key.startswith('**/')
+    key = key[3:] if wild else key
+    ns = namespace.strip().strip('/')
+    if ns and key.startswith(f'{ns}/'):
+        key = key[len(ns) + 1 :]
+    elif ns and not wild and key != '**' and '/' not in key:
+        # ROS reads <node> and /<node> as the node outside any namespace.
+        return f'/{key}'
     return WILDCARD if key == '**' else key
+
+
+def section_name(node: str, namespace: str = '') -> str:
+    """Return the key of a new section of a node: /<namespace>/<node> under a namespace."""
+    ns = namespace.strip().strip('/')
+    if node == WILDCARD:
+        return '/**'
+    if '/' in node:
+        return node if node.startswith('/') else f'/{node}'
+    return f'/{ns}/{node}' if ns else node
 
 
 def flatten(values: dict, prefix: str = '') -> dict[str, Any]:

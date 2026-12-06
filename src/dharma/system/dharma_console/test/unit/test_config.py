@@ -114,6 +114,32 @@ def test_a_full_name_section_belongs_to_its_node_in_the_robot_namespace():
     assert data == {'n': {'a': 1}, 'k': {'b': 2}, 'other/n': {'c': 3}, '*': {'d': 4}}
 
 
+def test_a_bare_section_is_not_the_node_under_a_namespace():
+    data = parse_params(
+        {
+            'n': {'ros__parameters': {'a': 1}},
+            '/k': {'ros__parameters': {'b': 2}},
+            '/m20/n': {'ros__parameters': {'c': 3}},
+        },
+        namespace='m20',
+    )
+    assert data == {'/n': {'a': 1}, '/k': {'b': 2}, 'n': {'c': 3}}
+
+
+def test_the_session_reports_a_bare_section_under_a_namespace(tmp_path):
+    files = write_files(tmp_path)
+    product = Product(site_file=files['site'], namespace='m20')
+    s = open_session(product, lambda pkg: files['share'], [FakeEntry('demo', provider)])
+    rate = option(s, 'demo_node:rate_hz')
+    assert (s.store.value(rate), s.store.source(rate)) == (10.0, 'default')
+    assert any(
+        p.startswith(files['site']) and '"demo_node"' in p and '/m20/demo_node' in p
+        for p in s.problems
+    )
+    s.store.set(rate, 25.0)
+    assert s.site_text().endswith('/m20/demo_node:\n  ros__parameters:\n    rate_hz: 25.0\n')
+
+
 def test_nodes_of_one_name_in_other_namespaces_stay_apart():
     data = parse_params(
         {

@@ -8,7 +8,7 @@ from typing import Any
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 
-from dharma_console.core.params import node_key
+from dharma_console.core.params import node_key, section_name
 
 PARAMS = 'ros__parameters'
 
@@ -62,7 +62,8 @@ class SiteFile:
         return stream.getvalue()
 
     def _section_key(self, node: str):
-        node = node_key(node, self.namespace)
+        # A node name without a leading '/' is already the node, as node_key returns it.
+        node = node_key(node, self.namespace) if node.startswith('/') else node
         return next((k for k in self.data if node_key(k, self.namespace) == node), None)
 
     def _params(self, node: str, create: bool) -> CommentedMap | None:
@@ -70,7 +71,7 @@ class SiteFile:
         if key is None:
             if not create:
                 return None
-            key = node
+            key = node if node.startswith('/') else section_name(node, self.namespace)
             self.data[key] = CommentedMap()
         section = self.data[key]
         if not isinstance(section, dict):
