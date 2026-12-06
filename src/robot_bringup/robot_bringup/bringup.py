@@ -13,6 +13,7 @@ from dharma_utils.io import valid_name
 from dharma_utils.robot import RobotProfile, Sensors
 from dharma_utils.robot.sensors import known_names
 from dharma_utils.robot.sensors import read as read_sensors
+from robot_bringup.params import WILDCARD, flatten, merge, node_name, node_sections
 
 DEFAULT_ROBOT_NS = 'robot'
 ODOMETRY_METHODS = ('fast_lio', 'leg_kilo', 'external')  # external: simulator, own estimator
@@ -22,7 +23,6 @@ DRIVER_RE = re.compile(
     r'^([A-Za-z][A-Za-z0-9_]*)(?:/([A-Za-z0-9_.-]+\.launch\.(?:py|xml|yaml)))?$'
 )
 DEFAULT_DRIVER_LAUNCH = 'bringup.launch.py'
-WILDCARD = '/**'
 ROBOT_PREFIX = 'robot.'
 BRINGUP_SECTION = 'bringup'  # launch-only facts of the robot file (no node reads it)
 # The bringup section's parameters: the robot's URDF, launch files and executables to start.
@@ -121,18 +121,6 @@ def load_params(path: str) -> dict:
     return data
 
 
-def flatten(values: dict, prefix: str = '') -> dict:
-    """Return nested parameters as dotted names: {'a': {'b': 1}} -> {'a.b': 1}."""
-    flat = {}
-    for key, value in values.items():
-        name = f'{prefix}{key}'
-        if isinstance(value, dict):
-            flat.update(flatten(value, f'{name}.'))
-        else:
-            flat[name] = value
-    return flat
-
-
 def robot_description(path: str) -> tuple[RobotProfile, Sensors]:
     """Read and validate the robot file: the profile and the sensors of its '/**' section."""
     data = load_params(path)
@@ -218,8 +206,8 @@ def description_conflicts(profile: RobotProfile, robot_ns: str, odometry: str | 
 
 def unknown_sections(data: dict, nodes: list[str]) -> list[str]:
     """Return the sections of a parameter file that match no started node (typos)."""
-    known = {n.lstrip('/') for n in nodes}
-    return [name for name in data if name != WILDCARD and name.lstrip('/') not in known]
+    known = {node_name(n) for n in nodes}
+    return [name for name in data if name != WILDCARD and node_name(name) not in known]
 
 
 def shared_parameters(data: dict) -> list[str]:
@@ -230,23 +218,12 @@ def shared_parameters(data: dict) -> list[str]:
     return sorted(k for k in params if not k.startswith(ROBOT_PREFIX))
 
 
-def merge(base: dict, extra: dict) -> dict:
-    """Return base with extra merged in, recursively; extra wins (lists are replaced)."""
-    out = dict(base)
-    for key, value in extra.items():
-        if isinstance(value, dict) and isinstance(out.get(key), dict):
-            out[key] = merge(out[key], value)
-        else:
-            out[key] = value
-    return out
-
-
 def merge_files(paths: list[str]) -> dict:
     """Merge parameter files in order (later files win, parameter by parameter)."""
     data: dict = {}
     for path in paths:
         if path:
-            data = merge(data, load_params(path))
+            data = merge(data, node_sections(load_params(path)))
     return data
 
 

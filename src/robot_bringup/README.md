@@ -63,7 +63,7 @@ What the launch does:
    A description that does not fit the preset, or lists more than one LiDAR, stops the launch.
 3. Merges the derived parameters, `config/stack.yaml` (+ `config/sim.yaml`) and `params_file`
    into one parameter file (later wins, parameter by parameter; a file that sets a derived
-   parameter is reported), adds every started node to the health monitor's `nodes.expected`
+   parameter is reported; a section keyed `/**/<node>` or `/<node>` is the section `<node>`), adds every started node to the health monitor's `nodes.expected`
    (names already listed there, e.g. the driver's, are kept) and the driver's battery
    `/<robot_ns>/battery:0.5:0` to its `sensors.topics` (unless that topic is listed already), and
    reports sections that match no node (typos) and `/**` parameters besides `robot.*`: Foxy

@@ -98,7 +98,9 @@ versions follow [SemVer](https://semver.org).
   LiDAR. `config/stack.yaml` no longer sets health's `sensors.topics` and `degradation.rules`:
   `robot.launch.py` derives them, and the tmux robot layout, which starts health without the
   bringup, keeps `dharma_health`'s defaults. A stack or `params_file` entry for a derived
-  parameter still wins, with a warning. The values
+  parameter still wins, with a warning. A node section keyed `/**/<node>` or `/<node>` (as the
+  namespaced presets write it) is merged into the section `<node>`, so it is neither reported as
+  a typo nor escapes that warning. The values
   for today's robot equal the previous ones; `sim.launch.py` derives nothing.
 - **Breaking:** the bringup checks the description in the robot file (`bringup.robot_description`)
   and stops the launch, naming the parameter, on a section of an unlisted sensor, an unknown

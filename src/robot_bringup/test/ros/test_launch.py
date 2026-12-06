@@ -281,8 +281,11 @@ def test_robot_launch_wires_the_estimator_preset(packages):
         'camera_init',
         'livox_imu_frame',
     )
-    monitor = [v for k, v in data.items() if k.split('/')[-1] == 'odometry_monitor_node']
-    assert any(m['ros__parameters'].get('restart', {}).get('at_origin') for m in monitor)
+    # The preset's node sections ('<node>' or '/**/<node>') merge into one section per node.
+    assert data['odometry_monitor_node']['ros__parameters']['restart']['at_origin'] is True
+    assert not [k for k in data if k != '/**' and '/' in k], list(data)
+    notes = [text(a.msg) for a in actions if isinstance(a, LogInfo)]
+    assert not [n for n in notes if 'no node is called' in n], notes
     arguments = include_arguments(actions, 'dharma_odometry')
     robot = bringup.load_params(arguments['robot_params'])['/**']['ros__parameters']['robot']
     assert robot['odometry']['topic'] == '/Odometry'  # the preset's, for every node

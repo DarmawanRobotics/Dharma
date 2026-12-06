@@ -212,3 +212,20 @@ def test_unite_keeps_the_product_entry():
         '/extra:1.0',
         '/Odometry:8.0',
     ]
+
+
+def test_wildcard_node_sections_count_as_the_node(tmp_path):
+    # Presets and stack files may key a node '/**/<node>' (runs under any namespace) or '/<node>'.
+    restart = {'ros__parameters': {'restart': {'at_origin': True}}}
+    preset = {'/**/odometry_monitor_node': restart}
+    assert wiring.preset_nodes(preset) == {'odometry_monitor_node': restart}
+    derived = {'grid_mapper_node': {'ros__parameters': {'cloud_topic': '/derived'}}}
+    stack = {'/**/grid_mapper_node': {'ros__parameters': {'cloud_topic': '/mine'}}}
+    assert wiring.overridden(derived, stack) == ['grid_mapper_node cloud_topic']
+    assert bringup.unknown_sections(stack, ['/grid_mapper_node']) == []
+    first, second = tmp_path / 'a.yaml', tmp_path / 'b.yaml'
+    first.write_text(yaml.safe_dump({'grid_mapper_node': {'ros__parameters': {'a': 1, 'b': 1}}}))
+    second.write_text(yaml.safe_dump({'/grid_mapper_node': {'ros__parameters': {'b': 2}}}))
+    merged = bringup.merge_files([str(first), str(second)])
+    assert merged == {'grid_mapper_node': {'ros__parameters': {'a': 1, 'b': 2}}}
+    assert wiring.node_sections({'/**': {}, '/**/ns/x': {}}) == {'/**': {}, '/**/ns/x': {}}
