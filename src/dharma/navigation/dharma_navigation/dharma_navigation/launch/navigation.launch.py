@@ -29,6 +29,7 @@ def _nodes(context):
         'docking_node': [('battery', arg('battery_topic'))],
     }
     overrides = {'path_loader_node': {'sites_dir': arg('sites_dir')}}
+    docking = dl.boolean(arg('docking'), 'docking')
     return [
         dl.node(
             package='dharma_navigation',
@@ -46,6 +47,7 @@ def _nodes(context):
             ros_arguments=['--log-level', arg('log_level') or 'info'],
         )
         for name in NODES
+        if docking or name != 'docking_node'
     ]
 
 
@@ -59,6 +61,9 @@ def generate_launch_description():
             ),
             DeclareLaunchArgument('use_sim_time', default_value='', description='true | false'),
             DeclareLaunchArgument('log_level', default_value='info'),
+            DeclareLaunchArgument(
+                'docking', default_value='true', description='start docking_node: true | false'
+            ),
             DeclareLaunchArgument(
                 'sites_dir', default_value='', description='routes directory; empty: the default'
             ),
