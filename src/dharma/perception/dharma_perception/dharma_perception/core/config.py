@@ -260,6 +260,12 @@ class PerceptionConfig:
         problems = []
         for name in ('front', 'safety', 'filter'):
             problems += [f'{name}.{p}' for p in getattr(self, name).validate()]
+        if self.input.type == 'laserscan':  # one point per ray: k 2 loses a leg one ray hits
+            problems += [
+                f'{name}.k must be 1 with input.type laserscan (one point per ray)'
+                for name in ('front', 'safety')
+                if getattr(self, name).k > 1
+            ]
         return problems
 
 

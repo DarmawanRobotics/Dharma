@@ -315,8 +315,9 @@ def at(scan: SectorScan, degrees: float) -> float:
 
 
 def scanner(**params) -> Rig:
-    """A rig whose input is a LaserScan on /test/scan."""
-    return Rig(**{'input.type': 'laserscan', 'input.pointcloud_topic': '/test/scan', **params})
+    """A rig whose input is a LaserScan on /test/scan (k 1: one point per ray)."""
+    scan = {'input.type': 'laserscan', 'input.pointcloud_topic': '/test/scan'}
+    return Rig(**scan, **{'front.k': 1, 'safety.k': 1, **params})
 
 
 def test_laserscan_input_gives_a_safety_scan_and_an_empty_scan_blocks():

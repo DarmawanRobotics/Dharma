@@ -95,7 +95,9 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    set is moved to the newest set's pose through odom. Several sets block when one has no odom
    pose or is older than `input.timeout_sec` relative to the newest. Each sector's range is the
    `k`-th nearest point (`front.k`, `safety.k`, default 2): a single dust return does not stop
-   the robot; a sector with fewer than k points is free.
+   the robot; a sector with fewer than k points is free. A 2D scan gives one point per ray, so a
+   thin obstacle (a table leg, a pole) may be hit by one ray only: with `input.type: laserscan`
+   both `k` must be 1, and the node refuses to start otherwise.
 7. **Obstacle memory.** Confirmed safety points are kept in the odom frame for
    `memory.memory_sec` and merged into the safety scan while they are hidden below the lowest
    beam (`memory.lower_fov_deg`) of every sensor. An odometry jump clears the memory, and so
@@ -183,7 +185,7 @@ parameters found in the files.
 | `input.frame`                                                             | `livox_frame`                                 | sensor frame when the header has none                                                                                |
 | `input.timeout_sec`                                                       | `0.5`                                         | no usable cloud this long: BLOCKED                                                                                   |
 | `front.num_sectors` / `fov_deg` / `range_max` / `k`                       | `32` / `180` / `8.0` / `2`                    | avoidance scan, centred ahead; `fov_deg: 360` with `num_sectors: 72` for 360 deg avoidance (reversing)               |
-| `safety.enabled` / `num_sectors` / `range_max` / `k`                      | `true` / `72` / `4.0` / `2`                   | protective field scan                                                                                                |
+| `safety.enabled` / `num_sectors` / `range_max` / `k`                      | `true` / `72` / `4.0` / `2`                   | protective field scan; `laserscan`: `k: 1` in both scans                                                             |
 | `filter.level_source`                                                     | `tf`                                          | `tf`: level with odom -> base (missing: BLOCKED); `none`: base assumed level                                         |
 | `filter.height_min` / `height_max`                                        | `0.10` / `1.60`                               | band above the floor (m)                                                                                             |
 | `filter.self_margin`                                                      | `0.05`                                        | footprint margin of the self filter (m)                                                                              |
