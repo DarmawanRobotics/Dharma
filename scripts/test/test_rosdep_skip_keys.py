@@ -15,6 +15,8 @@ FILES = [
     'scripts/setup.sh',
 ]
 VENDOR = {'livox_ros_driver2', 'fast_lio', 'legkilo'}  # source packages, not always checked out
+# An install command, not a comment that names loguru (apt install, apt_install, pip install).
+INSTALL = re.compile(r'(apt(-get)?[ _]install[^\n]*python3-loguru|pip3? install[^\n]*loguru)')
 
 
 def skip_keys(name: str) -> list[str]:
@@ -31,7 +33,8 @@ def test_skip_keys_are_vendor_packages_only(name):
 @pytest.mark.parametrize('name', [*FILES[:3], 'scripts/provision.sh'])
 def test_loguru_is_still_installed(name):
     """dharma_utils imports loguru as an optional undeclared import: it is installed by hand."""
-    assert 'loguru' in (ROOT / name).read_text(encoding='utf-8'), name
+    text = (ROOT / name).read_text(encoding='utf-8')
+    assert INSTALL.search(text), name
 
 
 def test_no_manifest_declares_loguru():
