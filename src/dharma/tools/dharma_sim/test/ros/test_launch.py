@@ -43,11 +43,9 @@ def configured(monkeypatch, **values):
     return nodes[0]['parameters'], actions
 
 
-def with_defaults(params: list) -> list:
-    """Return params with config/sim.yaml (or Foxy's renamed copy of it) as DEFAULTS."""
-    sections = yaml.safe_load(Path(params[0]).read_text()).values()
-    assert list(sections) == list(yaml.safe_load(DEFAULTS.read_text()).values())
-    return [str(DEFAULTS), *params[1:]]
+def files_as_given(monkeypatch):
+    """Make the launch pass the files themselves (Foxy's per-node copies: the H10 test)."""
+    monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', True)
 
 
 def test_parameter_files_in_order_and_empty_arguments_never_override(monkeypatch, tmp_path):
@@ -55,11 +53,11 @@ def test_parameter_files_in_order_and_empty_arguments_never_override(monkeypatch
     robot, extra = tmp_path / 'robot.yaml', tmp_path / 'extra.yaml'
     robot.write_text('{}')
     extra.write_text('{}')
+    files_as_given(monkeypatch)
     params, _ = configured(monkeypatch)
-    # S1: no robot_params, the simulated robot
-    assert with_defaults(params) == [str(DEFAULTS), str(ROBOT)]
+    assert params == [str(DEFAULTS), str(ROBOT)]  # S1: no robot_params, the simulated robot
     params, _ = configured(monkeypatch, robot_params=str(robot), params_file=str(extra))
-    assert with_defaults(params) == [str(DEFAULTS), str(robot), str(extra)]
+    assert params == [str(DEFAULTS), str(robot), str(extra)]
     params, _ = configured(monkeypatch, world='w', robot_ns=' ')
     assert params[-1] == {'world_file': 'w'}
 
@@ -69,9 +67,9 @@ def test_use_sim_time_takes_every_boolean_word(monkeypatch):
     for word, value in (('on', True), ('1', True), ('yes', True), ('False', False)):
         params, _ = configured(monkeypatch, use_sim_time=word)
         assert params[-1] == {'use_sim_time': value}, word
+    files_as_given(monkeypatch)
     params, _ = configured(monkeypatch)
-    # empty: the parameter files decide
-    assert with_defaults(params) == [str(DEFAULTS), str(ROBOT)]
+    assert params == [str(DEFAULTS), str(ROBOT)]  # empty: the parameter files decide
 
 
 def test_a_word_that_is_not_a_boolean_stops_the_launch(monkeypatch):
@@ -196,12 +194,11 @@ def test_a_node_under_a_namespace_reads_the_defaults_file(
     """H10: sim_robot_node reads config/sim.yaml under any namespace, also on Foxy (rewrite)."""
     if not rewrite and not dl.WILDCARD_SECTIONS:
         pytest.skip("Foxy's rcl reads no '/**/<node>' section: the launch always rewrites")
-    # rewrite: Foxy's way, the '/**/sim_robot_node' section goes under the node's full name
+    # rewrite: Foxy's way, the node gets its own copy of the file with the section under '/**'
     monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', not rewrite)
     params, _ = configured(monkeypatch, scenario='drift', ros_namespace=namespace)
     sections = list(yaml.safe_load(Path(params[0]).read_text()))
-    full = f'/{namespace}/sim_robot_node' if namespace else '/sim_robot_node'
-    assert sections == [full if rewrite else '/**/sim_robot_node']
+    assert sections == ['/**' if rewrite else '/**/sim_robot_node']
     compat.init()
     try:
         probe = rclpy.create_node(

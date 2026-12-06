@@ -199,10 +199,11 @@ ros2 topic pub --once /sim/obstacles geometry_msgs/msg/PoseArray "{poses: [{posi
 with one stop point; `site:=` copies it into the site's `routes/`. On Foxy, entries under a
 node's name win over `/**` entries whatever the file order: to change a value of `config/sim.yaml`
 in `params_file`, write it under `sim_robot_node`. Foxy's rclpy matches only `/**` and the exact
-node name, so on Foxy the launch hands the node a copy of `config/sim.yaml` with the section
-under the node's full name (`/sim_robot_node`, or `/r1/sim_robot_node` under a namespace pushed
-with `PushRosNamespace`), and writes the launch arguments under that name too, so that they
-still win (`dharma_utils.ros.launch.parameters(..., namespace=)`).
+node name, so on Foxy the launch hands the node its own copy of `config/sim.yaml` (and of each
+parameter file with a `/**` section) with the values under `/**`, resolved as Humble and Jazzy
+resolve them. It writes the launch arguments under the node's full name (`/sim_robot_node`, or
+`/r1/sim_robot_node` under a namespace pushed with `PushRosNamespace`), so that they still win
+(`dharma_utils.ros.launch.parameters(..., namespace=)`).
 
 ## Build
 
