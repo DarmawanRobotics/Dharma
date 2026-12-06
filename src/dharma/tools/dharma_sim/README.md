@@ -144,10 +144,11 @@ odometry_restarts: [40.0] # FAST-LIO restarts: camera_init at the current pose
 
 Typed parameters with ranges and descriptions (`ros2 param describe /sim_robot_node <name>`);
 the robot (kinematics, footprint, base_height, limits, frames) comes from the shared `robot.*`
-profile. Defaults: [config/sim.yaml](config/sim.yaml). Without `robot_params:=` the launch passes
-[config/robot.yaml](config/robot.yaml), the simulated robot: it writes out every measured field
-(`base_height`, `footprint.*`, `limits.*`), because the stack does not start on placeholders for
-the body and the brakes. The tests take the robot from the same file.
+profile. Defaults: [config/sim.yaml](config/sim.yaml), its section keyed `/**/sim_robot_node`
+so that it applies to the node under any namespace (`/r1/sim_robot_node`). Without
+`robot_params:=` the launch passes [config/robot.yaml](config/robot.yaml), the simulated robot:
+it writes out every measured field (`base_height`, `footprint.*`, `limits.*`), because the stack
+does not start on placeholders for the body and the brakes. The tests take the robot from the same file.
 
 The Dharma console's menuconfig ([dharma_console](https://github.com/DarmawanRobotics/dharma_console))
 lists these parameters, typed and checked (`console.py`, entry point `dharma.console`).
@@ -195,9 +196,42 @@ ros2 topic pub --once /sim/obstacles geometry_msgs/msg/PoseArray "{poses: [{posi
 | `rviz`                       | `false`                 | RViz with the [dharma_rviz](https://github.com/DarmawanRobotics/dharma_rviz) layout (a boolean word) |
 
 [config/routes/mall_loop.csv](config/routes/mall_loop.csv) is a taught loop of the mall world
-with one stop point; `site:=` copies it into the site's `routes/`. On Foxy, entries under a
-node's name win over `/**` entries whatever the file order: to change a value of `config/sim.yaml`
-in `params_file`, write it under `sim_robot_node`.
+with one stop point; `site:=` copies it into the site's `routes/`.
+
+Where a `params_file` override wins. The node gets, in this order, `config/sim.yaml` (section
+`/**/sim_robot_node`), the robot profile (`config/robot.yaml` or `robot_params:=`, section
+`/**`), `params_file`, then the set launch arguments. Humble and Jazzy rcl keep one section per
+name across all the files: a later file's values are laid over the section of the same name, and
+the sections are applied in the order their names first appear. The last applied value wins.
+
+| Section in `params_file` | Applied                | `sim.yaml` keys | `robot.*` keys            |
+| ------------------------ | ---------------------- | --------------- | ------------------------- |
+| `/**`                    | the profile's, last    | wins            | wins                      |
+| `/r1/sim_robot_node`     | after `/**`            | wins            | wins (only under `r1`)    |
+| `/**/sim_robot_node`     | first, before `/**`    | wins            | refused: the launch stops |
+| `sim_robot_node`         | only for the root node | ignored in `r1` | ignored in `r1`           |
+
+So write overrides under `/**`, or change `robot.*` values in the robot profile itself. rcl
+would ignore a key under `/**/sim_robot_node` that the profile (or any `/**` section of the same
+or an earlier file) also sets: every measured `robot.*` key, the limits included. The same holds
+for any other section that matches the node and that a file names before its first `/**`
+section: the full name (`/r1/sim_robot_node`), a wildcard name (`/*/sim_robot_node`, `/r1/*`;
+`*` is one name, `**` any number) or the same name written as nested keys. So the launch reads the files first and stops with a `ValueError` that names the file,
+the keys and the section, and says to put them in the robot file's `/**` section or under `/**`
+in a later file, instead of running on the profile's values; a key no `/**` section sets
+(`seed` above) still works there. Foxy's rclpy matches only `/**` and
+the exact full name, and applies the full name over `/**` whatever the file order. So on Foxy the
+launch hands the node its own copy of each parameter file with a `/**` or `/**/` section, the
+values resolved as above and put under `/**` (`dharma_utils.ros.launch.parameters`), so the
+table holds on Foxy, Humble and Jazzy (`test_where_a_params_file_override_wins`).
+
+The launch arguments come last and win on every distro: launch_ros writes them under the node's
+full name when a namespace is pushed, and dharma_utils also writes them in a file under the full
+name, so on Foxy they beat a full-name section at the root too. The launch passes the namespace
+the node gets (its own, or the one pushed with `PushRosNamespace`) to
+`dharma_utils.ros.launch.parameters(..., namespace=)`, so that this file and the check of the
+Foxy copies use the real full name: on Foxy a parameter file that names the node both as
+`/**/sim_robot_node` and as `/r1/sim_robot_node` stops the launch with a `ValueError`.
 
 ## Build
 

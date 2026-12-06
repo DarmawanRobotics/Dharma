@@ -79,9 +79,30 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   `robot_ns:=robot`. RViz's remaps follow the same rule: with an empty `robot_ns` it uses the
   relative names. The default of `sites_dir` is named once, as `dharma_sim.utils.files.SITES_DIR`
   (`/tmp/dharma_sim/sites`, unchanged), so a bringup can import it instead of restating it.
+- **Breaking:** the launch reads the given parameter files and stops with a `ValueError` when a
+  `/**/sim_robot_node` section, or any other section that matches the node (its full name such
+  as `/r1/sim_robot_node`, a wildcard name such as `/*/sim_robot_node` or `/r1/*`, or the same
+  name written as nested keys) seen before the first `/**` section, sets a key that a `/**` section of the same or an earlier
+  file also sets: every measured `robot.*` key of the robot profile. The error names the file,
+  the keys and the section, and says to put them in the robot file's `/**` section or under
+  `/**` in a later file. rcl applies the sections in the order their names first appear and
+  `config/sim.yaml` names `/**/sim_robot_node` first, so such an override, a lowered
+  `robot.limits.max_vx` for example, would silently lose to the profile; before this release a
+  `robot.*` value under `/**/sim_robot_node` won. A key no `/**` section sets (`seed`) still
+  works there. The old Foxy advice (a plain `sim_robot_node` section) reaches only a node in the
+  root namespace.
 
 ### Fixed
 
+- `config/sim.yaml` keys its node section as `/**/sim_robot_node` instead of `sim_robot_node`.
+  A plain node name matches only a node without namespace, so a simulator pushed into a namespace
+  (`/r1/sim_robot_node`) silently ran on its declared defaults instead of the package's file.
+  Foxy does not match such a section, so there the launch hands the node its own copy of each
+  such file with the section under `/**` (`dharma_utils.ros.launch.parameters`; needs
+  dharma_utils with #28). The launch passes the node's namespace (`namespace=`), so that
+  dharma_utils checks the files against the node's real full name: on Foxy a file that names the
+  node both as `/**/sim_robot_node` and as `/r1/sim_robot_node` stops the launch. The launch
+  arguments win as before.
 - Relative topic names: the FAST-LIO outputs are `Odometry` and `cloud_registered_body` (were
   `/Odometry` and `/cloud_registered_body`) and the `imu_topic` default is `livox/imu` (was
   `/livox/imu`). In the root namespace nothing changes; in a namespace the simulator publishes

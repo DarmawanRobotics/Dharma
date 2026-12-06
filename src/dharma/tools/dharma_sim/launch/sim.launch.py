@@ -8,6 +8,7 @@ from ament_index_python.packages import PackageNotFoundError, get_package_share_
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+import yaml
 
 from dharma_sim.core.site_fixture import write_site
 from dharma_sim.core.world import World
@@ -50,6 +51,66 @@ def rviz_node(ns: str) -> Node:
     )
 
 
+def _keys(section) -> set[str]:
+    """Return the dotted parameter names a YAML section's ros__parameters set."""
+    names, todo = set(), [('', (section or {}).get('ros__parameters') or {})]
+    while todo:
+        prefix, values = todo.pop()
+        for name, value in values.items():
+            key = f'{prefix}{name}'
+            if isinstance(value, dict):
+                todo.append((f'{key}.', value))
+            else:
+                names.add(key)
+    return names
+
+
+def _sections(data, prefix: str = '') -> dict:
+    """Return a file's sections by the name rcl gives them (nested keys joined with '/')."""
+    found = {}
+    for key, value in data.items() if isinstance(data, dict) else ():
+        name = f'{prefix.rstrip("/")}/{str(key).lstrip("/")}' if prefix else str(key)
+        if isinstance(value, dict) and 'ros__parameters' in value:
+            found[name] = value
+        elif isinstance(value, dict):
+            found.update(_sections(value, name))
+    return found
+
+
+def _matches(pattern: list[str], name: list[str]) -> bool:
+    """Return whether the tokens of a section name match a node's ('*' one, '**' any number)."""
+    if not pattern:
+        return not name
+    if pattern[0] == '**':
+        return any(_matches(pattern[1:], name[i:]) for i in range(len(name) + 1))
+    return bool(name) and pattern[0] in ('*', name[0]) and _matches(pattern[1:], name[1:])
+
+
+def check_node_sections(paths, namespace: str = '') -> None:
+    """Raise when a node section's key would lose to a '/**' value of this or an earlier file."""
+    # rcl applies the sections in the order their names first appear; config/sim.yaml's
+    # '/**/<node>' comes first, so a '/**' value hides the same key in it (H10, S1)
+    node = dl.full_name(NODE, namespace).strip('/').split('/')
+    ours = lambda name: name != '/**' and _matches(name.strip('/').split('/'), node)  # noqa: E731
+    order, under_all = [f'/**/{NODE}'], set()
+    for file in (os.path.expanduser(p.strip()) for p in paths):
+        if not os.path.isfile(file):
+            continue  # an empty one is not set; dl.parameters refuses a missing one
+        with open(file) as f:
+            data = _sections(yaml.safe_load(f))
+        order += [name for name in data if name not in order]
+        under_all |= _keys(data.get('/**'))
+        before = order[: order.index('/**')] if '/**' in order else []
+        for name in (n for n in before if n in data and ours(n)):
+            hidden = sorted(under_all & _keys(data[name]))
+            if hidden:
+                raise ValueError(
+                    f"{file}: {', '.join(hidden)} under '{name}' would lose to the '/**' value"
+                    " of this or an earlier file; put them in the robot file's '/**' section"
+                    " or under '/**' in a later file"
+                )
+
+
 def launch_setup(context):
     """Build the actions from the evaluated launch arguments."""
     arg = lambda name: LaunchConfiguration(name).perform(context).strip()  # noqa: E731
@@ -63,6 +124,7 @@ def launch_setup(context):
         get_package_share_directory(PACKAGE), 'config', ROBOT_FILE
     )
     files = (robot, arg('params_file'))
+    check_node_sections(files, dl.node_namespace(context))
     rviz = dl.boolean(arg('rviz'), 'rviz')
     actions = [
         dl.node(
@@ -71,7 +133,12 @@ def launch_setup(context):
             name=NODE,
             output='screen',
             parameters=dl.parameters(
-                NODE, defaults, files, extra, use_sim_time=arg('use_sim_time')
+                NODE,
+                defaults,
+                files,
+                extra,
+                use_sim_time=arg('use_sim_time'),
+                namespace=dl.node_namespace(context),  # the files checked against the full name
             ),
             ros_arguments=['--log-level', arg('log_level') or 'info'],
         )
