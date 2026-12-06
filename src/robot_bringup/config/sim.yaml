@@ -1,6 +1,13 @@
 # Overrides for the simulator (sim.launch.py), on top of stack.yaml: dharma_sim publishes the
 # registered cloud as PointCloud2, /Odometry and /livox/imu, no Livox CustomMsg and no camera.
 
+sim_robot_node:
+  ros__parameters:
+    # Send the true pose to localization while it is NONE (a later dharma_sim turns its default
+    # off). Temporary: mall_loop has no tag in view of the start pose yet; once it has one, this
+    # override goes and the simulator localizes from the tag.
+    initial_pose_hz: 1.0
+
 lidar_sector_node:
   ros__parameters:
     input:
@@ -17,7 +24,7 @@ health_monitor_node:
 docking_node:
   ros__parameters:
     # dharma_sim's dock station (mall_loop: charging_dock on the west wall, contacts 0.75 m in
-    # front of it); its tag camera publishes base_link -> charging_dock on TF.
+    # front of it); its tag camera publishes camera_color_optical_frame -> charging_dock on TF.
     goal.distance: 0.75
     hooks.sit: [/sim/sit]
     hooks.charge: [/sim/charge/start]

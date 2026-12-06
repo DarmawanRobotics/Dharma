@@ -61,8 +61,9 @@ ros2 launch robot_bringup sim.launch.py rviz:=true
 ```
 
 This starts [dharma_sim](Simulation.md) (a kinematic robot with a simulated Mid-360 and drifting
-odometry in a small mall) and the whole stack with odometry `external`. The simulator publishes
-`/initialpose` while the robot is not localized, so localization starts by itself.
+odometry in a small mall) and the whole stack with odometry `external`. The bringup's
+`config/sim.yaml` has the simulator send its true pose as the initial pose while the robot is not
+localized, so localization starts by itself.
 
 In RViz, the **Mission** panel drives the robot:
 
