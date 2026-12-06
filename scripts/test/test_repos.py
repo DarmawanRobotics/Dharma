@@ -13,7 +13,7 @@ LAYERS = {
     'estimation': {'dharma_localization', 'dharma_mapping', 'dharma_odometry'},
     'perception': {'dharma_perception'},
     'navigation': {'dharma_navigation'},
-    'system': {'dharma_console', 'dharma_health'},
+    'system': {'dharma_bringup', 'dharma_console', 'dharma_health'},
     'tools': {'dharma_rviz', 'dharma_sim'},
 }
 

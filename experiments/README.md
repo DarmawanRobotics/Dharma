@@ -61,7 +61,7 @@ travel of navigation's last command (backward while reversing on a 360° scan), 
 `obstacle_avoidance_node` does with `control/nav_cmd_vel`. E5 sets `front.fov_deg: 360` and
 `inspection.reverse_distance_m: 1.0`. The phases of the periodic tasks are drawn from the seed.
 Messages arrive when they are published; processing time is not modelled. Package defaults are
-used everywhere (the robot profile of `src/robot_bringup/config/robot.yaml`); the health speed
+used everywhere (the robot profile of dharma_sim's simulated robot, `config/robot.yaml`); the health speed
 scale and the planner's replanning are not in the loop, and localization is the true pose
 except in E3.
 

@@ -8,8 +8,9 @@ environment:
 setup: >-
   source /opt/ros/${ROS_DISTRO}/setup.bash && source ${WS}/install/setup.bash &&
   BRINGUP_CONFIG=$(ros2 pkg prefix robot_bringup)/share/robot_bringup/config &&
-  BRINGUP_ARGS="robot_params:=$BRINGUP_CONFIG/robot.yaml params_file:=$BRINGUP_CONFIG/stack.yaml" &&
-  SIM_ARGS="robot_params:=$BRINGUP_CONFIG/robot.yaml params_file:=$BRINGUP_CONFIG/sim.yaml"
+  SIM_ROBOT=$(ros2 pkg prefix dharma_sim)/share/dharma_sim/config/robot.yaml &&
+  BRINGUP_ARGS="robot_params:=$SIM_ROBOT params_file:=$BRINGUP_CONFIG/stack.yaml" &&
+  SIM_ARGS="robot_params:=$SIM_ROBOT params_file:=$BRINGUP_CONFIG/sim.yaml"
 windows:
   - window_name: sim
     panes:

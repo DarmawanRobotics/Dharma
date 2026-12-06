@@ -27,7 +27,12 @@ PACKAGE = 'robot_bringup'
 
 # name -> (environment variable or None, default, description)
 ARGUMENTS = {
-    'robot_params': (None, '', 'robot file (profile, sensors, driver); empty: config/robot.yaml'),
+    'robot_params': (
+        None,
+        '',
+        'robot file (profile, sensors, driver); empty: config/robot.yaml, '
+        "on the simulator dharma_sim's simulated robot",
+    ),
     'params_file': (None, '', 'parameters on top of config/stack.yaml; empty: none'),
     'use_sim_time': (None, '', 'true | false; empty: from the parameter files'),
     'log_level': (None, 'info', 'debug, info, warn, error'),
@@ -72,10 +77,19 @@ def declare(names, defaults: dict | None = None, env: bool = True) -> list:
     return actions
 
 
+def default_robot_params(sim: bool) -> str:
+    """Return the robot file without robot_params: the product's, or the simulated robot's."""
+    # The template's robot file has no measured field; dharma_sim's simulated robot has them all,
+    # so the simulator runs before the robot is measured.
+    if sim:
+        return share(stack.SIM[0], 'config', 'robot.yaml')
+    return share(PACKAGE, 'config', 'robot.yaml')
+
+
 def resolve(arg, sim: bool = False):
     """Validate the arguments and merge the parameter files; return (Options, log actions)."""
     robot_params = bringup.existing_file('robot_params', arg('robot_params'))
-    robot_params = robot_params or share(PACKAGE, 'config', 'robot.yaml')
+    robot_params = robot_params or default_robot_params(sim)
     profile, sensors = bringup.robot_description(robot_params)
     files = [share(PACKAGE, 'config', 'stack.yaml')]
     if sim:

@@ -17,6 +17,8 @@ import yaml
 from robot_bringup import bringup, launch_utils, stack
 
 ROOT = Path(__file__).resolve().parents[2]
+# Every measured field set; the template's config/robot.yaml has none, so it does not launch.
+MEASURED_ROBOT = str(ROOT / 'test' / 'measured_robot.yaml')
 CONTRACT = {'params_file', 'robot_params', 'use_sim_time', 'log_level'}
 # dharma_health's defaults as the stub share serves them (config/health_params.yaml).
 HEALTH = {'sensors': {'topics': ['/livox/lidar:5.0', '/Odometry:8.0']}}
@@ -52,6 +54,9 @@ def packages(tmp_path, monkeypatch):
         if package == 'dharma_health' and target.name == 'health_params.yaml':
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(yaml.safe_dump({stack.HEALTH_NODE: {'ros__parameters': HEALTH}}))
+        if package == stack.SIM[0] and target.name == 'robot.yaml':  # the simulated robot
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(MEASURED_ROBOT, target)
         return str(target)
 
     monkeypatch.setattr(launch_utils, 'share', share)
@@ -62,8 +67,20 @@ def context(**arguments) -> LaunchContext:
     """Return a launch context with the declared defaults of robot.launch.py and arguments."""
     ctx = LaunchContext()
     defaults = {n: default for n, (_, default, _) in launch_utils.ARGUMENTS.items()}
+    defaults['robot_params'] = MEASURED_ROBOT
     ctx.launch_configurations.update({**defaults, **arguments})
     return ctx
+
+
+def template_robot(tmp_path) -> str:
+    """Return the template's robot file with the measured fields of the test robot filled in."""
+    data = bringup.load_params(str(ROOT / 'config' / 'robot.yaml'))
+    measured = bringup.load_params(MEASURED_ROBOT)['/**']['ros__parameters']['robot']
+    robot = data['/**']['ros__parameters']['robot']
+    robot.update({k: measured[k] for k in ('base_height', 'footprint', 'limits')})
+    target = tmp_path / 'template_robot.yaml'
+    target.write_text(yaml.safe_dump(data))
+    return str(target)
 
 
 def includes(actions) -> list:
@@ -95,14 +112,18 @@ def text(value) -> str:
     return perform_substitutions(LaunchContext(), normalize_to_list_of_substitutions(value))
 
 
-def merged_parameters(actions) -> dict:
-    """Return the merged parameter file passed to the package launches."""
+def include_arguments(actions) -> dict:
+    """Return the arguments of the first package launch the actions include."""
     for group in (a for a in actions if isinstance(a, GroupAction)):
         for sub in group.get_sub_entities():
             if isinstance(sub, IncludeLaunchDescription):
-                args = {text(k): text(v) for k, v in sub.launch_arguments}
-                return bringup.load_params(args['params_file'])
+                return {text(k): text(v) for k, v in sub.launch_arguments}
     raise AssertionError('no include')
+
+
+def merged_parameters(actions) -> dict:
+    """Return the merged parameter file passed to the package launches."""
+    return bringup.load_params(include_arguments(actions)['params_file'])
 
 
 def test_arguments_of_both_launch_files():
@@ -158,7 +179,8 @@ def test_robot_file_facts_the_launch_does_not_use_are_flagged(packages):
     assert any('robot.driver.namespace ""' in n and 'robot_ns:=robot' in n for n in notes), notes
     assert any('robot.driver.cmd_vel_type "twist_stamped"' in n for n in notes), notes
     assert any('"bringup" run: not used yet' in n for n in notes), notes
-    shipped = load_launch('robot.launch.py').launch_setup(context())
+    template = context(robot_params=template_robot(packages))
+    shipped = load_launch('robot.launch.py').launch_setup(template)
     assert not [a for a in shipped if isinstance(a, LogInfo) and 'robot file' in text(a.msg)]
 
 
@@ -193,6 +215,20 @@ def test_sim_launch_adds_the_simulator(packages):
     expected = data[stack.HEALTH_NODE]['ros__parameters']['nodes']['expected']
     assert '/sim_robot_node' in expected
     assert '/fastlio_mapping_node' not in expected
+
+
+def test_the_template_robot_file_alone_stops_the_robot_launch(packages):
+    with pytest.raises(bringup.BringupError, match='measured') as error:
+        load_launch('robot.launch.py').launch_setup(context(robot_params=''))
+    assert 'robot.limits.max_decel' in str(error.value)
+
+
+def test_sim_launch_takes_the_simulated_robot_by_default(packages):
+    launch = load_launch('sim.launch.py')
+    defaults = {**launch.SIM_DEFAULTS, 'world': '', 'scenario': '', 'rviz': 'false'}
+    actions = launch.launch_setup(context(**defaults, robot_params=''))
+    expected = launch_utils.share(stack.SIM[0], 'config', 'robot.yaml')
+    assert include_arguments(actions)['robot_params'] == expected
 
 
 def health_topics(actions) -> list:

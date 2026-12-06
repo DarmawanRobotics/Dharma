@@ -2,7 +2,8 @@
 
 The robot profile is the one description of the robot that every Dharma node reads
 (`dharma_utils.robot.RobotProfile`). A product passes it to every node from one file, usually
-`config/robot.yaml` of its bringup package:
+`config/robot.yaml` of its bringup package. The numbers below are an example robot (the
+simulated robot of dharma_sim), not values to copy:
 
 ```yaml
 /**:
@@ -46,12 +47,15 @@ must be measured on it:
 | `robot.limits.max_accel`                                                             | what the robot reaches with full payload                                   |
 | `robot.limits.max_decel`, `robot.limits.max_yaw_accel`, `robot.limits.reaction_time` | the brake test ([Measure the braking limits](#measure-the-braking-limits)) |
 
-The template's `config/robot.yaml` sets every one of them and marks each with `# measured`.
-The values are those of the template's example robot, not of yours.
+The template has no value for them: its `config/robot.yaml` lists each one in a comment marked
+`# measured`, to be measured and written in.
 
-When one of them is missing from the robot file, the bringup does not launch
-(`robot.launch.py` and `sim.launch.py`): it stops with an error that names every missing field,
-so one launch lists all that is still to measure. A node started without the bringup (its
+When one of them is missing from the robot file, the bringup does not launch (`robot.launch.py`,
+and `sim.launch.py` with `robot_params:=`): it stops with an error that names every missing field,
+so one launch lists all that is still to measure. The template's robot file
+alone therefore does not launch. Without `robot_params:=`, `sim.launch.py` uses the
+simulated robot of dharma_sim (its `config/robot.yaml`, every field measured for the simulated
+body), so the simulator runs before the real robot is measured. A node started without the bringup (its
 package launch or `ros2 run`) still takes the package default, a placeholder, for a missing
 field. The other fields (`name`, `kinematics`, `frames`, the driver, the sensors and the
 odometry source) are not required: a missing one takes its default.
@@ -67,20 +71,22 @@ odometry source) are not required: a missing one takes its default.
 | stopping distance    | `D(v) = v * reaction_time + v^2 / (2 * max_decel)` | speed profile, path shift, motion guard, protective field |
 | jump limits          | `max_vx`, `max_wz`                                 | odometry monitor, mapping jump gate                       |
 
-With the default footprint the inscribed radius is 0.28 m and the circumscribed radius 0.49 m:
+With the example footprint the inscribed radius is 0.28 m and the circumscribed radius 0.49 m:
 a planner that used one radius of 0.35 m (Dharma 0.1) could bring a corner of the body into a
 wall in a narrow corridor.
 
 ## Measure the braking limits
 
 `max_decel`, `max_yaw_accel` and `reaction_time` bound every speed limit in the stack. The
-template's values are placeholders: measure them on the robot, in the worst case (slippery
+template has no value for them: measure them on the robot, in the worst case (slippery
 floor, full payload, low battery), before it drives on its own. `scripts/brake_test.py` does
 it; a product made from the template has the script too. Run it from the workspace, with ROS
 sourced:
 
 1. Open, flat area of at least three stopping distances; people kept away; hardware e-stop at
-   hand; bringup running with the template's limits in the robot file.
+   hand; bringup running. The bringup needs every measured field, so write first, cautious
+   values for the braking fields (a small `max_decel` and `max_yaw_accel`, a long
+   `reaction_time`); the test replaces them.
 2. Put the mux in REMOTE:
    `ros2 service call /control/set_mode dharma_interfaces/srv/SetMode "{mode: remote, source: dashboard}"`.
 3. Record at least three runs per speed, up to `max_vx`, and the same for yaw up to `max_wz`:
