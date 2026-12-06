@@ -8,15 +8,15 @@ launch argument and what the launch does.
 
 ## Files
 
-| File                           |                                                                                                 |
-| ------------------------------ | ----------------------------------------------------------------------------------------------- |
-| `config/robot.yaml`            | the robot profile, `/**: ros__parameters: robot: {...}` (kinematics, footprint, limits, frames) |
-| `config/stack.yaml`            | per-node overrides for this robot (only what differs from the package defaults)                 |
-| `config/sim.yaml`              | on top of `stack.yaml` in `sim.launch.py` (PointCloud2 input, sim topics, no true initial pose) |
-| `config/bringup.yaml`          | this product's defaults of the launch arguments, for example `robot_ns`                         |
-| `launch/robot.launch.py`       | `dharma_bringup.launch.robot('robot_bringup')`: the robot driver (optional) and the stack       |
-| `launch/sim.launch.py`         | `dharma_bringup.launch.sim('robot_bringup')`: dharma_sim and the stack (odometry external)      |
-| `test/ros/test_composition.py` | the launch files, the node names of the composition and the shipped files against the stack     |
+| File                           |                                                                                                                            |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `config/robot.yaml`            | the robot profile, `/**: ros__parameters: robot: {...}` (kinematics, footprint, limits, frames; driver, sensors, odometry) |
+| `config/stack.yaml`            | per-node overrides for this robot (only what differs from the package defaults)                                            |
+| `config/sim.yaml`              | on top of `stack.yaml` in `sim.launch.py` (PointCloud2 input, sim topics, no true initial pose)                            |
+| `config/bringup.yaml`          | this product's defaults of the launch arguments, for example `robot_ns`                                                    |
+| `launch/robot.launch.py`       | `dharma_bringup.launch.robot('robot_bringup')`: the robot driver (optional) and the stack                                  |
+| `launch/sim.launch.py`         | `dharma_bringup.launch.sim('robot_bringup')`: dharma_sim and the stack (odometry external)                                 |
+| `test/ros/test_composition.py` | the launch files, the node names of the composition and the shipped files against the stack                                |
 
 ## Launch
 
@@ -32,6 +32,12 @@ The template's `config/robot.yaml` has no value for the fields that must be meas
 (`base_height`, the footprint and the limits): `robot.launch.py` stops and names every missing one
 until the robot is measured; `sim.launch.py` uses dharma_sim's simulated robot unless
 `robot_params` is set.
+
+The robot file also describes the robot driver (namespace and topics), the sensors and where
+odometry comes from (`robot.driver`, `robot.sensors`, `robot.odometry`; see the guide's Robot
+Profile page). `robot.launch.py` derives the package parameters from that description. A
+description that does not fit the estimator preset, or that
+lists no LiDAR or more than one, stops the launch.
 
 Precedence of an argument, first wins: the command line, a set environment variable (`robot`
 only), `config/bringup.yaml`, the default of `dharma_bringup`.

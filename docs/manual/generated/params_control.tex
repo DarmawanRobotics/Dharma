@@ -15,12 +15,14 @@ Parameter & Default & Unit & Range & Description \\
 \code{estop_hold_hz}$^\dagger$ & 10 & Hz & 1..100 & zero commands while engaged \\
 \code{rearm_neutral_count}$^\dagger$ & 3 &  & 1..100 & consecutive neutral commands the source must send before it drives again \\
 \code{neutral_eps}$^\dagger$ & 0.01 & m/\allowbreak{}s, rad/\allowbreak{}s & 0.0001..0.2 & neutral: every axis below \\
-\code{hw_estop_timeout_sec}$^\dagger$ & 0 & s & 0..10 & engage when control/hw\_\allowbreak{}estop is silent this long (0: the input is optional) \\
+\code{use_hw_estop}$^\dagger$ & false &  &  & the robot publishes control/hw\_\allowbreak{}estop: its silence engages the e-stop from start \\
+\code{hw_estop_timeout_sec}$^\dagger$ & 0.5 & s & 0.05..10 & engage when control/hw\_\allowbreak{}estop is silent this long (always, once it was heard) \\
 \code{use_health_limit}$^\dagger$ & false &  &  & scale every command by health/status speed\_\allowbreak{}scale \\
-\code{health_timeout_sec}$^\dagger$ & 3 & s & 0.1..60 & older health/status is ignored \\
+\code{health_timeout_sec}$^\dagger$ & 3 & s & 0.1..60 & older health/status is stale \\
+\code{health_stale_scale}$^\dagger$ & 0 &  & 0..1 & speed scale while health/status is missing or stale (0: stop) \\
 \code{status_hz}$^\dagger$ & 2 & Hz & 0.2..50 & control/status period (also on change) \\
 \multicolumn{5}{@{}l}{\textbf{control\_\allowbreak{}mux\_\allowbreak{}node}} \\
-\code{field.in_remote}$^\dagger$ & true &  &  & apply the field in REMOTE too (remote\_\allowbreak{}margin) \\
+\code{field.in_remote} & true &  &  & REMOTE obstacle avoidance: the field in REMOTE too (false: capped only; changeable) \\
 \code{field.margin}$^\dagger$ & 0.15 & m & 0..2 & gap kept to an obstacle in AUTO \\
 \code{field.remote_margin}$^\dagger$ & 0.1 & m & 0..2 & gap kept to an obstacle in REMOTE \\
 \code{field.lateral_margin}$^\dagger$ & 0.1 & m & 0..1 & extra width of the swept path \\
