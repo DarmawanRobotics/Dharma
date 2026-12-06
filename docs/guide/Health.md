@@ -40,11 +40,24 @@ ros2 run rqt_robot_monitor rqt_robot_monitor
   [Time synchronisation](Troubleshooting.md#time-synchronisation).
 - **Thermal zones** are read only when their type matches `system.thermal_zones` (CPU, GPU,
   junction, x86 package): some Jetson zones report bogus values.
-- **Battery.** The bringup adds the driver's battery to `sensors.topics`,
-  `/<robot_ns>/battery:0.5:0` (`/robot/battery` by default): a driver that never publishes it, or
-  below 0.4 Hz, is a warning `sensor:/<robot_ns>/battery` at full speed instead of a silent
-  low-battery handling that never fires. To change its rate, list the same topic in
-  `sensors.topics` of your stack file; the bringup then keeps your entry.
+- **Sensors from the robot file.** `robot.launch.py` watches what the robot file describes (see
+  [Robot Profile](Robot-Profile.md#sensors-odometry-and-driver)): the LiDAR at half its `rate_hz`
+  (`:0` appended for `stamp: arrival`, no stamp check), the estimator's odometry
+  `robot.odometry.topic` (empty: the driver's `odom_topic`) at 0.8 of its `rate_hz` (none when the
+  rate is 0, and the launch warns, naming `robot.odometry.rate_hz`), each with a rule
+  `sensor:<topic>=0.5`, and for `mode: bridge` the estimator's TF edge `<world_frame>-><body_frame>`
+  in `tf.edges` (united with the edges of your files). One Mid-360 at 10 Hz and FAST-LIO give
+  `/livox/lidar:5.0` and `/Odometry:8.0`. An entry of your stack file or `params_file` for the same
+  topic (or rule pattern) wins; a file without `sensors.topics` watches only the described sensors,
+  one without `degradation.rules` keeps `dharma_health`'s rules except its sensor rules. The tmux
+  robot layout gets the same lists: it starts every package with the files
+  `python3 -m robot_bringup.tmux` resolves as `robot.launch.py` does. `sim.launch.py` keeps the
+  lists of `config/sim.yaml`.
+- **Battery.** The bringup adds the driver's battery (`robot.driver.battery_topic`) to
+  `sensors.topics`, `<topic>:0.5:0` (`/robot/battery` by default; none when the topic is empty):
+  a driver that never publishes it, or below 0.4 Hz, is a warning `sensor:<topic>` at full speed
+  instead of a silent low-battery handling that never fires. To change its rate, list the same
+  topic in `sensors.topics` of your stack file; the bringup then keeps your entry.
 - **Nodes** are named fully qualified (`/robot/control_mux_node`); the bringup adds every node it
   starts to `nodes.expected`.
 
@@ -67,13 +80,14 @@ protective field and the e-stop never depend on it.
 
 ## Configure
 
-The product sets what to watch, e.g. in its stack file:
+The bringup adds the described sensors; the product sets what else to watch, e.g. in its stack
+file:
 
 ```yaml
 health_monitor_node:
   ros__parameters:
     sensors:
-      topics: ["/livox/lidar:5.0", "/Odometry:8.0", "/camera/color/camera_info:10.0:0.3"]
+      topics: ["/camera/color/camera_info:10.0:0.3"]
     tf:
       edges: ["camera_init->body"]
     clock:

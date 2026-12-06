@@ -10,6 +10,7 @@ import shutil
 import sys
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location('init_project', ROOT / 'scripts' / 'init_project.py')
@@ -124,6 +125,13 @@ def test_conversion(copy):
     assert 'robot_bringup' not in all_text(copy)
     assert 'robot_ns: lite3 ' in (package / 'config' / 'bringup.yaml').read_text()
     assert "robot('mr_bringup')" in (package / 'launch' / 'robot.launch.py').read_text()
+    # the driver namespace lives in the robot file; ROBOT_NS stays empty, so it does not replace it
+    robot = yaml.safe_load((package / 'config' / 'robot.yaml').read_text())
+    assert robot['/**']['ros__parameters']['robot']['driver']['namespace'] == 'lite3'
+    assert "'ROBOT_NS='" in (copy / 'scripts' / 'provision.sh').read_text()
+    for name in ('robot.yaml', 'sim.yaml'):
+        tmux = yaml.safe_load((copy / 'scripts' / 'tmux' / name).read_text())
+        assert tmux['environment']['ROBOT_NS'] in ('', None), name
     assert '<version>0.1.0</version>' in (package / 'package.xml').read_text()
     assert '# MyRobot' in (copy / 'README.md').read_text()
     assert 'name: my_robot' in (copy / 'compose.yaml').read_text()
