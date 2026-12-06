@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include <QLabel>
 #include <QObject>
 
 #include <dharma_interfaces/msg/control_status.hpp>
@@ -49,6 +50,17 @@ ControlStatus controlStatus(bool estop)
   msg.clearance = 1.5f;
   msg.speed_scale = 1.0f;
   return msg;
+}
+
+/// True when a label of the panel starts with text (a stale suffix may follow).
+bool hasLabel(QWidget * panel, const QString & text)
+{
+  for (auto * label : panel->findChildren<QLabel *>()) {
+    if (label->text().startsWith(text)) {
+      return true;
+    }
+  }
+  return false;
 }
 }  // namespace
 
@@ -195,6 +207,24 @@ TEST_F(PanelTest, SafetyEstopAlwaysEnabled)
   estop->click();
   EXPECT_TRUE(waitFor([&]() { return engaged == 2 && requests == 2; }));
   EXPECT_TRUE(estop->isEnabled());
+}
+
+// The mode line names the docking source in AUTO and the remote source in REMOTE.
+TEST_F(PanelTest, SafetyModeNamesWhoDrives)
+{
+  auto panel = std::make_unique<SafetyPanel>();
+  panel->onInitialize();
+  auto publisher = controlPublisher(server_);
+  ControlStatus msg = controlStatus(false);
+  msg.mode = ControlStatus::MODE_AUTO;
+  msg.remote_source = "joy";
+  msg.docking_source = "docking";
+  publisher->publish(msg);
+  EXPECT_TRUE(waitFor([&panel]() { return hasLabel(panel.get(), "AUTO (docking: docking)"); }));
+
+  msg.mode = ControlStatus::MODE_REMOTE;
+  publisher->publish(msg);
+  EXPECT_TRUE(waitFor([&panel]() { return hasLabel(panel.get(), "REMOTE (joy)"); }));
 }
 
 // Finding #16: the tag buttons are disabled while a call runs and come back with the answer.
