@@ -7,6 +7,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 
+from dharma_navigation.utils.startup import stop_on_config_error
 import dharma_utils.ros.launch as dl
 
 NODES = (
@@ -30,7 +31,7 @@ def _nodes(context):
     }
     overrides = {'path_loader_node': {'sites_dir': arg('sites_dir')}}
     docking = dl.boolean(arg('docking'), 'docking')
-    return [
+    nodes = [
         dl.node(
             package='dharma_navigation',
             executable=name,
@@ -49,6 +50,8 @@ def _nodes(context):
         for name in NODES
         if docking or name != 'docking_node'
     ]
+    # a configuration error at start ends the launch: a respawn would only repeat it
+    return nodes + [stop_on_config_error(node) for node in nodes]
 
 
 def generate_launch_description():

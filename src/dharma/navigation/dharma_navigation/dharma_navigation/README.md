@@ -8,7 +8,8 @@ Footprint, kinematics, limits and frames come from the shared `robot.*` paramete
 the robot (`path_follower_node`, `docking_node`) do not start until the robot parameters set
 `robot.base_height`, every `robot.footprint.*` and every `robot.limits.*`: their defaults are
 placeholders, and the error names each field that is missing. The planner, the route loader and
-obstacle avoidance start on the defaults.
+obstacle avoidance start on the defaults. A node that refuses its configuration at start exits
+with code 78, and `navigation.launch.py` then shuts the launch down instead of respawning it.
 
 **Kinematics: omni and diff only.** `robot.kinematics` is `omni` (vx, vy, wz: legged and
 omnidirectional bases) or `diff` (vx, wz: differential drive). Ackermann and other car-like

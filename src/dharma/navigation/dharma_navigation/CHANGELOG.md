@@ -73,6 +73,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   defaults (a 0.80 x 0.56 m body, 0.6 m/s² braking) and the robot drove on them without a
   warning. A value equal to the default counts as set. The planner, the route loader and
   obstacle avoidance do not move the robot and still start on the defaults.
+- A node that refuses its configuration at start exits with code 78 (`EX_CONFIG`) and prints
+  the error, and `navigation.launch.py` then shuts the launch down. Before, the respawn started
+  the node again every second for ever with the same traceback, so a launch with an empty
+  robot params file never stopped.
 - **Breaking:** docking uses neutral names. State 6 is `ENGAGING` (was `SITTING`, the number
   is the same, as `DockingStatus.ENGAGING`), and the hooks are `hooks.engage` (was
   `hooks.sit`), `hooks.start_charge` (was `hooks.charge`), `hooks.stop_charge` and
