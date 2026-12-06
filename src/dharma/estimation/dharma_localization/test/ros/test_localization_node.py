@@ -183,11 +183,12 @@ def test_assume_start_origin_only_at_the_first_start(tmp_path):
         harness.close()
 
 
-def test_imu_mounted_upside_down_levels_through_its_tf(tmp_path):
+def test_imu_mounted_on_its_side_levels_through_its_tf(tmp_path):
     """A4: IMU samples are turned by the TF of their header frame into the LIO body axes."""
-    upside_down = make_transform((0.0, 0.0, -0.05), quat_from_rpy(math.pi, 0.0, 0.0))
+    # not a half turn: its inverse differs, so a rotation applied the wrong way round fails
+    on_its_side = make_transform((0.0, 0.0, -0.05), quat_from_rpy(math.pi / 2, 0.0, math.pi / 3))
     values = {'sites_dir': str(tmp_path), 'leveling.window_sec': 0.3, 'leveling.timeout_sec': 0.0}
-    harness = Harness('inverted_imu', values, imu_mount=upside_down)
+    harness = Harness('side_imu', values, imu_mount=on_its_side)
     try:
         assert harness.bridge_up()  # timeout 0: only a leveled bridge comes up
         assert harness.node.odometry.bridge.leveled
