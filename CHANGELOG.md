@@ -53,7 +53,11 @@ versions follow [SemVer](https://semver.org).
   the Dockerfile or the third-party code (this is how a FAST_LIO that did not compile on Jazzy
   got in), the hub ran the tests of the bringup only and `dev.sh` got a syntax check. The image
   layers are kept in the GitHub Actions cache (`.github/compose.ci.yaml`). The container starts
-  without the VNC desktop (`VNC=0`), which would take CPU from the timed ROS tests.
+  without the VNC desktop (`VNC=0`), which would take CPU from the timed ROS tests. The test step
+  is non-blocking, because some timed ROS tests of the stack still fail under the load of a CI
+  runner. A push builds the pins of `dharma.repos`; on a pull request a stack branch of the same
+  name replaces only a branch version, never a tag or a commit. The guide (New Product from
+  Template) says what the job does in a product and how long it takes.
 
 ### Changed
 
@@ -133,7 +137,8 @@ The hub of the stack and the template a robot product is generated from.
   per-repository CI files.
 - `robot_bringup` placeholder package: the robot profile (`config/robot.yaml`), stack overrides
   (`config/stack.yaml`, `config/sim.yaml`), `robot.launch.py` (the whole stack, optional robot
-  driver) and `sim.launch.py` (the same stack on dharma_sim); the composition in one module
+  driver) and `sim.launch.py` (the same stack on dharma_sim
+  ; the composition in one module
   (`stack.py`), every include in its own launch scope; the robot profile validated at launch;
   the started nodes handed to the health monitor.
 - CI: pre-commit lint, script tests, the whole stack built on Humble and Jazzy with same-branch
