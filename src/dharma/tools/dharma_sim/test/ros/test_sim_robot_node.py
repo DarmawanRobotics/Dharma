@@ -313,3 +313,32 @@ def test_diff_robot_never_strafes():
         assert math.isfinite(r.truth.last.pose.position.x)
     finally:
         r.close()
+
+
+def test_every_topic_is_relative_under_a_namespace():
+    """A10: under /robot1 with no driver namespace nothing leaves /robot1 (only TF is global)."""
+    r = Rig(namespace='robot1', robot_ns='')
+    try:
+        p = r.probe
+        own = {
+            'Odometry': Collector(p, Odometry, '/robot1/Odometry'),
+            'cloud_registered_body': Collector(p, PointCloud2, '/robot1/cloud_registered_body'),
+            'livox/imu': Collector(p, Imu, '/robot1/livox/imu', 50),
+            'odom': Collector(p, Odometry, '/robot1/odom'),
+            'battery': Collector(p, BatteryState, '/robot1/battery'),
+        }
+        truth = Collector(p, PoseStamped, '/robot1/sim/ground_truth', 50)
+        for name, collector in own.items():
+            assert collector.wait(1, 5.0), name
+        for name in own:
+            assert p.count_publishers(f'/{name}') == 0, name
+        assert p.count_publishers('/robot/odom') == 0
+        cmd = p.create_publisher(Twist, '/robot1/cmd_vel', 10)
+        assert truth.wait(1, 5.0)
+        end = time.monotonic() + 1.0
+        while time.monotonic() < end:
+            cmd.publish(Twist(linear=Vector3(x=0.5)))
+            time.sleep(0.05)
+        assert truth.last.pose.position.x > -4.5 + 0.1
+    finally:
+        r.close()

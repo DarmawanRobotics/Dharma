@@ -21,8 +21,8 @@ from dharma_utils.ros import LATCHED, DharmaNode, run
 from dharma_utils.ros.pointcloud import xyz_cloud
 from dharma_utils.ros.time import to_stamp
 
-LIO_ODOMETRY_TOPIC = '/Odometry'  # FAST-LIO's outputs
-LIO_CLOUD_TOPIC = '/cloud_registered_body'
+LIO_ODOMETRY_TOPIC = 'Odometry'  # FAST-LIO's outputs, relative: /<namespace>/Odometry
+LIO_CLOUD_TOPIC = 'cloud_registered_body'
 
 
 class SimRobotNode(DharmaNode):

@@ -147,7 +147,7 @@ class SimConfig:
     rate_hz: float = param(100.0, min=5.0, max=1000.0, unit='Hz', live=False, doc='physics')
     odom_rate_hz: float = param(20.0, min=1.0, max=500.0, unit='Hz', live=False, doc='/Odometry')
     imu_rate_hz: float = param(50.0, min=0.0, max=500.0, unit='Hz', live=False, doc='0: off')
-    imu_topic: str = param('/livox/imu', live=False, doc='IMU (sensor_msgs/Imu, in g)')
+    imu_topic: str = param('livox/imu', live=False, doc='IMU (sensor_msgs/Imu, in g)')
     max_dt: float = param(
         0.1, min=0.001, max=1.0, unit='s', live=False, doc='longest physics step (stalls)'
     )
