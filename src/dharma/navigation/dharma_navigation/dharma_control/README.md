@@ -155,7 +155,10 @@ lists them too (`console.py`, entry point `dharma.console`).
 | `robot.*`                                                                            | product robot profile   | footprint, `limits` (max_vx, max_vy, max_wz, max_decel, max_yaw_accel, reaction_time), kinematics, `frames.base`, `driver.cmd_vel_type` |
 
 Measure `robot.limits.max_decel`, `max_yaw_accel` and `reaction_time` on the robot (worst case:
-floor, payload, battery) before it drives on its own.
+floor, payload, battery) before it drives on its own. The mux does not start until the robot
+parameters set `robot.base_height`, every `robot.footprint.*` and every `robot.limits.*`: their
+defaults are placeholders, and the error names each field that is missing. Such a
+configuration error ends the launch (exit code 78) instead of a respawn loop.
 
 ## Launch
 

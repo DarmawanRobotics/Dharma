@@ -10,7 +10,7 @@ from nav_msgs.msg import OccupancyGrid
 import pytest
 import rclpy
 from rclpy.expand_topic_name import expand_topic_name
-from ros_rig import spin
+from ros_rig import measured_robot, spin
 from test_planner_node import room_map
 
 from dharma_navigation.core.config.docking import DockHookConfig
@@ -43,7 +43,7 @@ def _resolved(node, entity, resolved: str, given: str) -> str:
 
 @pytest.mark.parametrize('kind', NODES, ids=lambda k: k.__name__)
 def test_every_name_resolves_under_the_namespace(ros, kind):
-    node = kind(namespace=NS)
+    node = kind(namespace=NS, parameter_overrides=measured_robot())
     try:
         opened = names(node) - GLOBAL
         assert opened, 'no topics or services found'

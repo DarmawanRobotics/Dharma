@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from rclpy.subscription import Subscription
+from ros_rig import measured_robot
 from sensor_msgs.msg import BatteryState
 
 from dharma_navigation.path_follower_node import PathFollowerNode
 
 
 def test_battery_in_percent_warns_once_naming_the_topic(ros):
-    node = PathFollowerNode()
+    node = PathFollowerNode(parameter_overrides=measured_robot())
     warnings = []
     node.log.warning = lambda message, **fields: warnings.append((message, fields))
     try:
@@ -27,7 +28,7 @@ def test_battery_in_percent_warns_once_naming_the_topic(ros):
 def test_battery_warning_names_the_resolved_topic_on_foxy(ros, monkeypatch):
     # Foxy: no Subscription.topic_name and no Node.resolve_topic_name (both Galactic+).
     monkeypatch.delattr(Subscription, 'topic_name')
-    node = PathFollowerNode()
+    node = PathFollowerNode(parameter_overrides=measured_robot())
     warnings = []
     node.log.warning = lambda message, **fields: warnings.append((message, fields))
     node.resolve_topic_name = None  # foxy: ok

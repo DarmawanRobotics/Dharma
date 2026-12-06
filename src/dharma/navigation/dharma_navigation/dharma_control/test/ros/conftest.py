@@ -7,6 +7,7 @@ import threading
 import time
 
 from geometry_msgs.msg import Twist
+from mux_robot import measured_robot
 import pytest
 import rclpy
 from rclpy.executors import SingleThreadedExecutor
@@ -36,7 +37,7 @@ class Rig:
 
     def __init__(self, out_type=Twist, **params):
         Rig.count += 1
-        overrides = [Parameter(k, value=v) for k, v in params.items()]
+        overrides = measured_robot() + [Parameter(k, value=v) for k, v in params.items()]
         self.mux = ControlMuxNode(parameter_overrides=overrides)
         self.helper = rclpy.create_node(f'control_test_helper_{Rig.count}')
         h = self.helper

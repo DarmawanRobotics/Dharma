@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from functools import reduce
 import math
 
 from geometry_msgs.msg import TransformStamped
 import rclpy
 from rclpy.executors import MultiThreadedExecutor
+from rclpy.parameter import Parameter
 from tf2_ros import TransformBroadcaster
 
 from dharma_interfaces.msg import AvoidanceCommand, SectorScan
+from dharma_utils.robot import MEASURED, RobotProfile
 from dharma_utils.testing import Spinner
 
 
@@ -43,6 +46,20 @@ class World:
         scan.ranges = [0.0 if self.blind else 8.0] * n
         self.scan_pub.publish(scan)
         self.avoid_pub.publish(AvoidanceCommand(velocity_scale=1.0))
+
+
+def measured_robot() -> list[Parameter]:
+    """Return the robot.* parameters a moving node needs measured, at their default values."""
+    profile = RobotProfile()
+    return [
+        Parameter(f'robot.{name}', value=float(reduce(getattr, name.split('.'), profile)))
+        for name in MEASURED
+    ]
+
+
+def measured_args() -> list[str]:
+    """Return measured_robot() as command line arguments (-p name:=value)."""
+    return [arg for p in measured_robot() for arg in ('-p', f'{p.name}:={p.value}')]
 
 
 def spin(*nodes, threads: int = 4) -> Spinner:

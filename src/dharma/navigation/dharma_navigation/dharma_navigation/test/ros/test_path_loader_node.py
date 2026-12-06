@@ -6,7 +6,7 @@ import math
 
 import rclpy
 from rclpy.parameter import Parameter
-from ros_rig import call, spin
+from ros_rig import call, measured_robot, spin
 
 from dharma_interfaces.msg import WaypointPath
 from dharma_interfaces.srv import LoadPath
@@ -32,7 +32,7 @@ def test_load_route_inside_the_sites_dir(ros, tmp_path):
     loader = PathLoaderNode(parameter_overrides=params)
     helper = rclpy.create_node('loader_helper')
     paths = Collector(helper, WaypointPath, 'navigation/waypoints', LATCHED)
-    follower = PathFollowerNode()
+    follower = PathFollowerNode(parameter_overrides=measured_robot())
     spinner = spin(loader, helper, follower)
     try:
         result = call(spinner, helper, LoadPath, 'navigation/load_path', path='lab/routes/a.csv')

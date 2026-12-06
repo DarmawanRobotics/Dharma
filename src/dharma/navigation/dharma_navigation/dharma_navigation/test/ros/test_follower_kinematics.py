@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from rclpy.parameter import Parameter
+from ros_rig import measured_args, measured_robot
 
 from dharma_navigation.path_follower_node import PathFollowerNode
 from dharma_utils.config import ConfigError
@@ -18,7 +19,7 @@ def effective(node) -> tuple[str, str]:
 
 
 def test_an_omni_robot_gets_holonomic_and_path_shift(ros):
-    node = PathFollowerNode()
+    node = PathFollowerNode(parameter_overrides=measured_robot())
     try:
         assert effective(node) == ('holonomic', 'path_shift')
         assert type(node.follower.controller).__name__ == 'HolonomicController'
@@ -27,7 +28,7 @@ def test_an_omni_robot_gets_holonomic_and_path_shift(ros):
 
 
 def test_a_diff_robot_gets_pure_pursuit_and_reactive_and_refuses_path_shift(ros):
-    node = PathFollowerNode(parameter_overrides=DIFF)
+    node = PathFollowerNode(parameter_overrides=measured_robot() + DIFF)
     try:
         assert effective(node) == ('pure_pursuit', 'reactive')
         assert type(node.follower.controller).__name__ == 'PurePursuitController'
@@ -45,13 +46,13 @@ def test_a_diff_robot_gets_pure_pursuit_and_reactive_and_refuses_path_shift(ros)
 def test_path_shift_on_a_diff_robot_refuses_to_start(ros):
     params = [*DIFF, Parameter('avoidance_mode', value='path_shift')]
     with pytest.raises(ConfigError, match='path_shift'):
-        PathFollowerNode(parameter_overrides=params)
+        PathFollowerNode(parameter_overrides=measured_robot() + params)
 
 
 def test_a_diff_robot_starts_on_the_shipped_parameter_file(ros):
     """Like ros2 launch: the package's navigation_params.yaml, then robot.kinematics=diff."""
     shipped = Path(__file__).parents[2] / 'config' / 'navigation_params.yaml'
-    args = ['--ros-args', '--params-file', str(shipped)]
+    args = ['--ros-args', '--params-file', str(shipped), *measured_args()]
     args += ['-p', 'robot.kinematics:=diff', '-p', 'robot.limits.max_vy:=0.0']
     node = PathFollowerNode(cli_args=args)
     try:

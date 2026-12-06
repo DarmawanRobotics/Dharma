@@ -8,6 +8,7 @@ import re
 
 from launch import LaunchContext
 from launch.substitutions import TextSubstitution
+from launch_ros.actions import Node
 import pytest
 import rclpy
 import yaml
@@ -50,7 +51,7 @@ def launched(launch, arguments: dict) -> dict:
     for argument in launch.generate_launch_description().get_launch_arguments():
         value = arguments.get(argument.name, argument.default_value[0].text)
         context.launch_configurations[argument.name] = value
-    actions = launch._nodes(context)
+    actions = [a for a in launch._nodes(context) if isinstance(a, Node)]
     assert len(actions) == len(NODES)  # in the order of NODES
     files = {}
     for name, action in zip(NODES, actions):
@@ -165,7 +166,7 @@ def nodes_started(arguments: dict) -> list:
         value = arguments.get(argument.name, argument.default_value[0].text)
         context.launch_configurations[argument.name] = value
     names = []
-    for action in launch._nodes(context):
+    for action in [a for a in launch._nodes(context) if isinstance(a, Node)]:
         action._perform_substitutions(context)  # Foxy has no node_executable
         names.append(action.node_name.split('/')[-1])
     return names

@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 from conftest import twist
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
 from geometry_msgs.msg import Twist
+from mux_robot import measured_robot
 import pytest
 import rclpy
 import rclpy.clock
@@ -89,7 +90,8 @@ def foxy_resolve(node, name: str, *, only_expand: bool = False) -> str:
 def test_a_second_publisher_on_a_remapped_cmd_vel_is_reported(monkeypatch):
     monkeypatch.setattr(compat, 'resolve_topic_name', foxy_resolve)
     compat.init()
-    mux = ControlMuxNode(cli_args=['--ros-args', '-r', 'cmd_vel:=base/cmd_vel'])
+    args = ['--ros-args', '-r', 'cmd_vel:=base/cmd_vel']
+    mux = ControlMuxNode(cli_args=args, parameter_overrides=measured_robot())
     helper = rclpy.create_node('control_test_remap_helper')
     diagnostics = Collector(helper, DiagnosticArray, 'diagnostics', 10)
     executor = SingleThreadedExecutor()

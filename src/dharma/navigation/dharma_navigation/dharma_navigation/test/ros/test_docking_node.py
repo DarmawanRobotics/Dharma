@@ -8,7 +8,7 @@ from geometry_msgs.msg import TransformStamped, Twist
 import pytest
 import rclpy
 from rclpy.parameter import Parameter
-from ros_rig import call, spin
+from ros_rig import call, measured_robot, spin
 from sensor_msgs.msg import BatteryState
 from std_srvs.srv import Trigger
 from tf2_ros import TransformBroadcaster
@@ -89,7 +89,7 @@ def start_rig(name):
         Parameter('settle.time_sec', value=0.3),
         Parameter('charge.confirm_timeout_sec', value=30.0),  # off by default
     ]
-    docking = DockingNode(parameter_overrides=params)
+    docking = DockingNode(parameter_overrides=measured_robot() + params)
     world = DockWorld(name)
     status = Collector(world.node, DockingStatus, 'docking/status', LATCHED)
     return docking, world, status, spin(docking, world.node)

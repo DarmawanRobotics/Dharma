@@ -6,7 +6,7 @@ import time
 
 from geometry_msgs.msg import Twist
 from rclpy.parameter import Parameter
-from ros_rig import World, call, spin
+from ros_rig import World, call, measured_robot, spin
 from std_srvs.srv import Trigger
 
 from dharma_interfaces.msg import ControlStatus, NavigationStatus, Waypoint
@@ -39,7 +39,7 @@ def zero(cmds) -> bool:
 
 def start_rig(world_name, hidden=False):
     params = [Parameter('require_localization', value=False)]
-    follower = PathFollowerNode(parameter_overrides=params)
+    follower = PathFollowerNode(parameter_overrides=measured_robot() + params)
     world = World(world_name)
     world.hidden = hidden
     cmds = Collector(world.node, Twist, 'control/nav_cmd_vel')
