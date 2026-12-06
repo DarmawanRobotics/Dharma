@@ -1,9 +1,10 @@
-"""How odometry reaches the node (robot.odometry.mode): the leveled bridge, or odom->base on TF."""
+"""How odometry reaches the node (robot.odometry.mode): the leveled bridge, TF or a topic."""
 
 from __future__ import annotations
 
 import math
 
+from nav_msgs.msg import Odometry
 import numpy as np
 from sensor_msgs.msg import Imu
 
@@ -12,9 +13,10 @@ from dharma_localization.core.leveling import Leveler, StillLimits
 from dharma_localization.core.tags import describe
 from dharma_localization.utils.conversions import StaticTransforms, imu_vectors
 from dharma_utils.config import ConfigError
+from dharma_utils.math import make_transform
 from dharma_utils.ros import SENSOR
 
-MODES = ('bridge', 'tf')
+MODES = ('bridge', 'tf', 'topic')
 
 
 class BridgeInput:
@@ -113,6 +115,8 @@ class TfInput:
     """Mode tf: odom->base is already on TF (the robot's own odometry); nothing to publish."""
 
     ready = True
+    mode = 'tf'
+    waiting = 'waiting for odom->base on TF'
 
     def __init__(self, node):
         self.node = node
@@ -128,15 +132,43 @@ class TfInput:
         if self.seen:
             return False
         if self.odom_base() is None:
-            self.node.log.info('waiting for odom->base on TF', error=self.node.tf.error,
-                               throttle=10.0)  # fmt: skip
+            self.node.log.info(self.waiting, error=self.node.tf.error, throttle=10.0)
             return False
         self.seen = True
-        self.node.log.event('odometry_up', mode='tf')
+        self.node.log.event('odometry_up', mode=self.mode)
         return True
 
     def restart(self):
         """Nothing to redo: the driver's odom->base carries on."""
+
+
+class TopicInput(TfInput):
+    """Mode topic: broadcast odom->base from a nav_msgs/Odometry topic, then read it like tf."""
+
+    mode = 'topic'
+
+    def __init__(self, node, group):
+        super().__init__(node)
+        odometry = node.robot.odometry
+        self.topic = odometry.topic or node.robot.driver.topic('odom')
+        if not self.topic:
+            raise ConfigError(['robot.odometry.topic: empty, and robot.driver.odom_topic too'])
+        self.waiting = f'waiting for nav_msgs/Odometry on {self.topic}'
+        node.create_subscription(Odometry, self.topic, self.on_odometry, SENSOR,
+                                 callback_group=group)  # fmt: skip
+
+    def on_odometry(self, msg: Odometry):
+        """Broadcast the message's pose as odom->base at its stamp (now when it has none)."""
+        node, header = self.node, msg.header
+        frames = (header.frame_id or node.odom, msg.child_frame_id or node.base)
+        if frames != (node.odom, node.base):
+            node.log.warning('odometry frames differ from the robot frames, taken as them',
+                             topic=self.topic, frames=frames, robot=(node.odom, node.base),
+                             throttle=30.0)  # fmt: skip
+        p, q = msg.pose.pose.position, msg.pose.pose.orientation
+        matrix = make_transform((p.x, p.y, p.z), (q.x, q.y, q.z, q.w))
+        stamp = header.stamp if header.stamp.sec or header.stamp.nanosec else None
+        node.tf_out.send(matrix, node.odom, node.base, stamp)
 
 
 def odom_input(node, group) -> BridgeInput | TfInput:
@@ -144,6 +176,8 @@ def odom_input(node, group) -> BridgeInput | TfInput:
     mode = node.robot.odometry.mode
     if mode == 'tf':
         return TfInput(node)
+    if mode == 'topic':
+        return TopicInput(node, group)
     if mode != 'bridge':
-        raise ConfigError([f'robot.odometry.mode: {mode!r} is not supported yet, use {MODES}'])
+        raise ConfigError([f'robot.odometry.mode: {mode!r} is not supported, use {MODES}'])
     return BridgeInput(node, group)
