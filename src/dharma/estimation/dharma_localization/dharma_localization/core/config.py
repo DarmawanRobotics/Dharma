@@ -118,7 +118,7 @@ class LevelingConfig:
     """Gravity alignment of odom from the IMU while the robot stands still."""
 
     enabled: bool = param(True, live=False, doc='level odom with the IMU (off: odom = base)')
-    imu_topic: str = param('livox/imu', live=False, doc='IMU in the LIO body frame axes')
+    imu_topic: str = param('livox/imu', live=False, doc='IMU; turned into imu_frame by TF')
     window_sec: float = param(1.0, min=0.1, max=10.0, unit='s', doc='still window')
     max_rate_deg_s: float = param(
         3.0, min=0.1, max=90.0, unit='deg/s', doc='still: gyro rate below this'

@@ -57,10 +57,11 @@ def initial_pose(msg: PoseWithCovarianceStamped) -> tuple[Pose2D, np.ndarray, fl
     return pose_to_pose2d(msg.pose.pose), cov6[np.ix_(PLANAR, PLANAR)], to_sec(msg.header.stamp)
 
 
-def imu_vectors(msg) -> tuple[float, np.ndarray, np.ndarray]:
-    """Return (stamp, linear acceleration, angular velocity) of a sensor_msgs/Imu."""
+def imu_vectors(msg, rotation: np.ndarray) -> tuple[float, np.ndarray, np.ndarray]:
+    """Return (stamp, acceleration, angular velocity) of a sensor_msgs/Imu, turned by rotation."""
     a, w = msg.linear_acceleration, msg.angular_velocity
-    return to_sec(msg.header.stamp), np.array([a.x, a.y, a.z]), np.array([w.x, w.y, w.z])
+    r = np.asarray(rotation)[:3, :3]
+    return to_sec(msg.header.stamp), r @ [a.x, a.y, a.z], r @ [w.x, w.y, w.z]
 
 
 def occupancy(msg, threshold: int) -> tuple[np.ndarray, GridSpec] | str:

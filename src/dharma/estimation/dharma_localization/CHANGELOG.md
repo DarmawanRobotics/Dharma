@@ -48,6 +48,15 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- Leveling turns each IMU sample into the axes of `imu_frame` by the static TF from the sample's
+  header frame. Before, the samples were taken as already in those axes, so an IMU publishing in
+  a rotated frame (upside down, for example) gave a start tilt near 180 degrees and odom was never
+  leveled. A sample whose frame has no TF to `imu_frame` is now ignored with a warning; an empty
+  frame or `imu_frame` itself is used as before. So the IMU's header frame must be in the URDF
+  (`livox_frame` for `livox_ros_driver2`); without it the bridge goes up unleveled after
+  `leveling.timeout_sec`, and the "odom not gravity-aligned" warning names the missing frame.
+  Only this leveling is fixed: the still-start gate of `dharma_odometry` still takes IMU samples
+  as body axes.
 - `record_tags` records the tags the active tags file declares, and the RViz plate of each tag
   has the size the file declares. Before, the frames came from `tag.frames` and every plate had
   `tag.marker_size`, so a site whose tags differed from the parameters recorded nothing for its

@@ -19,7 +19,13 @@ from tf2_msgs.msg import TFMessage  # noqa: E402
 
 from dharma_interfaces.msg import LocalizationStatus  # noqa: E402
 from dharma_interfaces.srv import LoadFile  # noqa: E402
-from dharma_utils.math import Pose2D, quat_from_matrix, tilt_of  # noqa: E402
+from dharma_utils.math import (  # noqa: E402
+    Pose2D,
+    make_transform,
+    quat_from_matrix,
+    quat_from_rpy,
+    tilt_of,
+)
 from dharma_utils.ros.convert import transform_to_matrix  # noqa: E402
 from dharma_utils.testing import Collector, wait_for  # noqa: E402
 
@@ -180,6 +186,47 @@ def test_assume_start_origin_only_at_the_first_start(tmp_path):
         assert wait_for(lambda: not harness.node.odometry.relevel, 5.0)  # bridge leveled again
         time.sleep(0.3)
         assert harness.state() == NONE
+    finally:
+        harness.close()
+
+
+def test_imu_mounted_on_its_side_levels_through_its_tf(tmp_path):
+    """A4: IMU samples are turned by the TF of their header frame into the LIO body axes."""
+    # not a half turn: its inverse differs, so a rotation applied the wrong way round fails
+    on_its_side = make_transform((0.0, 0.0, -0.05), quat_from_rpy(math.pi / 2, 0.0, math.pi / 3))
+    values = {'sites_dir': str(tmp_path), 'leveling.window_sec': 0.3, 'leveling.timeout_sec': 0.0}
+    harness = Harness('side_imu', values, imu_mount=on_its_side)
+    try:
+        assert harness.bridge_up()  # timeout 0: only a leveled bridge comes up
+        assert harness.node.odometry.bridge.leveled
+        assert wait_for(lambda: lookup(harness, 'odom', 'base_link') is not None, 5.0)
+        assert tilt_of(lookup(harness, 'odom', 'base_link')) == pytest.approx(START_TILT, abs=0.01)
+    finally:
+        harness.close()
+
+
+def test_imu_frame_without_tf_is_not_used_unrotated(tmp_path):
+    """An IMU whose header frame has no TF is ignored: with timeout 0 the bridge waits."""
+    values = {'sites_dir': str(tmp_path), 'leveling.window_sec': 0.3, 'leveling.timeout_sec': 0.0}
+    harness = Harness('lost_imu', values, imu_header='imu_nowhere')
+    try:  # its samples would level (no mount): only dropping them keeps the bridge down
+        assert not harness.bridge_up(3.0)
+        ignored = harness.records.find('IMU sample ignored: no TF to its frame')
+        assert ignored and ignored[0].fields['frame'] == 'imu_nowhere'
+        assert ignored[0].fields['to'] == 'livox_imu_frame'
+    finally:
+        harness.close()
+
+
+def test_imu_frame_without_tf_is_named_when_not_leveled(tmp_path):
+    """After the timeout the bridge goes up unleveled and the warning names the missing frame."""
+    values = {'sites_dir': str(tmp_path), 'leveling.window_sec': 0.3, 'leveling.timeout_sec': 1.0}
+    harness = Harness('lost_imu_timeout', values, imu_header='imu_nowhere')
+    try:
+        assert harness.bridge_up()
+        assert not harness.node.odometry.bridge.leveled
+        warned = harness.records.find('odom not gravity-aligned')
+        assert warned and 'imu_nowhere' in warned[0].fields['reason']
     finally:
         harness.close()
 

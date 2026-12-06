@@ -34,8 +34,14 @@ map → odom → camera_init → body → base_link
 transforms: `odom → camera_init = L · T_base_imu` and `body → base_link = T_base_imu⁻¹`, where
 `T_base_imu` comes from the URDF and `L` is the roll and pitch of the base at the odometry start,
 measured by the IMU while standing still. So `odom` is **gravity-aligned** (z up, x the start
-heading) and starts at `base_link`. After `odometry/restarted` it is leveled again for the new
-start. `map → odom` is broadcast on `/tf` at `publish_hz`.
+heading) and starts at `base_link`. Each IMU sample is turned into the axes of `imu_frame` by the
+static TF from its header frame, so an IMU mounted in any orientation levels; a sample whose frame
+has no TF to `imu_frame` is ignored with a warning (an empty frame counts as `imu_frame`). So the
+IMU's header frame must be in the URDF: `livox_ros_driver2` stamps its IMU `livox_frame`, so a
+Livox robot needs `livox_frame` next to `livox_imu_frame`. Without it the bridge goes up unleveled
+after `leveling.timeout_sec` (never with `0`), and the warning names the missing frame. After
+`odometry/restarted` it is leveled again for the new start. `map → odom` is broadcast on `/tf`
+at `publish_hz`.
 
 How odometry reaches the node is `robot.odometry.mode`, from the robot description:
 
@@ -123,7 +129,7 @@ parameter has a description, a unit and a range: `ros2 param describe /localizat
 | `sites_dir`                                              | `~/dharma/map` (`dharma_utils.io.SITES_DIR`) | `load_tags` paths must resolve inside                   |
 | `tags_file`                                              | `""`                                         | tags file at start (`~` and `$VAR` expanded)            |
 | `robot.odometry.mode`                                    | `bridge`                                     | `bridge` or `tf`, see [Node](#node)                     |
-| `lio_odom_frame`, `lio_body_frame`, `imu_frame`          | `camera_init`, `body`, `livox_imu_frame`     | the bridge                                              |
+| `lio_odom_frame`, `lio_body_frame`, `imu_frame`          | `camera_init`, `body`, `livox_imu_frame`     | the bridge; IMU samples are turned into `imu_frame`     |
 | `publish_hz`, `pose_hz`                                  | `20`, `10`                                   | `map → odom`, `localization/pose`                       |
 | `assume_start_origin`                                    | `false`                                      | the odometry origin is the map origin at start          |
 | `estimator.sigma_xy_per_sqrt_m`                          | `0.03`                                       | drift per metre travelled (not per second)              |
@@ -134,7 +140,7 @@ parameter has a description, a unit and a range: `ros2 param describe /localizat
 | `tag.max_distance_m`, `tag.max_view_angle_deg`           | `4.0`, `60`                                  | farther or more oblique detections are ignored          |
 | `tag.sigma_xy_at_1m`, `tag.sigma_yaw_deg_at_1m`          | `0.02`, `1.0`                                | detection noise, growing with d² (position) and d (yaw) |
 | `tag.record_duration_sec`, `record_min_samples`          | `2.0`, `5`                                   | `record_tags`; noisier recordings are refused           |
-| `leveling.enabled`, `leveling.imu_topic`                 | `true`, `livox/imu`                          | gravity alignment of odom                               |
+| `leveling.enabled`, `leveling.imu_topic`                 | `true`, `livox/imu`                          | gravity alignment of odom; IMU header frame on TF       |
 | `leveling.timeout_sec`                                   | `15`                                         | then the bridge goes up unleveled (warning)             |
 | `scan_match.enabled`, `scan_match.cloud_topic`           | `false`, `cloud_registered_body`             | scan-to-map corrections against `map`                   |
 
