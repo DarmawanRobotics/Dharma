@@ -54,6 +54,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - `run(..., exit_deadline_sec=8.0)`: the first stop signal arms a deadline; a node still alive
   then (stuck in a callback, a shutdown hook or a thread the interpreter waits for at exit)
   prints the stack of every thread and exits with 1 instead of hanging until SIGKILL.
+- `RobotProfile` describes the sensors, the odometry source and the driver:
+  `robot.sensors.lidars` / `imus`, `robot.odometry.*` and `robot.driver.*` (README, Robot
+  description), all read-only after start, with defaults that change nothing. `Driver.resolve`
+  gives a driver topic's absolute name. `robot.sensors` has `Lidar`, `Imu`, `Sensors`,
+  `read(values)` and `known_names(values)` for the per-sensor sections
+  `robot.sensors.lidar.<name>.*` and `robot.sensors.imu.<name>.*`.
 - `io.SITES_DIR` (`~/dharma/map`): the one default of the sites directory.
 - `io.SiteTag`, `io.read_site_tags(path)`, `io.TAG_FAMILIES`, `io.TAG_ROLES`: the tags file of a
   site declares each tag's `id`, neutral `family`, `size` (m) and `role` (`dock`); the pose keys
