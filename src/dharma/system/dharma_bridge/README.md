@@ -12,7 +12,7 @@ DharmaController app, as one remote source of the control mux.**
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-[Node](#node) · [Session](#session) · [E-stop](#e-stop) · [Security](#security) · [Parameters](#parameters) ·
+[Node](#node) · [Session](#session) · [Driving](#driving) · [E-stop](#e-stop) · [Security](#security) · [Parameters](#parameters) ·
 [Launch](#launch) · [Build](#build) · [Docs](docs/README.md)
 
 </div>
@@ -25,17 +25,22 @@ DharmaController app, as one remote source of the control mux.**
 v2: sealed sessions keyed by a shared key and a password. It reads the stack's status topics and
 sends the robot state to the live session at `telemetry.state_hz` (10 Hz).
 
-| Interface             | Type                                       |                                                   |
-| --------------------- | ------------------------------------------ | ------------------------------------------------- |
-| UDP `link.port`       | protocol v2 APDUs, discovery JSON          | one socket, drained every 10 ms (steady clock)    |
-| `control/status`      | `dharma_interfaces/ControlStatus`, latched | mode, remote source, e-stop, armed, field (input) |
-| `navigation/status`   | `dharma_interfaces/NavigationStatus`       | `nav`, `nav_msg` (input)                          |
-| `localization/status` | `dharma_interfaces/LocalizationStatus`     | `localization` (input)                            |
-| `health/status`       | `dharma_interfaces/HealthStatus`           | `health.ok`, `health.issues` (input)              |
-| `odometry/trip`       | `dharma_interfaces/TripStatus`             | `trip` (input)                                    |
-| `battery`             | `sensor_msgs/BatteryState`                 | `battery` (input, percent = `percentage` x 100)   |
-| `cmd_vel`             | `geometry_msgs/Twist`                      | `cmd`, the mux output (input)                     |
-| TF                    | `robot.frames.map` -> `robot.frames.base`  | `pose` (input)                                    |
+| Interface                               | Type                                       |                                                     |
+| --------------------------------------- | ------------------------------------------ | --------------------------------------------------- |
+| UDP `link.port`                         | protocol v2 APDUs, discovery JSON          | one socket, drained every 10 ms (steady clock)      |
+| `control/status`                        | `dharma_interfaces/ControlStatus`, latched | mode, remote source, e-stop, armed, field (input)   |
+| `navigation/status`                     | `dharma_interfaces/NavigationStatus`       | `nav`, `nav_msg` (input)                            |
+| `localization/status`                   | `dharma_interfaces/LocalizationStatus`     | `localization` (input)                              |
+| `health/status`                         | `dharma_interfaces/HealthStatus`           | `health.ok`, `health.issues` (input)                |
+| `odometry/trip`                         | `dharma_interfaces/TripStatus`             | `trip` (input)                                      |
+| `battery`                               | `sensor_msgs/BatteryState`                 | `battery` (input, percent = `percentage` x 100)     |
+| `cmd_vel`                               | `geometry_msgs/Twist`                      | `cmd`, the mux output (input)                       |
+| TF                                      | `robot.frames.map` -> `robot.frames.base`  | `pose` (input)                                      |
+| `control/remote/<drive.source>/cmd_vel` | `geometry_msgs/Twist`                      | sticks and zeros (output)                           |
+| `control/estop_request`                 | `std_msgs/String`                          | reason `<drive.source>` on `estop` (output)         |
+| `control/estop/engage`                  | `std_srvs/Trigger`                         | when the request is not confirmed in 0.2 s (client) |
+| `control/set_mode`                      | `dharma_interfaces/SetMode`                | `set_mode` (client)                                 |
+| `navigation/pause`                      | `std_srvs/Trigger`                         | before entering REMOTE (client, optional)           |
 
 State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav_msg`,
 `localization`, `battery`, `cmd`, `health`, `trip`, `recording`. Added for a later app:
@@ -63,12 +68,38 @@ State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav
 - **Test.** A test ASDU is echoed with the handheld's time.
 - **Commands.** Answered once per id and cached for the session (200 answers); a repeat of a
   running command is answered "running" again and never runs it twice. An unknown command fails
-  with `unknown command`. Offered today: `estop`.
+  with `unknown command`. Every command except `estop` is refused while `control/status` is
+  missing or stale. Offered today: `estop`, `set_mode`.
 - **Discovery.** `{"t":"discover"}` is answered with a clear-text beacon (name, model, battery,
   mode, who drives) while `link.discovery` is true. A v1 `hello` is answered with the v1
   `denied`, at most once per second per address. The bridge speaks v2 only.
 - Station: ASDUs for another common address than `link.station_address` (or `0xFFFF`) are
   dropped and do not keep the session alive.
+
+## Driving
+
+The bridge is one remote source of the control mux and nothing more: it publishes only
+`control/remote/<drive.source>/cmd_vel`. The mux stays the only publisher of `cmd_vel`, with its
+envelope, protective field, watchdog and e-stop latch.
+
+- **`set_mode {mode: remote}`.** Refused while another remote source drives, unless that
+  source is listed in `drive.preempt_sources`. The bridge calls `navigation/pause` first (when
+  it exists), so a patrol continues only after `nav_resume`, then `control/set_mode` with its
+  own source. The mux disarms the source until it has sent real neutral sticks: the bridge never
+  invents them, so the robot stays still until the sticks are centred.
+- **`set_mode {mode: auto}`.** One zero, then `control/set_mode` with `auto`. Refused while
+  another remote source drives, unless listed in `drive.preempt_sources`.
+- **Sticks.** Each joystick ASDU becomes one command, only with a live session, a
+  `control/status` younger than `drive.status_timeout_sec`, mode REMOTE with this bridge's
+  source and no e-stop; only when its counter is above the last forwarded one; clamped to
+  `robot.limits` (`max_vy` 0 for diff kinematics), a value that is not finite becoming zero.
+  One zero follows `drive.joy_timeout_sec` (0.3 s) after the last stick. A held stick value is
+  never repeated from a timer.
+- **Link loss.** When the live session ends (3 s without the handheld, a STOPDT act, or the node
+  stopping) the bridge publishes one zero and leaves the mux mode as it is: AUTO stays AUTO, and
+  REMOTE stays REMOTE with the robot stopped. It never switches to AUTO (that would restart a
+  paused patrol with nobody watching) and never engages the e-stop. The mux also zeroes the
+  robot on its own 0.3 s after the last command, so this holds when the bridge crashes too.
 
 ## E-stop
 

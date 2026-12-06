@@ -10,7 +10,7 @@ from dharma_bridge.core.asdu import Asdu
 from dharma_bridge.core.commands import parse_command
 from dharma_bridge.core.config import BridgeConfig
 from dharma_bridge.core.drive import Drive
-from dharma_bridge.core.elements import decode_time, encode_json, encode_time
+from dharma_bridge.core.elements import decode_time, decode_triple, encode_json, encode_time
 from dharma_bridge.core.link import Ended, Link, Message, Opened, Refused
 from dharma_bridge.core.secrets import read_key, read_password
 from dharma_bridge.core.state import beacon_json, state_json, welcome_json
@@ -51,7 +51,7 @@ class BridgeNode(DharmaNode):
         self._seq = 0
         self._denied: dict = {}
         self._inputs = Inputs(self, self._drive, self._robot.frames)
-        self._commands = Commands(self, self._link, self._inputs, self._cfg)
+        self._commands = Commands(self, self._link, self._inputs, self._drive, self._cfg)
         self._udp = Udp(link_cfg.bind_address, link_cfg.port)
         self.every(DRAIN_PERIOD_SEC, self._drain, steady=True)
         self.every(1.0 / self._cfg.telemetry.state_hz, self._send_state, steady=True)
@@ -86,6 +86,9 @@ class BridgeNode(DharmaNode):
                 self._on_events(self._link.receive(data, address, now))
         self._on_events(self._link.tick(now))
         self._commands.tick(now)
+        zero = self._drive.tick(now)
+        if zero is not None:
+            self._commands.drive(zero)
         self._flush()
 
     def _flush(self):
@@ -152,13 +155,20 @@ class BridgeNode(DharmaNode):
         )
 
     def _on_ended(self, event: Ended):
-        self._drive.end()
+        self._commands.drive(self._drive.end())  # one zero; the mux mode stays as it is
         self._commands.reset()
         self.log.info('session ended', handheld=event.name, reason=event.reason)
 
     def _on_message(self, event: Message):
         asdu = event.asdu
-        if asdu.type == TypeId.C_TS_NA_1:
+        if asdu.type == TypeId.C_JS_NA_1:
+            values = decode_triple(asdu.element)
+            cmd = None
+            if values is not None:
+                cmd = self._drive.on_joystick(values, event.counter, time.monotonic(), live=True)
+            if cmd is not None:
+                self._commands.drive(cmd)
+        elif asdu.type == TypeId.C_TS_NA_1:
             ms = decode_time(asdu.element)
             if ms is not None:
                 self._send(TypeId.C_TS_NA_1, Cause.ACTIVATION_CON, encode_time(ms))

@@ -88,3 +88,15 @@ def clamp(value: float, limit: float) -> float:
     if not math.isfinite(value):
         return 0.0
     return max(-limit, min(limit, float(value)))
+
+
+def mode_refusal(target: str, control: Control | None, source: str, preempt: tuple) -> str | None:
+    """Return why set_mode target is refused now, or None; another source is kept unless listed."""
+    if target not in ('auto', 'remote'):
+        return f'unknown mode {target!r}, use auto or remote'
+    if control is None:
+        return 'no control status'
+    other = control.remote_source
+    if control.mode == 'remote' and other not in ('', source) and other not in preempt:
+        return f'{other} drives the robot'
+    return None

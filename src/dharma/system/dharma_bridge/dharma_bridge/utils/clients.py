@@ -38,3 +38,58 @@ class Clients:
         if not client.service_is_ready():
             return None
         return Call(client.call_async(request), now + timeout)
+
+
+class Step:
+    """One service call of a chain; an optional step may be missing or fail."""
+
+    def __init__(self, srv_type, name: str, request, required: bool = True):
+        self.srv_type, self.name, self.request, self.required = srv_type, name, request, required
+
+
+class Chain:
+    """Service calls one after another; the result is that of the last step."""
+
+    def __init__(self, clients: Clients, steps: list, timeout: float, now: float):
+        self._clients, self._steps, self._timeout = clients, list(steps), timeout
+        self._call: Call | None = None
+        self._result = None
+        self._start(now)
+
+    def poll(self, now: float):
+        """Return None while running, then (ok, message, response)."""
+        while self._result is None and self._call is not None:
+            finished, response = self._call.poll(now)
+            if not finished:
+                return None
+            self._done(self._steps.pop(0), response, now)
+        return self._result
+
+    def _start(self, now: float):
+        while self._steps:
+            step = self._steps[0]
+            self._call = self._clients.call(
+                step.srv_type, step.name, step.request, self._timeout, now
+            )
+            if self._call is not None:
+                return
+            self._steps.pop(0)
+            if step.required:
+                self._result = (False, f'{step.name} is not available', None)
+                return
+        self._call = None
+
+    def _done(self, step: Step, response, now: float):
+        ok = response is not None and getattr(response, 'success', True)
+        if not ok and step.required:
+            if response is None:
+                text = f'{step.name} did not answer'
+            else:
+                text = response.message or f'{step.name} failed'
+            self._result = (False, text, response)
+            return
+        if not self._steps:
+            message = getattr(response, 'message', '') if response is not None else ''
+            self._result = (ok, message, response)
+            return
+        self._start(now)

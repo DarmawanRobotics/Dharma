@@ -7,16 +7,21 @@ from std_msgs.msg import String
 from std_srvs.srv import Trigger
 
 from dharma_bridge.core.commands import Ledger
+from dharma_bridge.core.drive import mode_refusal
 from dharma_bridge.core.estop import DONE, ENGAGE, FAILED, EstopJob
-from dharma_bridge.utils.clients import Clients
+from dharma_bridge.utils.clients import Chain, Clients, Step
+from dharma_interfaces.srv import SetMode
 from dharma_utils.ros import COMMAND, EVENTS
+
+ANY_STATUS = ('estop',)  # accepted while control/status is missing or stale
 
 
 class Commands:
     """Dispatch commands to the stack and send their answers over the link."""
 
-    def __init__(self, node, link, inputs, config):
+    def __init__(self, node, link, inputs, drive, config):
         self._node, self._link, self._inputs, self._cfg = node, link, inputs, config
+        self._drive = drive
         self.source = config.drive.source
         self.ledger = Ledger()
         self._jobs: list = []  # (job, poll function)
@@ -25,7 +30,7 @@ class Commands:
             Twist, f'control/remote/{self.source}/cmd_vel', COMMAND
         )
         self._estop_pub = node.create_publisher(String, 'control/estop_request', EVENTS)
-        self._handlers = {'estop': self._estop}
+        self._handlers = {'estop': self._estop, 'set_mode': self._set_mode}
 
     def offered(self) -> list:
         """Return the command names for the welcome."""
@@ -38,7 +43,13 @@ class Commands:
 
     def zero(self):
         """Publish one zero command for this bridge's source."""
-        self._cmd_pub.publish(Twist())
+        self.drive((0.0, 0.0, 0.0))
+
+    def drive(self, cmd: tuple):
+        """Publish one command (vx, vy, wz) for this bridge's source."""
+        msg = Twist()
+        msg.linear.x, msg.linear.y, msg.angular.z = (float(v) for v in cmd)
+        self._cmd_pub.publish(msg)
 
     def on_command(self, command, now: float):
         """Answer a command once per id: repeat the known answer or run it."""
@@ -49,6 +60,12 @@ class Commands:
         handler = self._handlers.get(command.name)
         if handler is None:
             self.finish(command.id, False, 'unknown command')
+            return
+        if command.name not in ANY_STATUS and not self._drive.status_fresh(now):
+            stale = self._drive.control is not None
+            self.finish(
+                command.id, False, 'control status stale' if stale else 'no control status'
+            )
             return
         handler(command, now)
 
@@ -67,6 +84,40 @@ class Commands:
     def finish(self, cid: int, ok: bool, msg: str, data=None):
         """Send and remember the termination of a command."""
         self._link.send(self.ledger.finish(cid, ok, msg, data))
+
+    def chain(self, cid: int, steps: list, now: float, data=None):
+        """Run service calls one after another and answer with the result of the last."""
+        timeout = self._cfg.commands.call_timeout_sec
+
+        def poll(job: Chain, at: float) -> bool:
+            result = job.poll(at)
+            if result is not None:
+                ok, message = result[0], result[1]
+                self.finish(cid, ok, message, data if ok else None)
+            return result is not None
+
+        self.running(cid, Chain(self._clients, steps, timeout, now), poll)
+
+    # set_mode -----------------------------------------------------------------------------
+
+    def _set_mode(self, command, now: float):
+        target = command.args.get('mode')
+        preempt = self._cfg.drive.preempt_sources
+        refusal = mode_refusal(target, self._drive.control, self.source, preempt)
+        if refusal is not None:
+            self.finish(command.id, False, refusal)
+            return
+        steps = []
+        if target == 'remote':  # a patrol continues only after nav_resume
+            steps.append(Step(Trigger, 'navigation/pause', Trigger.Request(), required=False))
+        else:
+            self.zero()
+        source = self.source if target == 'remote' else ''
+        steps.append(
+            Step(SetMode, 'control/set_mode', SetMode.Request(mode=target, source=source))
+        )
+        self._node.log.info('set_mode', mode=target, id=command.id)
+        self.chain(command.id, steps, now, {'mode': target})
 
     # estop --------------------------------------------------------------------------------
 

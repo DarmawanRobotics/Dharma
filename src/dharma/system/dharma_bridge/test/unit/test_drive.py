@@ -89,3 +89,34 @@ def test_end_gives_one_zero_and_resets_the_order(drive):
     assert drive.tick(2.0) is None
     drive.on_status(remote(2.0))
     assert drive.on_joystick((0.2, 0.0, 0.0), 1, 2.0, live=True) == (0.2, 0.0, 0.0)
+
+
+def test_mode_change_needs_a_known_mode():
+    from dharma_bridge.core.drive import mode_refusal
+
+    assert (
+        mode_refusal('fly', remote(), 'handheld', ()) == "unknown mode 'fly', use auto or remote"
+    )
+
+
+@pytest.mark.parametrize('target', ['auto', 'remote'])
+def test_mode_change_free_in_auto_or_own_remote(target):
+    from dharma_bridge.core.drive import mode_refusal
+
+    assert mode_refusal(target, remote(mode='auto', remote_source=''), 'handheld', ()) is None
+    assert mode_refusal(target, remote(), 'handheld', ()) is None
+
+
+@pytest.mark.parametrize('target', ['auto', 'remote'])
+def test_another_source_is_not_taken_over(target):
+    from dharma_bridge.core.drive import mode_refusal
+
+    other = remote(remote_source='dashboard')
+    assert mode_refusal(target, other, 'handheld', ()) == 'dashboard drives the robot'
+    assert mode_refusal(target, other, 'handheld', ('dashboard',)) is None
+
+
+def test_mode_change_needs_a_control_status():
+    from dharma_bridge.core.drive import mode_refusal
+
+    assert mode_refusal('remote', None, 'handheld', ()) == 'no control status'
