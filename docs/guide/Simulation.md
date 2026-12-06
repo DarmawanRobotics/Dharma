@@ -33,9 +33,11 @@ The body is planar: no gait, pitch or roll, no negative obstacles.
 | people and boxes   | `sim/obstacles` (PoseArray, map frame) replaces the dynamic circles           |
 | the truth          | `sim/ground_truth`, `sim/collision` (latched, true on contact)                |
 
-(\*) `dharma_sim` sends no initial pose by default (`initial_pose_hz: 0`). The bringup's
-`config/sim.yaml` turns it on (`initial_pose_hz: 1.0` under `sim_robot_node`), because the start
-pose of `mall_loop` has no tag in view. Set it to `0` to test that the stack localizes from a tag,
+(\*) `dharma_sim` 0.2.0 sends the true initial pose by default; a later release turns it off
+(`initial_pose_hz: 0`). The bringup's `config/sim.yaml` sets `initial_pose_hz: 1.0` under
+`sim_robot_node`, so it works with both. This is temporary: the start pose of `mall_loop` has no
+tag in view yet. Once the default world has a tag in view of the start pose, the override goes and
+the simulator localizes from the tag. Set it to `0` to test that the stack localizes from a tag,
 `localization/start` or a 2D Pose Estimate alone.
 
 There is no `/livox/lidar`: the bringup's `config/sim.yaml` switches perception to PointCloud2

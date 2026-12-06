@@ -3,8 +3,9 @@
 
 sim_robot_node:
   ros__parameters:
-    # Send the true pose to localization while it is NONE (dharma_sim's default is 0: off). The
-    # start pose of mall_loop has no tag in view, so without it localization never starts.
+    # Send the true pose to localization while it is NONE (a later dharma_sim turns its default
+    # off). Temporary: mall_loop has no tag in view of the start pose yet; once it has one, this
+    # override goes and the simulator localizes from the tag.
     initial_pose_hz: 1.0
 
 lidar_sector_node:
