@@ -36,6 +36,7 @@ class Wiring:
     sensor_rules: list = field(default_factory=list)
     odometry_arguments: dict = field(default_factory=dict)
     tf_edges: list = field(default_factory=list)  # health tf.edges: 'parent->child'
+    warnings: list = field(default_factory=list)  # what the description leaves unwatched
 
 
 def read_preset(data: dict) -> Preset:
@@ -101,7 +102,7 @@ def derive(profile: RobotProfile, sensors: Sensors, preset: Preset | None) -> Wi
     def put(node: str, name: str, value) -> None:
         params.setdefault(node, {}).setdefault('ros__parameters', {})[name] = value
 
-    topics, rules = _health(profile, sensors)
+    topics, rules, warnings = _health(profile, sensors)
     arguments = _odometry(profile, sensors, preset, put)
     _localization(profile, sensors, put)
     _, lidar = sensors.lidars[0]  # exactly one until perception reads the list
@@ -113,21 +114,26 @@ def derive(profile: RobotProfile, sensors: Sensors, preset: Preset | None) -> Wi
     odometry = profile.odometry
     bridge = odometry.mode == 'bridge' and odometry.world_frame and odometry.body_frame
     edges = [f'{odometry.world_frame}->{odometry.body_frame}'] if bridge else []
-    return Wiring(nest(params), topics, rules, arguments, edges)
+    return Wiring(nest(params), topics, rules, arguments, edges, warnings)
 
 
-def _health(profile: RobotProfile, sensors: Sensors) -> tuple[list, list]:
-    """Return the health topics and rules of every LiDAR and of the odometry source."""
-    topics, rules = [], []
+def _health(profile: RobotProfile, sensors: Sensors) -> tuple[list, list, list]:
+    """Return the health topics, rules and warnings of every LiDAR and of the odometry source."""
+    topics, rules, warnings = [], [], []
     for _, lidar in sensors.lidars:
         suffix = ':0' if lidar.stamp == 'arrival' else ''  # no stamp check: sensor clock
         topics.append(f'{lidar.topic}:{round(lidar.rate_hz * HEALTH_LIDAR_SHARE, 3)}{suffix}')
         rules.append(f'sensor:{lidar.topic}={DEGRADED_SCALE}')
     odometry = profile.odometry
-    if odometry.topic and odometry.rate_hz > 0.0:
-        topics.append(f'{odometry.topic}:{round(odometry.rate_hz * HEALTH_ODOMETRY_SHARE, 3)}')
-        rules.append(f'sensor:{odometry.topic}={DEGRADED_SCALE}')
-    return topics, rules
+    topic = odometry.topic or profile.driver.topic('odom')  # empty: the driver's odometry
+    if not topic:
+        warnings.append('health watches no odometry: set robot.odometry.topic and rate_hz')
+    elif odometry.rate_hz <= 0.0:
+        warnings.append(f'health does not watch {topic}: set robot.odometry.rate_hz')
+    else:
+        topics.append(f'{topic}:{round(odometry.rate_hz * HEALTH_ODOMETRY_SHARE, 3)}')
+        rules.append(f'sensor:{topic}={DEGRADED_SCALE}')
+    return topics, rules, warnings
 
 
 def _odometry(profile: RobotProfile, sensors: Sensors, preset: Preset | None, put) -> dict:

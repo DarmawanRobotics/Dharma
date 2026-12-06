@@ -164,6 +164,10 @@ def resolve(arg, sim: bool = False):
         *[LogInfo(msg=f'WARNING no node is called "{n}" (typo?)') for n in unknown],
         *[LogInfo(msg=f'WARNING {c} (the launch value counts)') for c in conflicts],
         *[
+            LogInfo(msg=f'WARNING {w}')
+            for w in (wired.warnings if wired and options.health else [])
+        ],
+        *[
             LogInfo(msg=f'WARNING {name}: a parameter file replaces the value of the robot file')
             for name in derived
         ],

@@ -315,6 +315,13 @@ def test_a_robot_without_an_imu_starts_the_estimator_without_the_still_gate(pack
     assert include_arguments(actions, 'dharma_odometry')['wait_still'] == 'false'
 
 
+def test_unwatched_odometry_is_named(packages):
+    # external, no robot.odometry.topic or rate_hz: health would watch no odometry in silence
+    actions = load_launch('robot.launch.py').launch_setup(context(odometry='external'))
+    notes = [text(a.msg) for a in actions if isinstance(a, LogInfo)]
+    assert any(n.startswith('WARNING') and 'robot.odometry.rate_hz' in n for n in notes), notes
+
+
 def test_an_estimator_without_a_preset_needs_its_outputs_in_the_robot_file(packages):
     gap = r'presets/leg_kilo\.yaml.*robot\.odometry\.topic, world_frame, body_frame'
     with pytest.raises(bringup.BringupError, match=gap):
