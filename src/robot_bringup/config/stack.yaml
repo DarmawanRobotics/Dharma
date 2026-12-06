@@ -13,7 +13,9 @@ control_mux_node:
 health_monitor_node:
   ros__parameters:
     sensors:
-      topics: ["/livox/lidar:5.0", "/Odometry:8.0"] # "topic:min_hz[:max_age_sec]"
+      # "topic:min_hz[:max_age_sec]". The driver's battery is /<robot_ns>/battery: rename it with
+      # robot_ns. A missing battery is a warning (full speed); 0: no stamp check.
+      topics: ["/livox/lidar:5.0", "/Odometry:8.0", "/robot/battery:0.5:0"]
     nodes:
       # The bringup adds every node it starts; list the robot driver's nodes here.
       expected: [""]

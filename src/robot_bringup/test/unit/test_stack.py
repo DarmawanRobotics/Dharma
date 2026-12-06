@@ -129,3 +129,13 @@ def test_sim_sends_the_true_initial_pose():
     """dharma_sim sends no initial pose by default; mall_loop starts with no tag in view."""
     data = bringup.load_params(str(CONFIG / 'sim.yaml'))
     assert data['sim_robot_node']['ros__parameters']['initial_pose_hz'] > 0.0
+
+
+def test_health_watches_the_driver_battery():
+    """A driver that never publishes its battery is a health warning, not silence."""
+    battery = f'/{bringup.DEFAULT_ROBOT_NS}/battery'
+    for name in ('stack.yaml', 'sim.yaml'):
+        data = bringup.merge_files([str(CONFIG / 'stack.yaml'), str(CONFIG / name)])
+        params = data[stack.HEALTH_NODE]['ros__parameters']
+        topics = [t.split(':')[0] for t in params['sensors']['topics']]
+        assert battery in topics, name
