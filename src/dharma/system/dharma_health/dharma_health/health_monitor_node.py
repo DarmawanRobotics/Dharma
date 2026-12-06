@@ -6,12 +6,14 @@ import math
 import time
 
 from diagnostic_msgs.msg import DiagnosticArray
+from nav_msgs.msg import Odometry
 from rosidl_runtime_py.utilities import get_message
 
 from dharma_health.core.checks import Check, Issue, Level, registry
 from dharma_health.core.checks.clock import ClockCheck
 from dharma_health.core.checks.driver import DriverCheck, contracts
 from dharma_health.core.checks.nodes import NodesCheck
+from dharma_health.core.checks.odometry import OdometryCheck, odometry_topic
 from dharma_health.core.checks.scan import SafetyScanCheck
 from dharma_health.core.checks.sensors import NONE_WATCHED, SensorCheck
 from dharma_health.core.checks.state import StateCheck
@@ -56,6 +58,7 @@ class HealthMonitorNode(DharmaNode):
             self.scan_check = SafetyScanCheck(
                 c.state.safety_scan_topic, c.state.scan_timeout_sec, grace_until
             )
+        self.odometry_check = self._odometry_check(grace_until)
         self.tf_check = TfCheck(c.tf, self._chain()) if c.tf.enabled else None
         self.clock_check = ClockCheck(c.clock) if c.clock.enabled else None
         self.driver_check = None
@@ -75,12 +78,21 @@ class HealthMonitorNode(DharmaNode):
         self.log.info(
             'watching',
             topics=len(self.sensor_check.topics),
+            odometry=self.odometry_check.topic if self.odometry_check else 'off',
             nodes=len(c.nodes.expected),
             tf=c.tf.enabled,
             ntp=c.clock.enabled,
         )
         if not self.sensor_check.topics:
             self.log.warning(NONE_WATCHED)
+
+    def _odometry_check(self, grace_until: float) -> OdometryCheck | None:
+        c = self.config.value.odometry
+        r = self.robot
+        topic = odometry_topic(r.odometry.topic, c.topic, r.driver.topic('odom'))
+        if not c.enabled or not topic:
+            return None
+        return OdometryCheck(c, self._resolve(topic), grace_until)
 
     def _chain(self) -> tuple[str, str]:
         frames = self.robot.frames
@@ -115,6 +127,10 @@ class HealthMonitorNode(DharmaNode):
                 self.create_subscription(
                     msg_type, topic, lambda m, h=handler, f=convert: h(mono(), f(m)), LATCHED
                 )
+        if self.odometry_check is not None:
+            on_odometry = self.odometry_check.on_odometry
+            topic = self.odometry_check.topic
+            self.create_subscription(Odometry, topic, lambda _: on_odometry(mono()), SENSOR)
         if self.scan_check is not None:
             self.create_subscription(
                 SectorScan,
@@ -129,6 +145,8 @@ class HealthMonitorNode(DharmaNode):
         self.system_check.configure(new.system)
         self.node_check.configure(new.nodes)
         self.state_check.configure(new.state)
+        if self.odometry_check is not None:
+            self.odometry_check.configure(new.odometry)
         if self.scan_check is not None:
             self.scan_check.configure(new.state.scan_timeout_sec)
         if self.tf_check is not None:
@@ -197,7 +215,13 @@ class HealthMonitorNode(DharmaNode):
 
     def _checks(self) -> list[Check]:
         checks = [self.sensor_check, self.system_check, self.node_check, self.state_check]
-        optional = [self.scan_check, self.tf_check, self.clock_check, self.driver_check]
+        optional = [
+            self.scan_check,
+            self.odometry_check,
+            self.tf_check,
+            self.clock_check,
+            self.driver_check,
+        ]
         return checks + [c for c in optional if c is not None] + self.extra_checks
 
     def evaluate(self) -> Report:
