@@ -64,7 +64,7 @@ def pose_stamped(stamp: float, frame: str, pose: Pose2D) -> PoseStamped:
 
 
 def initial_pose(stamp: float, frame: str, pose: Pose2D) -> PoseWithCovarianceStamped:
-    """Return /initialpose at a pose with the uncertainty of a tag fix."""
+    """Return an initialpose message at a pose with the uncertainty of a tag fix."""
     msg = PoseWithCovarianceStamped(header=header(stamp, frame))
     msg.pose.pose = pose2d_to_pose(pose)
     msg.pose.covariance = planar_covariance(np.diag(np.square(INITIAL_POSE_SIGMA)))

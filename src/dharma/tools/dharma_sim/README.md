@@ -26,17 +26,17 @@ robot; its end-to-end tests run the same way in CI.
 
 `sim_robot_node` stands in for the robot driver, the LiDAR, its IMU and FAST-LIO:
 
-| On the robot               | In the simulator                                                                                                             |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| driver                     | subscribes `/<ns>/cmd_vel`; publishes `/<ns>/odom` (twist, `robot.frames.odom` -> `base`) and `/<ns>/battery`                |
-| Livox Mid-360 + FAST-LIO2  | `/cloud_registered_body` (PointCloud2 in `body`), `/Odometry` and TF `camera_init -> body`, `/livox/imu` (Imu, in g)         |
-| URDF                       | static TF `base_link -> livox_frame -> livox_imu_frame` and `base_link -> <camera.frame>` (the mount of the tag camera)      |
-| a tag in view              | `/initialpose` at the true pose while `localization/status` (LocalizationStatus) is `NONE` or not yet published              |
-| inspection at a stop point | `sim/inspect` (`std_srvs/Trigger`) answers `clear`                                                                           |
-| camera + tag detector      | TF `<camera.frame> -> charging_dock` (`camera.tags`), stamped like its image, while in view, in range, not hidden by a wall  |
-| charging dock              | `sim/sit`, `sim/stand`, `sim/charge/start` (sitting on the world's `dock` contacts), `sim/charge/stop`; `battery` charges    |
-| people and boxes           | `sim/obstacles` (`geometry_msgs/PoseArray`, map frame) replaces the dynamic circles                                          |
-| the truth                  | `sim/ground_truth` (PoseStamped, `robot.frames.map`), `sim/collision` (Bool, latched; true on contact, the body stops there) |
+| On the robot               | In the simulator                                                                                                              |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| driver                     | subscribes `/<ns>/cmd_vel`; publishes `/<ns>/odom` (twist, `robot.frames.odom` -> `base`) and `/<ns>/battery`                 |
+| Livox Mid-360 + FAST-LIO2  | `/cloud_registered_body` (PointCloud2 in `body`), `/Odometry` and TF `camera_init -> body`, `/livox/imu` (Imu, in g)          |
+| URDF                       | static TF `base_link -> livox_frame -> livox_imu_frame` and `base_link -> <camera.frame>` (the mount of the tag camera)       |
+| a pose estimate (optional) | `initialpose` at the true pose while `localization/status` is `NONE` or not yet published; off unless `initial_pose_hz` > 0   |
+| inspection at a stop point | `sim/inspect` (`std_srvs/Trigger`) answers `clear`                                                                            |
+| camera + tag detector      | TF `<camera.frame> -> <tag>` for each of `camera.tags`, stamped like its image, while in view, in range, not hidden by a wall |
+| charging dock              | `sim/sit`, `sim/stand`, `sim/charge/start` (sitting on the world's `dock` contacts), `sim/charge/stop`; `battery` charges     |
+| people and boxes           | `sim/obstacles` (`geometry_msgs/PoseArray`, map frame) replaces the dynamic circles                                           |
+| the truth                  | `sim/ground_truth` (PoseStamped, `robot.frames.map`), `sim/collision` (Bool, latched; true on contact, the body stops there)  |
 
 With dharma_localization's bridge (`odom -> camera_init`, `body -> base_link`) this gives
 `odom -> base_link`; the IMU lets the bridge level at once, and the cloud is dense enough for
@@ -49,6 +49,14 @@ URDF (`camera.mount_xyz`, `camera.yaw_deg`). dharma_localization's tag input
 (`tag.camera_frame`) and dharma_navigation's `docking_node` find the tags there. A detection
 arrives `latency.camera_sec` after its image; keep that above the odometry period plus
 `latency.odometry_sec`, so the odometry of the image time is out before the detection.
+
+The simulator does not tell localization where the robot is: the stack localizes as on the
+robot, from a tag in view, `localization/start` or a 2D Pose Estimate. In mall_loop the tag
+`patrol_start` on the shops is in view of the start pose (2.5 m ahead, 37 deg to the left), so a
+stack with the drawn site's tags localizes without help. `initial_pose_hz` > 0 sends the true
+pose on `initialpose` (relative, so `/<namespace>/initialpose` in a namespace) while
+localization is `NONE`. That starts a run without a tag in view, and it hides
+localization problems: use it for tests that are not about localization.
 
 ## Models
 
@@ -101,27 +109,27 @@ profile. Defaults: [config/sim.yaml](config/sim.yaml).
 The Dharma console's menuconfig ([dharma_console](https://github.com/DarmawanRobotics/dharma_console))
 lists these parameters, typed and checked (`console.py`, entry point `dharma.console`).
 
-| Parameter                                            | Default                                 |                                                    |
-| ---------------------------------------------------- | --------------------------------------- | -------------------------------------------------- |
-| `world_file` / `scenario_file`                       | `''` / `''`                             | path or name in `config/worlds` (`''`: mall_loop)  |
-| `robot_ns`                                           | `robot`                                 | driver namespace                                   |
-| `seed`                                               | `0`                                     | RNG seed (a scenario's seed wins)                  |
-| `rate_hz` / `odom_rate_hz` / `imu_rate_hz`           | `100` / `20` / `50`                     | physics, `/Odometry`, IMU (0: off)                 |
-| `max_dt` / `cmd_timeout_sec`                         | `0.1` / `0.5`                           | longest physics step, stale command                |
-| `lidar.rate_hz` / `rings` / `azimuth_rays`           | `10` / `16` / `360`                     |                                                    |
-| `lidar.fov_min_deg` / `fov_max_deg`                  | `-7` / `52`                             | vertical field of view                             |
-| `lidar.range_min` / `range_max` / `noise_m`          | `0.1` / `40` / `0.01`                   | m                                                  |
-| `lidar.mount_xyz` / `imu_xyz`                        | URDF / Livox manual                     | `livox_frame` in `base_link`, IMU in `livox_frame` |
-| `odometry.sigma_x` / `sigma_y` / `sigma_yaw_deg`     | `0.005` / `0.005` / `0.1`               | per sqrt(m) travelled                              |
-| `odometry.scale_error` / `yaw_bias_deg_per_m`        | `0` / `0`                               |                                                    |
-| `latency.lidar_sec` / `odometry_sec` / `command_sec` | `0.05` / `0.01` / `0.02`                | s                                                  |
-| `latency.camera_sec`                                 | `0.08`                                  | s, the age of a tag when it is published           |
-| `obstacle_radius` / `obstacle_height`                | `0.25` / `1.7`                          | `sim/obstacles` circles (live)                     |
-| `initial_pose_hz`                                    | `1.0`                                   | `/initialpose` while NONE (0: off)                 |
-| `camera.rate_hz` / `tags` / `fov_deg` / `range_max`  | `10` / `[charging_dock]` / `80` / `4.0` | tag camera (0 Hz: off)                             |
-| `camera.frame`                                       | `camera_color_optical_frame`            | optical frame the tags are under                   |
-| `camera.mount_xyz` / `yaw_deg`                       | `[0.30, 0, 0.25]` / `0`                 | camera in `base_link`, `yaw_deg: 180`: rear        |
-| `charge_per_hour`                                    | `1.0`                                   | battery gained per hour on the dock                |
+| Parameter                                            | Default                                               |                                                    |
+| ---------------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------- |
+| `world_file` / `scenario_file`                       | `''` / `''`                                           | path or name in `config/worlds` (`''`: mall_loop)  |
+| `robot_ns`                                           | `robot`                                               | driver namespace                                   |
+| `seed`                                               | `0`                                                   | RNG seed (a scenario's seed wins)                  |
+| `rate_hz` / `odom_rate_hz` / `imu_rate_hz`           | `100` / `20` / `50`                                   | physics, `/Odometry`, IMU (0: off)                 |
+| `max_dt` / `cmd_timeout_sec`                         | `0.1` / `0.5`                                         | longest physics step, stale command                |
+| `lidar.rate_hz` / `rings` / `azimuth_rays`           | `10` / `16` / `360`                                   |                                                    |
+| `lidar.fov_min_deg` / `fov_max_deg`                  | `-7` / `52`                                           | vertical field of view                             |
+| `lidar.range_min` / `range_max` / `noise_m`          | `0.1` / `40` / `0.01`                                 | m                                                  |
+| `lidar.mount_xyz` / `imu_xyz`                        | URDF / Livox manual                                   | `livox_frame` in `base_link`, IMU in `livox_frame` |
+| `odometry.sigma_x` / `sigma_y` / `sigma_yaw_deg`     | `0.005` / `0.005` / `0.1`                             | per sqrt(m) travelled                              |
+| `odometry.scale_error` / `yaw_bias_deg_per_m`        | `0` / `0`                                             |                                                    |
+| `latency.lidar_sec` / `odometry_sec` / `command_sec` | `0.05` / `0.01` / `0.02`                              | s                                                  |
+| `latency.camera_sec`                                 | `0.08`                                                | s, the age of a tag when it is published           |
+| `obstacle_radius` / `obstacle_height`                | `0.25` / `1.7`                                        | `sim/obstacles` circles (live)                     |
+| `initial_pose_hz`                                    | `0`                                                   | true pose on `initialpose` while NONE (0: off)     |
+| `camera.rate_hz` / `tags` / `fov_deg` / `range_max`  | `10` / `[charging_dock, patrol_start]` / `80` / `4.0` | tag camera (0 Hz: off)                             |
+| `camera.frame`                                       | `camera_color_optical_frame`                          | optical frame the tags are under                   |
+| `camera.mount_xyz` / `yaw_deg`                       | `[0.30, 0, 0.25]` / `0`                               | camera in `base_link`, `yaw_deg: 180`: rear        |
+| `charge_per_hour`                                    | `1.0`                                                 | battery gained per hour on the dock                |
 
 ## Launch
 

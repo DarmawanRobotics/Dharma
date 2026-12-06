@@ -63,6 +63,21 @@ def test_camera_misses_tags_behind_out_of_range_too_close_or_hidden():
     assert set(camera(rear).detections(Pose2D(-4.5, 0.0, 0.0))) == {'charging_dock'}
 
 
+def test_default_camera_sees_a_tag_from_the_start_within_the_localization_limits():
+    # without the true initial pose the stack localizes from a tag in view of the start
+    cam = camera(replace(CameraConfig(), noise_m=0.0))
+    seen = cam.detections(WORLD.start)
+    assert seen, 'no tag in view of the start pose'
+    for matrix in seen.values():
+        tag = compose(WORLD.start.to_matrix(), cam.base_camera, matrix)
+        lens = compose(WORLD.start.to_matrix(), cam.base_camera)
+        dx, dy = tag[:2, 3] - lens[:2, 3]
+        distance = math.hypot(dx, dy)
+        incidence = math.degrees(math.acos(-(tag[0, 2] * dx + tag[1, 2] * dy) / distance))
+        # dharma_localization ignores tags beyond 4 m or seen more obliquely than 60 deg
+        assert distance <= 4.0 and incidence <= 55.0
+
+
 def test_tags_carry_the_stamp_and_the_view_of_the_image():
     latency = replace(LatencyConfig(), camera_sec=0.2)
     sim = Simulation(replace(SimConfig(), camera=EXACT, latency=latency), RobotProfile(), WORLD)

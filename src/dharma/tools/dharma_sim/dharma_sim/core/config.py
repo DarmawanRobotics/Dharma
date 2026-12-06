@@ -103,7 +103,9 @@ class CameraConfig:
         doc='optical frame (z ahead) the tags are under, static in base_link',
     )
     tags: tuple[str, ...] = param(
-        ('charging_dock',), live=False, doc='world tags the detector publishes on TF'
+        ('charging_dock', 'patrol_start'),
+        live=False,
+        doc='world tags the detector publishes on TF',
     )
     mount_xyz: tuple[float, ...] = param(
         (0.30, 0.0, 0.25), unit='m', live=False, doc='camera in base_link'
@@ -162,12 +164,12 @@ class SimConfig:
         1.0, min=0.0, max=100.0, live=False, doc='charge gained per hour on the dock'
     )
     initial_pose_hz: float = param(
-        1.0,
+        0.0,
         min=0.0,
         max=10.0,
         unit='Hz',
         live=False,
-        doc='/initialpose at the true pose while localization is NONE; 0: off',
+        doc='true pose on initialpose while localization is NONE (hides its faults); 0: off',
     )
     lio_odom_frame: str = param('camera_init', live=False, doc='FAST-LIO world frame')
     lio_body_frame: str = param('body', live=False, doc='FAST-LIO body frame (the IMU)')

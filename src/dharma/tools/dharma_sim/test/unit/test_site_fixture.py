@@ -73,7 +73,7 @@ def test_written_site_loads(tmp_path):
     assert np.array_equal(np.flipud(image) == 0, data == 100)  # occupied black, row 0 at bottom
     assert meta['origin'][:2] == pytest.approx([spec.origin_x, spec.origin_y])
     tags, problems = read_tags(layout.tags)
-    assert not problems and set(tags) == {'base_map', 'charging_dock'}
+    assert not problems and set(tags) == {'base_map', 'charging_dock', 'patrol_start'}
     written = read_route(str(Path(layout.routes) / 'loop.csv'))
     assert as_array(written) == pytest.approx(as_array(ROUTE), abs=1e-3)
     assert not (Path(layout.root) / 'pois.json').exists()
@@ -106,5 +106,5 @@ def test_dharma_mapping_site_store_reads_the_site(tmp_path):
     assert grid is not None and not problems
     _, data = rasterize(WORLD)
     assert np.array_equal(grid.data == 100, data == 100)
-    assert store.tags('mall') == (2, [])
+    assert store.tags('mall') == (3, [])
     assert store.routes('mall') == ['loop.csv']
