@@ -20,8 +20,8 @@ namespace dharma_rviz
 {
 
 /// Go to a map pose: planner/go_to and planner/cancel with PlannerStatus. RViz's 2D Goal Pose
-/// tool (goal_pose) only fills in the pose, and only a map pose; Go sends it. Go is disabled
-/// during the e-stop.
+/// tool (goal_pose) only fills in the pose, and only a pose in the planner's map frame (the
+/// planner/status header frame); Go sends it. Go is disabled during the e-stop.
 class GoalBox : public QGroupBox
 {
   Q_OBJECT
@@ -62,6 +62,9 @@ private:
 
   Staleness staleness_;
   std::string summary_;
+  /// The planner's map frame, from the planner/status header; "map" until the first status.
+  std::string map_frame_{"map"};
+  bool map_frame_known_{false};
   bool estop_{false};
   bool pending_{false};
 };
