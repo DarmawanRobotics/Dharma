@@ -8,7 +8,7 @@ import os
 
 import numpy as np
 
-from dharma_utils.io import read_tags, write_tags
+from dharma_utils.io import SiteTag, read_site_tags, write_tags
 from dharma_utils.math import (
     circular_std,
     make_transform,
@@ -20,28 +20,29 @@ from dharma_utils.math import (
 )
 
 
-def load_tags(path: str) -> tuple[dict[str, np.ndarray], list[str]]:
-    """Return ({frame: 4x4 map->tag}, problems); a missing, empty path or broken file is {}."""
+def load_site_tags(path: str) -> tuple[dict[str, SiteTag], list[str]]:
+    """Return ({frame: SiteTag}, problems) of a tags file; a missing or empty path is {}."""
     if not path:
         return {}, []
-    tags, problems = read_tags(path)
-    return {f: make_transform(p[:3], p[3:]) for f, p in tags.items()}, problems
+    return read_site_tags(path)
 
 
-def merge_tags(path: str, new: dict[str, np.ndarray]) -> tuple[dict[str, np.ndarray], str]:
-    """Merge new tags into the file (others kept, .bak written); return (all tags, error)."""
-    if os.path.exists(path):
-        old, problems = load_tags(path)
-        if problems:
-            return {}, 'tags file left untouched, fix it first: ' + '; '.join(problems)
-    else:
-        old = {}
-    merged = {**old, **new}
+def surveyed(tags: dict[str, SiteTag]) -> dict[str, np.ndarray]:
+    """Return {frame: 4x4 map->tag} of the tags that have a map pose."""
+    return {f: make_transform(t.pose[:3], t.pose[3:]) for f, t in tags.items() if t.pose}
+
+
+def merge_tags(path: str, new: dict[str, np.ndarray]) -> tuple[dict[str, SiteTag], str]:
+    """Merge new poses into the file (others and declarations kept); return (all tags, error)."""
+    old, problems = load_site_tags(path) if os.path.exists(path) else ({}, [])
+    if problems:
+        return {}, 'tags file left untouched, fix it first: ' + '; '.join(problems)
+    merged = {**surveyed(old), **new}
     try:
         write_tags(path, {frame: pose_values(m) for frame, m in merged.items()})
     except (OSError, ValueError) as error:
         return {}, f'cannot write {path}: {error}'
-    return merged, ''
+    return load_site_tags(path)[0], ''
 
 
 def pose_values(m: np.ndarray) -> tuple[float, ...]:
@@ -85,7 +86,9 @@ def recordable(localized: bool, contributors: set[str], frames) -> tuple[tuple[s
         return (), 'not localized: localize from a tag, a pose estimate or assume_origin first'
     allowed = tuple(f for f in frames if f'tag:{f}' not in contributors)
     if not allowed:
-        circular = ', '.join(frames) or 'none configured'
+        if not frames:
+            return (), 'the tags file declares no tag: add the tags of the site to it first'
+        circular = ', '.join(frames)
         return (), f'circular: map->odom comes from these tags ({circular}), localize otherwise'
     return allowed, ''
 

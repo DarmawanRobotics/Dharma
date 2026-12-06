@@ -13,6 +13,8 @@ from dharma_localization.core.estimator import MapOdomEstimator, State
 from dharma_localization.core.localizer import Localizer
 from dharma_localization.core.sources import PoseEstimateSource
 from dharma_localization.core.sources.base import Measurement
+from dharma_localization.core.tags import load_site_tags, pose_values
+from dharma_utils.io import SiteTag
 from dharma_utils.math import Pose2D, inverse, make_transform, quat_from_rpy
 
 BASE_CAM = make_transform((0.25, 0.0, 0.1), quat_from_rpy(-math.pi / 2, 0.0, -math.pi / 2))
@@ -22,7 +24,7 @@ FIX = np.diag([0.02**2, 0.02**2, math.radians(1.0) ** 2])
 
 def localizer(**tag):
     loc = Localizer(MapOdomEstimator(EstimatorConfig()), TagConfig(min_interval_sec=0.0, **tag))
-    loc.tags = {'base_map': MAP_TAG}
+    loc.set_tags({'base_map': SiteTag('base_map', 0, 'tag36h11', 0.15, pose=pose_values(MAP_TAG))})
     return loc
 
 
@@ -82,24 +84,24 @@ def test_correction_samples_step_without_ramp():
 def test_record_refused_when_not_localized_and_when_circular():
     loc = localizer()
     loc.track(Pose2D(), 0.0)
-    assert 'not localized' in loc.start_record(('base_map',), 0.0)
+    assert 'not localized' in loc.start_record(0.0)
     m = loc.measure_tag('base_map', BASE_CAM, cam_tag_seen_from(Pose2D()), 0.0)
     loc.on_tag(m, Pose2D(), 0.0)
-    assert 'circular' in loc.start_record(('base_map',), 0.0)
+    assert 'circular' in loc.start_record(0.0)
     loc.reset(1.0, 'odometry restarted')
-    assert 'not localized' in loc.start_record(('base_map',), 1.0)
+    assert 'not localized' in loc.start_record(1.0)
 
 
 def test_record_session_writes_the_tag_and_survives_a_corrupt_file(tmp_path):
     """Records the tag pose seen from a yawed robot; a corrupt file gives success=false."""
     loc = localizer(record_duration_sec=1.0, record_min_samples=3)
-    loc.tags = {}
+    loc.set_tags({'base_map': SiteTag('base_map', 0, 'tag36h11', 0.15)})
     odom = Pose2D(1.0, 2.0, 0.8)
     loc.track(odom, 0.0)
     loc.localize(Measurement(Pose2D(0.2, 0.1, 0.15), FIX, 0.0, 'pose_estimate'), odom, 0.0)
     robot = loc.estimator.base_pose()
-    assert loc.start_record(('base_map',), 0.0) == ''
-    assert loc.start_record(('base_map',), 0.0) == 'already recording'
+    assert loc.start_record(0.0) == ''
+    assert loc.start_record(0.0) == 'already recording'
     cam_tag = cam_tag_seen_from(robot)
     for i in range(5):
         loc.record_sample('base_map', odom.to_matrix(), BASE_CAM, cam_tag, 0.1 * (i + 1))
@@ -107,7 +109,7 @@ def test_record_session_writes_the_tag_and_survives_a_corrupt_file(tmp_path):
     path.write_text('{broken')
     ok, message = loc.finish_record(str(path))
     assert not ok and 'untouched' in message and path.read_text() == '{broken'
-    assert loc.start_record(('base_map',), 2.0) == ''
+    assert loc.start_record(2.0) == ''
     for i in range(5):
         loc.record_sample('base_map', odom.to_matrix(), BASE_CAM, cam_tag, 3.0 + i)
     far = np.array(cam_tag)
@@ -125,7 +127,7 @@ def test_record_discarded_when_localization_changes_meanwhile(tmp_path):
     loc = localizer(record_min_samples=1)
     loc.track(Pose2D(), 0.0)
     loc.assume_origin(0.0)
-    assert loc.start_record(('base_map',), 0.0) == ''
+    assert loc.start_record(0.0) == ''
     loc.record_sample('base_map', np.eye(4), BASE_CAM, cam_tag_seen_from(Pose2D()), 0.1)
     loc.reset(0.5, 'reset')
     ok, message = loc.finish_record(str(tmp_path / 't.json'))
@@ -136,7 +138,7 @@ def test_no_correction_from_a_tag_being_recorded():
     loc = localizer()
     loc.track(Pose2D(), 0.0)
     loc.assume_origin(0.0)
-    assert loc.start_record(('base_map',), 0.0) == ''
+    assert loc.start_record(0.0) == ''
     m = loc.measure_tag('base_map', BASE_CAM, cam_tag_seen_from(Pose2D(0.01, 0, 0)), 0.5)
     assert loc.on_tag(m, Pose2D(), 0.5) == []
 
@@ -159,7 +161,7 @@ def test_unknown_tag_and_missing_file():
     assert 'not in the tags file' in loc.measure_tag('dock', BASE_CAM, np.eye(4), 0.0)
     loc.track(Pose2D(), 0.0)
     loc.assume_origin(0.0)
-    loc.start_record(('dock',), 0.0)
+    loc.start_record(0.0)
     ok, message = loc.finish_record('')
     assert not ok and 'no tag recorded' in message
 
@@ -172,3 +174,34 @@ def test_pose_estimate_is_trusted_over_the_rviz_ui_covariance():
     tight = np.diag([1e-4, 1e-4, 1e-5])
     assert np.allclose(source.measure(Pose2D(), tight).covariance, tight)
     assert isinstance(source.measure(Pose2D(math.nan, 0.0, 0.0)), str)
+
+
+def test_record_tags_records_a_frame_that_only_the_file_declares(tmp_path):
+    """The frames to record are the tags the active file declares, surveyed or not."""
+    path = tmp_path / 'tags.json'
+    path.write_text(json.dumps({'dock_7': {'id': 7, 'family': 'tag36h11', 'size': 0.2}}))
+    declared, problems = load_site_tags(str(path))
+    assert problems == []
+    loc = localizer(record_min_samples=3)
+    loc.set_tags(declared)
+    assert loc.tags == {}
+    loc.track(Pose2D(), 0.0)
+    loc.assume_origin(0.0)
+    assert loc.start_record(0.0) == ''
+    assert loc.session.frames == ('dock_7',)
+    for i in range(3):
+        loc.record_sample('dock_7', np.eye(4), BASE_CAM, cam_tag_seen_from(Pose2D()), 0.1 * i)
+    ok, message = loc.finish_record(str(path))
+    assert ok, message
+    saved = json.loads(path.read_text())['dock_7']
+    assert saved['id'] == 7 and saved['size'] == 0.2
+    assert [saved[k] for k in 'xyz'] == pytest.approx([2.5, 0.3, 0.4], abs=1e-6)
+    assert loc.declared['dock_7'].size == 0.2 and np.allclose(loc.tags['dock_7'], MAP_TAG)
+
+
+def test_nothing_to_record_without_declared_tags():
+    loc = localizer()
+    loc.set_tags({})
+    loc.track(Pose2D(), 0.0)
+    loc.assume_origin(0.0)
+    assert 'declares no tag' in loc.start_record(0.0)

@@ -57,13 +57,10 @@ class EstimatorConfig:
 
 @dataclass(frozen=True)
 class TagConfig:
-    """Fiducial measurements: detection frames, trust model, recording."""
+    """Fiducial measurements: camera frame, trust model, recording."""
 
     camera_frame: str = param(
         'camera_color_optical_frame', live=False, doc='frame the detector puts the tags under'
-    )
-    frames: tuple[str, ...] = param(
-        ('base_map', 'charging_dock'), doc='tag TF frames to record (the detector tag frames)'
     )
     max_age_sec: float = param(0.5, min=0.01, max=10.0, unit='s', doc='older detections ignored')
     max_distance_m: float = param(4.0, min=0.1, max=50.0, unit='m', doc='farther tags ignored')
@@ -90,7 +87,6 @@ class TagConfig:
     record_max_std_deg: float = param(
         3.0, min=0.01, max=45.0, unit='deg', doc='noisier recordings are refused (heading)'
     )
-    marker_size: float = param(0.15, min=0.01, max=2.0, unit='m', doc='tag plate in RViz')
 
 
 @dataclass(frozen=True)
