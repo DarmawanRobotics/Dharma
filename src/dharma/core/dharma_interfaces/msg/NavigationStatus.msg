@@ -1,7 +1,7 @@
-# path_follower_node -> navigation/status.
+# path_follower_node -> navigation/status (latched).
 
 uint8 INACTIVE = 0
-uint8 JOINING = 1         # walking to the path
+uint8 JOINING = 1         # moving to the path
 uint8 FOLLOWING = 2
 uint8 APPROACHING = 3     # final x, y, yaw approach to a stop point or the goal
 uint8 DWELLING = 4        # waiting at a stop point
