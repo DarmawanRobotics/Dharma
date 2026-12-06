@@ -6,9 +6,11 @@ from dataclasses import dataclass
 import math
 
 from geometry_msgs.msg import Twist, Vector3
+import pytest
 import rclpy
 from rclpy.parameter import Parameter
 from ros_rig import spin
+from visualization_msgs.msg import MarkerArray
 
 from dharma_interfaces.msg import AvoidanceCommand, SectorScan
 from dharma_navigation.core.avoidance import POLICIES, AvoidanceOut, AvoidancePolicy
@@ -110,3 +112,44 @@ def test_plugin_policy_gets_its_own_parameters(ros, monkeypatch):
         assert not node.set_parameters([Parameter('demo_plugin.gain', value=2.0)])[0].successful
     finally:
         node.destroy_node()
+
+
+def test_safe_distance_inside_the_emergency_reach_is_refused(ros):
+    """Default body: front 0.40 m + emergency_distance 0.35 m reach 0.75 m from base_link."""
+    node = ObstacleAvoidanceNode()
+    try:
+        result = node.set_parameters([Parameter('shared.safe_distance', value=0.6)])[0]
+        assert not result.successful and 'safe_distance' in result.reason
+        assert node.config.shared.safe_distance == 1.5
+        assert node.set_parameters([Parameter('shared.safe_distance', value=0.9)])[0].successful
+        result = node.set_parameters([Parameter('shared.emergency_distance', value=0.6)])[0]
+        assert not result.successful and 'safe_distance' in result.reason
+    finally:
+        node.destroy_node()
+
+
+def test_the_emergency_marker_shows_the_reach_in_the_direction_of_travel(ros):
+    node = ObstacleAvoidanceNode()
+    helper = rclpy.create_node('avoidance_helper_markers')
+    markers = Collector(helper, MarkerArray, 'navigation/avoidance_markers')
+    pub = helper.create_publisher(SectorScan, 'perception/sector_scan', 10)
+    cmd = helper.create_publisher(Twist, 'control/nav_cmd_vel', 10)
+    spinner = spin(node, helper)
+    try:
+        for vx, sign in ((0.3, 1.0), (-0.1, -1.0)):
+
+            def drawn(v=vx, s=sign):
+                cmd.publish(Twist(linear=Vector3(x=v)))
+                pub.publish(behind(8.0))
+                if markers.last is None:
+                    return False
+                xs = [p.x for p in markers.last.markers[0].points]
+                return s * max(xs, key=abs) > 0.0
+
+            assert wait_for(drawn, 3.0), vx
+            points = markers.last.markers[0].points
+            assert max(math.hypot(p.x, p.y) for p in points) == pytest.approx(0.75)
+    finally:
+        spinner.stop()
+        node.destroy_node()
+        helper.destroy_node()

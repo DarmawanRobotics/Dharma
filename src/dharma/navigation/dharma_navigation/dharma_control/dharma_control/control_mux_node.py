@@ -45,7 +45,7 @@ class ControlMuxNode(DharmaNode):
         self._reported = None
         self._health_fresh: bool | None = None
         self._cmd_pub = self.create_publisher(Twist, 'cmd_vel', COMMAND)
-        self._sources = SourceWatch(self, self.log, self._arb, 'cmd_vel')
+        self._sources = SourceWatch(self, self.log, self._arb, self._cmd_pub)
         self._status_pub = self.latched(ControlStatus, 'control/status')
         self._wire()
         self.add_shutdown_hook(self._stop_on_shutdown)

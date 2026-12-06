@@ -37,7 +37,7 @@ path_follower_node:
     inspection.reverse_speed: 0.1 # m/s
     # hooks.start / hooks.stop / hooks.inspection: std_srvs/Trigger services called on start
     # (the robot moves only when all succeeded), on stop and at every stop point, e.g.
-    # hooks.inspection: [/camera/snapshot]
+    # hooks.inspection: [camera/snapshot]
 
 obstacle_avoidance_node:
   ros__parameters:
@@ -45,7 +45,8 @@ obstacle_avoidance_node:
     # safe_distance must reach beyond where the follower guard stops for an obstacle (front +
     # safety.stop_margin + the protective distance at cruise speed), or a policy steers only
     # once the robot already stands; body_margin above the guard's safety.lateral_margin, so
-    # a chosen heading is not held by the guard.
+    # a chosen heading is not held by the guard. It must also pass the emergency reach (the
+    # longer of front and rear + emergency_distance), or the node refuses to start.
     shared.safe_distance: 1.5 # m from base_link
     # Measured from the leading footprint edge (robot.footprint.front, rear while reversing).
     shared.emergency_distance: 0.35 # m, obstacle in the frontal cone: emergency stop
@@ -69,6 +70,6 @@ docking_node:
     goal.direction: forward
     approach.speed: 0.12 # m/s
     # Robot driver services (std_srvs/Trigger), called in order; empty: skipped, e.g.
-    # hooks.sit: [/robot/sit], hooks.charge: [/robot/charge/start],
-    # hooks.stop_charge: [/robot/charge/stop], hooks.stand: [/robot/stand]
+    # hooks.sit: [robot/sit], hooks.charge: [robot/charge/start],
+    # hooks.stop_charge: [robot/charge/stop], hooks.stand: [robot/stand]
     charge.confirm_timeout_sec: 30.0 # s for battery power_supply_status CHARGING (0: off)

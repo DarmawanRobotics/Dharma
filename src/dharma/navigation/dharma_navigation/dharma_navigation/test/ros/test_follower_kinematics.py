@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from rclpy.parameter import Parameter
 
@@ -44,3 +46,15 @@ def test_path_shift_on_a_diff_robot_refuses_to_start(ros):
     params = [*DIFF, Parameter('avoidance_mode', value='path_shift')]
     with pytest.raises(ConfigError, match='path_shift'):
         PathFollowerNode(parameter_overrides=params)
+
+
+def test_a_diff_robot_starts_on_the_shipped_parameter_file(ros):
+    """Like ros2 launch: the package's navigation_params.yaml, then robot.kinematics=diff."""
+    shipped = Path(__file__).parents[2] / 'config' / 'navigation_params.yaml'
+    args = ['--ros-args', '--params-file', str(shipped)]
+    args += ['-p', 'robot.kinematics:=diff', '-p', 'robot.limits.max_vy:=0.0']
+    node = PathFollowerNode(cli_args=args)
+    try:
+        assert effective(node) == ('pure_pursuit', 'reactive')
+    finally:
+        node.destroy_node()

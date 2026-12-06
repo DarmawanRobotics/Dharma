@@ -15,9 +15,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   `nav_timeout_sec`. Docking is disarmed by a release and re-arms like navigation. Before,
   `docking_node` published on the follower's `control/nav_cmd_vel`, and the mux could not tell
   the two apart.
-- The mux counts the publishers on its `cmd_vel` once a second. More than one is logged as an
-  error and reported on `diagnostics` (`control_mux: cmd_vel publishers`, ERROR, with the
-  count). `control/status` has no field for it; the message is unchanged.
+- The mux counts the publishers on the topic of its own `cmd_vel` publisher once a second, so
+  a remapped `cmd_vel` is counted on Foxy too. More than one is logged as an error and reported
+  on `diagnostics` (`control_mux: cmd_vel publishers`, ERROR, with the count); none (the mux
+  cannot see its own publisher) is an error too. `control/status` has no field for it; the
+  message is unchanged.
 - `console.py` (entry point `dharma.console`): the nodes and their configurations for the
   Dharma console's menuconfig (dharma_console).
 - ISO/TS 15066 separation term in the protective field: `field.human_speed` (0.5 m/s), the
