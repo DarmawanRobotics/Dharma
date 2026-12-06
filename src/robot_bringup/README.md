@@ -55,8 +55,9 @@ What the launch does:
    `robot.odometry.method` say otherwise (empty method equals `external`; the simulator's
    odometry is not compared), and it names every set parameter of the `bringup` section as not
    used yet (start those drivers elsewhere, e.g. with `robot_driver`). The template's
-   `config/robot.yaml` has none of the measured fields, so `robot.launch.py` does not launch until the robot is
-   measured; `sim.launch.py` uses dharma_sim's simulated robot unless `robot_params` is set.
+   `config/robot.yaml` has none of the measured fields, so `robot.launch.py` does not launch
+   until the robot is measured; `sim.launch.py` uses dharma_sim's simulated robot unless
+   `robot_params` is set.
 2. Merges `config/stack.yaml` (+ `config/sim.yaml`) and `params_file` into one parameter file
    (later wins, parameter by parameter), adds every started node to the health monitor's
    `nodes.expected` (names already listed there, e.g. the driver's, are kept) and the driver's
