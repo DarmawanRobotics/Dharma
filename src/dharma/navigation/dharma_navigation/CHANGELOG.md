@@ -154,6 +154,18 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- The planner's inputs (`map`, `navigation/status`, `perception/safety_scan`) have no QoS event
+  handlers. On Jazzy, rclpy's default handlers made the planner's multi-threaded executor wake
+  thousands of times a second once a publisher was matched: the planner used most of a core
+  while idle and held the Python GIL, so its TF, timers and service answers came hundreds of
+  milliseconds late. A replan then found no fresh robot pose and the goal FAILED
+  (`robot pose unknown`): the cause of the flaky `test_blocked_replans_and_blind_scan_fails`.
+- The inputs of `path_follower_node`, `docking_node` and `obstacle_avoidance_node` have no QoS
+  event handlers either (`utils.inputs.quiet_inputs`): the same busy-wake delayed their TF, so
+  `navigation/start` could refuse with `robot pose unknown` while the robot was localized.
+- A replan waits up to `pose_wait_sec` for a fresh robot pose, as `go_to` and `plan` do, instead
+  of failing the goal on a robot pose older than `tf_timeout_sec` at that moment.
+  `planner/cancel` ends the wait.
 - `package.xml` declares what the package imports: `rcl_interfaces` (the control check and the
   kinematics check), `ament_index_python` (launch) and `python3-yaml` (launch test). A test
   (`check_manifest` of dharma_utils) compares the imports with `package.xml`.

@@ -26,6 +26,7 @@ from dharma_navigation.core.path.route import Route
 from dharma_navigation.utils import conversions as conv
 from dharma_navigation.utils.control_check import ControlFieldCheck
 from dharma_navigation.utils.hooks import FollowerHooks
+from dharma_navigation.utils.inputs import quiet_inputs
 from dharma_navigation.utils.kinematics import Kinematics
 from dharma_navigation.utils.outputs import FollowerOutputs
 from dharma_navigation.utils.pose_wait import wait_for_pose
@@ -66,19 +67,16 @@ class PathFollowerNode(DharmaNode):
         self.every(period, self.locked(self.on_tick), group=self.state_group, on_error=self.fail)
 
     def subscriptions_and_services(self):
-        """Wire every input and service into the state group."""
-        group, sub = self.state_group, self.create_subscription
-        sub(WaypointPath, 'navigation/waypoints', self.locked(self.on_waypoints), LATCHED,
-            callback_group=group)  # fmt: skip
-        sub(SectorScan, 'perception/safety_scan', self.on_scan, SENSOR, callback_group=group)
-        sub(AvoidanceCommand, 'navigation/avoidance', self.on_avoidance, COMMAND,
-            callback_group=group)  # fmt: skip
-        sub(ControlStatus, 'control/status', self.locked(self.on_control), LATCHED,
-            callback_group=group)  # fmt: skip
-        sub(LocalizationStatus, 'localization/status', self.locked(self.on_localization), LATCHED,
-            callback_group=group)  # fmt: skip
-        sub(BatteryState, 'battery', self.locked(self.on_battery), SENSOR, callback_group=group)
-        sub(Odometry, 'odom', self.on_odom, SENSOR, callback_group=group)
+        """Wire every input (no QoS event handlers) and service into the state group."""
+        group = self.state_group
+        sub = quiet_inputs(self, group)
+        sub(WaypointPath, 'navigation/waypoints', self.locked(self.on_waypoints), LATCHED)
+        sub(SectorScan, 'perception/safety_scan', self.on_scan, SENSOR)
+        sub(AvoidanceCommand, 'navigation/avoidance', self.on_avoidance, COMMAND)
+        sub(ControlStatus, 'control/status', self.locked(self.on_control), LATCHED)
+        sub(LocalizationStatus, 'localization/status', self.locked(self.on_localization), LATCHED)
+        sub(BatteryState, 'battery', self.locked(self.on_battery), SENSOR)
+        sub(Odometry, 'odom', self.on_odom, SENSOR)
         srv = self.create_service
         srv(SetPath, 'navigation/set_path', self.locked(self.on_set_path), callback_group=group)
         for name, handler in (('stop', self.on_stop), ('pause', self.on_pause),

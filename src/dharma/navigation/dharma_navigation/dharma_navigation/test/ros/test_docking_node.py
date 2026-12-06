@@ -8,7 +8,7 @@ from geometry_msgs.msg import TransformStamped, Twist
 import pytest
 import rclpy
 from rclpy.parameter import Parameter
-from ros_rig import call, measured_robot, spin
+from ros_rig import Inbox, call, listen, measured_robot, spin
 from sensor_msgs.msg import BatteryState
 from std_srvs.srv import Trigger
 from tf2_ros import TransformBroadcaster
@@ -19,7 +19,7 @@ from dharma_navigation.docking_node import DockingNode
 from dharma_utils.config import ConfigError
 from dharma_utils.math import Pose2D, quat_from_rpy
 from dharma_utils.ros import LATCHED
-from dharma_utils.testing import Collector, wait_for
+from dharma_utils.testing import wait_for
 
 S = DockingStatus
 TAG = Pose2D(2.5, 0.2, math.pi)  # the tag in odom, its normal toward -x
@@ -33,7 +33,7 @@ class DockWorld:
         self.pose, self.cmd, self.charging, self.calls = Pose2D(1.0, 0.0, 0.1), Twist(), False, []
         self.tf = TransformBroadcaster(self.node)
         self.battery = self.node.create_publisher(BatteryState, 'battery', 10)
-        self.node.create_subscription(Twist, 'control/dock_cmd_vel', self.on_cmd, 10)
+        listen(self.node, Twist, 'control/dock_cmd_vel', self.on_cmd)
         for name_ in ('sit', 'charge', 'charge_stop', 'stand'):
             self.node.create_service(Trigger, f'/robot/{name_}', self.hook(name_))
         self.node.create_service(Trigger, 'navigation/stop', self.hook('navigation_stop'))
@@ -91,7 +91,7 @@ def start_rig(name):
     ]
     docking = DockingNode(parameter_overrides=measured_robot() + params)
     world = DockWorld(name)
-    status = Collector(world.node, DockingStatus, 'docking/status', LATCHED)
+    status = Inbox(world.node, DockingStatus, 'docking/status', LATCHED)
     return docking, world, status, spin(docking, world.node)
 
 
@@ -124,7 +124,7 @@ def test_estop_fails_docking_and_zero_is_published(ros):
     docking, world, status, spinner = start_rig('dock_world_b')
     try:
         node = world.node
-        cmds = Collector(node, Twist, 'control/dock_cmd_vel')
+        cmds = Inbox(node, Twist, 'control/dock_cmd_vel')
         control = node.create_publisher(ControlStatus, 'control/status', LATCHED)
         assert wait_for(lambda: docking.pose_input() is not None, 5.0)
         assert call(spinner, node, Trigger, 'docking/dock').success
