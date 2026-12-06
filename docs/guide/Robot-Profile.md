@@ -188,8 +188,9 @@ values equal them. The launch warns at start where it does not follow the file: 
 argument (empty equals `external`), and for every set parameter of the `bringup` section,
 which no launch reads yet: the drivers and launch files written there are not started, start
 them elsewhere (for example with `robot_driver`). `cmd_vel_type` draws no warning: the control
-mux publishes `cmd_vel` as `Twist` or `TwistStamped`, as the file says. Until the bringup reads the FAST-LIO preset, the template also writes what
-FAST-LIO publishes (`mode`, `topic`, `rate_hz`, `world_frame`, `body_frame`, `cloud_topic`).
+mux publishes `cmd_vel` as `Twist` or `TwistStamped`, as the file says. Until the bringup reads
+the FAST-LIO preset, the template also writes what FAST-LIO publishes (`mode`, `topic`,
+`rate_hz`, `world_frame`, `body_frame`, `cloud_topic`).
 Robots with two RoboSense Airy, three Livox Mid-360 or one Ouster are described in
 `src/robot_bringup/test/unit/data/`.
 
