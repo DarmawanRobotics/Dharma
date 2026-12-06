@@ -69,6 +69,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- `pointcloud2` input drops all-zero points, as the Livox parser does: organised clouds (one row
+  per beam) fill a missing return with 0, 0, 0, which was read as an obstacle at the LiDAR's
+  mount and could hold a sector at the mount's distance when the mount lies outside the
+  footprint.
 - `front.fov_deg` between 180 and 360 deg: points beyond +-90 deg were dropped by the sector
   binning (wrap-around); every fov up to 360 deg now bins counter-clockwise from `angle_min`.
 - Foxy: `use_sim_time:=` lost against a node's section of a params file; the launch passes it with

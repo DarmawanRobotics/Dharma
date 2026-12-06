@@ -51,7 +51,8 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    sensor frame (`dharma_perception/inputs/`, registry `INPUTS`). `livox_custom` (old name
    `livox`): the serialized CustomMsg is read with numpy (~1 ms per Mid-360 scan, no per-point
    Python objects, `livox_ros_driver2` only needed to subscribe). Every length is validated.
-   `pointcloud2`: `dharma_utils.ros.pointcloud.read_xyz`. A package adds an adapter without a
+   `pointcloud2`: `dharma_utils.ros.pointcloud.read_xyz`, without all-zero points (the missing
+   returns of an organised cloud). A package adds an adapter without a
    fork: an `InputAdapter` subclass as an entry point in the group `dharma_perception.inputs`.
    An unknown `input.type` stops the node at start with the installed names; an adapter whose
    message package is missing logs an error and the scans stay BLOCKED.
