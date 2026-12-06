@@ -27,7 +27,6 @@ ROBOT_PREFIX = 'robot.'
 BRINGUP_SECTION = 'bringup'  # launch-only facts of the robot file (no node reads it)
 # The bringup section's parameters: the robot's URDF, launch files and executables to start.
 BRINGUP_KEYS = {'urdf': str, 'launch': list, 'run': list}
-DRIVER_TOPICS = ('cmd_vel', 'odom', 'battery')  # the launch wires /<robot_ns>/<name>
 # The body and the brakes: no default fits another robot (docs/guide/Robot-Profile.md).
 MEASURED = (
     'robot.base_height',
@@ -53,9 +52,16 @@ def truthy(value) -> bool:
     return str(value).strip().lower() in ('1', 'true', 'yes', 'on')
 
 
-def resolve_namespace(value: str) -> str:
-    """Return the robot driver namespace without slashes around it, e.g. 'robot'."""
-    ns = str(value).strip().strip('/') or DEFAULT_ROBOT_NS
+def resolve_namespace(value: str, described: str = DEFAULT_ROBOT_NS) -> str:
+    """Return the driver namespace without slashes: the argument, else the robot file's."""
+    ns = str(value).strip().strip('/')
+    if not ns:  # robot.driver.namespace; empty: none
+        ns = str(described).strip().strip('/')
+        if ns and not NAMESPACE_RE.match(ns):
+            raise BringupError(
+                f'robot.driver.namespace {described!r} is not a valid ROS namespace'
+            )
+        return ns
     if not NAMESPACE_RE.match(ns):
         raise BringupError(f'robot_ns:={value!r} is not a valid ROS namespace')
     return ns
@@ -187,7 +193,8 @@ def unused_bringup(data: dict) -> list[str]:
 
 def description_conflicts(profile: RobotProfile, robot_ns: str, odometry: str | None) -> list[str]:
     """Return where the robot file's driver or odometry method differ from what the launch uses."""
-    # The launch still acts on robot_ns and odometry (None: not compared, the simulator's own).
+    # A robot_ns argument replaces the file's namespace (relative driver topics move with it);
+    # the launch still acts on odometry (None: not compared, the simulator's own).
     found = []
     namespace = profile.driver.namespace.strip('/')
     if namespace != robot_ns:
@@ -195,13 +202,6 @@ def description_conflicts(profile: RobotProfile, robot_ns: str, odometry: str | 
             f'the robot file says robot.driver.namespace "{namespace}", '
             f'the launch uses robot_ns:={robot_ns}'
         )
-    for name in DRIVER_TOPICS:
-        described, used = profile.driver.topic(name), f'/{robot_ns}/{name}'
-        if described != used:
-            found.append(
-                f'the robot file says robot.driver.{name}_topic "{described}", '
-                f'the launch uses {used}'
-            )
     if profile.driver.cmd_vel_type != 'twist':
         found.append(
             f'the robot file says robot.driver.cmd_vel_type "{profile.driver.cmd_vel_type}", '

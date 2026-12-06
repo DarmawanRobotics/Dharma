@@ -172,13 +172,25 @@ def one_lidar_robot(tmp_path, name: str) -> Path:
 
 def test_robot_file_facts_the_launch_does_not_use_are_flagged(packages, tmp_path):
     robot = one_lidar_robot(tmp_path, 'livox3')
-    actions = load_launch('robot.launch.py').launch_setup(context(robot_params=str(robot)))
+    launch = load_launch('robot.launch.py')
+    actions = launch.launch_setup(context(robot_params=str(robot), robot_ns='robot'))
     notes = [text(a.msg) for a in actions if isinstance(a, LogInfo)]
     assert any('robot.driver.namespace ""' in n and 'robot_ns:=robot' in n for n in notes), notes
     assert any('robot.driver.cmd_vel_type "twist_stamped"' in n for n in notes), notes
     assert any('"bringup" run: not used yet' in n for n in notes), notes
     shipped = load_launch('robot.launch.py').launch_setup(context())
     assert not [a for a in shipped if isinstance(a, LogInfo) and 'robot file' in text(a.msg)]
+
+
+def test_driver_topics_follow_the_robot_file(packages, tmp_path):
+    robot = one_lidar_robot(tmp_path, 'livox3')  # namespace "", /cmd_vel, /wheel/odom, no battery
+    actions = load_launch('robot.launch.py').launch_setup(context(robot_params=str(robot)))
+    assert include_arguments(actions, 'dharma_control')['cmd_vel_topic'] == '/cmd_vel'
+    navigation = include_arguments(actions, 'dharma_navigation')
+    assert navigation['odom_topic'] == '/wheel/odom'
+    assert 'battery_topic' not in navigation
+    assert include_arguments(actions, 'dharma_odometry')['leg_odom_topic'] == '/wheel/odom'
+    assert not [t for t in health_topics(actions) if 'battery' in t]
 
 
 def test_invalid_arguments_stop_the_launch(packages):

@@ -84,6 +84,13 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- The bringup takes the driver topics from `robot.driver` of the robot file: the control mux
+  publishes `cmd_vel_topic`, navigation reads `battery_topic` and `odom_topic`, the odometry
+  monitor's speed test `odom_topic`, health watches `battery_topic` (no entry when it is empty),
+  and `robot_driver` starts with the described namespace. The namespace may be empty and a topic
+  absolute (`/cmd_vel`). The `robot_ns` argument (`ROBOT_NS`) now defaults to empty, meaning the
+  robot file's namespace; a set value replaces it, with a warning when it differs. The template's
+  values give the previous topics (`/robot/cmd_vel`, `/robot/odom`, `/robot/battery`).
 - `robot.launch.py` derives package parameters from the robot file (`robot_bringup/wiring.py`):
   health watches every described LiDAR at half its rate and the estimator's odometry at 0.8 of
   its rate, each with a `sensor:<topic>=0.5` rule; the estimator, `odometry_gate` and

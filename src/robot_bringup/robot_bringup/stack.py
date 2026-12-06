@@ -26,7 +26,10 @@ class Options:
 
     robot_params: str
     params_file: str
-    robot_ns: str = 'robot'
+    robot_ns: str = 'robot'  # the driver namespace; empty: none
+    cmd_vel_topic: str = '/robot/cmd_vel'  # the driver topics, absolute; empty: none
+    odom_topic: str = '/robot/odom'
+    battery_topic: str = '/robot/battery'
     odometry: str = 'fast_lio'
     use_sim_time: str = ''
     log_level: str = 'info'
@@ -94,12 +97,11 @@ def common(o: Options) -> dict:
 
 def component_arguments(o: Options) -> dict:
     """Return the launch arguments of every component (before dropping empty ones)."""
-    driver = f'/{o.robot_ns}'
     return {
         'odometry': {
             'method': o.odometry,
             'save_map': flag(o.start_mapping),
-            'leg_odom_topic': f'{driver}/odom',
+            'leg_odom_topic': o.odom_topic,
             'site_config': o.params_file,  # the estimator reads it too (FAST-LIO overrides)
             **dict(o.odometry_arguments),
         },
@@ -115,15 +117,15 @@ def component_arguments(o: Options) -> dict:
             'site': o.site,
             'start_mapping': 'true' if o.start_mapping else '',
         },
-        'navigation': {'battery_topic': f'{driver}/battery', 'odom_topic': f'{driver}/odom'},
-        'control': {'cmd_vel_topic': f'/{o.robot_ns}/cmd_vel'},  # the mux drives the robot
+        'navigation': {'battery_topic': o.battery_topic, 'odom_topic': o.odom_topic},
+        'control': {'cmd_vel_topic': o.cmd_vel_topic},  # the mux drives the robot
         'health': {},
     }
 
 
 def battery_health(o: Options) -> str:
-    """Return the health monitor's `sensors.topics` entry for the driver's battery."""
-    return f'/{o.robot_ns}/battery:{BATTERY_HEALTH}'
+    """Return the health monitor's `sensors.topics` entry for the driver's battery ('': none)."""
+    return f'{o.battery_topic}:{BATTERY_HEALTH}' if o.battery_topic else ''
 
 
 def components(o: Options) -> list[str]:

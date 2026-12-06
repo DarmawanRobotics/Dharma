@@ -202,13 +202,18 @@ empty. For an estimator without a preset (`leg_kilo`, `external`), write its out
 file with more stops `robot.launch.py`. `sim.launch.py` derives nothing; the simulator has its
 own parameters.
 
-The driver topics still follow `robot_ns`. The launch warns at start where it does not follow
-the file: when `driver.namespace` differs from `robot_ns`, when a driver topic differs from
-`/<robot_ns>/cmd_vel`, `odom` or `battery`, when `cmd_vel_type` is `twist_stamped` (the mux
-publishes `Twist`), when `odometry.method` differs from the `odometry` argument (empty equals
-`external`), and for every set parameter of the `bringup` section, which no launch reads yet:
-the drivers and launch files written there are not started, start them elsewhere (for example
-with `robot_driver`).
+Both launch files take the driver topics from `robot.driver`: the control mux publishes
+`cmd_vel_topic`, navigation reads `battery_topic` and `odom_topic`, the odometry monitor
+`odom_topic`, health watches `battery_topic`, and `robot_driver` is started with
+`namespace:=<driver.namespace>`. A set `robot_ns` argument (or `ROBOT_NS`) replaces
+`driver.namespace`; relative topics move with it. An empty topic is not passed (no battery: no
+health entry). The launch warns at start where it does not follow the file: when `robot_ns`
+differs from `driver.namespace`, when `cmd_vel_type` is `twist_stamped` (the mux publishes
+`Twist`), when `odometry.method` differs from the `odometry` argument (empty equals `external`),
+and for every set parameter of the `bringup` section, which no launch reads yet: the drivers and
+launch files written there are not started, start them elsewhere (for example with
+`robot_driver`).
+
 Robots with two RoboSense Airy, three Livox Mid-360 or one Ouster are described in
 `src/robot_bringup/test/unit/data/`.
 

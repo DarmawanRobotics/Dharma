@@ -26,6 +26,11 @@ def test_truthy():
 
 
 def test_namespace():
+    assert bringup.resolve_namespace('', '') == ''  # the robot file's: none
+    assert bringup.resolve_namespace(' ', 'fleet/r1') == 'fleet/r1'
+    assert bringup.resolve_namespace('/robot/', '') == 'robot'  # the argument wins
+    with pytest.raises(BringupError, match=r'robot\.driver\.namespace'):
+        bringup.resolve_namespace('', 'r-1')
     assert bringup.resolve_namespace('/robot/') == 'robot'
     assert bringup.resolve_namespace('fleet/r1') == 'fleet/r1'
     assert bringup.resolve_namespace('') == bringup.DEFAULT_ROBOT_NS
@@ -268,42 +273,22 @@ def test_robot_file_bringup_section_takes_the_template_empties(tmp_path):
 
 NS = 'the robot file says robot.driver.namespace "{}", the launch uses robot_ns:={}'
 ODOM = 'the robot file says robot.odometry.method "{}", the launch uses odometry:={}'
-TOPIC = 'the robot file says robot.driver.{}_topic "{}", the launch uses {}'
 STAMPED = 'the robot file says robot.driver.cmd_vel_type "twist_stamped", the mux publishes twist'
-
-
-def topics(described: str, used: str) -> list[str]:
-    names = ('cmd_vel', 'odom', 'battery')
-    return [TOPIC.format(n, f'{described}/{n}', f'{used}/{n}') for n in names]
 
 
 @pytest.mark.parametrize(
     ('name', 'robot_ns', 'odometry', 'expected'),
     [
         ('airy2', 'robot', 'fast_lio', []),
-        (
-            'livox3',
-            'robot',
-            'fast_lio',
-            [
-                NS.format('', 'robot'),
-                TOPIC.format('cmd_vel', '/cmd_vel', '/robot/cmd_vel'),
-                TOPIC.format('odom', '/wheel/odom', '/robot/odom'),
-                TOPIC.format('battery', '', '/robot/battery'),
-                STAMPED,
-            ],
-        ),
+        ('livox3', 'robot', 'fast_lio', [NS.format('', 'robot'), STAMPED]),
+        ('livox3', '', 'fast_lio', [STAMPED]),
         ('ouster1', 'robot', 'fast_lio', [ODOM.format('', 'fast_lio')]),
         ('ouster1', 'robot', 'external', []),  # empty: the bringup starts no estimator
         (
             'airy2',
             'fleet/r1',
             'leg_kilo',
-            [
-                NS.format('robot', 'fleet/r1'),
-                *topics('/robot', '/fleet/r1'),
-                ODOM.format('fast_lio', 'leg_kilo'),
-            ],
+            [NS.format('robot', 'fleet/r1'), ODOM.format('fast_lio', 'leg_kilo')],
         ),
         ('ouster1', 'robot', None, []),  # sim: the simulator is the odometry
     ],

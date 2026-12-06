@@ -25,21 +25,21 @@ ros2 launch robot_bringup robot.launch.py site:=lobby start_mapping:=true   # ma
 ros2 launch robot_bringup sim.launch.py rviz:=true scenario:=person_crossing
 ```
 
-| Argument                       | Default (env)           |                                                                                                                                   |
-| ------------------------------ | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `robot_params`                 | `config/robot.yaml`     | robot file (profile, driver, sensors, odometry)                                                                                   |
-| `params_file`                  |                         | parameters on top of `config/stack.yaml`                                                                                          |
-| `use_sim_time` / `log_level`   | / `info`                |                                                                                                                                   |
-| `robot_ns`                     | `robot` (`ROBOT_NS`)    | driver namespace: `/<ns>/cmd_vel`, `/<ns>/odom`, `/<ns>/battery`                                                                  |
-| `robot_driver`                 | (`ROBOT_DRIVER`)        | `<package>[/<file>.launch.py]` (default file `bringup.launch.py`), started with `namespace:=<robot_ns>`; empty: started elsewhere |
-| `odometry`                     | `fast_lio` (`ODOMETRY`) | `fast_lio`, `leg_kilo` or `external` (robot launch only)                                                                          |
-| `site` / `sites_dir`           | (`SITE`, `SITES_DIR`)   | empty: from the parameter files (or the last site)                                                                                |
-| `start_mapping`                | `false`                 | map `site` from the start when it is new (odometry keeps its map)                                                                 |
-| `fiducials`                    | `true` (sim `false`)    | camera throttle + tag detector                                                                                                    |
-| `fiducials_detector`           | `apriltag`              | `apriltag` (apriltag_ros) or `aruco` (dharma_perception `aruco_detector_node`), both publish the tags on TF                       |
-| `camera_image` / `camera_info` |                         | empty: the perception defaults                                                                                                    |
-| `health`                       | `true`                  | start the health monitor                                                                                                          |
-| `world` / `scenario` / `rviz`  | / / `false`             | simulator only                                                                                                                    |
+| Argument                       | Default (env)           |                                                                                                                                    |
+| ------------------------------ | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `robot_params`                 | `config/robot.yaml`     | robot file (profile, driver, sensors, odometry)                                                                                    |
+| `params_file`                  |                         | parameters on top of `config/stack.yaml`                                                                                           |
+| `use_sim_time` / `log_level`   | / `info`                |                                                                                                                                    |
+| `robot_ns`                     | (`ROBOT_NS`)            | driver namespace, replaces `robot.driver.namespace`; empty: the robot file's (`robot`)                                             |
+| `robot_driver`                 | (`ROBOT_DRIVER`)        | `<package>[/<file>.launch.py]` (default file `bringup.launch.py`), started with `namespace:=<namespace>`; empty: started elsewhere |
+| `odometry`                     | `fast_lio` (`ODOMETRY`) | `fast_lio`, `leg_kilo` or `external` (robot launch only)                                                                           |
+| `site` / `sites_dir`           | (`SITE`, `SITES_DIR`)   | empty: from the parameter files (or the last site)                                                                                 |
+| `start_mapping`                | `false`                 | map `site` from the start when it is new (odometry keeps its map)                                                                  |
+| `fiducials`                    | `true` (sim `false`)    | camera throttle + tag detector                                                                                                     |
+| `fiducials_detector`           | `apriltag`              | `apriltag` (apriltag_ros) or `aruco` (dharma_perception `aruco_detector_node`), both publish the tags on TF                        |
+| `camera_image` / `camera_info` |                         | empty: the perception defaults                                                                                                     |
+| `health`                       | `true`                  | start the health monitor                                                                                                           |
+| `world` / `scenario` / `rviz`  | / / `false`             | simulator only                                                                                                                     |
 
 What the launch does:
 
@@ -49,12 +49,13 @@ What the launch does:
    other than `urdf` (a string), `launch` and `run` (lists of strings) stop the launch with the
    reason); the start line names the described LiDARs and odometry method. A field that must be
    measured (`base_height`, the footprint and the limits, `bringup.MEASURED`) and is missing from
-   `robot_params` stops the launch too; the error names every missing one. The launch still
-   follows `robot_ns`, `odometry` and a `Twist` command: it warns when `robot.driver.namespace`,
-   a driver topic (resolved: `/<namespace>/cmd_vel`, `odom`, `battery`), `cmd_vel_type` or
-   `robot.odometry.method` say otherwise (empty method equals `external`; the simulator's
-   odometry is not compared), and it names every set parameter of the `bringup` section as not
-   used yet (start those drivers elsewhere, e.g. with `robot_driver`).
+   `robot_params` stops the launch too; the error names every missing one. The driver topics
+   come from `robot.driver` (a set `robot_ns` replaces its namespace; relative topics move with
+   it). The launch still follows `odometry` and a `Twist` command: it warns when `robot_ns`,
+   `cmd_vel_type` or `robot.odometry.method` differ from the robot file (empty method equals
+   `external`; the simulator's odometry is not compared), and it names every set parameter of
+   the `bringup` section as not used yet (start those drivers elsewhere, e.g. with
+   `robot_driver`).
 2. `robot.launch.py` only: puts the estimator preset of `odometry`
    (`dharma_odometry/config/presets/<odometry>.yaml`) under the robot file, passes the result as
    `robot_params`, and derives package parameters from the description (`robot_bringup/wiring.py`:
@@ -65,7 +66,8 @@ What the launch does:
    into one parameter file (later wins, parameter by parameter; a file that sets a derived
    parameter is reported), adds every started node to the health monitor's `nodes.expected`
    (names already listed there, e.g. the driver's, are kept) and the driver's battery
-   `/<robot_ns>/battery:0.5:0` to its `sensors.topics` (unless that topic is listed already), and
+   `<battery_topic>:0.5:0` to its `sensors.topics` (unless that topic is listed already; none
+   without a battery topic), and
    reports sections that match no node (typos) and `/**` parameters besides `robot.*`: Foxy
    applies a node's own section after `/**` whatever the file order, so put overrides under the
    node name.
@@ -74,8 +76,9 @@ What the launch does:
    `robot_params`, the merged `params_file` and only the arguments that are set. Each include runs
    in its own launch scope: no argument of this launch leaks into a package launch (Foxy has no
    `GroupAction(forwarding=False)`: the scope unsets this launch's arguments instead).
-5. Remaps the control mux's `cmd_vel` to `/<robot_ns>/cmd_vel` (the only publisher); navigation
-   reads `/<robot_ns>/battery` and `/<robot_ns>/odom`, the odometry monitor `/<robot_ns>/odom`.
+5. Points the control mux's `cmd_vel` at the driver's `cmd_vel_topic` (the only publisher);
+   navigation reads its `battery_topic` and `odom_topic`, the odometry monitor its `odom_topic`
+   (relative names under the driver namespace, `/x` as written, empty: not passed).
 
 A robot driver package provides `launch/bringup.launch.py` (or the file named) accepting
 `namespace`; it publishes `/<ns>/odom`, `/<ns>/battery`, the LiDAR and IMU, the URDF TF, and
