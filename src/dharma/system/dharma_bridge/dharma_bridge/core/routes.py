@@ -9,10 +9,22 @@ from dharma_bridge.core.streams import route_rows
 from dharma_bridge.core.types import MAX_JSON
 from dharma_utils.io import RouteError, read_route, valid_name
 
-__all__ = ['RouteError', 'file_refusal', 'list_routes', 'route_info', 'route_rows', 'site_path']
+__all__ = [
+    'RouteError',
+    'RouteTooLargeError',
+    'file_refusal',
+    'list_routes',
+    'route_info',
+    'route_rows',
+    'site_path',
+]
 
 ANSWER_ROOM = MAX_JSON - 512  # the data of one answer; the rest is its id and message
 INFO_POINTS = 400  # the most points route_info sends; halved until the answer fits
+
+
+class RouteTooLargeError(RouteError):
+    """A route that does not fit in one answer, even thinned to its stop points."""
 
 
 def file_refusal(file) -> str | None:
@@ -53,7 +65,7 @@ def list_routes(directory: str) -> list[dict]:
 
 
 def route_info(directory: str, file: str) -> dict:
-    """Return {file, points, created} of one route; raise RouteError when it cannot be read."""
+    """Return {file, points, created} of one route; raise RouteError when it cannot be sent."""
     full = os.path.join(directory, file)
     points = [(p.x, p.y, p.dwell_sec) for p in read_route(full)]
     try:
@@ -65,4 +77,6 @@ def route_info(directory: str, file: str) -> dict:
     while keep > 2 and not fits(info):
         keep //= 2
         info['points'] = route_rows(points, keep)
+    if not fits(info):
+        raise RouteTooLargeError(f'{file}: too large for one answer')
     return info

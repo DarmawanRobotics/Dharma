@@ -96,6 +96,16 @@ def test_route_info(rig, stack):
     }
 
 
+def test_route_info_too_large(rig, stack):
+    stack.write('b.csv', [(i * 0.1 + 0.123, -i * 0.1 - 0.456, 5) for i in range(5000)])
+    pad, _ = rig.connect()
+    assert run(rig, pad, 8, 'route_info', {'file': 'b.csv'}) == {
+        'ok': False,
+        'id': 8,
+        'msg': 'route too large for one answer',
+    }
+
+
 @pytest.mark.parametrize('name', ['route_info', 'load_route'])
 def test_paths_are_refused(rig, stack, name):
     pad, _ = rig.connect()

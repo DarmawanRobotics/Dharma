@@ -144,7 +144,8 @@ loader.
   not a finite number above 0 is refused.
 - `list_routes` answers `[{file, created}]`, newest first, as many as fit in one answer.
   `route_info {file}` answers `{file, points, created}`, the points `[x, y, dwell]` in metres
-  thinned until the answer fits, stop points kept.
+  thinned until the answer fits, stop points kept; a route whose stop points alone do not fit
+  fails with `route too large for one answer`.
 - `load_route {file}` calls `navigation/load_path` with `<site>/routes/<file>`. `file` must be a
   route name such as `20261015_093012.csv`; a path, or any name outside the site, is refused
   before a file is read. Without an active site both are refused with

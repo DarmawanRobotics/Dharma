@@ -110,3 +110,5 @@ follow [SemVer](https://semver.org).
   the list for good.
 - The single zero after the sticks stop is published before the commands are polled, so a
   command that raises no longer skips it and leaves it to the mux watchdog.
+- `route_info` of a route whose stop points alone do not fit in one answer fails with
+  `route too large for one answer` instead of raising while it encodes the answer.
