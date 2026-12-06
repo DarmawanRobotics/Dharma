@@ -9,9 +9,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
-- Stale odometry check (`odometry:<topic>`): the node watches the odometry the stack drives on
-  (`odometry.topic`, else `robot.odometry.topic`, else the driver's `odom` from `robot.driver`)
-  by the time since its last message. Silent longer than `odometry.stale_warn_sec` (default
+- Stale odometry check (`odometry:<topic>`): the node watches one odometry topic
+  (`odometry.topic`, else `robot.odometry.topic`, else the driver's `odom` from `robot.driver`,
+  which is what the Dharma template watches) by the time since its last message. Silent longer than `odometry.stale_warn_sec` (default
   0.5 s) is a warning; longer than `odometry.stale_error_sec` (default 2.0 s) is an error, so
   `speed_scale` drops to 0, AUTO stops and the robot holds until odometry returns. Nothing
   received is a warning during the start-up grace and an error after it. On by default

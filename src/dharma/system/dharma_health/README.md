@@ -68,14 +68,17 @@ The control mux scales every command by `speed_scale` with `use_health_limit: tr
   only. Any other edge may end, like a tag frame that leaves the camera view: it is dropped
   from the report and is watched again when it returns. The `odom->base` chain must stay
   fresh whatever its edges are called: a transform older than `tf.max_age_sec` is a warning.
-- **Stale odometry.** The node watches the odometry the stack drives on: `odometry.topic`,
-  else `robot.odometry.topic` (the estimator), else the driver's `odom` from `robot.driver`.
+- **Stale odometry.** The node watches one `nav_msgs/Odometry` topic: `odometry.topic`, else
+  `robot.odometry.topic`, else the driver's `odom` from `robot.driver`. The Dharma template
+  sets neither of the first two, so there the check watches the driver's odometry
+  (`/robot/odom`), not the estimator's `/Odometry`; set `odometry.topic` to watch another one.
   It measures the time since the last message arrived, not the header stamp, so a source on
   its own clock is not mistaken for a silent one. Silent longer than `odometry.stale_warn_sec`
   (0.5 s) is a warning; longer than `odometry.stale_error_sec` (2.0 s) is an error, so
   `speed_scale` is 0, AUTO stops and the robot holds. The next message clears it. Nothing
-  received is a warning during the start-up grace and an error after it. Localization reports
-  `UNCERTAIN` on its own when its odometry input goes silent; `state:localization` shows it.
+  received is a warning during the start-up grace and an error after it. Only in
+  `robot.odometry.mode: topic` does localization also report `UNCERTAIN` when its odometry
+  topic goes silent (`state:localization`); in modes `bridge` and `tf` it does not.
 - **Clock.** `clock:ntp` is off by default; a robot turns it on with `clock.enabled: true` (the
   Dharma template's `config/stack.yaml` does, its `sim.yaml` does not). It needs chrony, which
   the template's `scripts/setup.sh install timesync` installs, together with PTP for the LiDAR

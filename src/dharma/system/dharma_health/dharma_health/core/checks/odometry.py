@@ -7,7 +7,7 @@ from dharma_health.core.config import OdometryConfig
 
 
 def odometry_topic(source: str, override: str, driver: str) -> str:
-    """Return the watched topic: the override, else the estimator's, else the driver's."""
+    """Return the watched topic: the override, else robot.odometry.topic, else the driver's."""
     return override or source or driver
 
 
