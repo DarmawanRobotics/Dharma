@@ -39,7 +39,7 @@ class LinkConfig:
     robot_name: str = param(
         '', live=False, doc='name in the beacon and welcome; empty: robot.name'
     )
-    robot_kind: str = param('', live=False, doc='robot model the app shows (go2, l1w, ...)')
+    robot_kind: str = param('', live=False, doc='robot model the app shows; empty: none')
 
 
 @dataclass(frozen=True)

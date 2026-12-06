@@ -217,9 +217,10 @@ e-stop's job.
 
 ## Parameters
 
-Defaults in the dataclasses (`dharma_bridge/core/config.py`), the stack's values in
-[config/bridge_params.yaml](config/bridge_params.yaml). Every value is read at start; the node
-also reads the shared `robot.*` profile (limits, kinematics, frames).
+Defaults in the dataclasses (`dharma_bridge/core/config.py`);
+[config/bridge_params.yaml](config/bridge_params.yaml) holds only the values that differ (the
+key and password files). Every value is read at start; the node also reads the shared `robot.*`
+profile (limits, kinematics, frames).
 
 <details>
 <summary><b>bridge_node</b></summary>
@@ -237,7 +238,7 @@ also reads the shared `robot.*` profile (limits, kinematics, frames).
 | `link.handshake_patience_sec`    | `10.0`                      | how long a handshake waits [s]                                    |
 | `link.discovery`                 | `true`                      | answer discovery broadcasts with a beacon                         |
 | `link.robot_name`                | `''`                        | name in the beacon and welcome; empty: `robot.name`               |
-| `link.robot_kind`                | `''`                        | robot model the app shows (go2, l1w, ...)                         |
+| `link.robot_kind`                | `''`                        | robot model the app shows; empty: none                            |
 | `drive.source`                   | `handheld`                  | remote source name; must be in the mux `remote_sources`           |
 | `drive.joy_timeout_sec`          | `0.3`                       | one zero after this stick silence [s]                             |
 | `drive.status_timeout_sec`       | `1.5`                       | an older `control/status` is stale [s]                            |

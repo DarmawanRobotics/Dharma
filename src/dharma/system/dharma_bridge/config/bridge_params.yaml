@@ -1,15 +1,7 @@
-# bridge_node defaults: the robot side of the handheld teleop protocol v2 (README, Parameters).
+# bridge_node values that differ from the dataclass defaults (README, Parameters).
 # The key and the password are files of mode 0600; the node refuses to start without both.
 bridge_node:
   ros__parameters:
     link:
-      port: 9870
-      bind_address: "0.0.0.0"
-      station_address: 1
       key_file: "~/.dharma/bridge/key"
       password_file: "~/.dharma/bridge/password"
-      discovery: true
-    drive:
-      source: "handheld"
-    telemetry:
-      state_hz: 10.0

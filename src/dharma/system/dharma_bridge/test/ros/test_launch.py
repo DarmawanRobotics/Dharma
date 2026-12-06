@@ -121,3 +121,11 @@ def test_default_config_is_valid():
     unknown = set(values) - {e.name for e in entries(BridgeConfig)}
     assert not unknown
     build(BridgeConfig, values)
+
+
+def test_default_config_restates_no_default():
+    """config/bridge_params.yaml holds only the values that differ from the dataclasses."""
+    data = yaml.safe_load((ROOT / 'config' / 'bridge_params.yaml').read_text())
+    values = dict(flatten('', data['bridge_node']['ros__parameters']))
+    defaults = {e.name: e.default for e in entries(BridgeConfig)}
+    assert [name for name, value in values.items() if value == defaults[name]] == []
