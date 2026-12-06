@@ -17,6 +17,9 @@ from dharma_utils.ros import compat
 from dharma_utils.ros.convert import transform_stamped, transform_to_matrix
 from dharma_utils.ros.time import to_sec
 
+FUTURE_TOLERANCE = 0.5
+"""Seconds a transform may be stamped ahead of the node's clock and still be fresh."""
+
 
 @dataclass(frozen=True)
 class TfResult:
@@ -115,10 +118,14 @@ class TfCache:
         return TfResult(transform_to_matrix(t.transform), at, now - at)
 
     def fresh(self, target: str, source: str, max_age: float) -> TfResult | None:
-        """Return the latest transform when it is at most max_age old."""
+        """Return the latest transform when it is at most max_age old and not in the future."""
         result = self.lookup(target, source)
         if result is not None and result.age > max_age:
             self.error = f'{target} <- {source} is {result.age:.2f} s old'
+            return None
+        # a clock ahead of the node, or sim time before /clock (now = 0), is no fresh transform
+        if result is not None and result.age < -FUTURE_TOLERANCE:
+            self.error = f'{target} <- {source} is stamped {-result.age:.2f} s in the future'
             return None
         return result
 
