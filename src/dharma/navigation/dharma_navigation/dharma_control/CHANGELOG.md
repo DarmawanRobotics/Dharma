@@ -42,12 +42,18 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   braking model included), the node stops with a `ConfigError` that names every missing field.
   Before, the field and the brake model ran on placeholder defaults without a warning. A value
   equal to the default counts as set.
+- A configuration error at start ends `control.launch.py`: the mux exits with code 78
+  (`EX_CONFIG`) and prints the error, and the launch shuts down instead of respawning the mux
+  every second for ever with the same traceback.
 - **Breaking:** in REMOTE a sector without fresh data counts as blocked, so the robot creeps
   only toward the sectors it sees (owner decision on S9). Before, a fully blind scan (every
   sector blocked, for example every LiDAR silent) or a stale scan let the operator creep in any
   direction at `field.remote_degraded_speed`; now the translation is zero and only turning in
   place is allowed. With one of two LiDARs silent, the robot still creeps toward the side the
-  other one sees. With `field.in_remote: false` REMOTE stays capped only.
+  other one sees. With `field.in_remote: false` REMOTE stays capped only. This applies to
+  translation only: turning in place is still limited by the seen points alone (partly blind)
+  or only capped (stale), so a body that is not round can swing a corner into a sector without
+  data.
 - The launch file builds the parameters with `dharma_utils.ros.launch.parameters` (`boolean`,
   `sim_time`, `parameter_files`) instead of parsing `use_sim_time` and assembling the list
   itself. Two behaviour changes come with it: `use_sim_time:=` with a word that is not a

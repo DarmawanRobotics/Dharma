@@ -11,6 +11,7 @@ from dharma_interfaces.srv import LoadPath
 from dharma_navigation.core.config.loader import MAX_POINTS, LoaderConfig
 from dharma_navigation.core.path.processing import process
 from dharma_navigation.utils.conversions import nav_path, waypoint_path
+from dharma_navigation.utils.startup import run_or_exit
 from dharma_utils.io import (
     PathError,
     RouteError,
@@ -19,7 +20,7 @@ from dharma_utils.io import (
     resolve_inside,
     write_text_atomic,
 )
-from dharma_utils.ros import DharmaNode, run
+from dharma_utils.ros import DharmaNode
 
 
 class PathLoaderNode(DharmaNode):
@@ -97,7 +98,7 @@ class PathLoaderNode(DharmaNode):
 
 def main(args=None):
     """Run the node."""
-    run(PathLoaderNode, args=args)
+    run_or_exit(PathLoaderNode, args=args)
 
 
 if __name__ == '__main__':

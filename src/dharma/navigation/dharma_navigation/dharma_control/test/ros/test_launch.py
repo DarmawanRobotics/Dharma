@@ -7,6 +7,7 @@ from pathlib import Path
 
 from launch import LaunchContext
 from launch.substitutions import TextSubstitution
+from launch_ros.actions import Node
 import pytest
 import rclpy
 import yaml
@@ -43,7 +44,7 @@ def launched(launch, arguments: dict) -> list:
     for argument in launch.generate_launch_description().get_launch_arguments():
         value = arguments.get(argument.name, argument.default_value[0].text)
         context.launch_configurations[argument.name] = value
-    (action,) = launch._nodes(context)
+    (action,) = [a for a in launch._nodes(context) if isinstance(a, Node)]
     action._perform_substitutions(context)  # writes the dicts as launch_ros does
     texts = [s.text for part in action.cmd for s in part if isinstance(s, TextSubstitution)]
     return [texts[i + 1] for i, t in enumerate(texts) if t == '--params-file']
