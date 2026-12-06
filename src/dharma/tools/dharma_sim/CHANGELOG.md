@@ -37,6 +37,13 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   (`camera.tags: [charging_dock, patrol_start]`). A stack on the default world localizes from it
   at the start without the true initial pose. A site drawn before this change keeps its old
   `tags.json` (a site with a map is not redrawn): delete it to get the new tag.
+- Launch uses `dharma_utils.ros.launch` for its booleans and parameters (`boolean`,
+  `parameters`, which applies `sim_time` and `parameter_files`) instead of parsing and assembling
+  them itself. `use_sim_time:=on` now means true (it meant false here and true in the other
+  packages), and `rviz:=` takes `yes`, `1` and `on` as well as `true`. Two behaviour changes come
+  with the helper: a word that is not a boolean (`use_sim_time:=maybe`, `rviz:=maybe`) stops the
+  launch with an error instead of meaning false, and a `robot_params:=` or `params_file:=` that
+  does not exist stops the launch instead of being passed on.
 
 ### Fixed
 
