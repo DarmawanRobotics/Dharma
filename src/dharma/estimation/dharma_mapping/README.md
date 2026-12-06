@@ -37,18 +37,18 @@ Broken site files are notes in `site/status`, never a crash.
 
 ## Nodes
 
-| Node                  | Role                                                                                                                   |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `grid_mapper_node`    | log-odds occupancy grid of one site from `/cloud_registered_body` while mapping                                        |
-| `site_manager_node`   | the active site and its files, the only publisher of `/map`; hands localization the site's tags file; mapping sessions |
-| `route_recorder_node` | teach a route: samples map->base while localized into the active site's `routes/`                                      |
+| Node                  | Role                                                                                                                  |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `grid_mapper_node`    | log-odds occupancy grid of one site from `/cloud_registered_body` while mapping                                       |
+| `site_manager_node`   | the active site and its files, the only publisher of `map`; hands localization the site's tags file; mapping sessions |
+| `route_recorder_node` | teach a route: samples map->base while localized into the active site's `routes/`                                     |
 
 <details>
 <summary><b>Topics and services</b></summary>
 
 | Interface                      | Type                              |                                                    |
 | ------------------------------ | --------------------------------- | -------------------------------------------------- |
-| `/map`                         | `nav_msgs/OccupancyGrid`, latched | the site map, or the live grid while mapping       |
+| `map`                          | `nav_msgs/OccupancyGrid`, latched | the site map, or the live grid while mapping       |
 | `mapping/grid`                 | `nav_msgs/OccupancyGrid`, latched | the live grid                                      |
 | `mapping/status`               | `MappingStatus`, latched          | scans, `rejected` (jumps, corrections), area       |
 | `site/status`                  | `SiteStatus`, latched             | site, sites, has_map, mapping, tags, routes, notes |
@@ -64,6 +64,8 @@ Used: `localization/status`, `localization/load_tags` (a path inside `sites_dir`
 `grid_mapper/start|stop|save|load` (site names only). Parameters:
 [config/mapping_params.yaml](config/mapping_params.yaml) and the descriptors
 (`ros2 param describe`); robot geometry and frames from the shared `robot.*` profile.
+Names are relative: under a namespace the map is `<namespace>/map` (RViz, which listens on
+`/map`, needs a remap).
 
 </details>
 
