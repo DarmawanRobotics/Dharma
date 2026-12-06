@@ -8,6 +8,7 @@ from pathlib import Path
 from launch.substitutions import TextSubstitution
 import pytest
 import rclpy
+import yaml
 
 from dharma_utils.ros import compat
 from launch import LaunchContext
@@ -36,8 +37,8 @@ def launch(monkeypatch):
     return module
 
 
-def effective(launch, namespace: str = '', pushed: str = '', **values) -> dict:
-    """Return the parameters rcl gives localization_node in namespace for the launch arguments."""
+def params_files(launch, pushed: str = '', **values) -> list:
+    """Return the --params-file paths the launch gives the node for the launch arguments."""
     context = LaunchContext()
     context.launch_configurations.update({**ARGS, **values})
     if pushed:
@@ -45,7 +46,12 @@ def effective(launch, namespace: str = '', pushed: str = '', **values) -> dict:
     (action,) = launch.launch_node(context)
     action._perform_substitutions(context)  # writes the dicts as launch_ros does
     texts = [s.text for part in action.cmd for s in part if isinstance(s, TextSubstitution)]
-    files = [texts[i + 1] for i, text in enumerate(texts) if text == '--params-file']
+    return [texts[i + 1] for i, text in enumerate(texts) if text == '--params-file']
+
+
+def effective(launch, namespace: str = '', pushed: str = '', **values) -> dict:
+    """Return the parameters rcl gives localization_node in namespace for the launch arguments."""
+    files = params_files(launch, pushed, **values)
     args = ['--ros-args'] + [x for f in files for x in ('--params-file', f)]
     compat.init()
     try:
@@ -100,12 +106,25 @@ def rewrite_unless(monkeypatch, launch, wildcard: bool) -> None:
     monkeypatch.setattr(launch.dl, 'WILDCARD_SECTIONS', wildcard and launch.dl.WILDCARD_SECTIONS)
 
 
+def assert_foxy_copy(launch, wildcard: bool, pushed: str = 'robot1', **values) -> None:
+    """Unless wildcard, the node gets the defaults under its full name and no '/**/' section."""
+    if wildcard:
+        return
+    keys = set()
+    for name in params_files(launch, pushed, **values):
+        with open(name) as f:
+            keys |= {str(key) for key in yaml.safe_load(f) or {}}
+    assert f'/{pushed}/localization_node' in keys
+    assert not [key for key in keys if key.startswith('/**/')]
+
+
 @FOXY_REWRITE
 def test_the_defaults_file_reaches_a_node_under_a_pushed_namespace(launch, monkeypatch, wildcard):
     """H10: the '/**/localization_node' section reaches /robot1/localization_node, Foxy too."""
     rewrite_unless(monkeypatch, launch, wildcard)
     values = effective(launch, namespace='/robot1', pushed='robot1')
     assert values.get('imu_frame') == 'livox_imu_frame'
+    assert_foxy_copy(launch, wildcard)
 
 
 @FOXY_REWRITE
@@ -114,3 +133,4 @@ def test_set_arguments_win_over_the_defaults_under_a_namespace(launch, monkeypat
     rewrite_unless(monkeypatch, launch, wildcard)
     values = effective(launch, namespace='/robot1', pushed='robot1', tags_file='/srv/a.json')
     assert values['tags_file'] == '/srv/a.json' and values['imu_frame'] == 'livox_imu_frame'
+    assert_foxy_copy(launch, wildcard, tags_file='/srv/a.json')
