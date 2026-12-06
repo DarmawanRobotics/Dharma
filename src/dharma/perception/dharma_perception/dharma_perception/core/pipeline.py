@@ -11,7 +11,7 @@ import numpy as np
 from dharma_perception.core.config import PerceptionConfig
 from dharma_perception.core.depth import DepthCloud
 from dharma_perception.core.filtering import Obstacles
-from dharma_perception.core.fusion import Timeline, newest, unite
+from dharma_perception.core.fusion import REWIND_SEC, Timeline, newest, unite
 from dharma_perception.core.memory import ObstacleMemory
 from dharma_perception.core.sectors import SectorLayout, kth_ranges
 from dharma_perception.core.stage import Filtered, Frame, filter_cloud
@@ -109,7 +109,8 @@ class SectorPipeline:
             self.depth_memory.clear()
             self.timeline.reset()
             return np.empty((0, 2))
-        stamp, jumped = self.timeline.advance(odom, last.stamp)
+        rewind = REWIND_SEC if len(sets) > 1 else 0.0  # one sensor: any older stamp clears
+        stamp, jumped = self.timeline.advance(odom, last.stamp, rewind)
         if jumped:
             self.memory.clear()
             self.depth_memory.clear()

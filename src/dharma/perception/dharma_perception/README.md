@@ -73,8 +73,8 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
 7. **Obstacle memory.** Confirmed safety points are kept in the odom frame for
    `memory.memory_sec` and merged into the safety scan while they are hidden below the lowest
    beam (`memory.lower_fov_deg`) of every sensor. An odometry jump clears the memory, and so
-   does a stamp more than 1 s older than the newest one (a replay or restart); a cloud stamped a
-   little older (another sensor's) keeps it.
+   does a cloud stamped older than the previous one (a replay or restart). A merge of several
+   sensors' sets keeps it while the newest stamp is at most 1 s older than the previous one.
 8. **Depth camera** (optional, below). Its obstacle points join both scans; a memory of its
    own keeps them beside the robot.
 

@@ -104,15 +104,30 @@ def test_one_blocked_set_blocks_the_merge():
     assert 'no cloud' in pipeline.merge([], None).blocked_reason
 
 
-def test_interleaved_stamps_do_not_clear_the_memory():
-    """A cloud stamped a little older than the last one keeps the memory; a rewind clears it."""
+def test_interleaved_stamps_of_several_sensors_do_not_clear_the_memory():
+    """Two sets stamped a little older than the last merge keep the memory; a rewind clears it."""
+    pipeline = SectorPipeline(PerceptionConfig(), ROBOT)
+
+    def both(stamp, first):
+        return [
+            pipeline.filter(frame(first, stamp=stamp)),
+            pipeline.filter(frame(walls(), stamp=stamp)),
+        ]
+
+    pipeline.merge(both(10.0, np.vstack((walls(), low_box(1.0)))))
+    later = pipeline.merge(both(9.95, walls()))
+    assert len(pipeline.memory) > 0
+    assert later.safety.min() == pytest.approx(1.0, abs=0.06)
+    rewound = pipeline.merge(both(5.0, walls()))  # the clock went back: replay, restart
+    assert rewound.safety.min() > 2.5  # the box is forgotten, only the walls remain
+
+
+def test_one_sensor_stamped_older_clears_the_memory_as_before():
+    """With one cloud per merge, any stamp older than the last one still clears the memories."""
     pipeline = SectorPipeline(PerceptionConfig(), ROBOT)
     pipeline.process(frame(np.vstack((walls(), low_box(1.0))), stamp=10.0))
     later = pipeline.process(frame(walls(), stamp=9.95))
-    assert len(pipeline.memory) > 0
-    assert later.safety.min() == pytest.approx(1.0, abs=0.06)
-    rewound = pipeline.process(frame(walls(), stamp=5.0))  # the clock went back: replay, restart
-    assert rewound.safety.min() > 2.5  # the box is forgotten, only the walls remain
+    assert later.safety.min() > 2.5  # the box is forgotten, only the walls remain
 
 
 def test_a_remembered_point_one_sensor_sees_is_not_hidden():

@@ -45,10 +45,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   in the newest set's base frame, older ones moved through odom; one memory timeline), with
   `SectorPipeline.filter` and `SectorPipeline.merge` next to `process`. The memory keeps a point
   while it is below the lowest beam of every sensor (`ObstacleMemory.hidden` takes several
-  views). One LiDAR gives the same scans as before, held by a golden test. One behaviour
-  change: a cloud stamped up to 1 s older than the previous one no longer clears the obstacle
-  memories (interleaved sensors would clear them on every older cloud); a stamp further back
-  still does.
+  views). One LiDAR gives the same scans as before, held by a golden test: with one cloud per
+  merge, any stamp older than the previous one still clears the obstacle memories. A merge of
+  several sets keeps the memories for a newest stamp up to 1 s older than the previous one
+  (interleaved sensors); a stamp further back clears them.
 - Input adapters behind a registry (`dharma_perception.inputs`, entry point group
   `dharma_perception.inputs`): `pointcloud2` and `livox_custom` are built in, and a package adds
   another without a fork. `input.type` names the adapter (`livox` stays the name of

@@ -12,7 +12,7 @@ from dharma_perception.core.stage import Filtered
 from dharma_utils.math import Pose2D
 from dharma_utils.robot import RobotProfile
 
-REWIND_SEC = 1.0  # a stamp further back than this is a clock rewind (replay, restart)
+REWIND_SEC = 1.0  # several sensors: a stamp further back than this is a clock rewind
 
 
 def newest(sets: Sequence[Filtered]) -> Filtered:
@@ -48,14 +48,14 @@ class Timeline:
         """Forget the last pose (no odometry)."""
         self.pose = self.stamp = None
 
-    def advance(self, pose: Pose2D, stamp: float) -> tuple[float, bool]:
-        """Return the memory time for a set at stamp and True when the memories must be cleared."""
+    def advance(self, pose: Pose2D, stamp: float, rewind: float = 0.0) -> tuple[float, bool]:
+        """Return the memory time at stamp and True to clear the memories (older than rewind)."""
         if self.pose is None or self.stamp is None:
             self.pose, self.stamp = pose, stamp
             return stamp, False
         dt = stamp - self.stamp
-        jumped = dt < -REWIND_SEC or self._jumped(pose, abs(dt))
-        if dt >= 0.0 or jumped:  # an older set within REWIND_SEC leaves the clock where it is
+        jumped = dt < -rewind or self._jumped(pose, abs(dt))
+        if dt >= 0.0 or jumped:  # an older set within rewind leaves the clock where it is
             self.pose, self.stamp = pose, stamp
         return self.stamp, jumped
 
