@@ -7,10 +7,10 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
-- Health watches the driver's battery: `config/stack.yaml` and `config/sim.yaml` list
-  `/robot/battery:0.5:0` in `sensors.topics`, so a driver that does not publish its battery is a
-  warning (`sensor:/robot/battery`, full speed) instead of navigation's battery handling staying
-  silent.
+- Health watches the driver's battery: the bringup adds `/<robot_ns>/battery:0.5:0` to the
+  health monitor's `sensors.topics` (unless the stack file lists that topic already), so a driver
+  that does not publish its battery is a warning (`sensor:/<robot_ns>/battery`, full speed)
+  instead of navigation's battery handling staying silent.
 - `dharma_console` in `dharma.repos`: menuconfig for a product's site and env files from the
   nodes' typed parameters, and a live terminal monitor of the stack with a report file.
 - Documentation site: `docs/site` builds the guide, the READMEs and the PDFs into a VitePress
@@ -78,9 +78,10 @@ versions follow [SemVer](https://semver.org).
   `scripts/setup.sh`): no `package.xml` declares it, so rosdep never looked for it. loguru stays
   an optional import of dharma_utils that these files install by hand.
 - Simulator bringup: `config/sim.yaml` sets `initial_pose_hz: 1.0` under `sim_robot_node`, so
-  the simulator sends its true pose as the initial pose while localization is `NONE`. dharma_sim
-  turns this off by default, and the start pose of `mall_loop` has no tag in view; without it
-  localization never starts and the end-to-end route run stops.
+  the simulator sends its true pose as the initial pose while localization is `NONE`. A later
+  dharma_sim release turns this off by default, and the start pose of `mall_loop` has no tag in
+  view yet; without it localization never starts and the end-to-end route run stops. The override
+  is temporary: it goes once the default world has a tag in view of the start pose.
 - The stack is checked out by layer: `dharma.repos` puts each repository in
   `src/dharma/<layer>/` (`core`, `estimation`, `perception`, `navigation`, `system`, `tools`)
   instead of eleven folders side by side. Move an existing workspace with

@@ -179,6 +179,30 @@ def test_sim_launch_adds_the_simulator(packages):
     assert '/fastlio_mapping_node' not in expected
 
 
+def health_topics(actions) -> list:
+    """Return the health monitor's sensors.topics of the merged parameter file."""
+    return merged_parameters(actions)[stack.HEALTH_NODE]['ros__parameters']['sensors']['topics']
+
+
+def test_health_watches_the_battery_of_robot_ns(packages):
+    launch = load_launch('sim.launch.py')
+    sim = {**launch.SIM_DEFAULTS, 'world': '', 'scenario': '', 'rviz': 'false'}
+    for name, extra in (('robot.launch.py', {}), ('sim.launch.py', sim)):
+        actions = load_launch(name).launch_setup(context(**extra, robot_ns='foo'))
+        topics = health_topics(actions)
+        assert '/foo/battery:0.5:0' in topics, name
+        assert not [t for t in topics if t.startswith('/robot/battery')], name
+
+
+def test_a_listed_battery_entry_is_kept(packages, tmp_path):
+    extra = tmp_path / 'site.yaml'
+    topics = ['/livox/lidar:5.0', '/robot/battery:0.2:0']
+    params = {'sensors': {'topics': topics}}
+    extra.write_text(yaml.safe_dump({stack.HEALTH_NODE: {'ros__parameters': params}}))
+    actions = load_launch('robot.launch.py').launch_setup(context(params_file=str(extra)))
+    assert health_topics(actions) == topics
+
+
 @pytest.mark.skipif(shutil.which('ros2') is None, reason='ros2 CLI not available')
 def test_show_args_smoke():
     """ros2 launch --show-args, when the package is installed (colcon test)."""

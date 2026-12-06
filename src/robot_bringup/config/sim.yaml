@@ -3,8 +3,9 @@
 
 sim_robot_node:
   ros__parameters:
-    # Send the true pose to localization while it is NONE (dharma_sim's default is 0: off). The
-    # start pose of mall_loop has no tag in view, so without it localization never starts.
+    # Send the true pose to localization while it is NONE (a later dharma_sim turns its default
+    # off). Temporary: mall_loop has no tag in view of the start pose yet; once it has one, this
+    # override goes and the simulator localizes from the tag.
     initial_pose_hz: 1.0
 
 lidar_sector_node:
@@ -15,7 +16,7 @@ lidar_sector_node:
 health_monitor_node:
   ros__parameters:
     sensors:
-      topics: ["/cloud_registered_body:5.0", "/Odometry:8.0", "/robot/battery:0.5:0"]
+      topics: ["/cloud_registered_body:5.0", "/Odometry:8.0"]
     degradation:
       rules: ["sensor:/cloud_registered_body=0.5", "sensor:/Odometry=0.5", "tf:*=0.5"]
     clock.enabled: false # the simulator runs on this computer's clock, chrony or not

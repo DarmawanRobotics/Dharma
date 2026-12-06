@@ -40,10 +40,11 @@ ros2 run rqt_robot_monitor rqt_robot_monitor
   [Time synchronisation](Troubleshooting.md#time-synchronisation).
 - **Thermal zones** are read only when their type matches `system.thermal_zones` (CPU, GPU,
   junction, x86 package): some Jetson zones report bogus values.
-- **Battery.** The template's `config/stack.yaml` (and `sim.yaml`) watch the driver's battery,
-  `/robot/battery:0.5:0`: a driver that never publishes it, or below 0.4 Hz, is a warning
-  `sensor:/robot/battery` at full speed instead of a silent low-battery handling that never
-  fires. Rename the topic when `robot_ns` is not `robot`, and lower the rate for a slower driver.
+- **Battery.** The bringup adds the driver's battery to `sensors.topics`,
+  `/<robot_ns>/battery:0.5:0` (`/robot/battery` by default): a driver that never publishes it, or
+  below 0.4 Hz, is a warning `sensor:/<robot_ns>/battery` at full speed instead of a silent
+  low-battery handling that never fires. To change its rate, list the same topic in
+  `sensors.topics` of your stack file; the bringup then keeps your entry.
 - **Nodes** are named fully qualified (`/robot/control_mux_node`); the bringup adds every node it
   starts to `nodes.expected`.
 
