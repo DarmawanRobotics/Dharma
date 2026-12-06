@@ -7,7 +7,7 @@ import time
 
 from nav_msgs.msg import OccupancyGrid
 import numpy as np
-from rclpy.callback_groups import ReentrantCallbackGroup
+from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
 from rclpy.parameter import Parameter
 from ros_rig import World, call, spin
 from std_srvs.srv import Trigger
@@ -90,6 +90,22 @@ def stop_rig(planner, world, spinner):
 
 def last(status):
     return status.last.state if status.last else None
+
+
+def test_inputs_are_not_in_a_reentrant_group(ros):
+    # The QoS event handlers of reentrant subscriptions busy-wake a MultiThreadedExecutor.
+    planner = PlannerNode()
+    try:
+        groups = {
+            getattr(s, 'topic_name', None) or s.topic: s.callback_group
+            for s in planner.subscriptions
+        }
+        inputs = [t for t in groups if t.lstrip('/') not in ('tf', 'tf_static')]
+        assert {'/map', '/navigation/status', '/perception/safety_scan'} <= set(inputs)
+        for topic in inputs:
+            assert isinstance(groups[topic], MutuallyExclusiveCallbackGroup), topic
+    finally:
+        planner.destroy_node()
 
 
 def test_go_to_arrives_on_the_plan_goal_and_stops(ros):
