@@ -6,8 +6,8 @@
 lidar_sector_node:
   ros__parameters:
     input:
-      # livox: Livox CustomMsg on livox/lidar, read from the serialized bytes (~1 ms per scan).
-      # pointcloud2: any PointCloud2 in a frame fixed to the robot (FAST-LIO's
+      # Input adapter. livox (or livox_custom): Livox CustomMsg on livox/lidar, read from the
+      # serialized bytes (~1 ms per scan). pointcloud2: any PointCloud2 in a frame fixed to the robot (FAST-LIO's
       # /cloud_registered_body has its `blind` radius cut out: near obstacles are missed).
       type: livox
       frame: livox_frame # used when the cloud header has no frame_id

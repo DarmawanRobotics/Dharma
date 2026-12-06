@@ -47,12 +47,17 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
 
 ## Pipeline
 
-1. **Parse.** Livox: the serialized CustomMsg is read with numpy (~1 ms per Mid-360 scan, no
-   per-point Python objects, `livox_ros_driver2` only needed to subscribe). Every length is
-   validated. PointCloud2: `dharma_utils.ros.pointcloud.read_xyz`.
-2. **Livox noise.** The tag byte marks points per field (bits 0-1 adhesion between objects, 2-3
-   rain / fog / dust, 4-5 other; 0 high, 1 medium, 2 low confidence). Points at
-   `filter.noise_level` (default: low) in the enabled fields are dropped.
+1. **Parse.** The input adapter named by `input.type` turns each message into points in the
+   sensor frame (`dharma_perception/inputs/`, registry `INPUTS`). `livox_custom` (old name
+   `livox`): the serialized CustomMsg is read with numpy (~1 ms per Mid-360 scan, no per-point
+   Python objects, `livox_ros_driver2` only needed to subscribe). Every length is validated.
+   `pointcloud2`: `dharma_utils.ros.pointcloud.read_xyz`. A package adds an adapter without a
+   fork: an `InputAdapter` subclass as an entry point in the group `dharma_perception.inputs`.
+   An unknown `input.type` stops the node at start with the installed names; an adapter whose
+   message package is missing logs an error and the scans stay BLOCKED.
+2. **Livox noise** (in the `livox_custom` adapter). The tag byte marks points per field (bits
+   0-1 adhesion between objects, 2-3 rain / fog / dust, 4-5 other; 0 high, 1 medium, 2 low
+   confidence). Points at `filter.noise_level` (default: low) in the enabled fields are dropped.
 3. **Self filter.** Points inside `robot.footprint` grown by `filter.self_margin`.
 4. **Level.** Points in base_link are rotated by roll and pitch of the base in odom (TF at the
    cloud stamp), so the band is relative to the floor even while the gait pitches the body.
@@ -142,7 +147,7 @@ parameters found in the files.
 
 | Parameter                                                                 | Default                                       |                                                                                                                      |
 | ------------------------------------------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `input.type`                                                              | `livox`                                       | `livox` (raw CustomMsg on `input.livox_topic`) or `pointcloud2` (`input.pointcloud_topic`, frame fixed to the robot) |
+| `input.type`                                                              | `livox`                                       | adapter ([Pipeline](#pipeline)): `livox` / `livox_custom` on `input.livox_topic`, others on `input.pointcloud_topic` |
 | `input.frame`                                                             | `livox_frame`                                 | sensor frame when the header has none                                                                                |
 | `input.timeout_sec`                                                       | `0.5`                                         | no usable cloud this long: BLOCKED                                                                                   |
 | `front.num_sectors` / `fov_deg` / `range_max` / `k`                       | `32` / `180` / `8.0` / `2`                    | avoidance scan, centred ahead; `fov_deg: 360` with `num_sectors: 72` for 360 deg avoidance (reversing)               |
@@ -228,9 +233,9 @@ cd ~/ws && rosdep install --from-paths src --ignore-src -y --skip-keys livox_ros
 colcon build && colcon test && colcon test-result --verbose
 ```
 
-Tests: `test/unit` (core, no ROS), `test/ros` (in-process node tests; the Livox path is fed
-serialized bytes through the node's raw callback, so it runs without `livox_ros_driver2`),
-`test/test_style.py`. Lint: `pre-commit run --all-files`.
+Tests: `test/unit` (core, no ROS), `test/ros` (in-process node tests and the input adapters; the
+Livox path is fed serialized bytes through the node's raw callback `on_input`, so it runs
+without `livox_ros_driver2`), `test/test_style.py`. Lint: `pre-commit run --all-files`.
 
 ## Dharma
 

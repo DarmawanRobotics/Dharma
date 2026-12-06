@@ -40,6 +40,13 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- Input adapters behind a registry (`dharma_perception.inputs`, entry point group
+  `dharma_perception.inputs`): `pointcloud2` and `livox_custom` are built in, and a package adds
+  another without a fork. `input.type` names the adapter (`livox` stays the name of
+  `livox_custom`); an unknown name stops the node at start and lists the installed ones instead
+  of failing the `choices` check. The Livox byte parser and its tag-noise filter moved from
+  `core/livox.py` into the `livox_custom` adapter, so the pure core imports no vendor module and
+  `Frame` has no `tags` field. Scans are unchanged.
 - The launch argument `fiducials_detector` defaults to `aruco`: the stack's detector, which
   follows `site/tags`, runs instead of `apriltag_ros`, which no manifest installs.
   `fiducials_detector:=apriltag` keeps the old path.

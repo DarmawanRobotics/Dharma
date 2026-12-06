@@ -6,7 +6,6 @@ from dataclasses import dataclass
 
 from dharma_utils.config import nested, param
 
-INPUT_TYPES = ('livox', 'pointcloud2')
 LEVEL_SOURCES = ('tf', 'none')
 
 
@@ -16,9 +15,8 @@ class InputConfig:
 
     type: str = param(
         'livox',
-        choices=INPUT_TYPES,
         live=False,
-        doc='livox: raw Livox CustomMsg bytes; pointcloud2: any PointCloud2',
+        doc='input adapter: livox_custom (or livox), pointcloud2, or one a package registers',
     )
     livox_topic: str = param('livox/lidar', live=False, doc='Livox CustomMsg topic')
     pointcloud_topic: str = param(

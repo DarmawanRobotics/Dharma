@@ -35,9 +35,9 @@ def walls(radius: float = 3.0, n: int = 720) -> np.ndarray:
     return np.column_stack((radius * np.cos(a), radius * np.sin(a), np.full(n, z)))
 
 
-def frame(xyz, tags=None, tilt=LEVEL, odom=ORIGIN, stamp=0.0) -> Frame:
+def frame(xyz, tilt=LEVEL, odom=ORIGIN, stamp=0.0) -> Frame:
     """A frame from the level test mount."""
-    return Frame(np.asarray(xyz, float), MOUNT, stamp, tags, tilt, odom)
+    return Frame(np.asarray(xyz, float), MOUNT, stamp, tilt, odom)
 
 
 def test_room_gives_ranges_in_both_scans():
@@ -87,18 +87,6 @@ def test_pitched_body_floor_is_not_an_obstacle():
     assert (result.front == 8.0).all() and (result.safety == 4.0).all()
     unleveled = SectorPipeline(config, ROBOT).process(frame(sensor, tilt=LEVEL))
     assert (unleveled.front < 8.0).any()  # the old behaviour: floor ahead read as obstacle
-
-
-def test_tagged_noise_is_dropped():
-    """Low-confidence particle points (dust) in front do not block; normal points do."""
-    dust = np.tile([[1.0, 0.0, -0.2]], (5, 1))
-    cloud = np.vstack((walls(), dust))
-    tags = np.zeros(len(cloud), np.uint8)
-    tags[-5:] = 0b1000  # bits 2-3 = 2: low confidence, rain / fog / dust
-    pipeline = SectorPipeline(PerceptionConfig(), ROBOT)
-    assert pipeline.process(frame(cloud, tags)).front.min() > 2.5
-    kept = PerceptionConfig(filter=FilterConfig(drop_particle_noise=False))
-    assert SectorPipeline(kept, ROBOT).process(frame(cloud, tags)).front.min() < 1.2
 
 
 def test_memory_keeps_a_low_box_in_the_safety_scan():
