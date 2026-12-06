@@ -28,6 +28,7 @@ from dharma_utils.math import (
     quat_to_matrix,
     rotation_aligning,
     rpy_from_quat,
+    tilt_of,
     transform_points,
     wrap_angle,
     yaw_of,
@@ -65,7 +66,9 @@ def test_flatten_keeps_xy_yaw():
     f = flatten(m)
     assert f[2, 3] == 0.0
     assert yaw_of(f) == pytest.approx(yaw_of(m))
-    assert rpy_from_quat(*quat_from_matrix(f[:3, :3]))[:2] == pytest.approx((0.0, 0.0), abs=1e-12)
+    assert tilt_of(f) == pytest.approx((0.0, 0.0), abs=1e-12)
+    tilted = make_transform(quat=quat_from_rpy(0.1, -0.2, 0.3))
+    assert tilt_of(tilted) == pytest.approx((0.1, -0.2))
 
 
 def test_rotation_aligning_levels_gravity():
@@ -81,6 +84,8 @@ def test_pose2d_algebra():
     assert np.allclose((a @ b).to_matrix(), a.to_matrix() @ b.to_matrix())
     assert a.between(a @ b).to_array() == pytest.approx(b.to_array())
     assert a.apply([[1.0, 0.0]])[0] == pytest.approx([1 + math.cos(0.5), 2 + math.sin(0.5)])
+    wrapped = Pose2D.from_array([1.0, 2.0, 0.5 + 2 * math.pi])
+    assert wrapped.to_array() == pytest.approx(a.to_array())
 
 
 def test_clamp_rejects_nan():
