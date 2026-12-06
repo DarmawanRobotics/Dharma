@@ -95,3 +95,13 @@ def test_accepted_with_a_stale_status(rig):
     rig.send(pad.command(16, 'estop'))
     _, done = answers(rig, pad, 16, 2)
     assert not done.negative
+
+
+def test_engage_service_after_the_session_ends(rig):
+    mux = FakeMux(rig, on_request=False)
+    pad, _ = rig.connect()
+    rig.send(pad.command(17, 'estop'))
+    answers(rig, pad, 17, 1)
+    rig.send(pad.stop())
+    assert wait_for(lambda: mux.engage_calls == 1, 2.0), 'no engage call after the session end'
+    assert mux.requests == ['handheld']

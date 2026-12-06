@@ -170,7 +170,9 @@ the same callback the bridge publishes one zero on `control/remote/<drive.source
 the reason `<drive.source>` on `control/estop_request`, and answers "running". When
 `control/status` does not report the e-stop within 0.2 s it also calls `control/estop/engage`.
 The answer is positive only once `control/status.estop` is true, negative
-(`e-stop not confirmed by control/status`) after 1 s.
+(`e-stop not confirmed by control/status`) after 1 s. When the session ends first (STOPDT, an
+app restart that replaces it), the e-stop still runs to its end, engage call included; only its
+answer is dropped.
 
 `estop_release` releases only the bridge's own e-stop: it calls `control/estop/release` only
 when every reason in `control/status.estop_reasons` is `<drive.source>`. Any other reason (the
