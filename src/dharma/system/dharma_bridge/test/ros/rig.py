@@ -66,6 +66,7 @@ class Rig:
             Parameter('robot.limits.max_vx', value=1.0),
             Parameter('robot.limits.max_vy', value=0.5),
             Parameter('robot.limits.max_wz', value=1.5),
+            Parameter('commands.sites_dir', value=str(tmp_path / 'sites')),
             *overrides,
         ]
         self.node = BridgeNode(namespace=self.ns, parameter_overrides=params)
@@ -247,3 +248,75 @@ class FakeNavigation:
             return response
 
         return answer
+
+
+class FakeRoutes:
+    """Route recorder, path loader and site status as the bridge sees them."""
+
+    def __init__(self, rig: Rig, tmp_path, site: str = 'yard'):
+        from std_msgs.msg import String
+        from std_srvs.srv import Trigger
+
+        from dharma_interfaces.msg import SiteStatus, WaypointPath
+        from dharma_interfaces.srv import LoadPath, MarkStopPoint
+        from dharma_utils.ros import EVENTS
+
+        self.rig, self.routes = rig, tmp_path / 'sites' / site / 'routes'
+        self.routes.mkdir(parents=True, exist_ok=True)
+        self.calls: list = []
+        self.recording = False
+        h = rig.helper
+        self.site_pub = h.create_publisher(SiteStatus, 'site/status', LATCHED)
+        self.saved_pub = h.create_publisher(String, 'route/saved', EVENTS)
+        self.waypoints_pub = h.create_publisher(WaypointPath, 'navigation/waypoints', LATCHED)
+        h.create_service(Trigger, 'route/start', self._on_start)
+        h.create_service(Trigger, 'route/stop', self._on_stop)
+        h.create_service(MarkStopPoint, 'route/mark_stop_point', self._on_mark)
+        h.create_service(LoadPath, 'navigation/load_path', self._on_load)
+        self.site(site)
+
+    def site(self, name: str):
+        from dharma_interfaces.msg import SiteStatus
+
+        self.site_pub.publish(SiteStatus(site=name, sites=[name] if name else []))
+
+    def write(self, name: str, rows, mtime: float = 0.0):
+        path = self.routes / name
+        path.write_text(
+            'x,y,yaw_deg,dwell_sec\n' + ''.join(f'{x},{y},0,{d}\n' for x, y, d in rows)
+        )
+        if mtime:
+            os.utime(path, (mtime, mtime))
+
+    def waypoints(self, rows):
+        from dharma_interfaces.msg import Waypoint, WaypointPath
+
+        points = [Waypoint(x=float(x), y=float(y), dwell_sec=float(d)) for x, y, d in rows]
+        self.waypoints_pub.publish(WaypointPath(waypoints=points))
+
+    def _on_start(self, _request, response):
+        self.calls.append(('start',))
+        self.recording = True
+        response.success, response.message = True, 'recording yard/routes/x.csv'
+        return response
+
+    def _on_stop(self, _request, response):
+        from std_msgs.msg import String
+
+        self.calls.append(('stop',))
+        response.success = self.recording
+        response.message = '12 waypoints, 1 stop points' if self.recording else 'not recording'
+        if self.recording:
+            self.saved_pub.publish(String(data=str(self.routes / 'x.csv')))
+        self.recording = False
+        return response
+
+    def _on_mark(self, request, response):
+        self.calls.append(('mark', round(request.dwell_sec, 3)))
+        response.success, response.message = self.recording, 'stop point 1'
+        return response
+
+    def _on_load(self, request, response):
+        self.calls.append(('load', request.path))
+        response.success, response.message = True, f'{request.path}: 3 -> 3 points, 1 stops'
+        return response
