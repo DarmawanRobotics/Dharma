@@ -94,6 +94,13 @@ def test_arguments_of_the_launch_contract(launch):
     assert {'params_file', 'robot_params', 'use_sim_time', 'log_level'} <= names
 
 
+def test_the_stacks_detector_is_the_default(launch):
+    """apriltag_ros is installed by no manifest: aruco_detector_node runs unless asked."""
+    arguments = launch.generate_launch_description().get_launch_arguments()
+    (detector,) = [a for a in arguments if a.name == 'fiducials_detector']
+    assert ''.join(s.text for s in detector.default_value) == 'aruco'
+
+
 def test_fiducials_detector_selects_apriltag_or_aruco(launch):
     """fiducials_detector:=aruco runs aruco_detector_node on the throttled camera instead."""
 

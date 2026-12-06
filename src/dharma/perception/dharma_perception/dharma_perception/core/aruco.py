@@ -1,39 +1,48 @@
-"""ArUco detection and pose with OpenCV 4.2 to 4.7+, as camera -> tag transforms."""
+"""ArUco and AprilTag detection with OpenCV 4.2 to 4.7+, as camera -> tag transforms."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
+from typing import Iterable
 
 import numpy as np
 
 from dharma_utils.config import param
 
 ENCODINGS = ('mono8', 'rgb8', 'bgr8', 'rgba8', 'bgra8')
-TO_STACK = np.diag([-1.0, -1.0, 1.0, 1.0])  # OpenCV marker frame -> stack tag frame
+# OpenCV marker frame -> stack tag frame. OpenCV's AprilTag dictionaries hold the printed tags
+# turned by 180 degrees, so for them this is apriltag_ros's frame: x right, y up, z out of the
+# printed tag (test_tag36h11_pose_matches_the_apriltag_convention).
+TO_STACK = np.diag([-1.0, -1.0, 1.0, 1.0])
 
 
 @dataclass(frozen=True)
 class ArucoConfig:
-    """aruco_detector_node parameters: the dictionary and the markers published on TF."""
+    """aruco_detector_node parameters (the markers come from site/tags)."""
 
-    dictionary: str = param('DICT_4X4_50', live=False, doc='cv2.aruco predefined dictionary')
-    ids: tuple[int, ...] = param((4,), live=False, doc='marker ids published as TF frames')
-    frames: tuple[str, ...] = param(('charging_dock',), live=False, doc='TF frame per id')
-    sizes: tuple[float, ...] = param((0.15,), unit='m', live=False, doc='edge length per id')
     max_distance: float = param(
         6.0, min=0.1, max=50.0, unit='m', doc='poses further than this are dropped'
     )
 
-    def validate(self) -> list[str]:
-        """Return cross-field problems."""
-        problems = []
-        if not len(self.ids) == len(self.frames) == len(self.sizes):
-            problems.append('ids, frames and sizes need one entry per marker')
-        if any(s <= 0.0 for s in self.sizes):
-            problems.append('sizes must be positive')
-        if len(set(self.ids)) != len(self.ids):
-            problems.append('ids must be unique')
-        return problems
+
+def dictionary_name(family: str) -> str | None:
+    """Return the cv2.aruco dictionary of a neutral family name (None: not supported)."""
+    if family in ('tag16h5', 'tag25h9', 'tag36h10', 'tag36h11'):
+        return f'DICT_APRILTAG_{family[3:]}'
+    if family == 'aruco_original':
+        return 'DICT_ARUCO_ORIGINAL'
+    if family == 'aruco_mip_36h12':
+        return 'DICT_ARUCO_MIP_36h12'
+    match = re.fullmatch(r'aruco_(\d)x\1_(\d+)', family)
+    return f'DICT_{match[1]}X{match[1]}_{match[2]}' if match else None
+
+
+def corner_refinement(aruco, family: str) -> int:
+    """Return the cv2.aruco corner refinement for a family: AprilTag edges, else sub-pixel."""
+    if family.startswith('tag') and hasattr(aruco, 'CORNER_REFINE_APRILTAG'):
+        return aruco.CORNER_REFINE_APRILTAG
+    return aruco.CORNER_REFINE_SUBPIX
 
 
 @dataclass(frozen=True)
@@ -60,41 +69,77 @@ def to_gray(data: bytes, width: int, height: int, step: int, encoding: str) -> n
 
 
 class ArucoDetector:
-    """Detect the configured markers and estimate their poses (needs cv2 with aruco)."""
+    """Detect the declared markers and estimate their poses (needs cv2 with aruco)."""
 
     def __init__(self, config: ArucoConfig):
         import cv2  # imported here: a node without markers configured needs no OpenCV
 
         self.cv2, self.config = cv2, config
-        aruco = cv2.aruco
-        if not hasattr(aruco, config.dictionary):
-            raise ValueError(f'unknown ArUco dictionary {config.dictionary!r}')
-        self.dictionary = aruco.getPredefinedDictionary(getattr(aruco, config.dictionary))
-        if hasattr(aruco, 'ArucoDetector'):  # OpenCV 4.7+
-            self._detector = aruco.ArucoDetector(self.dictionary, aruco.DetectorParameters())
-            self._detect = self._detector.detectMarkers
-        else:
-            params = aruco.DetectorParameters_create()
-            self._detect = lambda img: aruco.detectMarkers(img, self.dictionary, parameters=params)
-        self.markers = {
-            int(i): (f, float(s)) for i, f, s in zip(config.ids, config.frames, config.sizes)
-        }
+        self._families: dict = {}  # family -> (detect function, {id: (frame, size)})
+        self._dictionaries: dict = {}  # cv2 dictionary name -> detect function, kept
+        self.has_tags = False
+
+    def set_tags(self, tags: Iterable) -> list[str]:
+        """Replace the marker table with the declared tags; return why tags were skipped."""
+        families, skipped = {}, []
+        for tag in tags:
+            problem = self._problem(tag, families)
+            if problem:
+                skipped.append(f'{tag.frame}: {problem}')
+                continue
+            entry = families.setdefault(tag.family, (self._detector(tag.family), {}))
+            entry[1][int(tag.id)] = (tag.frame, float(tag.size))
+        self._families, self.has_tags = families, True
+        return skipped
+
+    @property
+    def frames(self) -> list[str]:
+        """Return the frames of the marker table, sorted."""
+        return sorted(f for _, markers in self._families.values() for f, _ in markers.values())
+
+    def _problem(self, tag, families: dict) -> str:
+        if tag.id < 0 or not tag.family or not tag.size > 0.0:
+            return 'needs id, family and size'
+        name = dictionary_name(tag.family)
+        if name is None or not hasattr(self.cv2.aruco, name):
+            return f'family {tag.family!r} is not supported by this detector'
+        if int(tag.id) in families.get(tag.family, (None, {}))[1]:
+            return f'id {tag.id} of {tag.family} is declared twice'
+        return ''
+
+    def _detector(self, family: str):
+        name = dictionary_name(family)
+        if name not in self._dictionaries:
+            aruco = self.cv2.aruco
+            dictionary = aruco.getPredefinedDictionary(getattr(aruco, name))
+            modern = hasattr(aruco, 'ArucoDetector')  # OpenCV 4.7+
+            params = aruco.DetectorParameters() if modern else aruco.DetectorParameters_create()
+            params.cornerRefinementMethod = corner_refinement(aruco, family)
+            if modern:
+                detector = aruco.ArucoDetector(dictionary, params)
+                self._dictionaries[name] = detector.detectMarkers
+            else:
+                self._dictionaries[name] = lambda img, d=dictionary: aruco.detectMarkers(
+                    img, d, parameters=params
+                )
+        return self._dictionaries[name]
 
     def detect(self, gray: np.ndarray, camera_matrix, distortion) -> list[MarkerPose]:
-        """Return the poses of the configured markers seen in a mono8 image."""
-        corners, ids, _ = self._detect(gray)
-        if ids is None:
-            return []
+        """Return the poses of the declared markers seen in a mono8 image."""
         k = np.asarray(camera_matrix, dtype=np.float64).reshape(3, 3)
         d = np.asarray(distortion if distortion is not None else [], dtype=np.float64)
-        out = []
-        for marker_corners, marker_id in zip(corners, ids.reshape(-1)):
-            entry = self.markers.get(int(marker_id))
-            if entry is None:
+        out, far = [], self.config.max_distance
+        for detect, markers in self._families.values():
+            corners, ids, _ = detect(gray)
+            if ids is None:
                 continue
-            matrix = self._pose(np.asarray(marker_corners).reshape(4, 2), entry[1], k, d)
-            if matrix is not None and np.linalg.norm(matrix[:3, 3]) <= self.config.max_distance:
-                out.append(MarkerPose(int(marker_id), entry[0], matrix))
+            for marker_corners, marker_id in zip(corners, ids.reshape(-1)):
+                entry = markers.get(int(marker_id))
+                if entry is None:
+                    continue
+                matrix = self._pose(np.asarray(marker_corners).reshape(4, 2), entry[1], k, d)
+                if matrix is not None and np.linalg.norm(matrix[:3, 3]) <= far:
+                    out.append(MarkerPose(int(marker_id), entry[0], matrix))
         return out
 
     def _pose(self, corners: np.ndarray, size: float, k, d) -> np.ndarray | None:

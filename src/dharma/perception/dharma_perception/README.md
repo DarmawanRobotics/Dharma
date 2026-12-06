@@ -20,12 +20,12 @@ scan for the protective field, and the camera throttled for the fiducial detecto
 
 ## Nodes
 
-| Node                                        | Subscribes                                                                                                                     | Publishes                                                                                                                        |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| `lidar_sector_node`                         | `livox/lidar` (Livox CustomMsg, raw bytes, default) or `input.pointcloud_topic` (PointCloud2); TF sensor -> base, odom -> base | `perception/sector_scan` (front, avoidance), `perception/safety_scan` (360°, protective field), `perception/obstacles` (markers) |
-| `apriltag_throttle` (`image_throttle_node`) | `in/image`, `in/camera_info`                                                                                                   | `out/image` at `rate_hz`, every `out/camera_info`                                                                                |
-| `apriltag` (`apriltag_ros`)                 | the throttled camera                                                                                                           | tag TF frames for dharma_localization                                                                                            |
-| `aruco_detector_node`                       | the throttled camera (`fiducials_detector:=aruco`)                                                                             | ArUco markers `ids` as TF frames `frames` under the camera frame, same tag convention as apriltag_ros (docking, localization)    |
+| Node                                        | Subscribes                                                                                                                     | Publishes                                                                                                                            |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `lidar_sector_node`                         | `livox/lidar` (Livox CustomMsg, raw bytes, default) or `input.pointcloud_topic` (PointCloud2); TF sensor -> base, odom -> base | `perception/sector_scan` (front, avoidance), `perception/safety_scan` (360°, protective field), `perception/obstacles` (markers)     |
+| `apriltag_throttle` (`image_throttle_node`) | `in/image`, `in/camera_info`                                                                                                   | `out/image` at `rate_hz`, every `out/camera_info`                                                                                    |
+| `apriltag` (`apriltag_ros`)                 | the throttled camera (`fiducials_detector:=apriltag`)                                                                          | tag TF frames for dharma_localization                                                                                                |
+| `aruco_detector_node`                       | the throttled camera (default `fiducials_detector:=aruco`), `site/tags`                                                        | the markers declared on `site/tags` as TF frames under the camera frame, same tag convention as apriltag_ros (docking, localization) |
 
 With `depth.enabled`, `lidar_sector_node` also subscribes a depth camera's PointCloud2
 (`depth.topic`, see [Depth camera](#depth-camera)). Both scans are
@@ -168,24 +168,30 @@ parameters found in the files.
 | `depth.memory_sec`                                                        | `6.0`                                         | camera obstacles out of its view stay this long (0: off)                                                             |
 | `publish_markers`                                                         | `true`                                        | `perception/obstacles`                                                                                               |
 
-## ArUco markers
+## Fiducial markers
 
-`aruco_detector_node` (OpenCV `cv2.aruco`, 4.2 to 4.7+ APIs) detects the markers of `ids` in
-`dictionary` on the rectified, throttled camera (mono8, rgb8, bgr8, rgba8, bgra8), estimates
-each pose with `solvePnP` (IPPE_SQUARE, edge length `sizes`) and broadcasts
-`<image frame> -> <frames>` at the image stamp, turned into the apriltag_ros convention (z
-toward the viewer, x to its left, y down). Poses beyond `max_distance` are dropped. The default
-publishes marker 4 of `DICT_4X4_50` (15 cm) as `charging_dock`, the frame dharma_navigation's
-`docking_node` docks onto:
+`aruco_detector_node` (OpenCV `cv2.aruco`, 4.2 to 4.7+ APIs) detects the markers the active site
+declares. It subscribes to `site/tags` (`dharma_interfaces/SiteTags`, latched, published by
+dharma_mapping's `site_manager_node` from the site's `tags.json`): every tag with an `id`, a
+`family` and a `size` becomes a marker, and each new message replaces the whole table, so a site
+switch needs no restart. Supported families are the AprilTag ones (`tag16h5`, `tag25h9`,
+`tag36h10`, `tag36h11`) and the ArUco ones (`aruco_4x4_50` to `aruco_7x7_1000`, `aruco_original`
+and `aruco_mip_36h12` where the installed OpenCV has it); one site may mix them. A tag
+without id, family or size, of another family, or with an id declared twice is skipped with a
+warning that names its frame. Until the first message the node detects nothing and warns once.
 
-```yaml
-aruco_detector_node:
-  ros__parameters:
-    dictionary: DICT_4X4_50
-    ids: [4, 2]
-    frames: [charging_dock, base_map]
-    sizes: [0.15, 0.15]
-```
+On the rectified, throttled camera (mono8, rgb8, bgr8, rgba8, bgra8) it refines the corners
+(AprilTag edge fitting for the AprilTag families where OpenCV has it, sub-pixel corners
+otherwise), estimates each pose with `solvePnP` (IPPE_SQUARE, edge length `size`) and
+broadcasts `<image frame> -> <frame>` at the image stamp. For an AprilTag this is the frame apriltag_ros gives it (`pose_estimation_method:
+pnp`): x to the right of the printed tag, y up, z out of it toward the viewer, so maps recorded
+with apriltag_ros stay valid. An ArUco marker gets the same turn from OpenCV's marker frame (z
+toward the viewer, x to the left of the printed marker, y down). Poses beyond `max_distance` are
+dropped.
+
+| Parameter      | Default |                                        |
+| -------------- | ------- | -------------------------------------- |
+| `max_distance` | `6.0`   | m, poses further than this are dropped |
 
 ## Launch
 
@@ -202,7 +208,7 @@ ros2 topic hz /perception/safety_scan
 | `use_sim_time`                 |                            | `true` in simulation (empty: not set)                            |
 | `log_level`                    | `info`                     |                                                                  |
 | `fiducials`                    | `false`                    | `apriltag_throttle` + the tag detector                           |
-| `fiducials_detector`           | `apriltag`                 | `apriltag` (`apriltag_ros`) or `aruco` (`aruco_detector_node`)   |
+| `fiducials_detector`           | `aruco`                    | `aruco` (`aruco_detector_node`) or `apriltag` (`apriltag_ros`)   |
 | `camera_image` / `camera_info` | `/camera/camera/color/...` | camera topics                                                    |
 | `draw_tags`                    | `false`                    | `apriltag_draw_node` (debug, needs that package)                 |
 
@@ -214,7 +220,8 @@ ros2 topic hz /perception/safety_scan
 
 Needs [`dharma_utils`](https://github.com/DarmawanRobotics/dharma_utils) and
 [`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces) (`deps.repos`);
-`livox_ros_driver2` and `apriltag_ros` at runtime for the Livox input and fiducials. Runs on ROS 2
+`livox_ros_driver2` at runtime for the Livox input, and `apriltag_ros` only with
+`fiducials_detector:=apriltag`. Runs on ROS 2
 Foxy (Python 3.8), Humble and Jazzy; on Foxy (Ubuntu 20.04) install loguru with `pip3 install
 loguru`.
 

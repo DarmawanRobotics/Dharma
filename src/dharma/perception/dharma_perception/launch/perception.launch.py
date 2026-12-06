@@ -125,12 +125,12 @@ def generate_launch_description():
             DeclareLaunchArgument('use_sim_time', default_value=''),
             DeclareLaunchArgument('log_level', default_value='info'),
             DeclareLaunchArgument(
-                'fiducials', default_value='false', description='camera throttle + apriltag_ros'
+                'fiducials', default_value='false', description='camera throttle + tag detector'
             ),
             DeclareLaunchArgument(
                 'fiducials_detector',
-                default_value='apriltag',
-                description='apriltag (apriltag_ros) | aruco (aruco_detector_node)',
+                default_value='aruco',
+                description='aruco (aruco_detector_node, site/tags) | apriltag (apriltag_ros)',
             ),
             DeclareLaunchArgument('camera_image', default_value='/camera/camera/color/image_raw'),
             DeclareLaunchArgument('camera_info', default_value='/camera/camera/color/camera_info'),
