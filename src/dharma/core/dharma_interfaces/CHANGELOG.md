@@ -10,8 +10,14 @@ follow [SemVer](https://semver.org).
 - `TripStatus` (`odometry/trip`): distance, moving time and speeds of the LiDAR-inertial
   odometry since the last reset, from dharma_odometry's `odometry_monitor_node`.
 - `DockingStatus` (`docking/status`): the docking state machine of dharma_navigation's
-  `docking_node` (centring on the dock tag, approach, sit, charge, undock).
+  `docking_node` (centring on the dock tag, approach, engage, charge, undock).
 - Foxy support: ROS 2 Foxy (Ubuntu 20.04) in the CI matrix next to Humble and Jazzy.
+
+### Changed
+
+- `DockingStatus`: state 6 `SITTING` is renamed `ENGAGING` (the engage hooks run), and the state
+  comments no longer assume a legged robot. The value 6 is unchanged; code that names
+  `SITTING` must use `ENGAGING`.
 
 ## [0.2.0] - 2026-10-23
 
