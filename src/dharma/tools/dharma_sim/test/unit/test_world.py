@@ -67,13 +67,17 @@ def test_world_file_loads(tmp_path):
     f.write_text(
         'walls:\n  - [[0, 0], [1, 0], [1, 1]]\n  - {points: [[3, 3], [4, 3]], height: 0.4}\n'
         'pillars: [[2, 2, 0.3], [5, 5, 0.2, 0.5]]\nstart: [1, 2, 90]\n'
-        'tags: {base_map: [1.0, 0.5, 1.2, 180.0]}\n'
+        'tags: {base_map: {id: 2, family: tag36h11, size: 0.16, at: [1.0, 0.5, 1.2, 180.0]}}\n'
     )
     world = World.from_yaml(str(f))
     assert world.segments.shape == (3, 5) and world.circles.shape == (2, 4)
     assert world.segments[2, 4] == pytest.approx(0.4) and world.circles[1, 3] == 0.5
     assert world.start.yaw == pytest.approx(math.pi / 2)
+    declared = world.declared['base_map']
+    assert (declared.id, declared.family, declared.size) == (2, 'tag36h11', 0.16)
+    assert declared.role == ''
     tag = world.tags['base_map']
+    assert tag == declared.pose
     assert tag[:3] == (1.0, 0.5, 1.2)
     normal = quat_to_matrix(tag[3:])[:, 2]  # the plate faces -x (180 deg)
     assert normal == pytest.approx([-1.0, 0.0, 0.0], abs=1e-9)
@@ -84,7 +88,15 @@ def test_world_file_loads(tmp_path):
 
 @pytest.mark.parametrize(
     'text',
-    ['walls: [[[0, 0]]]', 'pillars: [[1, 2]]', 'start: [a, 0, 0]', 'walls: [[[0, .nan], [1, 1]]]'],
+    [
+        'walls: [[[0, 0]]]',
+        'pillars: [[1, 2]]',
+        'start: [a, 0, 0]',
+        'walls: [[[0, .nan], [1, 1]]]',
+        'tags: {t: {family: tag36h11, size: 0.1, at: [1, 0, 1, 0]}}',  # no id
+        'tags: {t: {id: 1, family: tag36h11, at: [1, 0, 1, 0]}}',  # no size
+        'tags: {t: {id: 1, family: tag99, size: 0.1, at: [1, 0, 1, 0]}}',
+    ],
 )
 def test_bad_world_files_raise(tmp_path, text):
     """Broken worlds raise WorldError with the path."""
@@ -92,3 +104,21 @@ def test_bad_world_files_raise(tmp_path, text):
     f.write_text(text + '\n')
     with pytest.raises(WorldError, match=r'bad\.yaml'):
         World.from_yaml(str(f))
+
+
+def test_the_dock_tag_has_the_role_dock(tmp_path):
+    """A9: the tag named by dock.tag is declared with role dock, the others with none."""
+    f = tmp_path / 'w.yaml'
+    plate = '{id: %d, family: aruco_4x4_50, size: 0.1, at: [0, 0, 1, 0]}'
+    f.write_text(f'tags: {{a: {plate % 1}, b: {plate % 2}}}\ndock: {{tag: b}}\n')
+    world = World.from_yaml(str(f))
+    assert {k: t.role for k, t in world.declared.items()} == {'a': '', 'b': 'dock'}
+
+
+def test_a_plate_without_declaration_still_loads(tmp_path):
+    """[x, y, z, facing_deg] (the experiments' worlds) is a plate with a pose and no id."""
+    f = tmp_path / 'w.yaml'
+    f.write_text('tags: {t: [1.0, 0.5, 1.2, 180.0]}\n')
+    world = World.from_yaml(str(f))
+    assert world.tags['t'][:3] == (1.0, 0.5, 1.2)
+    assert world.declared['t'].declaration() == {}

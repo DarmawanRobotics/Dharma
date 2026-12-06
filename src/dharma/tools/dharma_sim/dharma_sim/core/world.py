@@ -8,6 +8,7 @@ import math
 import numpy as np
 import yaml
 
+from dharma_utils.io import TAG_ROLE_DOCK, SiteTag
 from dharma_utils.math import Pose2D, quat_from_rpy
 
 WALL_HEIGHT = 2.5  # m, default for walls without a height
@@ -27,6 +28,7 @@ class World:
     start: Pose2D = field(default_factory=Pose2D)
     tags: dict = field(default_factory=dict)  # frame -> (x, y, z, qx, qy, qz, qw), map frame
     dock: dict = field(default_factory=dict)  # {tag, distance, tolerance, yaw_tolerance_deg}
+    declared: dict = field(default_factory=dict)  # frame -> SiteTag: id, family, size, role, pose
 
     @staticmethod
     def from_yaml(path: str) -> World:
@@ -50,13 +52,15 @@ class World:
             segments += [(*a, *b, height) for a, b in zip(points, points[1:])]
         circles = [_circle(c, PILLAR_HEIGHT) for c in data.get('pillars', [])]
         x, y, yaw_deg = (float(v) for v in data.get('start', [0.0, 0.0, 0.0]))
-        tags = {str(k): _tag(v) for k, v in (data.get('tags') or {}).items()}
+        dock = dict(data.get('dock') or {})
+        declared = {str(k): _tag(str(k), v, dock) for k, v in (data.get('tags') or {}).items()}
         world = World(
             np.array(segments, dtype=float).reshape(-1, 5),
             np.array(circles, dtype=float).reshape(-1, 4),
             Pose2D(x, y, math.radians(yaw_deg)),
-            tags,
-            dict(data.get('dock') or {}),
+            {frame: tag.pose for frame, tag in declared.items()},
+            dock,
+            declared,
         )
         if not (np.all(np.isfinite(world.segments)) and np.all(np.isfinite(world.circles))):
             raise ValueError('non-finite coordinates')
@@ -88,7 +92,23 @@ def _circle(values, default_height: float) -> tuple:
     return (*values[:3], values[3] if len(values) == 4 else default_height)
 
 
-def _tag(values) -> tuple:
+def _tag(frame: str, value, dock: dict) -> SiteTag:
+    """Return the SiteTag of a plate {id, family, size, at: [...]} or [x, y, z, facing_deg]."""
+    role = TAG_ROLE_DOCK if str(dock.get('tag', '')) == frame else ''
+    if not isinstance(value, dict):  # a plate without a declaration (pose only)
+        return SiteTag(frame, role=role, pose=_plate_pose(value))
+    if not {'id', 'family', 'size', 'at'} <= set(value):
+        raise ValueError(f'tag {frame!r} needs id, family, size and at: [x, y, z, facing_deg]')
+    tag = SiteTag(
+        frame, value['id'], str(value['family']), value['size'], role, _plate_pose(value['at'])
+    )
+    problems = tag.problems()
+    if problems or tag.id < 0 or tag.size <= 0.0:
+        raise ValueError(f'tag {frame!r}: {"; ".join(problems) or "id and size must be set"}')
+    return tag
+
+
+def _plate_pose(values) -> tuple:
     """Return the tag pose (x, y, z, qx, qy, qz, qw) of a wall plate [x, y, z, facing_deg]."""
     x, y, z, facing_deg = (float(v) for v in values)
     q = quat_from_rpy(-math.pi / 2.0, 0.0, math.radians(facing_deg) - math.pi / 2.0)

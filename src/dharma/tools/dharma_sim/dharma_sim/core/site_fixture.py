@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 import os
 import zlib
@@ -12,12 +13,15 @@ import yaml
 from dharma_sim.core.world import World
 from dharma_utils.grid import GridSpec
 from dharma_utils.io import (
+    TAG_KEYS,
     PathError,
     RoutePoint,
     SiteLayout,
+    SiteTag,
+    read_site_tags,
     valid_name,
+    write_json_atomic,
     write_route,
-    write_tags,
     write_text_atomic,
 )
 
@@ -93,15 +97,39 @@ def write_site(
     routes: dict[str, list[RoutePoint]] | None = None,
     overwrite: bool = False,
 ) -> bool:
-    """Write map, tags and routes of a world into a site; False when it already has a map."""
+    """Write map, tags and routes of a world into a site; with a map there, only the tags."""
     bad = [name for name in routes or {} if not valid_name(name)]
     if bad:
         raise PathError(f'invalid route names {bad}')
     if not overwrite and os.path.isfile(layout.map_yaml):
+        declare_tags(world, layout)
         return False
     write_map(layout, *rasterize(world))
-    write_tags(layout.tags, world.tags)
+    write_world_tags(layout, world.declared)
     os.makedirs(layout.routes, exist_ok=True)
     for name, points in (routes or {}).items():
         write_route(os.path.join(layout.routes, f'{name}.csv'), points)
     return True
+
+
+def declare_tags(world: World, layout: SiteLayout):
+    """Write the world's tags into a site's tags file; their surveyed poses stay."""
+    old, _ = read_site_tags(layout.tags)  # an unreadable file is replaced (its .bak keeps it)
+    tags = {}
+    for frame, tag in world.declared.items():
+        surveyed = old[frame].pose if frame in old else None
+        tags[frame] = tag if surveyed is None else replace(tag, pose=surveyed)
+    write_world_tags(layout, tags)
+
+
+def write_world_tags(layout: SiteLayout, tags: dict[str, SiteTag]):
+    """Write exactly these tags (no old role or frame is kept); the old file stays as .bak."""
+    data = {}
+    for frame, tag in tags.items():
+        problems = tag.problems()
+        if problems:
+            raise ValueError(f'tag {frame!r}: {"; ".join(problems)}')
+        data[frame] = tag.declaration()
+        if tag.pose is not None:
+            data[frame].update({k: round(float(v), 6) for k, v in zip(TAG_KEYS, tag.pose)})
+    write_json_atomic(layout.tags, data)

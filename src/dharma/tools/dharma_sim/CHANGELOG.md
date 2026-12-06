@@ -21,6 +21,20 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- World tags declare `id`, `family` and `size` next to their place `at: [x, y, z, facing_deg]`,
+  and the tag named by `dock.tag` has the role `dock` (`World.declared`, frame to
+  `dharma_utils.io.SiteTag`; `World.tags` keeps the poses). A declared tag with a missing field
+  or an unknown family stops the world from loading. The plain `[x, y, z, facing_deg]` form
+  still loads as a plate without a declaration, so existing experiment worlds keep working; the
+  site manager will report it as incomplete. mall_loop: `base_map` id 2, `patrol_start` id 3,
+  `charging_dock` id 4 (role `dock`), all `tag36h11`, 0.16 m. `site:=` writes the declarations
+  into the site's `tags.json`; a site that already has a map keeps its map and the surveyed
+  poses of the world's tags, and its tags file follows the world: declarations and roles come
+  from the world, and a tag the world no longer has is dropped (the old file stays as
+  `tags.json.bak`). A site drawn before this change, or after `dock.tag` moved, needs no manual
+  edit.
+- The tag camera publishes every tag of the world; `camera.tags` is removed (it was
+  `[charging_dock, patrol_start]`, so `base_map` was never published).
 - Tidy-up: one-line docstrings (the details are in this README). No change in behaviour.
 - Every module starts with `from __future__ import annotations`; ruff targets Python 3.8.
 - Launch uses `dharma_utils.ros.launch.node` (`--log-level` as ROS arguments on every distro).

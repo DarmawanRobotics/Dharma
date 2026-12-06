@@ -92,7 +92,7 @@ class LatencyConfig:
 
 @dataclass(frozen=True)
 class CameraConfig:
-    """A camera with a fiducial detector: the dock tags it sees, as TF camera -> tag."""
+    """A camera with a fiducial detector: the world's tags it sees, as TF camera -> tag."""
 
     rate_hz: float = param(
         10.0, min=0.0, max=60.0, unit='Hz', live=False, doc='detections per second (0: off)'
@@ -101,11 +101,6 @@ class CameraConfig:
         'camera_color_optical_frame',
         live=False,
         doc='optical frame (z ahead) the tags are under, static in base_link',
-    )
-    tags: tuple[str, ...] = param(
-        ('charging_dock', 'patrol_start'),
-        live=False,
-        doc='world tags the detector publishes on TF',
     )
     mount_xyz: tuple[float, ...] = param(
         (0.30, 0.0, 0.25), unit='m', live=False, doc='camera in base_link'

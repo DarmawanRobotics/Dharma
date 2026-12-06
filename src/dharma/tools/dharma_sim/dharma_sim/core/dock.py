@@ -28,13 +28,13 @@ class TagCamera:
 
     def __init__(self, config: CameraConfig, world: World, rng):
         self.config, self.world, self.rng = config, world, rng
-        self.tags = {name: world.tags[name] for name in config.tags if name in world.tags}
+        self.tags = dict(world.tags)
         mx, my, mz = config.mount_xyz
         self.mount = Pose2D(mx, my, math.radians(config.yaw_deg))
         self.base_camera = compose(planar_transform(mx, my, self.mount.yaw, mz), OPTICAL)
 
     def detections(self, pose: Pose2D) -> dict[str, np.ndarray]:
-        """Return {tag frame: 4x4 camera -> tag} for the tags in view from pose (map)."""
+        """Return {tag frame: 4x4 camera -> tag} for the world's tags in view from pose (map)."""
         out = {}
         base = pose.to_matrix()
         camera = pose @ self.mount

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 from pathlib import Path
 import zlib
@@ -12,7 +13,7 @@ import yaml
 
 from dharma_sim.core.site_fixture import rasterize, write_site
 from dharma_sim.core.world import World
-from dharma_utils.io import PathError, SiteLayout, read_route, read_tags
+from dharma_utils.io import PathError, SiteLayout, read_route, read_site_tags, read_tags
 
 ROOT = Path(__file__).resolve().parents[2]
 WORLD = World.from_yaml(str(ROOT / 'config' / 'worlds' / 'mall_loop.yaml'))
@@ -80,13 +81,58 @@ def test_written_site_loads(tmp_path):
     assert not (Path(layout.root) / 'tours.json').exists()
 
 
+def test_the_tags_file_declares_every_world_tag_with_the_dock_role(tmp_path):
+    """A9: id, family, size and role of each plate of mall_loop, surveyed at its true pose."""
+    layout = SiteLayout(str(tmp_path), 'mall')
+    assert write_site(WORLD, layout)
+    tags, problems = read_site_tags(layout.tags)
+    assert not problems
+    declared = {k: (t.id, t.family, t.size, t.role) for k, t in tags.items()}
+    assert declared == {
+        'base_map': (2, 'tag36h11', 0.16, ''),
+        'charging_dock': (4, 'tag36h11', 0.16, 'dock'),
+        'patrol_start': (3, 'tag36h11', 0.16, ''),
+    }
+    assert all(t.pose == pytest.approx(WORLD.tags[k]) for k, t in tags.items())
+
+
+def test_an_old_site_gets_its_tags_rewritten_with_the_map_untouched(tmp_path):
+    """A site drawn before A9 keeps its map and surveyed poses and gains the declarations."""
+    layout = SiteLayout(str(tmp_path), 'mall')
+    assert write_site(WORLD, layout)
+    Path(layout.map_image).write_bytes(b'edited')  # a map the site owner changed
+    surveyed = {'x': 5.9, 'y': -3.0, 'z': 0.8, 'qx': 0.0, 'qy': 0.0, 'qz': 0.0, 'qw': 1.0}
+    Path(layout.tags).write_text(json.dumps({'base_map': surveyed}))  # poses only
+    assert not write_site(WORLD, layout)
+    assert Path(layout.map_image).read_bytes() == b'edited'
+    tags, problems = read_site_tags(layout.tags)
+    assert not problems and set(tags) == {'base_map', 'charging_dock', 'patrol_start'}
+    assert tags['base_map'].pose == tuple(surveyed.values()) and tags['base_map'].id == 2
+    assert tags['charging_dock'].role == 'dock'
+
+
+def test_the_world_decides_the_site_tags_when_it_changes(tmp_path):
+    """Moving dock.tag leaves one dock tag; a tag the world dropped leaves the tags file."""
+    layout = SiteLayout(str(tmp_path), 'mall')
+    assert write_site(WORLD, layout)
+    data = yaml.safe_load((ROOT / 'config' / 'worlds' / 'mall_loop.yaml').read_text())
+    del data['tags']['base_map']
+    data['dock']['tag'] = 'patrol_start'
+    assert not write_site(World.from_dict(data), layout)
+    tags, problems = read_site_tags(layout.tags)
+    assert not problems
+    assert {k: t.role for k, t in tags.items()} == {'charging_dock': '', 'patrol_start': 'dock'}
+    assert write_site(WORLD, layout, overwrite=True)
+    assert [k for k, t in read_site_tags(layout.tags)[0].items() if t.role] == ['charging_dock']
+
+
 def test_site_is_written_once(tmp_path):
     """An existing map is left alone unless overwrite is set."""
     layout = SiteLayout(str(tmp_path), 'mall')
     assert write_site(WORLD, layout)
-    Path(layout.tags).write_text('{}')
+    Path(layout.map_yaml).write_text('edited')
     assert not write_site(WORLD, layout)
-    assert Path(layout.tags).read_text() == '{}'
+    assert Path(layout.map_yaml).read_text() == 'edited'
     assert write_site(WORLD, layout, overwrite=True)
     assert 'base_map' in read_tags(layout.tags)[0]
 
