@@ -65,11 +65,16 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
 5. **Height band.** `filter.height_min..height_max` above the floor, with base_link
    `robot.base_height` above it. Optional `filter.ground_segmentation` estimates the floor per
    cell (lowest point within `ground_max_step`) for ramps and thresholds.
-6. **Sectors.** Each sector's range is the `k`-th nearest point (`front.k`, `safety.k`, default
-   2): a single dust return does not stop the robot; a sector with fewer than k points is free.
+   Steps 3 to 5 run per cloud (`core/stage.py`); a blind cloud or missing leveling blocks.
+6. **Sectors.** The obstacle points of the clouds are merged first (`core/fusion.py`): an older
+   set is moved to the newest set's pose through odom. Each sector's range is then the `k`-th
+   nearest point (`front.k`, `safety.k`, default 2): a single dust return does not stop the
+   robot; a sector with fewer than k points is free.
 7. **Obstacle memory.** Confirmed safety points are kept in the odom frame for
    `memory.memory_sec` and merged into the safety scan while they are hidden below the lowest
-   beam (`memory.lower_fov_deg`). An odometry jump clears the memory.
+   beam (`memory.lower_fov_deg`) of every sensor. An odometry jump clears the memory, and so
+   does a stamp more than 1 s older than the newest one (a replay or restart); a cloud stamped a
+   little older (another sensor's) keeps it.
 8. **Depth camera** (optional, below). Its obstacle points join both scans; a memory of its
    own keeps them beside the robot.
 
