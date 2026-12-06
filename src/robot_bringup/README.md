@@ -55,20 +55,26 @@ What the launch does:
    `robot.odometry.method` say otherwise (empty method equals `external`; the simulator's
    odometry is not compared), and it names every set parameter of the `bringup` section as not
    used yet (start those drivers elsewhere, e.g. with `robot_driver`).
-2. Merges `config/stack.yaml` (+ `config/sim.yaml`) and `params_file` into one parameter file
-   (later wins, parameter by parameter), adds every started node to the health monitor's
-   `nodes.expected` (names already listed there, e.g. the driver's, are kept) and the driver's
-   battery `/<robot_ns>/battery:0.5:0` to its `sensors.topics` (unless that topic is listed
-   already; when no file lists `sensors.topics`, the entry is added to `dharma_health`'s default
-   topics, so the lidar and odometry stay watched), and reports
-   sections that match no node (typos) and `/**` parameters besides `robot.*`: Foxy applies a
-   node's own section after `/**` whatever the file order, so put overrides under the node name.
-3. Includes each package launch (`dharma_odometry`, `dharma_localization`, `dharma_perception`,
+2. `robot.launch.py` only: puts the estimator preset of `odometry`
+   (`dharma_odometry/config/presets/<odometry>.yaml`) under the robot file, passes the result as
+   `robot_params`, and derives package parameters from the description (`robot_bringup/wiring.py`:
+   health topics and rules, estimator, gate and monitor inputs, localization frames, the cloud of
+   mapping and scan matching, perception's LiDAR input; table in the guide's Robot Profile page).
+   A description that does not fit the preset, or lists more than one LiDAR, stops the launch.
+3. Merges the derived parameters, `config/stack.yaml` (+ `config/sim.yaml`) and `params_file`
+   into one parameter file (later wins, parameter by parameter; a file that sets a derived
+   parameter is reported), adds every started node to the health monitor's `nodes.expected`
+   (names already listed there, e.g. the driver's, are kept) and the driver's battery
+   `/<robot_ns>/battery:0.5:0` to its `sensors.topics` (unless that topic is listed already), and
+   reports sections that match no node (typos) and `/**` parameters besides `robot.*`: Foxy
+   applies a node's own section after `/**` whatever the file order, so put overrides under the
+   node name.
+4. Includes each package launch (`dharma_odometry`, `dharma_localization`, `dharma_perception`,
    `dharma_mapping`, `dharma_navigation`, `dharma_control`, `dharma_health`) with
    `robot_params`, the merged `params_file` and only the arguments that are set. Each include runs
    in its own launch scope: no argument of this launch leaks into a package launch (Foxy has no
    `GroupAction(forwarding=False)`: the scope unsets this launch's arguments instead).
-4. Remaps the control mux's `cmd_vel` to `/<robot_ns>/cmd_vel` (the only publisher); navigation
+5. Remaps the control mux's `cmd_vel` to `/<robot_ns>/cmd_vel` (the only publisher); navigation
    reads `/<robot_ns>/battery` and `/<robot_ns>/odom`, the odometry monitor `/<robot_ns>/odom`.
 
 A robot driver package provides `launch/bringup.launch.py` (or the file named) accepting

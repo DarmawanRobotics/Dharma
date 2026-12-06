@@ -13,14 +13,16 @@ control_mux_node:
 health_monitor_node:
   ros__parameters:
     sensors:
-      # "topic:min_hz[:max_age_sec]". The bringup adds /<robot_ns>/battery:0.5:0 (a missing
-      # battery is a warning at full speed); list it here to change its rate.
-      topics: ["/livox/lidar:5.0", "/Odometry:8.0"]
+      # "topic:min_hz[:max_age_sec]". The bringup watches every LiDAR of the robot file at half
+      # its rate_hz and the estimator's odometry at 0.8 of its rate_hz (sensor:<topic>=0.5 in
+      # the rules), and adds /<robot_ns>/battery:0.5:0 (a missing battery is a warning at full
+      # speed). List a topic here to change its entry; listed entries win.
+      topics: [""]
     nodes:
       # The bringup adds every node it starts; list the robot driver's nodes here.
       expected: [""]
     degradation:
-      rules: ["sensor:/livox/lidar=0.5", "sensor:/Odometry=0.5", "tf:*=0.5"]
+      rules: ["tf:*=0.5"] # the sensor rules follow the robot file (above)
     # the offset of this computer's clock to its time source (scripts/setup.sh install timesync)
     clock.enabled: true
 

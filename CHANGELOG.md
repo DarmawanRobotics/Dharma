@@ -84,6 +84,20 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- `robot.launch.py` derives package parameters from the robot file (`robot_bringup/wiring.py`):
+  health watches every described LiDAR at half its rate and the estimator's odometry at 0.8 of
+  its rate, each with a `sensor:<topic>=0.5` rule; the estimator, `odometry_gate` and
+  `odometry_monitor_node` get their LiDAR, IMU and odometry topics, `localization_node` the
+  estimator frames, the leveling IMU and the scan-matching cloud, `grid_mapper_node` the cloud,
+  and `lidar_sector_node` its LiDAR input. No IMU starts the estimator without the still gate and
+  turns leveling and the tilt check off. The estimator preset of `odometry`
+  (`dharma_odometry/config/presets/<odometry>.yaml`) sits under the robot file and reaches every
+  node as `robot_params`, so `config/robot.yaml` no longer restates what FAST-LIO publishes. The
+  launch stops when the description does not fit the preset (number of LiDARs, a missing IMU, a
+  LiDAR type the preset is not tuned for without `odometry.params_file`) or lists more than one
+  LiDAR. `config/stack.yaml` no longer lists the LiDAR and odometry topics and rules of health;
+  a stack or `params_file` entry for a derived parameter still wins, with a warning. The values
+  for today's robot equal the previous ones; `sim.launch.py` derives nothing.
 - **Breaking:** the bringup checks the description in the robot file (`bringup.robot_description`)
   and stops the launch, naming the parameter, on a section of an unlisted sensor, an unknown
   sensor field, a LiDAR without `topic` or `frame`, `odometry.lidars` or `odometry.imu` naming an

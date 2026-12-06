@@ -40,6 +40,15 @@ ros2 run rqt_robot_monitor rqt_robot_monitor
   [Time synchronisation](Troubleshooting.md#time-synchronisation).
 - **Thermal zones** are read only when their type matches `system.thermal_zones` (CPU, GPU,
   junction, x86 package): some Jetson zones report bogus values.
+- **Sensors from the robot file.** `robot.launch.py` watches what the robot file describes
+  (see [Robot Profile](Robot-Profile.md#sensors-odometry-and-driver)): every LiDAR at half its
+  `rate_hz` (`:0` appended for `stamp: arrival`, no stamp check), the estimator's odometry
+  `robot.odometry.topic` at 0.8 of its `rate_hz` (none when the rate is 0), each with a rule
+  `sensor:<topic>=0.5`. One Mid-360 at 10 Hz and FAST-LIO give `/livox/lidar:5.0` and
+  `/Odometry:8.0`. An entry of your stack file or `params_file` for the same topic (or rule
+  pattern) wins; a file without `sensors.topics` watches only the described sensors, one without
+  `degradation.rules` keeps `dharma_health`'s rules except its sensor rules. `sim.launch.py`
+  keeps the lists of `config/sim.yaml`.
 - **Battery.** The bringup adds the driver's battery to `sensors.topics`,
   `/<robot_ns>/battery:0.5:0` (`/robot/battery` by default): a driver that never publishes it, or
   below 0.4 Hz, is a warning `sensor:/<robot_ns>/battery` at full speed instead of a silent
@@ -67,13 +76,14 @@ protective field and the e-stop never depend on it.
 
 ## Configure
 
-The product sets what to watch, e.g. in its stack file:
+The bringup adds the described sensors; the product sets what else to watch, e.g. in its stack
+file:
 
 ```yaml
 health_monitor_node:
   ros__parameters:
     sensors:
-      topics: ["/livox/lidar:5.0", "/Odometry:8.0", "/camera/color/camera_info:10.0:0.3"]
+      topics: ["/camera/color/camera_info:10.0:0.3"]
     tf:
       edges: ["camera_init->body"]
     clock:

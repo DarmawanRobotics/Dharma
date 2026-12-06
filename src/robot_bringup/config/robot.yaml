@@ -2,7 +2,8 @@
 # Validated by the bringup at start (unknown names and out-of-range values stop the launch) and
 # by every node (`ros2 param describe /<node> robot.limits.max_vx`). Replace the values with the
 # robot's own: footprint from the body outline, limits below what the driver accepts. The
-# driver, sensors and odometry blocks describe the robot's inputs; no node uses them yet.
+# driver, sensors and odometry blocks describe the robot's inputs; robot.launch.py derives the
+# package parameters from them (docs/guide/Robot-Profile.md#sensors-odometry-and-driver).
 /**:
   ros__parameters:
     robot:
@@ -60,10 +61,6 @@
         params_file: "" # '<package>/<path>' or absolute; empty: the preset's
         lidars: [main] # the first is the estimator's LiDAR
         imu: main # empty: no IMU
-        # What FAST-LIO publishes (its preset's values, written here until the bringup reads it).
-        mode: bridge # bridge | tf | topic: how odometry reaches localization
-        topic: /Odometry
-        rate_hz: 10.0
-        world_frame: camera_init
-        body_frame: body
-        cloud_topic: /cloud_registered_body
+        # What the estimator publishes (mode, topic, rate_hz, world_frame, body_frame,
+        # cloud_topic) comes from its preset, dharma_odometry/config/presets/<method>.yaml;
+        # write it here only to change it, or for an estimator without a preset.

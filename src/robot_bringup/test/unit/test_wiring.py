@@ -1,0 +1,214 @@
+"""The package parameters derived from the robot description (no ROS)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+import yaml
+
+from dharma_utils.config import entries
+from dharma_utils.plugins import entry_points
+from robot_bringup import bringup, wiring
+
+ament = pytest.importorskip('ament_index_python.packages')
+BringupError = bringup.BringupError
+CONFIG = Path(__file__).resolve().parents[2] / 'config'
+DATA = Path(__file__).resolve().parent / 'data'
+
+
+def preset_data() -> dict:
+    share = ament.get_package_share_directory('dharma_odometry')
+    return bringup.load_params(str(Path(share) / 'config' / 'presets' / 'fast_lio.yaml'))
+
+
+def described(tmp_path, robot: dict | Path, preset: dict | None):
+    """Return (profile, sensors, Preset or None) of a robot file merged with a preset."""
+    if isinstance(robot, Path):
+        robot = bringup.load_params(str(robot))
+    data = wiring.robot_with_preset(robot, preset) if preset else robot
+    path = tmp_path / 'effective.yaml'
+    path.write_text(yaml.safe_dump(data))
+    profile, sensors = bringup.robot_description(str(path))
+    return profile, sensors, wiring.read_preset(preset) if preset else None
+
+
+def derive(tmp_path, robot, preset=None) -> wiring.Wiring:
+    return wiring.derive(*described(tmp_path, robot, preset))
+
+
+def node(out: wiring.Wiring, name: str) -> dict:
+    return bringup.flatten(out.params.get(name, {}).get('ros__parameters', {}))
+
+
+def shipped() -> dict:
+    return bringup.load_params(str(CONFIG / 'robot.yaml'))
+
+
+def test_the_shipped_robot_file_leaves_the_estimator_outputs_to_the_preset():
+    odometry = shipped()['/**']['ros__parameters']['robot']['odometry']
+    assert not {'mode', 'topic', 'rate_hz', 'world_frame', 'body_frame', 'cloud_topic'} & set(
+        odometry
+    )
+
+
+def test_todays_robot_gives_todays_values(tmp_path):
+    out = derive(tmp_path, CONFIG / 'robot.yaml', preset_data())
+    assert out.sensor_topics == ['/livox/lidar:5.0', '/Odometry:8.0']
+    assert out.sensor_rules == ['sensor:/livox/lidar=0.5', 'sensor:/Odometry=0.5']
+    assert node(out, 'odometry_gate') == {'imu_topic': '/livox/imu'}
+    assert node(out, 'odometry_monitor_node') == {
+        'odom_topic': '/Odometry',
+        'imu_topic': '/livox/imu',
+    }
+    assert node(out, 'localization_node') == {
+        'lio_odom_frame': 'camera_init',
+        'lio_body_frame': 'body',
+        'imu_frame': 'livox_imu_frame',
+        'leveling.imu_topic': '/livox/imu',
+        'scan_match.cloud_topic': '/cloud_registered_body',
+    }
+    assert node(out, 'grid_mapper_node') == {'cloud_topic': '/cloud_registered_body'}
+    assert node(out, 'fastlio_mapping_node') == {
+        'common.lid_topic': '/livox/lidar',
+        'common.imu_topic': '/livox/imu',
+    }
+    assert node(out, 'lidar_sector_node') == {
+        'input.type': 'livox_custom',
+        'input.livox_topic': '/livox/lidar',
+        'input.frame': 'livox_frame',
+        'memory.lower_fov_deg': -7.0,
+    }
+    assert out.odometry_arguments == {}
+
+
+def console_names() -> dict[str, set[str]]:
+    names: dict[str, set[str]] = {}
+    for point in entry_points('dharma.console'):
+        for item in point.load()()['nodes']:
+            known = {e.name for cls, prefix in item['configs'] for e in entries(cls, prefix)}
+            names.setdefault(item['node'], set()).update(known)
+    return names
+
+
+def test_every_derived_key_exists_in_its_package(tmp_path):
+    out = derive(tmp_path, CONFIG / 'robot.yaml', preset_data())
+    ouster = derive(tmp_path, DATA / 'ouster1.yaml')
+    known = console_names()
+    share = ament.get_package_share_directory('dharma_odometry')
+    fast_lio = bringup.load_params(str(Path(share) / 'config' / 'fast_lio.yaml'))
+    section = next(v for k, v in fast_lio.items() if k.split('/')[-1] == 'fastlio_mapping_node')
+    known['fastlio_mapping_node'] = set(bringup.flatten(section['ros__parameters']))
+    for result in (out, ouster):
+        for name in result.params:
+            assert name in known, name
+            assert set(node(result, name)) <= known[name], name
+
+
+def test_an_external_estimator_is_wired_from_the_robot_file(tmp_path):
+    out = derive(tmp_path, DATA / 'ouster1.yaml')
+    assert out.sensor_topics == ['/ouster/points:5.0', '/lio/odometry:8.0']
+    assert node(out, 'localization_node')['imu_frame'] == 'os_imu'
+    assert node(out, 'localization_node')['lio_odom_frame'] == 'lio_init'
+    assert node(out, 'grid_mapper_node') == {'cloud_topic': '/lio/cloud_body'}
+    assert node(out, 'lidar_sector_node') == {
+        'input.type': 'pointcloud2',
+        'input.pointcloud_topic': '/ouster/points',
+        'input.frame': 'os_lidar',
+        'memory.lower_fov_deg': -22.5,
+    }
+    assert 'fastlio_mapping_node' not in out.params
+
+
+@pytest.mark.parametrize('name', ['airy2', 'livox3'])
+def test_several_lidars_are_refused_until_perception_reads_the_list(tmp_path, name):
+    with pytest.raises(BringupError, match=r'robot\.sensors\.lidars'):
+        wiring.check(*described(tmp_path, DATA / f'{name}.yaml', None))
+
+
+def robot(**changes) -> dict:
+    data = shipped()
+    params = data['/**']['ros__parameters']['robot']
+    for key, value in changes.items():
+        section, _, field = key.partition('__')
+        params[section][field] = value
+    return data
+
+
+def test_no_imu_turns_off_what_needs_one(tmp_path):
+    data = robot(sensors__imus=[''], odometry__imu='', odometry__method='')
+    del data['/**']['ros__parameters']['robot']['sensors']['imu']
+    out = derive(tmp_path, data)
+    assert out.odometry_arguments == {'wait_still': 'false'}
+    assert node(out, 'localization_node')['leveling.enabled'] is False
+    assert node(out, 'odometry_monitor_node')['imu_topic'] == ''
+    assert 'odometry_gate' not in out.params
+    with pytest.raises(BringupError, match=r'robot\.odometry\.imu'):
+        wiring.check(*described(tmp_path, robot(odometry__imu=''), preset_data()))
+
+
+def test_preset_mismatches_stop_the_launch(tmp_path):
+    two = robot(sensors__lidars=['main', 'top'], odometry__lidars=['main', 'top'])
+    two['/**']['ros__parameters']['robot']['sensors']['lidar']['top'] = {
+        'topic': '/t',
+        'frame': 't',
+    }
+    with pytest.raises(BringupError, match=r'robot\.odometry\.lidars'):
+        wiring.check(*described(tmp_path, two, preset_data()))
+    cloud = robot()
+    cloud['/**']['ros__parameters']['robot']['sensors']['lidar']['main']['type'] = 'pointcloud2'
+    with pytest.raises(BringupError, match='livox_custom'):
+        wiring.check(*described(tmp_path, cloud, preset_data()))
+    tuned = cloud['/**']['ros__parameters']['robot']['odometry']
+    tuned['params_file'] = 'my_robot/config/fast_lio_points.yaml'
+    profile, sensors, preset = described(tmp_path, cloud, preset_data())
+    wiring.check(profile, sensors, preset)
+    assert wiring.derive(profile, sensors, preset).odometry_arguments == {
+        'fast_lio_params_file': 'my_robot/config/fast_lio_points.yaml'
+    }
+
+
+def test_unsynchronised_lidar_and_unwatched_odometry(tmp_path):
+    data = robot()
+    data['/**']['ros__parameters']['robot']['sensors']['lidar']['main']['stamp'] = 'arrival'
+    out = derive(tmp_path, data)  # no preset: the odometry topic and rate are not written
+    assert out.sensor_topics == ['/livox/lidar:5.0:0']
+    assert out.sensor_rules == ['sensor:/livox/lidar=0.5']
+    assert 'odom_topic' not in node(out, 'odometry_monitor_node')
+
+
+def test_the_cloud_falls_back_to_the_first_pointcloud2_lidar(tmp_path):
+    data = bringup.load_params(str(DATA / 'ouster1.yaml'))
+    data['/**']['ros__parameters']['robot']['odometry']['cloud_topic'] = ''
+    out = derive(tmp_path, data)
+    assert node(out, 'grid_mapper_node') == {'cloud_topic': '/ouster/points'}
+
+
+def test_the_robot_file_wins_over_the_preset():
+    data = robot(odometry__topic='/my/odom')
+    merged = wiring.robot_with_preset(data, preset_data())
+    odometry = merged['/**']['ros__parameters']['robot']['odometry']
+    assert (odometry['topic'], odometry['world_frame']) == ('/my/odom', 'camera_init')
+    assert set(merged) == {'/**'}
+    nodes = wiring.preset_nodes(preset_data())  # 'node' or '/**/node'
+    assert {name.split('/')[-1] for name in nodes} == {'odometry_monitor_node'}
+
+
+def test_a_broken_preset_is_named():
+    data = preset_data()
+    del data['preset']['ros__parameters']['lidar_param']
+    with pytest.raises(BringupError, match='lidar_param'):
+        wiring.read_preset(data)
+
+
+def test_unite_keeps_the_product_entry():
+    def key(entry: str) -> str:
+        return entry.partition(':')[0]
+
+    product = ['/livox/lidar:2.0', '/extra:1.0']
+    derived = ['/livox/lidar:5.0', '/Odometry:8.0']
+    assert wiring.unite(product, derived, key) == [
+        '/livox/lidar:2.0',
+        '/extra:1.0',
+        '/Odometry:8.0',
+    ]

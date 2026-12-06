@@ -37,6 +37,9 @@ def load_launch(name: str):
     return module
 
 
+real_share = launch_utils.get_package_share_directory
+
+
 @pytest.fixture
 def packages(tmp_path, monkeypatch):
     """Serve robot_bringup from the source tree and the other packages from stub shares."""
@@ -49,6 +52,10 @@ def packages(tmp_path, monkeypatch):
         target = root.joinpath(*path)
         if package.startswith('dharma_') and target.suffix == '.py':
             target.write_text(STUB)
+        installed = Path(real_share(package)).joinpath(*path) if 'presets' in path else None
+        if installed is not None and installed.is_file():  # the estimator preset
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(installed, target)
         if package == 'dharma_health' and target.name == 'health_params.yaml':
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(yaml.safe_dump({stack.HEALTH_NODE: {'ros__parameters': HEALTH}}))
@@ -151,8 +158,20 @@ def test_shared_overrides_are_flagged(packages, tmp_path):
     assert any('sites_dir' in n and 'Foxy' in n for n in notes), notes
 
 
-def test_robot_file_facts_the_launch_does_not_use_are_flagged(packages):
-    robot = ROOT / 'test' / 'unit' / 'data' / 'livox3.yaml'
+def one_lidar_robot(tmp_path, name: str) -> Path:
+    """Return an example robot file cut down to its first LiDAR."""
+    data = bringup.load_params(str(ROOT / 'test' / 'unit' / 'data' / f'{name}.yaml'))
+    sensors = data['/**']['ros__parameters']['robot']['sensors']
+    first = sensors['lidars'][0]
+    sensors['lidars'] = [first]
+    sensors['lidar'] = {first: sensors['lidar'][first]}
+    path = tmp_path / f'{name}_one.yaml'
+    path.write_text(yaml.safe_dump(data))
+    return path
+
+
+def test_robot_file_facts_the_launch_does_not_use_are_flagged(packages, tmp_path):
+    robot = one_lidar_robot(tmp_path, 'livox3')
     actions = load_launch('robot.launch.py').launch_setup(context(robot_params=str(robot)))
     notes = [text(a.msg) for a in actions if isinstance(a, LogInfo)]
     assert any('robot.driver.namespace ""' in n and 'robot_ns:=robot' in n for n in notes), notes
@@ -216,24 +235,87 @@ def test_a_listed_battery_entry_is_kept(packages, tmp_path):
     params = {'sensors': {'topics': topics}}
     extra.write_text(yaml.safe_dump({stack.HEALTH_NODE: {'ros__parameters': params}}))
     actions = load_launch('robot.launch.py').launch_setup(context(params_file=str(extra)))
-    assert health_topics(actions) == topics
+    assert health_topics(actions) == [*topics, '/Odometry:8.0']  # the robot file adds odometry
 
 
-def test_a_stack_file_without_sensor_topics_keeps_the_health_defaults(packages, monkeypatch):
-    stack_yaml = packages / 'stack.yaml'
-    data = yaml.safe_load((ROOT / 'config' / 'stack.yaml').read_text())
-    del data[stack.HEALTH_NODE]['ros__parameters']['sensors']
-    stack_yaml.write_text(yaml.safe_dump(data))
-    served = launch_utils.share
+def include_arguments(actions, package: str) -> dict:
+    """Return the launch arguments of a package's include."""
+    for group in (a for a in actions if isinstance(a, GroupAction)):
+        for sub in group.get_sub_entities():
+            if isinstance(sub, IncludeLaunchDescription):
+                source = sub.launch_description_source
+                source.get_launch_description(LaunchContext())
+                if Path(source.location).parent.parent.name == package:
+                    return {text(k): text(v) for k, v in sub.launch_arguments}
+    raise AssertionError(f'no include of {package}')
 
-    def share(package, *path):
-        if package == launch_utils.PACKAGE and path == ('config', 'stack.yaml'):
-            return str(stack_yaml)
-        return served(package, *path)
 
-    monkeypatch.setattr(launch_utils, 'share', share)
+def test_health_follows_the_robot_file_not_the_package_defaults(packages):
+    robot = ROOT / 'test' / 'unit' / 'data' / 'ouster1.yaml'
+    actions = load_launch('robot.launch.py').launch_setup(
+        context(robot_params=str(robot), odometry='external')
+    )
+    params = merged_parameters(actions)[stack.HEALTH_NODE]['ros__parameters']
+    assert params['sensors']['topics'] == [
+        '/ouster/points:5.0',
+        '/lio/odometry:8.0',
+        '/robot/battery:0.5:0',
+    ]
+    assert params['degradation']['rules'] == [
+        'tf:*=0.5',
+        'sensor:/ouster/points=0.5',
+        'sensor:/lio/odometry=0.5',
+    ]
+
+
+def test_robot_launch_wires_the_estimator_preset(packages):
     actions = load_launch('robot.launch.py').launch_setup(context())
-    assert health_topics(actions) == [*HEALTH['sensors']['topics'], '/robot/battery:0.5:0']
+    data = merged_parameters(actions)
+    lio = data['fastlio_mapping_node']['ros__parameters']['common']
+    assert (lio['lid_topic'], lio['imu_topic']) == ('/livox/lidar', '/livox/imu')
+    localization = data['localization_node']['ros__parameters']
+    assert (localization['lio_odom_frame'], localization['imu_frame']) == (
+        'camera_init',
+        'livox_imu_frame',
+    )
+    monitor = [v for k, v in data.items() if k.split('/')[-1] == 'odometry_monitor_node']
+    assert any(m['ros__parameters'].get('restart', {}).get('at_origin') for m in monitor)
+    arguments = include_arguments(actions, 'dharma_odometry')
+    robot = bringup.load_params(arguments['robot_params'])['/**']['ros__parameters']['robot']
+    assert robot['odometry']['topic'] == '/Odometry'  # the preset's, for every node
+    assert 'wait_still' not in arguments
+
+
+def test_a_file_that_sets_a_derived_key_wins_with_a_warning(packages, tmp_path):
+    extra = tmp_path / 'site.yaml'
+    params = {'grid_mapper_node': {'ros__parameters': {'cloud_topic': '/my/cloud'}}}
+    extra.write_text(yaml.safe_dump(params))
+    actions = load_launch('robot.launch.py').launch_setup(context(params_file=str(extra)))
+    assert merged_parameters(actions)['grid_mapper_node']['ros__parameters'] == {
+        'cloud_topic': '/my/cloud'
+    }
+    notes = [text(a.msg) for a in actions if isinstance(a, LogInfo)]
+    assert any('grid_mapper_node cloud_topic' in n and 'robot file' in n for n in notes), notes
+
+
+def test_a_robot_without_an_imu_starts_the_estimator_without_the_still_gate(packages, tmp_path):
+    data = bringup.load_params(str(ROOT / 'test' / 'unit' / 'data' / 'ouster1.yaml'))
+    robot = data['/**']['ros__parameters']['robot']
+    robot['sensors']['imus'] = ['']
+    del robot['sensors']['imu']
+    robot['odometry']['imu'] = ''
+    path = tmp_path / 'no_imu.yaml'
+    path.write_text(yaml.safe_dump(data))
+    actions = load_launch('robot.launch.py').launch_setup(
+        context(robot_params=str(path), odometry='external')
+    )
+    assert include_arguments(actions, 'dharma_odometry')['wait_still'] == 'false'
+
+
+def test_several_lidars_stop_the_robot_launch(packages):
+    robot = ROOT / 'test' / 'unit' / 'data' / 'airy2.yaml'
+    with pytest.raises(bringup.BringupError, match=r'robot\.sensors\.lidars'):
+        load_launch('robot.launch.py').launch_setup(context(robot_params=str(robot)))
 
 
 @pytest.mark.skipif(shutil.which('ros2') is None, reason='ros2 CLI not available')
