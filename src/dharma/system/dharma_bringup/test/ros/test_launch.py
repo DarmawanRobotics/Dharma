@@ -305,6 +305,23 @@ def test_set_environment_wins_over_the_file(product_file, monkeypatch):
     assert declared(product_launch.sim(PRODUCT))['robot_ns'] == 'acme'
 
 
+def test_the_simulator_keeps_its_own_site(product_file):
+    product_file({'site': 'lobby', 'sites_dir': '~/dharma/map', 'fiducials': True})
+    robot_args = declared(product_launch.robot(PRODUCT))
+    assert (robot_args['site'], robot_args['sites_dir']) == ('lobby', '~/dharma/map')
+    sim_args = declared(product_launch.sim(PRODUCT))
+    for name in ('site', 'sites_dir', 'fiducials'):
+        assert sim_args[name] == product_launch.sim_defaults()[name]
+
+
+def test_empty_environment_keeps_the_file_value(product_file, monkeypatch):
+    product_file({'robot_driver': 'acme_driver', 'site': 'lobby'})
+    monkeypatch.setenv('ROBOT_DRIVER', '')
+    monkeypatch.setenv('SITE', '')
+    robot_args = declared(product_launch.robot(PRODUCT))
+    assert (robot_args['robot_driver'], robot_args['site']) == ('acme_driver', 'lobby')
+
+
 def test_command_line_wins(product_file, monkeypatch):
     product_file({'robot_ns': 'acme', 'sim': {'robot_ns': 'sim_acme'}})
     monkeypatch.setenv('ROBOT_NS', 'r2')

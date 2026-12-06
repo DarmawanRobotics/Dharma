@@ -20,7 +20,9 @@ versions follow [SemVer](https://semver.org).
 - A product's argument defaults in its `config/bringup.yaml` (optional), for example its
   namespace, with a `sim:` block that only `sim()` reads. A key that names no launch argument, or
   a value of the wrong type, stops the launch. Precedence: the command line, a set environment
-  variable, a keyword argument of the launch call, `config/bringup.yaml`, `Options`.
+  variable (set but empty counts as unset), a keyword argument of the launch call,
+  `config/bringup.yaml`, `Options`. In `sim()` the simulator defaults of `site`, `sites_dir` and
+  `fiducials` win over the top-level keys; only the `sim:` block changes them.
 
 ### Changed
 

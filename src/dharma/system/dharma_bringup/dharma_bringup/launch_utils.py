@@ -17,7 +17,7 @@ from launch.launch_description_sources import (
     AnyLaunchDescriptionSource,
     PythonLaunchDescriptionSource,
 )
-from launch.substitutions import EnvironmentVariable, LaunchConfiguration
+from launch.substitutions import LaunchConfiguration
 
 from dharma_bringup import bringup, stack
 from dharma_utils.config import entries
@@ -67,7 +67,7 @@ def declare(names, defaults: dict | None = None, env: bool = True) -> list:
         variable, default, description = ARGUMENTS[name]
         default = defaults.get(name, default)
         if env and variable:
-            default = EnvironmentVariable(variable, default_value=default)
+            default = os.environ.get(variable) or default  # set but empty: as if unset
         actions.append(DeclareLaunchArgument(name, default_value=default, description=description))
     return actions
 
