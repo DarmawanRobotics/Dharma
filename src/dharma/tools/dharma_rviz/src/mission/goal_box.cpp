@@ -71,7 +71,7 @@ void GoalBox::connectRos(const rclcpp::Node::SharedPtr & node, const ServiceCall
     "planner/status", rclcpp::QoS(1).transient_local(),
     [this](const dharma_interfaces::msg::PlannerStatus::SharedPtr msg) { onStatus(*msg); });
   goal_sub_ = node->create_subscription<geometry_msgs::msg::PoseStamped>(
-    "/goal_pose", rclcpp::QoS(5),
+    "goal_pose", rclcpp::QoS(5),
     [this](const geometry_msgs::msg::PoseStamped::SharedPtr msg) { onGoalPose(*msg); });
 }
 
@@ -98,12 +98,22 @@ void GoalBox::onStatus(const dharma_interfaces::msg::PlannerStatus & msg)
 
 void GoalBox::onGoalPose(const geometry_msgs::msg::PoseStamped & msg)
 {
+  // planner/go_to reads x, y and yaw in the map frame: a pose in any other frame would send the
+  // robot to the wrong place, so it is refused (an empty frame counts as map).
+  const std::string & frame = msg.header.frame_id;
+  if (!frame.empty() && frame != "map") {
+    RosPanel::setStatus(
+      reply_label_,
+      "goal in frame '" + frame + "' refused: Go To takes map poses (set the fixed " +
+        "frame to map)",
+      Tone::Bad);
+    return;
+  }
   const auto & q = msg.pose.orientation;
   x_spin_->setValue(msg.pose.position.x);
   y_spin_->setValue(msg.pose.position.y);
   yaw_spin_->setValue(yawOf(q.x, q.y, q.z, q.w) / kDegToRad);
-  RosPanel::setStatus(
-    reply_label_, "goal from 2D Goal Pose (" + msg.header.frame_id + "): press Go", Tone::Neutral);
+  RosPanel::setStatus(reply_label_, "goal from 2D Goal Pose (map): press Go", Tone::Neutral);
 }
 
 void GoalBox::tick(double now_sec)

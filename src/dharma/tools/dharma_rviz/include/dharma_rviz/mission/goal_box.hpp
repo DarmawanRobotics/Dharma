@@ -19,8 +19,9 @@
 namespace dharma_rviz
 {
 
-/// Go to a pose: planner/go_to and planner/cancel with PlannerStatus. RViz's 2D Goal Pose tool
-/// (/goal_pose) only fills in the pose; Go sends it. Go is disabled during the e-stop.
+/// Go to a map pose: planner/go_to and planner/cancel with PlannerStatus. RViz's 2D Goal Pose
+/// tool (goal_pose) only fills in the pose, and only a map pose; Go sends it. Go is disabled
+/// during the e-stop.
 class GoalBox : public QGroupBox
 {
   Q_OBJECT
