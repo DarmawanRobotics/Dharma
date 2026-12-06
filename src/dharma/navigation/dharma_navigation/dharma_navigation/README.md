@@ -204,17 +204,18 @@ follower starts over on a new route from where the robot is.
 - **Command shaper**: robot envelope (x and y scaled together, `vy = 0` for diff robots),
   smoothing of yaw rate and sideways speed, slew limits from `robot.limits`, non-finite -> 0.
 
-| State          | Meaning                                                                                           |
-| -------------- | ------------------------------------------------------------------------------------------------- |
-| `INACTIVE`     | not running; one zero command on entering it                                                      |
-| `JOINING`      | walking onto the route (also backing up after a stop point or, stuck, along the driven path)      |
-| `FOLLOWING`    | following                                                                                         |
-| `APPROACHING`  | final x, y, yaw approach to a stop point or the goal                                              |
-| `DWELLING`     | at a stop point (dwell and inspections; the timer is frozen while paused)                         |
-| `PAUSED`       | `pause_reasons` hold: zero every tick                                                             |
-| `BLOCKED`      | standing still (measured) for `safety.blocked_timeout_sec` while meant to move; the reason        |
-| `OFF_PATH`     | further than `safety.off_path_stop` from the route (beyond the path offset): stopped, start again |
-| `GOAL_REACHED` | at the end of the route                                                                           |
+| State          | Meaning                                                                                            |
+| -------------- | -------------------------------------------------------------------------------------------------- |
+| `INACTIVE`     | not running; one zero command on entering it                                                       |
+| `JOINING`      | walking onto the route (also backing up after a stop point or, stuck, along the driven path)       |
+| `FOLLOWING`    | following                                                                                          |
+| `APPROACHING`  | final x, y, yaw approach to a stop point or the goal                                               |
+| `DWELLING`     | at a stop point (dwell and inspections; the timer is frozen while paused)                          |
+| `PAUSED`       | `pause_reasons` hold: zero every tick                                                              |
+| `BLOCKED`      | standing still (measured) for `safety.blocked_timeout_sec` while meant to move; the reason         |
+| `OFF_PATH`     | further than `safety.off_path_stop` from the route (beyond the path offset): stopped, start again  |
+| `GOAL_REACHED` | at the end of the route, within the approach tolerances                                            |
+| `FAILED`       | the final approach timed out off the goal (`approach.timeout_sec`); the message gives the distance |
 
 **BLOCKED** comes from the measured pose, not from the command: the robot moved less than
 `safety.stall_distance` and turned less than `safety.stall_yaw_deg` for

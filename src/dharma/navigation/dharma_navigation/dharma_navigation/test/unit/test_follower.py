@@ -9,7 +9,7 @@ import pytest
 from rig import Rig, S, is_zero, person
 from sim import LOOP, OUT_AND_BACK, block, line, route_of, straight_route
 
-from dharma_navigation.core.config.follower import FollowerConfig, SafetyConfig
+from dharma_navigation.core.config.follower import ApproachConfig, FollowerConfig, SafetyConfig
 from dharma_navigation.core.config.shift import DetourConfig
 from dharma_navigation.core.follower.state import ALLOWED, TransitionError, check_transition
 from dharma_utils.math import Pose2D
@@ -35,6 +35,23 @@ def test_follows_to_the_goal_and_zeroes_once():
     assert rig.tick().command is None
     states = [d.report.state for d in rig.decisions]
     assert S.FOLLOWING in states and S.APPROACHING in states
+
+
+def test_approach_timeout_off_the_goal_fails():
+    """S4: an approach that times out off the goal ends FAILED with the distance, never reached."""
+    config = FollowerConfig(require_localization=False, approach=ApproachConfig(timeout_sec=1.0))
+    rig = Rig(route_of(straight_route(0.0, 6.0)), config)
+    rig.follower.start(rig.pose)
+    rig.run(60.0, until=lambda d: d.report.state is S.APPROACHING)
+    rig.pose = Pose2D(rig.pose.x - 0.3, rig.pose.y, rig.pose.yaw)  # pushed back, then stuck
+    for _ in range(60):
+        decision = rig.tick(move=False)
+        if decision.report.state is not S.APPROACHING:
+            break
+    states = [d.report.state for d in rig.decisions]
+    assert S.GOAL_REACHED not in states and decision.report.state is S.FAILED
+    assert 'approach timeout' in decision.report.message and ' m off' in decision.report.message
+    assert is_zero(decision.command)
 
 
 def test_stop_points_arrive_inspect_depart():
