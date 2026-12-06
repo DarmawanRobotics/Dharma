@@ -40,7 +40,8 @@ only), `config/bringup.yaml`, the default of `dharma_bringup`.
 
 `test/ros/test_composition.py` needs the built stack (`colcon build`): the launch files declare
 the arguments of `dharma_bringup`, every node the composition starts or configures is a node of
-its package (`dharma.console` entry points), the shipped files configure only known nodes, and the
+its package (`dharma.console` entry points), the shipped files configure only known nodes and set
+nothing that equals the package default (except `RESTATED_ON_PURPOSE`), and the
 template's robot file alone stops `robot.launch.py`. `test/test_style.py` checks the package
 conventions.
 

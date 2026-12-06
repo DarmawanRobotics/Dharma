@@ -8,7 +8,6 @@
 control_mux_node:
   ros__parameters:
     use_health_limit: true # scale commands by health/status speed_scale
-    remote_sources: [handheld, dashboard] # control/remote/<source>/cmd_vel
 
 health_monitor_node:
   ros__parameters:
@@ -16,21 +15,11 @@ health_monitor_node:
       # "topic:min_hz[:max_age_sec]". The bringup adds /<robot_ns>/battery:0.5:0 (a missing
       # battery is a warning at full speed); list it here to change its rate.
       topics: ["/livox/lidar:5.0", "/Odometry:8.0"]
-    nodes:
-      # The bringup adds every node it starts; list the robot driver's nodes here.
-      expected: [""]
+    # nodes.expected: the bringup adds every node it starts; list the robot driver's nodes here.
     degradation:
       rules: ["sensor:/livox/lidar=0.5", "sensor:/Odometry=0.5", "tf:*=0.5"]
     # the offset of this computer's clock to its time source (scripts/setup.sh install timesync)
     clock.enabled: true
-
-docking_node:
-  ros__parameters:
-    # Docking onto the charger (docking/dock, docking/undock): the dock tag on TF from the
-    # fiducial detector, the docked pose in front of it and the driver's Trigger services.
-    tag.frame: charging_dock # apriltag tag 4 (dharma_perception), or the ArUco detector's frame
-    goal.distance: 0.75 # m, base_link to the tag when docked (measure it on the dock)
-    hooks.sit: [""] # e.g. /robot/sit
-    hooks.charge: [""] # e.g. /robot/charge/start
-    hooks.stop_charge: [""] # e.g. /robot/charge/stop
-    hooks.stand: [""] # e.g. /robot/stand
+# docking_node (docking/dock, docking/undock): the package defaults until this robot docks.
+# goal.distance (m, base_link to the dock tag when docked) is measured on the dock; the driver's
+# Trigger services go in the hooks (dharma_navigation README).

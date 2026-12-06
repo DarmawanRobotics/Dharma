@@ -109,7 +109,9 @@ ros2 launch my_robot_bringup robot.launch.py odometry:=leg_kilo                 
 
 `config/stack.yaml` holds only what differs from the package defaults for this robot (e.g. the
 camera topics, the health topics and nodes, the field margins). `config/sim.yaml` adds what
-differs on the simulator. Check everything on the simulator first:
+differs on the simulator. `test/ros/test_composition.py` fails on an entry that equals its package
+default (for `sim.yaml`: the value after `stack.yaml`); an entry kept on purpose goes in its
+`RESTATED_ON_PURPOSE` with the reason. Check everything on the simulator first:
 
 ```bash
 ros2 launch my_robot_bringup sim.launch.py rviz:=true
@@ -163,3 +165,5 @@ A product made from the template before the composition moved to
 6. If you changed your `stack.py`, add your own launch actions after `robot(...)` in your launch
    file instead: `generate_launch_description()` returns a `LaunchDescription`, and
    `add_action()` appends to it.
+7. In `config/stack.yaml`, remove the entries that restate a package default:
+   `test/ros/test_composition.py` names them.
