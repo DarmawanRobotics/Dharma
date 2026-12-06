@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
 from geometry_msgs.msg import TransformStamped, Twist, TwistStamped
+import pytest
 import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
@@ -289,10 +290,17 @@ def test_parameters_are_validated_and_live():
         compat.try_shutdown()
 
 
-def test_default_config_reports_that_no_sensor_is_watched():
+@pytest.mark.parametrize('topics', [None, ['']], ids=['default', 'blank'])
+def test_default_config_reports_that_no_sensor_is_watched(capfd, topics):
+    """A launch without sensors.topics warns at start and in every report, never in silence."""
     compat.init()
-    node = HealthMonitorNode(namespace='/health_none', parameter_overrides=QUIET_SYSTEM)
+    overrides = list(QUIET_SYSTEM)
+    if topics is not None:  # config/health_params.yaml writes [""]
+        overrides.append(Parameter('sensors.topics', value=topics))
+    node = HealthMonitorNode(namespace='/health_none', parameter_overrides=overrides)
     try:
+        lines = capfd.readouterr().err.splitlines()
+        assert any('[WARN]' in line and 'no sensor watched' in line for line in lines)
         assert 'sensor:none' in {f.name for f in node.evaluate().findings}
     finally:
         node.destroy_node()
