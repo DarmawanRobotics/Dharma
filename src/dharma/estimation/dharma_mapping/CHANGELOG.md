@@ -51,12 +51,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - `config/mapping_params.yaml` keys each node section as `/**/<node_name>` instead of
   `<node_name>`. A plain node name matches only a node without namespace, so a node pushed into
   a namespace (`/robot1/grid_mapper_node`) silently ran on its declared defaults instead of the
-  package's file. On Foxy, which matches only `/**` and a node's full name, the launch hands the
-  nodes a copy with each section under the node's full name in the pushed namespace
-  (`dharma_utils.ros.launch.defaults_file`, needs dharma_utils with it); launch arguments are
-  written under that full name too, so they still win. Needs a dharma_console whose `node_key`
-  reads `/**/<node_name>` as the section of `<node_name>`: an older menuconfig no longer finds
-  these defaults.
+  package's file. On Foxy, which matches only `/**` and a node's full name,
+  `dharma_utils.ros.launch.parameters` hands each node its own copy of the file, keyed `/**`
+  (needs dharma_utils #28); launch arguments are written under the node's full name in the
+  pushed namespace, so they still win. Needs a dharma_console whose `node_key` reads
+  `/**/<node_name>` as the section of `<node_name>`: an older menuconfig no longer finds these
+  defaults.
 - `package.xml` declares `python3-opencv` (`core/pgm.py` reads maps that are not PGM with
   OpenCV) and no longer declares `python3-scipy`, which nothing imports. `test/test_style.py`
   checks the manifest against the imports (`dharma_utils.testing.check_manifest`).

@@ -33,7 +33,7 @@ def compose(
     if str(overrides.get('start_mapping', '')).strip():
         overrides['start_mapping'] = dl.boolean(overrides['start_mapping'], 'start_mapping')
     sim_time = values.get('use_sim_time', '')
-    # a namespace ('' is the root) puts, on Foxy, defaults and overrides under the full name
+    # a namespace ('' is the root) puts the launch arguments under the node's full name
     return dl.parameters(
         node, default, files, overrides, use_sim_time=sim_time, namespace=namespace
     )
