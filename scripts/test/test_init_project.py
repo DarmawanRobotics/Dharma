@@ -142,7 +142,7 @@ def test_conversion(copy):
         init.main(['--name', 'MyRobot', '--package', 'mr_bringup', '--root', str(copy)])
 
 
-def test_init_writes_the_namespace_in_one_file(copy):
+def test_init_writes_the_namespace_only_into_the_robot_file(copy):
     init.main(['--name', 'MyRobot', '--package', 'mr_bringup', '--robot-ns', 'lite3',
                '--root', str(copy)])  # fmt: skip
     files = [p.relative_to(copy) for p in copy.rglob('*') if p.is_file() and p.suffix != '.md'
