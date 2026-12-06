@@ -46,7 +46,9 @@ What the launch does:
 1. Validates every argument and the robot file (`dharma_utils.robot.RobotProfile` and the
    sensor sections of `dharma_utils.robot.sensors`: unknown names, out-of-range values, a section
    of an unlisted sensor, and sections besides `/**` and `bringup` stop the launch with the
-   reason); the start line names the described LiDARs and odometry method.
+   reason); the start line names the described LiDARs and odometry method. A field that must be
+   measured (`base_height`, the footprint and the limits, `bringup.MEASURED`) and is missing from
+   `robot_params` stops the launch too; the error names every missing one.
 2. Merges `config/stack.yaml` (+ `config/sim.yaml`) and `params_file` into one parameter file
    (later wins, parameter by parameter), adds every started node to the health monitor's
    `nodes.expected` (names already listed there, e.g. the driver's, are kept) and the driver's

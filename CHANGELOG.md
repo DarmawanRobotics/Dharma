@@ -15,6 +15,14 @@ versions follow [SemVer](https://semver.org).
   sections besides `/**` and `bringup` stop the launch with the parameter named) and the start
   line lists the LiDARs and the described odometry method. No node acts on it yet. The guide's
   Robot Profile page documents the format; three example robots sit in the bringup's test data.
+- A dead-code check in the `experiments` job: `experiments/test/test_dead_code.py` fails when a
+  public `dharma_utils` name (the `__all__` of its subpackages) has no caller in the stack, the
+  bringup, the experiments or the scripts. A check inside `dharma_utils` cannot see the other
+  repositories. Only a file that imports the name from `dharma_utils` (or from a module that
+  imported it from there) counts as a caller, so `node.get_logger()` is no caller of
+  `log.get_logger`. `common/dead_code.py` lists the names kept on purpose (`ALLOWED`, each with
+  its reader or tracked pull request) and the dead names that still wait for their removal from
+  `dharma_utils` (`REMOVE`, T9); an entry that gains a caller or leaves `__all__` fails the check.
 - Health watches the driver's battery: the bringup adds `/<robot_ns>/battery:0.5:0` to the
   health monitor's `sensors.topics` (unless the stack file lists that topic already; a stack file
   without `sensors.topics` keeps `dharma_health`'s default lidar and odometry topics), so a driver
@@ -74,6 +82,15 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- The template's `config/robot.yaml` marks every field that must be measured on the robot
+  (`base_height`, the footprint and the limits) with `# measured`, and points the three braking
+  values to the brake test (`scripts/brake_test.py`). The Robot Profile guide has a "Required
+  fields" section: which fields they are and how to get each.
+- The bringup (`robot.launch.py`, `sim.launch.py`) does not launch while the robot file lacks
+  one of those fields: the error names every missing one, so a robot nobody measured no longer
+  drives with the placeholder body and brakes. An empty robot file now gets this error instead
+  of `no robot.* parameters`. A node started without the bringup still takes the package
+  default.
 - `scripts/setup.sh` is split: `scripts/provision.sh` holds the components of the computer
   (`ros`, `tools`, `livox`, `service`, `timesync`, `ptp`) and reads no checkout, `setup.sh` keeps
   the workspace bootstrap (`repos`, `rosdep`, `build`) and the same commands for every component.

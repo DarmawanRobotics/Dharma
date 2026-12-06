@@ -10,19 +10,19 @@ The robot profile is the one description of the robot that every Dharma node rea
     robot:
       name: robot # model, for logs
       kinematics: omni # omni: vx, vy, wz (legged, mecanum); diff: vx, wz (max_vy must be 0)
-      base_height: 0.35 # m, base_link above the floor when standing
-      footprint: # m, base_link to the edges (x forward, y left)
-        front: 0.40
-        rear: 0.40
-        half_width: 0.28
-      limits:
-        max_vx: 0.8 # m/s
-        max_vy: 0.4 # m/s
-        max_wz: 1.0 # rad/s
-        max_accel: 0.5 # m/s^2
-        max_decel: 0.6 # m/s^2, braking
-        max_yaw_accel: 1.5 # rad/s^2
-        reaction_time: 0.25 # s, command to braking (sensing + transport)
+      base_height: 0.35 # measured: m, base_link above the floor when standing
+      footprint: # m, base_link to the edges (x forward, y left), from the body outline
+        front: 0.40 # measured
+        rear: 0.40 # measured
+        half_width: 0.28 # measured
+      limits: # below what the driver accepts
+        max_vx: 0.8 # measured: m/s
+        max_vy: 0.4 # measured: m/s
+        max_wz: 1.0 # measured: rad/s
+        max_accel: 0.5 # measured: m/s^2
+        max_decel: 0.6 # measured (brake test): m/s^2, braking
+        max_yaw_accel: 1.5 # measured (brake test): rad/s^2
+        reaction_time: 0.25 # measured (brake test): s, command to braking (sensing + transport)
       frames:
         map: map
         odom: odom
@@ -32,6 +32,29 @@ The robot profile is the one description of the robot that every Dharma node rea
 The bringup validates it at launch (unknown names and out-of-range values stop the launch with
 the reason) and every node validates it again; `ros2 param describe /<node> robot.limits.max_vx`
 shows the unit and range. `max_vy` must be 0 for `diff` robots and the three frames must differ.
+
+## Required fields
+
+These fields describe the robot's body and brakes. Nobody can guess them for a robot, so they
+must be measured on it:
+
+| Field                                                                                | How to get it                                                              |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| `robot.base_height`                                                                  | `base_link` above the floor, standing                                      |
+| `robot.footprint.front`, `robot.footprint.rear`, `robot.footprint.half_width`        | the body outline around `base_link`, with everything mounted on it         |
+| `robot.limits.max_vx`, `robot.limits.max_vy`, `robot.limits.max_wz`                  | below what the driver accepts (`max_vy` is 0 for `diff`)                   |
+| `robot.limits.max_accel`                                                             | what the robot reaches with full payload                                   |
+| `robot.limits.max_decel`, `robot.limits.max_yaw_accel`, `robot.limits.reaction_time` | the brake test ([Measure the braking limits](#measure-the-braking-limits)) |
+
+The template's `config/robot.yaml` sets every one of them and marks each with `# measured`.
+The values are those of the template's example robot, not of yours.
+
+When one of them is missing from the robot file, the bringup does not launch
+(`robot.launch.py` and `sim.launch.py`): it stops with an error that names every missing field,
+so one launch lists all that is still to measure. A node started without the bringup (its
+package launch or `ros2 run`) still takes the package default, a placeholder, for a missing
+field. The other fields (`name`, `kinematics`, `frames`, the driver, the sensors and the
+odometry source) are not required: a missing one takes its default.
 
 ## What is derived from it
 
@@ -51,12 +74,13 @@ wall in a narrow corridor.
 ## Measure the braking limits
 
 `max_decel`, `max_yaw_accel` and `reaction_time` bound every speed limit in the stack. The
-defaults are placeholders: measure them on the robot, in the worst case (slippery floor, full
-payload, low battery), before it drives on its own. `scripts/brake_test.py` does it; a product
-made from the template has the script too. Run it from the workspace, with ROS sourced:
+template's values are placeholders: measure them on the robot, in the worst case (slippery
+floor, full payload, low battery), before it drives on its own. `scripts/brake_test.py` does
+it; a product made from the template has the script too. Run it from the workspace, with ROS
+sourced:
 
 1. Open, flat area of at least three stopping distances; people kept away; hardware e-stop at
-   hand; bringup running with the default limits.
+   hand; bringup running with the template's limits in the robot file.
 2. Put the mux in REMOTE:
    `ros2 service call /control/set_mode dharma_interfaces/srv/SetMode "{mode: remote, source: dashboard}"`.
 3. Record at least three runs per speed, up to `max_vx`, and the same for yaw up to `max_wz`:

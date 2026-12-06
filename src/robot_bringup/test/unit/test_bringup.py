@@ -104,9 +104,53 @@ def profile_file(tmp_path, robot: dict, **sections) -> str:
     return write(tmp_path / 'robot.yaml', data)
 
 
+MEASURED = (
+    'robot.base_height',
+    'robot.footprint.front',
+    'robot.footprint.rear',
+    'robot.footprint.half_width',
+    'robot.limits.max_vx',
+    'robot.limits.max_vy',
+    'robot.limits.max_wz',
+    'robot.limits.max_accel',
+    'robot.limits.max_decel',
+    'robot.limits.max_yaw_accel',
+    'robot.limits.reaction_time',
+)
+
+
+def shipped_robot() -> dict:
+    return bringup.load_params(str(CONFIG / 'robot.yaml'))['/**']['ros__parameters']['robot']
+
+
+def test_an_empty_robot_file_stops_the_launch_naming_every_measured_field(tmp_path):
+    empty = tmp_path / 'empty.yaml'
+    empty.write_text('')
+    for path in (str(empty), write(tmp_path / 'r.yaml', {'/**': {'ros__parameters': {}}})):
+        with pytest.raises(BringupError, match='measured') as error:
+            bringup.robot_description(path)
+        for name in MEASURED:
+            assert name in str(error.value), name
+
+
+def test_one_missing_measured_field_is_named(tmp_path):
+    robot = shipped_robot()
+    del robot['limits']['max_decel']
+    with pytest.raises(BringupError, match='measured') as error:
+        bringup.robot_description(profile_file(tmp_path, robot))
+    named = [name for name in MEASURED if name in str(error.value)]
+    assert named == ['robot.limits.max_decel']
+
+
+def test_the_other_fields_take_their_default(tmp_path):
+    robot = shipped_robot()
+    for key in ('name', 'frames'):
+        robot.pop(key, None)
+    profile, _ = bringup.robot_description(profile_file(tmp_path, robot))
+    assert profile.frames.base == 'base_link'
+
+
 def test_robot_profile_errors(tmp_path):
-    with pytest.raises(BringupError, match='no robot'):
-        bringup.robot_description(write(tmp_path / 'r.yaml', {'/**': {'ros__parameters': {}}}))
     with pytest.raises(BringupError, match=r'footprint\.frnt'):
         bringup.robot_description(profile_file(tmp_path, {'footprint': {'frnt': 0.3}}))
     with pytest.raises(BringupError, match='max_vx'):
@@ -117,7 +161,8 @@ def test_robot_profile_errors(tmp_path):
 
 def one_lidar(**odometry) -> dict:
     lidar = {'main': {'topic': '/points', 'frame': 'lidar'}}
-    return {'sensors': {'lidars': ['main'], 'lidar': lidar}, 'odometry': odometry}
+    sensors = {'lidars': ['main'], 'lidar': lidar}
+    return {**shipped_robot(), 'sensors': sensors, 'odometry': odometry}
 
 
 def test_robot_description_errors(tmp_path):
