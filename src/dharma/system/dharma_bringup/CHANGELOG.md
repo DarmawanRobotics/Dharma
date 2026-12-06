@@ -14,6 +14,9 @@ versions follow [SemVer](https://semver.org).
   `stack.yaml` and `sim.yaml` are read from the share of the named package instead of a fixed
   `robot_bringup`. A keyword default that names no launch argument stops the launch.
   `dharma_bringup` declares the stack packages it starts, so a product depends on it alone.
+- `dharma_bringup.testing`: `package_defaults()` and `restated()` report the overrides of a
+  parameter file that only restate a package default (the package's default file, else its
+  configuration field), with an allow list. A product's test runs them against the built stack.
 
 ### Changed
 

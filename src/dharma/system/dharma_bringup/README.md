@@ -60,6 +60,7 @@ stops it with the list of arguments. The product's `package.xml` declares only
 | `dharma_bringup/stack.py`        | `Options` and the composition: package launches, arguments, nodes they start |
 | `dharma_bringup/bringup.py`      | argument validation, the robot profile check, parameter file merging         |
 | `dharma_bringup/launch_utils.py` | the launch actions shared by `robot()` and `sim()`                           |
+| `dharma_bringup/testing.py`      | helpers for a product's tests: overrides that restate a package default      |
 
 ## Arguments
 
@@ -118,6 +119,21 @@ subscribes `/<ns>/cmd_vel`.
 The tests that need the whole stack (node names against each package, shipped overrides) live in
 the product, not here: the tests of this repository use stub packages (`test/product` is a stub
 product).
+
+`dharma_bringup.testing` holds the pure helpers those product tests call.
+`package_defaults(entry, files)` turns one `dharma.console` entry point (`nodes()`) and its loaded
+default parameter files into the default of every parameter of its nodes (the package file wins
+over the configuration field). `restated(overrides, defaults, allowed)` returns `node:parameter`
+for each override in a parameter file that only restates that default, except the allowed ones;
+values are compared after the configuration's own conversion, so `[""]` restates `()`.
+
+```python
+for ep in entry_points(group='dharma.console'):
+    info = ep.load()()
+    files = [bringup.load_params(share(info['package'], f)) for f in info['defaults']]
+    defaults.update(testing.package_defaults(info, files))
+assert testing.restated(bringup.load_params(stack_yaml), defaults, ALLOWED) == []
+```
 
 ## Build
 
