@@ -57,13 +57,20 @@ def share_dir(package: str) -> str:
         return ''
 
 
+def wildcard_sections() -> bool:
+    """Return True when this distro matches a '/**/<node>' section (not on Foxy)."""
+    from dharma_utils.ros.launch import WILDCARD_SECTIONS
+
+    return WILDCARD_SECTIONS
+
+
 def run_config(product: Product, with_monitor: bool) -> int:
     """Open menuconfig (Tab switches to the monitor when ROS is available)."""
     from dharma_console.core.session import open_session
     from dharma_console.tui.app import App
     from dharma_console.tui.config_screen import ConfigScreen
 
-    session = open_session(product, share_dir)
+    session = open_session(product, share_dir, wildcard=wildcard_sections())
     for problem in session.problems:
         print(f'warning: {problem}', file=sys.stderr)
     listener = _try_listener(product) if with_monitor else None

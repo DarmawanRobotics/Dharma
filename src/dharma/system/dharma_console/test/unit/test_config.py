@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 from console_fixture import FakeEntry, provider, write_files
 import pytest
 
@@ -270,3 +272,53 @@ def test_site_text_applies_edits_and_keeps_comments(tmp_path):
     s.committed(text)
     assert not s.dirty()
     assert s.store.source(option(s, 'demo_node:count')) == 'site'
+
+
+def test_on_foxy_a_wildcard_section_is_not_the_node():
+    data = parse_params(
+        {
+            '/**/n': {'ros__parameters': {'a': 1}},
+            '/m20/k': {'ros__parameters': {'b': 2}},
+            '/**': {'ros__parameters': {'c': 3}},
+        },
+        namespace='m20',
+        wildcard=False,
+    )
+    assert data == {'/**/n': {'a': 1}, 'k': {'b': 2}, '*': {'c': 3}}
+    plain = {'/**/n': {'ros__parameters': {'a': 1}}, 'n': {'ros__parameters': {'b': 2}}}
+    assert parse_params(plain, wildcard=False) == {'/**/n': {'a': 1}, 'n': {'b': 2}}
+
+
+def test_on_foxy_the_session_keys_new_sections_by_the_full_name(tmp_path):
+    files = write_files(tmp_path)
+    with open(files['site'], 'w', encoding='utf-8') as f:
+        f.write('/**/demo_node:\n  ros__parameters:\n    rate_hz: 20.0\n')
+    defaults = os.path.join(files['share'], 'config', 'demo.yaml')
+    with open(defaults, 'w', encoding='utf-8') as f:
+        f.write('/**/demo_node:\n  ros__parameters:\n    count: 5\n')
+    product = Product(site_file=files['site'], layers=(files['stack'],), namespace='m20')
+    found = [FakeEntry('demo', provider)]
+    s = open_session(product, lambda pkg: files['share'], found, wildcard=False)
+    rate, count = option(s, 'demo_node:rate_hz'), option(s, 'demo_node:count')
+    assert (s.store.value(rate), s.store.source(rate)) == (10.0, 'default')
+    assert s.store.value(count) == 5  # the launch helper rewrites the package defaults on Foxy
+    assert (
+        f'{files["site"]}: section "/**/demo_node" is not applied: Foxy matches a section only '
+        'by /** or by the full name; key it /m20/demo_node'
+    ) in s.problems
+    assert (
+        f'{files["stack"]}: section "demo_node" is not applied: ROS reads it as /demo_node, '
+        'not /m20/demo_node; key it /m20/demo_node'
+    ) in s.problems
+    s.store.set(rate, 25.0)
+    assert '/m20/demo_node:\n  ros__parameters:\n    rate_hz: 25.0\n' in s.site_text()
+
+
+def test_menuconfig_follows_the_distro_of_the_launch_helper(monkeypatch):
+    from dharma_console import cli
+    from dharma_utils.ros import launch
+
+    monkeypatch.setattr(launch, 'WILDCARD_SECTIONS', False)
+    assert cli.wildcard_sections() is False
+    monkeypatch.setattr(launch, 'WILDCARD_SECTIONS', True)
+    assert cli.wildcard_sections() is True

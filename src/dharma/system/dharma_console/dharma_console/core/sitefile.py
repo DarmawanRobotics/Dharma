@@ -24,10 +24,11 @@ def _yaml() -> YAML:
 class SiteFile:
     """A ROS 2 parameter file whose values are set and removed by dotted name."""
 
-    def __init__(self, text: str = '', namespace: str = ''):
+    def __init__(self, text: str = '', namespace: str = '', wildcard: bool = True):
         data = _yaml().load(text) if text.strip() else None
         self.data = data if isinstance(data, CommentedMap) else CommentedMap()
         self.namespace = namespace
+        self.wildcard = wildcard
 
     def set(self, node: str, name: str, value: Any) -> None:
         """Set a parameter, keeping the file's nested or dotted style."""
@@ -63,15 +64,16 @@ class SiteFile:
 
     def _section_key(self, node: str):
         # A node name without a leading '/' is already the node, as node_key returns it.
-        node = node_key(node, self.namespace) if node.startswith('/') else node
-        return next((k for k in self.data if node_key(k, self.namespace) == node), None)
+        ns, wild = self.namespace, self.wildcard
+        node = node_key(node, ns, wild) if node.startswith('/') else node
+        return next((k for k in self.data if node_key(k, ns, wild) == node), None)
 
     def _params(self, node: str, create: bool) -> CommentedMap | None:
         key = self._section_key(node)
         if key is None:
             if not create:
                 return None
-            key = section_name(node, self.namespace)
+            key = section_name(node, self.namespace, self.wildcard)
             self.data[key] = CommentedMap()
         section = self.data[key]
         if not isinstance(section, dict):

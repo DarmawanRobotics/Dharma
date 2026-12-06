@@ -11,7 +11,14 @@ import yaml
 from dharma_console.core.envfile import EnvFile, parse_example
 from dharma_console.core.envstore import EnvStore
 from dharma_console.core.menu import Menu, build_menu
-from dharma_console.core.params import Layers, ParamsError, parse_params, read_layer
+from dharma_console.core.params import (
+    Layers,
+    ParamsError,
+    node_key,
+    parse_params,
+    read_layer,
+    section_name,
+)
 from dharma_console.core.product import Product
 from dharma_console.core.registry import discover
 from dharma_console.core.sitefile import SiteFile
@@ -28,10 +35,11 @@ class ConfigSession:
     env: EnvStore | None
     menu: Menu
     problems: list[str] = field(default_factory=list)
+    wildcard: bool = True
 
     def site_text(self) -> str:
         """Return the site file with the pending edits applied."""
-        edited = SiteFile(self.site.text(), self.product.namespace)
+        edited = SiteFile(self.site.text(), self.product.namespace, self.wildcard)
         for change in self.store.changes():
             if change.remove:
                 edited.remove(change.option.node, change.option.name)
@@ -45,7 +53,7 @@ class ConfigSession:
 
     def committed(self, site_text: str) -> None:
         """Take the saved texts as the new state."""
-        self.site = SiteFile(site_text, self.product.namespace)
+        self.site = SiteFile(site_text, self.product.namespace, self.wildcard)
         self.store.commit()
         if self.env is not None:
             self.env.commit()
@@ -59,26 +67,36 @@ def read_text(path: str) -> str:
         return f.read()
 
 
-def outside_namespace(files, namespace: str, nodes) -> list[str]:
-    """Return a problem for every <node> or /<node> section that misses the robot's namespace."""
+def unapplied(files, namespace: str, nodes, wildcard: bool = True) -> list[str]:
+    """Return a problem for every section that misses the robot's node, with the key to use."""
     ns = namespace.strip().strip('/')
-    return [
-        f'{path}: section "{key}" is not applied: ROS reads it as {node}, '
-        f'not /{ns}{node}; key it /**{node}'
-        for path, keys in files
-        for node, key in keys.items()
-        if ns and node.startswith('/') and node[1:] in nodes
-    ]
+    problems = []
+    for path, keys in files:
+        for node, key in keys.items():
+            if node.startswith('/**/'):
+                use = section_name(node_key(key, ns), ns, False)
+                why = 'Foxy matches a section only by /** or by the full name'
+            elif ns and node.startswith('/') and node[1:] in nodes:
+                use = section_name(node[1:], ns, wildcard)
+                why = f'ROS reads it as {node}, not /{ns}{node}'
+            else:
+                continue
+            problems.append(f'{path}: section "{key}" is not applied: {why}; key it {use}')
+    return problems
 
 
-def open_session(product: Product, share_dir: Callable[[str], str], found=None) -> ConfigSession:
-    """Load the registry, the layers, the site file and the env file."""
+def open_session(
+    product: Product, share_dir: Callable[[str], str], found=None, wildcard: bool = True
+) -> ConfigSession:
+    """Load the registry, the layers, the site file and the env file (wildcard: not Foxy)."""
     registry = discover(share_dir, found)
     problems = list(registry.problems)
     layers = []
-    for path in (*registry.defaults, *product.layers):
+    # On Foxy the launch helper rewrites /**/<node> in the package defaults, not in other files.
+    paths = [(p, True) for p in registry.defaults] + [(p, wildcard) for p in product.layers]
+    for path, wild in paths:
         try:
-            layers.append(read_layer(path, namespace=product.namespace))
+            layers.append(read_layer(path, namespace=product.namespace, wildcard=wild))
         except ParamsError as error:
             problems.append(str(error))
         if not os.path.exists(path):
@@ -86,11 +104,13 @@ def open_session(product: Product, share_dir: Callable[[str], str], found=None) 
     text = read_text(product.site_file)
     ns, site_keys = product.namespace, {}
     try:
-        site_values = parse_params(yaml.safe_load(text), product.site_file, ns, site_keys)
+        site_values = parse_params(
+            yaml.safe_load(text), product.site_file, ns, site_keys, wildcard
+        )
     except (ParamsError, yaml.YAMLError) as error:
         raise ParamsError(f'{product.site_file}: {error}') from error
     files = [(layer.path, layer.keys) for layer in layers] + [(product.site_file, site_keys)]
-    problems += outside_namespace(files, ns, registry.nodes)
+    problems += unapplied(files, ns, registry.nodes, wildcard)
     store = ConfigStore(registry, Layers(layers), site_values, product.hide)
     env = None
     if product.env_file:
@@ -98,4 +118,5 @@ def open_session(product: Product, share_dir: Callable[[str], str], found=None) 
         env = EnvStore(keys, EnvFile(read_text(product.env_file)))
     env_name = os.path.basename(product.env_file)
     menu = build_menu(product.title, store, env, env_name)
-    return ConfigSession(product, store, SiteFile(text, product.namespace), env, menu, problems)
+    site = SiteFile(text, product.namespace, wildcard)
+    return ConfigSession(product, store, site, env, menu, problems, wildcard)

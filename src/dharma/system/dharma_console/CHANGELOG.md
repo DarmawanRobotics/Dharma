@@ -39,6 +39,12 @@ versions follow [SemVer](https://semver.org).
   that node's section. ROS reads such a key as a node outside any namespace, so the section is
   not applied to the robot's node; until now the menu showed its values as the node's values.
   menuconfig now warns with the section's key and the key to use, `/**/<node>`.
+- menuconfig on Foxy: a new site file section is keyed by the node's full name
+  (`/<namespace>/<node>`, or `/<node>` without a namespace), the only form besides `/**` that
+  Foxy matches, and a `/**/<node>` section of a product or site file no longer counts as the
+  node's section there. Such a section never reached the node on Foxy, yet the menu showed its
+  values; menuconfig now warns that it is not applied and gives the full name. The packages'
+  default files are not affected: the launch helper rewrites them for Foxy.
 - menuconfig: a new site file section is keyed `/**/<node>`, as the packages' default files are.
   Until now it was keyed `<node>`, which does not reach a node under a namespace.
 - menuconfig: a parameter file with two sections of one node (for example `<node>` and

@@ -25,11 +25,14 @@ class Layer:
     keys: dict[str, str] = field(default_factory=dict)
 
 
-def node_key(name: str, namespace: str = '') -> str:
+def node_key(name: str, namespace: str = '', wildcard: bool = True) -> str:
     """Return the node of a section key; /** as WILDCARD, /<key> if it misses the namespace."""
     key = str(name).strip().lstrip('/')
     wild = key.startswith('**/')
     key = key[3:] if wild else key
+    if wild and not wildcard:
+        # Foxy matches a section only by /** or by the node's full name.
+        return f'/**/{key}'
     ns = namespace.strip().strip('/')
     if ns and key.startswith(f'{ns}/'):
         key = key[len(ns) + 1 :]
@@ -39,13 +42,13 @@ def node_key(name: str, namespace: str = '') -> str:
     return WILDCARD if key == '**' else key
 
 
-def section_name(node: str, namespace: str = '') -> str:
-    """Return the key of a new section: /**/<node>, else the full name of a slashed node."""
+def section_name(node: str, namespace: str = '', wildcard: bool = True) -> str:
+    """Return the key of a new section: /**/<node>, else (slashed or Foxy) the full name."""
     if node == WILDCARD:
         return '/**'
     if node.startswith('/'):
         return node
-    if '/' in node:
+    if '/' in node or not wildcard:
         ns = namespace.strip().strip('/')
         return f'/{ns}/{node}' if ns else f'/{node}'
     return f'/**/{node}'
@@ -64,7 +67,11 @@ def flatten(values: dict, prefix: str = '') -> dict[str, Any]:
 
 
 def parse_params(
-    data: Any, source: str = '', namespace: str = '', keys: dict[str, str] | None = None
+    data: Any,
+    source: str = '',
+    namespace: str = '',
+    keys: dict[str, str] | None = None,
+    wildcard: bool = True,
 ) -> dict[str, dict[str, Any]]:
     """Return node -> dotted values of a parameter file; keys gets node -> section key."""
     if data is None:
@@ -77,7 +84,7 @@ def parse_params(
         params = section.get('ros__parameters') if isinstance(section, dict) else None
         if not isinstance(params, dict):
             raise ParamsError(f'{source}: "{name}" needs a ros__parameters mapping')
-        node = node_key(name, namespace)
+        node = node_key(name, namespace, wildcard)
         if node in keys:
             # Which one wins differs between distros, and an edit could reach only one of them.
             raise ParamsError(f'{source}: "{keys[node]}" and "{name}" are both sections of {node}')
@@ -86,7 +93,7 @@ def parse_params(
     return out
 
 
-def read_layer(path: str, label: str = '', namespace: str = '') -> Layer:
+def read_layer(path: str, label: str = '', namespace: str = '', wildcard: bool = True) -> Layer:
     """Read a parameter file of a robot in namespace; a missing file is an empty layer."""
     label = label or os.path.basename(path)
     if not os.path.exists(path):
@@ -97,7 +104,7 @@ def read_layer(path: str, label: str = '', namespace: str = '') -> Layer:
     except (OSError, yaml.YAMLError) as error:
         raise ParamsError(f'{path}: {error}') from error
     keys: dict[str, str] = {}
-    return Layer(label, path, parse_params(data, path, namespace, keys), keys)
+    return Layer(label, path, parse_params(data, path, namespace, keys, wildcard), keys)
 
 
 class Layers:

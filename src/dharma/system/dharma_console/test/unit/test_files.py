@@ -107,6 +107,17 @@ def test_a_slashed_node_name_finds_its_section():
     assert 'goal.distance: 0.75' in text and 'sit: x' in text and 'speed: 0.2' in text
 
 
+def test_on_foxy_a_new_section_gets_the_full_name():
+    site = SiteFile('/**/n:\n  ros__parameters:\n    a: 1\n', 'm20', wildcard=False)
+    site.set('n', 'a', 2)
+    assert site.text() == (
+        '/**/n:\n  ros__parameters:\n    a: 1\n/m20/n:\n  ros__parameters:\n    a: 2\n'
+    )
+    plain = SiteFile('', wildcard=False)
+    plain.set('n', 'a', 2)
+    assert plain.text() == '/n:\n  ros__parameters:\n    a: 2\n'
+
+
 def test_remove_prunes_empty_sections():
     site = SiteFile(SITE)
     assert site.remove('teleop_udp_node', 'token')
