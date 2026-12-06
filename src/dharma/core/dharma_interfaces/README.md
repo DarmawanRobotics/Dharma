@@ -29,18 +29,18 @@ ros2 interface show dharma_interfaces/msg/ControlStatus
 
 **Status** (latched, enum constants in the message)
 
-| Message              | Topic                 |                                                                                               |
-| -------------------- | --------------------- | --------------------------------------------------------------------------------------------- |
-| `OdometryStatus`     | `odometry/status`     | INITIALIZING, OK, DEGRADED, LOST; estimator speed, tilt while still                           |
-| `TripStatus`         | `odometry/trip`       | distance, moving time, current, average and top speed since `odometry/trip_reset`             |
-| `LocalizationStatus` | `localization/status` | NONE, LOCALIZED, UNCERTAIN; source of the last correction, 1-sigma uncertainty                |
-| `MappingStatus`      | `mapping/status`      | integrated and rejected scans, grid size, known area                                          |
-| `SiteStatus`         | `site/status`         | active site, sites on the robot, map, fiducials, routes                                       |
-| `PlannerStatus`      | `planner/status`      | IDLE ... ARRIVED / FAILED / CANCELLED, goal, path length, remaining, replans                  |
-| `NavigationStatus`   | `navigation/status`   | INACTIVE ... GOAL_REACHED / FAILED, pause reasons, progress, cross-track error                |
-| `DockingStatus`      | `docking/status`      | IDLE, SEARCHING ... DOCKED / FAILED, tag visibility, errors to the dock, attempt, charging    |
-| `ControlStatus`      | `control/status`      | AUTO / REMOTE, e-stop and its reasons, re-arm, protective field state, clearance, speed scale |
-| `HealthStatus`       | `health/status`       | OK / WARN / ERROR, issues, speed scale requested from the control mux                         |
+| Message              | Topic                 |                                                                                                         |
+| -------------------- | --------------------- | ------------------------------------------------------------------------------------------------------- |
+| `OdometryStatus`     | `odometry/status`     | INITIALIZING, OK, DEGRADED, LOST; estimator speed, tilt while still                                     |
+| `TripStatus`         | `odometry/trip`       | distance, moving time, current, average and top speed since `odometry/trip_reset`                       |
+| `LocalizationStatus` | `localization/status` | NONE, LOCALIZED, UNCERTAIN; source of the last correction, 1-sigma uncertainty                          |
+| `MappingStatus`      | `mapping/status`      | integrated and rejected scans, grid size, known area                                                    |
+| `SiteStatus`         | `site/status`         | active site, sites on the robot, map, fiducials, routes                                                 |
+| `PlannerStatus`      | `planner/status`      | IDLE ... ARRIVED / FAILED / CANCELLED, goal, path length, remaining, replans                            |
+| `NavigationStatus`   | `navigation/status`   | INACTIVE ... GOAL_REACHED / FAILED, pause reasons, progress, cross-track error                          |
+| `DockingStatus`      | `docking/status`      | IDLE, SEARCHING ... DOCKED / FAILED, tag visibility, errors to the dock, attempt, charging              |
+| `ControlStatus`      | `control/status`      | AUTO / REMOTE, docking source, e-stop and its reasons, re-arm, protective field, clearance, speed scale |
+| `HealthStatus`       | `health/status`       | OK / WARN / ERROR, issues, speed scale requested from the control mux                                   |
 
 **Data**
 

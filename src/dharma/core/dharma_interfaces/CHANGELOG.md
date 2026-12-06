@@ -15,6 +15,9 @@ follow [SemVer](https://semver.org).
 - `SiteTag`, `SiteTags` (`site/tags`): the fiducial tags declared in the active site's tags
   file (TF frame, marker id, family, size, and the `dock` role), published latched by
   dharma_mapping's `site_manager_node`. Primitives and `std_msgs/Header` only.
+- `ControlStatus.docking_source`: names the docking source, the second command publisher, while
+  docking drives the robot in `MODE_AUTO`; empty when docking does not drive. Additive: every
+  existing field, name and value is unchanged.
 
 ### Changed
 
