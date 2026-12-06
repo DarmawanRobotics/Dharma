@@ -303,8 +303,8 @@ def laserscan(degrees: float = 360.0, ranges=None) -> LaserScan:
     ranges = np.full(n, 3.0) if ranges is None else ranges
     return LaserScan(
         header=Header(frame_id='livox_frame'), angle_min=-math.radians(degrees) / 2.0,
-        angle_increment=math.radians(0.5), range_min=0.1, range_max=30.0,
-        ranges=[float(x) for x in ranges],
+        angle_max=math.radians(degrees / 2.0 - 0.5), angle_increment=math.radians(0.5),
+        range_min=0.1, range_max=30.0, ranges=[float(x) for x in ranges],
     )  # fmt: skip
 
 

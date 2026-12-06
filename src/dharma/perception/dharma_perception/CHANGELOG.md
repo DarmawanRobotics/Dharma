@@ -20,12 +20,14 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   reaches no farther than the scan's own `range_max`: a sector without an obstacle reads at most
   that range, not `front.range_max` or `safety.range_max`, measured from the sensor's mount (a
   scanner 0.4 m ahead of `base_link` reads 0.4 m less behind the robot; a tilted plane only as
-  far as it reaches level). A scan whose `range_max` is not finite or not above its `range_min`
-  (NaN, `+inf`, 0, negative) blocks every sector at once, with a throttled error
-  `input blind, scans BLOCKED` naming the limits, instead of reading free out to
-  `safety.range_max`. So does a scan whose `angle_min` or `angle_increment` is not finite, whose
-  `angle_increment` is 0, or whose rays span more than a full turn: its rays have no azimuth,
-  and it read every sector free before. A scan without rays (an empty `ranges[]`) is blind whatever `blind.min_points` says. The sectors the
+  far as it reaches level). The header of every scan is checked in one place: a scan whose
+  `range_min` or `range_max` is not finite or breaks `0 <= range_min < range_max`, whose
+  `angle_min`, `angle_max` or `angle_increment` is not finite, whose `angle_increment` is 0,
+  whose `angle_max` lies more than one increment away from the last ray's azimuth, or whose
+  rays span more than a full turn blocks every sector at once, with a throttled error
+  `input blind, scans BLOCKED` naming the field. Before, a NaN `range_max` read free out to
+  `safety.range_max`, a NaN angle read every sector free, and a negative `range_min` or an
+  `angle_max` that does not fit the rays was not checked at all. A scan without rays (an empty `ranges[]`) is blind whatever `blind.min_points` says. The sectors the
   rays do not cover, seen from the sensor's mount position and rotation from the robot body out
   to the sector's `range_max` (behind a 270° scanner, beside the robot behind a scanner at the
   front edge), and the sectors wholly inside a run of rays without

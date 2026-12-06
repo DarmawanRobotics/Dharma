@@ -13,7 +13,7 @@ import pytest
 from sensor_msgs.msg import LaserScan, PointCloud2
 from std_msgs.msg import Header
 
-from dharma_perception.core.config import FilterConfig, PerceptionConfig
+from dharma_perception.core.config import BlindConfig, FilterConfig, PerceptionConfig
 from dharma_perception.core.pipeline import Frame, SectorPipeline
 from dharma_perception.inputs import (
     INPUTS,
@@ -22,7 +22,7 @@ from dharma_perception.inputs import (
     InputAdapter,
     InputError,
 )
-from dharma_utils.math import Pose2D, make_transform
+from dharma_utils.math import Pose2D, default_rng, make_transform
 from dharma_utils.robot import RobotProfile
 from dharma_utils.ros.pointcloud import xyz_cloud
 from dharma_utils.ros.time import to_stamp
@@ -67,10 +67,11 @@ def test_pointcloud2_adapter_drops_all_zero_points():
 
 
 def laser(ranges, angle_min=0.0, increment=math.pi / 2.0, range_min=0.05) -> LaserScan:
-    """A LaserScan in frame laser, range_max 10 m."""
+    """A LaserScan in frame laser, range_max 10 m, angle_max at its last ray."""
     return LaserScan(
         header=Header(frame_id='laser', stamp=to_stamp(4.25)), angle_min=angle_min,
-        angle_increment=increment, range_min=range_min, range_max=10.0, ranges=ranges,
+        angle_max=angle_min + increment * (len(ranges) - 1), angle_increment=increment,
+        range_min=range_min, range_max=10.0, ranges=ranges,
     )  # fmt: skip
 
 
@@ -98,29 +99,87 @@ def test_laserscan_adapter_counts_finite_ranges_beyond_range_max_as_no_evidence(
     assert 'blind' in result.blocked_reason and not result.safety.any()
 
 
-@pytest.mark.parametrize('range_max', [math.nan, math.inf, -2.0, 0.05, 0.0])
-def test_laserscan_adapter_refuses_a_scan_without_a_valid_range_max(range_max):
-    """A range_max that is not finite or not above range_min (0.05) raises BlindInputError."""
-    scan = laser([1.0, math.inf, 2.0, math.inf])
-    scan.range_max = range_max
-    with pytest.raises(BlindInputError, match='range_max'):
-        INPUTS.create('laserscan', PerceptionConfig()).read(scan)
+def shifted(field, steps):
+    """Move a field of a scan by steps of its angle_increment."""
+    return lambda s: setattr(s, field, getattr(s, field) + steps * s.angle_increment)
 
 
-BAD_ANGLES = [
-    ('angle_increment', math.nan), ('angle_increment', math.inf), ('angle_increment', -math.inf),
-    ('angle_increment', 0.0), ('angle_increment', 1e6), ('angle_min', math.nan),
-    ('angle_min', math.inf),
+def put(field, value):
+    """Set a field of a scan."""
+    return lambda s: setattr(s, field, value)
+
+
+def no_step(scan):
+    """Every ray at angle_min: angle_increment 0, angle_max equal to angle_min."""
+    scan.angle_increment, scan.angle_max = 0.0, scan.angle_min
+
+
+def over_a_turn(scan):
+    """Nine rays a quarter turn apart, angle_max at the last: two full turns."""
+    scan.ranges, scan.angle_max = [math.inf] * 9, 8 * scan.angle_increment
+
+
+INF, NAN = math.inf, math.nan
+INVALID_HEADERS = [
+    *[('angle_min', put('angle_min', v)) for v in (NAN, INF, -INF)],
+    *[('angle_max', put('angle_max', v)) for v in (NAN, INF, -INF)],
+    ('angle_max', shifted('angle_max', 2.0)), ('angle_max', shifted('angle_max', -1.5)),
+    ('angle_max', shifted('angle_min', 2.0)),  # angle_min moved: angle_max no longer fits
+    *[('angle_increment', put('angle_increment', v)) for v in (NAN, INF, -INF, 0.0, 1e6)],
+    ('angle_increment', no_step),
+    ('angle_max', put('angle_increment', -math.pi / 2.0)),  # rays turn away from angle_max
+    ('full turn', over_a_turn),
+    *[('range_min', put('range_min', v)) for v in (NAN, INF, -INF, -1.0, -1e-9, 10.0, 20.0)],
+    *[('range_max', put('range_max', v)) for v in (NAN, INF, -INF, -2.0, 0.0, 0.05)],
 ]  # fmt: skip
+HEADER_IDS = [f'{field}-{i}' for i, (field, _) in enumerate(INVALID_HEADERS)]
 
 
-@pytest.mark.parametrize(('field', 'value'), BAD_ANGLES)
-def test_laserscan_adapter_refuses_a_scan_without_valid_angles(field, value):
-    """A non-finite or zero increment, a span past a full turn or a bad angle_min is blind."""
+@pytest.mark.parametrize(('field', 'mutate'), INVALID_HEADERS, ids=HEADER_IDS)
+def test_laserscan_adapter_refuses_a_scan_with_an_invalid_header(field, mutate):
+    """Each invalid angle or range limit raises BlindInputError naming it: BLOCKED, not free."""
     scan = laser([1.0, math.inf, 2.0, math.inf])
-    setattr(scan, field, value)
-    with pytest.raises(BlindInputError, match='angle'):
+    mutate(scan)
+    with pytest.raises(BlindInputError, match=field):
         INPUTS.create('laserscan', PerceptionConfig()).read(scan)
+
+
+def garbage_header(rng) -> LaserScan:
+    """A scan of +inf rays whose header has one to five fields invalid for that field."""
+    n = int(rng.integers(1, 1441))
+    step = float(rng.uniform(1e-3, 2.0 * math.pi / n)) * float(rng.choice((-1.0, 1.0)))
+    a0, near, far = float(rng.uniform(-4.0, 4.0)), rng.uniform(0.0, 0.5), rng.uniform(1.0, 30.0)
+    scan = LaserScan(angle_min=a0, angle_max=a0 + step * (n - 1), angle_increment=step,
+                     range_min=near, range_max=far, ranges=[math.inf] * n)  # fmt: skip
+    bad = {
+        'angle_min': (NAN, INF, -INF, a0 + 2.5 * step),
+        'angle_max': (NAN, INF, -INF, 1e6, scan.angle_max - 2.5 * step),
+        'angle_increment': (NAN, INF, -INF, 0.0, 1e6),
+        'range_min': (NAN, INF, -INF, -1.0, -1e-9, far, far + 1.0),
+        'range_max': (NAN, INF, -INF, 0.0, -1.0, near, near / 2.0),
+    }
+    for name in rng.choice(sorted(bad), size=int(rng.integers(1, 6)), replace=False):
+        setattr(scan, str(name), float(rng.choice(bad[str(name)])))
+    return scan
+
+
+def test_laserscan_garbage_headers_never_give_a_free_sector():
+    """Random invalid headers over open space (every ray +inf) leave every sector BLOCKED."""
+    rng = default_rng(117)
+    config = PerceptionConfig(blind=BlindConfig(min_points=0))  # no blindness to hide behind
+    pipeline = SectorPipeline(config, RobotProfile(base_height=0.35))
+    adapter = INPUTS.create('laserscan', config)
+    for _ in range(300):
+        scan = garbage_header(rng)
+        try:
+            cloud = adapter.read(scan)
+        except BlindInputError as error:  # what lidar_sector_node publishes for it
+            result = pipeline.blocked(f'input blind: {error}')
+        else:
+            frame = Frame(cloud.xyz, make_transform((0.0, 0.0, 0.2)), cloud.stamp, np.eye(3),
+                          Pose2D(), rays=cloud.rays, planar=True)  # fmt: skip
+            result = pipeline.process(frame)
+        assert not result.front.any() and not result.safety.any(), scan
 
 
 def test_laserscan_adapter_accepts_a_full_turn_with_both_ends():

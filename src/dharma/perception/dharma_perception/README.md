@@ -76,14 +76,17 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    space is seen out to the scan's own `range_max` only: a sector without an obstacle reads at
    most that range (a 4 m scanner gives free front sectors of 4 m, not `front.range_max`),
    measured from the sensor's mount: a 4 m scanner 0.4 m ahead of `base_link` reads at most
-   3.6 m behind the robot, and a tilted scan plane only as far as it reaches level. A scan
-   whose `range_max` is not finite or not above its `range_min` (NaN, `+inf`, 0, negative)
-   blocks every sector at once, with a throttled error `input blind, scans BLOCKED` naming the
-   limits; it never reads free out to `front.range_max` or `safety.range_max`. So does a scan
-   whose `angle_min` or `angle_increment` is not finite, whose `angle_increment` is 0, or whose
-   rays span more than a full turn (`|angle_increment|` times the number of ranges less 2 above
-   2π: a full turn may repeat its first azimuth). A scan with no rays is blind and
-   blocks. The scan's rays cover `angle_min..angle_max`,
+   3.6 m behind the robot, and a tilted scan plane only as far as it reaches level. The
+   header of every scan is checked in one place before any range is read. A scan with an
+   invalid header blocks every sector at once, with a throttled error
+   `input blind, scans BLOCKED` naming the field; it never reads free. A header is invalid
+   when `range_min` or `range_max` is not finite or `0 <= range_min < range_max` does not
+   hold; when `angle_min`, `angle_max` or `angle_increment` is not finite, or
+   `angle_increment` is 0; when `angle_max` lies more than one `angle_increment` (plus
+   1e-4 rad of rounding) away from `angle_min + angle_increment * (len(ranges) - 1)`; or
+   when the rays span more than a full turn (`|angle_increment| * (len(ranges) - 1)` above
+   2π; a full turn may repeat its first azimuth). `intensities`, `scan_time` and
+   `time_increment` are not read. A scan with no rays is blind and blocks. The scan's rays cover `angle_min..angle_max`,
    half an increment wider on each side, seen from the sensor's mount (position and
    rotation): a sector is seen only when all of it, from the robot body (`robot.footprint`
    grown by `filter.self_margin`, or the scan's `range_min`) out to its `range_max`, lies

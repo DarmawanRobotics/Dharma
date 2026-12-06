@@ -11,6 +11,39 @@ from dharma_perception.core.coverage import Rays
 from dharma_perception.inputs.base import INPUTS, BlindInputError, Cloud, InputAdapter
 from dharma_utils.ros.time import to_sec
 
+FULL_TURN = 2.0 * math.pi
+ANGLE_TOLERANCE = 1e-4  # rad: the float32 rounding of a header's angles
+
+
+def header_error(msg: LaserScan, n: int) -> str:
+    """Return why the header of a scan of n rays is invalid ('' if valid): the one check."""
+    return range_error(msg.range_min, msg.range_max) or angle_error(msg, n)
+
+
+def range_error(near: float, far: float) -> str:
+    """Return why range_min and range_max are invalid ('' if valid)."""
+    limits = f'range_min {near}, range_max {far}'
+    if not (math.isfinite(near) and math.isfinite(far)):
+        return f'{limits}: range_min and range_max must be finite'
+    if not 0.0 <= near < far:
+        return f'{limits}: need 0 <= range_min < range_max'
+    return ''
+
+
+def angle_error(msg: LaserScan, n: int) -> str:
+    """Return why the angles of a scan of n rays are invalid ('' if valid)."""
+    a0, a1, step = msg.angle_min, msg.angle_max, msg.angle_increment
+    angles = f'angle_min {a0}, angle_max {a1}, angle_increment {step}'
+    if not (math.isfinite(a0) and math.isfinite(a1) and math.isfinite(step)):
+        return f'{angles}: the angles must be finite'
+    if step == 0.0:
+        return f'{angles}: angle_increment must not be 0'
+    if n and abs(a0 + step * (n - 1) - a1) > abs(step) + ANGLE_TOLERANCE:
+        return f'{angles}: angle_max is not angle_min + angle_increment * {n - 1} rays'
+    if abs(step) * max(n - 1, 0) > FULL_TURN + ANGLE_TOLERANCE:
+        return f'{angles} over {n} ranges: the rays span more than a full turn'
+    return ''
+
 
 @INPUTS.register('laserscan')
 class LaserScanInput(InputAdapter):
@@ -22,22 +55,10 @@ class LaserScanInput(InputAdapter):
 
     def read(self, msg: LaserScan) -> Cloud:
         """Return frame, stamp, the points of the ranges (none: blind, not free) and the rays."""
-        if not (math.isfinite(msg.range_max) and msg.range_max > max(msg.range_min, 0.0)):
-            limits = f'range_min {msg.range_min}, range_max {msg.range_max}'
-            raise BlindInputError(f'{limits}: range_max must be finite and above range_min')
         ranges = np.asarray(msg.ranges, dtype=float)
-        step = abs(msg.angle_increment)
-        span = step * max(len(ranges) - 2, 0)  # a full turn may repeat its first azimuth
-        if not (math.isfinite(msg.angle_min) and math.isfinite(step) and step > 0.0):
-            raise BlindInputError(
-                f'angle_min {msg.angle_min}, angle_increment {msg.angle_increment}: '
-                'the angles must be finite and the increment not 0'
-            )
-        if span > 2.0 * math.pi + 1e-6:
-            raise BlindInputError(
-                f'angle_increment {msg.angle_increment} over {len(ranges)} ranges: '
-                'the angles span more than a full turn'
-            )
+        reason = header_error(msg, len(ranges))
+        if reason:
+            raise BlindInputError(reason)
         angles = msg.angle_min + msg.angle_increment * np.arange(len(ranges))
         with np.errstate(invalid='ignore'):  # NaN compares false: dropped
             near = ranges < msg.range_min  # -inf (REP 117) or too close: an object at range_min
