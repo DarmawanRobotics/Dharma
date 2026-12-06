@@ -72,17 +72,6 @@ def context(**arguments) -> LaunchContext:
     return ctx
 
 
-def template_robot(tmp_path) -> str:
-    """Return the template's robot file with the measured fields of the test robot filled in."""
-    data = bringup.load_params(str(ROOT / 'config' / 'robot.yaml'))
-    measured = bringup.load_params(MEASURED_ROBOT)['/**']['ros__parameters']['robot']
-    robot = data['/**']['ros__parameters']['robot']
-    robot.update({k: measured[k] for k in ('base_height', 'footprint', 'limits')})
-    target = tmp_path / 'template_robot.yaml'
-    target.write_text(yaml.safe_dump(data))
-    return str(target)
-
-
 def includes(actions) -> list:
     """Return the package launch files the actions include, in order."""
     out = []
@@ -172,15 +161,14 @@ def test_shared_overrides_are_flagged(packages, tmp_path):
     assert any('sites_dir' in n and 'Foxy' in n for n in notes), notes
 
 
-def test_robot_file_facts_the_launch_does_not_use_are_flagged(packages):
+def test_robot_file_facts_the_launch_does_not_use_are_flagged(packages, template_robot):
     robot = ROOT / 'test' / 'unit' / 'data' / 'livox3.yaml'
     actions = load_launch('robot.launch.py').launch_setup(context(robot_params=str(robot)))
     notes = [text(a.msg) for a in actions if isinstance(a, LogInfo)]
     assert any('robot.driver.namespace ""' in n and 'robot_ns:=robot' in n for n in notes), notes
     assert any('robot.driver.cmd_vel_type "twist_stamped"' in n for n in notes), notes
     assert any('"bringup" run: not used yet' in n for n in notes), notes
-    template = context(robot_params=template_robot(packages))
-    shipped = load_launch('robot.launch.py').launch_setup(template)
+    shipped = load_launch('robot.launch.py').launch_setup(context(robot_params=template_robot))
     assert not [a for a in shipped if isinstance(a, LogInfo) and 'robot file' in text(a.msg)]
 
 
