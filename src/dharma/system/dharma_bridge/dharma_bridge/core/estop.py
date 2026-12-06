@@ -28,3 +28,11 @@ class EstopJob:
             self._engage_sent = True
             return ENGAGE
         return FAILED if elapsed >= GIVE_UP_SEC else WAIT
+
+
+def release_refusal(reasons: tuple, source: str) -> str | None:
+    """Return why the handheld may not release now, or None: it releases only its own e-stop."""
+    others = [r for r in reasons if r != source]
+    if others:
+        return f'e-stop also engaged by: {", ".join(others)}; release it there'
+    return None

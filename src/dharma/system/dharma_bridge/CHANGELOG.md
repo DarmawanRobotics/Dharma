@@ -80,3 +80,7 @@ follow [SemVer](https://semver.org).
   0.3 s after the last. When the session ends the bridge publishes one zero and leaves the mode
   as it is (AUTO stays AUTO, REMOTE stays REMOTE, no e-stop). Every command except `estop` is
   refused while `control/status` is missing or stale. Not tried on a robot yet.
+- **Safety:** `estop_release`, for the bridge's own e-stop only. `control/estop/release` is
+  called only when every reason in `control/status` is the bridge's source; any other reason
+  (RViz, health, an internal error, the engage service, the hardware e-stop) refuses it. Not
+  tried on a robot yet.
