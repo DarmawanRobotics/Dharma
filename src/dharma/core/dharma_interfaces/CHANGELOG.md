@@ -12,6 +12,9 @@ follow [SemVer](https://semver.org).
 - `DockingStatus` (`docking/status`): the docking state machine of dharma_navigation's
   `docking_node` (centring on the dock tag, approach, engage, charge, undock).
 - Foxy support: ROS 2 Foxy (Ubuntu 20.04) in the CI matrix next to Humble and Jazzy.
+- `SiteTag`, `SiteTags` (`site/tags`): the fiducial tags declared in the active site's tags
+  file (TF frame, marker id, family, size, and the `dock` role), published latched by
+  dharma_mapping's `site_manager_node`. Primitives and `std_msgs/Header` only.
 
 ### Changed
 
