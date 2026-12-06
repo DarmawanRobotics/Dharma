@@ -81,6 +81,7 @@ default of `Options`. The product's `package.xml` declares only
 | `dharma_bringup/stack.py`        | `Options` and the composition: package launches, arguments, nodes they start |
 | `dharma_bringup/bringup.py`      | argument validation, the robot profile check, parameter file merging         |
 | `dharma_bringup/launch_utils.py` | the launch actions shared by `robot()` and `sim()`                           |
+| `dharma_bringup/product.py`      | the product's `config/bringup.yaml`: argument defaults, checked              |
 | `dharma_bringup/testing.py`      | helpers for a product's tests: overrides that restate a package default      |
 
 ## Arguments

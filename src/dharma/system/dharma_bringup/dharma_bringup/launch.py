@@ -12,7 +12,7 @@ from __future__ import annotations
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 
-from dharma_bringup import bringup, stack
+from dharma_bringup import bringup, product, stack
 from dharma_bringup import launch_utils as lu
 
 ROBOT_ARGUMENTS = list(lu.ARGUMENTS)
@@ -85,7 +85,7 @@ def _product_defaults(package: str) -> tuple[dict, dict]:
     """Return the product's config/bringup.yaml (defaults, sim: block); empty when absent."""
     sim_own = {name: type(default) for name, (default, _) in SIM_OWN.items()}
     path = lu.share(package, *PRODUCT_FILE)
-    return bringup.product_defaults(path, SIM_ARGUMENTS, sim_own)
+    return product.product_defaults(path, SIM_ARGUMENTS, sim_own)
 
 
 def _robot_setup(context, package: str) -> list:
