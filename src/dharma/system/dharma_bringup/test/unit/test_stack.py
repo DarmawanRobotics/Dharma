@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+import xml.etree.ElementTree as ET
+
 from dharma_bringup import bringup, stack
 
 CONTRACT = {'params_file', 'robot_params', 'use_sim_time', 'log_level'}
@@ -121,3 +124,10 @@ def test_health_watches_the_battery_of_robot_ns():
     topic, min_hz, max_age = stack.battery_health(options()).split(':')
     assert topic == f'/{bringup.DEFAULT_ROBOT_NS}/battery'
     assert float(min_hz) > 0.0 and float(max_age) == 0.0
+
+
+def test_the_manifest_declares_every_started_package():
+    root = ET.parse(Path(__file__).resolve().parents[2] / 'package.xml').getroot()
+    declared = {e.text for e in root.iter('exec_depend')}
+    started = {package for package, _, _ in [*stack.COMPONENTS.values(), stack.SIM]}
+    assert started - declared == set()

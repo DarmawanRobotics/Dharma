@@ -51,8 +51,8 @@ def generate_launch_description():
 
 Keyword arguments change the declared defaults of the product's launch, for example
 `robot('my_robot_bringup', log_level='debug')`. A keyword that names no argument of that launch
-stops it with the list of arguments. The product's `package.xml` declares
-`<exec_depend>dharma_bringup</exec_depend>` and the stack packages it starts.
+stops it with the list of arguments. The product's `package.xml` declares only
+`<exec_depend>dharma_bringup</exec_depend>`: `dharma_bringup` declares the stack packages it starts.
 
 | Module                           |                                                                              |
 | -------------------------------- | ---------------------------------------------------------------------------- |
@@ -114,19 +114,20 @@ A robot driver package provides `launch/bringup.launch.py` (or the file named) a
 subscribes `/<ns>/cmd_vel`.
 
 The tests that need the whole stack (node names against each package, shipped overrides) live in
-the product, not here: this repository builds with `dharma_utils` and `dharma_interfaces` only and
-tests against stub packages (`test/product` is a stub product).
+the product, not here: the tests of this repository use stub packages (`test/product` is a stub
+product).
 
 ## Build
 
-Needs [`dharma_utils`](https://github.com/DarmawanRobotics/dharma_utils) and
-[`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces), pulled in by
-`deps.repos`.
+Builds with [`dharma_utils`](https://github.com/DarmawanRobotics/dharma_utils) and
+[`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces). The stack packages
+it starts are run dependencies. `deps.repos` pulls in all of them, so that `rosdep install` resolves
+every key of `package.xml`.
 
 ```bash
 mkdir -p ~/ws/src && cd ~/ws/src
 git clone git@github.com:DarmawanRobotics/dharma_bringup.git
-vcs import . < dharma_bringup/deps.repos          # dharma_utils, dharma_interfaces
+vcs import . < dharma_bringup/deps.repos          # dharma_utils, dharma_interfaces, the stack
 cd ~/ws && rosdep install --from-paths src --ignore-src -y
 colcon build && colcon test
 ```
