@@ -76,6 +76,7 @@ def test_edits():
         path = f'.devcontainer/{distro}/devcontainer.json'
         text = init.edit(path, f'"name": "dharma ({distro})"', o)
         assert text == f'"name": "my_robot ({distro})"'
+    assert not [e for e in init.EDITS if 'tmux' in e[0]]
     assert 'MyRobot' in init.edit('README.md', '# Dharma', o)
     assert '[Unreleased]' in init.edit('CHANGELOG.md', '', o)
 
@@ -129,7 +130,8 @@ def test_conversion(copy):
     assert 'name: my_robot' in (copy / 'compose.yaml').read_text()
     for source in package.rglob('*.py'):
         py_compile.compile(str(source), doraise=True)
-    for script in ('dev.sh', 'setup.sh', 'provision.sh', 'start_tmux.sh'):
+    assert not (copy / 'scripts' / 'tmux').exists()  # no tmux layouts: the launch files start all
+    for script in ('dev.sh', 'setup.sh', 'provision.sh'):
         assert (copy / 'scripts' / script).stat().st_mode & 0o100  # still executable
     with pytest.raises(SystemExit):  # the placeholder is gone: a second run refuses
         init.main(['--name', 'MyRobot', '--package', 'mr_bringup', '--root', str(copy)])

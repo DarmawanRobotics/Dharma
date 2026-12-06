@@ -162,6 +162,14 @@ versions follow [SemVer](https://semver.org).
   findings and open items, and the paper's evaluation, abstract and conclusion updated.
 - Docs: Foxy | Humble | Jazzy in the README, guide, manual, paper and CI diagram.
 
+### Removed
+
+- The tmux layouts: `scripts/start_tmux.sh`, `scripts/tmux/` and their test. They started each
+  package by hand and had drifted from the bringup (a driver form it rejects, the stack file not
+  merged, perception and health without the stack file); `robot.launch.py` and `sim.launch.py`
+  start the same stack. `init_project.py` no longer edits them. The dev container keeps tmux and
+  its `tmux.conf`.
+
 ### Fixed
 
 - `scripts/start_tmux.sh robot` keeps the camera throttle and the tag detector:

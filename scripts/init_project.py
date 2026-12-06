@@ -98,8 +98,6 @@ def removed(rel: str, o: Options) -> bool:
 PKG = f'src/{PLACEHOLDER}'
 EDITS = (
     (f'{PKG}/config/bringup.yaml', r'(?m)^robot_ns: [^ #]*', 'robot_ns: {ns}'),
-    ('scripts/tmux/robot.yaml', r'(?m)^  ROBOT_NS: .*$', '  ROBOT_NS: {ns}'),
-    ('scripts/tmux/sim.yaml', r'(?m)^  ROBOT_NS: .*$', '  ROBOT_NS: {ns}'),
     ('scripts/provision.sh', r"'ROBOT_NS=[^']*'", "'ROBOT_NS={ns}'"),
     ('compose.yaml', r'(?m)^name: .*$', 'name: {slug}'),
     ('compose.yaml', r'dharma-dev', '{slug}-dev'),
