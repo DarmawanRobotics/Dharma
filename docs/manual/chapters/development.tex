@@ -322,8 +322,8 @@ from. It holds:
     robot profile), \code{config/stack.yaml} (per-node overrides), \code{config/sim.yaml} (on
     top of it for the simulator), \code{launch/robot.launch.py} (an optional robot driver and the
     stack) and \code{launch/sim.launch.py} (\pkg{dharma_sim} and the stack, odometry external),
-    with the composition in \code{robot_bringup/stack.py} and pure helpers in
-    \code{bringup.py}, all unit-tested.
+    each a call of \pkg{dharma_bringup}, which holds the composition; \code{config/bringup.yaml}
+    sets the product's launch argument defaults.
   \item[\code{.github/}, \code{CONTRIBUTING.md}, \code{docs/}] CI, the pull request template,
     the conventions and this documentation.
 \end{description}

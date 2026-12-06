@@ -48,8 +48,8 @@ def test_replace_package_boundaries():
 
 
 def test_rename_and_removed():
-    rel = 'src/robot_bringup/robot_bringup/bringup.py'
-    assert init.rename_path(rel, 'pkg') == 'src/pkg/pkg/bringup.py'
+    rel = 'src/robot_bringup/robot_bringup/x.py'
+    assert init.rename_path(rel, 'pkg') == 'src/pkg/pkg/x.py'
     assert init.rename_path('src/robot_bringup/resource/robot_bringup', 'p') == 'src/p/resource/p'
     o = options()
     assert init.removed('tooling/ruff.toml', o)
@@ -65,9 +65,9 @@ def test_rename_and_removed():
 
 def test_edits():
     o = options()
-    bringup = "DEFAULT_ROBOT_NS = 'robot'\n"
-    assert init.edit('src/robot_bringup/robot_bringup/bringup.py', bringup, o) == (
-        "DEFAULT_ROBOT_NS = 'lite3'\n"
+    bringup = 'robot_ns: robot # driver namespace\n'
+    assert init.edit('src/robot_bringup/config/bringup.yaml', bringup, o) == (
+        'robot_ns: lite3 # driver namespace\n'
     )
     compose = 'name: dharma\n    image: dharma-dev:humble\n    hostname: dharma-humble\n'
     assert init.edit('compose.yaml', compose, o) == (
@@ -113,7 +113,7 @@ def test_conversion(copy):
     assert init.main(['--name', 'MyRobot', '--package', 'mr_bringup', '--robot-ns', 'lite3',
                       '--root', str(copy)]) == 0  # fmt: skip
     package = copy / 'src' / 'mr_bringup'
-    assert (package / 'mr_bringup' / 'bringup.py').is_file()
+    assert not (package / 'mr_bringup').exists()  # dharma_bringup holds the composition
     assert (package / 'resource' / 'mr_bringup').is_file()
     assert not (copy / 'src' / 'robot_bringup').exists()
     assert not (copy / 'tooling').exists()
@@ -123,7 +123,8 @@ def test_conversion(copy):
     assert not (copy / 'docs' / 'pdf').exists()
     assert (copy / 'ruff.toml').is_file()  # the lint configuration stays
     assert 'robot_bringup' not in all_text(copy)
-    assert "DEFAULT_ROBOT_NS = 'lite3'" in (package / 'mr_bringup' / 'bringup.py').read_text()
+    assert 'robot_ns: lite3 ' in (package / 'config' / 'bringup.yaml').read_text()
+    assert "robot('mr_bringup')" in (package / 'launch' / 'robot.launch.py').read_text()
     # the driver namespace lives in the robot file; ROBOT_NS stays empty, so it does not replace it
     robot = yaml.safe_load((package / 'config' / 'robot.yaml').read_text())
     assert robot['/**']['ros__parameters']['robot']['driver']['namespace'] == 'lite3'

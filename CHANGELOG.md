@@ -91,6 +91,24 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- The template's bringup keeps only its configuration and two thin launch files:
+  `launch/robot.launch.py` and `launch/sim.launch.py` call `robot('robot_bringup')` and
+  `sim('robot_bringup')` of `dharma_bringup`, and `robot_bringup/stack.py`, `bringup.py`,
+  `launch_utils.py` and their tests are gone, so a product no longer carries a copy of the
+  composition that drifts from the stack. The namespace moves to the new `config/bringup.yaml`
+  (`init_project.py` writes it there), and the launch gains the arguments of `dharma_bringup`
+  (`docking`, `fiducials_detector` now defaults to `aruco`). The new `test/ros/test_composition.py`
+  checks against the built stack that the launch files are the thin ones, that every node the
+  composition starts or configures is a node of its package (`dharma.console` entry points), that
+  the shipped files configure only known nodes, and that `robot.launch.py` takes the robot file or
+  names every field it does not set (so a product's measured `robot.yaml` passes it). The product
+  guide has a migration section for products made before.
+- **Breaking:** a product on the thin launch files gets `dharma_bringup`'s tag detector,
+  `fiducials_detector` `aruco` instead of `apriltag_ros`. It detects only the tags a site declares,
+  so a site whose `tags.json` lacks `id`, `family` and `size` for a tag loses tag localization and
+  docking on that tag. The migration section of the product guide tells products to declare each
+  site's tags or to set `fiducials_detector: apriltag` in `config/bringup.yaml`; the Localization
+  and Navigation guides name the ArUco detector as the default.
 - **Breaking:** the bringup takes the driver topics from `robot.driver` of the robot file: the
   control mux publishes `cmd_vel_topic`, navigation reads `battery_topic` and `odom_topic`, the
   odometry monitor's speed test `odom_topic`, health watches `battery_topic` (no entry when it is
@@ -126,12 +144,17 @@ versions follow [SemVer](https://semver.org).
   arguments (`ODOMETRY` is empty by default and means the file's method), and every pane starts with
   them; a robot file the launch refuses stops the panes with the same message. A stack or
   `params_file` entry for a derived parameter still wins, with a warning. A node section keyed
-  `/**/<node>` or `/<node>` (as the namespaced presets write it) is merged into the section
-  `<node>`, so it is neither reported as a typo nor escapes that warning. For `mode: bridge` health
-  also watches the estimator's TF edge `<world_frame>-><body_frame>` (`tf.edges`, united with the
-  edges of the files). `dharma_health`'s own defaults are read whether its file keys them
-  `health_monitor_node` or `/**/health_monitor_node`, so the package's re-key does not stop the
-  launch.
+  `/**/<node>`, `/<node>` (as the namespaced presets write it) or `<node>` is one section of that
+  node, so it is neither reported as a typo nor escapes that warning; the merged file keys it
+  `/**/<node>`, so the section reaches its node whatever namespace a product pushes. On Foxy,
+  whose rcl skips `/**/<node>`, the per-node copies of `dharma_utils` deliver it to the nodes
+  started through `dharma_utils.ros.launch.parameters()`; `wait_still` (node `odometry_gate`) gets
+  its section under `/odometry_gate`, as `dharma_utils.ros.launch.defaults_file()` names it. A
+  process that reads the file outside `parameters()`, other than `wait_still`, is not covered on
+  Foxy (dharma_bringup #12). For `mode: bridge` health also watches the estimator's TF edge
+  `<world_frame>-><body_frame>` (`tf.edges`, united with the edges of the files).
+  `dharma_health`'s own defaults are read whether its file keys them `health_monitor_node` or
+  `/**/health_monitor_node`, so the package's re-key does not stop the launch.
 - **Breaking:** `robot.launch.py` stops, naming the parameter, when the robot file does not fit
   the estimator preset (number of LiDARs, a missing IMU, a LiDAR type the preset is not tuned for
   without `odometry.params_file`) or lists no LiDAR or more than one: perception reads one LiDAR

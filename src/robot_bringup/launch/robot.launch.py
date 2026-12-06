@@ -1,30 +1,15 @@
-"""The whole robot in one launch: the Dharma stack with this product's robot profile."""
+"""The whole robot in one launch: the Dharma stack with this product's configuration."""
 
 # ros2 launch robot_bringup robot.launch.py
 # ros2 launch robot_bringup robot.launch.py robot_driver:=my_robot_driver site:=lobby
 # ros2 launch robot_bringup robot.launch.py site:=lobby start_mapping:=true
-# Every package launch gets robot_params:=config/robot.yaml and one parameter file merged from
-# config/stack.yaml and params_file (later wins), the started nodes in health's nodes.expected.
-# The composition is in robot_bringup/stack.py.
+# dharma_bringup reads config/robot.yaml, stack.yaml and bringup.yaml of this package.
 
 from __future__ import annotations
 
-from launch import LaunchDescription
-from launch.actions import OpaqueFunction
-
-from robot_bringup import launch_utils as lu
-from robot_bringup import stack
-
-
-def launch_setup(context):
-    """Validate the arguments and build the robot driver and the stack."""
-    arg = lu.performer(context)
-    options, notes = lu.resolve(arg)
-    driver = lu.driver_action(arg('robot_driver'), options)
-    actions = [*notes] + ([driver] if driver is not None else [])
-    return actions + [lu.include_action(i) for i in stack.compose(options)]
+from dharma_bringup.launch import robot
 
 
 def generate_launch_description():
-    """Declare the arguments (robot_ns, robot_driver, odometry, site and sites_dir: env too)."""
-    return LaunchDescription([*lu.declare(lu.ARGUMENTS), OpaqueFunction(function=launch_setup)])
+    """Return the robot driver (robot_driver) and the stack."""
+    return robot('robot_bringup')

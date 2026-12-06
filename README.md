@@ -107,11 +107,13 @@ ros2 launch robot_bringup sim.launch.py       # the whole stack on the simulator
 | `config/robot.yaml`      | the robot profile (`/**: ros__parameters: robot: ...`), validated at launch                                          |
 | `config/stack.yaml`      | per-node overrides of the package defaults for this robot                                                            |
 | `config/sim.yaml`        | what differs on the simulator                                                                                        |
+| `config/bringup.yaml`    | the product's defaults of the launch arguments (its namespace)                                                       |
 | `launch/robot.launch.py` | odometry, localization, perception, mapping, navigation, control, health; driver with `robot_driver:=<pkg>[/<file>]` |
 | `launch/sim.launch.py`   | the same stack on dharma_sim (odometry external)                                                                     |
-| `robot_bringup/stack.py` | the composition: which package launch files, with which arguments                                                    |
 
-Details in the [package README](src/robot_bringup/README.md).
+Both launch files are thin: they call `robot()` and `sim()` of
+[dharma_bringup](https://github.com/DarmawanRobotics/dharma_bringup), which holds the
+composition. Details in the [package README](src/robot_bringup/README.md).
 
 ## Scripts
 
