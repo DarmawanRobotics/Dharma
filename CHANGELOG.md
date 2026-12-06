@@ -7,6 +7,14 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- The robot file describes the driver, the sensors and the odometry source: `config/robot.yaml`
+  states today's robot under `robot.driver`, `robot.sensors` (one LiDAR and one IMU called
+  `main`, each in its own section) and `robot.odometry` (FAST-LIO on `main`). The bringup
+  validates the description at launch (`bringup.robot_description`: a section of an unlisted
+  sensor, an unknown field, a missing topic or frame, odometry naming an unlisted sensor, and
+  sections besides `/**` and `bringup` stop the launch with the parameter named) and the start
+  line lists the LiDARs and the described odometry method. No node acts on it yet. The guide's
+  Robot Profile page documents the format; three example robots sit in the bringup's test data.
 - Health watches the driver's battery: the bringup adds `/<robot_ns>/battery:0.5:0` to the
   health monitor's `sensors.topics` (unless the stack file lists that topic already; a stack file
   without `sensors.topics` keeps `dharma_health`'s default lidar and odometry topics), so a driver

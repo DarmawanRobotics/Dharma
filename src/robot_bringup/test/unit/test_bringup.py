@@ -12,6 +12,7 @@ from robot_bringup import bringup
 BringupError = bringup.BringupError
 
 CONFIG = Path(__file__).resolve().parents[2] / 'config'
+DATA = Path(__file__).resolve().parent / 'data'
 
 
 def write(path: Path, data) -> str:
@@ -76,24 +77,73 @@ def test_load_params_rejects_broken_files(tmp_path):
 
 
 def test_shipped_robot_profile_is_valid():
-    profile = bringup.robot_profile(str(CONFIG / 'robot.yaml'))
+    profile, _ = bringup.robot_description(str(CONFIG / 'robot.yaml'))
     assert profile.kinematics == 'omni'
     assert profile.frames.base == 'base_link'
 
 
-def profile_file(tmp_path, robot: dict) -> str:
-    return write(tmp_path / 'robot.yaml', {'/**': {'ros__parameters': {'robot': robot}}})
+def test_shipped_robot_file_describes_one_lidar():
+    profile, sensors = bringup.robot_description(str(CONFIG / 'robot.yaml'))
+    assert [name for name, _ in sensors.lidars] == ['main']
+    assert sensors.lidar('main').topic == '/livox/lidar'
+    assert [name for name, _ in sensors.imus] == ['main']
+    assert profile.odometry.lidars == ('main',)
+    assert profile.odometry.imu == 'main'
+    assert profile.odometry.method == 'fast_lio'
+
+
+@pytest.mark.parametrize('name', ['airy2', 'livox3', 'ouster1'])
+def test_example_robots_are_valid(name):
+    profile, sensors = bringup.robot_description(str(DATA / f'{name}.yaml'))
+    assert profile.name == name
+    assert sensors.lidars
+
+
+def profile_file(tmp_path, robot: dict, **sections) -> str:
+    data = {'/**': {'ros__parameters': {'robot': robot}}, **sections}
+    return write(tmp_path / 'robot.yaml', data)
 
 
 def test_robot_profile_errors(tmp_path):
     with pytest.raises(BringupError, match='no robot'):
-        bringup.robot_profile(write(tmp_path / 'r.yaml', {'n': {'ros__parameters': {}}}))
+        bringup.robot_description(write(tmp_path / 'r.yaml', {'/**': {'ros__parameters': {}}}))
     with pytest.raises(BringupError, match=r'footprint\.frnt'):
-        bringup.robot_profile(profile_file(tmp_path, {'footprint': {'frnt': 0.3}}))
+        bringup.robot_description(profile_file(tmp_path, {'footprint': {'frnt': 0.3}}))
     with pytest.raises(BringupError, match='max_vx'):
-        bringup.robot_profile(profile_file(tmp_path, {'limits': {'max_vx': -1.0}}))
+        bringup.robot_description(profile_file(tmp_path, {'limits': {'max_vx': -1.0}}))
     with pytest.raises(BringupError, match='max_vy'):
-        bringup.robot_profile(profile_file(tmp_path, {'kinematics': 'diff'}))
+        bringup.robot_description(profile_file(tmp_path, {'kinematics': 'diff'}))
+
+
+def one_lidar(**odometry) -> dict:
+    lidar = {'main': {'topic': '/points', 'frame': 'lidar'}}
+    return {'sensors': {'lidars': ['main'], 'lidar': lidar}, 'odometry': odometry}
+
+
+def test_robot_description_errors(tmp_path):
+    unlisted = one_lidar()
+    unlisted['sensors']['lidar']['rear'] = {'topic': '/b', 'frame': 'rear'}
+    with pytest.raises(BringupError, match=r'robot\.sensors\.lidar\.rear\.topic'):
+        bringup.robot_description(profile_file(tmp_path, unlisted))
+    typo = one_lidar()
+    typo['sensors']['lidar']['main']['rate'] = 10.0
+    with pytest.raises(BringupError, match=r'robot\.sensors\.lidar\.main\.rate'):
+        bringup.robot_description(profile_file(tmp_path, typo))
+    with pytest.raises(BringupError, match="'rear'"):
+        bringup.robot_description(profile_file(tmp_path, one_lidar(lidars=['rear'])))
+    with pytest.raises(BringupError, match=r'robot\.sensors\.lidar\.main\.frame'):
+        missing = one_lidar()
+        del missing['sensors']['lidar']['main']['frame']
+        bringup.robot_description(profile_file(tmp_path, missing))
+
+
+def test_robot_file_holds_only_the_shared_and_bringup_sections(tmp_path):
+    bringup_section = {'ros__parameters': {'urdf': ''}}
+    path = profile_file(tmp_path, one_lidar(), bringup=bringup_section)
+    assert bringup.robot_description(path)[1].lidar('main').frame == 'lidar'
+    planner = {'ros__parameters': {'x': 1}}
+    with pytest.raises(BringupError, match='planner_node'):
+        bringup.robot_description(profile_file(tmp_path, one_lidar(), planner_node=planner))
 
 
 def test_flatten_and_merge():

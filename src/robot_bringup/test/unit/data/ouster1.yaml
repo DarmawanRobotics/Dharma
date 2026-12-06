@@ -1,0 +1,46 @@
+# One Ouster, another LiDAR-inertial odometry started by the product (example; vendor values
+# unverified).
+/**:
+  ros__parameters:
+    robot:
+      name: ouster1
+      driver:
+        namespace: robot
+        cmd_vel_topic: cmd_vel
+        cmd_vel_type: twist
+        odom_topic: odom
+        battery_topic: battery
+      sensors:
+        lidars: [main]
+        lidar:
+          main:
+            topic: /ouster/points
+            type: pointcloud2
+            frame: os_lidar
+            frame_policy: check
+            rate_hz: 10.0
+            stamp: header
+            required: true
+            lowest_beam_deg: -22.5
+        imus: [main]
+        imu:
+          main: {topic: /ouster/imu, frame: os_imu, rate_hz: 0.0}
+      odometry:
+        method: ""
+        params_file: ""
+        lidars: [main]
+        imu: main
+        mode: bridge
+        topic: /lio/odometry
+        rate_hz: 10.0
+        world_frame: lio_init
+        body_frame: lio_body
+        urdf_frame: os_imu
+        cloud_topic: /lio/cloud_body
+bringup:
+  ros__parameters:
+    urdf: my_robot_description/urdf/my_robot.urdf
+    launch:
+      - "my_base_driver/bringup.launch.py namespace:={namespace}"
+      - "ouster_ros/driver.launch.py sensor_hostname:=os-1.local viz:=false"
+      - "my_lio/lio.launch.py"

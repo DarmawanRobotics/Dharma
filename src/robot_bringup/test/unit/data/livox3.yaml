@@ -1,0 +1,56 @@
+# Three Livox Mid-360 (CustomMsg, one driver process), FAST-LIO on the front one (example).
+/**:
+  ros__parameters:
+    robot:
+      name: livox3
+      driver:
+        namespace: ""
+        cmd_vel_topic: /cmd_vel
+        cmd_vel_type: twist_stamped
+        odom_topic: /wheel/odom
+        battery_topic: ""
+      sensors:
+        lidars: [front, left, right]
+        lidar:
+          front:
+            topic: /livox/lidar_192_168_1_101
+            type: livox_custom
+            frame: livox_front
+            frame_policy: override
+            rate_hz: 10.0
+            stamp: header
+            required: true
+            lowest_beam_deg: -7.0
+          left:
+            topic: /livox/lidar_192_168_1_102
+            type: livox_custom
+            frame: livox_left
+            frame_policy: override
+            rate_hz: 10.0
+            stamp: header
+            required: true
+            lowest_beam_deg: -7.0
+          right:
+            topic: /livox/lidar_192_168_1_103
+            type: livox_custom
+            frame: livox_right
+            frame_policy: override
+            rate_hz: 10.0
+            stamp: header
+            required: true
+            lowest_beam_deg: -7.0
+        imus: [front]
+        imu:
+          front: {topic: /livox/imu_192_168_1_101, frame: livox_front_imu, rate_hz: 0.0}
+      odometry:
+        method: fast_lio
+        params_file: ""
+        lidars: [front]
+        imu: front
+bringup:
+  ros__parameters:
+    urdf: my_robot_description/urdf/my_robot.urdf
+    launch:
+      - "my_base_driver/bringup.launch.py"
+    run:
+      - "livox_ros_driver2 livox_ros_driver2_node -r __node:=livox_lidar_publisher -p xfer_format:=1 -p multi_topic:=1 -p publish_freq:=10.0 -p frame_id:=livox_frame -p user_config_path:={config}/livox_3x.json"

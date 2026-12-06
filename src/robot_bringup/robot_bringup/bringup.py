@@ -8,9 +8,11 @@ import tempfile
 
 import yaml
 
-from dharma_utils.config import ConfigError, build, entries
+from dharma_utils.config import ConfigError, build
 from dharma_utils.io import valid_name
-from dharma_utils.robot import RobotProfile
+from dharma_utils.robot import RobotProfile, Sensors
+from dharma_utils.robot.sensors import known_names
+from dharma_utils.robot.sensors import read as read_sensors
 
 DEFAULT_ROBOT_NS = 'robot'
 ODOMETRY_METHODS = ('fast_lio', 'leg_kilo', 'external')  # external: simulator, own estimator
@@ -22,6 +24,7 @@ DRIVER_RE = re.compile(
 DEFAULT_DRIVER_LAUNCH = 'bringup.launch.py'
 WILDCARD = '/**'
 ROBOT_PREFIX = 'robot.'
+BRINGUP_SECTION = 'bringup'  # launch-only facts of the robot file (no node reads it)
 
 
 class BringupError(ValueError):
@@ -113,19 +116,24 @@ def flatten(values: dict, prefix: str = '') -> dict:
     return flat
 
 
-def robot_profile(path: str) -> RobotProfile:
-    """Read and validate the robot profile (the robot.* parameters of the '/**' section)."""
+def robot_description(path: str) -> tuple[RobotProfile, Sensors]:
+    """Read and validate the robot file: the profile and the sensors of its '/**' section."""
     data = load_params(path)
+    others = sorted(set(data) - {WILDCARD, BRINGUP_SECTION})
+    if others:
+        raise BringupError(
+            f'{path}: sections {", ".join(others)}: a robot file holds "{WILDCARD}" and '
+            f'"{BRINGUP_SECTION}" only (node overrides go into the stack file)'
+        )
     params = flatten(data.get(WILDCARD, {}).get('ros__parameters', {}))
     values = {k: v for k, v in params.items() if k.startswith(ROBOT_PREFIX)}
     if not values:
         raise BringupError(f'{path}: no robot.* parameters under "{WILDCARD}"')
-    known = {entry.name for entry in entries(RobotProfile, ROBOT_PREFIX)}
-    unknown = sorted(set(values) - known)
+    unknown = sorted(set(values) - known_names(values, ROBOT_PREFIX))
     if unknown:
         raise BringupError(f'{path}: unknown robot parameters {", ".join(unknown)} (typo?)')
     try:
-        return build(RobotProfile, values, ROBOT_PREFIX)
+        return build(RobotProfile, values, ROBOT_PREFIX), read_sensors(values, ROBOT_PREFIX)
     except ConfigError as error:
         raise BringupError(f'{path}: {error}') from error
 

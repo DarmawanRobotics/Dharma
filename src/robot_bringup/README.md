@@ -5,16 +5,16 @@ package defaults, and one launch for the whole stack (plus the same stack on the
 
 ## Files
 
-| File                            |                                                                                                 |
-| ------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `config/robot.yaml`             | the robot profile, `/**: ros__parameters: robot: {...}` (kinematics, footprint, limits, frames) |
-| `config/stack.yaml`             | per-node overrides for this robot (only what differs from the package defaults)                 |
-| `config/sim.yaml`               | on top of `stack.yaml` in `sim.launch.py` (PointCloud2 input, sim topics, no true initial pose) |
-| `launch/robot.launch.py`        | the robot driver (optional) and the stack                                                       |
-| `launch/sim.launch.py`          | dharma_sim and the stack (odometry external, no camera)                                         |
-| `robot_bringup/stack.py`        | the composition: package launch files, their arguments, the nodes they start                    |
-| `robot_bringup/bringup.py`      | argument validation, the robot profile check, parameter file merging                            |
-| `robot_bringup/launch_utils.py` | the launch actions shared by both launch files                                                  |
+| File                            |                                                                                                                         |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `config/robot.yaml`             | the robot file, `/**: ros__parameters: robot: {...}` (kinematics, footprint, limits, frames; driver, sensors, odometry) |
+| `config/stack.yaml`             | per-node overrides for this robot (only what differs from the package defaults)                                         |
+| `config/sim.yaml`               | on top of `stack.yaml` in `sim.launch.py` (PointCloud2 input, sim topics, no true initial pose)                         |
+| `launch/robot.launch.py`        | the robot driver (optional) and the stack                                                                               |
+| `launch/sim.launch.py`          | dharma_sim and the stack (odometry external, no camera)                                                                 |
+| `robot_bringup/stack.py`        | the composition: package launch files, their arguments, the nodes they start                                            |
+| `robot_bringup/bringup.py`      | argument validation, the robot profile check, parameter file merging                                                    |
+| `robot_bringup/launch_utils.py` | the launch actions shared by both launch files                                                                          |
 
 ## Launch
 
@@ -27,7 +27,7 @@ ros2 launch robot_bringup sim.launch.py rviz:=true scenario:=person_crossing
 
 | Argument                       | Default (env)           |                                                                                                                                   |
 | ------------------------------ | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `robot_params`                 | `config/robot.yaml`     | robot profile file                                                                                                                |
+| `robot_params`                 | `config/robot.yaml`     | robot file (profile, driver, sensors, odometry)                                                                                   |
 | `params_file`                  |                         | parameters on top of `config/stack.yaml`                                                                                          |
 | `use_sim_time` / `log_level`   | / `info`                |                                                                                                                                   |
 | `robot_ns`                     | `robot` (`ROBOT_NS`)    | driver namespace: `/<ns>/cmd_vel`, `/<ns>/odom`, `/<ns>/battery`                                                                  |
@@ -43,8 +43,10 @@ ros2 launch robot_bringup sim.launch.py rviz:=true scenario:=person_crossing
 
 What the launch does:
 
-1. Validates every argument and the robot profile (`dharma_utils.robot.RobotProfile`: unknown
-   names and out-of-range values stop the launch with the reason).
+1. Validates every argument and the robot file (`dharma_utils.robot.RobotProfile` and the
+   sensor sections of `dharma_utils.robot.sensors`: unknown names, out-of-range values, a section
+   of an unlisted sensor, and sections besides `/**` and `bringup` stop the launch with the
+   reason); the start line names the described LiDARs and odometry method.
 2. Merges `config/stack.yaml` (+ `config/sim.yaml`) and `params_file` into one parameter file
    (later wins, parameter by parameter), adds every started node to the health monitor's
    `nodes.expected` (names already listed there, e.g. the driver's, are kept) and the driver's

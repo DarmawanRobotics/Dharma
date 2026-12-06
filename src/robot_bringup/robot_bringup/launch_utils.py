@@ -27,7 +27,7 @@ PACKAGE = 'robot_bringup'
 
 # name -> (environment variable or None, default, description)
 ARGUMENTS = {
-    'robot_params': (None, '', 'robot profile (robot.* parameters); empty: config/robot.yaml'),
+    'robot_params': (None, '', 'robot file (profile, sensors, driver); empty: config/robot.yaml'),
     'params_file': (None, '', 'parameters on top of config/stack.yaml; empty: none'),
     'use_sim_time': (None, '', 'true | false; empty: from the parameter files'),
     'log_level': (None, 'info', 'debug, info, warn, error'),
@@ -76,7 +76,7 @@ def resolve(arg, sim: bool = False):
     """Validate the arguments and merge the parameter files; return (Options, log actions)."""
     robot_params = bringup.existing_file('robot_params', arg('robot_params'))
     robot_params = robot_params or share(PACKAGE, 'config', 'robot.yaml')
-    profile = bringup.robot_profile(robot_params)
+    profile, sensors = bringup.robot_description(robot_params)
     files = [share(PACKAGE, 'config', 'stack.yaml')]
     if sim:
         files.append(share(PACKAGE, 'config', 'sim.yaml'))
@@ -100,6 +100,8 @@ def resolve(arg, sim: bool = False):
     notes = [
         LogInfo(
             msg=f'{PACKAGE}: robot {profile.name} ({profile.kinematics}), ns /{options.robot_ns}, '
+            f'lidars {", ".join(name for name, _ in sensors.lidars) or "none"}, '
+            f'described odometry {profile.odometry.method or "none"}, '
             f'odometry {options.odometry}, site {options.site or "(from files)"}, '
             f'parameters {robot_params}, {used}'
         ),

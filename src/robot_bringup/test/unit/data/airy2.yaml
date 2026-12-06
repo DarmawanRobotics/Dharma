@@ -1,0 +1,49 @@
+# Two RoboSense Airy, an IMU inside each, FAST-LIO on the front one (example; vendor values
+# unverified).
+/**:
+  ros__parameters:
+    robot:
+      name: airy2
+      driver:
+        namespace: robot
+        cmd_vel_topic: cmd_vel
+        cmd_vel_type: twist
+        odom_topic: odom
+        battery_topic: battery
+      sensors:
+        lidars: [front, rear]
+        lidar:
+          front:
+            topic: /front/rslidar_points
+            type: pointcloud2
+            frame: front_lidar
+            frame_policy: check
+            rate_hz: 10.0
+            stamp: header
+            required: true
+            lowest_beam_deg: 0.0
+          rear:
+            topic: /rear/rslidar_points
+            type: pointcloud2
+            frame: rear_lidar
+            frame_policy: check
+            rate_hz: 10.0
+            stamp: header
+            required: true
+            lowest_beam_deg: 0.0
+        imus: [front]
+        imu:
+          front: {topic: /front/rslidar_imu, frame: front_lidar_imu, rate_hz: 0.0}
+      odometry:
+        method: fast_lio
+        params_file: my_robot_bringup/config/fast_lio_airy.yaml
+        lidars: [front]
+        imu: front
+bringup:
+  ros__parameters:
+    urdf: my_robot_description/urdf/my_robot.urdf
+    launch:
+      - "my_base_driver/bringup.launch.py namespace:={namespace}"
+    run:
+      - "rslidar_sdk rslidar_sdk_node -r __node:=front_lidar_driver -p config_path:={config}/airy_front.yaml"
+      - "rslidar_sdk rslidar_sdk_node -r __node:=rear_lidar_driver -p config_path:={config}/airy_rear.yaml"
