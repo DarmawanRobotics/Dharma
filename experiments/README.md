@@ -28,6 +28,17 @@ python3 -m pytest experiments/test           # smoke tests, one seed (about 1 mi
 make -C docs paper                           # the paper with the regenerated tables
 ```
 
+The same tests hold a dead-code check: `test_dead_code.py` reads the `__all__` of every
+`dharma_utils` subpackage and fails when a name has no caller in the stack, the bringup, the
+experiments or the scripts (tests and the defining module do not count). Only a file that
+imports the name from `dharma_utils`, or from a module that imported it from there, counts as a
+caller: `node.get_logger()` (rclpy) is no caller of `log.get_logger`. A name kept on purpose goes
+into `ALLOWED` in `common/dead_code.py` with its reader or the tracked pull request that brings
+one; a dead name that waits for its removal from `dharma_utils` goes into `REMOVE`. An entry of
+either list that gains a caller or leaves `__all__` fails the check, so both lists only shrink.
+The check reads the checkouts as they are: a stack pull request that removes the last caller of
+a name turns this hub check red, and local uncommitted work changes its result.
+
 `run_all.py` writes `results/<experiment>.csv` (one row per run, every seed), then
 `report.py` writes `docs/paper/tables/e*.tex` (the tables), `docs/paper/tables/results.tex`
 (the numbers quoted in the text) and `docs/paper/figures/e3_error.pdf`. Every run is

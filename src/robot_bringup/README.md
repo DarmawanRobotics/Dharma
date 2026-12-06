@@ -44,7 +44,9 @@ ros2 launch robot_bringup sim.launch.py rviz:=true scenario:=person_crossing
 What the launch does:
 
 1. Validates every argument and the robot profile (`dharma_utils.robot.RobotProfile`: unknown
-   names and out-of-range values stop the launch with the reason).
+   names and out-of-range values stop the launch with the reason). A field that must be measured
+   (`base_height`, the footprint and the limits, `bringup.MEASURED`) and is missing from
+   `robot_params` stops the launch too; the error names every missing one.
 2. Merges `config/stack.yaml` (+ `config/sim.yaml`) and `params_file` into one parameter file
    (later wins, parameter by parameter), adds every started node to the health monitor's
    `nodes.expected` (names already listed there, e.g. the driver's, are kept) and the driver's

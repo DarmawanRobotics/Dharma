@@ -1,0 +1,70 @@
+"""The template's robot file and the Robot Profile guide name the fields that must be measured."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import re
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+ROBOT = ROOT / 'src' / 'robot_bringup' / 'config' / 'robot.yaml'
+GUIDE = (ROOT / 'docs' / 'guide' / 'Robot-Profile.md').read_text(encoding='utf-8')
+MEASURED = (
+    'base_height',
+    'footprint.front',
+    'footprint.rear',
+    'footprint.half_width',
+    'limits.max_vx',
+    'limits.max_vy',
+    'limits.max_wz',
+    'limits.max_accel',
+    'limits.max_decel',
+    'limits.max_yaw_accel',
+    'limits.reaction_time',
+)
+BRAKING = ('max_decel', 'max_yaw_accel', 'reaction_time')
+
+
+def leaf_lines(text: str) -> dict[str, str]:
+    """Return each 'key: value' line of the robot block by its key."""
+    return {m.group(1): m.group(0) for m in re.finditer(r'(?m)^ +(\w+): +\S.*$', text)}
+
+
+def section(text: str, heading: str) -> str:
+    """Return the body of a '## heading' section of the guide."""
+    match = re.search(rf'(?ms)^## {re.escape(heading)}\n(.*?)(?=^## |\Z)', text)
+    assert match, f'no "## {heading}" section'
+    return match.group(1)
+
+
+def test_the_robot_file_sets_every_measured_field():
+    robot = yaml.safe_load(ROBOT.read_text(encoding='utf-8'))['/**']['ros__parameters']['robot']
+    for name in MEASURED:
+        value = robot
+        for key in name.split('.'):
+            value = value[key]
+        assert isinstance(value, (int, float)), name
+
+
+def test_every_measured_field_is_marked_in_the_robot_file():
+    lines = leaf_lines(ROBOT.read_text(encoding='utf-8'))
+    for name in MEASURED:
+        assert '# measured' in lines[name.split('.')[-1]], name
+
+
+def test_the_braking_fields_point_to_the_brake_test():
+    text = ROBOT.read_text(encoding='utf-8')
+    lines = leaf_lines(text)
+    for name in BRAKING:
+        assert 'brake test' in lines[name], name
+    assert 'scripts/brake_test.py' in text
+
+
+def test_the_guide_names_the_required_fields_and_what_a_missing_one_does():
+    required = section(GUIDE, 'Required fields')
+    for name in MEASURED:
+        assert f'`robot.{name}`' in required, name
+    assert 'the bringup does not launch' in required
+    assert 'names every missing field' in required
+    assert 'node that moves the robot does not start' not in required  # not on main yet
