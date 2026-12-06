@@ -19,6 +19,7 @@ METHODS = ('fast_lio', 'leg_kilo', 'external')  # external: simulator or another
 RESPAWN_DELAY_SEC = 3.0
 MONITOR = 'odometry_monitor_node'
 FAST_LIO = 'fastlio_mapping_node'
+GATE = 'odometry_gate'  # the node of wait_still
 
 
 def config_file(name: str) -> str:
@@ -72,8 +73,9 @@ def leg_kilo_config(path: str, backend: bool) -> str:
 
 def estimator(arg, method: str, files: list[str], common: dict, namespace: str) -> list:
     """Return the estimator node of the method (none for external)."""
-    # the gate runs at the root namespace: the node's namespace goes to the node only
-    prefix = gate_prefix(arg, [dl.defaults_file(files[0]), *files[1:]])
+    # the gate runs at the root namespace: the node's namespace goes to the node only; on Foxy
+    # every file becomes a copy for the gate, so its '/**/odometry_gate' sections reach it too
+    prefix = gate_prefix(arg, dl.parameters(GATE, files[0], files[1:], namespace=''))
     save_map = flag(arg, 'save_map')
     if method == 'fast_lio':
         tuned = existing('fast_lio_params_file', arg('fast_lio_params_file'))

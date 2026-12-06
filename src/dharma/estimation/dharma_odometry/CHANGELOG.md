@@ -57,6 +57,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- On Foxy a `/**/odometry_gate` section in the robot, params or site file did not reach the
+  `wait_still` gate: only the defaults were rewritten for Foxy, the other files were passed as
+  written and Foxy matches only `/**` and full names. Every file now goes through
+  `dharma_utils.ros.launch.parameters` for `odometry_gate`, so on Foxy the gate gets a copy of
+  each with its section resolved in file order; the site file still wins.
 - A tilted or upside-down IMU held the start forever (`wait_still`: "tilted 180.0 deg") and made
   the monitor report odom tilted, because both took the IMU axes for the estimator body axes.
   With `robot.odometry.urdf_frame` set, they now rotate every IMU sample into that frame by the
