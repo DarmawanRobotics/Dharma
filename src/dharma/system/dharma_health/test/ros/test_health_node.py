@@ -241,6 +241,26 @@ def test_driver_contract_names_topic_type_and_qos():
         stop_rig(rig)
 
 
+def test_invalid_driver_topic_is_named_and_status_still_published():
+    """A typo in robot.driver names the topic instead of stopping health/status."""
+    overrides = [
+        Parameter('driver.enabled', value=True),
+        Parameter('robot.driver.namespace', value='health_bad_driver'),
+        Parameter('robot.driver.cmd_vel_topic', value='cmd vel'),
+        Parameter('robot.driver.odom_topic', value=''),
+        Parameter('robot.driver.battery_topic', value=''),
+    ]
+    rig = start_rig('health_bad_driver', overrides=overrides)
+    try:
+        assert rig.spin_until(lambda: rig.diagnostic('driver:cmd_vel') is not None)
+        diag = rig.diagnostic('driver:cmd_vel')
+        assert diag.level == DiagnosticStatus.ERROR
+        assert 'cannot read /health_bad_driver/cmd vel' in diag.message
+        assert rig.status.last is not None and rig.status.last.level == HealthStatus.ERROR
+    finally:
+        stop_rig(rig)
+
+
 def test_endpoint_qos_on_every_distro():
     """Foxy names the policies RMW_QOS_POLICY_*: compare members, not names."""
     qos = QoSProfile(

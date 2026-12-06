@@ -136,3 +136,13 @@ def test_every_problem_in_one_finding():
     c.observe('/robot/cmd_vel', [MUX], [stamped])
     message = only(c.run(1.0)).message
     assert 'uses geometry_msgs/msg/TwistStamped' in message and 'QoS incompatible' in message
+
+
+def test_a_topic_the_graph_cannot_read_is_named():
+    c = check(CMD)
+    c.unreadable(CMD.topic, "topic name '/robot/cmd vel' is invalid")
+    issue = only(c.run(1.0))
+    assert issue.level is Level.ERROR and issue.name == 'driver:cmd_vel'
+    assert "cannot read /robot/cmd_vel: topic name '/robot/cmd vel' is invalid" in issue.message
+    c.observe(CMD.topic, [], [DRIVER])
+    assert only(c.run(1.0)).level is Level.OK

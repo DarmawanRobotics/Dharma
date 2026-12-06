@@ -184,8 +184,12 @@ class HealthMonitorNode(DharmaNode):
     def _observe_driver(self, check: DriverCheck):
         """Feed the endpoints of every driver topic and the topics of the graph."""
         for item in check.items:
-            publishers = self.get_publishers_info_by_topic(item.topic)
-            subscriptions = self.get_subscriptions_info_by_topic(item.topic)
+            try:
+                publishers = self.get_publishers_info_by_topic(item.topic)
+                subscriptions = self.get_subscriptions_info_by_topic(item.topic)
+            except Exception as error:  # an invalid name raises, the type differs by distro
+                check.unreadable(item.topic, str(error))
+                continue
             check.observe(item.topic, map(endpoint, publishers), map(endpoint, subscriptions))
         check.topics(dict(self.get_topic_names_and_types()))
 

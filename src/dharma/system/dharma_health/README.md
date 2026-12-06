@@ -41,19 +41,19 @@ The control mux scales every command by `speed_scale` with `use_health_limit: tr
 
 ## Checks
 
-| Item (diagnostic name)                                       | WARN                                                                                                                          | ERROR                                                |
-| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| `sensor:<topic>`                                             | not published; below `rate_tolerance` × `min_hz`; header stamps older than `max_age_sec` or ahead of the clock (clock offset) |                                                      |
-| `state:odometry`                                             | `INITIALIZING`, `DEGRADED`; no or stale status                                                                                | `LOST`                                               |
-| `state:localization`                                         | `NONE` (not localized), `UNCERTAIN`; no or stale status                                                                       |                                                      |
-| `state:control`                                              | no or stale status                                                                                                            | e-stop engaged; field `STALE` or `BLIND`             |
-| `state:safety_scan`                                          | some sectors blocked; none received during the start-up grace                                                                 | stale, blind (every sector blocked)                  |
-| `node:<fully qualified name>`                                | not running yet (start-up grace); running twice                                                                               | not running                                          |
-| `tf:<parent>-><child>`                                       | late (cause: `clock`, `load`), ahead of the clock; a required edge stopped, gone or missing                                   |                                                      |
-| `tf:chain <odom>-><base>`                                    | no transform, or older than `tf.max_age_sec`                                                                                  |                                                      |
-| `system:temperature`, `memory`, `disk`, `load`, `cpu`, `gpu` | above (disk: below) the limit; **unreadable** (never silently OK)                                                             |                                                      |
-| `driver:cmd_vel`, `driver:odom`, `driver:battery`            | during the start-up grace: what an error says                                                                                 | no driver on the topic, wrong type, incompatible QoS |
-| `clock:ntp` (optional)                                       | `chronyc tracking` offset above `max_offset_sec`, not synchronised, command failed                                            |                                                      |
+| Item (diagnostic name)                                       | WARN                                                                                                                          | ERROR                                                                    |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `sensor:<topic>`                                             | not published; below `rate_tolerance` × `min_hz`; header stamps older than `max_age_sec` or ahead of the clock (clock offset) |                                                                          |
+| `state:odometry`                                             | `INITIALIZING`, `DEGRADED`; no or stale status                                                                                | `LOST`                                                                   |
+| `state:localization`                                         | `NONE` (not localized), `UNCERTAIN`; no or stale status                                                                       |                                                                          |
+| `state:control`                                              | no or stale status                                                                                                            | e-stop engaged; field `STALE` or `BLIND`                                 |
+| `state:safety_scan`                                          | some sectors blocked; none received during the start-up grace                                                                 | stale, blind (every sector blocked)                                      |
+| `node:<fully qualified name>`                                | not running yet (start-up grace); running twice                                                                               | not running                                                              |
+| `tf:<parent>-><child>`                                       | late (cause: `clock`, `load`), ahead of the clock; a required edge stopped, gone or missing                                   |                                                                          |
+| `tf:chain <odom>-><base>`                                    | no transform, or older than `tf.max_age_sec`                                                                                  |                                                                          |
+| `system:temperature`, `memory`, `disk`, `load`, `cpu`, `gpu` | above (disk: below) the limit; **unreadable** (never silently OK)                                                             |                                                                          |
+| `driver:cmd_vel`, `driver:odom`, `driver:battery`            | during the start-up grace: what an error says                                                                                 | no driver on the topic, wrong type, incompatible QoS, invalid topic name |
+| `clock:ntp` (optional)                                       | `chronyc tracking` offset above `max_offset_sec`, not synchronised, command failed                                            |                                                                          |
 
 - **Stamps, not only rates.** Topics are subscribed raw: the header stamp is read from the
   serialized bytes, so a point cloud is never deserialised. A 10 Hz topic with 2 s old stamps
@@ -79,8 +79,10 @@ The control mux scales every command by `speed_scale` with `use_health_limit: tr
   or `TwistStamped`, `nav_msgs/Odometry`, `sensor_msgs/BatteryState`); every publisher must
   serve every subscription (a reliable subscription to a best-effort publisher, or a transient
   local one to a volatile publisher, receives nothing). A missing driver names a topic with the
-  same last segment if one exists: `no driver subscribes /robot/cmd_vel (found /cmd_vel)`. An
-  empty topic is not checked; `driver.enabled: false` turns the check off.
+  same last segment if one exists: `no driver subscribes /robot/cmd_vel (found /cmd_vel)`. A
+  topic the graph rejects, such as `cmd vel`, is reported as `cannot read <topic>: <reason>`
+  and the other checks are still published. An empty topic is not checked;
+  `driver.enabled: false` turns the check off.
 - A limit of 0 turns a system reading off. An empty state topic turns that check off.
 - Products add checks without forking: a `Check` subclass registered as an entry point in the
   group `dharma_health.checks`, named in `extra_checks`.

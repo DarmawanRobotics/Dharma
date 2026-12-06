@@ -65,10 +65,17 @@ class DriverCheck(Check):
         self.grace_until = grace_until
         self.endpoints: dict[str, tuple[list[Endpoint], list[Endpoint]]] = {}
         self.known: dict[str, list[str]] = {}
+        self.errors: dict[str, str] = {}
 
     def observe(self, topic: str, publishers, subscriptions):
         """Store the endpoints of a driver topic (get_*_info_by_topic)."""
         self.endpoints[topic] = (list(publishers), list(subscriptions))
+        self.errors.pop(topic, None)
+
+    def unreadable(self, topic: str, reason: str):
+        """Record that the graph could not be asked about a topic, e.g. an invalid name."""
+        self.endpoints.pop(topic, None)
+        self.errors[topic] = reason
 
     def topics(self, names_and_types: dict):
         """Store every topic of the graph, to name a likely intended one."""
@@ -89,6 +96,8 @@ class DriverCheck(Check):
         return findings
 
     def _problems(self, item: Contract) -> list[str]:
+        if item.topic in self.errors:
+            return [f'cannot read {item.topic}: {self.errors[item.topic]}']
         publishers, subscriptions = self.endpoints.get(item.topic, ([], []))
         driver = subscriptions if item.driver_subscribes else publishers
         problems = []
