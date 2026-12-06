@@ -15,9 +15,10 @@ health_monitor_node:
     # sensors.topics ("topic:min_hz[:max_age_sec]") and degradation.rules are not set here:
     # robot.launch.py watches every LiDAR of the robot file at half its rate_hz and the
     # estimator's odometry at 0.8 of its rate_hz (sensor:<topic>=0.5 in the rules), keeps
-    # dharma_health's other rules, and adds /<robot_ns>/battery:0.5:0 (a missing battery is a
-    # warning at full speed). Set a list here to change an entry; listed entries win. The tmux
-    # robot layout starts health without the bringup and keeps dharma_health's defaults.
+    # dharma_health's other rules, and adds robot.driver.battery_topic as <topic>:0.5:0 (a
+    # missing battery is a warning at full speed; none when the topic is empty). Set a list here
+    # to change an entry; listed entries win. The tmux robot layout starts health without the
+    # bringup and keeps dharma_health's defaults.
     nodes:
       # The bringup adds every node it starts; list the robot driver's nodes here.
       expected: [""]
