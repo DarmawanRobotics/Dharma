@@ -180,3 +180,10 @@ A product made from the template before the composition moved to
    `/etc/<service>/robot.env` (`scripts/setup.sh check service` names them), so the service starts
    with the launch defaults. If the maps live in `~/sites`, keep `SITES_DIR` there on purpose or
    move them to `~/dharma/map`.
+10. If the robot docks, rename the docking hooks in `config/stack.yaml` (and `config/sim.yaml`):
+    `hooks.sit`, `hooks.charge` and `hooks.stand` become `hooks.engage`, `hooks.start_charge` and
+    `hooks.release`, `hooks.sit_settle_sec` and `hooks.stand_settle_sec` become
+    `hooks.engage_settle_sec` and `hooks.release_settle_sec`; `docking_node` refuses to start
+    with an old name. Then set `docking: true` at the top of `config/bringup.yaml` (both launch
+    files read it), so the stack keeps starting `docking_node` once `dharma_bringup` leaves
+    docking off by default.

@@ -111,6 +111,59 @@ def test_shipped_overrides_differ_from_the_defaults(name, below):
     assert sorted(allowed - set(testing.restated(overrides, defaults))) == []
 
 
+@pytest.mark.parametrize('name', ['stack.yaml', 'sim.yaml'])
+def test_shipped_files_use_no_old_docking_name(name):
+    from dharma_navigation.core.config.docking import RENAMED
+
+    section = bringup.load_params(str(CONFIG / name)).get(stack.DOCKING_NODE, {})
+    params = bringup.flatten(section.get('ros__parameters', {}))
+    assert sorted(set(params) & set(RENAMED)) == []
+
+
+def sim_docking(bringup_file: Path) -> bool:
+    """Return whether sim.launch.py starts docking_node with bringup_file, as sim() resolves it."""
+    try:
+        from dharma_bringup.product import product_defaults
+    except ImportError:  # dharma_bringup before product.py
+        from dharma_bringup.bringup import product_defaults
+    sim_own = {name: type(default) for name, (default, _) in launch.SIM_OWN.items()}
+    shared, block = product_defaults(str(bringup_file), launch.SIM_ARGUMENTS, sim_own)
+    value = {**shared, **block}.get('docking', stack.Options().docking)
+    return bringup.truthy(value)
+
+
+def check_sim_docking(bringup_file: Path, sim_file: Path) -> None:
+    """Fail when the simulator docks without a charging confirmation."""
+    if not sim_docking(bringup_file):
+        return  # a product may leave docking off on the simulator
+    params = bringup.load_params(str(sim_file))[stack.DOCKING_NODE]['ros__parameters']
+    assert params['charge.confirm_timeout_sec'] > 0  # the simulated battery reports charging
+
+
+@pytest.mark.skipif(PACKAGE != 'robot_bringup', reason='the template only')
+def test_the_template_docks_on_the_simulator():
+    assert sim_docking(CONFIG / 'bringup.yaml')
+
+
+def test_simulator_docking_has_its_charging_confirmation():
+    check_sim_docking(CONFIG / 'bringup.yaml', CONFIG / 'sim.yaml')
+
+
+@pytest.mark.parametrize(
+    ('text', 'docks'),
+    [
+        ('fiducials_detector: aruco\n', stack.Options().docking),  # dharma_bringup's default
+        ('docking: false\n', False),  # the top-level key reaches the simulator too
+        ('docking: false\nsim:\n  docking: true\n', True),  # the sim block wins
+        ('sim:\n  docking: false\n', False),
+    ],
+)
+def test_the_simulator_docks_as_the_launch_resolves_it(tmp_path, text, docks):
+    product = tmp_path / 'bringup.yaml'
+    product.write_text(text)
+    assert sim_docking(product) is docks
+
+
 def test_the_shipped_files_configure_only_known_nodes():
     data = bringup.merge_files([str(CONFIG / 'stack.yaml'), str(CONFIG / 'sim.yaml')])
     assert bringup.unknown_sections(data, stack.known_sections()) == []
