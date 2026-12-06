@@ -194,9 +194,10 @@ class LocalizationNode(DharmaNode):
     # ---------------------------------------------------------------- outputs
 
     def publish_status(self):
-        """Publish localization/status (latched; also once a second)."""
+        """Publish localization/status (latched; also once a second); stale odometry shows."""
+        problem = self.odometry.problem()
         with self.lock:
-            status = self.localizer.status(self.now())
+            status = self.localizer.status(self.now(), problem)
         self.status_pub.publish(status_msg(status, self.get_clock().now().to_msg(), self.map))
 
     def publish_pose(self):

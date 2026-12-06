@@ -203,10 +203,11 @@ class Localizer:
         self.set_tags(merged)
         return True, f'saved {len(good)} tag(s) to {path}\n' + '\n'.join(lines)
 
-    def status(self, now: float) -> Status:
-        """Return the current status."""
-        est = self.estimator
+    def status(self, now: float, odometry: str = '') -> Status:
+        """Return the status; an odometry problem becomes the message and makes it UNCERTAIN."""
+        est, message = self.estimator, odometry or self.message
         if not est.localized:
-            return Status(State.NONE, '', math.inf, math.inf, math.inf, self.message)
+            return Status(State.NONE, '', math.inf, math.inf, math.inf, message)
         since = max(0.0, now - est.corrected_at)
-        return Status(est.state, est.source, est.sigma_xy, est.sigma_yaw, since, self.message)
+        state = State.UNCERTAIN if odometry else est.state
+        return Status(state, est.source, est.sigma_xy, est.sigma_yaw, since, message)

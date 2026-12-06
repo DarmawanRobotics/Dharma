@@ -49,10 +49,20 @@ How odometry reaches the node is `robot.odometry.mode`, from the robot descripti
 | -------- | ------------------------------------------------------------- | ----------------------------------------- |
 | `bridge` | the estimator's own TF edge `lio_odom_frame → lio_body_frame` | the leveled static bridge above (default) |
 | `tf`     | `odom → base_link` already on TF (the robot's own odometry)   | no static transform; no IMU, no leveling  |
+| `topic`  | a `nav_msgs/Odometry` topic (`robot.odometry.topic`)          | `odom → base_link` on `/tf`, at its stamp |
 
-In mode `tf` the `lio_*` frames, `imu_frame` and `leveling.*` are not used, and an
-`odometry/restarted` only resets `map → odom`. Mode `topic` is not built yet: the node refuses to
-start and names the parameter.
+In modes `tf` and `topic` the `lio_*` frames, `imu_frame` and `leveling.*` are not used, and an
+`odometry/restarted` only resets `map → odom`. In mode `topic` the node reads
+`robot.odometry.topic`, or the driver's odometry (`robot.driver.namespace` and `odom_topic`, so
+`/robot/odom` by default) when it is empty; with both empty it refuses to start and names the
+parameter. The pose of each message is broadcast as `odom → base_link` (the robot frames) at the
+message stamp, or now when the stamp is zero. Other frames in the message are taken as the robot
+frames with a warning, so nothing else may broadcast `odom → base_link`. A message with a
+non-finite position, or an orientation that is not finite or not a unit quaternion (an unset,
+all-zero one included), is dropped with a warning and never reaches `/tf`. When no valid message
+has arrived for 5 periods of `robot.odometry.rate_hz` (1 s when it is `0`), the odometry is
+stale: the node logs an error, stops tracking until messages resume, and `localization/status`
+reports `UNCERTAIN` (`NONE` while not localized) with a message that names the topic.
 
 | Interface                      | Type                                            |                                                                                   |
 | ------------------------------ | ----------------------------------------------- | --------------------------------------------------------------------------------- |
@@ -67,6 +77,7 @@ start and names the parameter.
 | `odometry/restarted`           | `std_msgs/Empty`                                | the odometry started over: `map → odom` and the level are void                    |
 | `initialpose`                  | `geometry_msgs/PoseWithCovarianceStamped`       | RViz 2D Pose Estimate (operator, trusted, no gate)                                |
 | `livox/imu`                    | `sensor_msgs/Imu`                               | leveling (`leveling.imu_topic`), mode `bridge` only                               |
+| `/robot/odom`                  | `nav_msgs/Odometry`                             | odometry (`robot.odometry.topic`, else the driver's), mode `topic` only           |
 | `map`, `cloud_registered_body` | `OccupancyGrid`, `PointCloud2`                  | scan matching, only with `scan_match.enabled` (`scan_match.cloud_topic`)          |
 
 `record_tags` writes site anchors, so it refuses unless the state is `LOCALIZED`, and it never
@@ -128,7 +139,9 @@ parameter has a description, a unit and a range: `ros2 param describe /localizat
 | -------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------- |
 | `sites_dir`                                              | `~/dharma/map` (`dharma_utils.io.SITES_DIR`) | `load_tags` paths must resolve inside                   |
 | `tags_file`                                              | `""`                                         | tags file at start (`~` and `$VAR` expanded)            |
-| `robot.odometry.mode`                                    | `bridge`                                     | `bridge` or `tf`, see [Node](#node)                     |
+| `robot.odometry.mode`                                    | `bridge`                                     | `bridge`, `tf` or `topic`, see [Node](#node)            |
+| `robot.odometry.topic`                                   | `""`                                         | mode `topic`; empty: the driver's odometry              |
+| `robot.odometry.rate_hz`                                 | `0`                                          | mode `topic`: stale after 5 periods; `0`: after 1 s     |
 | `lio_odom_frame`, `lio_body_frame`, `imu_frame`          | `camera_init`, `body`, `livox_imu_frame`     | the bridge; IMU samples are turned into `imu_frame`     |
 | `publish_hz`, `pose_hz`                                  | `20`, `10`                                   | `map → odom`, `localization/pose`                       |
 | `assume_start_origin`                                    | `false`                                      | the odometry origin is the map origin at start          |
