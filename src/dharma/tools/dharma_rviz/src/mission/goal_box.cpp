@@ -19,6 +19,12 @@ namespace
 constexpr std::chrono::milliseconds kGoToTimeout{20000};
 constexpr double kDegToRad = 0.017453292519943295;
 
+/// A tf frame name without its leading '/': "/map" and "map" name the same frame.
+std::string bareFrame(const std::string & frame)
+{
+  return !frame.empty() && frame.front() == '/' ? frame.substr(1) : frame;
+}
+
 QDoubleSpinBox * makeSpin(double limit, int decimals, const QString & suffix)
 {
   auto * spin = new QDoubleSpinBox;
@@ -85,6 +91,10 @@ void GoalBox::setEstop(bool estop)
 void GoalBox::onStatus(const dharma_interfaces::msg::PlannerStatus & msg)
 {
   staleness_.touch(RosPanel::nowSec());
+  if (!msg.header.frame_id.empty()) {
+    map_frame_ = bareFrame(msg.header.frame_id);
+    map_frame_known_ = true;
+  }
   summary_ = plannerStateName(msg.state);
   if (msg.path_length > 0.0f) {
     summary_ += "  " + formatValue(msg.remaining, 1, "m") + " of " +
@@ -98,14 +108,16 @@ void GoalBox::onStatus(const dharma_interfaces::msg::PlannerStatus & msg)
 
 void GoalBox::onGoalPose(const geometry_msgs::msg::PoseStamped & msg)
 {
-  // planner/go_to reads x, y and yaw in the map frame: a pose in any other frame would send the
-  // robot to the wrong place, so it is refused (an empty frame counts as map).
-  const std::string & frame = msg.header.frame_id;
-  if (!frame.empty() && frame != "map") {
+  // planner/go_to reads x, y and yaw in its map frame, which comes from the robot profile and
+  // arrives in the planner/status header: a pose in any other frame would send the robot to the
+  // wrong place, so it is refused (an empty frame counts as the map frame).
+  const std::string frame = bareFrame(msg.header.frame_id);
+  if (!frame.empty() && frame != map_frame_) {
+    const std::string assumed = map_frame_known_ ? "" : " (assumed: no planner/status yet)";
     RosPanel::setStatus(
       reply_label_,
-      "goal in frame '" + frame + "' refused: Go To takes map poses (set the fixed " +
-        "frame to map)",
+      "goal in frame '" + frame + "' refused: Go To takes poses in the planner's map frame '" +
+        map_frame_ + "'" + assumed + "; set the fixed frame to it",
       Tone::Bad);
     return;
   }
@@ -113,7 +125,8 @@ void GoalBox::onGoalPose(const geometry_msgs::msg::PoseStamped & msg)
   x_spin_->setValue(msg.pose.position.x);
   y_spin_->setValue(msg.pose.position.y);
   yaw_spin_->setValue(yawOf(q.x, q.y, q.z, q.w) / kDegToRad);
-  RosPanel::setStatus(reply_label_, "goal from 2D Goal Pose (map): press Go", Tone::Neutral);
+  RosPanel::setStatus(
+    reply_label_, "goal from 2D Goal Pose (" + map_frame_ + "): press Go", Tone::Neutral);
 }
 
 void GoalBox::tick(double now_sec)
