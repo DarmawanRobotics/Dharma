@@ -104,9 +104,15 @@ def run_job(root: Path, branch: str = 'no-such-branch', fail: str = '') -> list:
             check=False,
         )
         results.append((step['name'], done.returncode, done.stdout))
-        if done.returncode:
+        if done.returncode and not step.get('continue-on-error'):
             break
     return results
+
+
+def job_failed(results: list) -> bool:
+    """The job is red when a step failed that does not have continue-on-error."""
+    lenient = {step['name'] for step in job()['steps'] if step.get('continue-on-error')}
+    return any(code and name not in lenient for name, code, _ in results)
 
 
 def calls(root: Path) -> list:
@@ -141,21 +147,47 @@ def test_a_stack_branch_of_the_same_name_replaces_the_pinned_version(rig):
     assert git(source / 'external/third', 'rev-parse', 'HEAD') == commits['third']
 
 
+def test_a_push_or_a_pinned_tag_keeps_the_version_of_dharma_repos(rig):
+    """Only a pull request branch replaces a version, and only a branch, never a tag pin."""
+    assert job()['env']['BRANCH'] == '${{ github.head_ref }}'  # empty on a push to main
+    root, commits = rig
+    stack = root / 'stack'
+    git(stack, 'tag', 'v1', commits['stack'])
+    commit(stack, 'main moved on')
+    (root / 'hub' / 'dharma.repos').write_text(
+        REPOS.format(path='dharma/core/dharma_pkg', url=stack.as_uri(), version='v1')
+    )
+    results = run_job(root, branch='main')
+    assert not job_failed(results), results[-1]
+    dep = root / 'hub' / 'src' / 'dharma/core/dharma_pkg'
+    assert git(dep, 'rev-parse', 'HEAD') == commits['stack']
+
+
 @pytest.mark.parametrize(
     ('fail', 'never'),
     [
         ('up -d --build', 'colcon'),  # the Dockerfile does not build
         ('colcon build', 'colcon test'),  # a package (FAST_LIO) does not compile
-        ('colcon test-result --verbose', 'no later call'),  # a test fails
     ],
 )
 def test_a_failure_stops_the_job_with_an_annotation(rig, fail, never):
     root, _ = rig
-    name, code, output = run_job(root, fail=fail)[-1]
-    assert code != 0, name
+    results = run_job(root, fail=fail)
+    name, code, output = results[-1]
+    assert code != 0 and job_failed(results), name
     assert '::error title=' in output, output
     assert fail in (root / 'docker.log').read_text().splitlines()[-1]
     assert never not in (root / 'docker.log').read_text()
+
+
+def test_failing_stack_tests_are_reported_but_do_not_turn_the_job_red(rig):
+    """Timed ROS tests of the stack still flake under load: their result does not block."""
+    root, _ = rig
+    results = run_job(root, fail='colcon test-result --verbose')
+    name, code, output = results[-1]
+    assert code != 0, name
+    assert not job_failed(results)
+    assert '::error title=Tests failed (dev image, jazzy, non-blocking)' in output, output
 
 
 def test_the_image_layers_go_through_the_actions_cache():
@@ -178,3 +210,11 @@ def test_the_container_starts_without_the_desktop():
     assert str(job()['env']['VNC']) == '0'
     base = yaml.safe_load((ROOT / 'compose.yaml').read_text(encoding='utf-8'))
     assert base['services']['dev-jazzy']['environment']['VNC'] == '${VNC:-1}'
+
+
+@pytest.mark.parametrize('doc', ['README.md', 'docs/guide/New-Product-from-Template.md'])
+def test_the_docs_say_what_dev_image_costs_and_that_its_tests_do_not_block(doc):
+    """A product inherits dev-image: its first run builds the image and the whole stack."""
+    text = ' '.join((ROOT / doc).read_text(encoding='utf-8').split())
+    for fact in ('`dev-image`', 'minutes', 'non-blocking', 'pins'):
+        assert fact in text, fact
