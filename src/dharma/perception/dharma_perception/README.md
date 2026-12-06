@@ -88,15 +88,20 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    in a run of NaN or 0 rays (a cover on the window), or of rays that hit the robot body (a
    mast or a handle in the scan plane hides what lies behind it); a single invalid ray blocks
    nothing.
-   **A scanner that does not see all around holds AUTO today:** `path_follower_node` and
-   `planner_node` of dharma_navigation treat any BLOCKED safety sector as a blind scan, so with
-   one 180° or 270° scanner (or a front scanner whose sides are unseen) the follower holds and
-   the planner uses no live obstacles. With today's navigation, AUTO does not move with such a
-   scanner unless the robot merges its scanners into one input that covers 360° (merging is
-   the robot's job). How the stack should treat the unseen sectors of such a scanner is an
-   open owner decision. A package adds an adapter without a fork: an `InputAdapter` subclass as an entry point in the group `dharma_perception.inputs`.
+   **A scanner that does not see all around:** the stack's decided behaviour is that AUTO stops
+   only when BLOCKED or blind sectors lie in the direction of motion (the sectors the planned
+   motion sweeps, turning included): a blind rear blocks reversing only, so a robot with a
+   front-only 2D scanner drives forward in AUTO, and a fully blind or stale scan still stops
+   AUTO. dharma_navigation implements this. Until that change is merged there,
+   `path_follower_node` and `planner_node` treat any BLOCKED safety sector as a blind scan, so
+   with one 180° or 270° scanner (or a front scanner whose sides are unseen) the follower holds
+   AUTO and the planner uses no live obstacles.
+
+   A package adds an adapter without a fork: an `InputAdapter` subclass as an entry point in
+   the group `dharma_perception.inputs`.
    An unknown `input.type` stops the node at start with the installed names; an adapter whose
    message package is missing logs an error and the scans stay BLOCKED.
+
 2. **Livox noise** (in the `livox_custom` adapter). The tag byte marks points per field (bits
    0-1 adhesion between objects, 2-3 rain / fog / dust, 4-5 other; 0 high, 1 medium, 2 low
    confidence). Points at `filter.noise_level` (default: low) in the enabled fields are dropped.
