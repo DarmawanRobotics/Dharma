@@ -93,9 +93,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   `/**` or a node's full name, so there `defaults_file` writes a copy of the file in which each
   `/**/<node>` section is named `/<namespace>/<node>` (order and values kept, `/**` and full
   names untouched, a name that ends up twice raises `ValueError`); from Galactic on it returns
-  the file unchanged. With `namespace=` set, `parameters` passes the defaults through
-  `defaults_file` and writes the launch arguments under the node's full name, so they still
-  win on Foxy.
+  the file unchanged. With `namespace=` set, `parameters` writes the launch arguments under
+  the node's full name, so they still win on Foxy; how its files reach the node on Foxy is in
+  Fixed.
 
 ### Changed
 
