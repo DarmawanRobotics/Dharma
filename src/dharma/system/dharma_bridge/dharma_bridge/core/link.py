@@ -114,7 +114,6 @@ class Link:
         self._random = random
         self.live: Live | None = None
         self.waiting: dict = {}  # (address, session) -> Waiting
-        self.foreign_station = 0
         self._outbox: list = []
         self._last_handshake: dict = {}  # ip -> when its last new key agreement was made
 
@@ -189,7 +188,6 @@ class Link:
     def _activation(self, entry: Waiting, asdu: Asdu, counter: int, now: float) -> list:
         """Filter the station and the cause, then open the session or pass the message on."""
         if asdu.station not in (self.station, ANY_STATION):
-            self.foreign_station += 1
             return [Refused(entry.channel.address, 'station')]
         if asdu.code != Cause.ACTIVATION or asdu.negative:
             return []

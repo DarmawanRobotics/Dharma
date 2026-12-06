@@ -31,8 +31,8 @@ follow [SemVer](https://semver.org).
   only with a session open carrying the password (compared in constant time); a wrong one is
   `denied`, another IP address while the driver was heard in the last 3 s is `busy`, the same IP
   address replaces its session. The live session ends after 3 s without an authentic APDU, on a
-  STOPDT act, or when the node ends it. ASDUs for another station are dropped and counted and do
-  not keep the session alive; only activations are taken. New key agreements are limited to one
+  STOPDT act, or when the node ends it. ASDUs for another station are dropped (logged as refused)
+  and do not keep the session alive; only activations are taken. New key agreements are limited to one
   per IP address every 0.2 s. An APDU below the highest counter is taken only while the first
   higher counter is younger than 0.25 s, so a held-back command does not stay valid for 1,024
   counters.
@@ -52,8 +52,8 @@ follow [SemVer](https://semver.org).
   for a later app. A blind protective field is shown as `stale` (the app has no word for it and
   would show an unknown word as `off`). The bridge's own problems lead `health.issues`. The
   welcome offers no `video`.
-- `core/streams.py`: one frame counter per robot, segment ASDUs, lidar points as int16
-  centimetres and the route JSON, thinned to a maximum with every stop point kept.
+- `core/streams.py`: one frame counter per robot, segment ASDUs and the route JSON, thinned to
+  a maximum with every stop point kept.
 - `core/config.py`: the parameters of the node in four sections (`link`, `drive`, `telemetry`,
   `commands`). The key and the password are named by `link.key_file` and `link.password_file`,
   never given as values; every value is read at start only.

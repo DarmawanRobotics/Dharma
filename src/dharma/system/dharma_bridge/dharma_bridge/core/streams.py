@@ -1,15 +1,10 @@
-"""Streams: one frame counter per robot, segment ASDUs, lidar points and the route JSON."""
+"""Streams: one frame counter per robot, segment ASDUs and the route JSON."""
 
 from __future__ import annotations
-
-import math
-import struct
 
 from dharma_bridge.core.asdu import Asdu
 from dharma_bridge.core.elements import encode_json, split_segments
 from dharma_bridge.core.types import Cause
-
-INT16 = 32767
 
 
 class FrameCounter:
@@ -36,14 +31,6 @@ def evenly(count: int, keep: int) -> list:
     if keep <= 1:
         return [0][:keep]
     return sorted({round(i * (count - 1) / (keep - 1)) for i in range(keep)})
-
-
-def lidar_payload(points, max_points: int) -> bytes:
-    """Return N x (int16 x, y, z) in centimetres; non-finite points dropped, clipped to int16."""
-    finite = [p for p in points if all(math.isfinite(v) for v in p)]
-    chosen = [finite[i] for i in evenly(len(finite), max_points)]
-    values = [max(-INT16, min(INT16, round(v * 100.0))) for p in chosen for v in p]
-    return struct.pack(f'<{len(values)}h', *values)
 
 
 def route_rows(points, max_points: int) -> list:
