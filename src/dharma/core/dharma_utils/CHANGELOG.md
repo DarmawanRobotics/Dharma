@@ -95,7 +95,7 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   names untouched, a name that ends up twice raises `ValueError`); from Galactic on it returns
   the file unchanged. With `namespace=` set, `parameters` passes the defaults through
   `defaults_file` and writes the launch arguments under the node's full name, so they still
-  win on Foxy. Without it nothing changes.
+  win on Foxy.
 
 ### Changed
 
@@ -124,6 +124,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- `ros.launch.parameters` without `namespace=` passed the defaults file on untouched, so on
+  Foxy no `/**/<node>` section reached its node and the node ran on its code defaults without
+  an error. The defaults now always go through `defaults_file`; without `namespace=` the node
+  is taken to sit at the root (`/<node>`). A node pushed into a namespace must pass it.
 - `robot.*` could be changed with `ros2 param set` in every node but the control mux, so two
   nodes could hold different footprints or brake models. Every field of `RobotProfile` is now
   read-only after start (`robot.profile.fixed`): change the robot's parameter file and restart.

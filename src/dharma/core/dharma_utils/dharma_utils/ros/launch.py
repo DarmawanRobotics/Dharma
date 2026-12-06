@@ -102,9 +102,10 @@ def parameters(
     # an empty argument overrides nothing: the files keep their value
     values = {name: value for name, value in values.items() if value not in (None, '')}
     values.update(sim_time(use_sim_time))
+    # without a namespace the node sits at the root: Foxy still needs '/**/<node>' as '/<node>'
+    defaults = defaults_file(defaults, namespace or '')
     if namespace is None:
         return parameter_files(defaults, files) + node_overrides(node, values)
-    defaults = defaults_file(defaults, namespace)
     return parameter_files(defaults, files) + node_overrides(full_name(node, namespace), values)
 
 
