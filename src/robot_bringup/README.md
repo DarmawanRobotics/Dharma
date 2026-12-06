@@ -27,7 +27,7 @@ ros2 launch robot_bringup sim.launch.py rviz:=true scenario:=person_crossing
 
 | Argument                       | Default (env)         |                                                                                                                                                             |
 | ------------------------------ | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `robot_params`                 | `config/robot.yaml`   | robot file (profile, driver, sensors, odometry)                                                                                                             |
+| `robot_params`                 | `config/robot.yaml`   | robot file (profile, driver, sensors, odometry); `sim.launch.py` without it: dharma_sim's simulated robot (`config/robot.yaml` of dharma_sim)               |
 | `params_file`                  |                       | parameters on top of `config/stack.yaml`                                                                                                                    |
 | `use_sim_time` / `log_level`   | / `info`              |                                                                                                                                                             |
 | `robot_ns`                     | (`ROBOT_NS`)          | driver namespace, replaces `robot.driver.namespace`; empty: the robot file's (`robot`)                                                                      |
@@ -55,18 +55,23 @@ What the launch does:
    `cmd_vel_type` or `robot.odometry.method` differ from the robot file (empty method equals
    `external`; the simulator's odometry is not compared), and it names every set parameter of
    the `bringup` section as not used yet (start those drivers elsewhere, e.g. with
-   `robot_driver`).
+   `robot_driver`). The template's
+   `config/robot.yaml` has none of the measured fields, so `robot.launch.py` does not launch
+   until the robot is measured; `sim.launch.py` uses dharma_sim's simulated robot unless
+   `robot_params` is set.
 2. `robot.launch.py` only: takes the odometry method from `robot.odometry.method` (a set
    `odometry` argument replaces it), puts its estimator preset
    (`dharma_odometry/config/presets/<method>.yaml`) under the robot file, passes the result as
-   `robot_params`, and derives package parameters from the description (`robot_bringup/wiring.py`:
-   health topics, rules and the estimator's TF edge, estimator, gate and monitor inputs, localization frames, the cloud of
-   mapping and scan matching, perception's LiDAR input; table in the guide's Robot Profile page).
+   `robot_params`, and derives package parameters from the description
+   (`robot_bringup/wiring.py`: health topics, rules and the estimator's TF edge, estimator, gate
+   and monitor inputs, localization frames, the cloud of mapping and scan matching, perception's
+   LiDAR input; table in the guide's Robot Profile page).
    A description that does not fit the preset, or lists more than one LiDAR, stops the launch.
 3. Merges the derived parameters, `config/stack.yaml` (+ `config/sim.yaml`) and `params_file`
    into one parameter file (later wins, parameter by parameter; a file that sets a derived
-   parameter is reported; a section keyed `/**/<node>` or `/<node>` is the section `<node>`), adds every started node to the health monitor's `nodes.expected`
-   (names already listed there, e.g. the driver's, are kept) and the driver's battery
+   parameter is reported; a section keyed `/**/<node>` or `/<node>` is the section `<node>`),
+   adds every started node to the health monitor's `nodes.expected` (names already listed there,
+   e.g. the driver's, are kept) and the driver's battery
    `<battery_topic>:0.5:0` to its `sensors.topics` (unless that topic is listed already; none
    without a battery topic), and
    reports sections that match no node (typos) and `/**` parameters besides `robot.*`: Foxy

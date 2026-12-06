@@ -37,7 +37,10 @@ def test_the_layout_leaves_the_namespace_to_the_robot_file(name):
 @pytest.mark.parametrize('name', LAYOUTS)
 def test_the_driver_topics_come_from_the_robot_file(name):
     data = layout(name)
-    assert 'python3 -m robot_bringup.driver $BRINGUP_CONFIG/robot.yaml' in data['setup']
+    # The driver topics come from the robot file the panes pass as robot_params.
+    robot_files = set(re.findall(r'robot_params:=(\S+?)[\s"]', data['setup']))
+    assert len(robot_files) == 1, robot_files
+    assert f'python3 -m robot_bringup.driver {robot_files.pop()} ' in data['setup']
     text = commands(data)
     assert not re.search(r'/\$\{?ROBOT_NS\}?/', text), 'a topic built from ROBOT_NS'
     for argument, variable in (

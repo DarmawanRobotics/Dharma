@@ -10,6 +10,7 @@ import yaml
 
 from dharma_utils.config import ConfigError, build
 from dharma_utils.io import valid_name
+from dharma_utils.robot import MEASURED as PROFILE_MEASURED
 from dharma_utils.robot import RobotProfile, Sensors
 from dharma_utils.robot.sensors import known_names
 from dharma_utils.robot.sensors import read as read_sensors
@@ -28,19 +29,7 @@ BRINGUP_SECTION = 'bringup'  # launch-only facts of the robot file (no node read
 # The bringup section's parameters: the robot's URDF, launch files and executables to start.
 BRINGUP_KEYS = {'urdf': str, 'launch': list, 'run': list}
 # The body and the brakes: no default fits another robot (docs/guide/Robot-Profile.md).
-MEASURED = (
-    'robot.base_height',
-    'robot.footprint.front',
-    'robot.footprint.rear',
-    'robot.footprint.half_width',
-    'robot.limits.max_vx',
-    'robot.limits.max_vy',
-    'robot.limits.max_wz',
-    'robot.limits.max_accel',
-    'robot.limits.max_decel',
-    'robot.limits.max_yaw_accel',
-    'robot.limits.reaction_time',
-)
+MEASURED = tuple(f'{ROBOT_PREFIX}{name}' for name in PROFILE_MEASURED)
 
 
 class BringupError(ValueError):

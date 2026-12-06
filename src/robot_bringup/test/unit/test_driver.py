@@ -19,8 +19,8 @@ def assignments(text: str) -> dict:
     return dict(line.split('=', 1) for line in shlex.split(text, comments=True))
 
 
-def test_the_template_gives_the_previous_topics():
-    values = assignments(driver.shell(str(ROOT / 'config' / 'robot.yaml')))
+def test_the_template_gives_the_previous_topics(template_robot):
+    values = assignments(driver.shell(template_robot))
     assert values == {
         'DRIVER_NS': 'robot',
         'DRIVER_CMD_VEL': '/robot/cmd_vel',
@@ -30,8 +30,8 @@ def test_the_template_gives_the_previous_topics():
     }
 
 
-def test_a_set_robot_ns_replaces_the_described_namespace():
-    values = assignments(driver.shell(str(ROOT / 'config' / 'robot.yaml'), 'r2'))
+def test_a_set_robot_ns_replaces_the_described_namespace(template_robot):
+    values = assignments(driver.shell(template_robot, 'r2'))
     assert (values['DRIVER_NS'], values['DRIVER_CMD_VEL']) == ('r2', '/r2/cmd_vel')
 
 
@@ -43,8 +43,8 @@ def test_no_namespace_and_no_battery():
     assert values['DRIVER_NAV_BATTERY'] == '/_none/battery'  # never the root /battery
 
 
-def test_an_empty_command_topic_is_an_error(tmp_path, capsys):
-    data = bringup.load_params(str(ROOT / 'config' / 'robot.yaml'))
+def test_an_empty_command_topic_is_an_error(tmp_path, capsys, template_robot):
+    data = bringup.load_params(template_robot)
     data['/**']['ros__parameters']['robot']['driver']['cmd_vel_topic'] = ''
     robot = tmp_path / 'robot.yaml'
     robot.write_text(yaml.safe_dump(data))

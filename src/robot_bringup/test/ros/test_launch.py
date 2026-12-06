@@ -2,117 +2,29 @@
 
 from __future__ import annotations
 
-import importlib.util
 import os
 from pathlib import Path
 import shutil
 import subprocess
 
-from launch import LaunchContext
-from launch.actions import GroupAction, IncludeLaunchDescription, LogInfo
-from launch.utilities import normalize_to_list_of_substitutions, perform_substitutions
+from launch.actions import GroupAction, LogInfo
+from launch_helpers import (
+    ROOT,
+    STUB,
+    context,
+    include_arguments,
+    includes,
+    load_launch,
+    merged_parameters,
+    text,
+    visible_arguments,
+)
 import pytest
 import yaml
 
 from robot_bringup import bringup, launch_utils, stack
 
-ROOT = Path(__file__).resolve().parents[2]
 CONTRACT = {'params_file', 'robot_params', 'use_sim_time', 'log_level'}
-# dharma_health's defaults as the stub share serves them (config/health_params.yaml).
-HEALTH = {
-    'sensors': {'topics': ['/livox/lidar:5.0', '/Odometry:8.0']},
-    'degradation': {'rules': ['sensor:/livox/lidar=0.5', 'sensor:/Odometry=0.5', 'tf:*=0.5']},
-}
-STUB = """from launch import LaunchDescription
-
-
-def generate_launch_description():
-    return LaunchDescription([])
-"""
-
-
-def load_launch(name: str):
-    """Import launch/<name> as a module."""
-    module_name = name.split('.', maxsplit=1)[0]
-    spec = importlib.util.spec_from_file_location(module_name, ROOT / 'launch' / name)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-real_share = launch_utils.get_package_share_directory
-
-
-@pytest.fixture
-def packages(tmp_path, monkeypatch):
-    """Serve robot_bringup from the source tree and the other packages from stub shares."""
-
-    def share(package, *path):
-        if package == launch_utils.PACKAGE:
-            return str(ROOT.joinpath(*path))
-        root = tmp_path / 'share' / package
-        (root / 'launch').mkdir(parents=True, exist_ok=True)
-        target = root.joinpath(*path)
-        if package.startswith('dharma_') and target.suffix == '.py':
-            target.write_text(STUB)
-        installed = Path(real_share(package)).joinpath(*path) if 'presets' in path else None
-        if installed is not None and installed.is_file():  # the estimator preset
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(installed, target)
-        if package == 'dharma_health' and target.name == 'health_params.yaml':
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(yaml.safe_dump({stack.HEALTH_NODE: {'ros__parameters': HEALTH}}))
-        return str(target)
-
-    monkeypatch.setattr(launch_utils, 'share', share)
-    return tmp_path
-
-
-def context(**arguments) -> LaunchContext:
-    """Return a launch context with the declared defaults of robot.launch.py and arguments."""
-    ctx = LaunchContext()
-    defaults = {n: default for n, (_, default, _) in launch_utils.ARGUMENTS.items()}
-    ctx.launch_configurations.update({**defaults, **arguments})
-    return ctx
-
-
-def includes(actions) -> list:
-    """Return the package launch files the actions include, in order."""
-    out = []
-    for group in (a for a in actions if isinstance(a, GroupAction)):
-        for sub in group.get_sub_entities():
-            if isinstance(sub, IncludeLaunchDescription):
-                source = sub.launch_description_source
-                source.get_launch_description(LaunchContext())
-                out.append(Path(source.location).parent.parent.name)
-    return out
-
-
-def visible_arguments(group: GroupAction, caller: dict) -> set:
-    """Return the caller's launch configurations the include of a group still sees."""
-    ctx = LaunchContext()
-    ctx.launch_configurations.update(caller)
-    for sub in group.get_sub_entities():
-        if isinstance(sub, IncludeLaunchDescription):
-            return set(caller) & set(ctx.launch_configurations)
-        if 'LaunchConfiguration' in type(sub).__name__:  # push, reset, unset (not environment)
-            sub.visit(ctx)
-    raise AssertionError('no include')
-
-
-def text(value) -> str:
-    """Return the text of a launch argument name or value."""
-    return perform_substitutions(LaunchContext(), normalize_to_list_of_substitutions(value))
-
-
-def merged_parameters(actions) -> dict:
-    """Return the merged parameter file passed to the package launches."""
-    for group in (a for a in actions if isinstance(a, GroupAction)):
-        for sub in group.get_sub_entities():
-            if isinstance(sub, IncludeLaunchDescription):
-                args = {text(k): text(v) for k, v in sub.launch_arguments}
-                return bringup.load_params(args['params_file'])
-    raise AssertionError('no include')
 
 
 def test_arguments_of_both_launch_files():
@@ -173,7 +85,7 @@ def one_lidar_robot(tmp_path, name: str) -> Path:
     return path
 
 
-def test_robot_file_facts_the_launch_does_not_use_are_flagged(packages, tmp_path):
+def test_robot_file_facts_the_launch_does_not_use_are_flagged(packages, tmp_path, template_robot):
     robot = one_lidar_robot(tmp_path, 'livox3')
     launch = load_launch('robot.launch.py')
     actions = launch.launch_setup(context(robot_params=str(robot), robot_ns='robot'))
@@ -181,7 +93,7 @@ def test_robot_file_facts_the_launch_does_not_use_are_flagged(packages, tmp_path
     assert any('robot.driver.namespace ""' in n and 'robot_ns:=robot' in n for n in notes), notes
     assert any('robot.driver.cmd_vel_type "twist_stamped"' in n for n in notes), notes
     assert any('"bringup" run: not used yet' in n for n in notes), notes
-    shipped = load_launch('robot.launch.py').launch_setup(context())
+    shipped = load_launch('robot.launch.py').launch_setup(context(robot_params=template_robot))
     assert not [a for a in shipped if isinstance(a, LogInfo) and 'robot file' in text(a.msg)]
 
 
@@ -196,9 +108,9 @@ def test_driver_topics_follow_the_robot_file(packages, tmp_path):
     assert not [t for t in health_topics(actions) if 'battery' in t]
 
 
-def test_an_empty_driver_command_topic_stops_the_launch(packages, tmp_path):
+def test_an_empty_driver_command_topic_stops_the_launch(packages, tmp_path, template_robot):
     # control.launch.py would publish cmd_vel in its own namespace (/cmd_vel) without a word
-    data = bringup.load_params(str(ROOT / 'config' / 'robot.yaml'))
+    data = bringup.load_params(template_robot)
     data['/**']['ros__parameters']['robot']['driver']['cmd_vel_topic'] = ''
     robot = tmp_path / 'robot.yaml'
     robot.write_text(yaml.safe_dump(data))
@@ -244,6 +156,20 @@ def test_sim_launch_adds_the_simulator(packages):
     assert '/fastlio_mapping_node' not in expected
 
 
+def test_the_template_robot_file_alone_stops_the_robot_launch(packages):
+    with pytest.raises(bringup.BringupError, match='measured') as error:
+        load_launch('robot.launch.py').launch_setup(context(robot_params=''))
+    assert 'robot.limits.max_decel' in str(error.value)
+
+
+def test_sim_launch_takes_the_simulated_robot_by_default(packages):
+    launch = load_launch('sim.launch.py')
+    defaults = {**launch.SIM_DEFAULTS, 'world': '', 'scenario': '', 'rviz': 'false'}
+    actions = launch.launch_setup(context(**defaults, robot_params=''))
+    expected = launch_utils.share(stack.SIM[0], 'config', 'robot.yaml')
+    assert include_arguments(actions)['robot_params'] == expected
+
+
 def health_topics(actions) -> list:
     """Return the health monitor's sensors.topics of the merged parameter file."""
     return merged_parameters(actions)[stack.HEALTH_NODE]['ros__parameters']['sensors']['topics']
@@ -266,18 +192,6 @@ def test_a_listed_battery_entry_is_kept(packages, tmp_path):
     extra.write_text(yaml.safe_dump({stack.HEALTH_NODE: {'ros__parameters': params}}))
     actions = load_launch('robot.launch.py').launch_setup(context(params_file=str(extra)))
     assert health_topics(actions) == [*topics, '/Odometry:8.0']  # the robot file adds odometry
-
-
-def include_arguments(actions, package: str) -> dict:
-    """Return the launch arguments of a package's include."""
-    for group in (a for a in actions if isinstance(a, GroupAction)):
-        for sub in group.get_sub_entities():
-            if isinstance(sub, IncludeLaunchDescription):
-                source = sub.launch_description_source
-                source.get_launch_description(LaunchContext())
-                if Path(source.location).parent.parent.name == package:
-                    return {text(k): text(v) for k, v in sub.launch_arguments}
-    raise AssertionError(f'no include of {package}')
 
 
 def test_health_follows_the_robot_file_not_the_package_defaults(packages):

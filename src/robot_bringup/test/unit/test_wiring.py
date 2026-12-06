@@ -15,6 +15,7 @@ ament = pytest.importorskip('ament_index_python.packages')
 BringupError = bringup.BringupError
 CONFIG = Path(__file__).resolve().parents[2] / 'config'
 DATA = Path(__file__).resolve().parent / 'data'
+MEASURED_ROBOT = Path(__file__).resolve().parents[1] / 'measured_robot.yaml'
 
 
 def preset_data() -> dict:
@@ -42,7 +43,12 @@ def node(out: wiring.Wiring, name: str) -> dict:
 
 
 def shipped() -> dict:
-    return bringup.load_params(str(CONFIG / 'robot.yaml'))
+    """Return the template's robot file with the measured fields of the test robot filled in."""
+    data = bringup.load_params(str(CONFIG / 'robot.yaml'))
+    measured = bringup.load_params(str(MEASURED_ROBOT))['/**']['ros__parameters']['robot']
+    robot = data['/**']['ros__parameters']['robot']
+    robot.update({key: measured[key] for key in ('base_height', 'footprint', 'limits')})
+    return data
 
 
 def test_the_shipped_robot_file_leaves_the_estimator_outputs_to_the_preset():
@@ -53,7 +59,7 @@ def test_the_shipped_robot_file_leaves_the_estimator_outputs_to_the_preset():
 
 
 def test_todays_robot_gives_todays_values(tmp_path):
-    out = derive(tmp_path, CONFIG / 'robot.yaml', preset_data())
+    out = derive(tmp_path, shipped(), preset_data())
     assert out.sensor_topics == ['/livox/lidar:5.0', '/Odometry:8.0']
     assert out.sensor_rules == ['sensor:/livox/lidar=0.5', 'sensor:/Odometry=0.5']
     assert node(out, 'odometry_gate') == {'imu_topic': '/livox/imu'}
@@ -93,7 +99,7 @@ def console_names() -> dict[str, set[str]]:
 
 
 def test_every_derived_key_exists_in_its_package(tmp_path):
-    out = derive(tmp_path, CONFIG / 'robot.yaml', preset_data())
+    out = derive(tmp_path, shipped(), preset_data())
     ouster = derive(tmp_path, DATA / 'ouster1.yaml')
     known = console_names()
     share = ament.get_package_share_directory('dharma_odometry')
