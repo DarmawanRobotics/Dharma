@@ -20,10 +20,10 @@
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-opencv</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
   <!-- optional at runtime: livox_ros_driver2 (input.type livox), apriltag_ros (fiducials) -->
 
   <test_depend>python3-pytest</test_depend>
-  <test_depend>python3-yaml</test_depend>
   <test_depend>tf2_msgs</test_depend>
 
   <export>
