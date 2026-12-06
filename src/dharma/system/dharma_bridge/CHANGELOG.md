@@ -38,3 +38,12 @@ follow [SemVer](https://semver.org).
   counters.
 - `core/key.py`: the key as 64 hex digits, spaces and colons allowed.
 - `core/handheld.py`: a minimal handheld built from `core/` for the tests and tools.
+- `core/commands.py`: named commands (an integer id, a name, an object of arguments), their
+  confirmation and termination in the vectors' bytes, and a ledger of 200 answers per session.
+  A repeat of a running id is answered "running" again instead of running it twice; a finished
+  id gets its cached answer.
+- `core/drive.py`: the stick gate. A stick is forwarded only with a live session, a
+  `control/status` younger than 1.5 s, mode REMOTE with this bridge's source and no e-stop; only
+  when its counter is above the last forwarded one; clamped to the robot's limits, a value that
+  is not finite becoming zero. One command per stick and a single zero 0.3 s after the last;
+  never a held value from a timer.
