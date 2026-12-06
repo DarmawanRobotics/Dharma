@@ -51,10 +51,10 @@ def unseen(
     start = layout.angle_min + np.arange(layout.num_sectors) * layout.increment
     width = layout.increment
     samples = np.stack((start + EDGE, start + width / 2.0, start + width - EDGE), axis=-1)
-    seen = np.zeros(layout.num_sectors, dtype=bool)
+    seen = np.zeros(samples.shape, dtype=bool)  # per sample: a sector split between sensors
     for i, coverage in enumerate(coverages):
         if coverage is None:
-            seen |= returned(layout, returns[i])
+            seen |= returned(layout, returns[i])[:, None]
         else:
-            seen |= coverage.contains(samples).all(axis=-1)
-    return ~seen
+            seen |= coverage.contains(samples)
+    return ~seen.all(axis=-1)

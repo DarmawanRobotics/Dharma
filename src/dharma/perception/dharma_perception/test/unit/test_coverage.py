@@ -7,9 +7,9 @@ import math
 import numpy as np
 
 from dharma_perception.core.config import PerceptionConfig
-from dharma_perception.core.coverage import Coverage
+from dharma_perception.core.coverage import Coverage, unseen
 from dharma_perception.core.pipeline import Frame, SectorPipeline
-from dharma_perception.core.sectors import BLOCKED
+from dharma_perception.core.sectors import BLOCKED, SectorLayout
 from dharma_utils.math import Pose2D, make_transform, quat_from_rpy
 from dharma_utils.robot import RobotProfile
 
@@ -112,3 +112,11 @@ def test_returns_on_the_robot_body_do_not_count_as_seeing():
     front = pipeline.filter(Frame(cloud, FRONT, 0.0, np.eye(3), Pose2D()))
     assert pipeline.merge([front]).safety[pipeline.safety.num_sectors // 2] > BLOCKED  # ahead
     assert pipeline.merge([front]).safety[0] == BLOCKED  # behind: only the body
+
+
+def test_a_sector_split_between_two_fields_of_view_is_seen():
+    """Two sensors that each see part of one sector see it whole together: not BLOCKED."""
+    layout = SectorLayout.circle(4, 0.1, 10.0)  # the third sector spans 0 .. 90 deg
+    split = [Coverage(-1.0, 0.8, np.eye(3)), Coverage(0.7, 3.0, np.eye(3))]
+    assert unseen(layout, split).tolist() == [True, True, False, True]
+    assert unseen(layout, split, [np.empty(0), np.empty(0)]).tolist() == [True, True, False, True]
