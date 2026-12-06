@@ -347,9 +347,11 @@ def test_parameters_are_validated_and_live():
         compat.try_shutdown()
 
 
-@pytest.mark.parametrize('topics', [None, ['']], ids=['default', 'blank'])
+@pytest.mark.parametrize(
+    'topics', [None, [''], ['/robot/battery:0.5:0']], ids=['default', 'blank', 'battery-only']
+)
 def test_default_config_reports_that_no_sensor_is_watched(capfd, topics):
-    """A launch without sensors.topics warns at start and in every report, never in silence."""
+    """No watched sensor that slows the robot (none, or only the battery) warns, never silent."""
     compat.init()
     overrides = list(QUIET_SYSTEM)
     if topics is not None:  # config/health_params.yaml writes [""]

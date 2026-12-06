@@ -42,21 +42,21 @@ The control mux scales every command by `speed_scale` with `use_health_limit: tr
 
 ## Checks
 
-| Item (diagnostic name)                                       | WARN                                                                                                                          | ERROR                                                                                         |
-| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `sensor:<topic>`                                             | not published; below `rate_tolerance` × `min_hz`; header stamps older than `max_age_sec` or ahead of the clock (clock offset) |                                                                                               |
-| `sensor:none`                                                | `sensors.topics` is empty: no sensor is watched (also logged at start-up)                                                     |                                                                                               |
-| `state:odometry`                                             | `INITIALIZING`, `DEGRADED`; no or stale status                                                                                | `LOST`                                                                                        |
-| `odometry:<topic>`                                           | silent longer than `odometry.stale_warn_sec`; none received during the start-up grace                                         | silent longer than `odometry.stale_error_sec`: the robot holds; none received after the grace |
-| `state:localization`                                         | `NONE` (not localized), `UNCERTAIN`; no or stale status                                                                       |                                                                                               |
-| `state:control`                                              | no or stale status                                                                                                            | e-stop engaged; field `STALE` or `BLIND`                                                      |
-| `state:safety_scan`                                          | some sectors blocked; none received during the start-up grace                                                                 | stale, blind (every sector blocked)                                                           |
-| `node:<fully qualified name>`                                | not running yet (start-up grace); running twice                                                                               | not running                                                                                   |
-| `tf:<parent>-><child>`                                       | late (cause: `clock`, `load`), ahead of the clock; a required edge stopped, gone or missing                                   |                                                                                               |
-| `tf:chain <odom>-><base>`                                    | no transform, or older than `tf.max_age_sec`                                                                                  |                                                                                               |
-| `system:temperature`, `memory`, `disk`, `load`, `cpu`, `gpu` | above (disk: below) the limit; **unreadable** (never silently OK)                                                             |                                                                                               |
-| `driver:cmd_vel`, `driver:odom`, `driver:battery`            | during the start-up grace: what an error says                                                                                 | no driver on the topic, wrong type, incompatible QoS, invalid topic name                      |
-| `clock:ntp` (optional)                                       | `chronyc tracking` offset above `max_offset_sec`, not synchronised, command failed                                            |                                                                                               |
+| Item (diagnostic name)                                       | WARN                                                                                                                                      | ERROR                                                                                         |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `sensor:<topic>`                                             | not published; below `rate_tolerance` × `min_hz`; header stamps older than `max_age_sec` or ahead of the clock (clock offset)             |                                                                                               |
+| `sensor:none`                                                | no watched topic has a `sensor:<topic>` rule below 1 (e.g. only the battery, or none): nothing lowers the speed (also logged at start-up) |                                                                                               |
+| `state:odometry`                                             | `INITIALIZING`, `DEGRADED`; no or stale status                                                                                            | `LOST`                                                                                        |
+| `odometry:<topic>`                                           | silent longer than `odometry.stale_warn_sec`; none received during the start-up grace                                                     | silent longer than `odometry.stale_error_sec`: the robot holds; none received after the grace |
+| `state:localization`                                         | `NONE` (not localized), `UNCERTAIN`; no or stale status                                                                                   |                                                                                               |
+| `state:control`                                              | no or stale status                                                                                                                        | e-stop engaged; field `STALE` or `BLIND`                                                      |
+| `state:safety_scan`                                          | some sectors blocked; none received during the start-up grace                                                                             | stale, blind (every sector blocked)                                                           |
+| `node:<fully qualified name>`                                | not running yet (start-up grace); running twice                                                                                           | not running                                                                                   |
+| `tf:<parent>-><child>`                                       | late (cause: `clock`, `load`), ahead of the clock; a required edge stopped, gone or missing                                               |                                                                                               |
+| `tf:chain <odom>-><base>`                                    | no transform, or older than `tf.max_age_sec`                                                                                              |                                                                                               |
+| `system:temperature`, `memory`, `disk`, `load`, `cpu`, `gpu` | above (disk: below) the limit; **unreadable** (never silently OK)                                                                         |                                                                                               |
+| `driver:cmd_vel`, `driver:odom`, `driver:battery`            | during the start-up grace: what an error says                                                                                             | no driver on the topic, wrong type, incompatible QoS, invalid topic name                      |
+| `clock:ntp` (optional)                                       | `chronyc tracking` offset above `max_offset_sec`, not synchronised, command failed                                                        |                                                                                               |
 
 - **Stamps, not only rates.** Topics are subscribed raw: the header stamp is read from the
   serialized bytes, so a point cloud is never deserialised. A 10 Hz topic with 2 s old stamps
@@ -111,9 +111,11 @@ lowest matching `degradation.rules` entry (`<issue name pattern>=<scale>`, fnmat
 name) or `degradation.warn_scale` (1). The defaults halve the speed while a TF edge is late. No
 sensor is watched by default: the launch sets `sensors.topics` and the `sensor:<topic>` rules.
 Today the template's `config/stack.yaml` lists them explicitly; deriving them from the robot
-description is planned in the hub bringup (H2) and not there yet. Without any watched topic the
-node logs a warning at start-up and reports `sensor:none` as a warning; it has no rule, so it keeps
-the speed (with the default `warn_scale` 1). A product sets them itself, for example:
+description is planned in the hub bringup (H2) and not there yet. When no watched topic would
+lower the speed while late (no topic at all, or only topics without a `sensor:<topic>` rule below 1,
+such as the battery the bringup always adds), the node logs a warning at start-up and reports
+`sensor:none` as a warning; it has no rule, so it keeps the speed (with the default `warn_scale`
+1). A product sets them itself, for example:
 
 ```yaml
 sensors:

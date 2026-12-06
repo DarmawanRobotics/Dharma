@@ -15,7 +15,7 @@ from dharma_health.core.checks.driver import DriverCheck, contracts
 from dharma_health.core.checks.nodes import NodesCheck
 from dharma_health.core.checks.odometry import OdometryCheck, odometry_topic
 from dharma_health.core.checks.scan import SafetyScanCheck
-from dharma_health.core.checks.sensors import NONE_WATCHED, SensorCheck
+from dharma_health.core.checks.sensors import SensorCheck
 from dharma_health.core.checks.state import StateCheck
 from dharma_health.core.checks.system import SystemCheck
 from dharma_health.core.checks.tf import TfCheck
@@ -49,7 +49,7 @@ class HealthMonitorNode(DharmaNode):
         self.robot = self.declare_robot()
         c = self.config.value
         grace_until = time.monotonic() + c.startup_grace_sec
-        self.sensor_check = SensorCheck(c.sensors, self._resolve)
+        self.sensor_check = SensorCheck(c.sensors, self._resolve, c.degradation)
         self.system_check = SystemCheck(c.system)
         self.node_check = NodesCheck(c.nodes, grace_until)
         self.state_check = StateCheck(c.state)
@@ -83,8 +83,8 @@ class HealthMonitorNode(DharmaNode):
             tf=c.tf.enabled,
             ntp=c.clock.enabled,
         )
-        if not self.sensor_check.topics:
-            self.log.warning(NONE_WATCHED)
+        if self.sensor_check.unwatched():
+            self.log.warning(self.sensor_check.unwatched())
 
     def _odometry_check(self, grace_until: float) -> OdometryCheck | None:
         c = self.config.value.odometry
@@ -141,7 +141,7 @@ class HealthMonitorNode(DharmaNode):
 
     def reconfigure(self, _old: HealthConfig, new: HealthConfig):
         """Apply live parameter changes to the checks."""
-        self.sensor_check.configure(new.sensors)
+        self.sensor_check.configure(new.sensors, new.degradation)
         self.system_check.configure(new.system)
         self.node_check.configure(new.nodes)
         self.state_check.configure(new.state)

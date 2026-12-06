@@ -39,9 +39,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   only `tf:*=0.5`, in the dataclasses and in `config/health_params.yaml`: the defaults named a
   Livox topic and the FAST-LIO odometry topic, which most robots do not have. The launch must set
   both; the template's `config/stack.yaml` lists them explicitly (deriving them from the robot
-  description is planned in the hub bringup, H2). With no watched topic the node logs a warning
-  at start-up and reports a `sensor:none` warning in `health/status` and diagnostics, so a robot
-  whose LiDAR is not watched is named instead of silent; the item has no rule and keeps the speed.
+  description is planned in the hub bringup, H2). When no watched topic would lower the speed
+  while late (no topic, or only topics without a `sensor:<topic>` rule below 1, such as the
+  battery the bringup always adds), the node logs a warning at start-up and reports a
+  `sensor:none` warning in `health/status` and diagnostics, so a robot whose LiDAR is not watched
+  is named instead of silent; the item has no rule and keeps the speed.
 - Tidy-up: one-line docstrings (the details are in this README). No change in behaviour.
 - Every module starts with `from __future__ import annotations`; ruff targets Python 3.8.
 - Launch uses `dharma_utils.ros.launch.node`: respawn and `--log-level` where the distro has them
