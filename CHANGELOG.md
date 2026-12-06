@@ -66,6 +66,9 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- rosdep no longer skips `python3-loguru` (Dockerfile, CI, `tooling/ci-package.yml`,
+  `scripts/setup.sh`): no `package.xml` declares it, so rosdep never looked for it. loguru stays
+  an optional import of dharma_utils that these files install by hand.
 - Simulator bringup: `config/sim.yaml` sets `initial_pose_hz: 1.0` under `sim_robot_node`, so
   the simulator sends its true pose as the initial pose while localization is `NONE`. A later
   dharma_sim release turns this off by default, and the start pose of `mall_loop` has no tag in

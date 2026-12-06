@@ -106,7 +106,8 @@ check_tools() {
 install_tools() {
     apt_install python3-colcon-common-extensions python3-rosdep python3-vcstool python3-pip \
         python3-scipy python3-yaml git cmake build-essential tmux curl ca-certificates
-    # Ubuntu 20.04 (foxy) has no python3-loguru package
+    # loguru: an optional import of dharma_utils that no package.xml declares, so rosdep never
+    # installs it. Ubuntu 20.04 (foxy) has no python3-loguru package.
     if ! apt_install python3-loguru; then
         log "${YELLOW}no python3-loguru package: installing loguru with pip${RESET}"
         $SUDO pip3 install loguru
@@ -151,14 +152,12 @@ install_livox() {
     rm -rf "$tmp"
 }
 
-# python3-loguru has no rosdep rule on Ubuntu 20.04: the tools component installs loguru.
-ROSDEP_SKIP=(--skip-keys python3-loguru)
 check_rosdep() {
     check_ros > /dev/null || { echo "needs ROS"; return 1; }
     [[ -d /etc/ros/rosdep/sources.list.d ]] || { echo "rosdep not initialised"; return 1; }
     source_ros
     local report=/tmp/dharma_rosdep.log
-    rosdep check --from-paths "$ROOT/src" --ignore-src --rosdistro "$ROS_DISTRO" "${ROSDEP_SKIP[@]}" \
+    rosdep check --from-paths "$ROOT/src" --ignore-src --rosdistro "$ROS_DISTRO" \
         > "$report" 2>&1 && echo "all system dependencies installed" && return 0
     echo "missing keys, see $report"
     return 1
@@ -167,8 +166,7 @@ install_rosdep() {
     [[ -d /etc/ros/rosdep/sources.list.d ]] || $SUDO rosdep init
     source_ros
     rosdep update --rosdistro "$ROS_DISTRO" --include-eol-distros # foxy is end of life
-    rosdep install --from-paths "$ROOT/src" --ignore-src -r -y --rosdistro "$ROS_DISTRO" \
-        "${ROSDEP_SKIP[@]}"
+    rosdep install --from-paths "$ROOT/src" --ignore-src -r -y --rosdistro "$ROS_DISTRO"
 }
 
 check_build() {
