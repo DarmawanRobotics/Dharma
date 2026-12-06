@@ -5,6 +5,16 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Breaking
+
+- No sensor and no estimator in the defaults (sensors design, A2 and A3). `method` defaults to
+  `external` (was `fast_lio`); `fast_lio` is no longer an `exec_depend`, so a product that runs
+  FAST-LIO builds it itself. `imu_topic` of `odometry_gate` and `odometry_monitor_node` and
+  `odom_topic` default to empty (were `/livox/imu` and `/Odometry`); the bringup hands them over
+  from the robot file and the estimator preset. `restart.at_origin` defaults to `false`; the
+  FAST-LIO preset turns it on. With an empty `odom_topic` the monitor reports `LOST` and names the
+  parameter; with an empty `imu_topic` `wait_still` starts the estimator at once with a warning.
+
 Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed

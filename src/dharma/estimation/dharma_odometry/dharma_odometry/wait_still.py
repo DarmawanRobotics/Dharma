@@ -30,6 +30,10 @@ class StillGateNode(DharmaNode):
         self.decision: GateDecision | None = None
         self.last_log = -LOG_PERIOD_SEC
         topic = self.settings.imu_topic
+        if not topic:
+            self.decision = GateDecision(True, False, 'imu_topic is not set: nothing to wait for')
+            self.log.warning('starting odometry unchecked', reason=self.decision.reason)
+            return
         self.create_subscription(Imu, topic, self.on_imu, SENSOR)
         self.every(0.2, self.evaluate, steady=True)
         self.log.info(

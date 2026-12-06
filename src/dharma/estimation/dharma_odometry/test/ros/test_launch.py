@@ -80,6 +80,33 @@ def test_external_starts_only_the_monitor(launch_module):
     assert len(actions) == 1 and isinstance(actions[0], Node)
 
 
+def test_method_defaults_to_external(launch_module, monkeypatch):
+    """No estimator by default: a product chooses one (method:= or $ODOMETRY)."""
+    monkeypatch.delenv('ODOMETRY', raising=False)
+    entities = launch_module.generate_launch_description().entities
+    (method,) = [a for a in entities if getattr(a, 'name', None) == 'method']
+    assert method.default_value[0].text == 'external'
+
+
+def test_defaults_name_no_sensor_or_estimator():
+    """A2: sensor and estimator names live in a preset or the robot file, never in the defaults."""
+    from dharma_odometry.core.config import MonitorConfig, StillConfig
+
+    text = (ROOT / 'config' / 'odometry_params.yaml').read_text()
+    for word in ('livox', '/Odometry', 'camera_init', 'cloud_registered'):
+        assert word not in text
+    assert StillConfig().imu_topic == ''
+    assert MonitorConfig().odom_topic == '' and MonitorConfig().imu_topic == ''
+    assert not MonitorConfig().restart.at_origin
+
+
+def test_no_estimator_is_a_dependency():
+    """A3: FAST-LIO (GPL-2.0) is built from source by the product that chooses it."""
+    manifest = (ROOT / 'package.xml').read_text()
+    for name in ('fast_lio', 'legkilo', 'livox_ros_driver2'):
+        assert f'<exec_depend>{name}</exec_depend>' not in manifest
+
+
 def test_unknown_method_fails(launch_module):
     with pytest.raises(ValueError, match='method'):
         launch_module.launch_setup(context(method='lio_sam'))

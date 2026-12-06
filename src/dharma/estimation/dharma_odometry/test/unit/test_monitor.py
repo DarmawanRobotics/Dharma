@@ -7,11 +7,12 @@ import math
 import numpy as np
 import pytest
 
-from dharma_odometry.core.config import MonitorConfig, TiltConfig
+from dharma_odometry.core.config import MonitorConfig, RestartConfig, TiltConfig
 from dharma_odometry.core.monitor import EventKind, OdometryMonitor, OdometryState
 from dharma_odometry.core.restart import PoseSample
 
 MAX_SPEED = 1.0
+FAST_LIO = MonitorConfig(restart=RestartConfig(at_origin=True))  # the rules of its preset
 
 
 def quat(roll=0.0, pitch=0.0, yaw=0.0):
@@ -31,7 +32,7 @@ class Sim:
     """Feeds a monitor at 10 Hz with receipt time == stamp."""
 
     def __init__(self, config=None):
-        self.monitor = OdometryMonitor(config or MonitorConfig(), MAX_SPEED)
+        self.monitor = OdometryMonitor(config or FAST_LIO, MAX_SPEED)
         self.t, self.x, self.events = 100.0, 0.0, []
 
     def odom(self, dx=0.0, x=None, z=0.0, orientation=(0.0, 0.0, 0.0, 1.0), dt=0.1, leg=None):

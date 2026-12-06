@@ -19,8 +19,8 @@
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
-  <!-- method:=fast_lio (default); it brings livox_ros_driver2. legkilo (method:=leg_kilo) is optional -->
-  <exec_depend>fast_lio</exec_depend>
+  <!-- No estimator dependency: method:=fast_lio (with livox_ros_driver2) or method:=leg_kilo
+       needs that package built from source by the product that chooses it -->
 
   <test_depend>python3-pytest</test_depend>
   <test_depend>python3-yaml</test_depend>

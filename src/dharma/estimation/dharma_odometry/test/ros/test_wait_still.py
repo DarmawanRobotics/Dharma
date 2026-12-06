@@ -129,6 +129,22 @@ def test_gate_node_rotates_the_imu_into_the_body(frame, released):
         compat.try_shutdown()
 
 
+def test_empty_imu_topic_releases_the_gate_with_a_warning():
+    """No IMU described: nothing to wait for, so the estimator starts and the log says why."""
+    compat.init()
+    gate = StillGateNode(parameter_overrides=[Parameter('timeout_sec', value=0.0)])
+    executor = SingleThreadedExecutor()
+    executor.add_node(gate)
+    try:
+        assert gate.done and not gate.decision.forced
+        assert 'imu_topic' in gate.decision.reason
+        assert gate.count_subscribers('/livox/imu') == 0
+    finally:
+        executor.shutdown()
+        gate.destroy_node()
+        compat.try_shutdown()
+
+
 def test_timeout_execs_the_command(tmp_path):
     """Without IMU data the gate gives up after timeout_sec and execs the command."""
     params = tmp_path / 'gate.yaml'

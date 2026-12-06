@@ -10,7 +10,7 @@ import numpy as np
 from dharma_odometry.core.config import JumpConfig, RestartConfig
 from dharma_odometry.core.restart import PoseSample, at_origin, is_jump, restart_reason
 
-RESTART = RestartConfig()
+RESTART = RestartConfig(at_origin=True)  # FAST-LIO's rules (its preset)
 JUMP = JumpConfig()
 
 
@@ -75,8 +75,11 @@ def test_after_gap_on_a_gap_then_a_pose_away_from_the_origin_is_a_restart():
     assert restart_reason(pose(10.0, x=3.0), pose(11.0, x=3.1), False, rules) == ''
 
 
-def test_restart_rules_default_to_the_origin_only():
-    assert RESTART.at_origin and not RESTART.after_gap
+def test_restart_rules_default_to_none():
+    """No estimator by default: the preset of the estimator sets its rules."""
+    rules = RestartConfig()
+    assert not rules.at_origin and not rules.after_gap
+    assert restart_reason(pose(10.0, x=3.0), pose(16.0), False, rules) == ''
 
 
 def test_translation_jump_to_the_origin_is_a_restart():

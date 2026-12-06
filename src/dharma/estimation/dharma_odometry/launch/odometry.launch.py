@@ -149,8 +149,8 @@ def generate_launch_description():
         [
             DeclareLaunchArgument(
                 'method',
-                default_value=os.environ.get('ODOMETRY', 'fast_lio'),
-                description='fast_lio | leg_kilo | external (default: $ODOMETRY or fast_lio)',
+                default_value=os.environ.get('ODOMETRY', 'external'),
+                description='fast_lio | leg_kilo | external (default: $ODOMETRY or external)',
             ),
             DeclareLaunchArgument(
                 'params_file', default_value='', description='parameters on top of the defaults'

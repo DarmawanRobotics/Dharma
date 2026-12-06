@@ -11,7 +11,9 @@ from dharma_utils.config import nested, param
 class StillConfig:
     """When the IMU counts as still and level enough to start the estimator (wait_still)."""
 
-    imu_topic: str = param('/livox/imu', live=False, doc='IMU topic (sensor_msgs/Imu)')
+    imu_topic: str = param(
+        '', live=False, doc='IMU topic (sensor_msgs/Imu); empty: start at once, with a warning'
+    )
     still_sec: float = param(
         2.0, min=0.2, max=60.0, unit='s', doc='this long without motion before the start'
     )
@@ -35,7 +37,7 @@ class RestartConfig:
     """When a pose means the estimator started over: the rules depend on the estimator."""
 
     at_origin: bool = param(
-        True, doc='a pose back at the origin after a gap or a jump is a restart (FAST-LIO)'
+        False, doc='a pose back at the origin after a gap or a jump is a restart (FAST-LIO)'
     )
     after_gap: bool = param(
         False, doc='any pose after a gap of gap_sec is a restart, wherever it is'
@@ -135,12 +137,14 @@ class TripConfig:
 class MonitorConfig:
     """odometry_monitor_node: when the estimator's odometry can be trusted."""
 
-    odom_topic: str = param('/Odometry', live=False, doc='estimator odometry (nav_msgs/Odometry)')
+    odom_topic: str = param(
+        '', live=False, doc='estimator odometry (nav_msgs/Odometry); empty: LOST'
+    )
     leg_odom_topic: str = param(
         '', live=False, doc='robot leg / wheel odometry for the speed test; empty: off'
     )
     imu_topic: str = param(
-        '/livox/imu',
+        '',
         live=False,
         doc='IMU for the tilt, rotated into the body axes; empty: no tilt',
     )
