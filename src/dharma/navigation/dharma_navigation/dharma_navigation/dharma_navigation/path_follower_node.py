@@ -47,6 +47,7 @@ class PathFollowerNode(DharmaNode):
         self.follower = Follower(self.config.value, self.robot.value, self.make_controller())
         self.scan, self.avoidance, self.twist = None, None, None
         self.waypoints_stamp, self.last_tick = None, None
+        self.battery_warned = False
         self.state_group = MutuallyExclusiveCallbackGroup()
         self.hooks = FollowerHooks(self, self.config.hooks, ReentrantCallbackGroup(), self.lock)
         self.out = FollowerOutputs(self)
@@ -73,7 +74,8 @@ class PathFollowerNode(DharmaNode):
             callback_group=group)  # fmt: skip
         sub(LocalizationStatus, 'localization/status', self.locked(self.on_localization), LATCHED,
             callback_group=group)  # fmt: skip
-        sub(BatteryState, 'battery', self.locked(self.on_battery), SENSOR, callback_group=group)
+        self.battery_sub = sub(BatteryState, 'battery', self.locked(self.on_battery), SENSOR,
+                               callback_group=group)  # fmt: skip
         sub(Odometry, 'odom', self.on_odom, SENSOR, callback_group=group)
         srv = self.create_service
         srv(SetPath, 'navigation/set_path', self.locked(self.on_set_path), callback_group=group)
@@ -242,8 +244,11 @@ class PathFollowerNode(DharmaNode):
         self.follower.on_localization(msg.state != LocalizationStatus.NONE)
 
     def on_battery(self, msg: BatteryState):
-        """Low battery: no new lap; critical: pause."""
-        self.follower.on_battery(float(msg.percentage))
+        """Low battery: no new lap; critical: pause; outside 0..1 (battery_scale): warn once."""
+        problem = self.follower.on_battery(float(msg.percentage))
+        if problem and not self.battery_warned:
+            self.battery_warned = True
+            self.log.warning(f'battery {problem}', topic=self.battery_sub.topic_name)
 
     def on_config(self, old, new):
         """Apply new parameters (under the state lock)."""

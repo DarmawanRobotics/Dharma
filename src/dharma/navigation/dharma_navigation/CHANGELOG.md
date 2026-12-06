@@ -79,6 +79,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- A `battery` reading outside 0..1 is no longer ignored in silence: the follower warns once,
+  naming the topic, and treats the reading as unknown. The new `battery_scale` (1.0) converts
+  a driver's percentage (0.01 for 0..100). Before, a driver that reports 0..100 never
+  triggered the low or critical battery handling.
 - A final approach that times out off the goal (`approach.timeout_sec`) ends `FAILED` with
   `goal not reached: approach timeout, x m off`, never `GOAL_REACHED`; the planner then fails
   the goal. Before, the follower reported the goal reached however far off it stood. Stop

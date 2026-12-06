@@ -136,9 +136,11 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps):
         """Apply localization/status."""
         self.pauses.on_localization(localized, self.config.require_localization)
 
-    def on_battery(self, fraction: float):
-        """Apply a battery reading (0..1; others ignored)."""
-        self.pauses.on_battery(self.supervisor.battery(fraction)[1])
+    def on_battery(self, reading: float) -> str:
+        """Apply a battery reading (times battery_scale, 0..1); return its problem or ''."""
+        problem, critical = self.supervisor.battery_reading(reading)
+        self.pauses.on_battery(critical)
+        return problem
 
     def inspection_started(self, round_id: int, count: int, unavailable: list[str]):
         """Record the inspection calls the node made; returns events to publish."""

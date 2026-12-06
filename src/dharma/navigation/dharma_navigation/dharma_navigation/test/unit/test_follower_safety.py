@@ -246,3 +246,20 @@ def test_pause_reason_names():
     pauses.on_battery(True)
     assert pauses.names() == ('battery', 'operator')
     assert pauses.resume() == (True, 'still paused: battery')
+
+
+def test_battery_outside_0_1_is_unknown_and_reported():
+    """S5: a 0..100 reading is not a full battery in silence: unknown, with the problem."""
+    rig = moving_rig()
+    problem = rig.follower.on_battery(87.0)
+    assert '87' in problem and 'battery_scale' in problem
+    assert not rig.follower.supervisor.battery_low
+    assert rig.follower.on_battery(float('nan')) == ''  # BatteryState: NaN = not measured
+    assert rig.follower.on_battery(0.5) == ''
+
+
+def test_battery_scale_reads_percent():
+    rig = moving_rig(battery_scale=0.01)
+    assert rig.follower.on_battery(5.0) == ''
+    rig.run(0.5)
+    assert rig.state is S.PAUSED and 'battery' in rig.follower.pauses.names()
