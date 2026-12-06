@@ -41,6 +41,7 @@ class ArbiterState:
     estop_reasons: tuple[str, ...]
     armed: bool
     hw_pressed: bool
+    docking_source: str = ''  # DOCK while docking drives in AUTO
 
 
 class Arbiter:
@@ -79,8 +80,15 @@ class Arbiter:
     def state(self) -> ArbiterState:
         """Return a snapshot for control/status."""
         source = self.remote_source if self.mode is Mode.REMOTE else ''
+        docking = self.active_source == DOCK and self.mode is Mode.AUTO and not self._zero_sent
         return ArbiterState(
-            self.mode, source, self.engaged, tuple(self.reasons), self.armed, self.hw_pressed
+            self.mode,
+            source,
+            self.engaged,
+            tuple(self.reasons),
+            self.armed,
+            self.hw_pressed,
+            DOCK if docking else '',
         )
 
     def set_mode(self, mode: str, source: str, now: float) -> Reply:

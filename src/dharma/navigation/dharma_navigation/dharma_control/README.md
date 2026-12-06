@@ -37,7 +37,8 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
 - **Arbitration.** AUTO forwards `control/nav_cmd_vel` (the follower) or
   `control/dock_cmd_vel` (docking): the AUTO source that drives keeps AUTO while it commands,
   commands of the other one are ignored (a throttled warning), and it takes over once the
-  first has been silent for `nav_timeout_sec`. REMOTE forwards
+  first has been silent for `nav_timeout_sec`. While docking is the AUTO source that commands,
+  `control/status` names it in `docking_source` (`docking`; empty otherwise). REMOTE forwards
   `control/remote/<source>/cmd_vel` of the selected source only (`remote_sources`, default
   `[handheld, dashboard]`; `navigation` and `docking` are reserved names). `control/set_mode`
   with the current mode and source is a no-op; a change publishes one zero. Unknown modes or
@@ -114,7 +115,7 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
 | Interface                                       | Type                                       |                                                                                                                   |
 | ----------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
 | `cmd_vel`                                       | `geometry_msgs/Twist` or `TwistStamped`    | out: the robot's command (the only publisher), in the type of `robot.driver.cmd_vel_type`                         |
-| `control/status`                                | `dharma_interfaces/ControlStatus`, latched | mode, remote source, e-stop and reasons, armed, field state, clearance, speed scale; on change and at `status_hz` |
+| `control/status`                                | `dharma_interfaces/ControlStatus`, latched | mode, remote and docking source, e-stop, reasons, armed, field, clearance, speed scale; on change, at `status_hz` |
 | `control/nav_cmd_vel`                           | `geometry_msgs/Twist`                      | in: navigation (AUTO)                                                                                             |
 | `control/dock_cmd_vel`                          | `geometry_msgs/Twist`                      | in: docking (AUTO)                                                                                                |
 | `diagnostics`                                   | `diagnostic_msgs/DiagnosticArray`          | out, 1 Hz: `control_mux: cmd_vel publishers`, ERROR with the count when another node publishes on `cmd_vel`       |
