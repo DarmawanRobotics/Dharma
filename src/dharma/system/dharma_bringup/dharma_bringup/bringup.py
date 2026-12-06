@@ -8,10 +8,13 @@ import tempfile
 
 import yaml
 
-from dharma_bringup.stack import Options, flag
+from dharma_bringup.params import WILDCARD, flatten, merge, node_name, node_sections
+from dharma_bringup.stack import Options
 from dharma_utils.config import ConfigError, build, entries
 from dharma_utils.io import valid_name
-from dharma_utils.robot import RobotProfile, require_measured
+from dharma_utils.robot import RobotProfile, Sensors, require_measured
+from dharma_utils.robot.sensors import known_names
+from dharma_utils.robot.sensors import read as read_sensors
 
 ODOMETRY_METHODS = ('fast_lio', 'leg_kilo', 'external')  # external: simulator, own estimator
 NAMESPACE_RE = re.compile(r'^[A-Za-z][A-Za-z0-9_]*(/[A-Za-z][A-Za-z0-9_]*)*$')
@@ -20,11 +23,12 @@ DRIVER_RE = re.compile(
     r'^([A-Za-z][A-Za-z0-9_]*)(?:/([A-Za-z0-9_.-]+\.launch\.(?:py|xml|yaml)))?$'
 )
 DEFAULT_DRIVER_LAUNCH = 'bringup.launch.py'
-WILDCARD = '/**'
 ROBOT_PREFIX = 'robot.'
+BRINGUP_SECTION = 'bringup'  # launch-only facts of the robot file (no node reads it)
+# The bringup section's parameters: the robot's URDF, launch files and executables to start.
+BRINGUP_KEYS = {'urdf': str, 'launch': list, 'run': list}
 TRUE_WORDS = ('1', 'true', 'yes', 'on')
 FALSE_WORDS = ('0', 'false', 'no', 'off')
-SIM_BLOCK = 'sim'  # the block of config/bringup.yaml that only sim() reads
 
 
 class BringupError(ValueError):
@@ -46,20 +50,41 @@ def resolve_flag(name: str, value: str) -> bool:
     return word in TRUE_WORDS
 
 
-def resolve_namespace(value: str) -> str:
-    """Return the robot driver namespace without slashes around it, e.g. 'robot'."""
-    ns = str(value).strip().strip('/') or Options.robot_ns
+def resolve_namespace(value: str, described: str) -> str:
+    """Return the driver namespace without slashes: the argument, else the robot file's."""
+    ns = str(value).strip().strip('/')
+    if not ns:  # robot.driver.namespace; empty: none
+        ns = str(described).strip().strip('/')
+        if ns and not NAMESPACE_RE.match(ns):
+            raise BringupError(
+                f'robot.driver.namespace {described!r} is not a valid ROS namespace'
+            )
+        return ns
     if not NAMESPACE_RE.match(ns):
         raise BringupError(f'robot_ns:={value!r} is not a valid ROS namespace')
     return ns
 
 
-def resolve_odometry(value: str) -> str:
-    """Return a valid odometry method (empty: the Options default)."""
-    method = str(value).strip().lower() or Options.odometry
+def resolve_odometry(value: str, described: str | None = None) -> str:
+    """Return the odometry method: the argument, else robot.odometry.method ('': external)."""
+    # described None: the robot file sets no method (written before it could), fast_lio as before
+    method = str(value).strip().lower()
+    if not method and described is not None:
+        method = str(described).strip().lower() or 'external'
+        if method not in ODOMETRY_METHODS:
+            raise BringupError(
+                f'robot.odometry.method {described!r}, use one of {", ".join(ODOMETRY_METHODS)}'
+            )
+    method = method or ODOMETRY_METHODS[0]
     if method not in ODOMETRY_METHODS:
         raise BringupError(f'odometry:={value!r}, use one of {", ".join(ODOMETRY_METHODS)}')
     return method
+
+
+def described_method(path: str) -> str | None:
+    """Return robot.odometry.method of a robot file; None when the file does not set it."""
+    params = flatten(load_params(path).get(WILDCARD, {}).get('ros__parameters', {}))
+    return params.get(f'{ROBOT_PREFIX}odometry.method')
 
 
 def resolve_choice(name: str, value: str) -> str:
@@ -115,44 +140,93 @@ def load_params(path: str) -> dict:
     return data
 
 
-def flatten(values: dict, prefix: str = '') -> dict:
-    """Return nested parameters as dotted names: {'a': {'b': 1}} -> {'a.b': 1}."""
-    flat = {}
-    for key, value in values.items():
-        name = f'{prefix}{key}'
-        if isinstance(value, dict):
-            flat.update(flatten(value, f'{name}.'))
-        else:
-            flat[name] = value
-    return flat
-
-
 def robot_profile(path: str) -> RobotProfile:
-    """Read and validate the robot profile (the robot.* parameters of the '/**' section)."""
+    """Return the validated robot profile of a robot file (robot_description without sensors)."""
+    return robot_description(path)[0]
+
+
+def robot_description(path: str) -> tuple[RobotProfile, Sensors]:
+    """Read and validate the robot file: the profile and the sensors of its '/**' section."""
     data = load_params(path)
+    others = sorted(set(data) - {WILDCARD, BRINGUP_SECTION})
+    if others:
+        raise BringupError(
+            f'{path}: sections {", ".join(others)}: a robot file holds "{WILDCARD}" and '
+            f'"{BRINGUP_SECTION}" only (node overrides go into the stack file)'
+        )
     params = flatten(data.get(WILDCARD, {}).get('ros__parameters', {}))
     values = {k: v for k, v in params.items() if k.startswith(ROBOT_PREFIX)}
-    known = {entry.name for entry in entries(RobotProfile, ROBOT_PREFIX)}
-    unknown = sorted(set(values) - known)
+    unknown = sorted(set(values) - known_names(values, ROBOT_PREFIX))
     if unknown:
         raise BringupError(f'{path}: unknown robot parameters {", ".join(unknown)} (typo?)')
     try:
         profile = build(RobotProfile, values, ROBOT_PREFIX)
+        sensors = read_sensors(values, ROBOT_PREFIX)
     except ConfigError as error:
         raise BringupError(f'{path}: {error}') from error
+    if len(sensors.lidars) > 1:  # the stack reads one LiDAR topic
+        names = ', '.join(name for name, _ in sensors.lidars)
+        raise BringupError(
+            f'{path}: {ROBOT_PREFIX}sensors.lidars [{names}]: the stack reads one LiDAR; merge '
+            'the clouds into one topic on the robot side (driver or vendor) and describe that'
+        )
+    check_bringup_section(path, data)
     missing = require_measured(profile.with_given(k[len(ROBOT_PREFIX) :] for k in values))
     if missing:
         raise BringupError(
             f'{path}: set under "{WILDCARD}" what must be measured on the robot: '
             + ', '.join(missing)
         )
-    return profile
+    return profile, sensors
+
+
+def check_bringup_section(path: str, data: dict) -> None:
+    """Raise BringupError for a parameter of the 'bringup' section that is unknown or mistyped."""
+    section = data.get(BRINGUP_SECTION, {}).get('ros__parameters', {})
+    for key, value in section.items():
+        kind = BRINGUP_KEYS.get(key)
+        name = f'{BRINGUP_SECTION}.{key}'
+        if kind is None:
+            raise BringupError(
+                f'{path}: unknown parameter {name}, use {", ".join(BRINGUP_KEYS)} (typo?)'
+            )
+        if not isinstance(value, kind) or (
+            kind is list and not all(isinstance(item, str) for item in value)
+        ):
+            wanted = 'a string' if kind is str else 'a list of strings'
+            raise BringupError(f'{path}: {name} must be {wanted}, not {value!r}')
+
+
+def unused_bringup(data: dict) -> list[str]:
+    """Return the set parameters of the robot file's 'bringup' section (no launch reads them)."""
+    section = data.get(BRINGUP_SECTION, {}).get('ros__parameters', {})
+    return sorted(k for k, v in section.items() if (any(v) if isinstance(v, list) else v))
+
+
+def description_conflicts(profile: RobotProfile, robot_ns: str, odometry: str | None) -> list[str]:
+    """Return where the robot file's driver or odometry method differ from what the launch uses."""
+    # A robot_ns argument replaces the file's namespace (relative driver topics move with it);
+    # odometry None: not compared (the simulator is the odometry).
+    found = []
+    namespace = profile.driver.namespace.strip('/')
+    if namespace != robot_ns:
+        found.append(
+            f'the robot file says robot.driver.namespace "{namespace}", '
+            f'the launch uses robot_ns:={robot_ns}'
+        )
+    method = profile.odometry.method
+    if odometry is not None and (method or 'external') != odometry:
+        found.append(
+            f'the robot file says robot.odometry.method "{method}", '
+            f'the launch uses odometry:={odometry}'
+        )
+    return found
 
 
 def unknown_sections(data: dict, nodes: list[str]) -> list[str]:
     """Return the sections of a parameter file that match no started node (typos)."""
-    known = {n.lstrip('/') for n in nodes}
-    return [name for name in data if name != WILDCARD and name.lstrip('/') not in known]
+    known = {node_name(n) for n in nodes}
+    return [name for name in data if name != WILDCARD and node_name(name) not in known]
 
 
 def shared_parameters(data: dict) -> list[str]:
@@ -163,23 +237,12 @@ def shared_parameters(data: dict) -> list[str]:
     return sorted(k for k in params if not k.startswith(ROBOT_PREFIX))
 
 
-def merge(base: dict, extra: dict) -> dict:
-    """Return base with extra merged in, recursively; extra wins (lists are replaced)."""
-    out = dict(base)
-    for key, value in extra.items():
-        if isinstance(value, dict) and isinstance(out.get(key), dict):
-            out[key] = merge(out[key], value)
-        else:
-            out[key] = value
-    return out
-
-
 def merge_files(paths: list[str]) -> dict:
     """Merge parameter files in order (later files win, parameter by parameter)."""
     data: dict = {}
     for path in paths:
         if path:
-            data = merge(data, load_params(path))
+            data = merge(data, node_sections(load_params(path)))
     return data
 
 
@@ -205,42 +268,6 @@ def with_sensor_topic(data: dict, node: str, entry: str, defaults=()) -> dict:
     if any(t.partition(':')[0] == topic for t in listed):
         return data
     return merge(data, {node: {'ros__parameters': {'sensors': {'topics': [*listed, entry]}}}})
-
-
-def product_defaults(path: str, sim_names, sim_own: dict) -> tuple[dict, dict]:
-    """Read a product's config/bringup.yaml -> (argument defaults, its sim: block) as text."""
-    if not os.path.isfile(path):
-        return {}, {}
-    try:
-        with open(path, encoding='utf-8') as f:
-            data = yaml.safe_load(f) or {}
-    except (OSError, yaml.YAMLError) as error:
-        raise BringupError(f'{path}: {error}') from error
-    if not isinstance(data, dict):
-        raise BringupError(f'{path}: expected a mapping of launch arguments')
-    data = dict(data)
-    block = data.pop(SIM_BLOCK, None) or {}
-    if not isinstance(block, dict):
-        raise BringupError(f'{path}: "{SIM_BLOCK}" needs a mapping of launch arguments')
-    names = [entry.name for entry in entries(Options)]
-    sim = _defaults(f'{path} {SIM_BLOCK}:', block, sim_names, sim_own)
-    return _defaults(f'{path}:', data, names, {}), sim
-
-
-def _defaults(where: str, values: dict, names, own: dict) -> dict:
-    """Check defaults of the Options fields names (and own: name -> type); return them as text."""
-    known = set(names)
-    unknown = sorted(set(values) - known - set(own))
-    if unknown:
-        raise BringupError(f'{where} unknown launch arguments {", ".join(unknown)} (typo?)')
-    try:
-        build(Options, {k: v for k, v in values.items() if k in known})
-    except ConfigError as error:
-        raise BringupError(f'{where} {error}') from error
-    for name, kind in own.items():
-        if name in values and not isinstance(values[name], kind):
-            raise BringupError(f'{where} {name}: expected {kind.__name__}')
-    return {k: flag(v) if isinstance(v, bool) else str(v) for k, v in values.items()}
 
 
 def write_params(data: dict, directory: str | None = None) -> str:

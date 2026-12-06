@@ -11,13 +11,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from dharma_bringup.bringup import WILDCARD, flatten
+from dharma_bringup.params import WILDCARD, flatten, node_sections
 from dharma_utils.config import Entry, coerce, entries
-
-
-def _sections(data: dict) -> dict:
-    """Return the sections of a parameter file by node name without a leading slash."""
-    return {name if name == WILDCARD else name.lstrip('/'): s for name, s in data.items()}
 
 
 def _with_default(entry: Entry, raw) -> Entry:
@@ -36,7 +31,7 @@ def package_defaults(entry: dict, files: list[dict]) -> dict[str, dict[str, Entr
             for cls, prefix in node['configs']
             for e in entries(cls, prefix)
         }
-        for data in map(_sections, files):
+        for data in map(node_sections, files):
             for section in (WILDCARD, name):  # a node's own section wins over '/**'
                 params = flatten(data.get(section, {}).get('ros__parameters', {}))
                 for key, raw in params.items():
@@ -49,7 +44,7 @@ def package_defaults(entry: dict, files: list[dict]) -> dict[str, dict[str, Entr
 def restated(overrides: dict, defaults: dict, allowed=()) -> list[str]:
     """Return 'node:parameter' of each override equal to its package default, except allowed."""
     found = []
-    for node, section in _sections(overrides).items():
+    for node, section in node_sections(overrides).items():
         table = {} if node == WILDCARD else defaults.get(node, {})
         for key, raw in flatten(section.get('ros__parameters', {})).items():
             entry = table.get(key)

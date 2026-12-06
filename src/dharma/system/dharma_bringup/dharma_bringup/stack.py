@@ -16,6 +16,9 @@ FIDUCIAL_NODES = {
     'apriltag': ('apriltag_throttle', 'apriltag'),  # apriltag_ros
 }
 DETECTORS = tuple(FIDUCIAL_NODES)
+# Navigation always subscribes battery and odom: a driver without one gets a hidden topic nobody
+# publishes ('/_none/<name>'), since an empty argument falls back to '<name>' in the root.
+NO_TOPIC = '/_none/{}'
 
 
 @dataclass(frozen=True)
@@ -39,9 +42,13 @@ class Options:
     params_file: str = param('', doc='parameters on top of config/stack.yaml; empty: none')
     use_sim_time: str = param('', doc='true | false; empty: from the parameter files')
     log_level: str = param('info', doc='debug, info, warn, error')
-    robot_ns: str = param('robot', doc='driver namespace (/<ns>/cmd_vel, odom)')
+    robot_ns: str = param(
+        '', doc='driver namespace; empty: robot.driver.namespace of the robot file'
+    )
     robot_driver: str = param('', doc='<package>[/<file>.launch.py]; empty: started elsewhere')
-    odometry: str = param('fast_lio', doc='fast_lio | leg_kilo | external')
+    odometry: str = param(
+        '', doc='fast_lio | leg_kilo | external; empty: robot.odometry.method of the robot file'
+    )
     site: str = param('', doc='site to load (or to map); empty: from the files or the last one')
     sites_dir: str = param('', doc='sites directory; empty: from the parameter files')
     start_mapping: bool = param(False, doc='true: map `site` from the start when it is new')
@@ -55,6 +62,16 @@ class Options:
     camera_info: str = param('', doc='camera info topic; empty: the perception default')
     health: bool = param(True, doc='start the health monitor')
     docking: bool = param(True, doc='start docking_node (navigation)')
+
+
+@dataclass(frozen=True)
+class Wired:
+    """What the robot file decides for the includes: the driver topics, the estimator arguments."""
+
+    cmd_vel_topic: str = '/robot/cmd_vel'  # absolute; the defaults of dharma_utils.robot.Driver
+    odom_topic: str = '/robot/odom'  # empty: the driver has none
+    battery_topic: str = '/robot/battery'  # empty: the driver has none
+    odometry_arguments: tuple = ()  # (name, value) pairs for odometry.launch.py
 
 
 # component -> (package, launch file, nodes it starts, by node name)
@@ -106,15 +123,15 @@ def common(o: Options) -> dict:
     }
 
 
-def component_arguments(o: Options) -> dict:
+def component_arguments(o: Options, w: Wired) -> dict:
     """Return the launch arguments of every component (before dropping empty ones)."""
-    driver = f'/{o.robot_ns}'
     return {
         'odometry': {
             'method': o.odometry,
             'save_map': flag(o.start_mapping),
-            'leg_odom_topic': f'{driver}/odom',
+            'leg_odom_topic': w.odom_topic,
             'site_config': o.params_file,  # the estimator reads it too (FAST-LIO overrides)
+            **dict(w.odometry_arguments),
         },
         'localization': {'sites_dir': o.sites_dir},
         'perception': {
@@ -129,19 +146,19 @@ def component_arguments(o: Options) -> dict:
             'start_mapping': 'true' if o.start_mapping else '',
         },
         'navigation': {
-            'battery_topic': f'{driver}/battery',
-            'odom_topic': f'{driver}/odom',
+            'battery_topic': w.battery_topic or NO_TOPIC.format('battery'),
+            'odom_topic': w.odom_topic or NO_TOPIC.format('odom'),
             'sites_dir': o.sites_dir,
             'docking': flag(o.docking),
         },
-        'control': {'cmd_vel_topic': f'/{o.robot_ns}/cmd_vel'},  # the mux drives the robot
+        'control': {'cmd_vel_topic': w.cmd_vel_topic},  # the mux drives the robot
         'health': {},
     }
 
 
-def battery_health(o: Options) -> str:
-    """Return the health monitor's `sensors.topics` entry for the driver's battery."""
-    return f'/{o.robot_ns}/battery:{BATTERY_HEALTH}'
+def battery_health(w: Wired) -> str:
+    """Return the health monitor's `sensors.topics` entry for the driver's battery ('': none)."""
+    return f'{w.battery_topic}:{BATTERY_HEALTH}' if w.battery_topic else ''
 
 
 def components(o: Options) -> list[str]:
@@ -149,9 +166,9 @@ def components(o: Options) -> list[str]:
     return [name for name in COMPONENTS if name != 'health' or o.health]
 
 
-def compose(o: Options) -> list[Include]:
-    """Return the package launch files of the stack with their arguments."""
-    arguments = component_arguments(o)
+def compose(o: Options, w: Wired | None = None) -> list[Include]:
+    """Return the package launch files of the stack with their arguments (w None: Wired())."""
+    arguments = component_arguments(o, w or Wired())
     out = []
     for name in components(o):
         package, launch_file, _ = COMPONENTS[name]

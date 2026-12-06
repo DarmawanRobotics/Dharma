@@ -21,3 +21,33 @@
         map: map
         odom: odom
         base: base_link
+      # The robot's inputs (the template's robot file). A stub share has no estimator preset, so
+      # the file writes what FAST-LIO publishes (dharma_odometry/config/presets/fast_lio.yaml).
+      driver:
+        namespace: robot
+        cmd_vel_topic: cmd_vel
+        cmd_vel_type: twist
+        odom_topic: odom
+        battery_topic: battery
+      sensors:
+        lidars: [main]
+        lidar:
+          main:
+            topic: /livox/lidar
+            type: livox_custom
+            frame: livox_frame
+            rate_hz: 10.0
+            lowest_beam_deg: -7.0
+        imus: [main]
+        imu:
+          main: {topic: /livox/imu, frame: livox_imu_frame, rate_hz: 0.0}
+      odometry:
+        method: fast_lio
+        lidars: [main]
+        imu: main
+        mode: bridge
+        topic: /Odometry
+        rate_hz: 10.0
+        world_frame: camera_init
+        body_frame: body
+        cloud_topic: /cloud_registered_body
