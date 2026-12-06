@@ -105,3 +105,8 @@ follow [SemVer](https://semver.org).
   replaces the session) still calls `control/estop/engage` when `control/status` does not report
   the e-stop. The session end dropped the running e-stop, so it rested on the single
   `control/estop_request` message alone.
+- A command whose handler or poll raises is answered `internal error` and its poll ends. Before,
+  the app waited for an answer that never came, and a job that raised on every poll stayed in
+  the list for good.
+- The single zero after the sticks stop is published before the commands are polled, so a
+  command that raises no longer skips it and leaves it to the mux watchdog.
