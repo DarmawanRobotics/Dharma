@@ -114,8 +114,8 @@ Today the template's `config/stack.yaml` lists them explicitly; deriving them fr
 description is planned in the hub bringup (H2) and not there yet. When no watched topic would
 lower the speed while late (no topic at all, or only topics without a `sensor:<topic>` rule below 1,
 such as the battery the bringup always adds), the node logs a warning at start-up and reports
-`sensor:none` as a warning; it has no rule, so it keeps the speed (with the default `warn_scale`
-1). A product sets them itself, for example:
+`sensor:none` as a warning. That warning never lowers the speed: no `degradation.rules` entry
+(not even `sensor:*` or `*`) and no `warn_scale` applies to it. A product sets them itself, for example:
 
 ```yaml
 sensors:

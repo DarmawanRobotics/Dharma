@@ -75,7 +75,8 @@ class SensorCheck(Check):
         """Return one finding per topic, and sensor:none when no topic lowers the speed."""
         findings = [self._check(m, now) for m in self.topics.values()]
         reason = self.unwatched()
-        return [*findings, Issue(Level.WARN, 'sensor:none', reason)] if reason else findings
+        none = Issue(Level.WARN, 'sensor:none', reason, advisory=True)  # never slows down
+        return [*findings, none] if reason else findings
 
     def _check(self, monitor: TopicMonitor, now: float) -> Issue:
         spec = monitor.spec

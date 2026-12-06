@@ -43,7 +43,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   while late (no topic, or only topics without a `sensor:<topic>` rule below 1, such as the
   battery the bringup always adds), the node logs a warning at start-up and reports a
   `sensor:none` warning in `health/status` and diagnostics, so a robot whose LiDAR is not watched
-  is named instead of silent; the item has no rule and keeps the speed.
+  is named instead of silent. The item never lowers the speed: no rule (not even `sensor:*` or
+  `*`) and no `warn_scale` applies to it.
 - Tidy-up: one-line docstrings (the details are in this README). No change in behaviour.
 - Every module starts with `from __future__ import annotations`; ruff targets Python 3.8.
 - Launch uses `dharma_utils.ros.launch.node`: respawn and `--log-level` where the distro has them
