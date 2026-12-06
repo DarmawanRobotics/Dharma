@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import pytest
 
+from dharma_bridge.core import config as config_module
 from dharma_bridge.core.config import BridgeConfig, CommandConfig, DriveConfig, LinkConfig
 from dharma_utils.config import ConfigError, build, entries
+from dharma_utils.io import SITES_DIR
 
 
 def test_defaults():
@@ -17,6 +19,12 @@ def test_defaults():
     assert config.telemetry.state_hz == 10.0
     assert config.commands.call_timeout_sec == 2.0
     assert config.commands.long_call_timeout_sec == 65.0
+
+
+def test_sites_dir_default_is_the_stack_constant():
+    """The routes are read where dharma_utils puts the sites, not from a copy of its path."""
+    assert config_module.SITES_DIR is SITES_DIR
+    assert build(BridgeConfig).commands.sites_dir == SITES_DIR
 
 
 def test_secrets_are_files_not_values():
