@@ -217,9 +217,15 @@ def gate_files(arguments: dict) -> list:
 
 def test_the_odometry_gate_reads_the_robot_files_imu_as_wait_still_starts_it(template):
     # wait_still runs at the root on every distro and takes the files without a per-node copy.
-    arguments = include_arguments(robot(robot_params=template), 'dharma_odometry')
+    # The IMU topic is one no package default uses, so the gate can only read it from the file.
+    data = bringup.load_params(template)
+    data['/**']['ros__parameters']['robot']['sensors']['imu']['main']['topic'] = '/test/imu'
+    arguments = include_arguments(
+        robot(robot_params=write(Path(template), data)), 'dharma_odometry'
+    )
     assert arguments['params_file'] == arguments['site_config']
     files = gate_files(arguments)
+    assert '/test/imu' not in Path(files[0]).read_text()
     context = rclpy.Context()
     rclpy.init(
         args=['--ros-args', *(a for f in files for a in ('--params-file', f))], context=context
@@ -229,7 +235,7 @@ def test_the_odometry_gate_reads_the_robot_files_imu_as_wait_still_starts_it(tem
             'odometry_gate', context=context, automatically_declare_parameters_from_overrides=True
         )
         try:
-            assert node.get_parameter('imu_topic').value == '/livox/imu'
+            assert node.get_parameter('imu_topic').value == '/test/imu'
         finally:
             node.destroy_node()
     finally:
