@@ -163,6 +163,33 @@ TEST_F(TuningTest, SecondLoadWins)
   executor_->remove_node(other);
 }
 
+// The node list comes from the graph: no hard-coded root-namespace names that miss a namespace.
+TEST_F(TuningTest, NodeListComesFromTheGraph)
+{
+  panel_ = std::make_unique<TuningPanel>();
+  auto * combo = panel_->findChild<QComboBox *>("node");
+  EXPECT_LT(combo->findText("/planner_node"), 0);
+  panel_->onInitialize();
+  const QString server = QString::fromStdString(server_->get_fully_qualified_name());
+  EXPECT_TRUE(waitFor([combo, server]() { return combo->findText(server) >= 0; }));
+}
+
+// Save YAML keys the file by the full node name, so it matches the node under a namespace.
+TEST_F(TuningTest, SavedYamlKeysTheFullNodeName)
+{
+  target_ = std::make_shared<rclcpp::Node>("tuning_target_yaml", "/tuning_ns");
+  target_->declare_parameter("gain", 0.5);
+  executor_->add_node(target_);
+  panel_ = std::make_unique<TuningPanel>();
+  panel_->onInitialize();
+  load(panel_.get(), "/tuning_ns/tuning_target_yaml");
+  std::string error;
+  ASSERT_TRUE(waitFor([this, &error]() { return panel_->parametersFile(error).has_value(); }));
+  const std::string yaml = *panel_->parametersFile(error);
+  EXPECT_EQ(yaml.rfind("/tuning_ns/tuning_target_yaml:\n  ros__parameters:\n", 0), 0u) << yaml;
+  EXPECT_NE(yaml.find("    gain: 0.5\n"), std::string::npos) << yaml;
+}
+
 // Finding #15: the YAML export keeps every digit and the types.
 TEST(TuningYaml, ExportKeepsPrecision)
 {

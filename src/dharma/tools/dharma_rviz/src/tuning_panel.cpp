@@ -17,10 +17,6 @@ namespace dharma_rviz
 
 namespace
 {
-const QStringList kNodes = {"/path_follower_node", "/obstacle_avoidance_node", "/planner_node",
-                            "/path_loader_node",   "/control_mux_node",        "/lidar_sector_node",
-                            "/localization_node"};
-
 QPushButton * button(const QString & text, QWidget * parent = nullptr)
 {
   return new QPushButton(text, parent);
@@ -32,7 +28,6 @@ TuningPanel::TuningPanel(QWidget * parent) : RosPanel("tuning", 380, parent)
   node_combo_ = new QComboBox;
   node_combo_->setObjectName("node");
   node_combo_->setEditable(true);
-  node_combo_->addItems(kNodes);
   refresh_button_ = button("↻");
   refresh_button_->setToolTip("List the running nodes");
   load_button_ = button("Load");
@@ -88,6 +83,15 @@ TuningPanel::TuningPanel(QWidget * parent) : RosPanel("tuning", 380, parent)
     selector_combo_, QOverload<int>::of(&QComboBox::activated), this,
     &TuningPanel::onSelectorActivated);
   connect(show_all_check_, &QCheckBox::toggled, this, [this](bool) { render(); });
+}
+
+void TuningPanel::setupRos() { onRefreshNodes(); }
+
+void TuningPanel::onTick()
+{
+  if (node_combo_->count() == 0) {
+    onRefreshNodes();
+  }
 }
 
 void TuningPanel::onRefreshNodes()
@@ -241,22 +245,34 @@ void TuningPanel::send(const std::vector<rclcpp::Parameter> & params, bool reren
     });
 }
 
-void TuningPanel::onSaveYaml()
+std::optional<std::string> TuningPanel::parametersFile(std::string & error) const
 {
   if (params_.empty() || !form_) {
-    setStatus(status_label_, "nothing loaded", Tone::Warn);
-    return;
+    error = "nothing loaded";
+    return std::nullopt;
   }
   std::vector<rclcpp::Parameter> values;
   for (const auto & [name, info] : params_) {
     (void)info;
-    std::string error;
-    const auto value = form_->value(name, error);
+    std::string value_error;
+    const auto value = form_->value(name, value_error);
     if (!value) {
-      setStatus(status_label_, name + ": " + error, Tone::Bad);
-      return;
+      error = name + ": " + value_error;
+      return std::nullopt;
     }
     values.push_back(*value);
+  }
+  // The full name ("/robot/planner_node") matches the node under any namespace, on every distro.
+  return parametersYaml(target_, values);
+}
+
+void TuningPanel::onSaveYaml()
+{
+  std::string error;
+  const auto yaml = parametersFile(error);
+  if (!yaml) {
+    setStatus(status_label_, error, params_.empty() ? Tone::Warn : Tone::Bad);
+    return;
   }
   const std::string node_name = target_.substr(target_.find_last_of('/') + 1);
   const QString path = QFileDialog::getSaveFileName(
@@ -266,7 +282,7 @@ void TuningPanel::onSaveYaml()
     return;
   }
   QSaveFile file(path);  // written to a temporary file, renamed on commit
-  const QByteArray text = QByteArray::fromStdString(parametersYaml(node_name, values));
+  const QByteArray text = QByteArray::fromStdString(*yaml);
   const bool ok =
     file.open(QIODevice::WriteOnly) && file.write(text) == text.size() && file.commit();
   setStatus(

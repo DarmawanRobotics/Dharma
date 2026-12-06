@@ -2,6 +2,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -28,8 +29,14 @@ class TuningPanel : public RosPanel
 public:
   explicit TuningPanel(QWidget * parent = nullptr);
 
+  /// The parameter file Save YAML writes for the loaded node (empty with error if none).
+  std::optional<std::string> parametersFile(std::string & error) const;
+
 protected:
-  void setupRos() override {}
+  /// Fill the node list from the graph.
+  void setupRos() override;
+  /// Fill the node list again while discovery has not found any node yet.
+  void onTick() override;
 
 private Q_SLOTS:
   void onRefreshNodes();
