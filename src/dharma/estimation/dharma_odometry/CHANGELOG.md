@@ -31,6 +31,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   topics, the input type `config/fast_lio.yaml` expects, one LiDAR and an IMU needed; the `/**`
   section gives `robot.odometry` (`mode: bridge`, `/Odometry` at 10 Hz, `camera_init -> body`,
   `/cloud_registered_body`). Installed with the package; nothing reads it yet.
+- Restart rules as parameters of `odometry_monitor_node`, so the restart detector follows the
+  estimator: `restart.at_origin` (default `true`, as before) makes a pose back at the origin
+  after a gap or a jump a restart; `restart.after_gap` (default `false`) makes any pose after a
+  gap of `restart.gap_sec` a restart, for an estimator that starts over wherever it is. The
+  FAST-LIO preset sets both in an `odometry_monitor_node` section. No change with the defaults.
 - `console.py` (entry point `dharma.console`): the nodes and their configurations for the
   Dharma console's menuconfig (dharma_console).
 - Trip meter in `odometry_monitor_node`: `odometry/trip` (`TripStatus`, latched) with the

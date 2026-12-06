@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 
 import numpy as np
@@ -57,6 +58,25 @@ def test_gap_at_the_origin_after_standing_there_is_a_restart():
 def test_gap_away_from_the_origin_is_no_restart():
     prev = pose(10.0, x=3.0)
     assert restart_reason(prev, pose(16.0, x=3.0), False, RESTART) == ''
+
+
+def test_at_origin_off_origin_after_a_gap_is_no_restart():
+    """An estimator that does not start over at the identity pose turns the origin rule off."""
+    rules = replace(RESTART, at_origin=False)
+    assert restart_reason(pose(10.0, x=3.0), pose(16.0), False, rules) == ''
+    assert restart_reason(pose(10.0, x=5.0), pose(10.1), True, rules) == ''
+
+
+def test_after_gap_on_a_gap_then_a_pose_away_from_the_origin_is_a_restart():
+    """An estimator that starts over elsewhere after a silence: any pose after the gap."""
+    rules = replace(RESTART, after_gap=True)
+    reason = restart_reason(pose(10.0, x=3.0), pose(16.0, x=6.0), False, rules)
+    assert reason == 'a pose after 6.0 s without odometry'
+    assert restart_reason(pose(10.0, x=3.0), pose(11.0, x=3.1), False, rules) == ''
+
+
+def test_restart_rules_default_to_the_origin_only():
+    assert RESTART.at_origin and not RESTART.after_gap
 
 
 def test_translation_jump_to_the_origin_is_a_restart():

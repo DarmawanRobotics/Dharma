@@ -21,3 +21,9 @@ preset: # read by the bringup only
         world_frame: camera_init
         body_frame: body
         cloud_topic: /cloud_registered_body
+
+odometry_monitor_node:
+  ros__parameters:
+    restart:
+      at_origin: true # FAST-LIO starts over at the identity pose
+      after_gap: false # and keeps its frame across a silence

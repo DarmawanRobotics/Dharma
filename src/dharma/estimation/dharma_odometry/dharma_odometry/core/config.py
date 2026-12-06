@@ -32,10 +32,16 @@ class StillConfig:
 
 @dataclass(frozen=True)
 class RestartConfig:
-    """When a pose back at the origin means the estimator started over there."""
+    """When a pose means the estimator started over: the rules depend on the estimator."""
 
+    at_origin: bool = param(
+        True, doc='a pose back at the origin after a gap or a jump is a restart (FAST-LIO)'
+    )
+    after_gap: bool = param(
+        False, doc='any pose after a gap of gap_sec is a restart, wherever it is'
+    )
     gap_sec: float = param(
-        2.0, min=0.1, max=60.0, unit='s', doc='a message gap this long followed by the origin'
+        2.0, min=0.1, max=60.0, unit='s', doc='a message gap this long counts as a gap'
     )
     origin_radius_m: float = param(
         0.05, min=0.0, max=1.0, unit='m', doc='a pose this close to the origin is at the origin'
