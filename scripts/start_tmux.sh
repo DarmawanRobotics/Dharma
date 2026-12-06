@@ -7,8 +7,9 @@
 # wins), setup (run in every pane first), windows -> panes -> shell_command; a pane with
 # `when: VAR` runs only when VAR is set, otherwise it shows its `otherwise` hint. ${VAR} is
 # replaced from the environment. Each pane runs one package launch; the robot layout gets the
-# files and the estimator robot.launch.py would use from `python3 -m robot_bringup.tmux`. Env: ROBOT_NS, ROBOT_DRIVER, ODOMETRY, SITE, SITES_DIR, DETACH=1 (do not
-# attach), ROS_DISTRO (the one in /opt/ros, else humble).
+# files and the estimator robot.launch.py would use from `python3 -m robot_bringup.tmux`.
+# Env: ROBOT_NS, ROBOT_DRIVER, ODOMETRY, SITE, SITES_DIR, DETACH=1 (do not attach), ROS_DISTRO
+# (the one in /opt/ros, else humble).
 set -euo pipefail
 
 WS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
