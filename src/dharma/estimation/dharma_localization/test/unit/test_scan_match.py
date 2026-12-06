@@ -7,7 +7,7 @@ import math
 import numpy as np
 import pytest
 
-from dharma_localization.core.sources import sources
+from dharma_localization.core import sources
 from dharma_localization.core.sources.scan_match import ScanBand, ScanMatchSource, planar_points
 from dharma_utils.grid import GridSpec, MatchConfig
 from dharma_utils.math import (
@@ -57,7 +57,7 @@ def test_planar_points_level_a_pitched_body_and_drop_the_floor():
 
 def test_match_recovers_the_pose_and_reports_a_covariance():
     occupied = room()
-    source = sources.create('scan_match', MatchConfig(xy_window=0.3), covariance_scale=4.0)
+    source = ScanMatchSource(MatchConfig(xy_window=0.3), covariance_scale=4.0)
     assert source.measure(np.zeros((20, 2)), Pose2D(), 0.0) == 'no map'
     source.set_map(occupied, SPEC)
     truth = Pose2D(3.0, 2.5, 0.4)
@@ -66,9 +66,15 @@ def test_match_recovers_the_pose_and_reports_a_covariance():
     m = source.measure(base_xy, Pose2D(3.15, 2.4, 0.45), stamp=5.0)
     assert not isinstance(m, str), m
     assert m.z.to_array() == pytest.approx(truth.to_array(), abs=0.06)
-    assert m.valid() and m.source == 'scan_match' and m.stamp == 5.0
+    assert np.all(np.linalg.eigvalsh(m.covariance) > 0.0)
+    assert m.source == 'scan_match' and m.stamp == 5.0
     sigma = np.sqrt(np.diag(m.covariance))
     assert np.all(sigma[:2] < 0.2) and sigma[2] < math.radians(5)
+
+
+def test_sources_package_has_no_plugin_registry():
+    # the node builds its inputs directly; a registry nobody queries is dead code
+    assert not hasattr(sources, 'sources')
 
 
 def test_match_without_structure_is_refused():
