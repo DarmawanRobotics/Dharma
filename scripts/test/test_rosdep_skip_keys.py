@@ -15,6 +15,8 @@ FILES = [
     'scripts/setup.sh',
 ]
 VENDOR = {'livox_ros_driver2', 'fast_lio', 'legkilo'}  # source packages, not always checked out
+# A package repository's CI checks out only its deps.repos: dharma_odometry declares fast_lio.
+PACKAGE_CI = {'fast_lio'}
 # An install command, not a comment that names loguru (apt install, apt_install, pip install).
 INSTALL = re.compile(r'(apt(-get)?[ _]install[^\n]*python3-loguru|pip3? install[^\n]*loguru)')
 
@@ -28,6 +30,11 @@ def skip_keys(name: str) -> list[str]:
 @pytest.mark.parametrize('name', FILES)
 def test_skip_keys_are_vendor_packages_only(name):
     assert set(skip_keys(name)) <= VENDOR, name
+
+
+def test_package_ci_skips_only_what_a_package_declares():
+    """No skip key in the per-package CI names a vendor package no manifest declares."""
+    assert set(skip_keys('tooling/ci-package.yml')) <= PACKAGE_CI
 
 
 @pytest.mark.parametrize('name', [*FILES[:3], 'scripts/provision.sh'])
