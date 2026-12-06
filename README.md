@@ -107,11 +107,13 @@ ros2 launch robot_bringup sim.launch.py       # the whole stack on the simulator
 | `config/robot.yaml`      | the robot profile (`/**: ros__parameters: robot: ...`), validated at launch                                          |
 | `config/stack.yaml`      | per-node overrides of the package defaults for this robot                                                            |
 | `config/sim.yaml`        | what differs on the simulator                                                                                        |
+| `config/bringup.yaml`    | the product's defaults of the launch arguments (its namespace)                                                       |
 | `launch/robot.launch.py` | odometry, localization, perception, mapping, navigation, control, health; driver with `robot_driver:=<pkg>[/<file>]` |
 | `launch/sim.launch.py`   | the same stack on dharma_sim (odometry external)                                                                     |
-| `robot_bringup/stack.py` | the composition: which package launch files, with which arguments                                                    |
 
-Details in the [package README](src/robot_bringup/README.md).
+Both launch files are thin: they call `robot()` and `sim()` of
+[dharma_bringup](https://github.com/DarmawanRobotics/dharma_bringup), which holds the
+composition. Details in the [package README](src/robot_bringup/README.md).
 
 ## Scripts
 
@@ -120,7 +122,6 @@ Details in the [package README](src/robot_bringup/README.md).
 | `scripts/dev.sh`          | dev container: `up`, `shell`, `build`, `test`, `vnc`, `down`, `clean`, `import`, `doctor`; `--distro foxy\|humble\|jazzy`                                                             |
 | `scripts/setup.sh`        | robot / dev machine: `check [component]`, `install ros tools repos livox rosdep build service`; the build stamp holds every checkout's commit                                         |
 | `scripts/provision.sh`    | the computer only (no workspace): `check`, `install ros tools livox service timesync ptp`; `setup.sh` uses it, the dev image runs it                                                  |
-| `scripts/start_tmux.sh`   | tmux session with one window per subsystem (`robot` or `sim` layout in `scripts/tmux/`)                                                                                               |
 | `scripts/brake_test.py`   | commissioning: measure the braking limits of the robot profile (`drive` on the robot, `analyze`, `demo`), see [Robot Profile](docs/guide/Robot-Profile.md#measure-the-braking-limits) |
 | `scripts/init_project.py` | turn the template into a product                                                                                                                                                      |
 | `scripts/sync_tooling.sh` | maintainers: copy `tooling/` (lint configuration, per-repository CI) into every `dharma_*` checkout                                                                                   |
