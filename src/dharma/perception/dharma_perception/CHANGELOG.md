@@ -32,8 +32,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 - **Breaking:** the launch argument `fiducials` defaults to `false`: `perception.launch.py`
   alone starts `lidar_sector_node` only, without the camera throttle and a tag detector that
-  need a camera and fiducials not every robot has. Pass `fiducials:=true` where tags are used
-  (the robot_bringup composition sets the argument itself).
+  need a camera and fiducials not every robot has. Pass `fiducials:=true` where tags are used.
+  The robot_bringup `robot.launch.py` composition sets the argument itself, but the hub's tmux
+  robot layout (`scripts/tmux/robot.yaml`) starts `perception.launch.py` without it and loses
+  tag detection until it passes `fiducials:=true`; that hub change must merge together with
+  this one.
 - Input adapters behind a registry (`dharma_perception.inputs`, entry point group
   `dharma_perception.inputs`): `pointcloud2` and `livox_custom` are built in, and a package adds
   another without a fork. `input.type` names the adapter (`livox` stays the name of
