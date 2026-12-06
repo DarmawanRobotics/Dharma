@@ -19,7 +19,7 @@ from tf2_msgs.msg import TFMessage  # noqa: E402
 
 from dharma_interfaces.msg import LocalizationStatus  # noqa: E402
 from dharma_interfaces.srv import LoadFile  # noqa: E402
-from dharma_utils.math import Pose2D, tilt_of  # noqa: E402
+from dharma_utils.math import Pose2D, quat_from_matrix, tilt_of  # noqa: E402
 from dharma_utils.ros.convert import transform_to_matrix  # noqa: E402
 from dharma_utils.testing import Collector, wait_for  # noqa: E402
 
@@ -180,5 +180,24 @@ def test_assume_start_origin_only_at_the_first_start(tmp_path):
         assert wait_for(lambda: not harness.node.relevel, 5.0)  # bridge leveled again
         time.sleep(0.3)
         assert harness.state() == NONE
+    finally:
+        harness.close()
+
+
+def test_a_tag_under_a_camera_no_parameter_names_localizes(tmp_path):
+    """The camera is the TF parent of the tag frame: any camera of the robot works."""
+    pose = dict(zip('xyz', TAG_IN_MAP[:3, 3].tolist()))
+    quat = dict(zip(('qx', 'qy', 'qz', 'qw'), quat_from_matrix(TAG_IN_MAP)))
+    tags = tmp_path / 'tags.json'
+    tags.write_text(json.dumps({'base_map': {'id': 0, 'family': 'tag36h11', 'size': 0.15,
+                                             **pose, **quat}}))  # fmt: skip
+    overrides = {'sites_dir': str(tmp_path), 'tags_file': str(tags), 'tag.min_interval_sec': 0.0,
+                 'leveling.window_sec': 0.3}  # fmt: skip
+    harness = Harness('cam_b', overrides, camera='cam_b')
+    try:
+        assert harness.bridge_up()
+        harness.robot.tag_visible = True
+        assert wait_for(lambda: harness.state() == LOCALIZED, 5.0)
+        assert harness.status.last.source == 'tag:base_map'
     finally:
         harness.close()

@@ -14,7 +14,6 @@ localization_node:
       imu_topic: livox/imu
 
     tag:
-      camera_frame: camera_color_optical_frame
       auto_localize: true # a known tag in view localizes while NONE
       auto_correct: true # while localized, tags in view are fused through the gate
 

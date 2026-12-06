@@ -28,6 +28,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Removed
 
+- The parameter `tag.camera_frame`: the camera of a detection is the TF parent of the tag frame,
+  and `base_link → camera` is looked up for that parent. A tag under a second camera, or under
+  `base_link` as the simulator publishes it, now localizes without configuration. A tag frame
+  that is only static is no longer taken as a detection.
 - The parameters `tag.frames` and `tag.marker_size`: the site's tags file holds both facts. A
   parameter file that still sets them gets the warning of an unknown parameter.
 - The `sources` plugin registry in `core/sources/__init__.py`: it was filled and never queried,

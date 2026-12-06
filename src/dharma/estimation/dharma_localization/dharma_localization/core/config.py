@@ -57,11 +57,8 @@ class EstimatorConfig:
 
 @dataclass(frozen=True)
 class TagConfig:
-    """Fiducial measurements: camera frame, trust model, recording."""
+    """Fiducial measurements: trust model, recording."""
 
-    camera_frame: str = param(
-        'camera_color_optical_frame', live=False, doc='frame the detector puts the tags under'
-    )
     max_age_sec: float = param(0.5, min=0.01, max=10.0, unit='s', doc='older detections ignored')
     max_distance_m: float = param(4.0, min=0.1, max=50.0, unit='m', doc='farther tags ignored')
     max_view_angle_deg: float = param(

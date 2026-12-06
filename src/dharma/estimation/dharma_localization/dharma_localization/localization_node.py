@@ -60,7 +60,7 @@ class LocalizationNode(DharmaNode):
         self.pose_pub = self.create_publisher(PoseWithCovarianceStamped, 'localization/pose', 10)
         self.markers_pub = self.latched(MarkerArray, 'localization/tag_markers')
         main, services = MutuallyExclusiveCallbackGroup(), MutuallyExclusiveCallbackGroup()
-        self.tag_input = TagInput(self, cfg.tag.camera_frame)
+        self.tag_input = TagInput(self)
         self.every(1.0 / cfg.publish_hz, self.tick, group=main)
         self.every(1.0 / cfg.tag.update_hz, self.tag_input.poll, group=main)
         self.every(1.0, self.publish_status, group=main)
