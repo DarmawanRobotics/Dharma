@@ -79,17 +79,20 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   `robot_ns:=robot`. RViz's remaps follow the same rule: with an empty `robot_ns` it uses the
   relative names. The default of `sites_dir` is named once, as `dharma_sim.utils.files.SITES_DIR`
   (`/tmp/dharma_sim/sites`, unchanged), so a bringup can import it instead of restating it.
+- **Breaking:** the launch reads the given parameter files and stops with a `ValueError` when a
+  `/**/sim_robot_node` section, or a full-name section (`/sim_robot_node`, `/r1/sim_robot_node`)
+  seen before the first `/**` section, sets a key that a `/**` section of the same or an earlier
+  file also sets: every measured `robot.*` key of the robot profile. The error names the file,
+  the keys and the section, and says to put them in the robot file's `/**` section or under
+  `/**` in a later file. rcl applies the sections in the order their names first appear and
+  `config/sim.yaml` names `/**/sim_robot_node` first, so such an override, a lowered
+  `robot.limits.max_vx` for example, would silently lose to the profile; before this release a
+  `robot.*` value under `/**/sim_robot_node` won. A key no `/**` section sets (`seed`) still
+  works there. The old Foxy advice (a plain `sim_robot_node` section) reaches only a node in the
+  root namespace.
 
 ### Fixed
 
-- A `params_file:=` or `robot_params:=` key under `/**/sim_robot_node` that a `/**` section of
-  the same or an earlier file also sets (every measured `robot.*` key of the robot profile) stops
-  the launch with a `ValueError` naming the keys. rcl applies `config/sim.yaml`'s
-  `/**/sim_robot_node` section first, so such an override, a lowered `robot.limits.max_vx` for
-  example, silently lost to the profile. Write overrides under `/**` or the full name
-  `/<namespace>/sim_robot_node`. Behaviour change for existing parameter files: a `robot.*`
-  value under `/**/sim_robot_node` won before this release and is now refused, and the old Foxy
-  advice (a plain `sim_robot_node` section) reaches only a node in the root namespace.
 - `config/sim.yaml` keys its node section as `/**/sim_robot_node` instead of `sim_robot_node`.
   A plain node name matches only a node without namespace, so a simulator pushed into a namespace
   (`/r1/sim_robot_node`) silently ran on its declared defaults instead of the package's file.

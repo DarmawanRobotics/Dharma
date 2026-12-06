@@ -65,22 +65,29 @@ def _keys(section) -> set[str]:
     return names
 
 
-def check_node_sections(paths) -> None:
-    """Raise when a '/**/<node>' key of a file is also set under '/**' there or earlier."""
-    # rcl applies config/sim.yaml's '/**/<node>' section first, so '/**' would hide the key
-    under_all = set()
+def check_node_sections(paths, namespace: str = '') -> None:
+    """Raise when a node section's key would lose to a '/**' value of this or an earlier file."""
+    # rcl applies the sections in the order their names first appear; config/sim.yaml's
+    # '/**/<node>' comes first, so a '/**' value hides the same key in it (H10, S1)
+    full = dl.full_name(NODE, namespace)
+    names = {f'/**/{NODE}', full} | ({NODE} if full == f'/{NODE}' else set())
+    order, under_all = [f'/**/{NODE}'], set()
     for file in (os.path.expanduser(p.strip()) for p in paths):
         if not os.path.isfile(file):
             continue  # an empty one is not set; dl.parameters refuses a missing one
         with open(file) as f:
             data = {str(k): v for k, v in (yaml.safe_load(f) or {}).items()}
+        order += [name for name in data if name not in order]
         under_all |= _keys(data.get('/**'))
-        hidden = sorted(under_all & _keys(data.get(f'/**/{NODE}')))
-        if hidden:
-            raise ValueError(
-                f"{file}: {', '.join(hidden)} under '/**/{NODE}' would lose to the '/**' value"
-                f" of this or an earlier file; write them under '/**' or '/<namespace>/{NODE}'"
-            )
+        before = order[: order.index('/**')] if '/**' in order else []
+        for name in (n for n in before if n in names and n in data):
+            hidden = sorted(under_all & _keys(data[name]))
+            if hidden:
+                raise ValueError(
+                    f"{file}: {', '.join(hidden)} under '{name}' would lose to the '/**' value"
+                    " of this or an earlier file; put them in the robot file's '/**' section"
+                    " or under '/**' in a later file"
+                )
 
 
 def launch_setup(context):
@@ -96,7 +103,7 @@ def launch_setup(context):
         get_package_share_directory(PACKAGE), 'config', ROBOT_FILE
     )
     files = (robot, arg('params_file'))
-    check_node_sections(files)
+    check_node_sections(files, dl.node_namespace(context))
     rviz = dl.boolean(arg('rviz'), 'rviz')
     actions = [
         dl.node(

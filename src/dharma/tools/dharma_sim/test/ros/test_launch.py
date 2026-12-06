@@ -281,3 +281,32 @@ def test_a_node_section_override_the_profile_would_hide_stops_the_launch(
     assert 'seed' not in str(refused.value)  # only the keys the profile would hide
     extra.write_text(yaml.safe_dump({'/**/sim_robot_node': {'ros__parameters': {'seed': 7}}}))
     configured(monkeypatch, **given)  # a key the profile does not set still works there
+
+
+@pytest.mark.parametrize('namespace', ['', 'r1'])
+def test_a_full_name_section_the_profile_would_hide_stops_the_launch(
+    monkeypatch, tmp_path, namespace
+):
+    """A full-name section seen before '/**' is applied first: its robot.* key is refused."""
+    full = f'/{namespace}/sim_robot_node'.replace('//', '/')
+    robot = tmp_path / 'robot.yaml'
+    sections = {full: {'ros__parameters': {'robot': {'base_height': 0.5}}}}
+    sections['/**'] = {'ros__parameters': {'robot': {'base_height': 0.4}}}
+    robot.write_text(yaml.safe_dump(sections, sort_keys=False))
+    given = {'robot_params': str(robot), 'ros_namespace': namespace}
+    with pytest.raises(ValueError, match=rf"robot\.base_height under '{full}'.*robot file"):
+        configured(monkeypatch, **given)
+    robot.write_text(yaml.safe_dump(dict(reversed(sections.items())), sort_keys=False))
+    configured(monkeypatch, **given)  # seen after '/**': applied after it, so it wins
+
+
+def test_the_refusal_says_where_to_put_the_key(monkeypatch, tmp_path):
+    """The error names the section and says: the robot file, or '/**' in a later file."""
+    extra = tmp_path / 'extra.yaml'
+    own = {'robot': {'limits': {'max_vx': 0.3}}}
+    extra.write_text(yaml.safe_dump({'/**/sim_robot_node': {'ros__parameters': own}}))
+    with pytest.raises(ValueError) as refused:
+        configured(monkeypatch, params_file=str(extra))
+    message = str(refused.value)
+    assert "robot.limits.max_vx under '/**/sim_robot_node'" in message
+    assert 'robot file' in message and "'/**' in a later file" in message
