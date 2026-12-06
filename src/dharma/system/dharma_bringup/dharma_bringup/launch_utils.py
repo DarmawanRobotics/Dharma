@@ -72,10 +72,19 @@ def declare(names, defaults: dict | None = None, env: bool = True) -> list:
     return actions
 
 
+def default_robot_params(package: str, sim: bool) -> str:
+    """Return the robot file without robot_params: the product's, or the simulated robot's."""
+    # dharma_sim's simulated robot has every measured field, so the simulator runs on it before
+    # the product's robot is measured.
+    if sim:
+        return share(stack.SIM[0], 'config', 'robot.yaml')
+    return share(package, 'config', 'robot.yaml')
+
+
 def resolve(arg, package: str, sim: bool = False):
     """Validate the arguments and merge the product's files; return (Options, log actions)."""
     robot_params = bringup.existing_file('robot_params', arg('robot_params'))
-    robot_params = robot_params or share(package, 'config', 'robot.yaml')
+    robot_params = robot_params or default_robot_params(package, sim)
     profile = bringup.robot_profile(robot_params)
     files = [share(package, 'config', 'stack.yaml')]
     if sim:

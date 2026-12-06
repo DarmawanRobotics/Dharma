@@ -41,7 +41,8 @@ def packages(tmp_path, monkeypatch):
     """Serve the stub product from the test tree and the other packages from stub shares."""
 
     def share(package, *path):
-        if package == PRODUCT:
+        # The simulated robot of dharma_sim is the stub product's robot file.
+        if package == PRODUCT or (package, *path) == (stack.SIM[0], 'config', 'robot.yaml'):
             return str(PRODUCT_ROOT.joinpath(*path))
         root = tmp_path / 'share' / package
         (root / 'launch').mkdir(parents=True, exist_ok=True)
@@ -126,8 +127,7 @@ def notes(actions) -> list:
 
 
 def test_robot_launch_reads_the_configuration_of_the_named_package(packages, monkeypatch):
-    tmp_path = packages
-    product = tmp_path / 'acme'
+    product = packages / 'acme'
     (product / 'config').mkdir(parents=True)
     for name in ('robot.yaml', 'sim.yaml'):
         (product / 'config' / name).write_text((PRODUCT_ROOT / 'config' / name).read_text())

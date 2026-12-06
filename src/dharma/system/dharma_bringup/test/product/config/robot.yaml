@@ -1,4 +1,4 @@
-# The robot profile of a stub product (the template's config/robot.yaml).
+# The robot profile of a stub product: every field that must be measured is set.
 /**:
   ros__parameters:
     robot:

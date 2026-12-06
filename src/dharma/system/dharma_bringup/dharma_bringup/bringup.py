@@ -11,7 +11,7 @@ import yaml
 from dharma_bringup.stack import Options, flag
 from dharma_utils.config import ConfigError, build, entries
 from dharma_utils.io import valid_name
-from dharma_utils.robot import RobotProfile
+from dharma_utils.robot import RobotProfile, require_measured
 
 ODOMETRY_METHODS = ('fast_lio', 'leg_kilo', 'external')  # external: simulator, own estimator
 NAMESPACE_RE = re.compile(r'^[A-Za-z][A-Za-z0-9_]*(/[A-Za-z][A-Za-z0-9_]*)*$')
@@ -132,16 +132,21 @@ def robot_profile(path: str) -> RobotProfile:
     data = load_params(path)
     params = flatten(data.get(WILDCARD, {}).get('ros__parameters', {}))
     values = {k: v for k, v in params.items() if k.startswith(ROBOT_PREFIX)}
-    if not values:
-        raise BringupError(f'{path}: no robot.* parameters under "{WILDCARD}"')
     known = {entry.name for entry in entries(RobotProfile, ROBOT_PREFIX)}
     unknown = sorted(set(values) - known)
     if unknown:
         raise BringupError(f'{path}: unknown robot parameters {", ".join(unknown)} (typo?)')
     try:
-        return build(RobotProfile, values, ROBOT_PREFIX)
+        profile = build(RobotProfile, values, ROBOT_PREFIX)
     except ConfigError as error:
         raise BringupError(f'{path}: {error}') from error
+    missing = require_measured(profile.with_given(k[len(ROBOT_PREFIX) :] for k in values))
+    if missing:
+        raise BringupError(
+            f'{path}: set under "{WILDCARD}" what must be measured on the robot: '
+            + ', '.join(missing)
+        )
+    return profile
 
 
 def unknown_sections(data: dict, nodes: list[str]) -> list[str]:
