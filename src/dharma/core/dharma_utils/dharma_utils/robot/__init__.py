@@ -3,6 +3,7 @@ from __future__ import annotations
 from dharma_utils.robot.profile import (
     CMD_VEL_TYPES,
     KINEMATICS,
+    MEASURED,
     ODOMETRY_MODES,
     Driver,
     Footprint,
@@ -11,12 +12,14 @@ from dharma_utils.robot.profile import (
     OdometrySource,
     RobotProfile,
     SensorNames,
+    require_measured,
 )
 from dharma_utils.robot.sensors import Imu, Lidar, Sensors
 
 __all__ = [
     'CMD_VEL_TYPES',
     'KINEMATICS',
+    'MEASURED',
     'ODOMETRY_MODES',
     'Driver',
     'Footprint',
@@ -28,4 +31,5 @@ __all__ = [
     'RobotProfile',
     'SensorNames',
     'Sensors',
+    'require_measured',
 ]
