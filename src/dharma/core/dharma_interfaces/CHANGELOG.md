@@ -24,6 +24,11 @@ follow [SemVer](https://semver.org).
 - `DockingStatus`: state 6 `SITTING` is renamed `ENGAGING` (the engage hooks run), and the state
   comments no longer assume a legged robot. The value 6 is unchanged; code that names
   `SITTING` must use `ENGAGING`.
+- `SectorScan`: the contract now says that a blocked or NaN range is tested first and wins over
+  `range_max`, and that a scan with `range_max <= 0`, `angle_increment <= 0` or empty `ranges`
+  is invalid and must be treated as fully blocked. Before, a `range_max` of 0.0 made a 0.0 range
+  both clear and blocked, and a consumer that tested clear first read a blind sensor as free
+  space. The fields and constants are unchanged.
 
 ## [0.2.0] - 2026-10-23
 
