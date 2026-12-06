@@ -11,7 +11,8 @@ control_mux_node:
     estop_hold_hz: 10.0 # zero commands per second while the e-stop is engaged
     rearm_neutral_count: 3 # neutral commands before a source drives after a release
     neutral_eps: 0.01 # m/s, rad/s: neutral = every axis below
-    hw_estop_timeout_sec: 0.0 # s, > 0: engage when control/hw_estop goes silent
+    use_hw_estop: false # true: control/hw_estop is required from start
+    hw_estop_timeout_sec: 0.5 # s, > 0: engage when control/hw_estop goes silent (once heard)
     use_health_limit: false # scale commands by health/status speed_scale
     health_timeout_sec: 3.0 # s, older health is stale
     health_stale_scale: 0.0 # speed scale without fresh health (0: stop), never above the last one

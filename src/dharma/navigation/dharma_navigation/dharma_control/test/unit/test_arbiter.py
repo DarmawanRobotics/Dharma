@@ -169,7 +169,8 @@ def test_hardware_estop_engages_and_blocks_release():
 
 
 def test_silent_hardware_estop_engages_when_required():
-    cfg = MuxConfig(hw_estop_timeout_sec=0.5)
+    """S3: use_hw_estop: silence engages from start (one timeout of grace)."""
+    cfg = MuxConfig(use_hw_estop=True, hw_estop_timeout_sec=0.5)
     arb = Arbiter(cfg, now=0.0)
     arb.set_hardware(False, 0.3)
     assert not arb.tick(0.7) and not arb.engaged
@@ -177,9 +178,17 @@ def test_silent_hardware_estop_engages_when_required():
     assert not arb.tick(0.9)  # once
     arb.set_hardware(False, 1.0)
     assert arb.release(1.0).success
-    optional = Arbiter(CFG, now=0.0)
-    optional.tick(100.0)
-    assert not optional.engaged  # 0: the input is optional
+    never = Arbiter(cfg, now=0.0)
+    assert never.tick(0.6) and never.reasons == [HW_SILENT_REASON]  # no publisher at all
+
+
+def test_optional_hardware_estop_engages_once_it_was_heard_and_went_silent():
+    """S3: without use_hw_estop the input is optional until its first message, then required."""
+    optional = Arbiter(MuxConfig(hw_estop_timeout_sec=0.5), now=0.0)
+    assert not optional.tick(100.0) and not optional.engaged  # never heard: optional
+    optional.set_hardware(False, 100.0)
+    assert not optional.tick(100.4) and not optional.engaged
+    assert optional.tick(100.6) and optional.reasons == [HW_SILENT_REASON]
 
 
 def test_release_when_not_engaged_is_harmless():

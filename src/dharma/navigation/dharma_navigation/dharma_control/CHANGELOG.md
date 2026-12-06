@@ -19,6 +19,15 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - Tidy-up: one-line docstrings (the details are in the README). No change in behaviour.
 - Every module starts with `from __future__ import annotations`; ruff targets Python 3.8.
 - Launch uses `dharma_utils.ros.launch.node` and `node_overrides`.
+- **Breaking:** `control/hw_estop` is now a periodic signal, no longer an event input. Once a
+  message arrived, silence for `hw_estop_timeout_sec` (now 0.5 s by default and always above 0;
+  0 refuses to start) latches the e-stop (`hardware e-stop signal lost`). A bridge that
+  publishes only on change (true when pressed, false when released) latches the e-stop 0.5 s
+  after any button event. The new `use_hw_estop` (false) makes the signal required from start.
+  Before, the default 0 meant a dead e-stop publisher was never noticed. Migration: publish
+  `control/hw_estop` at a fixed rate, at least 4 times per `hw_estop_timeout_sec` (10 Hz for
+  0.5 s); a robot that set `hw_estop_timeout_sec > 0` to require the signal from start now
+  also sets `use_hw_estop: true`.
 
 ### Fixed
 

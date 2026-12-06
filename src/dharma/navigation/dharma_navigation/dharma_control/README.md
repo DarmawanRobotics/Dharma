@@ -17,8 +17,12 @@ the only protection of a robot that drives among people.
 
 Wire channel 1's state to `control/hw_estop` (Bool, true = pressed) so channel 2 latches too:
 while it is pressed the software e-stop cannot be released, and after the button is released an
-operator still has to release the software e-stop explicitly. With `hw_estop_timeout_sec > 0`
-a silent `control/hw_estop` publisher engages the e-stop (the signal is then required).
+operator still has to release the software e-stop explicitly. Publish it at a fixed rate, not
+only on change, at least 4 times per `hw_estop_timeout_sec` (10 Hz for the default 0.5 s): once
+the first message arrived, silence for `hw_estop_timeout_sec` (always above 0) engages the
+e-stop (`hardware e-stop signal lost`), so a dead e-stop publisher is noticed. With
+`use_hw_estop: true` the signal is required from start: no message within one timeout engages
+it too.
 
 ## Pipeline
 
@@ -116,7 +120,7 @@ lists them too (`console.py`, entry point `dharma.console`).
 | `nav_timeout_sec`, `remote_timeout_sec`                                              | 0.5, 0.3 s              | watchdog per source                                                                                              |
 | `estop_hold_hz`                                                                      | 10                      | zero stream while engaged                                                                                        |
 | `rearm_neutral_count`, `neutral_eps`                                                 | 3, 0.01                 | re-arm after a release                                                                                           |
-| `hw_estop_timeout_sec`                                                               | 0 (optional input)      | engage when `control/hw_estop` is silent                                                                         |
+| `use_hw_estop`, `hw_estop_timeout_sec`                                               | false, 0.5 s            | engage when `control/hw_estop` is silent (from start with `use_hw_estop`, else once heard)                       |
 | `use_health_limit`, `health_timeout_sec`, `health_stale_scale`                       | false, 3 s, 0           | health speed scale; without fresh health: `health_stale_scale` (0: stop)                                         |
 | `status_hz`                                                                          | 2                       | `control/status` period                                                                                          |
 | `field.in_remote`                                                                    | true                    | field in REMOTE                                                                                                  |
