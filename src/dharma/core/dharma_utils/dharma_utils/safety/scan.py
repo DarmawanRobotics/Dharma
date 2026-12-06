@@ -25,6 +25,12 @@ class SectorPoints:
         """True when a sector is blocked or unknown (blind sensor)."""
         return bool(self.blocked.any())
 
+    def with_blocked(self) -> np.ndarray:
+        """Points plus one point at the robot for every blocked sector (fail-safe input)."""
+        if not self.any_blocked:
+            return self.points
+        return np.vstack((self.points, np.zeros((int(self.blocked.sum()), 2))))
+
 
 def sector_points(
     angle_min: float, angle_increment: float, ranges, range_max: float
