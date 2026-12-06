@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from diagnostic_msgs.msg import DiagnosticArray
+from rclpy.qos import DurabilityPolicy, ReliabilityPolicy
 
 from dharma_health.core.checks.driver import Endpoint
 from dharma_health.core.checks.nodes import qualified
@@ -35,8 +36,8 @@ def endpoint(info) -> Endpoint:
     return Endpoint(
         qualified(info.node_name, info.node_namespace),
         info.topic_type,
-        reliable=qos.reliability.name == 'RELIABLE',
-        transient_local=qos.durability.name == 'TRANSIENT_LOCAL',
+        reliable=qos.reliability == ReliabilityPolicy.RELIABLE,
+        transient_local=qos.durability == DurabilityPolicy.TRANSIENT_LOCAL,
     )
 
 

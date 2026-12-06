@@ -3,20 +3,23 @@
 from __future__ import annotations
 
 import time
+from types import SimpleNamespace
 
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
 from geometry_msgs.msg import TransformStamped, Twist, TwistStamped
 import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
-from rclpy.qos import QoSProfile, ReliabilityPolicy
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from rclpy.serialization import serialize_message
 from sensor_msgs.msg import PointCloud2
 from tf2_ros import TransformBroadcaster
 
+from dharma_health.core.checks.driver import Endpoint
 from dharma_health.core.checks.state import Field, LocalizationState, OdometryState
 from dharma_health.core.stamp import cdr_stamp
 from dharma_health.health_monitor_node import HealthMonitorNode
+from dharma_health.utils.convert import endpoint
 from dharma_interfaces.msg import (
     ControlStatus,
     HealthStatus,
@@ -236,6 +239,20 @@ def test_driver_contract_names_topic_type_and_qos():
         assert rig.diagnostic('driver:cmd_vel').level == DiagnosticStatus.OK
     finally:
         stop_rig(rig)
+
+
+def test_endpoint_qos_on_every_distro():
+    """Foxy names the policies RMW_QOS_POLICY_*: compare members, not names."""
+    qos = QoSProfile(
+        depth=1,
+        reliability=ReliabilityPolicy.RELIABLE,
+        durability=DurabilityPolicy.TRANSIENT_LOCAL,
+    )
+    info = SimpleNamespace(node_name='d', node_namespace='/r', topic_type='t', qos_profile=qos)
+    assert endpoint(info) == Endpoint('/r/d', 't', reliable=True, transient_local=True)
+    qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
+    info = SimpleNamespace(node_name='d', node_namespace='/', topic_type='t', qos_profile=qos)
+    assert endpoint(info) == Endpoint('/d', 't', reliable=False, transient_local=False)
 
 
 def test_parameters_are_validated_and_live():
