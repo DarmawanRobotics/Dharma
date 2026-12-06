@@ -47,3 +47,13 @@ follow [SemVer](https://semver.org).
   when its counter is above the last forwarded one; clamped to the robot's limits, a value that
   is not finite becoming zero. One command per stick and a single zero 0.3 s after the last;
   never a held value from a timer.
+- `core/state.py`: the state, welcome and beacon JSON from plain snapshots. `mode` is `remote`
+  only while this bridge's source drives; `remote_source`, `armed` and `estop_reasons` are added
+  for a later app. A blind protective field is shown as `stale` (the app has no word for it and
+  would show an unknown word as `off`). The bridge's own problems lead `health.issues`. The
+  welcome offers no `video`.
+- `core/streams.py`: one frame counter per robot, segment ASDUs, lidar points as int16
+  centimetres and the route JSON, thinned to a maximum with every stop point kept.
+- `core/config.py`: the parameters of the node in four sections (`link`, `drive`, `telemetry`,
+  `commands`). The key and the password are named by `link.key_file` and `link.password_file`,
+  never given as values; every value is read at start only.
