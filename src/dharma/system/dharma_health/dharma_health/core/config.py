@@ -97,6 +97,28 @@ class StateConfig:
 
 
 @dataclass(frozen=True)
+class OdometryConfig:
+    """Arrival age of the odometry the stack drives on: silent warns, then stops."""
+
+    enabled: bool = param(True, live=False, doc='watch the odometry topic')
+    topic: str = param(
+        '', live=False, doc='nav_msgs/Odometry; empty: robot.odometry.topic, else robot.driver'
+    )
+    stale_warn_sec: float = param(
+        0.5, min=0.01, max=60.0, unit='s', doc='silent longer than this: warning'
+    )
+    stale_error_sec: float = param(
+        2.0, min=0.01, max=600.0, unit='s', doc='silent longer than this: error, the robot holds'
+    )
+
+    def validate(self) -> list[str]:
+        """Return a problem when the warning limit is not below the error limit."""
+        if self.stale_warn_sec < self.stale_error_sec:
+            return []
+        return ['stale_warn_sec must be below stale_error_sec']
+
+
+@dataclass(frozen=True)
 class TfConfig:
     """Age of every dynamic TF edge, with a clock offset told apart from late delivery."""
 
@@ -169,6 +191,7 @@ class HealthConfig:
     system: SystemConfig = nested(SystemConfig)
     nodes: NodesConfig = nested(NodesConfig)
     state: StateConfig = nested(StateConfig)
+    odometry: OdometryConfig = nested(OdometryConfig)
     tf: TfConfig = nested(TfConfig)
     clock: ClockConfig = nested(ClockConfig)
     driver: DriverConfig = nested(DriverConfig)

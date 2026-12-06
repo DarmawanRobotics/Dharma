@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
 from geometry_msgs.msg import TransformStamped, Twist, TwistStamped
+from nav_msgs.msg import Odometry
 import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
@@ -52,6 +53,7 @@ class Rig:
             Parameter('sensors.discover_period_sec', value=0.2),
             Parameter('tf.enabled', value=tf),
             Parameter('driver.enabled', value=False),
+            Parameter('odometry.enabled', value=False),
             *QUIET_SYSTEM,
             *overrides,
         ]
@@ -150,6 +152,39 @@ def test_old_stamps_not_localized_then_ok_then_lost():
         status = rig.status.last
         assert status.level == HealthStatus.ERROR and status.speed_scale == 0.0
         assert status.issues[0] == 'odometry lost: test'
+    finally:
+        stop_rig(rig)
+
+
+def test_silent_odometry_warns_then_stops_then_recovers():
+    """Owner, 2026-12-06: silent beyond 0.5 s warns, beyond 2.0 s the robot holds."""
+    overrides = [
+        Parameter('odometry.enabled', value=True),
+        Parameter('odometry.topic', value='odom'),
+    ]
+    rig = start_rig('health_odom', overrides=overrides)
+    odom = rig.helper.create_publisher(Odometry, 'odom', 10)
+    name = f'odometry:{rig.ns}/odom'
+
+    def level():
+        diag = rig.diagnostic(name)
+        return None if diag is None else diag.level
+
+    def stream(seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            odom.publish(Odometry())
+            rig.spin(0.05)
+
+    try:
+        stream(1.0)
+        assert level() == DiagnosticStatus.OK
+        assert rig.spin_until(lambda: level() == DiagnosticStatus.WARN, 1.5)
+        assert 'odom silent for' in rig.diagnostic(name).message
+        assert rig.spin_until(lambda: level() == DiagnosticStatus.ERROR, 3.0)
+        assert rig.status.last.speed_scale == 0.0
+        stream(0.6)
+        assert level() == DiagnosticStatus.OK
     finally:
         stop_rig(rig)
 
