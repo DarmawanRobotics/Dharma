@@ -42,10 +42,11 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   `[handheld, dashboard]`; `navigation` and `docking` are reserved names). `control/set_mode`
   with the current mode and source is a no-op; a change publishes one zero. Unknown modes or
   sources are rejected.
-- **One publisher.** Once a second the mux counts the publishers on its `cmd_vel` (after
-  remapping). More than one is logged as an error and reported on `diagnostics`
-  (`control_mux: cmd_vel publishers`, ERROR, with the count); `control/status` has no field for
-  it. The mux cannot stop another publisher: find and remove it.
+- **One publisher.** Once a second the mux counts the publishers on the topic of its own
+  `cmd_vel` publisher (after remapping, on Foxy too). More than one is logged as an error and
+  reported on `diagnostics` (`control_mux: cmd_vel publishers`, ERROR, with the count); none
+  (the mux cannot see its own publisher) is an error too. `control/status` has no field for it.
+  The mux cannot stop another publisher: find and remove it.
 - **Watchdog.** The active source silent for `nav_timeout_sec` / `remote_timeout_sec` gets one
   zero. All timeouts and the e-stop hold run on the **steady clock**: clock jumps and
   `use_sim_time` never disable them.
