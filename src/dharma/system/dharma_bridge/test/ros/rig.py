@@ -1,0 +1,144 @@
+"""A bridge node on a local UDP port, a fake stack around it and a handheld socket."""
+
+from __future__ import annotations
+
+import contextlib
+import os
+import socket
+
+from geometry_msgs.msg import Twist
+import rclpy
+from rclpy.executors import SingleThreadedExecutor
+from rclpy.parameter import Parameter
+from sensor_msgs.msg import BatteryState
+
+from dharma_bridge.bridge_node import BridgeNode
+from dharma_bridge.core.elements import decode_json
+from dharma_bridge.core.handheld import Handheld
+from dharma_bridge.core.types import TypeId
+from dharma_interfaces.msg import (
+    ControlStatus,
+    HealthStatus,
+    LocalizationStatus,
+    NavigationStatus,
+    TripStatus,
+)
+from dharma_utils.ros import COMMAND, LATCHED, SENSOR
+from dharma_utils.testing import Collector, Spinner, wait_for
+
+KEY_HEX = '5c1e0b1f6d0a4c27a3f1e98d2b74c6509e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b'
+KEY = bytes.fromhex(KEY_HEX)
+PASSWORD = 'secret'
+
+
+def free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.bind(('127.0.0.1', 0))
+        return probe.getsockname()[1]
+
+
+def write_secret(path, text: str, mode: int = 0o600) -> str:
+    path.write_text(text)
+    os.chmod(path, mode)
+    return str(path)
+
+
+def secret_params(tmp_path) -> list:
+    return [
+        Parameter('link.key_file', value=write_secret(tmp_path / 'key', KEY_HEX)),
+        Parameter('link.password_file', value=write_secret(tmp_path / 'pw', PASSWORD)),
+    ]
+
+
+class Rig:
+    """The bridge in namespace /<name>, a fake stack publishing its inputs, one handheld socket."""
+
+    def __init__(self, name: str, tmp_path, overrides=()):
+        self.ns = f'/{name}'
+        self.port = free_port()
+        params = [
+            *secret_params(tmp_path),
+            Parameter('link.port', value=self.port),
+            Parameter('link.bind_address', value='127.0.0.1'),
+            Parameter('link.robot_name', value='R1'),
+            Parameter('link.robot_kind', value='go2'),
+            Parameter('robot.limits.max_vx', value=1.0),
+            Parameter('robot.limits.max_vy', value=0.5),
+            Parameter('robot.limits.max_wz', value=1.5),
+            *overrides,
+        ]
+        self.node = BridgeNode(namespace=self.ns, parameter_overrides=params)
+        self.helper = rclpy.create_node(f'{name}_stack', namespace=self.ns)
+        h = self.helper
+        self.control = h.create_publisher(ControlStatus, 'control/status', LATCHED)
+        self.nav = h.create_publisher(NavigationStatus, 'navigation/status', LATCHED)
+        self.localization = h.create_publisher(LocalizationStatus, 'localization/status', LATCHED)
+        self.health = h.create_publisher(HealthStatus, 'health/status', LATCHED)
+        self.trip = h.create_publisher(TripStatus, 'odometry/trip', LATCHED)
+        self.battery = h.create_publisher(BatteryState, 'battery', SENSOR)
+        self.cmd = h.create_publisher(Twist, 'cmd_vel', COMMAND)
+        self.remote_cmd = Collector(h, Twist, 'control/remote/handheld/cmd_vel', COMMAND)
+        self.executor = SingleThreadedExecutor()
+        self.executor.add_node(self.node)
+        self.executor.add_node(h)
+        self.spinner = Spinner(self.executor)
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind(('127.0.0.1', 0))
+        self.sock.settimeout(0.05)
+        self.address = self.sock.getsockname()
+
+    def send(self, data: bytes):
+        self.sock.sendto(data, ('127.0.0.1', self.port))
+
+    def receive(self, timeout: float = 1.0, until=None) -> list:
+        """Return the datagrams that arrive within timeout (or until until(datagrams))."""
+        out = []
+
+        def poll() -> bool:
+            with contextlib.suppress(socket.timeout):
+                out.append(self.sock.recv(65535))
+            return until is not None and until(out)
+
+        wait_for(poll, timeout, period=0.0)
+        return out
+
+    def handheld(self) -> Handheld:
+        return Handheld(KEY, self.address)
+
+    def connect(self, name: str = 'pad', password: str = PASSWORD):
+        """Return (handheld, welcome object) after a handshake and a session open."""
+        pad = self.handheld()
+        self.send(pad.startdt())
+        replies = self.receive(until=bool)
+        assert replies and pad.accept(replies[0]), 'no handshake answer'
+        self.send(pad.session_open(password, name))
+        welcome = self.expect(pad, TypeId.C_SO_NA_1)
+        return pad, decode_json(welcome.element)
+
+    def expect(self, pad: Handheld, kind: int, timeout: float = 2.0, where=None):
+        """Return the first ASDU of type kind (and matching where) the robot sends."""
+        found = []
+
+        def hit(datagrams) -> bool:
+            while datagrams:
+                asdu = pad.open(datagrams.pop(0))
+                wanted = asdu is not None and asdu != 'stop' and asdu.type == kind
+                if wanted and (where is None or where(asdu)):
+                    found.append(asdu)
+                    return True
+            return False
+
+        self.receive(timeout, until=hit)
+        assert found, f'no ASDU of type {kind}'
+        return found[0]
+
+    def state(self, pad: Handheld, where=None, timeout: float = 2.0) -> dict:
+        """Return the first state object (matching where) the robot sends."""
+        test = None if where is None else (lambda a: where(decode_json(a.element)))
+        return decode_json(self.expect(pad, TypeId.M_RS_NA_1, timeout, test).element)
+
+    def close(self):
+        self.spinner.stop()
+        self.sock.close()
+        self.node.destroy_node()
+        self.helper.destroy_node()

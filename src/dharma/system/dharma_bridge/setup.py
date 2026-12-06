@@ -24,6 +24,9 @@ setup(
     description='The robot side of the handheld teleop protocol v2 over UDP.',
     license='Apache-2.0',
     entry_points={
-        'console_scripts': [],
+        'console_scripts': [
+            'bridge_node = dharma_bridge.bridge_node:main',
+        ],
+        'dharma.console': ['dharma_bridge = dharma_bridge.console:nodes'],
     },
 )

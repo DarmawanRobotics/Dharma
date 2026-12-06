@@ -1,0 +1,89 @@
+"""The status topics the state reports, kept as the newest plain snapshot of each."""
+
+from __future__ import annotations
+
+import time
+
+from geometry_msgs.msg import Twist
+from sensor_msgs.msg import BatteryState
+
+from dharma_bridge.core.state import Snapshot
+from dharma_bridge.utils import convert
+from dharma_interfaces.msg import (
+    ControlStatus,
+    HealthStatus,
+    LocalizationStatus,
+    NavigationStatus,
+    TripStatus,
+)
+from dharma_utils.ros import COMMAND, LATCHED, SENSOR
+
+STALE_CONTROL = 'control status stale'
+
+
+class Inputs:
+    """Subscribe to the stack's status topics and keep their newest values."""
+
+    def __init__(self, node, drive, frames):
+        self._node, self._drive, self._frames = node, drive, frames
+        self.control = self.nav = self.localization = self.health = None
+        self.battery = self.trip = self.cmd = None
+        guard = node.guarded
+        sub = node.create_subscription
+        sub(ControlStatus, 'control/status', guard(self._on_control), LATCHED)
+        sub(NavigationStatus, 'navigation/status', guard(self._on_nav), LATCHED)
+        sub(LocalizationStatus, 'localization/status', guard(self._on_localization), LATCHED)
+        sub(HealthStatus, 'health/status', guard(self._on_health), LATCHED)
+        sub(TripStatus, 'odometry/trip', guard(self._on_trip), LATCHED)
+        sub(BatteryState, 'battery', guard(self._on_battery), SENSOR)
+        sub(Twist, 'cmd_vel', guard(self._on_cmd), COMMAND)
+
+    def _on_control(self, msg: ControlStatus):
+        self.control = convert.control_view(msg)
+        self._drive.on_status(convert.control(msg, time.monotonic()))
+
+    def _on_nav(self, msg: NavigationStatus):
+        self.nav = convert.nav_view(msg)
+
+    def _on_localization(self, msg: LocalizationStatus):
+        self.localization = convert.localization_view(msg)
+
+    def _on_health(self, msg: HealthStatus):
+        self.health = convert.health_view(msg)
+
+    def _on_trip(self, msg: TripStatus):
+        self.trip = convert.trip(msg)
+
+    def _on_battery(self, msg: BatteryState):
+        self.battery = convert.battery(msg)
+
+    def _on_cmd(self, msg: Twist):
+        self.cmd = convert.twist(msg)
+
+    def pose(self) -> tuple | None:
+        """Return (x, y, yaw) of the base in the map frame, or None."""
+        result = self._node.tf.lookup(self._frames.map, self._frames.base)
+        if result is None:
+            return None
+        pose = result.pose2d
+        return (pose.x, pose.y, pose.yaw)
+
+    def snapshot(self, seq: int, source: str, issues=(), **extra) -> Snapshot:
+        """Return everything the next state reports."""
+        issues = list(issues)
+        if self.control is not None and not self._drive.status_fresh(time.monotonic()):
+            issues.insert(0, STALE_CONTROL)
+        return Snapshot(
+            seq=seq,
+            source=source,
+            control=self.control,
+            nav=self.nav,
+            localization=self.localization,
+            pose=self.pose(),
+            battery=self.battery,
+            cmd=self.cmd,
+            health=self.health,
+            trip=self.trip,
+            issues=tuple(issues),
+            **extra,
+        )
