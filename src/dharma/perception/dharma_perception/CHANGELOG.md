@@ -28,14 +28,17 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   `input blind, scans BLOCKED` naming the field. Before, a NaN `range_max` read free out to
   `safety.range_max`, a NaN angle read every sector free, and a negative `range_min` or an
   `angle_max` that does not fit the rays was not checked at all. A scan without rays (an empty
-  `ranges[]`) is blind whatever `blind.min_points` says. A scan whose rays lie farther apart
-  than a sector leaves every sector of that scan BLOCKED: before, two `+inf` rays half a turn
-  apart read every sector free. The sectors the
-  rays do not cover, seen from the sensor's mount position and rotation from the robot body out
-  to the sector's `range_max` (behind a 270° scanner, beside the robot behind a scanner at the
-  front edge), and the sectors wholly inside a run of rays without
-  evidence (NaN or 0, tipped out of the band by a pitched body, or hitting the robot body, which
-  hides what lies behind it) are BLOCKED, not free. A scan
+  `ranges[]`) is blind whatever `blind.min_points` says. A ray is evidence only for the sector
+  its own direction falls in (seen from the sensor's mount) and is never widened: a sector that
+  no ray with evidence falls in is unmeasured and BLOCKED. Before, each ray covered half an
+  increment on either side, so two, three or four `+inf` rays spread over a turn read the whole
+  circle free, and rays a little closer than a sector missed a sector behind an off-centre
+  mount. The sectors partly outside the rays' field (first to last ray), seen from the sensor's
+  mount position and rotation from the robot body out to the sector's `range_max` (behind a
+  270° scanner, beside the robot behind a scanner at the front edge), and the sectors whose
+  rays all lack evidence (NaN or 0, tipped out of the band by a pitched body, or hitting the
+  robot body, which hides what lies behind it) are BLOCKED, not free. A driver whose scan
+  wraps past one full turn must be cropped to one turn: the header check refuses it. A scan
   plane outside `filter.height_min..height_max` above the floor, or one where fewer than
   `blind.min_points` rays give evidence in the band (a point in it, or free space along a line
   that stays in it out to `safety.range_max`), is blind and blocks every sector with a reason

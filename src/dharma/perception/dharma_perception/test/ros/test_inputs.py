@@ -183,15 +183,20 @@ def test_laserscan_garbage_headers_never_give_a_free_sector():
 
 
 @pytest.mark.parametrize('n', [2, 3, 4])
-def test_laserscan_sparse_rays_over_open_space_give_no_free_sector(n):
-    """n +inf rays spread over a full turn have a valid header but too few rays: all BLOCKED."""
+def test_laserscan_sparse_rays_over_open_space_free_no_sector_without_a_ray(n):
+    """n +inf rays spread over a full turn (valid header): every sector without a ray BLOCKED."""
     config = PerceptionConfig(blind=BlindConfig(min_points=0))  # no blindness to hide behind
     scan = laser([math.inf] * n, increment=2.0 * math.pi / n)
     cloud = INPUTS.create('laserscan', config).read(scan)
     frame = Frame(cloud.xyz, make_transform((0.0, 0.0, 0.2)), cloud.stamp, np.eye(3), Pose2D(),
                   rays=cloud.rays, planar=True)  # fmt: skip
-    result = SectorPipeline(config, RobotProfile(base_height=0.35)).process(frame)
-    assert not result.front.any() and not result.safety.any()
+    pipeline = SectorPipeline(config, RobotProfile(base_height=0.35))
+    result = pipeline.process(frame)
+    for layout, ranges in ((pipeline.front, result.front), (pipeline.safety, result.safety)):
+        start = layout.angle_min + layout.increment * np.arange(layout.num_sectors)
+        offset = np.mod(cloud.rays.angles[None, :] - start[:, None] + 1e-6, 2.0 * math.pi)
+        ray = (offset <= layout.increment + 2e-6).any(axis=1)
+        assert (ranges[~ray] == 0.0).all() and (~ray).sum() >= layout.num_sectors - 2 * n
 
 
 def test_laserscan_adapter_accepts_a_full_turn_with_both_ends():
@@ -221,14 +226,14 @@ def test_laserscan_adapter_drops_a_range_of_zero(range_min):
 
 
 def test_laserscan_adapter_reports_its_rays_and_its_plane():
-    """The cloud is planar, covers its rays, and the NaN and 0.0 rays are gaps, not seen."""
+    """The cloud is planar, holds its ray azimuths, and the NaN and 0.0 rays are not seen."""
     scan = laser([1.0, math.nan, 0.0, 1.0, -math.inf, math.inf, 1.0], angle_min=-0.75 * math.pi,
                  increment=math.pi / 4.0)  # fmt: skip
     cloud = INPUTS.create('laserscan', PerceptionConfig()).read(scan)
     assert cloud.planar
     rays = cloud.rays
-    assert (rays.angle_min, rays.angle_max) == pytest.approx((-0.875 * math.pi, 0.875 * math.pi))
-    np.testing.assert_allclose(rays.gaps, [[-0.625 * math.pi, -0.125 * math.pi]])
+    np.testing.assert_allclose(rays.angles, -0.75 * math.pi + math.pi / 4.0 * np.arange(7))
+    np.testing.assert_array_equal(rays.seen, [1, 0, 0, 1, 1, 1, 1])
     assert rays.reach == 10.0  # the scanner's range_max: no free space is seen beyond it
 
 

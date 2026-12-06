@@ -11,7 +11,7 @@ from dharma_perception.core.config import BlindConfig, FilterConfig, PerceptionC
 from dharma_perception.core.coverage import Coverage, Rays
 from dharma_perception.core.pipeline import Frame, SectorPipeline
 from dharma_perception.core.sectors import BLOCKED, SectorLayout
-from dharma_utils.math import Pose2D, make_transform, quat_from_rpy
+from dharma_utils.math import Pose2D, default_rng, make_transform, quat_from_rpy
 from dharma_utils.robot import RobotProfile
 
 ROBOT = RobotProfile(base_height=0.35)
@@ -46,22 +46,9 @@ def sector(layout: SectorLayout, ranges: np.ndarray, degrees: float) -> float:
     return float(ranges[min(int(rel / layout.increment), layout.num_sectors - 1)])
 
 
-def test_rays_cover_half_an_increment_beyond_the_first_and_the_last():
-    """Seven rays 45 deg apart from -135 deg: they cover -157.5 .. 157.5 deg, either direction."""
-    a = -0.75 * math.pi + math.pi / 4.0 * np.arange(7)
-    rays = Rays.of_scan(a, np.ones(7, dtype=bool))
-    assert (rays.angle_min, rays.angle_max) == pytest.approx((-0.875 * math.pi, 0.875 * math.pi))
-    clockwise = Rays.of_scan(0.5 - 0.25 * np.arange(3), np.ones(3, dtype=bool))
-    assert (clockwise.angle_min, clockwise.angle_max) == pytest.approx((-0.125, 0.625))
+def test_a_scan_without_rays_has_no_rays():
+    """An empty ranges[] gives no Rays at all."""
     assert Rays.of_scan(np.empty(0), np.empty(0, dtype=bool)) is None
-
-
-def test_rays_report_the_runs_without_a_range_as_gaps():
-    """Two runs of rays without a range: two gaps, each half an increment wider on either side."""
-    a = np.radians(np.arange(10.0))
-    seen = np.array([1, 0, 0, 1, 1, 1, 0, 1, 1, 1], dtype=bool)
-    gaps = Rays.of_scan(a, seen).gaps
-    np.testing.assert_allclose(np.degrees(gaps), [[0.5, 2.5], [5.5, 6.5]])
 
 
 def test_a_270_deg_scan_leaves_the_sectors_behind_unseen():
@@ -293,11 +280,42 @@ def test_a_scan_without_a_valid_range_max_reaches_nothing(reach):
     assert 'range_max' in result.blocked_reason and not result.safety.any()
 
 
+def through(rays: Rays, mount: np.ndarray, layout: SectorLayout) -> np.ndarray:
+    """Return True for the sectors that a seen ray passes through (out to 6 m, either edge)."""
+    a = rays.angles[rays.seen][:, None]
+    r = np.linspace(0.01, 6.0, 600)[None, :]
+    local = np.stack((r * np.cos(a), r * np.sin(a), np.zeros(np.broadcast(a, r).shape)), -1)
+    base = local @ np.asarray(mount)[:3, :3].T + np.asarray(mount)[:3, 3]
+    azimuth = np.arctan2(base[..., 1], base[..., 0]).ravel()
+    hit = np.zeros(layout.num_sectors, dtype=bool)
+    for nudge in (-1e-6, 0.0, 1e-6):  # a ray on an edge lies in both sectors
+        rel = np.mod(azimuth + nudge - layout.angle_min, 2.0 * math.pi) / layout.increment
+        hit[np.minimum(rel.astype(int), layout.num_sectors - 1)] = True
+    return hit
+
+
 @pytest.mark.parametrize('n', [2, 3, 4, 71])
-def test_rays_wider_apart_than_a_sector_leave_every_sector_unseen(n):
-    """n rays over a full turn, wider apart than a 5 deg sector: no ray vouches for a sector."""
+def test_sparse_rays_leave_every_sector_without_a_ray_unseen(n):
+    """n rays over a full turn: a sector no ray direction falls in is unseen, never widened."""
     a = 2.0 * math.pi / n * np.arange(n)
-    coverage = Coverage(Rays.of_scan(a, np.ones(n, dtype=bool)), np.eye(4))
-    assert coverage.unseen(CIRCLE).all()
+    rays = Rays.of_scan(a, np.ones(n, dtype=bool))
+    unseen = Coverage(rays, np.eye(4)).unseen(CIRCLE)
+    np.testing.assert_array_equal(unseen, ~through(rays, np.eye(4), CIRCLE))
+    assert unseen.sum() >= CIRCLE.num_sectors - 2 * n
     dense = Rays.of_scan(angles(360.0, 5.0), np.ones(72, dtype=bool))  # one ray per sector
     assert not Coverage(dense, np.eye(4)).unseen(CIRCLE).any()
+
+
+def test_no_sector_is_seen_unless_a_seen_ray_lies_in_it():
+    """Random scans and mounts: a sector that no seen ray passes through is always unseen."""
+    rng = default_rng(2026)
+    for _ in range(300):
+        n = int(rng.integers(1, 900))
+        step = float(rng.uniform(1e-3, 2.0 * math.pi / max(n - 1, 1))) * rng.choice((-1, 1))
+        a = float(rng.uniform(-4.0, 4.0)) + step * np.arange(n)
+        seen = rng.uniform(size=n) > float(rng.choice((0.0, 0.5, 0.95)))
+        rays = Rays.of_scan(a, seen)
+        quat = quat_from_rpy(0.0, 0.0, float(rng.uniform(-math.pi, math.pi)))
+        mount = make_transform((*rng.uniform(-0.4, 0.4, 2), 0.2), quat)
+        unseen = Coverage(rays, mount).unseen(CIRCLE)
+        assert (unseen | through(rays, mount, CIRCLE)).all(), (n, step, mount)

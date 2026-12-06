@@ -40,30 +40,12 @@ class Rays:
         return Rays(angles, seen, hit, float(reach))
 
     @property
-    def half(self) -> float:
-        """Half the increment: each ray covers this much on either side."""
-        return abs(self.angles[1] - self.angles[0]) / 2.0 if len(self.angles) > 1 else 0.0
-
-    @property
-    def angle_min(self) -> float:
-        """The lowest azimuth the rays cover."""
-        return float(self.angles.min() - self.half)
-
-    @property
-    def angle_max(self) -> float:
-        """The highest azimuth the rays cover."""
-        return float(self.angles.max() + self.half)
-
-    @property
-    def gaps(self) -> tuple[tuple[float, float], ...]:
-        """The runs of rays without a range: inside angle_min..angle_max, not seen."""
-        a, half = self.angles, self.half
-        edges = np.diff(np.concatenate(([0], (~self.seen).astype(np.int8), [0])))
-        starts, ends = np.flatnonzero(edges == 1), np.flatnonzero(edges == -1) - 1
-        return tuple(
-            (float(min(a[i], a[j]) - half), float(max(a[i], a[j]) + half))
-            for i, j in zip(starts, ends)
-        )
+    def field(self) -> tuple[float, float]:
+        """Return (lowest azimuth, span) of the rays; a span of a full turn when they close it."""
+        a = self.angles
+        low, span = float(a.min()), float(a.max() - a.min())
+        step = float(np.abs(np.diff(np.sort(a))).max()) if len(a) > 1 else 0.0
+        return (low, FULL_CIRCLE) if FULL_CIRCLE - span <= step + EDGE else (low, span)
 
     def losing(self, lost: np.ndarray) -> Rays:
         """Return these rays with the lost ones no longer seen (no evidence)."""
@@ -80,26 +62,31 @@ class Coverage:
     margin: float = 0.0
 
     def unseen(self, layout: SectorLayout) -> np.ndarray:
-        """Return True for the sectors partly outside the rays or inside the runs without one."""
+        """Return True for the sectors partly outside the rays or that no seen ray falls in."""
         start = layout.angle_min + np.arange(layout.num_sectors) * layout.increment
         width = layout.increment
         steps = np.linspace(EDGE, width - EDGE, AZIMUTHS)
         azimuth = (start[:, None] + steps[None, :])[..., None]  # (sectors, azimuths, 1)
         local = self._local(azimuth, self._radii(azimuth, layout))
         r = self.rays
-        span = r.angle_max - r.angle_min
-        if not math.isfinite(span):  # a NaN or inf azimuth: no ray is placed, nothing is seen
+        if not np.isfinite(r.angles).all():  # a NaN or inf azimuth: no ray is placed
             return np.ones(layout.num_sectors, dtype=bool)
-        if 2.0 * r.half > width + EDGE:  # rays wider apart than a sector: one may lie between
-            return np.ones(layout.num_sectors, dtype=bool)
+        low, span = r.field
         inside = np.ones(local.shape, dtype=bool)
-        if span < FULL_CIRCLE - EDGE:
-            inside = np.mod(local - r.angle_min, FULL_CIRCLE) <= span
-        missed = np.zeros(local.shape, dtype=bool)
-        for low, high in r.gaps:
-            missed |= np.mod(local - low, FULL_CIRCLE) <= high - low
-        axes = (1, 2)
-        return ~inside.all(axis=axes) | missed.all(axis=axes)
+        if span < FULL_CIRCLE:
+            inside = np.mod(local - low, FULL_CIRCLE) <= span + EDGE
+        return ~inside.all(axis=(1, 2)) | ~self._holds(local, r.angles[r.seen])
+
+    @staticmethod
+    def _holds(local: np.ndarray, rays: np.ndarray) -> np.ndarray:
+        """Return True for the sectors one of these ray azimuths falls in, seen from the sensor."""
+        a = np.sort(np.mod(local.reshape(len(local), -1), FULL_CIRCLE), axis=1)
+        gaps = np.diff(np.concatenate((a, a[:, :1] + FULL_CIRCLE), axis=1), axis=1)
+        widest = gaps.argmax(axis=1)  # the sector lies in the arc outside its widest gap
+        first = a[np.arange(len(a)), (widest + 1) % a.shape[1]] - 2.0 * EDGE
+        arc = FULL_CIRCLE - gaps.max(axis=1) + 4.0 * EDGE  # the sector's own edges included
+        offset = np.mod(rays[None, :] - first[:, None], FULL_CIRCLE)
+        return (offset <= arc[:, None]).any(axis=1)
 
     def reach(self, layout: SectorLayout) -> np.ndarray:
         """Return how far (m) from base_link each sector is seen: range_max from the mount."""
