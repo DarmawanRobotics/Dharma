@@ -45,7 +45,9 @@ def _launched(parameters: list, pushed: str | None, namespace: str | None = None
 
 def _file(tmp_path: Path, stem: str, sections: dict) -> str:
     path = tmp_path / f'{stem}.yaml'
-    path.write_text(yaml.safe_dump({k: {'ros__parameters': v} for k, v in sections.items()}))
+    path.write_text(
+        yaml.safe_dump({k: {'ros__parameters': v} for k, v in sections.items()}, sort_keys=False)
+    )
     return str(path)
 
 
@@ -104,17 +106,25 @@ def test_parameters_put_a_later_node_section_over_an_earlier_wildcard(
 
 
 def test_parameters_hand_foxy_a_plain_wildcard_copy_per_node(tmp_path, monkeypatch):
-    """On Foxy a file with '/**/<node>' becomes a path to a copy keyed '/**' for that node."""
+    """On Foxy each file with '/**' or '/**/' becomes a copy keyed '/**' for that node."""
     monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
     defaults, robot, site = _files(tmp_path)
     full = _file(tmp_path, 'full', {'/**': {'plain': 'p'}, f'/{NAME}': {'mode': 'f'}})
-    params = dl.parameters(NAME, defaults, [robot, site, full])
+    named = _file(tmp_path, 'named', {f'/{NAME}': {'wild': 'n'}})
+    params = dl.parameters(NAME, defaults, [robot, site, full, named])
     assert all(isinstance(entry, str) for entry in params)
-    assert params[2:] == [site, full]  # no '/**/' section: the file stays as it is
-    copies = [yaml.safe_load(Path(entry).read_text()) for entry in params[:2]]
+    assert params[4] == named  # no '/**' or '/**/' section: the file stays as it is
+    copies = [yaml.safe_load(Path(entry).read_text()) for entry in params[:4]]
+    # each copy holds the node's values up to its file, in the order rcl applies them
+    values = {'mode': 'robot', 'plain': 'robot', 'wild': 'robot', 'kept': 'd'}
     assert copies == [
         {'/**': {'ros__parameters': dict.fromkeys(NAMES, 'd')}},
-        {'/**': {'ros__parameters': {'mode': 'node', 'plain': 'robot', 'wild': 'robot'}}},
+        {'/**': {'ros__parameters': values}},
+        {'/**': {'ros__parameters': {**values, 'mode': 'site'}}},
+        {
+            '/**': {'ros__parameters': {**values, 'mode': 'site', 'plain': 'p'}},
+            f'/{NAME}': {'ros__parameters': {'mode': 'f'}},
+        },
     ]
 
 
@@ -138,3 +148,28 @@ def test_a_full_name_section_still_beats_later_wildcards_on_foxy(tmp_path):
     site = _file(tmp_path, 'site', {f'/**/{NAME}': {'mode': 'site'}})
     params = dl.parameters(NAME, defaults, [site])
     assert _launched(params, 'robot1') == {'mode': 'full'}
+
+
+@pytest.mark.parametrize('pushed', [None, 'robot1'])
+@pytest.mark.parametrize('rewrite', [False, True])
+def test_an_earlier_node_section_after_its_wildcard_beats_a_later_wildcard(
+    tmp_path, monkeypatch, rewrite, pushed
+):
+    """rcl applies sections in the order their names first appear, so file order is not all."""
+    if rewrite:
+        monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
+    defaults = _file(tmp_path, 'defaults', {})
+    robot = _file(tmp_path, 'robot', {'/**': {'mode': 'a'}, f'/**/{NAME}': {'mode': 'c'}})
+    site = _file(tmp_path, 'site', {'/**': {'mode': 'b', 'plain': 'b'}})
+    params = dl.parameters(NAME, defaults, [robot, site])
+    assert _launched(params, pushed) == {'mode': 'c', 'plain': 'b'}
+
+
+@pytest.mark.parametrize('rewrite', [False, True])
+def test_a_wildcard_after_the_node_section_in_one_file_wins(tmp_path, monkeypatch, rewrite):
+    """In one file a '/**' written after the '/**/<node>' section is applied last."""
+    if rewrite:
+        monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
+    defaults = _file(tmp_path, 'defaults', {f'/**/{NAME}': {'mode': 'c'}, '/**': {'mode': 'a'}})
+    params = dl.parameters(NAME, defaults)
+    assert _launched(params, 'robot1') == {'mode': 'a'}

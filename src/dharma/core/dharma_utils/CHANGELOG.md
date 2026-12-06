@@ -146,14 +146,16 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   one namespace: a robot, site or product file in `files` with a `/**/<node>` section (as
   `dharma_console menuconfig` writes them) reached no node on Foxy, and a node pushed into a
   namespace (`PushRosNamespace`) without `namespace=` lost its defaults; the node ran on its
-  code defaults without an error. On Foxy every file with a `/**/` section is now handed to the
-  node as its own copy, in its place in the list: the file's `/**` section merged with its
-  `/**/<node>` section (the node's values win inside one file), keyed `/**`. A parameter file
-  given to one `Node` reaches only that node, so `/**` in the copy means this node in any
-  namespace, however it gets it; no namespace is needed, and a later file wins over an earlier
-  one as from Galactic on. The entries stay plain paths. A file that names the node both as
-  `/**/<node>` and by its full name still raises `ValueError`. One Foxy limit is left: an exact
-  full-name section in any file still beats every `/**` section.
+  code defaults without an error. On Foxy each file with a `/**` or `/**/` section (when one
+  of the files has a `/**/` section) is now handed to the node as its own copy, in its place in
+  the list, keyed `/**`: the node's `/**` and `/**/<node>` values from this file and the
+  earlier ones, resolved the way rcl does from Galactic on (one section per name across the
+  files, applied in the order the names first appear), so the last copy holds the values
+  Humble and Jazzy give the node. A parameter file given to one `Node` reaches only that node,
+  so `/**` in the copy means this node in any namespace, however it gets it; no namespace is
+  needed. The entries stay plain paths. A file that names the node both as `/**/<node>` and by
+  its full name still raises `ValueError`. One Foxy limit is left: an exact full-name section
+  in any file still beats every `/**` section.
 - `robot.*` could be changed with `ros2 param set` in every node but the control mux, so two
   nodes could hold different footprints or brake models. Every field of `RobotProfile` is now
   read-only after start (`robot.profile.fixed`): change the robot's parameter file and restart.

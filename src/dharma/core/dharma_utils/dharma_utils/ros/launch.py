@@ -112,8 +112,8 @@ def parameters(
     # an empty argument overrides nothing: the files keep their value
     values = {name: value for name, value in values.items() if value not in (None, '')}
     values.update(sim_time(use_sim_time))
-    # each file keeps its place in the list, so a later file still wins over an earlier one
-    found = [_node_file(f, node, namespace or '') for f in parameter_files(defaults, files)]
+    # on Foxy each file becomes a copy for this node that ends where Galactic+ rcl would
+    found = _node_files(parameter_files(defaults, files), node, namespace or '')
     if namespace is None:
         return found + node_overrides(node, values)
     return found + node_overrides(full_name(node, namespace), values)
@@ -158,25 +158,44 @@ def defaults_file(path: str, namespace: str = '') -> str:
     return f.name
 
 
-def _node_file(path: str, node: str, namespace: str = '') -> str:
-    """Return path, or on Foxy a copy for node alone with its '/**/<node>' section in '/**'."""
+def _node_files(paths: list, node: str, namespace: str = '') -> list:
+    """Return paths, or on Foxy copies for node alone that resolve its sections as Galactic+."""
     if WILDCARD_SECTIONS:
-        return path
+        return paths
+    datas = [_loaded(path) for path in paths]
+    if not any(key.startswith(WILDCARD) for data in datas for key in data):
+        return paths
+    own, name = WILDCARD + node, full_name(node, namespace)
+    # rcl from Galactic on keeps one section per name across the files, a later file's values
+    # laid over it, and applies the sections in the order their names first appear
+    seen = {}
+    found = []
+    for path, data in zip(paths, datas):
+        if own in data and name in data:
+            first, second = sorted((own, name), key=list(data).index)
+            raise ValueError(f'{path}: {first!r} and {second!r} both name {name}')
+        for key in (k for k in data if k in (ALL, own)):
+            seen[key] = _merged(seen.get(key), data[key])
+        if not any(key == ALL or key.startswith(WILDCARD) for key in data):
+            found.append(path)
+            continue
+        # the copy goes to this node only, so '/**' in it means this node in any namespace; it
+        # holds the node's values up to this file, so the last copy Foxy reads has the final ones
+        resolved = None
+        for section in seen.values():
+            resolved = _merged(resolved, section)
+        sections = {} if resolved is None else {ALL: resolved}
+        sections.update((k, v) for k, v in data.items() if k != ALL and not k.startswith(WILDCARD))
+        found.append(_written(path, sections))
+    return found
+
+
+def _loaded(path: str) -> dict:
     with open(path) as f:
-        data = {str(key): section for key, section in (yaml.safe_load(f) or {}).items()}
-    own = WILDCARD + node
-    if not any(key.startswith(WILDCARD) for key in data):
-        return path
-    name = full_name(node, namespace)
-    if own in data and name in data:
-        first, second = sorted((own, name), key=list(data).index)
-        raise ValueError(f'{path}: {first!r} and {second!r} both name {name}')
-    # the copy goes to this node only, so '/**' in it means this node in any namespace;
-    # other nodes' '/**/<node>' sections are left out, full-name sections are kept
-    sections = {ALL: _merged(data.get(ALL), data.get(own))}
-    sections.update((k, v) for k, v in data.items() if k != ALL and not k.startswith(WILDCARD))
-    if sections[ALL] is None:
-        del sections[ALL]
+        return {str(key): section for key, section in (yaml.safe_load(f) or {}).items()}
+
+
+def _written(path: str, sections: dict) -> str:
     stem = os.path.splitext(os.path.basename(path))[0]
     with tempfile.NamedTemporaryFile('w', prefix=f'{stem}_', suffix='.yaml', delete=False) as f:
         yaml.dump(sections, f, Dumper=_NoAliases, sort_keys=False)

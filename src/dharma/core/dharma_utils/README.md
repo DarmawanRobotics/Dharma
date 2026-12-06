@@ -288,18 +288,18 @@ def generate_launch_description():
     return LaunchDescription([*declared, OpaqueFunction(function=launch_setup)])
 ```
 
-| Helper                                                        |                                                                                                                                                                                                  |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `boolean(value, name)`                                        | `true`, `1`, `yes` and `on` are True; `false`, `0`, `no`, `off` and an empty argument are False; any case. Another word raises `ValueError` with the argument's name                             |
-| `sim_time(value)`                                             | `{'use_sim_time': bool}` for a set argument, `{}` for an empty one: then the parameter files decide                                                                                              |
-| `parameter_files(defaults, files)`                            | the defaults file, then the set files in order. Empty and repeated ones are skipped, `~` is expanded, a set file that does not exist raises `FileNotFoundError`                                  |
-| `parameters(node, defaults, files, overrides, use_sim_time=)` | the `parameters` of a node: `parameter_files`, then the launch arguments, which win over every file (`node_overrides`). An override that is empty or None is dropped: the files keep their value |
-| `node_overrides(node, values)`                                | the entries that put `values` over the node's section of the defaults file, on Foxy too                                                                                                          |
-| `parameters(..., namespace=)`                                 | the same, for a node under `namespace` (`''` is the root): the launch arguments go under the node's full name. On Foxy every file gets a copy for the node alone (see below)                     |
-| `defaults_file(path, namespace)`                              | a file for several nodes; on Foxy a copy in which each `/**/<node>` section is named `/<namespace>/<node>` (see below)                                                                           |
-| `full_name(node, namespace)` / `node_namespace(context, ns)`  | `/<namespace>/<node>`; the namespace a node gets in the launch context: its own when absolute, else under the pushed one (`PushRosNamespace`)                                                    |
-| `node(...)`                                                   | a `launch_ros` `Node`; `respawn` and `ros_arguments` are applied the way the distro can (Foxy cannot respawn)                                                                                    |
-| `group(actions, scoped=, forwarding=)`                        | a `GroupAction`; `forwarding=False` where the distro supports it                                                                                                                                 |
+| Helper                                                        |                                                                                                                                                                                                            |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `boolean(value, name)`                                        | `true`, `1`, `yes` and `on` are True; `false`, `0`, `no`, `off` and an empty argument are False; any case. Another word raises `ValueError` with the argument's name                                       |
+| `sim_time(value)`                                             | `{'use_sim_time': bool}` for a set argument, `{}` for an empty one: then the parameter files decide                                                                                                        |
+| `parameter_files(defaults, files)`                            | the defaults file, then the set files in order. Empty and repeated ones are skipped, `~` is expanded, a set file that does not exist raises `FileNotFoundError`                                            |
+| `parameters(node, defaults, files, overrides, use_sim_time=)` | the `parameters` of a node: `parameter_files`, then the launch arguments, which win over every file (`node_overrides`). An override that is empty or None is dropped: the files keep their value           |
+| `node_overrides(node, values)`                                | the entries that put `values` over the node's section of the defaults file, on Foxy too                                                                                                                    |
+| `parameters(..., namespace=)`                                 | the same, for a node under `namespace` (`''` is the root): the launch arguments go under the node's full name. On Foxy each file with a `/**` or `/**/` section gets a copy for the node alone (see below) |
+| `defaults_file(path, namespace)`                              | a file for several nodes; on Foxy a copy in which each `/**/<node>` section is named `/<namespace>/<node>` (see below)                                                                                     |
+| `full_name(node, namespace)` / `node_namespace(context, ns)`  | `/<namespace>/<node>`; the namespace a node gets in the launch context: its own when absolute, else under the pushed one (`PushRosNamespace`)                                                              |
+| `node(...)`                                                   | a `launch_ros` `Node`; `respawn` and `ros_arguments` are applied the way the distro can (Foxy cannot respawn)                                                                                              |
+| `group(actions, scoped=, forwarding=)`                        | a `GroupAction`; `forwarding=False` where the distro supports it                                                                                                                                           |
 
 ### Defaults under a namespace
 
@@ -313,18 +313,25 @@ parameters = dl.parameters(NODE, defaults, files, extra)
 return [dl.node(package='greeter', executable=NODE, name=NODE, parameters=parameters)]
 ```
 
-On Foxy `parameters` hands the node, for each file with a `/**/` section, a temporary copy of
-its own: the file's `/**` section merged with its `/**/<node>` section (inside one file the
-node's values win), keyed `/**`. Sections for other nodes are left out, sections that carry a
-full name are kept. A parameter file given to one `Node` reaches only that node, so `/**` in
-the copy means this node, at the root, under `PushRosNamespace` or with its own `namespace`.
-Each copy keeps its file's place in the list, so a later file wins over an earlier one and the
-launch arguments over every file, as on Humble and Jazzy. The entries are plain paths. A file
-without `/**/` sections, and every file from Galactic on, is passed unchanged. A file that names
-the node both as `/**/<node>` and by its full name (`/<namespace>/<node>`, the root without
-`namespace=`) raises `ValueError`. One Foxy limit is left: rcl puts an exact full-name section,
-in any file, over every `/**` section, so on Foxy a full-name section beats a later file's
-`/**` or `/**/<node>`; key sections `/**` or `/**/<node>` to keep the file order.
+Which value a node gets does not follow the file order alone. From Galactic on, rcl keeps one
+section per name across all the files (a later file's values laid over that section's) and
+applies the sections in the order their names first appear. So a `/**/<node>` section that
+follows `/**` in a robot file beats a later site file's `/**`, and inside one file a `/**`
+written after the `/**/<node>` section beats it. The launch arguments win over every file.
+
+On Foxy `parameters` hands the node, for each file with a `/**` or `/**/` section, a temporary
+copy of its own keyed `/**`: the node's `/**` and `/**/<node>` values from this file and every
+earlier one, resolved in that same order. Sections for other nodes are left out, sections that
+carry a full name are kept. A parameter file given to one `Node` reaches only that node, so
+`/**` in the copy means this node, at the root, under `PushRosNamespace` or with its own
+`namespace`. The last copy rcl reads holds the values Humble and Jazzy give the node. The
+entries are plain paths. A file without `/**` or `/**/` sections, every file when none has a
+`/**/` section, and every file from Galactic on, is passed unchanged. A file that names the node
+both as `/**/<node>` and by its full name (`/<namespace>/<node>`, the root without `namespace=`)
+raises `ValueError`. One Foxy limit is left: rcl puts an exact full-name section, in any file,
+over every `/**` section, so on Foxy a full-name section beats a `/**` or `/**/<node>` section
+it would not beat from Galactic on; key sections `/**` or `/**/<node>` to get the same values
+on every distro.
 
 `defaults_file(path, namespace)` is for a launch that hands one file to several nodes: on Foxy it
 writes a copy in which each `/**/<node>` section becomes `/<namespace>/<node>`; the order of the
