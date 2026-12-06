@@ -21,7 +21,7 @@ from launch.substitutions import EnvironmentVariable, LaunchConfiguration
 from launch_ros.actions import SetRemap
 
 from dharma_utils.ros.launch import group
-from robot_bringup import bringup, stack, wiring
+from robot_bringup import bringup, params, stack, wiring
 
 PACKAGE = 'robot_bringup'
 PRESETS = ('dharma_odometry', 'config', 'presets')  # <method>.yaml: an estimator preset
@@ -115,11 +115,14 @@ def resolve(arg, sim: bool = False):
         names = stack.node_names(options, sim=sim)
         data = bringup.with_expected_nodes(data, stack.HEALTH_NODE, names)
         package = stack.COMPONENTS['health'][0]
-        health = bringup.load_params(share(package, 'config', 'health_params.yaml'))
+        # The package keys its defaults '<node>' or '/**/<node>': one section either way.
+        health = params.node_sections(
+            bringup.load_params(share(package, 'config', 'health_params.yaml'))
+        )
         defaults = bringup.sensor_topics(health, stack.HEALTH_NODE) or []
         if wired is not None:
             product = written.get(stack.HEALTH_NODE, {}).get('ros__parameters', {})
-            package_values = health[stack.HEALTH_NODE]['ros__parameters']
+            package_values = health.get(stack.HEALTH_NODE, {}).get('ros__parameters', {})
             defaults, rules = wiring.health_lists(
                 {**product.get('sensors', {}), **product.get('degradation', {})},
                 package_values.get('degradation', {}),

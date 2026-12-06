@@ -103,7 +103,9 @@ versions follow [SemVer](https://semver.org).
   parameter still wins, with a warning. A node section keyed `/**/<node>` or `/<node>` (as the
   namespaced presets write it) is merged into the section `<node>`, so it is neither reported as
   a typo nor escapes that warning. For `mode: bridge` health also watches the estimator's TF edge
-  `<world_frame>-><body_frame>` (`tf.edges`, united with the edges of the files).
+  `<world_frame>-><body_frame>` (`tf.edges`, united with the edges of the files). `dharma_health`'s
+  own defaults are read whether its file keys them `health_monitor_node` or
+  `/**/health_monitor_node`, so the package's re-key does not stop the launch.
 - **Breaking:** `robot.launch.py` stops, naming the parameter, when the robot file does not fit
   the estimator preset (number of LiDARs, a missing IMU, a LiDAR type the preset is not tuned for
   without `odometry.params_file`) or lists more than one LiDAR. A stack file or `params_file`

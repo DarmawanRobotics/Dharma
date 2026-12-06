@@ -67,7 +67,8 @@ def packages(tmp_path, monkeypatch, template_robot):
             shutil.copy(installed, target)
         if package == 'dharma_health' and target.name == 'health_params.yaml':
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(yaml.safe_dump({stack.HEALTH_NODE: {'ros__parameters': HEALTH}}))
+            section = f'/**/{stack.HEALTH_NODE}'  # dharma_health keys its defaults '/**/<node>'
+            target.write_text(yaml.safe_dump({section: {'ros__parameters': HEALTH}}))
         if package == stack.SIM[0] and target.name == 'robot.yaml':  # the simulated robot
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(MEASURED_ROBOT, target)
