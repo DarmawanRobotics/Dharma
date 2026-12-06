@@ -110,8 +110,8 @@ class BridgeNode(DharmaNode):
 
     def _beacon(self) -> dict:
         live = self._link.live
-        control = self._inputs.control
-        own = control is not None and control.mode == 'remote'
+        control = self._inputs.control  # a stale status counts as none: auto
+        own = self._drive.status_fresh(time.monotonic()) and control.mode == 'remote'
         own = own and control.remote_source == self._cfg.drive.source
         battery = self._inputs.battery.pct if self._inputs.battery else None
         return beacon_json(

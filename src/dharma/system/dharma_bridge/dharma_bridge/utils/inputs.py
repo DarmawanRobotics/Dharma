@@ -71,7 +71,8 @@ class Inputs:
     def snapshot(self, seq: int, source: str, issues=(), **extra) -> Snapshot:
         """Return everything the next state reports."""
         issues = list(issues)
-        if self.control is not None and not self._drive.status_fresh(time.monotonic()):
+        stale = self.control is not None and not self._drive.status_fresh(time.monotonic())
+        if stale:
             issues.insert(0, STALE_CONTROL)
         return Snapshot(
             seq=seq,
@@ -85,5 +86,6 @@ class Inputs:
             health=self.health,
             trip=self.trip,
             issues=tuple(issues),
+            control_stale=stale,
             **extra,
         )
