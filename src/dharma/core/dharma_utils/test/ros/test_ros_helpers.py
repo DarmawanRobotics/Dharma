@@ -15,7 +15,6 @@ from dharma_utils.ros.convert import (
     matrix_to_pose,
     matrix_to_transform,
     pose2d_to_pose,
-    pose_to_matrix,
     pose_to_pose2d,
     transform_to_matrix,
 )
@@ -141,7 +140,14 @@ def test_namespaced_node_hears_the_global_tf(ros):
 
 def test_convert_roundtrip():
     m = make_transform((1.0, -2.0, 0.5), quat_from_rpy(0.3, -0.2, 2.0))
-    assert np.allclose(pose_to_matrix(matrix_to_pose(m)), m)
+    pose = matrix_to_pose(m)
+    assert np.allclose(
+        make_transform(
+            (pose.position.x, pose.position.y, pose.position.z),
+            (pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w),
+        ),
+        m,
+    )
     assert np.allclose(transform_to_matrix(matrix_to_transform(m)), m)
     p = Pose2D(1.0, 2.0, -2.5)
     assert pose_to_pose2d(pose2d_to_pose(p)).to_array() == pytest.approx(p.to_array())
@@ -162,3 +168,11 @@ def test_node_logger_changes_level_at_one_call_site(ros):
         getattr(node.log, level)('same message', message='field named message')
     node.log.event('estop_engaged', message='kept as a field')
     node.destroy_node()
+
+
+def test_ros_helpers_without_a_caller_are_gone():
+    from dharma_utils.ros import convert
+    from dharma_utils.ros import time as ros_time
+
+    assert not hasattr(convert, 'pose_to_matrix')
+    assert not hasattr(ros_time, 'stamp_age')

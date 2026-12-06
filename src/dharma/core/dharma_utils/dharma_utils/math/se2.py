@@ -68,9 +68,3 @@ class Pose2D:
     def is_finite(self) -> bool:
         """Return True when every component is finite."""
         return math.isfinite(self.x) and math.isfinite(self.y) and math.isfinite(self.yaw)
-
-
-def adjoint(pose: Pose2D) -> np.ndarray:
-    """Return the 3x3 adjoint of a pose, mapping tangent vectors through it."""
-    c, s = math.cos(pose.yaw), math.sin(pose.yaw)
-    return np.array([[c, -s, pose.y], [s, c, -pose.x], [0.0, 0.0, 1.0]])

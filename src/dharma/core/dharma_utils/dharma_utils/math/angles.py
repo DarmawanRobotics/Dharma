@@ -22,13 +22,6 @@ def angle_diff(a: float, b: float) -> float:
     return wrap_angle(a - b)
 
 
-def mean_angle(angles, weights=None) -> float:
-    """Return the circular mean of angles."""
-    angles = np.asarray(angles, dtype=float)
-    w = np.ones_like(angles) if weights is None else np.asarray(weights, dtype=float)
-    return math.atan2(float(np.sum(w * np.sin(angles))), float(np.sum(w * np.cos(angles))))
-
-
 def circular_std(angles) -> float:
     """Return the circular standard deviation of angles."""
     angles = np.asarray(angles, dtype=float)

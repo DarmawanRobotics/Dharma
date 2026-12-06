@@ -69,6 +69,14 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   required import).
 - `io.write_tags` checks the pose length itself (no `zip(strict=)`).
 
+### Removed
+
+- Helpers that nothing in the stack, the hub or the products called: `math.adjoint`,
+  `math.kth_smallest`, `math.mahalanobis2`, `math.mean_angle`, `math.point_segment_distance`,
+  `math.quat_multiply`, `GridSpec.size_m`, `ros.time.stamp_age`, `ros.convert.pose_to_matrix`,
+  and `LegacyGenerator.permutation` / `.shuffle` (numpy's own are still reached through the
+  generator, like every other distribution).
+
 ### Fixed
 
 - `robot.*` could be changed with `ros2 param set` in every node but the control mux, so two

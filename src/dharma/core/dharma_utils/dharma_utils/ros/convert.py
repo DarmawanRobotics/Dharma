@@ -29,12 +29,6 @@ def msg_yaw(q: Quaternion) -> float:
     return yaw_from_quat(q.x, q.y, q.z, q.w)
 
 
-def pose_to_matrix(pose: Pose) -> np.ndarray:
-    """Return the 4x4 matrix of a Pose message."""
-    p, q = pose.position, pose.orientation
-    return make_transform((p.x, p.y, p.z), (q.x, q.y, q.z, q.w))
-
-
 def transform_to_matrix(t: Transform) -> np.ndarray:
     """Return the 4x4 matrix of a Transform message."""
     v, q = t.translation, t.rotation

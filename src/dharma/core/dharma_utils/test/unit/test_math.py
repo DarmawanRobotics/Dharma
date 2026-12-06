@@ -22,9 +22,7 @@ from dharma_utils.math import (
     default_rngs,
     flatten,
     inverse,
-    kth_smallest,
     make_transform,
-    mean_angle,
     quat_from_matrix,
     quat_from_rpy,
     quat_to_matrix,
@@ -42,10 +40,6 @@ def test_wrap_angle():
     assert wrap_angle(-3 * math.pi) == pytest.approx(-math.pi)
     assert angle_diff(0.1, -0.1) == pytest.approx(0.2)
     assert angle_diff(-math.pi + 0.05, math.pi - 0.05) == pytest.approx(0.1)
-
-
-def test_mean_angle_across_pi():
-    assert abs(wrap_angle(mean_angle([math.pi - 0.1, -math.pi + 0.1]) - math.pi)) < 1e-9
 
 
 def test_quaternion_roundtrip():
@@ -73,6 +67,8 @@ def test_flatten_keeps_xy_yaw():
     assert f[2, 3] == 0.0
     assert yaw_of(f) == pytest.approx(yaw_of(m))
     assert tilt_of(f) == pytest.approx((0.0, 0.0), abs=1e-12)
+    tilted = make_transform(quat=quat_from_rpy(0.1, -0.2, 0.3))
+    assert tilt_of(tilted) == pytest.approx((0.1, -0.2))
 
 
 def test_rotation_aligning_levels_gravity():
@@ -88,6 +84,8 @@ def test_pose2d_algebra():
     assert np.allclose((a @ b).to_matrix(), a.to_matrix() @ b.to_matrix())
     assert a.between(a @ b).to_array() == pytest.approx(b.to_array())
     assert a.apply([[1.0, 0.0]])[0] == pytest.approx([1 + math.cos(0.5), 2 + math.sin(0.5)])
+    wrapped = Pose2D.from_array([1.0, 2.0, 0.5 + 2 * math.pi])
+    assert wrapped.to_array() == pytest.approx(a.to_array())
 
 
 def test_clamp_rejects_nan():
@@ -130,8 +128,6 @@ def test_ema_rate_cusum_hold():
 
 def test_stats():
     assert chi2_threshold(3) == pytest.approx(11.345)
-    assert kth_smallest([5, 1, 3, 2], 2) == 2
-    assert math.isinf(kth_smallest([1.0], 3))
 
 
 def test_rate_window_ends_now_not_at_the_last_message():
