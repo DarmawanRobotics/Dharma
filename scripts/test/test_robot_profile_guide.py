@@ -78,6 +78,10 @@ def test_the_guide_says_the_nodes_that_move_the_robot_refuse_a_missing_field():
         assert f'`{node}`' in required, node
     assert 'does not start' in required
     assert 'still takes the package default' not in required
+    # lidar_sector_node takes the placeholder body for its self-mask and height band, and the mux
+    # gates on its scan, so the guide names it and does not promise a measured body at the mux.
+    assert '`lidar_sector_node`' in required
+    assert 'which has the measured body' not in required
 
 
 def test_the_docs_say_the_robot_launch_needs_its_one_lidar():

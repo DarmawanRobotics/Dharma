@@ -94,6 +94,9 @@ versions follow [SemVer](https://semver.org).
 - `docs/guide/Robot-Profile.md` says that a node that commands motion (`control_mux_node`,
   `path_follower_node`, `docking_node`) started without the bringup refuses a missing measured
   field too (dharma_navigation #19), instead of claiming that it falls back to a placeholder.
+  It names the nodes that still take the placeholder body, among them the safety scan
+  `lidar_sector_node`, whose self-mask can hide a real obstacle on a smaller robot, and no longer
+  says that the mux makes up for it.
 - Docking by its neutral names (dharma_navigation #16): the template's `config/sim.yaml` sets
   `hooks.engage`, `hooks.start_charge`, `hooks.stop_charge` and `hooks.release` instead of
   `hooks.sit`, `hooks.charge` and `hooks.stand`, which now stop `docking_node` at start, and keeps
