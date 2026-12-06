@@ -129,7 +129,7 @@ def _options(arg, robot_params: str, sim: bool) -> stack.Options:
         camera_image=arg('camera_image').strip(),
         camera_info=arg('camera_info').strip(),
         health=bringup.truthy(arg('health')),
-        docking=bringup.truthy(arg('docking')),
+        docking=bringup.resolve_flag('docking', arg('docking')),
     )
 
 

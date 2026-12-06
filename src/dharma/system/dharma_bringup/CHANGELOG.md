@@ -26,7 +26,8 @@ versions follow [SemVer](https://semver.org).
 
 - `Options.docking` and the launch argument `docking` (default `true`, as today): passed to
   dharma_navigation's launch, which starts `docking_node` only when it is `true`; health expects
-  `/docking_node` only then.
+  `/docking_node` only then. A word other than `true`, `false`, `yes`, `no`, `on`, `off`, `1` or
+  `0` is an error, not silently `false`.
 
 ### Changed
 

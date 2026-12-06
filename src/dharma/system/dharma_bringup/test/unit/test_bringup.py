@@ -24,6 +24,15 @@ def test_truthy():
     assert not any(bringup.truthy(v) for v in ('', '0', 'false', 'off', 'maybe'))
 
 
+def test_flag_rejects_an_unknown_word():
+    assert bringup.resolve_flag('docking', ' Off ') is False
+    assert bringup.resolve_flag('docking', 'yes') is True
+    assert bringup.resolve_flag('docking', '') is stack.Options.docking
+    for bad in ('maybe', 'flase', 'disabled'):
+        with pytest.raises(BringupError, match='docking'):
+            bringup.resolve_flag('docking', bad)
+
+
 def test_namespace():
     assert bringup.resolve_namespace('/robot/') == 'robot'
     assert bringup.resolve_namespace('fleet/r1') == 'fleet/r1'
