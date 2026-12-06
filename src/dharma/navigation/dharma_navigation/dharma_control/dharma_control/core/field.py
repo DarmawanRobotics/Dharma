@@ -14,7 +14,7 @@ from dharma_control.core.config import FieldConfig
 from dharma_control.core.scan import ScanState, ScanView
 from dharma_control.core.separation import separation_speed
 from dharma_control.core.sweep import swept_clearance
-from dharma_utils.robot import RobotProfile
+from dharma_utils.robot import Footprint, RobotProfile
 from dharma_utils.safety import rotation_room, stopping_yaw_rate
 
 EPS = 1e-6
@@ -120,7 +120,7 @@ class ProtectiveField:
         return math.copysign(allowed, wz)
 
     def _degraded(self, cmd: Command, view: ScanView, remote: bool) -> FieldResult:
-        """STALE or BLIND: AUTO stops; REMOTE creeps, translating only toward seen sectors."""
+        """STALE or BLIND: AUTO stops; REMOTE creeps; a sector without data counts as blocked."""
         state = FieldState.STALE if view.state is ScanState.STALE else FieldState.BLIND
         if not remote:
             return FieldResult(ZERO, state, 0.0, 0.0)
@@ -130,6 +130,8 @@ class ProtectiveField:
                 out = self.apply(out, view.points, self.config.remote_margin)
             if _toward_unseen(out, view):
                 out = Command(0.0, 0.0, out.wz)
+            unseen = _unseen_ring(self.footprint, view)
+            out = Command(out.vx, out.vy, self._rotation(out.wz, unseen))
         return FieldResult(out, state, 0.0, speed_ratio(cmd, out))
 
 
@@ -142,6 +144,20 @@ def _toward_unseen(cmd: Command, view: ScanView) -> bool:
         return True  # no sector is known to be seen: every one counts as blocked
     heading = math.atan2(cmd.vy, cmd.vx)
     return bool(np.any(np.cos(angles - heading) > -math.sin(0.5 * view.sector_width)))
+
+
+def _unseen_ring(footprint: Footprint, view: ScanView) -> np.ndarray:
+    """Return points in the ring the turning body sweeps, in every sector without data (S9)."""
+    angles = view.blocked_angles
+    if view.state is ScanState.STALE or angles.size == 0:
+        angles = np.radians(np.arange(0.0, 360.0, 1.0))  # no sector is known to be seen
+    else:
+        edges = np.linspace(-0.5, 0.5, 5) * view.sector_width
+        angles = (angles[:, None] + edges[None, :]).ravel()
+    radii = np.linspace(footprint.inscribed_radius, footprint.circumscribed_radius, 12)
+    a, r = np.meshgrid(angles, radii)
+    points = np.column_stack(((r * np.cos(a)).ravel(), (r * np.sin(a)).ravel()))
+    return points[~footprint.contains(points)]
 
 
 def _state(cmd: Command, out: Command) -> FieldState:
