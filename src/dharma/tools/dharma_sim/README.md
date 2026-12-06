@@ -150,16 +150,16 @@ ros2 launch dharma_sim sim.launch.py scenario:=person_crossing rviz:=true
 ros2 topic pub --once /sim/obstacles geometry_msgs/msg/PoseArray "{poses: [{position: {x: 2.0, y: -3.0}}]}"
 ```
 
-| Argument                     | Default                 |                                                                                     |
-| ---------------------------- | ----------------------- | ----------------------------------------------------------------------------------- |
-| `params_file`                |                         | parameters on top of the package defaults                                           |
-| `robot_params`               |                         | the product's robot profile (`/**: ros__parameters: robot: ...`)                    |
-| `use_sim_time` / `log_level` | / `info`                | empty arguments never override a params file                                        |
-| `world` / `scenario`         |                         | file or name (empty: from the params files)                                         |
-| `robot_ns`                   |                         | driver namespace (empty: from the params files)                                     |
-| `site`                       |                         | draw this site (map, tags, the world's route) if it has no map                      |
-| `sites_dir`                  | `/tmp/dharma_sim/sites` | where `site` is drawn                                                               |
-| `rviz`                       | `false`                 | RViz with the [dharma_rviz](https://github.com/DarmawanRobotics/dharma_rviz) layout |
+| Argument                     | Default                 |                                                                                                      |
+| ---------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------- |
+| `params_file`                |                         | parameters on top of the package defaults; a set file must exist                                     |
+| `robot_params`               |                         | the product's robot profile (`/**: ros__parameters: robot: ...`); must exist if set                  |
+| `use_sim_time` / `log_level` | / `info`                | empty never overrides a params file; true/1/yes/on or false/0/no/off, else an error                  |
+| `world` / `scenario`         |                         | file or name (empty: from the params files)                                                          |
+| `robot_ns`                   |                         | driver namespace (empty: from the params files)                                                      |
+| `site`                       |                         | draw this site (map, tags, the world's route) if it has no map                                       |
+| `sites_dir`                  | `/tmp/dharma_sim/sites` | where `site` is drawn                                                                                |
+| `rviz`                       | `false`                 | RViz with the [dharma_rviz](https://github.com/DarmawanRobotics/dharma_rviz) layout (a boolean word) |
 
 [config/routes/mall_loop.csv](config/routes/mall_loop.csv) is a taught loop of the mall world
 with one stop point; `site:=` copies it into the site's `routes/`. On Foxy, entries under a

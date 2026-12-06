@@ -20,18 +20,6 @@ PACKAGE = 'dharma_sim'
 NODE = 'sim_robot_node'
 
 
-def parameter_files(defaults: str, robot_params: str, params_file: str) -> list:
-    """Return the parameter list: defaults, then the robot profile and params_file when set."""
-    return [defaults] + [path for path in (robot_params.strip(), params_file.strip()) if path]
-
-
-def overrides(values: dict) -> dict:
-    """Return the non-empty launch overrides (empty ones never override)."""
-    kept = {k: v.strip() for k, v in values.items() if isinstance(v, str) and v.strip()}
-    kept.update({k: v for k, v in values.items() if isinstance(v, bool)})
-    return kept
-
-
 def draw_site(world_path: str, sites_dir: str, site: str) -> bool:
     """Write the site (map, tags, the world's route) unless it already has a map."""
     world = World.from_yaml(world_path)
@@ -60,27 +48,28 @@ def launch_setup(context):
     """Build the actions from the evaluated launch arguments."""
     arg = lambda name: LaunchConfiguration(name).perform(context).strip()  # noqa: E731
     defaults = os.path.join(get_package_share_directory(PACKAGE), 'config', 'sim.yaml')
-    params = parameter_files(defaults, arg('robot_params'), arg('params_file'))
     extra = {
         'world_file': arg('world'),
         'scenario_file': arg('scenario'),
         'robot_ns': arg('robot_ns'),
     }
-    if arg('use_sim_time'):
-        extra['use_sim_time'] = arg('use_sim_time').lower() in ('true', '1', 'yes')
+    files = (arg('robot_params'), arg('params_file'))
+    rviz = dl.boolean(arg('rviz'), 'rviz')
     actions = [
         dl.node(
             package=PACKAGE,
             executable=NODE,
             name=NODE,
             output='screen',
-            parameters=params + dl.node_overrides(NODE, overrides(extra)),
+            parameters=dl.parameters(
+                NODE, defaults, files, extra, use_sim_time=arg('use_sim_time')
+            ),
             ros_arguments=['--log-level', arg('log_level') or 'info'],
         )
     ]
     if arg('site'):
         draw_site(resolve(arg('world') or DEFAULT_WORLD, 'worlds'), arg('sites_dir'), arg('site'))
-    if arg('rviz').lower() == 'true':
+    if rviz:
         actions.append(rviz_node(arg('robot_ns') or 'robot'))
     return actions
 

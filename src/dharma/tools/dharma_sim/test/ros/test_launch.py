@@ -5,14 +5,17 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+from ament_index_python.packages import get_package_share_directory
+from launch.launch_context import LaunchContext
+import pytest
 import rclpy
 import yaml
 
 from dharma_utils.io import SiteLayout, read_route, read_tags
 from dharma_utils.ros import compat
-from dharma_utils.ros.launch import node_overrides
 
 ROOT = Path(__file__).resolve().parents[2]
+DEFAULTS = Path(get_package_share_directory('dharma_sim')) / 'config' / 'sim.yaml'
 
 
 def load_launch():
@@ -23,17 +26,60 @@ def load_launch():
     return module
 
 
-def test_parameter_files_and_overrides():
-    """Defaults first, then the robot profile and params_file; only non-empty overrides."""
-    launch = load_launch()
-    assert launch.parameter_files('d.yaml', ' ', '') == ['d.yaml']
-    assert launch.parameter_files('d.yaml', 'r.yaml', 'p.yaml') == ['d.yaml', 'r.yaml', 'p.yaml']
-    assert launch.overrides({'world_file': '', 'robot_ns': ' '}) == {}
-    assert launch.overrides({'world_file': 'w', 'use_sim_time': False}) == {
-        'world_file': 'w',
-        'use_sim_time': False,
-    }
-    assert node_overrides('sim_robot_node', {}) == []
+def configured(monkeypatch, **values):
+    """Return (parameters of sim_robot_node, actions) of the launch file for these arguments."""
+    launch, nodes = load_launch(), []
+    monkeypatch.setattr(launch.dl, 'node', lambda **kwargs: nodes.append(kwargs) or kwargs)
+    context = LaunchContext()
+    for argument in launch.generate_launch_description().get_launch_arguments():
+        default = ''.join(s.perform(context) for s in argument.default_value)
+        context.launch_configurations[argument.name] = values.get(argument.name, default)
+    actions = launch.launch_setup(context)
+    return nodes[0]['parameters'], actions
+
+
+def test_parameter_files_in_order_and_empty_arguments_never_override(monkeypatch, tmp_path):
+    """Defaults first, then the robot profile and params_file; only set arguments override."""
+    robot, extra = tmp_path / 'robot.yaml', tmp_path / 'extra.yaml'
+    robot.write_text('{}')
+    extra.write_text('{}')
+    params, _ = configured(monkeypatch)
+    assert params == [str(DEFAULTS)]
+    params, _ = configured(monkeypatch, robot_params=str(robot), params_file=str(extra))
+    assert params == [str(DEFAULTS), str(robot), str(extra)]
+    params, _ = configured(monkeypatch, world='w', robot_ns=' ')
+    assert params[-1] == {'world_file': 'w'}
+
+
+def test_use_sim_time_takes_every_boolean_word(monkeypatch):
+    """T6: use_sim_time:=on means true here as in every package (it was false here)."""
+    for word, value in (('on', True), ('1', True), ('yes', True), ('False', False)):
+        params, _ = configured(monkeypatch, use_sim_time=word)
+        assert params[-1] == {'use_sim_time': value}, word
+    params, _ = configured(monkeypatch)
+    assert params == [str(DEFAULTS)]  # empty: the parameter files decide
+
+
+def test_a_word_that_is_not_a_boolean_stops_the_launch(monkeypatch):
+    """use_sim_time:=maybe and rviz:=maybe raise instead of meaning false."""
+    with pytest.raises(ValueError, match='use_sim_time'):
+        configured(monkeypatch, use_sim_time='maybe')
+    with pytest.raises(ValueError, match='rviz'):
+        configured(monkeypatch, rviz='maybe')
+
+
+def test_rviz_takes_every_boolean_word(monkeypatch):
+    """rviz:=yes starts RViz like rviz:=true."""
+    assert len(configured(monkeypatch, rviz='yes')[1]) == 2
+    assert len(configured(monkeypatch, rviz='off')[1]) == 1
+
+
+def test_a_missing_parameter_file_stops_the_launch(monkeypatch, tmp_path):
+    """A set params_file or robot_params that does not exist raises instead of being skipped."""
+    with pytest.raises(FileNotFoundError):
+        configured(monkeypatch, params_file=str(tmp_path / 'missing.yaml'))
+    with pytest.raises(FileNotFoundError):
+        configured(monkeypatch, robot_params=str(tmp_path / 'missing.yaml'))
 
 
 def effective(parameters: list, node: str, names: tuple, tmp_path) -> dict:
@@ -57,11 +103,9 @@ def effective(parameters: list, node: str, names: tuple, tmp_path) -> dict:
         compat.try_shutdown()
 
 
-def test_set_arguments_win_over_the_defaults_file(tmp_path):
+def test_set_arguments_win_over_the_defaults_file(monkeypatch, tmp_path):
     """Foxy: a launch argument beats the node's entry of config/sim.yaml (rcl precedence)."""
-    launch = load_launch()
-    extra = launch.overrides({'scenario_file': 'drift', 'robot_ns': 'r2', 'world_file': ''})
-    params = [str(ROOT / 'config' / 'sim.yaml'), *node_overrides('sim_robot_node', extra)]
+    params, _ = configured(monkeypatch, scenario='drift', robot_ns='r2', world='')
     names = ('scenario_file', 'robot_ns', 'world_file')
     values = effective(params, 'sim_robot_node', names, tmp_path)
     assert values['scenario_file'] == 'drift' and values['robot_ns'] == 'r2'
