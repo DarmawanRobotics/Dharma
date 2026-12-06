@@ -87,6 +87,15 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   them, so a node that moves the robot refuses to start with an empty `robot.yaml`. Without
   `measured` nothing changes: nodes that only display, plan or map still run on the defaults.
 - `ParamBinder.declare(cls, prefix, mark)`: `mark(value)` may annotate the built value.
+- `ros.launch.defaults_file(path, namespace)`, `full_name(node, namespace)`,
+  `node_namespace(context, namespace)` and `parameters(..., namespace=)`: a package's defaults
+  may key its node sections `/**/<node>`, so the stack runs under a namespace. Foxy matches only
+  `/**` or a node's full name, so there `defaults_file` writes a copy of the file in which each
+  `/**/<node>` section is named `/<namespace>/<node>` (order and values kept, `/**` and full
+  names untouched, a name that ends up twice raises `ValueError`); from Galactic on it returns
+  the file unchanged. With `namespace=` set, `parameters` passes the defaults through
+  `defaults_file` and writes the launch arguments under the node's full name, so they still
+  win on Foxy. Without it nothing changes.
 
 ### Changed
 

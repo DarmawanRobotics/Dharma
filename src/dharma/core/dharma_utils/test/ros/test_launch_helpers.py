@@ -177,3 +177,103 @@ def test_parameters_leave_sim_time_to_the_files_when_the_argument_is_empty(tmp_p
     off = dl.parameters(name, str(defaults), use_sim_time='off')
     assert _effective([str(defaults)], name, ('use_sim_time',)) == {'use_sim_time': True}
     assert _effective(off, name, ('use_sim_time',)) == {'use_sim_time': False}
+
+
+def test_full_name_joins_namespace_and_node():
+    assert dl.full_name('odom') == '/odom'
+    assert dl.full_name('odom', '/') == '/odom'
+    assert dl.full_name('odom', 'robot1') == '/robot1/odom'
+    assert dl.full_name('odom', '/robot1/') == '/robot1/odom'
+    assert dl.full_name('odom', '/a/b') == '/a/b/odom'
+
+
+def test_node_namespace_follows_the_pushed_namespace():
+    context = LaunchContext()
+    assert dl.node_namespace(context) == ''
+    assert dl.node_namespace(context, 'arm') == '/arm'
+    context.launch_configurations['ros_namespace'] = '/robot1'
+    assert dl.node_namespace(context) == '/robot1'
+    assert dl.node_namespace(context, 'arm') == '/robot1/arm'
+    assert dl.node_namespace(context, '/other') == '/other'
+
+
+def _sections(tmp_path: Path) -> str:
+    path = tmp_path / 'wild.yaml'
+    path.write_text(
+        '/**:\n  ros__parameters: {shared: 1}\n'
+        '/**/odom:\n  ros__parameters: {rate: 2.0, names: [a, b]}\n'
+        '/robot2/odom:\n  ros__parameters: {rate: 9.0}\n'
+        '/**/mapper:\n  ros__parameters: {mode: slam, nested: {k: v}}\n'
+    )
+    return str(path)
+
+
+@pytest.mark.parametrize(
+    ('namespace', 'prefix'),
+    [('', ''), ('/', ''), ('robot1', '/robot1'), ('/robot1', '/robot1')],
+)
+def test_defaults_file_names_each_wildcard_section_on_foxy(
+    tmp_path, monkeypatch, namespace, prefix
+):
+    monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
+    source = _sections(tmp_path)
+    rewritten = dl.defaults_file(source, namespace)
+    assert rewritten != source
+    data = yaml.safe_load(Path(rewritten).read_text())
+    assert list(data) == ['/**', f'{prefix}/odom', '/robot2/odom', f'{prefix}/mapper']
+    original = yaml.safe_load(Path(source).read_text())
+    assert list(data.values()) == list(original.values())
+    Path(rewritten).unlink()
+
+
+def test_defaults_file_is_unchanged_where_wildcards_match_or_none_are_used(tmp_path, monkeypatch):
+    source = _sections(tmp_path)
+    monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', True)
+    assert dl.defaults_file(source, 'robot1') == source
+    monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
+    plain = _defaults(tmp_path, 'odom')
+    assert dl.defaults_file(plain, 'robot1') == plain
+
+
+def test_defaults_file_refuses_a_section_named_twice(tmp_path, monkeypatch):
+    monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
+    path = tmp_path / 'twice.yaml'
+    path.write_text(yaml.safe_dump({'/**/odom': {}, '/robot1/odom': {}}))
+    with pytest.raises(ValueError, match=r"'/\*\*/odom' and '/robot1/odom'"):
+        dl.defaults_file(str(path), 'robot1')
+
+
+def test_wildcard_sections_match_from_galactic_on():
+    old = compat.DISTRO in ('dashing', 'eloquent', 'foxy')
+    assert dl.WILDCARD_SECTIONS is not old
+
+
+def _wildcard_defaults(tmp_path: Path, node: str) -> str:
+    path = tmp_path / 'wildcard.yaml'
+    section = {'mode': 'default', 'kept': 'd'}
+    path.write_text(yaml.safe_dump({f'/**/{node}': {'ros__parameters': section}}))
+    return str(path)
+
+
+@pytest.mark.parametrize('rewrite', [False, True])
+def test_a_namespaced_node_reads_a_wildcard_default(tmp_path, monkeypatch, rewrite):
+    """Through defaults_file the '/**/<node>' section reaches /robot1/<node> on every distro."""
+    if rewrite:
+        monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
+    name = 'wildcard_probe'
+    defaults = dl.defaults_file(_wildcard_defaults(tmp_path, name), 'robot1')
+    values = _effective([defaults], name, ('mode', 'kept'), namespace='robot1')
+    assert values == {'mode': 'default', 'kept': 'd'}
+
+
+@pytest.mark.parametrize('rewrite', [False, True])
+def test_parameters_in_a_namespace_put_overrides_over_wildcard_defaults(
+    tmp_path, monkeypatch, rewrite
+):
+    if rewrite:
+        monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
+    name = 'wildcard_overrides_probe'
+    defaults = _wildcard_defaults(tmp_path, name)
+    params = dl.parameters(name, defaults, overrides={'mode': 'set'}, namespace='robot1')
+    values = _effective(params, name, ('mode', 'kept'), namespace='robot1')
+    assert values == {'mode': 'set', 'kept': 'd'}

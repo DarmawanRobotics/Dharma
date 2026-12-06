@@ -26,6 +26,10 @@ RESPAWN = _accepts(Node, 'respawn')
 """Processes can be respawned after a crash (Galactic+; on Foxy a crashed node stays down)."""
 ROS_ARGUMENTS = _accepts(Node, 'ros_arguments')
 FORWARDING = _accepts(GroupAction, 'forwarding')
+# Feature detection is not possible here: rcl reads the file only when a node starts.
+WILDCARD_SECTIONS = os.environ.get('ROS_DISTRO', '') not in ('dashing', 'eloquent', 'foxy')
+"""A '/**/<node>' section reaches the node (Galactic+; Foxy matches '/**' or the full name)."""
+WILDCARD = '/**/'
 
 
 def node(
@@ -85,14 +89,62 @@ def parameter_files(defaults: str, files=()) -> list:
 
 
 def parameters(
-    node: str, defaults: str, files=(), overrides: dict | None = None, *, use_sim_time=''
+    node: str,
+    defaults: str,
+    files=(),
+    overrides: dict | None = None,
+    *,
+    use_sim_time='',
+    namespace: str | None = None,
 ) -> list:
     """Return a node's parameters: defaults, the set files, then the launch arguments."""
     values = {name: _stripped(value) for name, value in (overrides or {}).items()}
     # an empty argument overrides nothing: the files keep their value
     values = {name: value for name, value in values.items() if value not in (None, '')}
     values.update(sim_time(use_sim_time))
-    return parameter_files(defaults, files) + node_overrides(node, values)
+    if namespace is None:
+        return parameter_files(defaults, files) + node_overrides(node, values)
+    defaults = defaults_file(defaults, namespace)
+    return parameter_files(defaults, files) + node_overrides(full_name(node, namespace), values)
+
+
+def full_name(node: str, namespace: str = '') -> str:
+    """Return the fully qualified name of node in namespace ('' or '/' is the root)."""
+    namespace = namespace.strip().strip('/')
+    return f'/{namespace}/{node}' if namespace else f'/{node}'
+
+
+def node_namespace(context, namespace: str = '') -> str:
+    """Return the namespace a node gets: its own if absolute, else under the pushed one."""
+    namespace = namespace.strip()
+    if namespace.startswith('/'):
+        return namespace.rstrip('/')
+    pushed = str(context.launch_configurations.get('ros_namespace', '') or '').strip('/')
+    joined = '/'.join(part for part in (pushed, namespace.strip('/')) if part)
+    return f'/{joined}' if joined else ''
+
+
+def defaults_file(path: str, namespace: str = '') -> str:
+    """Return path, or on Foxy a copy with each '/**/<node>' section under the node's full name."""
+    if WILDCARD_SECTIONS:
+        return path
+    with open(path) as f:
+        data = yaml.safe_load(f) or {}
+    if not any(str(key).startswith(WILDCARD) for key in data):
+        return path
+    sections = {}
+    names = {}
+    for raw, section in data.items():
+        key = str(raw)
+        name = full_name(key[len(WILDCARD) :], namespace) if key.startswith(WILDCARD) else key
+        if name in names:
+            raise ValueError(f'{path}: {names[name]!r} and {key!r} both name {name}')
+        names[name] = key
+        sections[name] = section
+    stem = os.path.splitext(os.path.basename(path))[0]
+    with tempfile.NamedTemporaryFile('w', prefix=f'{stem}_', suffix='.yaml', delete=False) as f:
+        yaml.safe_dump(sections, f, sort_keys=False)
+    return f.name
 
 
 def _stripped(value):
