@@ -65,6 +65,9 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- The repository table exists once, in the guide (`docs/guide/README.md`), with the layer of each
+  repository, the hub and `dharma_console`, which the guide's copy lacked; the README links to
+  it.
 - rosdep no longer skips `python3-loguru` (Dockerfile, CI, `tooling/ci-package.yml`,
   `scripts/setup.sh`): no `package.xml` declares it, so rosdep never looked for it. loguru stays
   an optional import of dharma_utils that these files install by hand.
