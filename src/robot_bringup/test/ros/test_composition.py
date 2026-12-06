@@ -10,6 +10,7 @@ import shutil
 import subprocess
 
 import pytest
+import yaml
 
 from dharma_bringup import bringup, launch, stack, testing
 from dharma_utils.robot import MEASURED
@@ -111,6 +112,22 @@ def test_shipped_overrides_differ_from_the_defaults(name, below):
     assert testing.restated(overrides, defaults, allowed) == []
     # An allowed entry that no longer restates its default is stale: drop it from the list.
     assert sorted(allowed - set(testing.restated(overrides, defaults))) == []
+
+
+@pytest.mark.parametrize('name', ['stack.yaml', 'sim.yaml'])
+def test_shipped_files_use_no_old_docking_name(name):
+    from dharma_navigation.core.config.docking import RENAMED
+
+    section = bringup.load_params(str(CONFIG / name)).get(stack.DOCKING_NODE, {})
+    params = bringup.flatten(section.get('ros__parameters', {}))
+    assert sorted(set(params) & set(RENAMED)) == []
+
+
+def test_docking_runs_on_the_simulator_with_its_charging_confirmation():
+    sim = yaml.safe_load((CONFIG / 'bringup.yaml').read_text())['sim']
+    assert sim['docking'] is True
+    params = bringup.load_params(str(CONFIG / 'sim.yaml'))[stack.DOCKING_NODE]['ros__parameters']
+    assert params['charge.confirm_timeout_sec'] > 0  # the simulated battery reports charging
 
 
 def test_the_shipped_files_configure_only_known_nodes():

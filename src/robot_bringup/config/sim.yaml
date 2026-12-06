@@ -22,7 +22,10 @@ docking_node:
     # dharma_sim's dock station (mall_loop: charging_dock on the west wall, contacts 0.75 m in
     # front of it); its tag camera publishes camera_color_optical_frame -> charging_dock on TF.
     goal.distance: 0.75
-    hooks.sit: [/sim/sit]
-    hooks.charge: [/sim/charge/start]
+    # The simulated robot is legged: it sits on the contacts before charging, stands to leave.
+    hooks.engage: [/sim/sit]
+    hooks.start_charge: [/sim/charge/start]
     hooks.stop_charge: [/sim/charge/stop]
-    hooks.stand: [/sim/stand]
+    hooks.release: [/sim/stand]
+    # Its battery reports charging, so the confirmation stays tested (off by default).
+    charge.confirm_timeout_sec: 30.0

@@ -78,6 +78,14 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- Docking by its neutral names (dharma_navigation #16): the template's `config/sim.yaml` sets
+  `hooks.engage`, `hooks.start_charge`, `hooks.stop_charge` and `hooks.release` instead of
+  `hooks.sit`, `hooks.charge` and `hooks.stand`, which now stop `docking_node` at start, and keeps
+  `charge.confirm_timeout_sec: 30.0` since the package default is 0 (dharma_navigation #14).
+  `config/bringup.yaml` turns docking on for the simulator (`sim: {docking: true}`), so the sim
+  keeps docking once dharma_bringup turns it off by default. A test of the template rejects an old
+  hook name in the shipped files. The Navigation and Getting Started guides name the state
+  ENGAGING, the new hooks and the optional charging confirmation.
 - The template's `config/stack.yaml` holds only what differs from the package defaults:
   `remote_sources`, `nodes.expected: [""]`, the docking section (`tag.frame`, `goal.distance` and
   the `hooks.*` placeholders) and, in `config/sim.yaml`, `initial_pose_hz: 0.0` are gone; a
