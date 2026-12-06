@@ -83,6 +83,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   `goal not reached: approach timeout, x m off`, never `GOAL_REACHED`; the planner then fails
   the goal. Before, the follower reported the goal reached however far off it stood. Stop
   points keep their behaviour (the robot dwells and goes on, the note names the distance).
+- Planner: the `/map`, `navigation/status` and `perception/safety_scan` subscriptions each
+  run in their own mutually exclusive callback group instead of the reentrant group of the
+  service clients. On Jazzy with Fast DDS, the QoS event handlers of reentrant subscriptions
+  woke the multi-threaded executor thousands of times a second with nothing to do, which held
+  the GIL and delayed TF and the other callbacks by up to 2 s. The TF listener of
+  dharma_utils is still in a reentrant group and causes the same load on its own.
 - Planner: `planner/go_to` and `planner/plan` wait up to `pose_wait_sec` (2 s) for a fresh
   robot pose before refusing with "robot pose unknown" (TF lags right after LOCALIZED on a
   loaded machine); the wait runs on the services' thread, TF, status and `planner/cancel` go on
