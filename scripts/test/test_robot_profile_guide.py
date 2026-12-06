@@ -69,4 +69,12 @@ def test_the_guide_names_the_required_fields_and_what_a_missing_one_does():
     assert 'names every missing field' in required
     assert 'template has no value for them' in required
     assert 'simulated robot of dharma_sim' in required
-    assert 'node that moves the robot does not start' not in required  # not on main yet
+
+
+def test_the_guide_says_the_nodes_that_move_the_robot_refuse_a_missing_field():
+    required = section(GUIDE, 'Required fields')
+    # dharma_navigation #19: declare_robot(measured=True) in the nodes that command motion.
+    for node in ('control_mux_node', 'path_follower_node', 'docking_node'):
+        assert f'`{node}`' in required, node
+    assert 'does not start' in required
+    assert 'still takes the package default' not in required
