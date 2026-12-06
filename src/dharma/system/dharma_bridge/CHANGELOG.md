@@ -93,3 +93,6 @@ follow [SemVer](https://semver.org).
   that `site/status` names), `load_route` (a route name only, loaded through
   `navigation/load_path`) and `get_route`. The state's `recording` is tracked by the bridge. The
   route stream is sent from `navigation/waypoints` to a new session and on every change.
+- Commands `localize` (`localization/start`), `record_tags` (`localization/record_tags`,
+  awaited `commands.long_call_timeout_sec`, 65 s) and `trip_reset` (`odometry/trip_reset`,
+  offered only while `odometry/trip` is received).
