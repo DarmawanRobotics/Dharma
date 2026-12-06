@@ -100,7 +100,7 @@ EDITS = (
     (f'{PKG}/{PLACEHOLDER}/bringup.py', r"NS = '[^']*'", "NS = '{ns}'"),
     ('scripts/tmux/robot.yaml', r'(?m)^  ROBOT_NS: .*$', '  ROBOT_NS: {ns}'),
     ('scripts/tmux/sim.yaml', r'(?m)^  ROBOT_NS: .*$', '  ROBOT_NS: {ns}'),
-    ('scripts/setup.sh', r"'ROBOT_NS=[^']*'", "'ROBOT_NS={ns}'"),
+    ('scripts/provision.sh', r"'ROBOT_NS=[^']*'", "'ROBOT_NS={ns}'"),
     ('compose.yaml', r'(?m)^name: .*$', 'name: {slug}'),
     ('compose.yaml', r'dharma-dev', '{slug}-dev'),
     ('compose.yaml', r'hostname: dharma-', 'hostname: {slug}-'),

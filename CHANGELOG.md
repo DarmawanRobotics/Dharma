@@ -65,6 +65,12 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- `scripts/setup.sh` is split: `scripts/provision.sh` holds the components of the computer
+  (`ros`, `tools`, `livox`, `service`, `timesync`, `ptp`) and reads no checkout, `setup.sh` keeps
+  the workspace bootstrap (`repos`, `rosdep`, `build`) and the same commands for every component.
+  The dev image installs the Livox SDK with `provision.sh`, so an edit of the workspace bootstrap
+  no longer rebuilds the Livox and rosdep layers. `check` takes component names
+  (`scripts/setup.sh check build`).
 - The repository table exists once, in the guide (`docs/guide/README.md`), with the layer of each
   repository, the hub and `dharma_console`, which the guide's copy lacked; the README links to
   it.
@@ -106,6 +112,9 @@ versions follow [SemVer](https://semver.org).
 
 ### Fixed
 
+- `scripts/setup.sh check` asks for a rebuild after any checkout moved: the build stamp records the
+  commit of the hub and of every repository of `dharma.repos` and `external.repos`, not the hub's
+  commit only, and `check` names the checkouts that changed.
 - `scripts/sync_tooling.sh` without arguments finds the checkouts under `src/dharma/<layer>/`
   again; it searched one level too shallow and found no repository since the layered layout.
 - Jazzy: FAST_LIO builds on a fresh clone. `external.repos` takes the DarmawanRobotics fork

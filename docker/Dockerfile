@@ -63,8 +63,8 @@ RUN pipx install --python "$(command -v python3.9 || command -v python3)" "pre-c
     && pipx install "ruff==0.16.9"
 
 # Sensor SDK through the same installer the robot uses
-COPY scripts/setup.sh /opt/dharma/setup.sh
-RUN /opt/dharma/setup.sh install livox
+COPY scripts/provision.sh /opt/dharma/provision.sh
+RUN /opt/dharma/provision.sh install livox
 
 # ROS dependencies of every package in src/ (vendor packages that are not checked out: skipped)
 COPY --from=manifests /src /tmp/src

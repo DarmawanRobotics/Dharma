@@ -128,7 +128,7 @@ def test_conversion(copy):
     assert 'name: my_robot' in (copy / 'compose.yaml').read_text()
     for source in package.rglob('*.py'):
         py_compile.compile(str(source), doraise=True)
-    for script in ('dev.sh', 'setup.sh', 'start_tmux.sh'):
+    for script in ('dev.sh', 'setup.sh', 'provision.sh', 'start_tmux.sh'):
         assert (copy / 'scripts' / script).stat().st_mode & 0o100  # still executable
     with pytest.raises(SystemExit):  # the placeholder is gone: a second run refuses
         init.main(['--name', 'MyRobot', '--package', 'mr_bringup', '--root', str(copy)])
