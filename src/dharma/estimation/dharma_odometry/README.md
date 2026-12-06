@@ -20,7 +20,8 @@ no longer be trusted.**
 
 ---
 
-The estimator publishes `camera_init → body` and `/Odometry`, starting from wherever the robot
+The estimator publishes its odometry (`odom_topic`; FAST-LIO: `camera_init → body` and
+`/Odometry`), starting from wherever the robot
 is at launch. It drifts slowly; dharma_localization keeps `map → odom` on top of it (the product
 bringup starts both). The defaults name no sensor and no estimator: the topics come from the
 robot file and the estimator preset, which the bringup hands to the nodes.
@@ -37,7 +38,7 @@ robot file and the estimator preset, which the bringup hands to the nodes.
 
 | Interface                       | Type                                        |                                                                                        |
 | ------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `/Odometry`                     | `nav_msgs/Odometry`                         | estimator, `camera_init → body` (input)                                                |
+| odometry (`odom_topic`)         | `nav_msgs/Odometry`                         | estimator (FAST-LIO: `/Odometry`, `camera_init → body`) (input)                        |
 | leg odometry (`leg_odom_topic`) | `nav_msgs/Odometry`                         | the robot's own speed, optional (input)                                                |
 | IMU (`imu_topic`)               | `sensor_msgs/Imu`                           | stillness and tilt (input)                                                             |
 | `odometry/status`               | `dharma_interfaces/OdometryStatus`, latched | `state` (`INITIALIZING`, `OK`, `DEGRADED`, `LOST`), `speed` m/s, `tilt` rad, `message` |
@@ -47,12 +48,12 @@ robot file and the estimator preset, which the bringup hands to the nodes.
 
 ## Monitor
 
-| State          | When                                                                                                                                                                                             |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `INITIALIZING` | no `/Odometry` yet (wait_still is holding the estimator)                                                                                                                                         |
-| `LOST`         | `odom_topic` not set (the message names it); no `/Odometry` for `stale_sec`; a jump (a step faster than `jump.speed_factor` × the robot speed limit `robot.limits`) or a restart, for `hold_sec` |
-| `DEGRADED`     | \|z\| above `max_z_drift_m` on a flat floor; odom tilted against gravity by more than `tilt.max_deg` while standing still; the speed test in alarm                                               |
-| `OK`           | otherwise                                                                                                                                                                                        |
+| State          | When                                                                                                                                                                                                          |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INITIALIZING` | no odometry on `odom_topic` yet (wait_still is holding the estimator)                                                                                                                                         |
+| `LOST`         | `odom_topic` not set (the message names it); no odometry on `odom_topic` for `stale_sec`; a jump (a step faster than `jump.speed_factor` × the robot speed limit `robot.limits`) or a restart, for `hold_sec` |
+| `DEGRADED`     | \|z\| above `max_z_drift_m` on a flat floor; odom tilted against gravity by more than `tilt.max_deg` while standing still; the speed test in alarm                                                            |
+| `OK`           | otherwise                                                                                                                                                                                                     |
 
 - **Jump and restart.** `odometry/restarted` is sent for the breaks of the odom frame that two
   consecutive poses show, because `map → odom` is void after them:
@@ -105,7 +106,7 @@ robot file and the estimator preset, which the bringup hands to the nodes.
 
 `odometry/trip` counts how far the robot went and how fast since the last reset
 (`ros2 service call /odometry/trip_reset std_srvs/srv/Trigger`), from the estimator poses of
-`/Odometry`, so it also counts while nobody watches. The totals are written to `trip.file`
+`odom_topic`, so it also counts while nobody watches. The totals are written to `trip.file`
 (`~/.dharma/trip.json`, at most every `trip.save_sec`, at once on a reset and at shutdown) and
 continue after a restart.
 
