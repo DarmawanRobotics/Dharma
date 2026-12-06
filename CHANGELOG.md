@@ -115,7 +115,8 @@ versions follow [SemVer](https://semver.org).
   launch.
 - **Breaking:** `robot.launch.py` stops, naming the parameter, when the robot file does not fit
   the estimator preset (number of LiDARs, a missing IMU, a LiDAR type the preset is not tuned for
-  without `odometry.params_file`) or lists more than one LiDAR. An odometry method other than
+  without `odometry.params_file`) or lists no LiDAR or more than one: perception reads one LiDAR
+  topic, so `lidars: [""]` no longer starts the robot launch. An odometry method other than
   `external` without a preset (`leg_kilo`, or a `dharma_odometry` install without
   `presets/<method>.yaml`) stops it too, naming the preset file, unless the robot file sets
   `robot.odometry.topic` (and for `mode: bridge` `world_frame` and `body_frame`): otherwise health

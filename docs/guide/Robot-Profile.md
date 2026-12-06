@@ -154,7 +154,8 @@ robot: # under /**: ros__parameters:, next to the profile above
 | `driver.namespace`                                    | `robot`                      | namespace of the driver topics; may be empty                                  |
 | `driver.cmd_vel_topic`, `odom_topic`, `battery_topic` | `cmd_vel`, `odom`, `battery` | relative: under the namespace; `/x`: as written; empty: none                  |
 | `driver.cmd_vel_type`                                 | `twist`                      | `twist` or `twist_stamped`                                                    |
-| `sensors.lidars`, `sensors.imus`                      | none                         | names; one LiDAR (several: merge them on the robot); no sensor: `[""]`        |
+| `sensors.lidars`                                      | none                         | the LiDAR's name: exactly one on `robot.launch.py` (none or several stop it)  |
+| `sensors.imus`                                        | none                         | names; no IMU: `[""]`                                                         |
 | `sensors.lidar.<name>.topic`, `frame`                 | required                     | cloud topic as the driver publishes it, TF frame of the points                |
 | `sensors.lidar.<name>.type`                           | `pointcloud2`                | input adapter (`pointcloud2`, `livox_custom`)                                 |
 | `sensors.lidar.<name>.frame_policy`                   | `check`                      | `check`: another header frame is rejected; `override`: the header is ignored  |
@@ -176,8 +177,10 @@ Rules the bringup checks at launch (each stops the launch and names the paramete
 - Every listed sensor has its section with `topic` (and `frame` for a LiDAR); a section of a
   name that is not listed, and an unknown field, are errors.
 - `odometry.lidars` and `odometry.imu` name listed sensors.
-- `sensors.lidars` names one LiDAR at most: the stack reads one cloud topic. Merging several
-  LiDARs into one topic (and publishing the robot model) is the robot's or vendor's job.
+- `sensors.lidars` names one LiDAR: the stack reads one cloud topic, so more than one stops the
+  launch, and on `robot.launch.py` none stops it too (perception has no input without it).
+  Merging several LiDARs into one topic (and publishing the robot model) is the robot's or
+  vendor's job.
 - The robot file holds the `/**` section and, for launch-only facts, a `bringup` section; node
   overrides go into the stack file.
 - The `bringup` section holds `urdf` (a string), `launch` and `run` (lists of strings) only.

@@ -66,7 +66,7 @@ What the launch does:
    (`robot_bringup/wiring.py`: health topics, rules and the estimator's TF edge, estimator, gate
    and monitor inputs, localization frames, the cloud of mapping and scan matching, perception's
    LiDAR input; table in the guide's Robot Profile page).
-   A description that does not fit the preset, or lists more than one LiDAR, stops the launch.
+   A description that does not fit the preset, or lists no LiDAR or more than one, stops the launch.
 3. Merges the derived parameters, `config/stack.yaml` (+ `config/sim.yaml`) and `params_file`
    into one parameter file (later wins, parameter by parameter; a file that sets a derived
    parameter is reported; a section keyed `/**/<node>` or `/<node>` is the section `<node>`),
