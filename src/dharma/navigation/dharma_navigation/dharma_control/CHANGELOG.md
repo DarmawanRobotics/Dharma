@@ -9,6 +9,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `cmd_vel` as `geometry_msgs/TwistStamped` with `robot.driver.cmd_vel_type: twist_stamped`
+  (default `twist`, unchanged): stamped with the node clock and in `robot.frames.base`, for
+  drivers that take only stamped commands. Every command, zero, e-stop zero and shutdown zero
+  goes out in the configured type; the mux stays the only publisher, no relay node is needed.
 - Docking is its own AUTO source: `control/dock_cmd_vel` next to `control/nav_cmd_vel`. The
   AUTO source that drives keeps AUTO while it commands; commands of the other one are ignored
   with a throttled warning, and it takes over once the first has been silent for

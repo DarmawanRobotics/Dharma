@@ -98,6 +98,11 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   AUTO: STALE or BLIND -> zero. REMOTE: the fastest point of the body is capped at
   `field.remote_degraded_speed`; with a partly blind scan, translation toward a blocked sector
   is refused (it is an obstacle at the robot).
+- **Command type.** `cmd_vel` is a `geometry_msgs/Twist` by default. With
+  `robot.driver.cmd_vel_type: twist_stamped` it is a `geometry_msgs/TwistStamped`, stamped with
+  the node clock at publishing and in `robot.frames.base`, for drivers that take only stamped
+  commands. Commands, zeros, the e-stop stream and the shutdown zeros all go out in that one
+  type.
 - **Fail-safe.** An exception in any callback engages the e-stop (`internal error`) and
   publishes zero; on shutdown the node publishes zero three times. Safety parameters are
   read-only at runtime and validated at start: the node refuses to start on a bad value.
@@ -106,7 +111,7 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
 
 | Interface                                       | Type                                       |                                                                                                                   |
 | ----------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| `cmd_vel`                                       | `geometry_msgs/Twist`                      | out: the robot's command (the only publisher)                                                                     |
+| `cmd_vel`                                       | `geometry_msgs/Twist` or `TwistStamped`    | out: the robot's command (the only publisher), in the type of `robot.driver.cmd_vel_type`                         |
 | `control/status`                                | `dharma_interfaces/ControlStatus`, latched | mode, remote source, e-stop and reasons, armed, field state, clearance, speed scale; on change and at `status_hz` |
 | `control/nav_cmd_vel`                           | `geometry_msgs/Twist`                      | in: navigation (AUTO)                                                                                             |
 | `control/dock_cmd_vel`                          | `geometry_msgs/Twist`                      | in: docking (AUTO)                                                                                                |
@@ -125,24 +130,24 @@ All read-only at runtime; defaults and docs in [config/control_params.yaml](conf
 The Dharma console's menuconfig ([dharma_console](https://github.com/DarmawanRobotics/dharma_console))
 lists them too (`console.py`, entry point `dharma.console`).
 
-| Parameter                                                                            | Default                 |                                                                                                                  |
-| ------------------------------------------------------------------------------------ | ----------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `mode`                                                                               | `auto`                  | mode at start                                                                                                    |
-| `remote_sources`                                                                     | `[handheld, dashboard]` | operator sources                                                                                                 |
-| `nav_timeout_sec`, `remote_timeout_sec`                                              | 0.5, 0.3 s              | watchdog per source                                                                                              |
-| `estop_hold_hz`                                                                      | 10                      | zero stream while engaged                                                                                        |
-| `rearm_neutral_count`, `neutral_eps`                                                 | 3, 0.01                 | re-arm after a release                                                                                           |
-| `use_hw_estop`, `hw_estop_timeout_sec`                                               | false, 0.5 s            | engage when `control/hw_estop` is silent (from start with `use_hw_estop`, else once heard)                       |
-| `use_health_limit`, `health_timeout_sec`, `health_stale_scale`                       | false, 3 s, 0           | health speed scale; without fresh health: `health_stale_scale` (0: stop)                                         |
-| `status_hz`                                                                          | 2                       | `control/status` period                                                                                          |
-| `field.in_remote`                                                                    | true                    | field in REMOTE                                                                                                  |
-| `field.margin`, `field.remote_margin`                                                | 0.15, 0.10 m            | gap kept to obstacles                                                                                            |
-| `field.lateral_margin`, `field.yaw_margin`                                           | 0.10 m, 0.10 rad        | swept path width, turning margin                                                                                 |
-| `field.human_speed`                                                                  | 0.5 m/s                 | assumed speed of a person walking toward the robot (ISO/TS 15066 separation)                                     |
-| `field.min_speed`, `field.min_yaw_rate`                                              | 0.02 m/s, 0.05 rad/s    | slower allowed motion stops                                                                                      |
-| `field.remote_degraded_speed`                                                        | 0.15 m/s                | REMOTE with a stale or blind scan                                                                                |
-| `field.scan_timeout_sec`, `field.scan_max_age_sec`, `field.scan_clock_tolerance_sec` | 0.5, 0.5, 0.1 s         | scan freshness                                                                                                   |
-| `robot.*`                                                                            | product robot profile   | footprint, `limits` (max_vx, max_vy, max_wz, max_decel, max_yaw_accel, reaction_time), kinematics, `frames.base` |
+| Parameter                                                                            | Default                 |                                                                                                                                         |
+| ------------------------------------------------------------------------------------ | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `mode`                                                                               | `auto`                  | mode at start                                                                                                                           |
+| `remote_sources`                                                                     | `[handheld, dashboard]` | operator sources                                                                                                                        |
+| `nav_timeout_sec`, `remote_timeout_sec`                                              | 0.5, 0.3 s              | watchdog per source                                                                                                                     |
+| `estop_hold_hz`                                                                      | 10                      | zero stream while engaged                                                                                                               |
+| `rearm_neutral_count`, `neutral_eps`                                                 | 3, 0.01                 | re-arm after a release                                                                                                                  |
+| `use_hw_estop`, `hw_estop_timeout_sec`                                               | false, 0.5 s            | engage when `control/hw_estop` is silent (from start with `use_hw_estop`, else once heard)                                              |
+| `use_health_limit`, `health_timeout_sec`, `health_stale_scale`                       | false, 3 s, 0           | health speed scale; without fresh health: `health_stale_scale` (0: stop)                                                                |
+| `status_hz`                                                                          | 2                       | `control/status` period                                                                                                                 |
+| `field.in_remote`                                                                    | true                    | field in REMOTE                                                                                                                         |
+| `field.margin`, `field.remote_margin`                                                | 0.15, 0.10 m            | gap kept to obstacles                                                                                                                   |
+| `field.lateral_margin`, `field.yaw_margin`                                           | 0.10 m, 0.10 rad        | swept path width, turning margin                                                                                                        |
+| `field.human_speed`                                                                  | 0.5 m/s                 | assumed speed of a person walking toward the robot (ISO/TS 15066 separation)                                                            |
+| `field.min_speed`, `field.min_yaw_rate`                                              | 0.02 m/s, 0.05 rad/s    | slower allowed motion stops                                                                                                             |
+| `field.remote_degraded_speed`                                                        | 0.15 m/s                | REMOTE with a stale or blind scan                                                                                                       |
+| `field.scan_timeout_sec`, `field.scan_max_age_sec`, `field.scan_clock_tolerance_sec` | 0.5, 0.5, 0.1 s         | scan freshness                                                                                                                          |
+| `robot.*`                                                                            | product robot profile   | footprint, `limits` (max_vx, max_vy, max_wz, max_decel, max_yaw_accel, reaction_time), kinematics, `frames.base`, `driver.cmd_vel_type` |
 
 Measure `robot.limits.max_decel`, `max_yaw_accel` and `reaction_time` on the robot (worst case:
 floor, payload, battery) before it drives on its own.
