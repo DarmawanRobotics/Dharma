@@ -7,11 +7,15 @@ from pathlib import Path
 import pytest
 import yaml
 
+from dharma_utils.config import build
+from dharma_utils.robot import MEASURED as PROFILE_MEASURED
+from dharma_utils.robot import RobotProfile, require_measured
 from robot_bringup import bringup
 
 BringupError = bringup.BringupError
 
 CONFIG = Path(__file__).resolve().parents[2] / 'config'
+MEASURED_ROBOT = Path(__file__).resolve().parents[1] / 'measured_robot.yaml'
 
 
 def write(path: Path, data) -> str:
@@ -75,10 +79,28 @@ def test_load_params_rejects_broken_files(tmp_path):
         bringup.load_params(write(tmp_path / 'flat.yaml', {'node': {'a': 1}}))
 
 
-def test_shipped_robot_profile_is_valid():
-    profile = bringup.robot_profile(str(CONFIG / 'robot.yaml'))
+def template_values() -> dict:
+    """Return the robot.* values the template's robot file sets, flat."""
+    data = bringup.load_params(str(CONFIG / 'robot.yaml'))
+    params = bringup.flatten(data['/**']['ros__parameters'])
+    return {k: v for k, v in params.items() if k.startswith(bringup.ROBOT_PREFIX)}
+
+
+def test_the_template_alone_fails_require_measured():
+    values = template_values()
+    profile = build(RobotProfile, values, bringup.ROBOT_PREFIX)
+    given = [k[len(bringup.ROBOT_PREFIX) :] for k in values]
+    expected = [f'robot.{name}' for name in PROFILE_MEASURED]
+    assert require_measured(profile.with_given(given)) == expected
     assert profile.kinematics == 'omni'
     assert profile.frames.base == 'base_link'
+
+
+def test_the_template_alone_does_not_launch():
+    with pytest.raises(BringupError, match='measured') as error:
+        bringup.robot_profile(str(CONFIG / 'robot.yaml'))
+    for name in MEASURED:
+        assert name in str(error.value), name
 
 
 def profile_file(tmp_path, robot: dict) -> str:
@@ -101,7 +123,9 @@ MEASURED = (
 
 
 def shipped_robot() -> dict:
-    return bringup.load_params(str(CONFIG / 'robot.yaml'))['/**']['ros__parameters']['robot']
+    """Return a robot block with every measured field (the test's example robot)."""
+    data = bringup.load_params(str(MEASURED_ROBOT))
+    return data['/**']['ros__parameters']['robot']
 
 
 def test_an_empty_robot_file_stops_the_launch_naming_every_measured_field(tmp_path):

@@ -13,7 +13,7 @@ SEEDS = tuple(range(1, 21))
 
 
 def robot() -> RobotProfile:
-    """Return the default robot profile (the values of robot_bringup/config/robot.yaml)."""
+    """Return the default robot profile (the values of dharma_sim's simulated robot)."""
     return RobotProfile()
 
 

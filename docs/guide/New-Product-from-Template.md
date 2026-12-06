@@ -85,7 +85,9 @@ green. A Dockerfile that does not build or code that does not compile turns it r
 
 Edit `config/robot.yaml` of the bringup package: kinematics, footprint, base height, limits and
 frames ([Robot Profile](Robot-Profile.md)). The launch validates it and stops with the reason on an
-unknown name or an out-of-range value.
+unknown name or an out-of-range value. The template has no value for the body and the limits:
+`robot.launch.py` does not launch until each of them is measured and written in (the error names
+every missing one). `sim.launch.py` runs meanwhile on dharma_sim's simulated robot.
 
 ## 4. Connect the driver
 

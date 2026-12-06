@@ -74,6 +74,13 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- The template's `config/robot.yaml` has no value for the fields that must be measured
+  (`base_height`, the footprint and the limits): it lists each in a comment marked `# measured`,
+  so `robot.launch.py` with the template alone stops and names all eleven, instead of driving a
+  real robot with the example robot's body and brakes. `sim.launch.py` without `robot_params:=`
+  uses dharma_sim's simulated robot (its `config/robot.yaml`, every field measured), and the
+  tmux simulator layout passes that file too. The Robot Profile guide says so, and its brake
+  test starts from cautious values written by hand.
 - The template's `config/robot.yaml` marks every field that must be measured on the robot
   (`base_height`, the footprint and the limits) with `# measured`, and points the three braking
   values to the brake test (`scripts/brake_test.py`). The Robot Profile guide has a "Required
