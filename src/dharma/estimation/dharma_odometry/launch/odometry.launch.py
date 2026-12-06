@@ -21,18 +21,13 @@ MONITOR = 'odometry_monitor_node'
 FAST_LIO = 'fastlio_mapping_node'
 
 
-def truthy(value: str) -> bool:
-    """Interpret a launch argument as a bool."""
-    return value.strip().lower() in ('1', 'true', 'yes', 'on')
-
-
 def config_file(name: str) -> str:
     """Return a file of the package's config directory."""
     return os.path.join(get_package_share_directory(PACKAGE), 'config', name)
 
 
 def existing(name: str, path: str) -> list[str]:
-    """Return [path] for a set file argument, [] for an empty one; fail when it is missing."""
+    """Return [path] for a set file argument that replaces a default; fail when it is missing."""
     path = os.path.expanduser(path.strip())
     if not path:
         return []
@@ -41,31 +36,20 @@ def existing(name: str, path: str) -> list[str]:
     return [path]
 
 
+def flag(arg, name: str) -> bool:
+    """Return a boolean launch argument; a word that is not a boolean fails the launch."""
+    return dl.boolean(arg(name), name)
+
+
 def parameter_files(arg) -> list[str]:
     """Return [defaults, robot_params?, params_file?, site_config?]; set files must exist."""
-    files = [config_file('odometry_params.yaml')]
-    for name in ('robot_params', 'params_file', 'site_config'):
-        files += [f for f in existing(name, arg(name)) if f not in files]
-    return files
-
-
-def sim_time(arg) -> dict:
-    """Return {'use_sim_time': ...} when the argument is set."""
-    value = arg('use_sim_time').strip()
-    return {'use_sim_time': truthy(value)} if value else {}
-
-
-def overrides(arg) -> dict:
-    """Return the monitor's non-empty launch argument overrides (empty ones override nothing)."""
-    values = sim_time(arg)
-    if arg('leg_odom_topic').strip():
-        values['leg_odom_topic'] = arg('leg_odom_topic').strip()
-    return values
+    files = [arg(name) for name in ('robot_params', 'params_file', 'site_config')]
+    return dl.parameter_files(config_file('odometry_params.yaml'), files)
 
 
 def gate_prefix(arg, files: list[str]) -> str | None:
     """Return the wait_still launch prefix (also holds every respawn), or None when off."""
-    if not truthy(arg('wait_still')):
+    if not flag(arg, 'wait_still'):
         return None
     gate = os.path.join(get_package_prefix(PACKAGE), 'lib', PACKAGE, 'wait_still')
     params = ' '.join(f'--params-file {shlex.quote(f)}' for f in files)
@@ -89,27 +73,29 @@ def leg_kilo_config(path: str, backend: bool) -> str:
 def estimator(arg, method: str, files: list[str], common: dict) -> list:
     """Return the estimator node of the method (none for external)."""
     prefix = gate_prefix(arg, files)
-    save_map = truthy(arg('save_map'))
+    save_map = flag(arg, 'save_map')
     if method == 'fast_lio':
-        params = existing('fast_lio_params_file', arg('fast_lio_params_file')) or [
-            config_file('fast_lio.yaml')
-        ]
-        site = existing('site_config', arg('site_config'))
-        extra = {'pcd_save.pcd_save_en': save_map, **sim_time(arg)}
+        tuned = existing('fast_lio_params_file', arg('fast_lio_params_file'))
         return [
             dl.node(
                 package='fast_lio',
                 executable='fastlio_mapping',
                 name=FAST_LIO,
-                parameters=[*params, *site, *dl.node_overrides(FAST_LIO, extra)],
+                parameters=dl.parameters(
+                    FAST_LIO,
+                    (tuned or [config_file('fast_lio.yaml')])[0],
+                    [arg('site_config')],
+                    {'pcd_save.pcd_save_en': save_map},
+                    use_sim_time=arg('use_sim_time'),
+                ),
                 prefix=prefix,
                 **common,
             )
         ]
     if method == 'leg_kilo':
+        viewer = 'true' if flag(arg, 'leg_kilo_viewer') else 'false'
         path = existing('leg_kilo_config_file', arg('leg_kilo_config_file'))
         config = leg_kilo_config((path or [config_file('leg_kilo.yaml')])[0], backend=save_map)
-        viewer = 'true' if truthy(arg('leg_kilo_viewer')) else 'false'
         return [
             dl.node(
                 package='legkilo',
@@ -132,7 +118,7 @@ def launch_setup(context):
     if method not in METHODS:
         raise ValueError(f'method:={method!r}, choose one of {METHODS}')
     files = parameter_files(arg)
-    respawn = truthy(arg('respawn'))
+    respawn = flag(arg, 'respawn')
     common = {'output': 'screen', 'respawn': respawn, 'respawn_delay': RESPAWN_DELAY_SEC}
     return [
         *estimator(arg, method, files, common),
@@ -140,8 +126,15 @@ def launch_setup(context):
             package=PACKAGE,
             executable='odometry_monitor_node',
             name=MONITOR,
-            # also under the node's name: on Foxy only that beats the defaults file's section
-            parameters=[*files, *dl.node_overrides(MONITOR, overrides(arg))],
+            # the arguments also go under the node's name: on Foxy only that beats the
+            # defaults file's section (dl.node_overrides)
+            parameters=dl.parameters(
+                MONITOR,
+                files[0],
+                files[1:],
+                {'leg_odom_topic': arg('leg_odom_topic')},
+                use_sim_time=arg('use_sim_time'),
+            ),
             ros_arguments=['--log-level', arg('log_level')],
             output='screen',
             respawn=True,

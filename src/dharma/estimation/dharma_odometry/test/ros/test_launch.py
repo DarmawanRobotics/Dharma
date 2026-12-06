@@ -87,10 +87,22 @@ def test_unknown_method_fails(launch_module):
 
 def test_missing_site_config_fails_the_launch(launch_module):
     """#17: a mistyped site_config was silently ignored."""
-    with pytest.raises(FileNotFoundError, match='site_config'):
+    with pytest.raises(FileNotFoundError, match='/no/such/site'):
         launch_module.launch_setup(context(site_config='/no/such/site.yaml'))
-    with pytest.raises(FileNotFoundError, match='params_file'):
+    with pytest.raises(FileNotFoundError, match='/no/such/params'):
         launch_module.parameter_files(args(params_file='/no/such/params.yaml'))
+    with pytest.raises(FileNotFoundError, match='fast_lio_params_file'):
+        launch_module.launch_setup(context(method='fast_lio', fast_lio_params_file='/no/f.yaml'))
+
+
+@pytest.mark.parametrize(
+    'name', ['use_sim_time', 'save_map', 'wait_still', 'respawn', 'leg_kilo_viewer']
+)
+def test_a_word_that_is_not_a_boolean_fails(launch_module, name):
+    """T6: 'ture' or 'enabled' was read as false; now it stops the launch with the name."""
+    method = 'leg_kilo' if name == 'leg_kilo_viewer' else 'fast_lio'
+    with pytest.raises(ValueError, match=name):
+        launch_module.launch_setup(context(method=method, **{name: 'ture'}))
 
 
 def test_parameter_files_in_order(launch_module, tmp_path):
@@ -109,13 +121,22 @@ def test_parameter_files_in_order(launch_module, tmp_path):
     assert launch_module.parameter_files(args()) == [str(ROOT / 'config' / 'odometry_params.yaml')]
 
 
+def params_files(action: Node, ctx: LaunchContext) -> list[str]:
+    """Return the --params-file arguments of a launch action, in order."""
+    action._perform_substitutions(ctx)
+    texts = [s.text for part in action.cmd for s in part if isinstance(s, TextSubstitution)]
+    return [texts[i + 1] for i, text in enumerate(texts) if text == '--params-file']
+
+
 def test_empty_arguments_never_override(launch_module):
-    assert launch_module.overrides(args()) == {}
-    assert launch_module.overrides(args(use_sim_time='true', leg_odom_topic='/legs')) == {
-        'use_sim_time': True,
-        'leg_odom_topic': '/legs',
-    }
-    assert launch_module.overrides(args(use_sim_time='false')) == {'use_sim_time': False}
+    ctx = context()
+    (monitor,) = launch_module.launch_setup(ctx)
+    assert params_files(monitor, ctx) == [str(ROOT / 'config' / 'odometry_params.yaml')]
+    ctx = context(use_sim_time='false', leg_odom_topic=' /legs ')
+    (monitor,) = launch_module.launch_setup(ctx)
+    overrides = yaml.safe_load(Path(params_files(monitor, ctx)[1]).read_text())
+    values = overrides['odometry_monitor_node']['ros__parameters']
+    assert values == {'use_sim_time': False, 'leg_odom_topic': '/legs'}
 
 
 def test_gate_prefix_carries_every_file(launch_module):

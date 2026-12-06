@@ -13,6 +13,13 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - `from __future__ import annotations` in every module; ruff targets Python 3.8.
 - `wait_still` uses `dharma_utils.ros.compat` (`init`, `try_shutdown`, `ExternalShutdownException`)
   and turns SIGTERM into an interrupt, so SIGINT and SIGTERM exit with 130 on every distro.
+- Launch reads its booleans and assembles its parameters with `dharma_utils.ros.launch`
+  (`boolean`, `sim_time`, `parameter_files`, `parameters`) instead of its own `truthy`. Two
+  behaviour changes come with it: a word that is not a boolean (`use_sim_time`, `save_map`,
+  `wait_still`, `respawn`, `leg_kilo_viewer`; `ture`, `enabled`) fails the launch with the
+  argument's name, where it was read as false before; a set parameter file that does not exist
+  (`robot_params`, `params_file`, `site_config`) still fails the launch, and the message now
+  names the file instead of the argument.
 - Launch uses `dharma_utils.ros.launch.node`: `--log-level` on every distro, respawn where supported.
 - Tests use `dharma_utils.ros.compat.init` / `try_shutdown` and `dharma_utils.math.default_rng`.
 - CI: Foxy in the build and test matrix.
