@@ -6,7 +6,8 @@
 # copy that Foxy matches).
 
 # Empty on purpose, and first: rcl applies the sections of all files in the order their names
-# first appear, so a '/**/<node>' entry of any file wins over '/**' (the robot profile).
+# first appear, so a '/**/<node>' entry of any file wins over '/**' (the robot profile), and the
+# node's full name (/lidar_sector_node), which comes later, over both: write overrides there.
 /**:
   ros__parameters: {}
 

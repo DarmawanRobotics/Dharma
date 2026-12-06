@@ -202,6 +202,12 @@ def test_a_namespaced_node_reads_the_defaults(launch, monkeypatch, namespace, fo
     assert throttle == {'rate_hz': 5.0}
 
 
+def write(path: Path, data: dict) -> str:
+    """Write a params file of section -> ros__parameters; return its path."""
+    path.write_text(yaml.safe_dump({k: {'ros__parameters': v} for k, v in data.items()}))
+    return str(path)
+
+
 @pytest.mark.parametrize('namespace', ['', 'robot1'])
 @pytest.mark.parametrize('foxy', [False, True], ids=['distro', 'foxy-copies'])
 @pytest.mark.parametrize('section_in', ['robot_params', 'params_file'])
@@ -230,6 +236,59 @@ def test_a_robot_key_in_a_node_section_and_in_a_wildcard_file_is_kept(
     assert effective(action, 'lidar_sector_node', names) == {
         'robot.frames.base': 'node_base',
         'robot.frames.odom': 'shared_odom',
+    }
+
+
+@pytest.mark.parametrize('namespace', ['', 'robot1'])
+@pytest.mark.parametrize('foxy', [False, True], ids=['distro', 'foxy-copies'])
+def test_a_wildcard_key_of_a_later_file_loses_to_the_defaults_and_is_reported(
+    launch, tmp_path, monkeypatch, namespace, foxy
+):
+    """The defaults name '/**' before '/**/<node>': a '/**' key never changes a default."""
+    if foxy:
+        monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
+    recorder = Recorder()
+    monkeypatch.setattr(launch, 'LOGGER', recorder)
+    site = write(tmp_path / 'site.yaml', {'/**': {'front': {'num_sectors': 16}}})
+    action = nodes(launch, namespace=namespace, params_file=site)['lidar_sector_node']
+    names = ('front.num_sectors',)
+    assert effective(action, 'lidar_sector_node', names) == {'front.num_sectors': 32}
+    (warning,) = recorder.warnings
+    assert 'front.num_sectors' in warning and site in warning and 'perception_params' in warning
+
+
+@pytest.mark.parametrize('namespace', ['', 'robot1'])
+@pytest.mark.parametrize('foxy', [False, True], ids=['distro', 'foxy-copies'])
+@pytest.mark.parametrize(
+    ('other', 'other_in'),
+    [
+        ('/**', 'robot_params'),
+        ('/**', 'params_file'),
+        ('/**/lidar_sector_node', 'robot_params'),
+        ('/**/lidar_sector_node', 'params_file'),
+        ('bare', 'robot_params'),
+    ],
+)
+def test_an_override_under_the_full_name_wins(
+    launch, tmp_path, monkeypatch, namespace, foxy, other, other_in
+):
+    """The full name beats '/**' and '/**/<node>' in any file order, and an earlier exact name."""
+    if foxy:
+        monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
+    if other == 'bare':  # in a namespace a bare name matches nothing: its full name instead
+        other = dl.full_name('lidar_sector_node', namespace) if namespace else 'lidar_sector_node'
+    full = dl.full_name('lidar_sector_node', namespace)
+    shared = {'robot': {'frames': {'base': 'shared_base', 'odom': 'shared_odom'}}}
+    own = {'robot': {'frames': {'base': 'node_base'}}}
+    sections = {other_in: {other: shared}}
+    sections['params_file' if other_in == 'robot_params' else 'robot_params'] = {full: own}
+    paths = {arg: write(tmp_path / f'{arg}.yaml', data) for arg, data in sections.items()}
+    action = nodes(launch, namespace=namespace, **paths)['lidar_sector_node']
+    names = ('robot.frames.base', 'robot.frames.odom', 'front.num_sectors')
+    assert effective(action, 'lidar_sector_node', names) == {
+        'robot.frames.base': 'node_base',
+        'robot.frames.odom': 'shared_odom',
+        'front.num_sectors': 32,
     }
 
 

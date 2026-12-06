@@ -35,7 +35,7 @@ def _parameters(context):
     namespace = dl.node_namespace(context)  # the one PushRosNamespace set, '' at the root
 
     def params(node: str) -> list:
-        _report_shadowed(dl.parameter_files(defaults, files)[1:], node, namespace)
+        _report_shadowed(dl.parameter_files(defaults, files), node, namespace)
         # '/**/<node>' sections reach the node in any namespace; Foxy matches only '/**' and
         # the full name, so there each file becomes a copy for this node; the launch arguments
         # also go under the node's full name, where they beat its sections of the files
@@ -60,32 +60,43 @@ def _keys(section) -> set:
 
 
 def _report_shadowed(paths: list, node: str, namespace: str) -> None:
-    """Warn when a later file's '/**/<node>' key loses to an earlier file's bare or full name."""
-    # rcl applies each section name where it first appears; the defaults bring '/**/<node>'
-    # first, so the node's bare or full name comes after it and wins whatever the file order
-    name = dl.full_name(node, namespace)
-    datas = []
-    for found in paths:
+    """Warn for each key of a file that the same key in an earlier file silently beats."""
+    # rcl keeps one section per name across the files, a later file's values laid over it, and
+    # applies the sections that match the node in the order their names first appear; the
+    # defaults bring '/**/<node>' first, so '/**' and the full name of any file beat it
+    full = dl.full_name(node, namespace)
+    matching = ('/**', f'/**/{node}', full)  # a bare name is the full name at the root
+    order, sets = [], []
+    for index, found in enumerate(paths):
         with open(found) as f:
-            datas.append({str(k): v for k, v in (yaml.safe_load(f) or {}).items()})
-    for i, (early, data) in enumerate(zip(paths, datas)):
-        exact = set()
-        for key, section in data.items():
-            if (key if key.startswith('/') else f'/{key}') == name:
-                exact |= _keys(section)
-        for later, other in zip(paths[i + 1 :], datas[i + 1 :]):
-            lost = sorted(exact & _keys(other.get(f'/**/{node}')))
-            if lost:
-                LOGGER.warning(
-                    "%s: '/**/%s' sets %s, but %s sets them under %s, which rcl applies after "
-                    "'/**/%s': the earlier file wins; name the node the same way in both files",
-                    later,
-                    node,
-                    ', '.join(lost),
-                    early,
-                    name,
-                    node,
-                )
+            data = yaml.safe_load(f) or {}
+        for raw, section in data.items():
+            name = str(raw) if str(raw).startswith('/') else f'/{raw}'
+            if name in matching:
+                order += [name] if name not in order else []
+                sets.append((index, name, _keys(section)))
+    winner = {}  # key -> (rank of its section name, file index)
+    for index, name, keys in sets:
+        for key in keys:
+            winner[key] = max(winner.get(key, (-1, -1)), (order.index(name), index))
+    lost = {}
+    for index, name, keys in sets:
+        for key in keys:
+            rank, by = winner[key]
+            if by < index:
+                lost.setdefault((index, name, by, order[rank]), []).append(key)
+    for (index, name, by, beaten_by), keys in lost.items():
+        LOGGER.warning(
+            "%s: '%s' sets %s, but %s sets them under '%s', which rcl applies after '%s': the "
+            "earlier file wins; write the override under the full name '%s'",
+            paths[index],
+            name,
+            ', '.join(sorted(keys)),
+            paths[by],
+            beaten_by,
+            name,
+            full,
+        )
 
 
 def _node(name: str, executable: str, params, log: list, package: str = PACKAGE, **extra):

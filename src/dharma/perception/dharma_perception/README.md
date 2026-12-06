@@ -284,18 +284,26 @@ ros2 topic hz /perception/safety_scan
 `robot_params` that does not exist stops it too.
 
 The defaults key each node's section `/**/<node>`, so the launch file works inside a
-`PushRosNamespace` group: the nodes then run as `/<namespace>/<node>` and still read them. To
-change a default in `params_file` or `robot_params`, write it under `/**/<node>` (for example
-`/**/lidar_sector_node`); that works at the root and in any namespace, on Foxy too, where the
-launch file hands each node a copy of every file that Foxy matches. rcl applies each section
-name once, where it first appears across the files (the defaults, then `robot_params`, then
-`params_file`); for the same name the later file wins. The defaults bring an empty `/**` and
-then `/**/<node>` first, so a `/**/<node>` entry wins over a `/**` entry (the robot profile's
-`robot.*`) whatever the file order, and a section by the node's bare or full name
-(`lidar_sector_node`, `/robot1/lidar_sector_node`) wins over both whatever the file order: a
-`/**/<node>` override in `params_file` loses to the same key under the bare name in
-`robot_params`. Name a node the same way in every file; the launch warns about such a lost
-override. The launch arguments win over every file.
+`PushRosNamespace` group: the nodes then run as `/<namespace>/<node>` and still read them (on
+Foxy, which matches only `/**` and the full name, the launch file hands each node a copy of
+every file). rcl keeps one section per name across the files (defaults, then `robot_params`,
+then `params_file`), a later file's values laid over the earlier ones of the same name, and
+applies the sections that match the node in the order their names first appear. The defaults
+name an empty `/**` first and `/**/<node>` second, so on Foxy, Humble and Jazzy the order is
+fixed whatever the file order: `/**`, then `/**/<node>`, then the node's full name
+(`/lidar_sector_node`, `/robot1/lidar_sector_node`; the bare `lidar_sector_node` is the full
+name at the root and matches nothing in a namespace). A later section wins; for the same section
+the later file wins. So:
+
+- To override a default, write it under the node's full name. That beats every other section
+  in any file, and in `params_file` it beats `robot_params`.
+- A `/**/<node>` entry beats the defaults and `/**`, but loses to the node's full or bare name
+  in any file, an earlier one too.
+- A `/**` entry (the robot profile) never changes a value that the defaults or a node section
+  set; it only adds the values they leave out (`robot.*`).
+
+The launch warns about every key of `robot_params` or `params_file` that an earlier file beats
+this way. The launch arguments win over every file.
 On Foxy, one file must not name the same node both as `/**/<node>` and by its full name: the
 launch stops with an error.
 

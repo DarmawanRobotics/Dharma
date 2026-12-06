@@ -92,11 +92,14 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   profile's `robot.*`) whatever the file order; before, a `robot.*` key under a node section of
   `robot_params` lost to the same key under `/**` in `params_file`. Launched at the root, the
   nodes get the same values as before. Tools that read the defaults by section name must use
-  the `/**/<node>` keys. A section by the node's bare or full name (`lidar_sector_node`,
-  `/robot1/lidar_sector_node`) is applied after `/**/<node>` and wins whatever the file order,
-  so a `/**/<node>` key in `params_file` loses to the same key under the bare name in
-  `robot_params`; the launch warns about every such lost key. Needs `dharma_utils` #21 and #28
-  (`node_namespace`, `parameters(namespace=)` and the Foxy copies).
+  the `/**/<node>` keys. The order is fixed whatever the file order: `/**`, then `/**/<node>`,
+  then the node's full name (`/lidar_sector_node`, `/robot1/lidar_sector_node`; the bare name
+  at the root), a later section winning and, for one section, the later file. An override
+  belongs under the full name: a `/**/<node>` key in `params_file` loses to the same key under
+  the bare or full name in `robot_params`, and a `/**` key never changes a default. The launch
+  warns about every key of `robot_params` or `params_file` that an earlier file beats this way.
+  Needs `dharma_utils` #21 and #28 (`node_namespace`, `parameters(namespace=)` and the Foxy
+  copies).
 - **Breaking:** the launch argument `fiducials` defaults to `false`: `perception.launch.py`
   alone starts `lidar_sector_node` only, without the camera throttle and a tag detector that
   need a camera and fiducials not every robot has. Pass `fiducials:=true` where tags are used.
