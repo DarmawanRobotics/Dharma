@@ -113,6 +113,8 @@ sector is BLOCKED and the reason names `robot.sensors.lidars`.
    beam of every sensor (`lowest_beam_deg`, or `memory.lower_fov_deg` for the `input.*` LiDAR). An odometry jump clears the memory, and so
    does a cloud stamped older than the previous one (a replay or restart). A merge of several
    sensors' sets keeps it while the newest stamp is at most 1 s older than the previous one.
+   This tolerance holds whenever several LiDARs are configured, also for a merge of one set
+   while the others are left out, so a LiDAR that drops out does not clear the memory.
 8. **Depth camera** (optional, below). Its obstacle points join both scans; a memory of its
    own keeps them beside the robot.
 

@@ -35,9 +35,10 @@ class ScanResult:
 class SectorPipeline:
     """LiDAR and depth camera to sector scans: filters, blindness, band, binning, memories."""
 
-    def __init__(self, config: PerceptionConfig, robot: RobotProfile):
+    def __init__(self, config: PerceptionConfig, robot: RobotProfile, sources: int = 1):
         self.config = config
         self.robot = robot
+        self.sources = sources  # the sensors configured, not the sets of one merge
         f, s = config.front, config.safety
         self.front = SectorLayout.front(
             math.radians(f.fov_deg), f.num_sectors, f.range_min, f.range_max
@@ -110,7 +111,8 @@ class SectorPipeline:
             self.depth_memory.clear()
             self.timeline.reset()
             return np.empty((0, 2))
-        rewind = REWIND_SEC if len(sets) > 1 else 0.0  # one sensor: any older stamp clears
+        several = max(len(sets), self.sources) > 1  # a sensor that leaves keeps the tolerance
+        rewind = REWIND_SEC if several else 0.0  # one sensor: any older stamp clears
         stamp, jumped = self.timeline.advance(odom, last.stamp, rewind)
         if jumped:
             self.memory.clear()

@@ -44,9 +44,9 @@ class LidarSectorNode(DharmaNode):
         super().__init__('lidar_sector_node', **kwargs)
         self.config = self.declare_config(PerceptionConfig).value
         self.robot = self.declare_robot().value
-        self.pipeline = SectorPipeline(self.config, self.robot)
         lidars = self.declare_sensors().lidars
         self.slots = Slots(sources(lidars, self.config), time.monotonic())
+        self.pipeline = SectorPipeline(self.config, self.robot, len(self.slots))
         self.inputs = [self._adapter(slot.source) for slot in self.slots]
         if not lidars and self.slots:
             self.log.warning('robot.sensors.lidars is empty: one LiDAR from input.* (deprecated)')

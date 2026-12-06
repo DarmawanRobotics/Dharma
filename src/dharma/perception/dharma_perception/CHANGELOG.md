@@ -20,7 +20,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   arrival time, `lowest_beam_deg` sets each cloud's near-field view. The scans carry the oldest
   stamp merged. While `robot.sensors.lidars` is empty, `input.*` still describes one LiDAR as
   before, with a deprecation warning; `input.type: ""` as well blocks every sector and names
-  `robot.sensors.lidars`.
+  `robot.sensors.lidars`. The 1 s rewind tolerance of the obstacle memories follows the
+  LiDARs configured, not the sets of one merge: when an optional LiDAR with newer stamps is
+  left out, the older cloud of the other one alone no longer clears the memories.
 - `aruco_detector_node` detects the AprilTag families `tag16h5`, `tag25h9`, `tag36h10` and
   `tag36h11` (OpenCV's AprilTag dictionaries) next to the ArUco ones, with the camera -> tag
   transform apriltag_ros gives (x right, y up, z out of the printed tag), proven on the

@@ -217,6 +217,18 @@ def test_the_scan_stamp_is_the_oldest_used(make):
     )
 
 
+def test_an_optional_lidar_dropping_out_keeps_the_memory(make):
+    """rear (newer stamps) leaves the merge: the older front cloud alone keeps the memory."""
+    r = make(**two(required=False))
+    r.feed(1, r.cloud(room(), 'rear_lidar'))
+    assert not blocked(r.feed(0, r.cloud(np.vstack((room(), box(1.0))), 'front_lidar', ago=0.1)))
+    remembered = len(r.node.pipeline.memory)
+    r.feed(1, r.cloud(room(), 'front_lidar'))  # WRONG_FRAME: rear is left out
+    assert r.node.slots[1].state == slots.WRONG_FRAME
+    assert not blocked(r.feed(0, r.cloud(room(), 'front_lidar', ago=0.1)))
+    assert len(r.node.pipeline.memory) >= remembered  # the box is still remembered
+
+
 def test_no_lidar_described_blocks_and_names_the_parameter(make):
     """Empty robot.sensors.lidars and input.type '': BLOCKED scans, the reason names the list."""
     r = make(**{'input.type': '', 'input.timeout_sec': 0.2})
