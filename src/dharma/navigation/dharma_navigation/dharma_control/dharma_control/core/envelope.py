@@ -43,11 +43,12 @@ class Envelope:
 
 
 class HealthLimit:
-    """Speed scale requested on health/status: 1 when disabled, not received yet or stale."""
+    """Speed scale requested on health/status: 1 when disabled, stale_scale when not fresh."""
 
-    def __init__(self, enabled: bool, timeout_sec: float):
+    def __init__(self, enabled: bool, timeout_sec: float, stale_scale: float = 0.0):
         self.enabled = enabled
         self.timeout_sec = timeout_sec
+        self.stale_scale = stale_scale
         self._scale = 1.0
         self._received: float | None = None
 
@@ -62,6 +63,8 @@ class HealthLimit:
 
     def scale(self, now: float) -> float:
         """Return the factor for every axis of the command."""
-        if not self.enabled or not self.fresh(now):
+        if not self.enabled:
             return 1.0
+        if not self.fresh(now):  # never the last value: an error before silence keeps its limit
+            return min(self.stale_scale, self._scale)
         return self._scale

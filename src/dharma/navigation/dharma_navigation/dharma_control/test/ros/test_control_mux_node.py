@@ -217,6 +217,20 @@ def test_health_limit_scales_commands(make_rig):
     assert rig.last_status().speed_scale == pytest.approx(0.5)
 
 
+def test_missing_or_silent_health_stops_navigation(make_rig):
+    """S2: with use_health_limit, no health/status yet or a silent one stops the robot."""
+    rig = make_rig(use_health_limit=True, health_timeout_sec=0.5)
+    assert wait_for(lambda: rig.health.get_subscription_count() > 0, 3.0)
+    assert not moving(drive(rig, rig.nav))  # no health status yet
+    assert rig.wait_status(lambda s: s.speed_scale == 0.0)
+    rig.health.publish(HealthStatus(speed_scale=1.0))
+    assert moving(drive(rig, rig.nav, seconds=0.2))
+    time.sleep(0.6)  # the health monitor died: silent longer than health_timeout_sec
+    out = drive(rig, rig.nav)
+    assert out and out[-1].linear.x == 0.0
+    assert rig.wait_status(lambda s: s.speed_scale == 0.0)
+
+
 def test_safety_parameters_are_read_only(make_rig):
     """Finding #5: parameters are not silently ignored at runtime: sets are refused."""
     rig = make_rig()
