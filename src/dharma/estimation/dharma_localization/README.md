@@ -126,7 +126,9 @@ Two more things need care in a namespace:
   only `/**` or the full name: there `dharma_utils.ros.launch.parameters` hands the node its own
   copy of each file keyed `/**`, so `robot_params` and `params_file` beat the defaults on Foxy
   as on Humble and Jazzy. One Foxy limit is left: a section keyed by the full name
-  `/<ns>/localization_node` beats every `/**` section there, whatever the file order.
+  `/<ns>/localization_node` beats every `/**` section there, whatever the file order. A file
+  that keys the node both `/**/localization_node` and `/<ns>/localization_node` therefore stops
+  the launch on Foxy with an error.
 - **FAST-LIO** publishes its cloud on the absolute name `/cloud_registered_body`, whatever its
   namespace. For scan matching in a namespace, remap that name on FAST-LIO to
   `/<ns>/cloud_registered_body`. With one robot only, a `scan_match.cloud_topic` with a leading

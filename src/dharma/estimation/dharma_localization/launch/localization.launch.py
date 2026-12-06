@@ -19,9 +19,9 @@ def launch_node(context):
     """Build the node from the evaluated launch arguments."""
     arg = lambda name: LaunchConfiguration(name).perform(context)  # noqa: E731
     defaults = os.path.join(get_package_share_directory(PACKAGE), 'config', 'localization.yaml')
-    # [defaults, robot_params, params_file, set arguments]; the arguments also go under the
-    # node's full name: on Foxy only that beats every '/**' section, and Foxy gets a copy of
-    # each file keyed '/**' for this node alone
+    # [defaults, robot_params, params_file, set arguments]; the set arguments come last, so they
+    # win on every distro. Foxy gets a copy of each file keyed '/**' for this node alone; the
+    # namespace lets it refuse a file that names the node both '/**/<node>' and by full name
     parameters = dl.parameters(
         NODE,
         defaults,

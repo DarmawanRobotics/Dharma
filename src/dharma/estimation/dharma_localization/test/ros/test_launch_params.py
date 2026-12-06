@@ -148,3 +148,20 @@ def test_a_product_file_beats_the_defaults_under_a_namespace(
     values = effective(launch, namespace='/robot1', pushed='robot1', params_file=str(product))
     assert values['imu_frame'] == 'imu_link'
     assert_foxy_copy(launch, wildcard, params_file=str(product))
+
+
+def test_foxy_refuses_a_file_that_names_the_node_twice_under_a_namespace(
+    launch, monkeypatch, tmp_path
+):
+    """On Foxy a '/<ns>/<node>' section beats '/**/<node>' whatever the order: the launch stops."""
+    rewrite_unless(monkeypatch, launch, False)
+    product = tmp_path / 'product.yaml'
+    section = '  ros__parameters:\n    imu_frame: {}\n'
+    product.write_text(
+        '/**/localization_node:\n'
+        + section.format('a')
+        + '/robot1/localization_node:\n'
+        + section.format('b')
+    )
+    with pytest.raises(ValueError, match='/robot1/localization_node'):
+        params_files(launch, 'robot1', params_file=str(product))
