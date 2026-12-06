@@ -134,6 +134,12 @@ versions follow [SemVer](https://semver.org).
 
 ### Fixed
 
+- The `experiments` job is green against the stack's `main` again. The rig builds the
+  perception `Frame` by keyword (the ring field is gone), and the follower driver fills an empty
+  `controller` from `robot.kinematics` as `path_follower_node` does. The dead-code check no longer
+  allows the tag and `SITES_DIR` names that have callers now, lists `io.read_tags` (no caller
+  since localization reads `read_site_tags`) for removal, and the bringup takes its list of
+  measured fields from `dharma_utils.robot.MEASURED` instead of a copy.
 - `scripts/setup.sh check` asks for a rebuild after any checkout moved: the build stamp records the
   commit of the hub and of every repository of `dharma.repos` and `external.repos`, not the hub's
   commit only, and `check` names the checkouts that changed.
