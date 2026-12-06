@@ -9,6 +9,13 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `site_manager_node` publishes `site/tags` (`SiteTags`, latched): every tag the active site's
+  `tags.json` declares (frame, id, family, size, role), surveyed or not. It is republished when
+  the site changes or the file's declarations change, so detectors and docking follow a site
+  switch without reading files.
+- A tag without `id`, `family` or `size`, and two tags with the same family and id, are notes in
+  `site/status` when a site loads and warnings when the file changes. A `tags.json` with poses
+  only still loads; each of its tags is named until it is declared.
 - `console.py` (entry point `dharma.console`): the nodes and their configurations for the
   Dharma console's menuconfig (dharma_console).
 

@@ -23,7 +23,10 @@ def site_with_everything(store: SiteStore, site='lobby') -> str:
     map_io.save_map(root, grid(0.0))
     map_io.save_map(root, grid(1.0))  # leaves a .bak pair
     with open(os.path.join(root, 'tags.json'), 'w') as f:
-        f.write('{"base_map": {"x": 1, "y": 2, "z": 0, "qx": 0, "qy": 0, "qz": 0, "qw": 1}}')
+        f.write(
+            '{"base_map": {"id": 0, "family": "tag36h11", "size": 0.16,'
+            ' "x": 1, "y": 2, "z": 0, "qx": 0, "qy": 0, "qz": 0, "qw": 1}}'
+        )
     with open(os.path.join(root, 'routes', '2026-10-24_10-00-00.csv'), 'w') as f:
         f.write('x,y,yaw_deg,dwell_sec\n0,0,0,0\n')
     return root
@@ -56,6 +59,61 @@ def test_corrupt_files_never_raise(tmp_path):
     assert store.has_content('lobby')  # an unreadable tags file is still worth archiving
     os.remove(os.path.join(root, 'map.yaml.bak'))
     assert store.summary('lobby').map is None
+
+
+def write_tags(root: str, text: str):
+    with open(os.path.join(root, 'tags.json'), 'w') as f:
+        f.write(text)
+
+
+def test_declared_tags_are_listed_surveyed_or_not(tmp_path):
+    store = SiteStore(str(tmp_path))
+    root = site_with_everything(store)
+    write_tags(
+        root,
+        '{"dock_7": {"id": 7, "family": "aruco_4x4_50", "size": 0.1, "role": "dock"},'
+        ' "base_map": {"id": 0, "family": "tag36h11", "size": 0.16,'
+        ' "x": 1, "y": 2, "z": 0, "qx": 0, "qy": 0, "qz": 0, "qw": 1}}',
+    )
+    summary = store.summary('lobby')
+    assert [t.frame for t in summary.declared] == ['base_map', 'dock_7']
+    dock = summary.declared[1]
+    assert (dock.id, dock.family, dock.size, dock.role, dock.pose) == (
+        7,
+        'aruco_4x4_50',
+        0.1,
+        'dock',
+        None,
+    )
+    assert summary.tags == 1  # surveyed only
+    assert summary.problems == []
+
+
+def test_incomplete_and_duplicate_declarations_are_named(tmp_path):
+    """A9: a tag without id, family or size, a shared id and an unknown role are problems."""
+    store = SiteStore(str(tmp_path))
+    root = store.create('lobby')
+    write_tags(
+        root,
+        '{"a": {"id": 3, "family": "tag36h11"}, "b": {"family": "tag36h11", "size": 0.2},'
+        ' "c": {"id": 3, "family": "tag36h11", "size": 0.2}}',
+    )
+    problems = store.summary('lobby').problems
+    assert any("'a'" in p and 'size' in p for p in problems)
+    assert any("'b'" in p and 'id' in p for p in problems)
+    assert any("'a'" in p and "'c'" in p and 'id 3' in p for p in problems)
+    assert not store.has_content('lobby')  # declarations alone are not a frame to keep
+    write_tags(root, '{"d": {"id": 4, "family": "tag36h11", "size": 0.2, "role": "charger"}}')
+    assert any("'d'" in p and 'charger' in p for p in store.summary('lobby').problems)
+
+
+def test_poses_only_tags_still_count_and_ask_for_declarations(tmp_path):
+    store = SiteStore(str(tmp_path))
+    root = store.create('lobby')
+    write_tags(root, '{"base_map": {"x": 1, "y": 2, "z": 0, "qx": 0, "qy": 0, "qz": 0, "qw": 1}}')
+    summary = store.summary('lobby')
+    assert summary.tags == 1 and summary.has_content
+    assert any("'base_map'" in p and 'id' in p and 'size' in p for p in summary.problems)
 
 
 def test_missing_and_invalid_sites(tmp_path):

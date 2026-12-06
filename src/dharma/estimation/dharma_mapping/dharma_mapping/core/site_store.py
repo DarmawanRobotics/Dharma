@@ -8,7 +8,15 @@ import shutil
 
 from dharma_mapping.core.map_io import BAK, MAP_IMAGE, MAP_YAML, GridMap, load_map
 from dharma_mapping.core.pgm import MapError
-from dharma_utils.io import PathError, SiteLayout, expand, list_sites, read_tags, unique_dir
+from dharma_utils.io import (
+    PathError,
+    SiteLayout,
+    SiteTag,
+    expand,
+    list_sites,
+    read_site_tags,
+    unique_dir,
+)
 from dharma_utils.io import valid_name as _valid_name
 
 TAGS_FILE, ROUTES_DIR = 'tags.json', 'routes'
@@ -21,13 +29,35 @@ def valid_name(name: str) -> bool:
     return isinstance(name, str) and _valid_name(name)
 
 
+def surveyed(tags: list[SiteTag]) -> int:
+    """Return how many tags have a map pose."""
+    return sum(t.pose is not None for t in tags)
+
+
+def declaration_problems(tags: list[SiteTag]) -> list[str]:
+    """Return the tags that miss an id, family or size, and the ids two tags share."""
+    out, seen = [], {}
+    for tag in tags:
+        declared = (('id', tag.id >= 0), ('family', tag.family), ('size', tag.size > 0.0))
+        missing = [key for key, present in declared if not present]
+        if missing:
+            out.append(f'tag {tag.frame!r} declares no {", ".join(missing)}')
+        if tag.id < 0:
+            continue
+        first = seen.setdefault((tag.family, tag.id), tag.frame)
+        if first != tag.frame:
+            out.append(f'tags {first!r} and {tag.frame!r} share {tag.family} id {tag.id}')
+    return out
+
+
 @dataclass
 class SiteSummary:
     """What a site holds, as loaded (problems: what could not be read)."""
 
     site: str
     map: GridMap | None = None
-    tags: int = 0
+    tags: int = 0  # surveyed fiducials
+    declared: list[SiteTag] = field(default_factory=list)  # every tag of the file, by frame
     routes: list[str] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
 
@@ -72,12 +102,17 @@ class SiteStore:
         """Return True when the site has a map file (readable or not)."""
         return self.exists(site) and os.path.isfile(self.layout(site).map_yaml)
 
-    def tags(self, site: str) -> tuple[int, list[str]]:
-        """Return (number of valid fiducials, problems)."""
+    def declared_tags(self, site: str) -> tuple[list[SiteTag], list[str]]:
+        """Return (every tag of the tags file sorted by frame, problems of the file)."""
         if not self.exists(site):
-            return 0, []
-        tags, problems = read_tags(self.layout(site).tags)
-        return len(tags), problems
+            return [], []
+        tags, problems = read_site_tags(self.layout(site).tags)
+        return [tags[frame] for frame in sorted(tags)], problems
+
+    def tags(self, site: str) -> tuple[int, list[str]]:
+        """Return (number of surveyed fiducials, problems of the file)."""
+        tags, problems = self.declared_tags(site)
+        return surveyed(tags), problems
 
     def routes(self, site: str) -> list[str]:
         """Return the route files of a site (names in routes/), sorted."""
@@ -111,8 +146,9 @@ class SiteStore:
     def summary(self, site: str) -> SiteSummary:
         """Load everything a site holds, tolerating broken files."""
         grid, problems = self.load_map(site)
-        tags, tag_problems = self.tags(site)
-        return SiteSummary(site, grid, tags, self.routes(site), problems + tag_problems)
+        declared, tag_problems = self.declared_tags(site)
+        problems += tag_problems + declaration_problems(declared)
+        return SiteSummary(site, grid, surveyed(declared), declared, self.routes(site), problems)
 
     def has_content(self, site: str) -> bool:
         """Return True when the site holds a map, fiducials (even unreadable) or routes."""
