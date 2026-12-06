@@ -34,12 +34,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - **Breaking:** in REMOTE a sector without fresh data counts as blocked, so the robot creeps
   only toward the sectors it sees (owner decision on S9). Before, a fully blind scan (every
   sector blocked, for example every LiDAR silent) or a stale scan let the operator creep in any
-  direction at `field.remote_degraded_speed`; now the translation is zero and only turning in
-  place is allowed. With one of two LiDARs silent, the robot still creeps toward the side the
-  other one sees. With `field.in_remote: false` REMOTE stays capped only. This applies to
-  translation only: turning in place is still limited by the seen points alone (partly blind)
-  or only capped (stale), so a body that is not round can swing a corner into a sector without
-  data.
+  direction at `field.remote_degraded_speed`; now the robot does not move at all. With one of
+  two LiDARs silent, the robot still creeps toward the side the other one sees. Turning in place
+  counts those sectors as blocked too: the yaw rate is limited as if an obstacle filled the ring
+  the turning body sweeps in each sector without data, so the robot turns only while no corner
+  swings into one (turning away from a silent side is allowed). With `field.in_remote: false`
+  REMOTE stays capped only.
 - The launch file builds the parameters with `dharma_utils.ros.launch.parameters` (`boolean`,
   `sim_time`, `parameter_files`) instead of parsing `use_sim_time` and assembling the list
   itself. Two behaviour changes come with it: `use_sim_time:=` with a word that is not a

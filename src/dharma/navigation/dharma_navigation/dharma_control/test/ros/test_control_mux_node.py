@@ -183,13 +183,15 @@ def test_blind_scan_stops_auto_and_creeps_remote(make_rig):
     rig.mode('remote', 'handheld')
     rearm(rig, rig.remote['handheld'])
     out = drive(rig, rig.remote['handheld'], twist(0.5, wz=0.5))
-    assert out and out[-1].linear.x == 0.0 and out[-1].angular.z > 0.0  # S9: sees nothing
+    assert out and not moving(out[-1:])  # S9: sees no side, so it neither drives nor turns
     rig.ranges = [4.0 if abs(i + 0.5 - N / 2) < N * 100 / 360 else math.nan for i in range(N)]
     time.sleep(0.3)  # the rear LiDAR is silent: its sectors have no data
     out = drive(rig, rig.remote['handheld'], twist(0.5))
     assert out and out[-1].linear.x == pytest.approx(0.15, abs=1e-3)  # creeps toward the front
     out = drive(rig, rig.remote['handheld'], twist(-0.5))
     assert out and out[-1].linear.x == 0.0  # not toward the side it cannot see
+    out = drive(rig, rig.remote['handheld'], twist(0.0, wz=0.5))
+    assert out and out[-1].angular.z == 0.0  # turning swings a rear corner into the blind side
     rig.ranges = [4.0] * N
     rig.ranges[N // 2] = 0.0  # one blocked sector straight ahead
     time.sleep(0.3)
@@ -200,7 +202,7 @@ def test_blind_scan_stops_auto_and_creeps_remote(make_rig):
 
 
 def test_invalid_or_stale_scan_is_stale(make_rig):
-    """Finding #7: wrong frame or no scan -> STALE, AUTO does not move, REMOTE creeps."""
+    """Finding #7: wrong frame or no scan -> STALE: AUTO does not move, nor does REMOTE (S9)."""
     rig = make_rig()
     rig.frame = 'livox_frame'
     assert rig.wait_status(lambda s: s.field == ControlStatus.FIELD_STALE)
@@ -212,7 +214,7 @@ def test_invalid_or_stale_scan_is_stale(make_rig):
     rig.mode('remote', 'handheld')
     rearm(rig, rig.remote['handheld'])
     out = drive(rig, rig.remote['handheld'], twist(0.5, wz=0.5))
-    assert out and out[-1].linear.x == 0.0 and out[-1].angular.z > 0.0  # S9: turn only
+    assert out and not moving(out[-1:])  # S9: every side counts as blocked
 
 
 def test_non_finite_and_envelope(make_rig):
@@ -302,13 +304,13 @@ def test_shutdown_hook_publishes_zeros(make_rig):
 
 def test_watchdog_and_hold_run_on_steady_time_with_sim_time(make_rig):
     """Finding #4: use_sim_time with a stopped /clock must not disable the watchdog or hold."""
-    rig = make_rig(ready=False, use_sim_time=True)
+    rig = make_rig(ready=False, use_sim_time=True, **{'field.in_remote': False})  # S9: capped
     assert wait_for(lambda: rig.remote['handheld'].get_subscription_count() > 0, 5.0)
     assert rig.mode('remote', 'handheld').success  # scan stamps are "future" for sim time 0
     assert rig.wait_status(lambda s: s.field == ControlStatus.FIELD_STALE)
     rearm(rig, rig.remote['handheld'])
     out = drive(rig, rig.remote['handheld'], twist(wz=0.5))
-    assert out and out[-1].angular.z > 0.0  # turns at a creep: stale scan (S9: no translation)
+    assert out and out[-1].angular.z > 0.0  # turns at a creep: stale scan, REMOTE only capped
     start = len(rig.out.messages)
     time.sleep(0.6)
     after = rig.outputs_since(start)

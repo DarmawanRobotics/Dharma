@@ -129,16 +129,16 @@ def test_blind_scan_stops_auto():
     assert result.command == ZERO and result.state is FieldState.BLIND
 
 
-def test_stale_scan_stops_auto_and_lets_remote_only_turn():
-    """S9: a stale scan has no fresh sector at all: REMOTE does not translate, it may turn."""
+def test_stale_scan_stops_auto_and_remote():
+    """S9: a stale scan has no fresh sector, so every side counts as blocked: nothing moves."""
     view = ScanView(ScanState.STALE, np.empty((0, 2)))
     assert FIELD.limit(Command(0.4, 0.0, 0.0), view, remote=False).command == ZERO
     result = FIELD.limit(Command(0.6, 0.0, 1.0), view, remote=True)
-    assert result.state is FieldState.STALE
-    out = result.command
-    assert out.vx == out.vy == 0.0
-    assert out.wz == pytest.approx(1.0 * CFG.remote_degraded_speed / (0.6 + FASTEST))  # capped
-    assert FIELD.limit(Command(0.05, 0.0, 0.0), view, remote=True).command == ZERO
+    assert result.state is FieldState.STALE and result.command == ZERO
+    assert FIELD.limit(Command(0.0, 0.0, -0.3), view, remote=True).command == ZERO
+    capped = ProtectiveField(ROBOT, FieldConfig(in_remote=False))
+    out = capped.limit(Command(0.6, 0.0, 1.0), view, remote=True).command
+    assert out.wz == pytest.approx(1.0 * CFG.remote_degraded_speed / (0.6 + FASTEST))
 
 
 def test_blind_remote_creeps_and_still_respects_seen_obstacles():
@@ -185,8 +185,7 @@ def test_partly_blind_remote_does_not_translate_toward_blocked_sectors():
     assert away.speed == pytest.approx(CFG.remote_degraded_speed)
     blind = np.array([-math.pi + (i + 0.5) * width for i in range(72)])
     fully = ScanView(ScanState.BLIND, np.empty((0, 2)), 72, 'x', blind, width)
-    out = FIELD.limit(Command(0.3, 0.0, 0.5), fully, remote=True).command
-    assert out.vx == out.vy == 0.0 and out.wz > 0.0  # S9: sees no side, may only turn
+    assert FIELD.limit(Command(0.3, 0.0, 0.5), fully, remote=True).command == ZERO  # sees no side
     unknown = ScanView(ScanState.BLIND, np.empty((0, 2)), blocked=3)  # which sectors: unknown
     assert FIELD.limit(Command(-0.3, 0.0, 0.0), unknown, remote=True).command.speed == 0.0
 
@@ -205,3 +204,15 @@ def test_remote_creeps_only_toward_what_it_sees_with_one_of_two_lidars_silent():
     for vx, vy in ((-0.3, 0.0), (0.0, 0.3), (0.0, -0.3), (-0.2, 0.2)):
         assert FIELD.limit(Command(vx, vy, 0.0), view, remote=True).command.speed == 0.0
     assert FIELD.limit(Command(0.3, 0.0, 0.0), view, remote=False).command == ZERO
+    for wz in (0.5, -0.5):  # turning swings a rear corner into the sectors without data
+        assert FIELD.limit(Command(0.0, 0.0, wz), view, remote=True).command == ZERO
+    turning = FIELD.limit(Command(0.3, 0.0, 0.5), view, remote=True).command
+    assert turning.vx > 0.0 and turning.wz == 0.0
+
+
+def test_remote_turns_away_from_a_sector_without_data_but_not_into_it():
+    """S9: a blind sector at +20 deg: turning left moves the body away from it, right into it."""
+    width = 2 * math.pi / 72
+    view = ScanView(ScanState.BLIND, np.empty((0, 2)), 1, 'x', np.array([math.radians(20)]), width)
+    assert FIELD.limit(Command(0.0, 0.0, 0.3), view, remote=True).command.wz > 0.0
+    assert FIELD.limit(Command(0.0, 0.0, -0.3), view, remote=True).command == ZERO
