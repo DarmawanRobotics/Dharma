@@ -27,7 +27,7 @@ ros2 launch robot_bringup sim.launch.py rviz:=true scenario:=person_crossing
 
 | Argument                       | Default (env)           |                                                                                                                                   |
 | ------------------------------ | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `robot_params`                 | `config/robot.yaml`     | robot profile file                                                                                                                |
+| `robot_params`                 | `config/robot.yaml`     | robot profile file; `sim.launch.py` without it: dharma_sim's simulated robot (`config/robot.yaml` of dharma_sim)                  |
 | `params_file`                  |                         | parameters on top of `config/stack.yaml`                                                                                          |
 | `use_sim_time` / `log_level`   | / `info`                |                                                                                                                                   |
 | `robot_ns`                     | `robot` (`ROBOT_NS`)    | driver namespace: `/<ns>/cmd_vel`, `/<ns>/odom`, `/<ns>/battery`                                                                  |
@@ -46,7 +46,9 @@ What the launch does:
 1. Validates every argument and the robot profile (`dharma_utils.robot.RobotProfile`: unknown
    names and out-of-range values stop the launch with the reason). A field that must be measured
    (`base_height`, the footprint and the limits, `bringup.MEASURED`) and is missing from
-   `robot_params` stops the launch too; the error names every missing one.
+   `robot_params` stops the launch too; the error names every missing one. The template's
+   `config/robot.yaml` has none of them, so `robot.launch.py` does not launch until the robot is
+   measured; `sim.launch.py` uses dharma_sim's simulated robot unless `robot_params` is set.
 2. Merges `config/stack.yaml` (+ `config/sim.yaml`) and `params_file` into one parameter file
    (later wins, parameter by parameter), adds every started node to the health monitor's
    `nodes.expected` (names already listed there, e.g. the driver's, are kept) and the driver's

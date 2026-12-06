@@ -26,9 +26,9 @@ MEASURED = (
 BRAKING = ('max_decel', 'max_yaw_accel', 'reaction_time')
 
 
-def leaf_lines(text: str) -> dict[str, str]:
-    """Return each 'key: value' line of the robot block by its key."""
-    return {m.group(1): m.group(0) for m in re.finditer(r'(?m)^ +(\w+): +\S.*$', text)}
+def commented_lines(text: str) -> dict[str, str]:
+    """Return each commented-out '# key: # note' line of the robot block by its key."""
+    return {m.group(1): m.group(0) for m in re.finditer(r'(?m)^ +# +(\w+):.*$', text)}
 
 
 def section(text: str, heading: str) -> str:
@@ -38,24 +38,24 @@ def section(text: str, heading: str) -> str:
     return match.group(1)
 
 
-def test_the_robot_file_sets_every_measured_field():
+def test_the_robot_file_sets_no_measured_field():
     robot = yaml.safe_load(ROBOT.read_text(encoding='utf-8'))['/**']['ros__parameters']['robot']
     for name in MEASURED:
         value = robot
         for key in name.split('.'):
-            value = value[key]
-        assert isinstance(value, (int, float)), name
+            value = value.get(key, {}) if isinstance(value, dict) else {}
+        assert value == {}, name
 
 
-def test_every_measured_field_is_marked_in_the_robot_file():
-    lines = leaf_lines(ROBOT.read_text(encoding='utf-8'))
+def test_every_measured_field_is_named_and_marked_in_the_robot_file():
+    lines = commented_lines(ROBOT.read_text(encoding='utf-8'))
     for name in MEASURED:
         assert '# measured' in lines[name.split('.')[-1]], name
 
 
 def test_the_braking_fields_point_to_the_brake_test():
     text = ROBOT.read_text(encoding='utf-8')
-    lines = leaf_lines(text)
+    lines = commented_lines(text)
     for name in BRAKING:
         assert 'brake test' in lines[name], name
     assert 'scripts/brake_test.py' in text
@@ -67,4 +67,6 @@ def test_the_guide_names_the_required_fields_and_what_a_missing_one_does():
         assert f'`robot.{name}`' in required, name
     assert 'the bringup does not launch' in required
     assert 'names every missing field' in required
+    assert 'template has no value for them' in required
+    assert 'simulated robot of dharma_sim' in required
     assert 'node that moves the robot does not start' not in required  # not on main yet

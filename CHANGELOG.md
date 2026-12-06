@@ -7,6 +7,10 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- `dharma_bringup` in `dharma.repos`, in the `system` layer: the composition of the stack as its
+  own package, which the template's thin launch files will use next. The guide's repository table
+  lists it, and the token step of the product guide says that a token made for selected
+  repositories needs every new repository of `dharma.repos` added.
 - A dead-code check in the `experiments` job: `experiments/test/test_dead_code.py` fails when a
   public `dharma_utils` name (the `__all__` of its subpackages) has no caller in the stack, the
   bringup, the experiments or the scripts. A check inside `dharma_utils` cannot see the other
@@ -74,6 +78,16 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- `docs/guide/Safety.md` follows dharma_control (dharma_navigation #18): in REMOTE a sector
+  without fresh data counts as blocked, so with one of several LiDARs dead the robot creeps only
+  toward the sectors it sees, and a stale or fully blind scan allows turning in place only.
+- The template's `config/robot.yaml` has no value for the fields that must be measured
+  (`base_height`, the footprint and the limits): it lists each in a comment marked `# measured`,
+  so `robot.launch.py` with the template alone stops and names all eleven, instead of driving a
+  real robot with the example robot's body and brakes. `sim.launch.py` without `robot_params:=`
+  uses dharma_sim's simulated robot (its `config/robot.yaml`, every field measured), and the
+  tmux simulator layout passes that file too. The Robot Profile guide says so, and its brake
+  test starts from cautious values written by hand.
 - The template's `config/robot.yaml` marks every field that must be measured on the robot
   (`base_height`, the footprint and the limits) with `# measured`, and points the three braking
   values to the brake test (`scripts/brake_test.py`). The Robot Profile guide has a "Required
