@@ -29,6 +29,20 @@ def test_minimal_state_without_inputs():
     assert 'no control status' in state['health']['issues']
 
 
+def test_unknown_control_has_the_same_keys():
+    unknown = state_json(Snapshot(seq=7, source='handheld'))
+    known = state_json(Snapshot(seq=7, source='handheld', control=CONTROL))
+    assert unknown.keys() == known.keys()
+    assert unknown['control'] == 'unknown' and unknown['estop'] is False
+    assert unknown['field'] == 'stale' and unknown['estop_reasons'] == []
+
+
+def test_control_marker():
+    assert state_json(Snapshot(1, 'handheld', control=CONTROL))['control'] == 'ok'
+    stale = Snapshot(1, 'handheld', control=CONTROL, control_stale=True)
+    assert state_json(stale)['control'] == 'stale' and state_json(stale)['mode'] == 'remote'
+
+
 def test_remote_only_for_the_own_source():
     own = state_json(Snapshot(1, 'handheld', control=CONTROL))
     assert own['mode'] == 'remote' and own['remote_source'] == 'handheld' and own['armed']

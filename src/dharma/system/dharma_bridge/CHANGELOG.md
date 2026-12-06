@@ -112,3 +112,7 @@ follow [SemVer](https://semver.org).
   command that raises no longer skips it and leaves it to the mux watchdog.
 - `route_info` of a route whose stop points alone do not fit in one answer fails with
   `route too large for one answer` instead of raising while it encodes the answer.
+- With no `control/status` yet, the state has the same keys as with one (`field` is `stale`,
+  `estop_reasons` is empty) and the new `control` field says `unknown`; it is `ok` or `stale`
+  otherwise. Before, the app read `estop: false` with nothing to tell it the e-stop state was
+  unknown. The discovery beacon now treats a stale `control/status` like a missing one (`auto`).

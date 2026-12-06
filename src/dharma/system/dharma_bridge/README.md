@@ -55,7 +55,12 @@ sends the robot state to the live session at `telemetry.state_hz` (10 Hz).
 
 State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav_msg`,
 `localization`, `battery`, `cmd`, `health`, `speed`, `trip`, `recording`. Added for a later app:
-`remote_source`, `armed`, `estop_reasons`, `docking_source`.
+`remote_source`, `armed`, `estop_reasons`, `docking_source`, `control`.
+
+- `control` is `ok`, `stale` (older than `drive.status_timeout_sec`; the other fields keep the
+  last values) or `unknown` (no `control/status` yet). While it is `unknown`, `mode` is `auto`,
+  `estop` and `armed` are false, `estop_reasons` is empty and `field` is `stale`: these are
+  placeholders, not a report that the robot is not e-stopped.
 
 - `mode` is `remote` only while the mux reports REMOTE with this bridge's `drive.source`;
   another source driving is shown as `auto` with its name in `remote_source`.
@@ -91,8 +96,9 @@ State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav
   `list_routes`, `route_info`, `load_route`, `get_route`, `localize`, `record_tags`, and
   `trip_reset` while the trip meter publishes `odometry/trip`.
 - **Discovery.** `{"t":"discover"}` is answered with a clear-text beacon (name, model, battery,
-  mode, who drives) while `link.discovery` is true. A v1 `hello` is answered with the v1
-  `denied`, at most once per second per address. The bridge speaks v2 only.
+  mode, who drives; `auto` while `control/status` is missing or stale) while `link.discovery`
+  is true. A v1 `hello` is answered with the v1 `denied`, at most once per second per address.
+  The bridge speaks v2 only.
 - Station: ASDUs for another common address than `link.station_address` (or `0xFFFF`) are
   dropped and do not keep the session alive.
 

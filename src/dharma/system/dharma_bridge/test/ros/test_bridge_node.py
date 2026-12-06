@@ -139,7 +139,18 @@ def test_stale_control_status_is_an_issue(rig):
     assert shown['docking_source'] == 'docking'
     stale = 'control status stale'
     state = rig.state(pad, where=lambda s: stale in s['health']['issues'], timeout=3.0)
-    assert state['health']['ok'] is False
+    assert state['health']['ok'] is False and state['control'] == 'stale'
+
+
+def test_beacon_with_a_stale_status_says_auto(rig):
+    remote = ControlStatus(mode=ControlStatus.MODE_REMOTE, remote_source='handheld')
+    rig.control.publish(remote)
+    pad, _ = rig.connect()
+    rig.state(pad, where=lambda s: s['mode'] == 'remote')
+    rig.state(pad, where=lambda s: s['control'] == 'stale', timeout=3.0)
+    rig.send(b'{"t":"discover"}')
+    beacon = json.loads(rig.receive(until=lambda d: any(x[:1] == b'{' for x in d))[-1])
+    assert beacon['mode'] == 'auto'
 
 
 def test_shutdown_sends_a_stopdt(rig):

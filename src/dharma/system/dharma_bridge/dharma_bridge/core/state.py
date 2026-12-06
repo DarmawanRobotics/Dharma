@@ -100,6 +100,7 @@ class Snapshot:
     trip: Trip | None = None
     recording: bool = False
     issues: tuple = ()  # the bridge's own problems, e.g. a stale control status
+    control_stale: bool = False  # control/status older than drive.status_timeout_sec
 
 
 def known(value) -> bool:
@@ -133,18 +134,22 @@ def localization_word(view: LocalizationView) -> str:
     return view.source or 'localized'
 
 
-def control_fields(control: ControlView | None, source: str) -> dict:
+def control_fields(control: ControlView | None, source: str, stale: bool = False) -> dict:
     """Return mode, estop and field; remote only while this bridge's source drives."""
-    if control is None:
+    if control is None:  # same keys; 'control' says that the rest is not known
         return {
+            'control': 'unknown',
             'mode': 'auto',
-            'estop': False,
-            'armed': False,
             'remote_source': '',
             'docking_source': '',
+            'armed': False,
+            'estop': False,
+            'estop_reasons': [],
+            'field': 'stale',
         }
     own = control.mode == 'remote' and control.remote_source == source
     return {
+        'control': 'stale' if stale else 'ok',
         'mode': 'remote' if own else 'auto',
         'remote_source': control.remote_source,
         'docking_source': control.docking_source,
@@ -170,7 +175,7 @@ def health_fields(snap: Snapshot) -> dict:
 
 def state_json(snap: Snapshot) -> dict:
     """Return the M_RS_NA_1 state object."""
-    state = {'seq': snap.seq, **control_fields(snap.control, snap.source)}
+    state = {'seq': snap.seq, **control_fields(snap.control, snap.source, snap.control_stale)}
     nav = snap.nav
     state.update(nav=nav_word(nav) if nav else 'NAV_INACTIVE', nav_msg=nav.message if nav else '')
     loc = snap.localization or LocalizationView('none', '')
