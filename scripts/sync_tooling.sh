@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Maintainers: copy the canonical tooling files (tooling/) into every dharma_* checkout.
 #
-#   scripts/sync_tooling.sh [--check] [checkout ...]   (default: every src/**/dharma_* repository)
+#   scripts/sync_tooling.sh [--check] [checkout ...]   (default: every src/dharma/<layer>/dharma_*)
 #
 # Copies ruff.toml, .clang-format, .editorconfig, .prettierrc.yaml, .pre-commit-config.yaml and
 # .gitignore to the repository root and ci-package.yml to .github/workflows/ci.yml. --check only
@@ -17,10 +17,11 @@ if [[ "${1:-}" == "--check" ]]; then
     shift
 fi
 REPOS=("$@")
-if [[ ${#REPOS[@]} -eq 0 ]]; then
+if [[ ${#REPOS[@]} -eq 0 && -d "$ROOT/src/dharma" ]]; then
     while IFS= read -r git_dir; do
         REPOS+=("$(dirname "$git_dir")")
-    done < <(find "$ROOT/src" -maxdepth 3 -type d -name .git -path '*/dharma_*/.git' | sort)
+    done < <(find "$ROOT/src/dharma" -mindepth 3 -maxdepth 3 -type d -name .git \
+        -path '*/dharma_*/.git' | sort)
 fi
 [[ ${#REPOS[@]} -gt 0 ]] || { echo "no dharma_* checkouts under src/ (scripts/dev.sh import)" >&2; exit 1; }
 

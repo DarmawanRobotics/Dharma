@@ -92,6 +92,8 @@ versions follow [SemVer](https://semver.org).
 
 ### Fixed
 
+- `scripts/sync_tooling.sh` without arguments finds the checkouts under `src/dharma/<layer>/`
+  again; it searched one level too shallow and found no repository since the layered layout.
 - Jazzy: FAST_LIO builds on a fresh clone. `external.repos` takes the DarmawanRobotics fork
   (upstream `ROS2` with C++17 from ROS 2 Iron on; Foxy and Humble keep C++14) at a pinned
   commit, and `scripts/dev.sh import` without vcstool accepts a commit as the version.
