@@ -29,6 +29,7 @@ class BridgeInput:
         self.bridge: Bridge | None = None
         self.relevel = True  # (re)compute the bridge: at start and after an odometry restart
         self.static = StaticTransforms(node)
+        self.imu_rotations: dict[str, np.ndarray] = {}  # header frame -> into imu_frame axes
         if lv.enabled:
             node.create_subscription(Imu, lv.imu_topic, self.on_imu, SENSOR, callback_group=group)
 
@@ -78,9 +79,30 @@ class BridgeInput:
         self.relevel = True
 
     def on_imu(self, msg: Imu):
-        """Collect IMU samples for leveling (only needed until the bridge is up)."""
-        if self.relevel:
-            self.leveler.add(*imu_vectors(msg))
+        """Collect IMU samples in imu_frame axes for leveling (only until the bridge is up)."""
+        if not self.relevel:
+            return
+        frame = msg.header.frame_id
+        rotation = self.imu_rotation(frame)
+        if rotation is None:
+            imu_frame = self.node.config.value.imu_frame
+            self.node.log.warning(
+                'IMU sample ignored: no TF to its frame', frame=frame, to=imu_frame, throttle=10.0
+            )
+            return
+        self.leveler.add(*imu_vectors(msg, rotation))
+
+    def imu_rotation(self, frame: str) -> np.ndarray | None:
+        """Return the static rotation from an IMU header frame into imu_frame, or None."""
+        imu_frame = self.node.config.value.imu_frame
+        if not frame or frame == imu_frame:
+            return np.eye(3)
+        if frame not in self.imu_rotations:
+            found = self.node.tf.static(imu_frame, frame)
+            if found is None:
+                return None
+            self.imu_rotations[frame] = found[:3, :3]
+        return self.imu_rotations[frame]
 
 
 class TfInput:

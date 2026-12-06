@@ -32,8 +32,11 @@ map → odom → camera_init → body → base_link
 transforms: `odom → camera_init = L · T_base_imu` and `body → base_link = T_base_imu⁻¹`, where
 `T_base_imu` comes from the URDF and `L` is the roll and pitch of the base at the odometry start,
 measured by the IMU while standing still. So `odom` is **gravity-aligned** (z up, x the start
-heading) and starts at `base_link`. After `odometry/restarted` it is leveled again for the new
-start. `map → odom` is broadcast on `/tf` at `publish_hz`.
+heading) and starts at `base_link`. Each IMU sample is turned into the axes of `imu_frame` by the
+static TF from its header frame, so an IMU mounted in any orientation levels; a sample whose frame
+has no TF to `imu_frame` is ignored with a warning (an empty frame counts as `imu_frame`). After
+`odometry/restarted` it is leveled again for the new start. `map → odom` is broadcast on `/tf`
+at `publish_hz`.
 
 How odometry reaches the node is `robot.odometry.mode`, from the robot description:
 

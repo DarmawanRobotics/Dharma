@@ -39,6 +39,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- Leveling turns each IMU sample into the axes of `imu_frame` by the static TF from the sample's
+  header frame. Before, the samples were taken as already in those axes, so an IMU publishing in
+  a rotated frame (upside down, for example) gave a start tilt near 180 degrees and odom was never
+  leveled. A sample whose frame has no TF to `imu_frame` is now ignored with a warning; an empty
+  frame or `imu_frame` itself is used as before.
 - Topic names are relative, so the node runs in a namespace: it subscribed to `/map` and
   `/initialpose` and, by default, to `/livox/imu` and `/cloud_registered_body` whatever its
   namespace, so two robots shared one map, one pose estimate, one IMU and one cloud. The names

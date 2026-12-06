@@ -19,7 +19,7 @@ from tf2_msgs.msg import TFMessage  # noqa: E402
 
 from dharma_interfaces.msg import LocalizationStatus  # noqa: E402
 from dharma_interfaces.srv import LoadFile  # noqa: E402
-from dharma_utils.math import Pose2D, tilt_of  # noqa: E402
+from dharma_utils.math import Pose2D, make_transform, quat_from_rpy, tilt_of  # noqa: E402
 from dharma_utils.ros.convert import transform_to_matrix  # noqa: E402
 from dharma_utils.testing import Collector, wait_for  # noqa: E402
 
@@ -179,5 +179,19 @@ def test_assume_start_origin_only_at_the_first_start(tmp_path):
         assert wait_for(lambda: not harness.node.odometry.relevel, 5.0)  # bridge leveled again
         time.sleep(0.3)
         assert harness.state() == NONE
+    finally:
+        harness.close()
+
+
+def test_imu_mounted_upside_down_levels_through_its_tf(tmp_path):
+    """A4: IMU samples are turned by the TF of their header frame into the LIO body axes."""
+    upside_down = make_transform((0.0, 0.0, -0.05), quat_from_rpy(math.pi, 0.0, 0.0))
+    values = {'sites_dir': str(tmp_path), 'leveling.window_sec': 0.3, 'leveling.timeout_sec': 0.0}
+    harness = Harness('inverted_imu', values, imu_mount=upside_down)
+    try:
+        assert harness.bridge_up()  # timeout 0: only a leveled bridge comes up
+        assert harness.node.odometry.bridge.leveled
+        assert wait_for(lambda: lookup(harness, 'odom', 'base_link') is not None, 5.0)
+        assert tilt_of(lookup(harness, 'odom', 'base_link')) == pytest.approx(START_TILT, abs=0.01)
     finally:
         harness.close()

@@ -29,17 +29,21 @@ TAG_IN_MAP = make_transform((2.5, 0.4, 0.5), quat_from_rpy(-math.pi / 2, 0.0, ma
 class FakeRobot(Node):
     """Publishes what the robot, FAST-LIO and the detector would; the robot moves in the map."""
 
-    def __init__(self, name: str, imu_topic: str):
+    def __init__(self, name: str, imu_topic: str, imu_mount: np.ndarray | None = None):
         super().__init__(name)
         self.static = tf2_ros.StaticTransformBroadcaster(self)
         self.dynamic = tf2_ros.TransformBroadcaster(self)
         stamp = self.get_clock().now().to_msg()
-        self.static.sendTransform(
-            [
-                transform_stamped(BASE_IMU, 'base_link', 'livox_imu_frame', stamp),
-                transform_stamped(BASE_CAM, 'base_link', 'camera_color_optical_frame', stamp),
-            ]
-        )
+        static = [
+            transform_stamped(BASE_IMU, 'base_link', 'livox_imu_frame', stamp),
+            transform_stamped(BASE_CAM, 'base_link', 'camera_color_optical_frame', stamp),
+        ]
+        # imu_mount: the IMU messages come in their own frame, mounted so in livox_imu_frame
+        self.imu_frame, self.imu_mount = 'livox_imu_frame', np.eye(4)
+        if imu_mount is not None:
+            self.imu_frame, self.imu_mount = 'imu_link', imu_mount
+            static.append(transform_stamped(imu_mount, 'livox_imu_frame', 'imu_link', stamp))
+        self.static.sendTransform(static)
         self.imu = self.create_publisher(Imu, imu_topic, 50)
         self.lock = threading.Lock()
         tilt = make_transform(quat=quat_from_rpy(*START_TILT, 0.0))
@@ -63,8 +67,8 @@ class FakeRobot(Node):
             out.append(transform_stamped(cam_tag, 'camera_color_optical_frame', 'base_map', stamp))
         self.dynamic.sendTransform(out)
         imu = Imu()
-        imu.header.stamp, imu.header.frame_id = stamp, 'livox_imu_frame'
-        up = (world_base @ BASE_IMU)[:3, :3].T @ np.array([0.0, 0.0, 1.0])  # in g, like Livox
+        imu.header.stamp, imu.header.frame_id = stamp, self.imu_frame
+        up = (world_base @ BASE_IMU @ self.imu_mount)[:3, :3].T @ np.array([0.0, 0.0, 1.0])  # in g
         imu.linear_acceleration.x, imu.linear_acceleration.y, imu.linear_acceleration.z = (
             float(v) for v in up
         )
@@ -74,12 +78,12 @@ class FakeRobot(Node):
 class Harness:
     """The node under test, the fake robot and a probe node, spinning in the background."""
 
-    def __init__(self, name: str, overrides: dict, namespace: str = ''):
+    def __init__(self, name: str, overrides: dict, namespace: str = '', imu_mount=None):
         compat.init()
         self.namespace = namespace
         params = [Parameter(k, value=v) for k, v in overrides.items()]
         self.node = LocalizationNode(parameter_overrides=params, namespace=namespace)
-        self.robot = FakeRobot(f'{name}_robot', self.topic('livox/imu'))
+        self.robot = FakeRobot(f'{name}_robot', self.topic('livox/imu'), imu_mount)
         self.probe = Node(f'{name}_probe')  # in the root namespace, like RViz
         status = self.topic('localization/status')
         self.status = Collector(self.probe, LocalizationStatus, status, LATCHED)
