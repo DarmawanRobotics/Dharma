@@ -16,7 +16,7 @@ class InputConfig:
     type: str = param(
         'livox',
         live=False,
-        doc='input adapter: livox_custom (or livox), pointcloud2, or one a package registers',
+        doc='one-LiDAR fallback while robot.sensors.lidars is empty: adapter name; empty: none',
     )
     livox_topic: str = param('livox/lidar', live=False, doc='Livox CustomMsg topic')
     pointcloud_topic: str = param(
@@ -30,6 +30,14 @@ class InputConfig:
         unit='s',
         live=False,
         doc='no usable cloud for this long: every sector is published BLOCKED',
+    )
+    max_age_sec: float = param(
+        0.5,
+        min=0.01,
+        max=10.0,
+        unit='s',
+        live=False,
+        doc='robot.sensors LiDAR with stamp header: an older cloud is LATE (BLOCKED if required)',
     )
 
 

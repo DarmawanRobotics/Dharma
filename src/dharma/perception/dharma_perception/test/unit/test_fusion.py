@@ -160,3 +160,11 @@ def test_a_remembered_point_one_sensor_sees_is_not_hidden():
     assert len(memory.hidden(Pose2D(), 0.5, VIEW)) == 1
     assert len(memory.hidden(Pose2D(), 0.5, [VIEW])) == 1
     assert len(memory.hidden(Pose2D(), 0.5, [VIEW, far])) == 0
+
+
+def test_each_cloud_carries_the_lowest_beam_of_its_sensor():
+    """A frame's lowest_beam_deg sets its near-field view; without one memory.lower_fov_deg."""
+    pipeline = SectorPipeline(PerceptionConfig(), ROBOT)
+    assert pipeline.filter(frame(walls())).view == VIEW
+    steep = Frame(walls(), MOUNT, 0.0, np.eye(3), Pose2D(), lowest_beam_deg=-30.0)
+    assert pipeline.filter(steep).view == NearField.of_mount(MOUNT, 0.35, math.radians(-30.0))

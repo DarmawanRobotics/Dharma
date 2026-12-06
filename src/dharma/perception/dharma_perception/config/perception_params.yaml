@@ -6,12 +6,16 @@
 lidar_sector_node:
   ros__parameters:
     input:
+      # The LiDARs come from the robot description (robot.sensors.lidars and one section
+      # robot.sensors.lidar.<name> each, in robot.yaml). While that list is empty, the fields
+      # below describe one LiDAR (deprecated); type "" as well: no LiDAR, every sector BLOCKED.
       # Input adapter. livox (or livox_custom): Livox CustomMsg on livox/lidar, read from the
       # serialized bytes (~1 ms per scan). pointcloud2: any PointCloud2 in a frame fixed to the robot (FAST-LIO's
       # /cloud_registered_body has its `blind` radius cut out: near obstacles are missed).
       type: livox
       frame: livox_frame # used when the cloud header has no frame_id
       timeout_sec: 0.5 # no usable cloud for this long: every sector BLOCKED
+      max_age_sec: 0.5 # described LiDAR, stamp header: an older cloud is LATE (BLOCKED if required)
     front: # perception/sector_scan, avoidance
       num_sectors: 32
       fov_deg: 180.0 # up to 360: avoidance around the direction of travel, reversing too
@@ -34,7 +38,7 @@ lidar_sector_node:
     memory: # obstacles below the lowest beam (near-field blind zone) stay in the safety scan
       enabled: true
       memory_sec: 10.0
-      lower_fov_deg: -7.0 # Mid-360
+      lower_fov_deg: -7.0 # Mid-360; input.* LiDAR only (a described one has lowest_beam_deg)
     blind:
       min_points: 100 # fewer points in a cloud (robot body excluded): LiDAR blind
       regions: 4

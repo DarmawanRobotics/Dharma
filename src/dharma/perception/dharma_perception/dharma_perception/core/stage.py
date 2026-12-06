@@ -14,6 +14,8 @@ from dharma_perception.core.memory import NearField
 from dharma_utils.math import Pose2D, transform_points
 from dharma_utils.robot import RobotProfile
 
+BLIND_PREFIX = 'LiDAR blind: '  # the reason of a cloud with too few points
+
 
 @dataclass(frozen=True)
 class Frame:
@@ -24,6 +26,7 @@ class Frame:
     stamp: float
     tilt: np.ndarray | None = None
     odom_base: Pose2D | None = None
+    lowest_beam_deg: float | None = None  # of the sensor; None: memory.lower_fov_deg
 
 
 @dataclass(frozen=True)
@@ -39,9 +42,10 @@ class Filtered:
 
 def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) -> Filtered:
     """Return the obstacle points of one cloud, or the reason it blocks the scans."""
-    view = NearField.of_mount(
-        frame.sensor_to_base, robot.base_height, math.radians(config.memory.lower_fov_deg)
+    lowest = (
+        config.memory.lower_fov_deg if frame.lowest_beam_deg is None else frame.lowest_beam_deg
     )
+    view = NearField.of_mount(frame.sensor_to_base, robot.base_height, math.radians(lowest))
     unusable = Filtered(Obstacles.empty(), frame.stamp, frame.odom_base, view)
     xyz = np.asarray(frame.xyz, dtype=float).reshape(-1, 3)
     base = transform_points(frame.sensor_to_base, xyz)
@@ -49,7 +53,7 @@ def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) ->
     b = config.blind
     blind = check_blind(xyz[~on_robot], b.min_points, b.regions, b.min_region_points)
     if blind.blind:
-        return replace(unusable, reason=f'LiDAR blind: {blind.reason}')
+        return replace(unusable, reason=f'{BLIND_PREFIX}{blind.reason}')
     if config.filter.level_source == 'tf' and frame.tilt is None:
         return replace(unusable, reason='no roll/pitch of the base (odom -> base TF)')
     obstacles = obstacle_points(

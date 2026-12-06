@@ -9,6 +9,18 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- Several LiDARs from the robot description: `lidar_sector_node` subscribes every LiDAR of
+  `robot.sensors.lidars` (sections `robot.sensors.lidar.<name>`) through the adapter of its
+  `type`, filters each cloud in its own frame and bins the obstacle points of all usable ones
+  once. Each LiDAR has a state (`OK`, `WAITING`, `MISSING`, `LATE`, `CLOCK`, `WRONG_FRAME`,
+  `NO_TF`, `BLIND`, `MALFORMED`, `UNAVAILABLE`), logged on change. Fail closed: a required
+  LiDAR that is not `OK` blocks every sector with a reason naming it; an optional one is left
+  out. `frame_policy` checks or overrides the header frame, `stamp` takes the header (new
+  `input.max_age_sec`, default 0.5 s: older is `LATE`, more than 0.1 s ahead is `CLOCK`) or the
+  arrival time, `lowest_beam_deg` sets each cloud's near-field view. The scans carry the oldest
+  stamp merged. While `robot.sensors.lidars` is empty, `input.*` still describes one LiDAR as
+  before, with a deprecation warning; `input.type: ""` as well blocks every sector and names
+  `robot.sensors.lidars`.
 - `aruco_detector_node` detects the AprilTag families `tag16h5`, `tag25h9`, `tag36h10` and
   `tag36h11` (OpenCV's AprilTag dictionaries) next to the ArUco ones, with the camera -> tag
   transform apriltag_ros gives (x right, y up, z out of the printed tag), proven on the
