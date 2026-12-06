@@ -73,6 +73,18 @@ versions follow [SemVer](https://semver.org).
   (lists of strings). The start line names the LiDAR and the described odometry method; the launch
   warns when `robot.driver.namespace` or `robot.odometry.method` differ from what it uses, and for
   every set parameter of the `bringup` section, which no launch reads yet.
+- **Breaking:** the driver's namespace and topics come from `robot.driver` of the robot file.
+  `robot_ns` (`ROBOT_NS`) defaults to empty, which means `robot.driver.namespace`; a set value
+  replaces it, also in the robot file the nodes and the simulator get, and the launch warns that
+  it differs. Relative topics sit under the namespace, absolute ones (`/cmd_vel`, `/wheel/odom`)
+  stay as written. `stack.Wired` carries the resolved topics to `compose()` and
+  `battery_health()`, and `launch_utils.resolve()` returns `(Options, Wired, notes)`. An empty
+  `cmd_vel_topic` stops the launch; an empty `odom_topic` or `battery_topic` gives navigation
+  `/_none/odom` or `/_none/battery` (nothing publishes them) and health no battery entry. The
+  robot driver always gets `namespace:=`, an empty one too.
+- **Breaking:** `odometry` (`ODOMETRY`) defaults to empty, which means `robot.odometry.method` of
+  the robot file: an empty method starts no estimator (as `external`), a robot file that does not
+  set it starts `fast_lio` as before. A set value replaces the method, with a warning.
 
 ### Removed
 

@@ -91,16 +91,17 @@ def _product_defaults(package: str) -> tuple[dict, dict]:
 def _robot_setup(context, package: str) -> list:
     """Validate the arguments and build the robot driver and the stack."""
     arg = lu.performer(context)
-    options, notes = lu.resolve(arg, package)
+    options, wired, notes = lu.resolve(arg, package)
     driver = lu.driver_action(options)
     actions = [*notes] + ([driver] if driver is not None else [])
-    return actions + [lu.include_action(i) for i in stack.compose(options)]
+    return actions + [lu.include_action(i) for i in stack.compose(options, wired)]
 
 
 def _sim_setup(context, package: str) -> list:
     """Start the simulated robot, then the stack against it."""
     arg = lu.performer(context)
-    options, notes = lu.resolve(arg, package, sim=True)
+    options, wired, notes = lu.resolve(arg, package, sim=True)
     rviz = bringup.truthy(arg('rviz'))
     simulator = stack.sim_include(options, arg('world'), arg('scenario'), rviz)
-    return [*notes, *(lu.include_action(i) for i in [simulator, *stack.compose(options)])]
+    includes = [simulator, *stack.compose(options, wired)]
+    return [*notes, *(lu.include_action(i) for i in includes)]

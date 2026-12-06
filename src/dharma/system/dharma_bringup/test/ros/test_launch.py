@@ -172,7 +172,7 @@ def test_robot_reads_the_environment_and_sim_does_not(packages, monkeypatch):
     monkeypatch.setenv('ROBOT_NS', 'r2')
     assert declared(product_launch.robot(PRODUCT))['robot_ns'] == 'r2'
     assert '/r2/battery:0.5:0' in health_topics(robot())
-    assert declared(product_launch.sim(PRODUCT))['robot_ns'] == 'robot'
+    assert declared(product_launch.sim(PRODUCT))['robot_ns'] == ''  # the robot file's
     assert '/robot/battery:0.5:0' in health_topics(sim())
 
 
