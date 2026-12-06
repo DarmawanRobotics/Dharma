@@ -50,9 +50,9 @@ What the launch does:
    reason); the start line names the described LiDARs and odometry method. A field that must be
    measured (`base_height`, the footprint and the limits, `bringup.MEASURED`) and is missing from
    `robot_params` stops the launch too; the error names every missing one. The launch still
-   follows `robot_ns`, a set `odometry` and a `Twist` command: it warns when `robot.driver.namespace`,
-   a driver topic (resolved: `/<namespace>/cmd_vel`, `odom`, `battery`), `cmd_vel_type` or
-   `robot.odometry.method` say otherwise (empty method equals `external`; the simulator's
+   follows `robot_ns` and a set `odometry`: it warns when `robot.driver.namespace`, a driver
+   topic (resolved: `/<namespace>/cmd_vel`, `odom`, `battery`) or `robot.odometry.method` say
+   otherwise (empty method equals `external`; the simulator's
    odometry is not compared), and it names every set parameter of the `bringup` section as not
    used yet (start those drivers elsewhere, e.g. with `robot_driver`). The template's
    `config/robot.yaml` has none of the measured fields, so `robot.launch.py` does not launch

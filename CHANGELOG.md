@@ -13,11 +13,11 @@ versions follow [SemVer](https://semver.org).
   LiDARs and the described odometry method. `robot.launch.py` derives the sensor, estimator and
   frame parameters from it (see Changed). The launch warns where it does not follow the file: a
   `robot.driver.namespace` other than `robot_ns`, a driver topic other than `/<robot_ns>/cmd_vel`,
-  `odom` or `battery`, `cmd_vel_type: twist_stamped` (the mux publishes `Twist`), a set `odometry`
-  argument other than `robot.odometry.method` (empty equals `external`; not compared in the
-  simulator), and every set parameter of the `bringup` section (drivers and launch files written
-  there are not started yet). The guide's Robot Profile page documents the format; three example
-  robots sit in the bringup's test data.
+  `odom` or `battery`, a set `odometry` argument other than `robot.odometry.method` (empty equals
+  `external`; not compared in the simulator), and every set parameter of the `bringup` section
+  (drivers and launch files written there are not started yet). The guide's Robot Profile page
+  documents the format; three example robots sit in the bringup's test data. The command type
+  `cmd_vel_type` draws no warning: the mux publishes `Twist` or `TwistStamped` as the file says.
 - `dharma_bringup` in `dharma.repos`, in the `system` layer: the composition of the stack as its
   own package, which the template's thin launch files will use next. The guide's repository table
   lists it, and the token step of the product guide says that a token made for selected

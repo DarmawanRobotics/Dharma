@@ -213,11 +213,11 @@ own parameters.
 
 The driver topics still follow `robot_ns`. The launch warns at start where it does not follow
 the file: when `driver.namespace` differs from `robot_ns`, when a driver topic differs from
-`/<robot_ns>/cmd_vel`, `odom` or `battery`, when `cmd_vel_type` is `twist_stamped` (the mux
-publishes `Twist`), when a set `odometry` argument differs from `odometry.method` (empty equals
-`external`), and for every set parameter of the `bringup` section, which no launch reads yet:
-the drivers and launch files written there are not started, start them elsewhere (for example
-with `robot_driver`).
+`/<robot_ns>/cmd_vel`, `odom` or `battery`, when a set `odometry` argument differs from
+`odometry.method` (empty equals `external`), and for every set parameter of the `bringup`
+section, which no launch reads yet: the drivers and launch files written there are not started,
+start them elsewhere (for example with `robot_driver`). `cmd_vel_type` draws no warning: the
+control mux publishes `cmd_vel` as `Twist` or `TwistStamped`, as the file says.
 Robots with two RoboSense Airy, three Livox Mid-360 or one Ouster are described in
 `src/robot_bringup/test/unit/data/`.
 

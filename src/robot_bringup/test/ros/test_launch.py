@@ -196,7 +196,7 @@ def test_robot_file_facts_the_launch_does_not_use_are_flagged(packages, tmp_path
     actions = load_launch('robot.launch.py').launch_setup(context(robot_params=str(robot)))
     notes = [text(a.msg) for a in actions if isinstance(a, LogInfo)]
     assert any('robot.driver.namespace ""' in n and 'robot_ns:=robot' in n for n in notes), notes
-    assert any('robot.driver.cmd_vel_type "twist_stamped"' in n for n in notes), notes
+    assert not [n for n in notes if 'cmd_vel_type' in n], notes  # the mux publishes either type
     assert any('"bringup" run: not used yet' in n for n in notes), notes
     shipped = load_launch('robot.launch.py').launch_setup(context(robot_params=template_robot))
     assert not [a for a in shipped if isinstance(a, LogInfo) and 'robot file' in text(a.msg)]
