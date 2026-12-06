@@ -91,6 +91,14 @@ class CommandConfig:
     call_timeout_sec: float = param(
         2.0, min=0.1, max=60.0, unit='s', live=False, doc='a service answer is awaited this long'
     )
+    long_call_timeout_sec: float = param(
+        65.0,
+        min=1.0,
+        max=85.0,
+        unit='s',
+        live=False,
+        doc='the same for record_tags, which answers after its recording',
+    )
 
 
 @dataclass(frozen=True)

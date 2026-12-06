@@ -9,7 +9,7 @@ from std_srvs.srv import Trigger
 from dharma_bridge.core.commands import Ledger
 from dharma_bridge.core.drive import mode_refusal
 from dharma_bridge.core.estop import DONE, ENGAGE, FAILED, EstopJob, release_refusal
-from dharma_bridge.utils import navigation
+from dharma_bridge.utils import estimation, navigation
 from dharma_bridge.utils.clients import Chain, Clients, Step
 from dharma_bridge.utils.routes import Routes
 from dharma_interfaces.srv import SetMode
@@ -44,10 +44,12 @@ class Commands:
         self._handlers.update(navigation.handlers(self, self.speed))
         self.routes = Routes(node, self, link, config)
         self._handlers.update(self.routes.handlers())
+        self._handlers.update(estimation.handlers(self, cmd_cfg.long_call_timeout_sec))
 
     def offered(self) -> list:
-        """Return the command names for the welcome."""
-        return list(self._handlers)
+        """Return the command names for the welcome; trip_reset only with a trip meter."""
+        hidden = () if self._inputs.trip is not None else (estimation.TRIP_RESET,)
+        return [name for name in self._handlers if name not in hidden]
 
     def reset(self):
         """Forget the answers and the running commands (a new session)."""
@@ -99,9 +101,9 @@ class Commands:
         """Send and remember the termination of a command."""
         self._link.send(self.ledger.finish(cid, ok, msg, data))
 
-    def chain(self, cid: int, steps: list, now: float, data=None, done=None):
+    def chain(self, cid: int, steps: list, now: float, data=None, done=None, timeout=None):
         """Run service calls in turn; answer with the last result after done(ok, response)."""
-        timeout = self._cfg.commands.call_timeout_sec
+        timeout = self._cfg.commands.call_timeout_sec if timeout is None else timeout
 
         def poll(job: Chain, at: float) -> bool:
             result = job.poll(at)

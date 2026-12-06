@@ -13,8 +13,8 @@ DharmaController app, as one remote source of the control mux.**
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 [Node](#node) · [Session](#session) · [Driving](#driving) · [Navigation](#navigation) ·
-[Routes](#routes) · [E-stop](#e-stop) · [Security](#security) · [Parameters](#parameters) ·
-[Launch](#launch) · [Build](#build) · [Docs](docs/README.md)
+[Routes](#routes) · [Localization](#localization) · [E-stop](#e-stop) · [Security](#security) ·
+[Parameters](#parameters) · [Launch](#launch) · [Build](#build) · [Docs](docs/README.md)
 
 </div>
 
@@ -50,6 +50,8 @@ sends the robot state to the live session at `telemetry.state_hz` (10 Hz).
 | `route/start`, `route/stop`                                 | `std_srvs/Trigger`                         | `record_start`, `record_stop` (client)                |
 | `route/mark_stop_point`                                     | `dharma_interfaces/MarkStopPoint`          | `mark_stop` (client)                                  |
 | `navigation/load_path`                                      | `dharma_interfaces/LoadPath`               | `load_route` (client)                                 |
+| `localization/start`, `localization/record_tags`            | `std_srvs/Trigger`                         | `localize`, `record_tags` (client)                    |
+| `odometry/trip_reset`                                       | `std_srvs/Trigger`                         | `trip_reset` (client)                                 |
 
 State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav_msg`,
 `localization`, `battery`, `cmd`, `health`, `speed`, `trip`, `recording`. Added for a later app:
@@ -83,7 +85,8 @@ State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav
   with `unknown command`. Every command except `estop` is refused while `control/status` is
   missing or stale. Offered today: `estop`, `estop_release`, `set_mode`, `nav_start`, `nav_stop`,
   `nav_pause`, `nav_resume`, `nav_speed`, `record_start`, `record_stop`, `mark_stop`,
-  `list_routes`, `route_info`, `load_route`, `get_route`.
+  `list_routes`, `route_info`, `load_route`, `get_route`, `localize`, `record_tags`, and
+  `trip_reset` while the trip meter publishes `odometry/trip`.
 - **Discovery.** `{"t":"discover"}` is answered with a clear-text beacon (name, model, battery,
   mode, who drives) while `link.discovery` is true. A v1 `hello` is answered with the v1
   `denied`, at most once per second per address. The bridge speaks v2 only.
@@ -148,6 +151,16 @@ loader.
   `navigation/waypoints`: to a new session, on every change, and on `get_route`.
 - Not reported yet: `mission` (route name and laps), which `navigation/status` does not carry.
 
+## Localization
+
+- `localize` calls `localization/start`: localize from a tag in view.
+- `record_tags` calls `localization/record_tags`, which answers only after its recording
+  (`record_duration_sec` of the localization node, up to 60 s); it is awaited
+  `commands.long_call_timeout_sec` (65 s) instead of `commands.call_timeout_sec`.
+- `trip_reset` calls `odometry/trip_reset`. It is offered in the welcome only when the bridge
+  has received `odometry/trip`, that is when the trip meter of the odometry monitor is on; the
+  app then shows the reset.
+
 ## E-stop
 
 `estop` is accepted on the live session in any mode, also while `control/status` is stale. In
@@ -199,30 +212,31 @@ also reads the shared `robot.*` profile (limits, kinematics, frames).
 <details>
 <summary><b>bridge_node</b></summary>
 
-| Parameter                     | Default                     |                                                              |
-| ----------------------------- | --------------------------- | ------------------------------------------------------------ |
-| `link.port`                   | `9870`                      | UDP port                                                     |
-| `link.bind_address`           | `0.0.0.0`                   | address to listen on                                         |
-| `link.station_address`        | `1`                         | common address of this robot (1..65534)                      |
-| `link.key_file`               | `~/.dharma/bridge/key`      | 32-byte key as 64 hex digits, mode 0600, required            |
-| `link.password_file`          | `~/.dharma/bridge/password` | session password, mode 0600, required                        |
-| `link.session_timeout_sec`    | `3.0`                       | the live session ends after this silence [s]                 |
-| `link.busy_window_sec`        | `3.0`                       | another handheld is told busy while the driver was heard [s] |
-| `link.handshake_waiting_max`  | `8`                         | handshakes kept waiting for their session open               |
-| `link.handshake_patience_sec` | `10.0`                      | how long a handshake waits [s]                               |
-| `link.discovery`              | `true`                      | answer discovery broadcasts with a beacon                    |
-| `link.robot_name`             | `''`                        | name in the beacon and welcome; empty: `robot.name`          |
-| `link.robot_kind`             | `''`                        | robot model the app shows (go2, l1w, ...)                    |
-| `drive.source`                | `handheld`                  | remote source name; must be in the mux `remote_sources`      |
-| `drive.joy_timeout_sec`       | `0.3`                       | one zero after this stick silence [s]                        |
-| `drive.status_timeout_sec`    | `1.5`                       | an older `control/status` is stale [s]                       |
-| `drive.reorder_grace_sec`     | `0.25`                      | late APDUs are taken this long [s]                           |
-| `drive.preempt_sources`       | `[]`                        | remote sources the handheld may take the robot from          |
-| `telemetry.state_hz`          | `10.0`                      | robot state rate [Hz]                                        |
-| `telemetry.route_max_points`  | `600`                       | route points sent; stop points always kept                   |
-| `commands.sites_dir`          | `~/dharma/map`              | one directory per site (routes)                              |
-| `commands.follower_node`      | `path_follower_node`        | node whose `speed.cruise` `nav_speed` sets                   |
-| `commands.call_timeout_sec`   | `2.0`                       | a service answer is awaited this long [s]                    |
+| Parameter                        | Default                     |                                                                   |
+| -------------------------------- | --------------------------- | ----------------------------------------------------------------- |
+| `link.port`                      | `9870`                      | UDP port                                                          |
+| `link.bind_address`              | `0.0.0.0`                   | address to listen on                                              |
+| `link.station_address`           | `1`                         | common address of this robot (1..65534)                           |
+| `link.key_file`                  | `~/.dharma/bridge/key`      | 32-byte key as 64 hex digits, mode 0600, required                 |
+| `link.password_file`             | `~/.dharma/bridge/password` | session password, mode 0600, required                             |
+| `link.session_timeout_sec`       | `3.0`                       | the live session ends after this silence [s]                      |
+| `link.busy_window_sec`           | `3.0`                       | another handheld is told busy while the driver was heard [s]      |
+| `link.handshake_waiting_max`     | `8`                         | handshakes kept waiting for their session open                    |
+| `link.handshake_patience_sec`    | `10.0`                      | how long a handshake waits [s]                                    |
+| `link.discovery`                 | `true`                      | answer discovery broadcasts with a beacon                         |
+| `link.robot_name`                | `''`                        | name in the beacon and welcome; empty: `robot.name`               |
+| `link.robot_kind`                | `''`                        | robot model the app shows (go2, l1w, ...)                         |
+| `drive.source`                   | `handheld`                  | remote source name; must be in the mux `remote_sources`           |
+| `drive.joy_timeout_sec`          | `0.3`                       | one zero after this stick silence [s]                             |
+| `drive.status_timeout_sec`       | `1.5`                       | an older `control/status` is stale [s]                            |
+| `drive.reorder_grace_sec`        | `0.25`                      | late APDUs are taken this long [s]                                |
+| `drive.preempt_sources`          | `[]`                        | remote sources the handheld may take the robot from               |
+| `telemetry.state_hz`             | `10.0`                      | robot state rate [Hz]                                             |
+| `telemetry.route_max_points`     | `600`                       | route points sent; stop points always kept                        |
+| `commands.sites_dir`             | `~/dharma/map`              | one directory per site (routes)                                   |
+| `commands.follower_node`         | `path_follower_node`        | node whose `speed.cruise` `nav_speed` sets                        |
+| `commands.call_timeout_sec`      | `2.0`                       | a service answer is awaited this long [s]                         |
+| `commands.long_call_timeout_sec` | `65.0`                      | the same for `record_tags`, which answers after its recording [s] |
 
 </details>
 

@@ -51,6 +51,22 @@ def secret_params(tmp_path) -> list:
     ]
 
 
+class StackHelper:
+    """The fake stack's node, refusing new entities while an executor spins it (Foxy segfaults)."""
+
+    GUARDED = ('create_publisher', 'create_subscription', 'create_service', 'create_client')
+    GUARDED += ('create_timer',)
+
+    def __init__(self, node):
+        self.node = node
+        self.spinning = False
+
+    def __getattr__(self, name: str):
+        if self.spinning and name in self.GUARDED:
+            raise RuntimeError('create stack entities inside rig.paused()')
+        return getattr(self.node, name)
+
+
 class Rig:
     """The bridge in namespace /<name>, a fake stack publishing its inputs, one handheld socket."""
 
@@ -70,7 +86,7 @@ class Rig:
             *overrides,
         ]
         self.node = BridgeNode(namespace=self.ns, parameter_overrides=params)
-        self.helper = rclpy.create_node(f'{name}_stack', namespace=self.ns)
+        self.helper = StackHelper(rclpy.create_node(f'{name}_stack', namespace=self.ns))
         h = self.helper
         self.control = h.create_publisher(ControlStatus, 'control/status', LATCHED)
         self.nav = h.create_publisher(NavigationStatus, 'navigation/status', LATCHED)
@@ -80,14 +96,29 @@ class Rig:
         self.battery = h.create_publisher(BatteryState, 'battery', SENSOR)
         self.cmd = h.create_publisher(Twist, 'cmd_vel', COMMAND)
         self.remote_cmd = Collector(h, Twist, 'control/remote/handheld/cmd_vel', COMMAND)
-        self.executor = SingleThreadedExecutor()
-        self.executor.add_node(self.node)
-        self.executor.add_node(h)
-        self.spinner = Spinner(self.executor)
+        self._spin([self.node, h.node])
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind(('127.0.0.1', 0))
         self.sock.settimeout(0.05)
         self.address = self.sock.getsockname()
+
+    def _spin(self, nodes):
+        self.executor = SingleThreadedExecutor()
+        for node in nodes:
+            self.executor.add_node(node)
+        self.spinner = Spinner(self.executor)
+        self.helper.spinning = True
+
+    @contextlib.contextmanager
+    def paused(self):
+        """Stop spinning while the test adds stack entities, then spin again."""
+        nodes = list(self.executor.get_nodes())
+        self.spinner.stop()
+        self.helper.spinning = False
+        try:
+            yield
+        finally:
+            self._spin(nodes)
 
     def send(self, data: bytes):
         self.sock.sendto(data, ('127.0.0.1', self.port))
@@ -170,15 +201,16 @@ class FakeMux:
         self.reasons: list = []
         self.requests: list = []
         self.engage_calls = 0
-        h = rig.helper
-        h.create_subscription(String, 'control/estop_request', self._on_request, EVENTS)
-        h.create_service(Trigger, 'control/estop/engage', self._on_engage)
-        h.create_service(SetMode, 'control/set_mode', self._on_set_mode)
-        h.create_service(Trigger, 'control/estop/release', self._on_release)
         self.release_calls = 0
         self.set_modes: list = []
         self.sources = ('handheld', 'dashboard')
-        self._timer = h.create_timer(0.5, self.publish)
+        h = rig.helper
+        with rig.paused():
+            h.create_subscription(String, 'control/estop_request', self._on_request, EVENTS)
+            h.create_service(Trigger, 'control/estop/engage', self._on_engage)
+            h.create_service(SetMode, 'control/set_mode', self._on_set_mode)
+            h.create_service(Trigger, 'control/estop/release', self._on_release)
+            self._timer = h.create_timer(0.5, self.publish)
         self.publish()
 
     def publish(self):
@@ -238,8 +270,9 @@ class FakeNavigation:
         from std_srvs.srv import Trigger
 
         self.calls: list = []
-        for name in names:
-            rig.helper.create_service(Trigger, f'navigation/{name}', self._answer(name))
+        with rig.paused():
+            for name in names:
+                rig.helper.create_service(Trigger, f'navigation/{name}', self._answer(name))
 
     def _answer(self, name: str):
         def answer(_request, response):
@@ -266,13 +299,14 @@ class FakeRoutes:
         self.calls: list = []
         self.recording = False
         h = rig.helper
-        self.site_pub = h.create_publisher(SiteStatus, 'site/status', LATCHED)
-        self.saved_pub = h.create_publisher(String, 'route/saved', EVENTS)
-        self.waypoints_pub = h.create_publisher(WaypointPath, 'navigation/waypoints', LATCHED)
-        h.create_service(Trigger, 'route/start', self._on_start)
-        h.create_service(Trigger, 'route/stop', self._on_stop)
-        h.create_service(MarkStopPoint, 'route/mark_stop_point', self._on_mark)
-        h.create_service(LoadPath, 'navigation/load_path', self._on_load)
+        with rig.paused():
+            self.site_pub = h.create_publisher(SiteStatus, 'site/status', LATCHED)
+            self.saved_pub = h.create_publisher(String, 'route/saved', EVENTS)
+            self.waypoints_pub = h.create_publisher(WaypointPath, 'navigation/waypoints', LATCHED)
+            h.create_service(Trigger, 'route/start', self._on_start)
+            h.create_service(Trigger, 'route/stop', self._on_stop)
+            h.create_service(MarkStopPoint, 'route/mark_stop_point', self._on_mark)
+            h.create_service(LoadPath, 'navigation/load_path', self._on_load)
         self.site(site)
 
     def site(self, name: str):
