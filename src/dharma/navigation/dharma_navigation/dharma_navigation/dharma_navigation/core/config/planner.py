@@ -89,7 +89,7 @@ class PlannerConfig:
         min=0.0,
         max=30.0,
         unit='s',
-        doc='go_to / plan wait this long for a fresh robot pose before refusing',
+        doc='go_to, plan and a replan wait this long for a fresh robot pose before refusing',
     )
     publish_costmap: bool = param(False, doc='planner/costmap for RViz (debug)')
     status_hz: float = param(2.0, min=0.1, max=50.0, unit='Hz', doc='planner/status while active')
