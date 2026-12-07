@@ -12,6 +12,7 @@ from dharma_utils.config import build
 from dharma_utils.io import expand
 
 PACKAGE = 'dharma_sim'
+NODE = 'sim_robot_node'
 DEFAULT_WORLD = 'mall_loop'
 ROBOT_FILE = 'robot.yaml'  # config/robot.yaml: the simulated robot's profile
 SIM_FILE = 'sim.yaml'  # config/sim.yaml: sim_robot_node's defaults, the sensor's names among them
@@ -48,9 +49,38 @@ def _dotted(values: dict, prefix: str = '') -> dict:
     return out
 
 
-def sim_config() -> SimConfig:
-    """Return the simulator's configuration as its shipped config/sim.yaml sets it."""
-    path = os.path.join(get_package_share_directory(PACKAGE), 'config', SIM_FILE)
-    with open(path, encoding='utf-8') as f:
-        data = yaml.safe_load(f)
-    return build(SimConfig, _dotted(data['/**/sim_robot_node']['ros__parameters']))
+def node_sections(data, prefix: str = '') -> dict:
+    """Return a file's sections by the name rcl gives them (nested keys joined with '/')."""
+    found = {}
+    for key, value in data.items() if isinstance(data, dict) else ():
+        name = f'{prefix.rstrip("/")}/{str(key).lstrip("/")}' if prefix else str(key)
+        if isinstance(value, dict) and 'ros__parameters' in value:
+            found[name] = value
+        elif isinstance(value, dict):
+            found.update(node_sections(value, name))
+    return found
+
+
+def matches(pattern: list[str], name: list[str]) -> bool:
+    """Return whether the tokens of a section name match a node's ('*' one, '**' any number)."""
+    if not pattern:
+        return not name
+    if pattern[0] == '**':
+        return any(matches(pattern[1:], name[i:]) for i in range(len(name) + 1))
+    return bool(name) and pattern[0] in ('*', name[0]) and matches(pattern[1:], name[1:])
+
+
+def sim_config(files=(), namespace: str = '') -> SimConfig:
+    """Return the simulator's configuration: config/sim.yaml, then the files the launch passes."""
+    # the launch's robot_params (or config/robot.yaml) and params_file, in its order: a product
+    # that renames an output there renames it for the bringup too
+    node = [t for t in f'{namespace.strip("/")}/{NODE}'.split('/') if t]
+    shipped = os.path.join(get_package_share_directory(PACKAGE), 'config', SIM_FILE)
+    values = {}
+    for file in (shipped, *(os.path.expanduser(f.strip()) for f in files if f.strip())):
+        with open(file, encoding='utf-8') as f:
+            sections = node_sections(yaml.safe_load(f))
+        for name, section in sections.items():
+            if matches([t for t in name.split('/') if t], node):
+                values.update(_dotted(section['ros__parameters'] or {}))
+    return build(SimConfig, values)

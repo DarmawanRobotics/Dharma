@@ -44,8 +44,11 @@ dharma_perception (well above `blind.min_points` in the height band).
 
 The topics and frames above are those of [config/sim.yaml](config/sim.yaml) (`lio_topic`,
 `lio_cloud_topic`, `lio_odom_frame`, `lio_body_frame`, `imu_topic`, `lidar.frame`,
-`lidar.imu_frame`), which the launch always passes; `dharma_sim.utils.files.sim_config()` returns
-them for another package (dharma_bringup) instead of the code defaults. The robot description (`robot.*`, see
+`lidar.imu_frame`), which the launch always passes. A product may set them in its
+`robot_params` or `params_file` as well: `dharma_sim.utils.files.sim_config(files, namespace)`
+merges config/sim.yaml with the sections of those files that apply to `sim_robot_node`, in the
+launch's order, so another package (dharma_bringup) reads the names the simulator publishes. Pass
+it the same files and namespace as the launch. The robot description (`robot.*`, see
 [dharma_utils](https://github.com/DarmawanRobotics/dharma_utils)) replaces them where it sets a
 value:
 

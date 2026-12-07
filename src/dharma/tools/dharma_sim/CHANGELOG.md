@@ -15,9 +15,12 @@ follow [SemVer](https://semver.org).
 
 ### Added
 
-- `dharma_sim.utils.files.sim_config()` returns the configuration of the shipped
-  `config/sim.yaml`, so dharma*bringup can read the simulator's names from its file instead of
-  from `SimConfig()` defaults or the `LIO*\*` constants, which a later release empties (A2).
+- `dharma_sim.utils.files.sim_config(files, namespace)` returns the simulator's configuration as
+  the launch gives it: the shipped `config/sim.yaml`, then the `sim_robot_node` sections of the
+  given files (`robot_params`, `params_file`) in order. `dharma_bringup` reads the simulator's
+  names there instead of from `SimConfig()` defaults or the `LIO_*` constants, which a later release
+  empties (A2), and a product that renames an output in its own file renames it for the bringup
+  too.
 - `config/stack.yaml` sets `lidar_sector_node` `input.pointcloud_topic: /cloud_registered_body`
   and `input.frame: livox_frame`, the simulated cloud and LiDAR frame, so perception keeps reading
   the simulator once dharma_perception's defaults name no sensor. The topic is absolute, like the
