@@ -78,23 +78,19 @@ class MotionGuard:
         speed, turn = math.hypot(command.vx, command.vy), abs(command.wz)
         if len(points) == 0 or (speed <= 1e-6 and turn <= 1e-6):
             return False
-        heading = (command.vx, command.vy) if speed > 1e-6 else (0.0, 0.0)
-
-        def arc(cmd: Command, duration: float):
-            dt = duration / ARC_STEPS
-            step, pose = Pose2D(cmd.vx * dt, cmd.vy * dt, cmd.wz * dt), Pose2D(0, 0, 0)
-            for _ in range(ARC_STEPS):
-                pose = pose @ step
-                yield pose.inverse().apply(points)
-
         # braking keeps the curvature: the slower of the two stops sets the extent of the arc
         horizon = lim.reaction_time + max(speed / lim.max_decel, turn / lim.max_yaw_accel) / 2.0
-        if any(covers(fp, local, heading, self.turn_margin) for local in arc(command, horizon)):
-            return True
-        # the unseen points start a gap beyond the body: the leading side is checked over at
-        # least that gap, or a command braking within it would creep into them without end
-        lead = LEAD_M / speed if speed > 1e-6 else 0.0
-        return lead > horizon and any(leads_into(fp, p, heading) for p in arc(command, lead))
+        dt = horizon / ARC_STEPS
+        step, pose = Pose2D(command.vx * dt, command.vy * dt, command.wz * dt), Pose2D(0, 0, 0)
+        heading = (command.vx, command.vy) if speed > 1e-6 else (0.0, 0.0)
+        for _ in range(ARC_STEPS):
+            pose = pose @ step
+            local = pose.inverse().apply(points)
+            if covers(fp, local, heading, self.turn_margin):
+                return True
+        # the unseen points start a gap beyond the body: a command braking within it would creep
+        # into them without end, so its translation is checked over at least LEAD_M
+        return 0.0 < speed * horizon < LEAD_M and leads_into(fp, command, points, LEAD_M)
 
     def limit(
         self, command: Command, points: np.ndarray, blocked: bool, unseen: np.ndarray | None = None

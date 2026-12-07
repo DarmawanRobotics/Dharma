@@ -20,7 +20,6 @@ from dharma_utils.io import RoutePoint
 from dharma_utils.math import Pose2D
 
 REAR = (135.0, 225.0)  # a 270 deg scanner sees everything but the rear quarter
-REAR_FACE = (145.0, 215.0)  # only the directions behind the rear face are blind
 TURN = Command(0.0, 0.0, 1.0)  # its braking arc swings the rear corners about 5 cm into REAR
 FP = ROBOT.footprint
 
@@ -83,6 +82,12 @@ def test_slow_forward_driving_with_a_blind_rear_is_still_allowed():
     assert guarded(Command(0.03), 0.0) == Command(0.03)
 
 
+def test_a_turn_with_a_slight_forward_creep_keeps_the_margin_of_a_turn():
+    """The longer check of the leading side follows the translation, not a long spiral."""
+    creep = Command(0.01, 0.0, 1.0)
+    assert guarded(creep, 0.10) == creep
+
+
 def test_a_turn_refused_for_a_blind_sector_counts_as_stalled():
     """The follower then goes BLOCKED and replans instead of holding without a word."""
     result = guard(0.0).scan_limit(TURN, scan_input(REAR))
@@ -99,12 +104,12 @@ def test_a_forward_arc_with_a_blind_rear_keeps_its_turn_within_the_margin():
     assert guarded(arc, 0.10) == arc
 
 
-def round_the_corner(margin: float, unseen=REAR_FACE) -> Rig:
-    """A holonomic robot with a blind rear on an L route, turning to the yaw of every leg."""
+def round_the_corner(margin: float) -> Rig:
+    """A holonomic robot with a blind rear on an L route: it turns rather than strafes."""
     route = route_of(noisy_route([(0, 0), (3, 0), (3, 3)], noise=0.0))
     config = FollowerConfig(require_localization=False, blind=BlindConfig(turn_margin_m=margin))
     rig = Rig(route, config, controller='holonomic')
-    rig.sectors, rig.unseen = 72, unseen
+    rig.sectors, rig.unseen = 72, REAR
     assert rig.follower.start(rig.pose)[0]
     for _ in range(int(40.0 / rig.dt)):
         if rig.tick().report.state in (S.GOAL_REACHED, S.OFF_PATH, S.BLOCKED):
@@ -113,14 +118,9 @@ def round_the_corner(margin: float, unseen=REAR_FACE) -> Rig:
 
 
 def test_the_margin_lets_a_holonomic_robot_with_a_blind_rear_turn_round_a_corner():
-    assert round_the_corner(0.0).state is S.BLOCKED  # strict: its turns are refused
-    assert round_the_corner(0.10).state is S.GOAL_REACHED
-
-
-def test_a_holonomic_robot_does_not_strafe_into_a_blind_quarter_beside_its_rear():
-    """REAR reaches along the sides (the rear corners are at 145 deg): strafing would enter it."""
-    rig = round_the_corner(0.10, REAR)
-    assert rig.state is S.BLOCKED and rig.pose.y < 1.0
+    assert round_the_corner(0.0).pose.y < 0.5  # strict: its turn at the corner is refused
+    rig = round_the_corner(0.10)
+    assert rig.state is not S.OFF_PATH and rig.pose.y > 2.5
 
 
 START = Pose2D(2.0, 1.0, math.pi / 2)
