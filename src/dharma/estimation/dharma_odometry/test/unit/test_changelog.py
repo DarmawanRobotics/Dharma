@@ -9,8 +9,13 @@ NEEDS = re.compile(r'Needs\s+dharma_utils\s+with\s+[^.]*?`ros\.launch\.(\w+)`')
 
 
 def unreleased() -> str:
+    """The newest entries: [Unreleased], or the latest release when [Unreleased] is empty."""
     text = (ROOT / 'CHANGELOG.md').read_text()
-    return text.split('## [Unreleased]', 1)[1].split('\n## [', 1)[0]
+    sections = text.split('## [Unreleased]', 1)[1].split('\n## [')
+    newest = sections[0]
+    if not newest.strip() and len(sections) > 1:
+        newest = sections[1].split('\n', 1)[1]
+    return newest
 
 
 def launch_calls() -> set:
