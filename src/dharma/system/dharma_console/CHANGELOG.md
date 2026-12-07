@@ -5,6 +5,8 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
 ### Added
 
 - monitor: the Robot panel names who drives: `Mode: REMOTE (<remote_source>)` as before, and
