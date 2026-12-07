@@ -134,11 +134,11 @@ def test_a_field_the_template_marks_required_stops_the_launch_when_empty(
 @template_only
 def test_the_template_names_the_odometry_fields_robot_launch_requires():
     assert set(required()) >= {
-        'odometry.topic',
         'odometry.rate_hz',
         'odometry.world_frame',
         'odometry.body_frame',
     }
+    assert 'odometry.topic' not in required()  # empty: the driver's odom_topic
     assert robot()['odometry']['watch'] is True  # the opt-out is explicit, never the default
 
 
@@ -148,7 +148,7 @@ def test_the_template_with_only_the_lidar_stops_at_the_unwatched_odometry(monkey
     with pytest.raises(bringup.BringupError) as error:
         launch(monkeypatch, robot_file(tmp_path, lidar))
     text = str(error.value)
-    assert 'robot.odometry.topic, world_frame, body_frame, rate_hz' in text
+    assert 'robot.odometry.world_frame, body_frame, rate_hz' in text
     assert 'robot.odometry.watch: false' in text
 
 

@@ -196,7 +196,7 @@ def wire(options: stack.Options, wired: stack.Wired):
     profile, sensors = bringup.robot_description(robot_params)
     notes = []
     if preset is None:  # no preset fills robot.odometry: the robot file must
-        notes = wiring.check_watched(profile.odometry, options.odometry, method)
+        notes = wiring.check_watched(profile, options.odometry, method)
     spec = wiring.read_preset(preset) if preset is not None else None
     wiring.check(profile, sensors, spec)
     out = wiring.derive(profile, sensors, spec)

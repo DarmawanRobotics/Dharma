@@ -9,8 +9,8 @@ versions follow [SemVer](https://semver.org).
 
 - `robot.odometry.watch` (bool, default `true`): `false` declares that the robot runs with its
   odometry unwatched, an explicit opt-out the bringup and health read (dharma_bringup lets
-  `robot.launch.py` start without the odometry topic, rate and frames; dharma_health reports
-  `odometry:unwatched`).
+  `robot.launch.py` start without the odometry rate, frames and topic; dharma_health reports
+  `odometry:unwatched` while it then watches no odometry).
 
 ### Removed
 

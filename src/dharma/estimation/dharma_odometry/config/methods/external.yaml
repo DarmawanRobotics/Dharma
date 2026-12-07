@@ -1,5 +1,6 @@
 # external: no estimator is started here. A simulator or the robot's own estimator publishes
 # the odometry; the robot file (robot.odometry) or odom_topic names what it publishes.
-# robot.launch.py stops while robot.odometry.topic, rate_hz or (mode bridge) world_frame and
-# body_frame are empty, unless robot.odometry.watch is false (logged; health warns).
+# robot.launch.py stops while robot.odometry.rate_hz, (mode bridge) world_frame and body_frame
+# or the topic (empty: the driver's odom_topic) are empty, unless robot.odometry.watch is false
+# (logged; health warns while it watches no odometry).
 description: started elsewhere (a simulator or another estimator); only the monitor runs

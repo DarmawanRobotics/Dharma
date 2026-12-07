@@ -47,8 +47,9 @@ follow [SemVer](https://semver.org).
   reads the method's preset.
 
 - `config/methods/external.yaml` says what the robot file must write for `external`:
-  `robot.odometry.topic`, `rate_hz` and, for `mode: bridge`, the frames (dharma_bringup's
-  `robot.launch.py` stops without them unless `robot.odometry.watch` is false).
+  `robot.odometry.rate_hz`, for `mode: bridge` the frames, and the topic (empty: the driver's
+  `odom_topic`); dharma_bringup's `robot.launch.py` stops without them unless
+  `robot.odometry.watch` is false.
 
 - `odometry.launch.py` starts the estimator its method's descriptor names instead of branching on
   `fast_lio`. `fast_lio` and `external` start the same nodes with the same parameters and

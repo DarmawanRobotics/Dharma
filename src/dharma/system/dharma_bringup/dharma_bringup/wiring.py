@@ -41,23 +41,30 @@ class Wiring:
     warnings: list = field(default_factory=list)  # what the description leaves unwatched
 
 
-def unwatched_odometry(odometry) -> list[str]:
+def unwatched_odometry(profile: RobotProfile) -> list[str]:
     """Return the robot.odometry fields left empty that health and localization need."""
-    # topic and rate_hz: health's rate and staleness rule; the frames: localization's bridge.
-    names = ('topic', 'world_frame', 'body_frame') if odometry.mode == 'bridge' else ('topic',)
-    missing = [n for n in names if not getattr(odometry, n)]
+    # topic (empty: the driver's odom) and rate_hz: health's rate and staleness rule; the frames:
+    # localization's bridge.
+    odometry = profile.odometry
+    missing = [] if odometry.topic or profile.driver.topic('odom') else ['topic']
+    if odometry.mode == 'bridge':
+        missing += [n for n in ('world_frame', 'body_frame') if not getattr(odometry, n)]
     return missing + (['rate_hz'] if odometry.rate_hz <= 0.0 else [])
 
 
-def check_watched(odometry, name: str, method) -> list[str]:
+def check_watched(profile: RobotProfile, name: str, method) -> list[str]:
     """Raise BringupError unless the robot file writes what an estimator without a preset does."""
     # Returns the warnings of robot.odometry.watch: false, the robot file's explicit opt-out.
-    missing = unwatched_odometry(odometry)
-    if not odometry.watch:
-        gaps = f' ({", ".join(missing)} empty)' if missing else ''
+    missing = unwatched_odometry(profile)
+    if not profile.odometry.watch:
+        if not missing:
+            return []
+        health = (
+            ', health reports odometry:unwatched' if {'topic', 'rate_hz'} & set(missing) else ''
+        )
         return [
-            f'robot.odometry.watch is false: the odometry runs unwatched{gaps}, '
-            'health reports odometry:unwatched'
+            f'robot.odometry.watch is false: the odometry runs with {", ".join(missing)} '
+            f'empty{health}'
         ]
     if not missing:
         return []

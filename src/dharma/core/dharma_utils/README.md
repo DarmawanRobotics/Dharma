@@ -102,7 +102,7 @@ sensor sections it is given (every node receives the robot file).
 | `robot.odometry.mode`                                       | `bridge`                     | how odometry reaches localization: `bridge`, `tf` or `topic`              |
 | `robot.odometry.topic`                                      | `""`                         | `nav_msgs/Odometry` of the source; empty: the driver's                    |
 | `robot.odometry.rate_hz`                                    | `0.0`                        | nominal rate; 0: not watched                                              |
-| `robot.odometry.watch`                                      | `true`                       | `false`: run unwatched; `robot.launch.py` takes topic, rate, frames empty |
+| `robot.odometry.watch`                                      | `true`                       | `false`: `robot.launch.py` takes rate, frames, topic empty; health warns  |
 | `robot.odometry.world_frame`, `body_frame`                  | `""`                         | bridge: the estimator's own TF edge                                       |
 | `robot.odometry.urdf_frame`                                 | `""`                         | URDF frame equal to the estimator body; empty: the frame of `imu`         |
 | `robot.odometry.cloud_topic`                                | `""`                         | PointCloud2 for mapping and scan matching; empty: the first LiDAR         |

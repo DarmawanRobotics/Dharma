@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from importlib.metadata import entry_points
 import importlib.util
 import os
@@ -336,12 +337,15 @@ def check_odometry(profile) -> None:
     method = bringup.odometry_methods()[profile.odometry.method or 'external']
     if method.preset:  # the preset writes what its estimator publishes
         return
-    missing = wiring.unwatched_odometry(profile.odometry)
+    odometry = profile.odometry  # the method's publishes stand under the robot file (wire())
+    given = {k: v for k, v in method.publishes.items() if not getattr(odometry, k)}
+    profile = replace(profile, odometry=replace(odometry, **given))
+    missing = wiring.unwatched_odometry(profile)
     if not missing or not profile.odometry.watch:  # watched, or the explicit opt-out
-        wiring.check_watched(profile.odometry, method.name, method)
+        wiring.check_watched(profile, method.name, method)
         return
     with pytest.raises(bringup.BringupError, match=r'robot\.odometry') as error:
-        wiring.check_watched(profile.odometry, method.name, method)
+        wiring.check_watched(profile, method.name, method)
     assert [n for n in missing if n not in str(error.value)] == [], 'names every empty field'
 
 
