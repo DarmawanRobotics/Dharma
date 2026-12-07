@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-import re
 
 from ament_index_python.packages import PackageNotFoundError, get_package_share_directory
 from launch import LaunchContext
@@ -15,8 +14,8 @@ import yaml
 
 from dharma_bringup import stack
 
-# Absolute topics of dharma_rviz's layout that belong to the robot, not to the stack
-RVIZ_ROBOT_TOPICS = {'/robot/robot_description', '/camera/camera/color/image_raw'}
+# The keys of dharma_rviz's layout that hold a topic name
+TOPIC_KEYS = ('Topic', 'Update Topic', 'Description Topic')
 
 
 def pushed(actions, key: str = 'ros_namespace', default='') -> dict:
@@ -76,38 +75,59 @@ def test_robot_takes_stack_ns_from_the_environment_and_sim_does_not(packages, mo
     assert 'stack /r1,' in notes(robot(stack_ns='r1'))[0]
 
 
-def relative_lio(tmp_path) -> str:
-    """Return the stub robot file with the simulated FAST-LIO on its relative default names."""
+def relative_outputs(tmp_path) -> str:
+    """Return the stub robot file with no IMU and FAST-LIO on the simulator's relative names."""
     data = yaml.safe_load((PRODUCT_ROOT / 'config' / 'robot.yaml').read_text())
-    odometry = data['/**']['ros__parameters']['robot']['odometry']
-    odometry['topic'], odometry['cloud_topic'] = '', ''
-    path = tmp_path / 'relative_lio.yaml'
+    robot = data['/**']['ros__parameters']['robot']
+    robot['odometry']['topic'], robot['odometry']['cloud_topic'] = '', ''
+    robot['odometry']['imu'] = ''
+    robot['sensors']['imus'] = []
+    del robot['sensors']['imu']
+    path = tmp_path / 'relative_outputs.yaml'
     path.write_text(yaml.safe_dump(data))
     return str(path)
 
 
 def test_only_the_simulator_runs_with_remaps_under_stack_ns(packages, tmp_path):
-    actions = sim(stack_ns='fleet/r1', robot_params=relative_lio(tmp_path))
+    actions = sim(stack_ns='fleet/r1', robot_params=relative_outputs(tmp_path))
     remaps = pushed(actions, 'ros_remaps', [])
     rules = dict(remaps.pop('dharma_sim'))
     assert rules['Odometry'] == '/Odometry'
     assert rules['cloud_registered_body'] == '/cloud_registered_body'
-    assert rules['/initialpose'] == '/fleet/r1/initialpose'
+    assert rules['livox/imu'] == '/livox/imu'  # dharma_sim's IMU when none is described
     assert not any(remaps.values()), remaps
     assert not any(pushed(sim(), 'ros_remaps', []).values())
 
 
-def test_absolute_lio_names_of_the_robot_file_are_not_remapped(packages):
+def test_absolute_names_of_the_robot_file_are_not_remapped(packages):
     rules = dict(pushed(sim(stack_ns='r1'), 'ros_remaps', [])['dharma_sim'])
     assert '/Odometry' not in rules and 'Odometry' not in rules  # the stub's: /Odometry
-    assert rules['/map'] == '/r1/map'
+    assert '/livox/imu' not in rules and 'livox/imu' not in rules  # the stub's: /livox/imu
 
 
-def test_every_stack_topic_of_the_rviz_layout_is_remapped():
+def test_rviz_reads_the_stack_under_stack_ns_and_the_robot_at_its_own_names(packages):
+    rules = dict(pushed(sim(stack_ns='r1'), 'ros_remaps', [])['dharma_sim'])
+    assert {t: rules.get(t) for t in stack.RVIZ_ROBOT_TOPICS} == {
+        t: f'/{t}' for t in stack.RVIZ_ROBOT_TOPICS
+    }
+    assert 'map' not in rules and '/map' not in rules  # relative in the layout: under /r1
+
+
+def layout_topics(node) -> set[str]:
+    """Return every topic name a dharma_rviz layout (parsed YAML) names."""
+    if isinstance(node, list):
+        return {t for item in node for t in layout_topics(item)}
+    if not isinstance(node, dict):
+        return set()
+    found = {v['Value'] for k, v in node.items() if k in TOPIC_KEYS and isinstance(v, dict)}
+    return {t for t in found if t} | {t for v in node.values() for t in layout_topics(v)}
+
+
+def test_the_rviz_layout_is_relative_and_names_the_robot_topics():
     try:
         share = get_package_share_directory('dharma_rviz')
     except PackageNotFoundError:
         pytest.skip('dharma_rviz is not installed')
-    text = (Path(share) / 'rviz' / 'robot.rviz').read_text()
-    topics = set(re.findall(r'^\s*Value: (/[\w/]+)$', text, re.M))
-    assert topics - RVIZ_ROBOT_TOPICS == set(stack.RVIZ_TOPICS)
+    topics = layout_topics(yaml.safe_load((Path(share) / 'rviz' / 'robot.rviz').read_text()))
+    assert not [t for t in topics if t.startswith('/')], sorted(topics)
+    assert set(stack.RVIZ_ROBOT_TOPICS) <= topics, sorted(topics)

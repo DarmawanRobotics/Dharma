@@ -221,3 +221,15 @@ def test_the_simulated_lio_outputs_reach_the_stack(stack_under_ns):
         assert probe.count_publishers(topic) >= 1, f'nobody publishes {topic}; see {root}'
         assert probe.count_subscribers(topic) >= 1, f'nobody reads {topic}; see {root}'
         assert probe.count_publishers(f'/{NS}{topic}') == 0, f'/{NS}{topic}'
+
+
+def test_the_simulated_imu_reaches_the_odometry_monitor(stack_under_ns):
+    # dharma_sim's robot file describes no IMU: the simulator publishes on its relative livox/imu
+    probe, process, root = stack_under_ns
+    wait_for(probe, expected(), process)
+    assert probe.count_publishers('/livox/imu') >= 1, f'nobody publishes /livox/imu; see {root}'
+    assert probe.count_publishers(f'/{NS}/livox/imu') == 0, f'/{NS}/livox/imu'
+    monitor = f'/{NS}/{stack.COMPONENTS["odometry"][2][0]}'
+    topic = get(probe, monitor, ['imu_topic'])['imu_topic']
+    if topic:  # empty: the monitor has no tilt check, wherever the IMU is
+        assert probe.count_publishers(topic) >= 1, f'{monitor} reads {topic}; see {root}'

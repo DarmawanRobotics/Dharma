@@ -105,13 +105,9 @@ ESTIMATOR_NODES = {'fast_lio': ('fastlio_mapping_node',)}  # leg_kilo names its 
 SIM = ('dharma_sim', 'sim.launch.py', ('sim_robot_node',))
 # The simulated FAST-LIO outputs (relative in dharma_sim); real FAST-LIO publishes them absolute
 LIO_OUTPUTS = ('Odometry', 'cloud_registered_body')
-# The stack's absolute topics in dharma_rviz's layout: under stack_ns, RViz is remapped to them
-RVIZ_TOPICS = (
-    '/map', '/map_updates', '/planner/costmap', '/planner/costmap_updates', '/planner/path',
-    '/navigation/path', '/navigation/path_raw', '/navigation/markers',
-    '/navigation/route_markers', '/navigation/avoidance_markers', '/perception/obstacles',
-    '/localization/tag_markers', '/initialpose', '/goal_pose', '/clicked_point',
-)  # fmt: skip
+# The robot's topics in dharma_rviz's (relative) layout: under stack_ns, RViz reads them at the
+# root, where they are without stack_ns; its stack topics follow RViz into stack_ns
+RVIZ_ROBOT_TOPICS = ('robot_description', 'camera/camera/color/image_raw')
 PARAMETER_ONLY = ('odometry_gate',)  # reads the files, then exits (wait_still)
 
 
@@ -204,13 +200,13 @@ def sim_include(o: Options, world: str = '', scenario: str = '', rviz: bool = Fa
     return Include(package, launch_file, non_empty(args))
 
 
-def sim_remaps(stack_ns: str, lio=LIO_OUTPUTS) -> tuple:
-    """Return the simulator's remaps under stack_ns: LIO outputs absolute, RViz into stack_ns."""
+def sim_remaps(stack_ns: str, outputs=LIO_OUTPUTS) -> tuple:
+    """Return the simulator's remaps under stack_ns: its outputs and RViz's robot topics at /."""
     # Remaps of the include, not Include arguments: they hold under stack_ns only (H10)
     if not stack_ns:
         return ()
-    outputs = tuple((t, f'/{t}') for t in lio if t and not t.startswith('/'))
-    return outputs + tuple((t, f'/{stack_ns}{t}') for t in RVIZ_TOPICS)
+    topics = (*outputs, *RVIZ_ROBOT_TOPICS)
+    return tuple((t, f'/{t}') for t in topics if t and not t.startswith('/'))
 
 
 def node_names(o: Options, sim: bool = False) -> list[str]:

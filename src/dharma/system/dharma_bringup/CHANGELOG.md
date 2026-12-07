@@ -33,13 +33,14 @@ versions follow [SemVer](https://semver.org).
   package launch and dharma_sim's runs after `PushRosNamespace`, and health expects the nodes under
   it. The robot driver keeps its own namespace (`robot_ns`), and the odometry gate (`wait_still`,
   the estimator's launch prefix) stays at the root (on Foxy `dharma_odometry`'s launch hands it
-  copies for `/odometry_gate`). In `sim` the simulator's FAST-LIO outputs stay absolute
-  (`/Odometry`, `/cloud_registered_body`, as real FAST-LIO publishes them, where mapping and health
-  read them), and RViz's stack topics (`/map`, `/initialpose`, `/goal_pose`, ...) are remapped into
-  the namespace. A value that is not a ROS namespace stops the launch. The namespace separates node
-  names and relative topics only: `/tf`, `/tf_static`, the frames and absolute sensor and estimator
-  topics (`/Odometry`, `/cloud_registered_body`) stay shared, so two robots on one network still
-  need separate `ROS_DOMAIN_ID`s.
+  copies for `/odometry_gate`). In `sim` the simulator's FAST-LIO outputs and IMU stay absolute
+  (`/Odometry`, `/cloud_registered_body`, `/livox/imu`, as a real robot publishes them, where
+  mapping, health and the odometry monitor read them). RViz follows the stack into the namespace
+  (dharma_rviz's layout is relative), and reads the robot's topics (`robot_description`, the
+  camera image) at the root. A value that is not a ROS namespace stops the launch. The namespace
+  separates node names and relative topics only: `/tf`, `/tf_static`, the frames and absolute
+  sensor and estimator topics (`/Odometry`, `/cloud_registered_body`, `/livox/imu`) stay shared,
+  so two robots on one network still need separate `ROS_DOMAIN_ID`s.
 
 ### Changed
 

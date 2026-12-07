@@ -72,6 +72,20 @@ def sim_defaults() -> dict:
     return {**SIM_DEFAULTS, 'sites_dir': SITES_DIR}
 
 
+def sim_outputs(robot_params: str) -> tuple[str, str, str]:
+    """Return the simulator's FAST-LIO odometry, cloud and IMU topics for the robot file."""
+    from dharma_sim.core.config import SimConfig  # imported here, like sim_defaults()
+    from dharma_sim.core.interfaces import described_imu
+
+    profile, sensors = bringup.robot_description(robot_params)
+    lio, imu = profile.odometry, described_imu(profile, sensors)
+    return (
+        lio.topic or stack.LIO_OUTPUTS[0],
+        lio.cloud_topic or stack.LIO_OUTPUTS[1],
+        imu[1].topic if imu else SimConfig().imu_topic,
+    )
+
+
 def _check_defaults(launch: str, names: list, defaults: dict) -> None:
     """Fail on a keyword default that names no argument of the launch (a typo)."""
     unknown = sorted(set(defaults) - set(names))
@@ -104,10 +118,8 @@ def _sim_setup(context, package: str) -> list:
     arg = lu.performer(context)
     options, wired, notes = lu.resolve(arg, package, sim=True)
     rviz = bringup.truthy(arg('rviz'))
-    lio = bringup.robot_description(options.robot_params)[0].odometry  # the simulated FAST-LIO
-    outputs = (lio.topic or stack.LIO_OUTPUTS[0], lio.cloud_topic or stack.LIO_OUTPUTS[1])
     simulator = stack.sim_include(options, arg('world'), arg('scenario'), rviz)
-    remaps = stack.sim_remaps(options.stack_ns, outputs)
+    remaps = stack.sim_remaps(options.stack_ns, sim_outputs(options.robot_params))
     return [
         *notes,
         lu.include_action(simulator, options.stack_ns, remaps),
