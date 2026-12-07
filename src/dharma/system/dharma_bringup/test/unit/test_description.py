@@ -56,6 +56,7 @@ def test_odometry():
     with pytest.raises(BringupError, match=r'robot\.odometry\.method'):
         bringup.resolve_odometry('', 'slam')
     assert bringup.described_method(str(CONFIG / 'robot.yaml')) == 'fast_lio'
+    assert bringup.described_method(str(DATA / 'ouster1.yaml')) == ''
 
 
 @pytest.mark.parametrize(('value', 'described'), [('leg_kilo', ''), ('', 'leg_kilo')])
@@ -63,7 +64,6 @@ def test_leg_kilo_was_dropped(value, described):
     # Owner decision 'drop Leg-KILO': the launch names it instead of listing the methods.
     with pytest.raises(BringupError, match=r'Leg-KILO was dropped: .*external'):
         bringup.resolve_odometry(value, described)
-    assert bringup.described_method(str(DATA / 'ouster1.yaml')) == ''
 
 
 def test_the_product_describes_one_lidar_and_its_estimator():
