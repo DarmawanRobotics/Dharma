@@ -252,7 +252,9 @@ follower starts over on a new route from where the robot is.
   shift stays on the route meanwhile, and there it takes only the seen sectors for obstacles: the
   unseen points move with the robot and made it shift, or stop it, beside the route for nothing;
   the guard still keeps the body out of them. Away from corners path shift counts them, so it
-  commits to no offset the guard would refuse.
+  commits to no offset the guard would refuse. No detour starts within that lookahead of a corner,
+  before or past it (along the whole of a curve tighter than about 4 m radius): the robot waits for
+  an obstacle there until it goes `BLOCKED` and replans.
   With `blind.turn_margin_m: 0.0` no turn may swing the body into it, and a rectangular robot does
   not turn in place there. With no sector with data the scan is blind.
 - **Command shaper**: robot envelope (x and y scaled together, `vy = 0` for diff robots),

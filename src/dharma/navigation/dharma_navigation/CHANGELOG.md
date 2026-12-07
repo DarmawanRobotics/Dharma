@@ -33,7 +33,9 @@ follow [SemVer](https://semver.org).
   corner. Meanwhile path shift is held on the route and takes only the seen sectors for obstacles
   (the unseen points beside the body narrowed the lane at the corner and stopped the robot or
   shifted it off the route for nothing); elsewhere it still counts them, so it commits to no
-  offset the guard refuses. The drive to the corner is no faster than
+  offset the guard refuses. No detour starts within that reach of a corner (before it, at it and
+  past it, and along the whole of a curve tighter than about 4 m radius): an obstacle there is
+  waited out until the follower goes `BLOCKED` and replans. The drive to the corner is no faster than
   the translation the follower would command there, so reactive avoidance without a gap
   (`velocity_scale` 0) still stops it. So the front leads every move. With a full
   scan none of this changes. A turn refused for such a sector stalls the follower, which goes

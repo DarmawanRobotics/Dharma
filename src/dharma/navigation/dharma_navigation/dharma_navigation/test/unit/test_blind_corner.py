@@ -86,3 +86,27 @@ def test_away_from_corners_path_shift_still_counts_the_unseen_points():
         offsets.append(abs(rig.follower.tracker.offset))
     assert max(offsets) < 0.05, max(offsets)
     assert not any('obstacle 0.00 m ahead' in message for message in messages), messages[-1]
+
+
+def detour_held(unseen, monkeypatch) -> bool:
+    """Tick once within reach of the corner of the L route; return whether detours are held."""
+    route = route_of(noisy_route(L_ROUTE, noise=0.0))
+    config = FollowerConfig(require_localization=False)
+    rig = Rig(route, config, controller='holonomic', pose=Pose2D(2.6, 0.0, 0.0))
+    rig.sectors, rig.unseen = 72, unseen
+    assert rig.follower.start(rig.pose)[0]
+    held, step = [], rig.follower._detour_step
+
+    def spy(inputs, pose, s, lateral, hold):
+        held.append(hold)
+        return step(inputs, pose, s, lateral, hold)
+
+    monkeypatch.setattr(rig.follower, '_detour_step', spy)
+    rig.tick()
+    return held == [True]
+
+
+def test_within_the_corner_reach_a_blind_robot_starts_no_detour(monkeypatch):
+    """The corner rule holds it on the route: no detour starts there, it waits or replans."""
+    assert detour_held(REAR, monkeypatch)
+    assert not detour_held(None, monkeypatch)  # with a full scan a detour may start there
