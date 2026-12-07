@@ -118,10 +118,6 @@ def split_args(argv: list[str]) -> tuple[list[str], list[str]]:
     return ['--ros-args', *[a for f in files for a in ('--params-file', f)]], command
 
 
-def _interrupt(*_):
-    raise KeyboardInterrupt
-
-
 def requires_imu(argv: list[str]) -> bool:
     """Return whether `--require-imu` comes before `--` (an empty imu_topic refuses the start)."""
     return '--require-imu' in argv[: argv.index('--')] if '--' in argv else False
@@ -129,23 +125,39 @@ def requires_imu(argv: list[str]) -> bool:
 
 def wait(ros_args: list[str], require_imu: bool = False) -> int:
     """Spin the gate; return 0 on release, 130 when interrupted, REFUSED without an IMU."""
+    stop: list[int] = []
+
+    def on_signal(signum, _frame):
+        stop.append(signum)
+
+    # SIGINT and SIGTERM only set a flag, checked between spins: no exception in rclpy code
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(signum, on_signal)  # exec resets them for the command
     # only our own arguments: the command's --ros-args (node name, params) are not for the gate
     compat.init(args=['wait_still', *ros_args])
-    signal.signal(signal.SIGTERM, _interrupt)  # exec resets it for the command
-    node = None
+    node = executor = None
     try:
         node = StillGateNode(require_imu=require_imu)
         if node.refusal is not None:
             return REFUSED
-        while rclpy.ok() and not node.done:
-            rclpy.spin_once(node, timeout_sec=0.1)
-        return 0 if node.done else INTERRUPTED
-    except (KeyboardInterrupt, compat.ExternalShutdownException):
-        return INTERRUPTED
+        executor = compat.make_executor()
+        executor.add_node(node)
+        # Foxy's rclpy puts its own SIGINT handler in front when an executor is created; it
+        # triggers guard conditions inside the signal handler, which can deadlock the
+        # process. Ours takes its place again: the spin below wakes every 0.1 s anyway.
+        signal.signal(signal.SIGINT, on_signal)
+        while rclpy.ok() and not node.done and not stop:
+            executor.spin_once(timeout_sec=0.1)
+    except compat.ExternalShutdownException:
+        pass  # the context went down from outside: the start was not released
     finally:
+        if executor is not None:
+            executor.shutdown()
         if node is not None:
             node.destroy_node()
         compat.try_shutdown()
+    # checked after the teardown: a signal during it still keeps the command from running
+    return 0 if node.done and not stop else INTERRUPTED
 
 
 def main(argv=None):

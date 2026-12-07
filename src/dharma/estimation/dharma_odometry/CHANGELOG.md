@@ -58,6 +58,15 @@ follow [SemVer](https://semver.org).
   `params_argument`. An unknown method fails with the list of registered methods; the module
   constants `METHODS` and `FAST_LIO` are gone (`methods()` returns the registry).
 
+### Fixed
+
+- `wait_still` could hang on Foxy after Ctrl-C while it held the odometry start. Foxy's rclpy
+  installs its own SIGINT handler when an executor is created; that handler triggers guard
+  conditions from inside the signal handler and can deadlock the process. The gate now installs
+  its own SIGINT handler again once its executor exists. Its SIGINT and SIGTERM handlers only set a
+  flag that the spin loop checks every 0.1 s, so no exception is raised inside rclpy either. Both
+  signals still exit with 130 and the command never runs.
+
 ## [0.3.0] - 2026-12-07
 
 Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
