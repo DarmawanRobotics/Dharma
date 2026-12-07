@@ -22,7 +22,7 @@ from dharma_navigation.utils.clients import AsyncCall, call_and_wait
 from dharma_navigation.utils.pose_wait import wait_for_pose
 from dharma_navigation.utils.startup import run_or_exit
 from dharma_utils.math import Pose2D
-from dharma_utils.ros import LATCHED, SENSOR, DharmaNode, compat
+from dharma_utils.ros import LATCHED, SENSOR, DharmaNode
 from dharma_utils.ros.time import monotonic
 from dharma_utils.safety import stopping_distance
 
@@ -49,7 +49,7 @@ class PlannerNode(DharmaNode):
         self.set_path = self.create_client(SetPath, 'navigation/set_path', callback_group=clients)
         self.start = self.create_client(Trigger, 'navigation/start', callback_group=clients)
         self.stop = self.create_client(Trigger, 'navigation/stop', callback_group=clients)
-        # One exclusive group per input and no QoS event handlers: either one busy-wakes the
+        # One exclusive group per input; DharmaNode adds no QoS event handlers, which busy-wake the
         # multi-threaded executor on Jazzy once a publisher is matched, delaying TF and services.
         for msg_type, topic, callback, qos in (
             (OccupancyGrid, 'map', self.on_map, LATCHED),
@@ -62,7 +62,6 @@ class PlannerNode(DharmaNode):
                 callback,
                 qos,
                 callback_group=MutuallyExclusiveCallbackGroup(),
-                event_callbacks=compat.no_event_handlers(),
             )
         self.create_service(PlanPath, 'planner/plan', self.on_plan, callback_group=work)
         self.create_service(GoTo, 'planner/go_to', self.on_go_to, callback_group=work)

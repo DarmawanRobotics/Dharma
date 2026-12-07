@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from functools import reduce
 import math
-import threading
 
 from geometry_msgs.msg import TransformStamped
 import rclpy
@@ -92,22 +91,3 @@ def listen(node, msg_type, topic: str, callback, qos=10):
     return node.create_subscription(
         msg_type, topic, callback, qos, event_callbacks=compat.no_event_handlers()
     )
-
-
-class Inbox:
-    """Keep every message on a topic (listen(), not the Collector of dharma_utils)."""
-
-    def __init__(self, node, msg_type, topic: str, qos=10):
-        self.messages: list = []
-        self._lock = threading.Lock()
-        listen(node, msg_type, topic, self._on_msg, qos)
-
-    def _on_msg(self, msg):
-        with self._lock:
-            self.messages.append(msg)
-
-    @property
-    def last(self):
-        """The newest message, or None."""
-        with self._lock:
-            return self.messages[-1] if self.messages else None

@@ -11,7 +11,10 @@ from test_path_follower_node import start_rig
 from dharma_navigation.docking_node import DockingNode
 from dharma_navigation.obstacle_avoidance_node import ObstacleAvoidanceNode
 from dharma_navigation.path_follower_node import PathFollowerNode
+from dharma_navigation.path_loader_node import PathLoaderNode
+from dharma_navigation.planner_node import PlannerNode
 
+NODES = [DockingNode, ObstacleAvoidanceNode, PathFollowerNode, PathLoaderNode, PlannerNode]
 INPUTS = {
     PathFollowerNode: (
         '/navigation/waypoints',
@@ -31,12 +34,11 @@ def topic_of(subscription) -> str:
     return getattr(subscription, 'topic_name', None) or subscription.topic
 
 
-@pytest.mark.parametrize('node_type', list(INPUTS), ids=lambda t: t.__name__)
+@pytest.mark.parametrize('node_type', NODES, ids=lambda t: t.__name__)
 def test_inputs_have_no_qos_event_handlers(ros, node_type):
     # On Jazzy a matched input with event handlers wakes the executor thousands of times a second.
     node = node_type(parameter_overrides=measured_robot())
     try:
-        assert set(INPUTS[node_type]) <= {topic_of(s) for s in node.subscriptions}
         assert not [topic_of(s) for s in node.subscriptions if s.event_handlers]
     finally:
         node.destroy_node()
@@ -58,13 +60,12 @@ def test_the_test_rigs_record_without_qos_event_handlers():
     # A recorder spun next to the node under test busy-wakes the same executor and delays its TF.
     here = Path(__file__).parent
     noisy = [
-        f'{source.name}: {word}'
+        source.name
         for source in sorted(here.glob('*.py'))
         if source.name not in ('ros_rig.py', Path(__file__).name)
-        for word in ('Collector', 'create_subscription(')
-        if word in source.read_text()
+        if 'create_subscription(' in source.read_text()
     ]
-    assert not noisy, 'use ros_rig.Inbox: ' + ', '.join(noisy)
+    assert not noisy, 'use dharma_utils.testing.Collector or ros_rig.listen: ' + ', '.join(noisy)
 
 
 def test_the_follower_rig_records_without_qos_event_handlers(ros):

@@ -6,7 +6,7 @@ import time
 
 from geometry_msgs.msg import Twist
 from rclpy.parameter import Parameter
-from ros_rig import Inbox, World, call, measured_robot, spin
+from ros_rig import World, call, measured_robot, spin
 from std_srvs.srv import Trigger
 
 from dharma_interfaces.msg import ControlStatus, NavigationStatus, Waypoint
@@ -14,7 +14,7 @@ from dharma_interfaces.srv import SetPath
 from dharma_navigation.core.config.follower import FollowerConfig
 from dharma_navigation.path_follower_node import PathFollowerNode
 from dharma_utils.ros import LATCHED
-from dharma_utils.testing import wait_for
+from dharma_utils.testing import Collector, wait_for
 
 S = NavigationStatus
 
@@ -42,8 +42,8 @@ def start_rig(world_name, hidden=False):
     follower = PathFollowerNode(parameter_overrides=measured_robot() + params)
     world = World(world_name)
     world.hidden = hidden
-    cmds = Inbox(world.node, Twist, 'control/nav_cmd_vel')
-    status = Inbox(world.node, NavigationStatus, 'navigation/status', LATCHED)
+    cmds = Collector(world.node, Twist, 'control/nav_cmd_vel')
+    status = Collector(world.node, NavigationStatus, 'navigation/status', LATCHED)
     return follower, world, cmds, status, spin(follower, world.node)
 
 

@@ -21,6 +21,14 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
 ### Changed
 
 - The short `docs/README.md` is removed: it repeated this README, whose header no longer links it.
+- The inputs of the follower, the docking node, the avoidance node and the planner have no QoS
+  event handlers through `DharmaNode.create_subscription` (its default since dharma_utils made
+  it one) instead of per call: `utils/inputs.py` (`quiet_inputs`) is removed, as is the
+  planner's explicit `event_callbacks`. No behaviour change. Tests: the event handler test
+  checks every subscription of every navigation node, so a new input needs no list entry (the
+  planner's copy with three fixed topics is removed); the node tests record with
+  `dharma_utils.testing.Collector`, which has no QoS event handlers either, instead of their own
+  copy `Inbox`.
 - The swept footprint and the ISO/TS 15066 separation terms come from `dharma_utils.safety`:
   the copies `core/sweep.py` and `core/separation.py`, kept byte-identical with dharma_control,
   are removed, so the follower guard and the control mux field share one implementation. No

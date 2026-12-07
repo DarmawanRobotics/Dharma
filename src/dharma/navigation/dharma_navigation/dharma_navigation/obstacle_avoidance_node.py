@@ -13,7 +13,6 @@ from dharma_navigation.core.avoidance import POLICIES
 from dharma_navigation.core.avoidance.base import reach_problems, travel_direction
 from dharma_navigation.core.config.avoidance import AvoidanceConfig
 from dharma_navigation.utils.conversions import avoidance_msg, scan_data
-from dharma_navigation.utils.inputs import quiet_inputs
 from dharma_navigation.utils.markers import avoidance_markers
 from dharma_navigation.utils.startup import run_or_exit
 from dharma_utils.ros import COMMAND, SENSOR, DharmaNode
@@ -47,7 +46,7 @@ class ObstacleAvoidanceNode(DharmaNode):
             AvoidanceCommand, 'navigation/avoidance', COMMAND
         )
         self.markers_pub = self.create_publisher(MarkerArray, 'navigation/avoidance_markers', 1)
-        sub = quiet_inputs(self)
+        sub = self.create_subscription
         sub(SectorScan, 'perception/sector_scan', self.on_scan, SENSOR)
         sub(Twist, 'control/nav_cmd_vel', self.on_command, COMMAND)
         self.last_scan = monotonic()

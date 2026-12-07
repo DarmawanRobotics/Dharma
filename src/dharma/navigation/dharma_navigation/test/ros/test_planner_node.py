@@ -9,7 +9,7 @@ from nav_msgs.msg import OccupancyGrid
 import numpy as np
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
 from rclpy.parameter import Parameter
-from ros_rig import Inbox, World, call, spin
+from ros_rig import World, call, spin
 from std_srvs.srv import Trigger
 
 from dharma_interfaces.msg import NavigationStatus, PlannerStatus
@@ -17,7 +17,7 @@ from dharma_interfaces.srv import GoTo, PlanPath, SetPath
 from dharma_navigation import planner_node
 from dharma_navigation.planner_node import PlannerNode
 from dharma_utils.ros import LATCHED
-from dharma_utils.testing import wait_for
+from dharma_utils.testing import Collector, wait_for
 
 P = PlannerStatus
 INACTIVE = NavigationStatus.INACTIVE
@@ -76,7 +76,7 @@ def start_rig(name, delay=0.0, hidden=False, params=()):
     world.hidden = hidden
     follower = FakeFollower(world.node, delay)
     world.node.create_publisher(OccupancyGrid, 'map', LATCHED).publish(room_map())
-    status = Inbox(world.node, PlannerStatus, 'planner/status', LATCHED)
+    status = Collector(world.node, PlannerStatus, 'planner/status', LATCHED)
     spinner = spin(planner, world.node, threads=6)
     assert wait_for(lambda: planner.grid is not None, 5.0)
     assert hidden or wait_for(lambda: planner.robot_pose() is not None, 5.0)
@@ -105,20 +105,6 @@ def test_inputs_are_not_in_a_reentrant_group(ros):
         assert {'/map', '/navigation/status', '/perception/safety_scan'} <= set(inputs)
         for topic in inputs:
             assert isinstance(groups[topic], MutuallyExclusiveCallbackGroup), topic
-    finally:
-        planner.destroy_node()
-
-
-def test_inputs_have_no_qos_event_handlers(ros):
-    # On Jazzy a matched input with event handlers wakes the executor thousands of times a second.
-    planner = PlannerNode()
-    try:
-        handlers = {
-            getattr(s, 'topic_name', None) or s.topic: s.event_handlers
-            for s in planner.subscriptions
-        }
-        for topic in ('/map', '/navigation/status', '/perception/safety_scan'):
-            assert not handlers[topic], topic
     finally:
         planner.destroy_node()
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import partial
 import threading
 
 from nav_msgs.msg import Odometry
@@ -26,7 +27,6 @@ from dharma_navigation.core.path.route import Route
 from dharma_navigation.utils import conversions as conv
 from dharma_navigation.utils.control_check import ControlFieldCheck
 from dharma_navigation.utils.hooks import FollowerHooks
-from dharma_navigation.utils.inputs import quiet_inputs
 from dharma_navigation.utils.kinematics import Kinematics
 from dharma_navigation.utils.outputs import FollowerOutputs
 from dharma_navigation.utils.pose_wait import wait_for_pose
@@ -67,9 +67,9 @@ class PathFollowerNode(DharmaNode):
         self.every(period, self.locked(self.on_tick), group=self.state_group, on_error=self.fail)
 
     def subscriptions_and_services(self):
-        """Wire every input (no QoS event handlers) and service into the state group."""
+        """Wire every input and service into the state group (DharmaNode: no QoS events)."""
         group = self.state_group
-        sub = quiet_inputs(self, group)
+        sub = partial(self.create_subscription, callback_group=group)
         sub(WaypointPath, 'navigation/waypoints', self.locked(self.on_waypoints), LATCHED)
         sub(SectorScan, 'perception/safety_scan', self.on_scan, SENSOR)
         sub(AvoidanceCommand, 'navigation/avoidance', self.on_avoidance, COMMAND)

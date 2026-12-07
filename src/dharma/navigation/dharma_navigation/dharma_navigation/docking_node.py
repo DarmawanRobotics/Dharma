@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import partial
 import threading
 import time
 
@@ -22,7 +23,6 @@ from dharma_navigation.core.docking.state import ATTEMPT, D, DockInputs, PoseInp
 from dharma_navigation.utils import conversions as conv
 from dharma_navigation.utils import docking as dk
 from dharma_navigation.utils.control_check import ControlFieldCheck
-from dharma_navigation.utils.inputs import quiet_inputs
 from dharma_navigation.utils.startup import run_or_exit
 from dharma_utils.config import ConfigError
 from dharma_utils.ros import COMMAND, LATCHED, SENSOR, DharmaNode, compat
@@ -51,7 +51,7 @@ class DockingNode(DharmaNode):
         self.cmd_pub = self.create_publisher(Twist, 'control/dock_cmd_vel', COMMAND)
         self.status_pub = self.latched(DockingStatus, 'docking/status')
         self.goal_pub = self.create_publisher(PoseStamped, 'docking/goal', 1)
-        sub = quiet_inputs(self, group)
+        sub = partial(self.create_subscription, callback_group=group)
         sub(ControlStatus, 'control/status', self.locked(self.on_control), LATCHED)
         sub(BatteryState, 'battery', self.locked(self.on_battery), SENSOR)
         sub(SiteTags, 'site/tags', self.locked(self.on_site_tags), LATCHED)
