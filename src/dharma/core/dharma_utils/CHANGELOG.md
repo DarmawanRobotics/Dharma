@@ -5,6 +5,13 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Removed
+
+- **BREAKING** `io.TAG_FAMILIES` and `io.TAG_ROLES` are private now. No package read them: the
+  tags file is checked inside `io` (`read_site_tags`, `write_tags`), and the detector maps the
+  neutral family names itself. The known families are listed in the README; `io.TAG_ROLE_DOCK`
+  stays public.
+
 ## [0.3.0] - 2026-12-07
 
 Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.

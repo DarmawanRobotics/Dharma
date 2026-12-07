@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dharma_utils.grid import GridSpec
+import dharma_utils.io as dio
 import dharma_utils.math as dmath
 from dharma_utils.math import LegacyGenerator, Pose2D
 from dharma_utils.safety import SectorPoints
@@ -32,3 +33,11 @@ def test_members_with_a_caller_elsewhere_stay():
     # dharma_localization's tests call Pose2D.from_array, dharma_navigation's with_blocked.
     assert hasattr(Pose2D, 'from_array')
     assert hasattr(SectorPoints, 'with_blocked')
+
+
+def test_tag_tables_without_a_caller_are_private():
+    # The tags file is checked inside io; no package reads the tables themselves.
+    for name in ('TAG_FAMILIES', 'TAG_ROLES'):
+        assert name not in dio.__all__
+        assert not hasattr(dio, name)
+    assert 'TAG_ROLE_DOCK' in dio.__all__  # dharma_sim names the dock role with it

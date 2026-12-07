@@ -14,8 +14,8 @@ SITES_DIR = '~/dharma/map'
 
 TAG_KEYS = ('x', 'y', 'z', 'qx', 'qy', 'qz', 'qw')
 TAG_ROLE_DOCK = 'dock'
-TAG_ROLES = ('', TAG_ROLE_DOCK)
-TAG_FAMILIES = (
+_ROLES = ('', TAG_ROLE_DOCK)
+_FAMILIES = (
     'tag16h5',
     'tag25h9',
     'tag36h10',
@@ -112,13 +112,13 @@ def _problems(tag_id, family, size, role, pose) -> list[str]:
     out = []
     if isinstance(tag_id, bool) or not isinstance(tag_id, int) or tag_id < -1:
         out.append(f'id must be an integer >= 0, got {tag_id!r}')
-    if family not in ('', *TAG_FAMILIES):
-        out.append(f'family {family!r} is unknown (TAG_FAMILIES: tag36h11, aruco_4x4_50, ...)')
+    if family not in ('', *_FAMILIES):
+        out.append(f'family {family!r} is unknown (known: tag36h11, aruco_4x4_50, ...)')
     if isinstance(size, bool) or not isinstance(size, (int, float)) or not size >= 0.0:
         out.append(f'size must be a positive number in m, got {size!r}')
     elif not math.isfinite(size):
         out.append(f'size must be finite, got {size!r}')
-    if role not in TAG_ROLES:
+    if role not in _ROLES:
         out.append(f'role {role!r} is unknown (empty or {TAG_ROLE_DOCK!r})')
     if pose is not None and (len(pose) != len(TAG_KEYS) or not all(map(math.isfinite, pose))):
         out.append(f'pose needs {len(TAG_KEYS)} finite values ({", ".join(TAG_KEYS)})')
