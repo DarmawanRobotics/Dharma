@@ -107,6 +107,14 @@ class DharmaNode(Node):
         publisher = super().create_publisher(*args, **kwargs)
         return compat.wrap_publish(publisher, self._guarded_publish)
 
+    def create_subscription(self, *args, **kwargs):
+        """Create a subscription without QoS event handlers unless event_callbacks is given."""
+        # On Jazzy any event handler makes a MultiThreadedExecutor busy-wake once a publisher is
+        # matched; the other callbacks of the process then run at a fraction of their rate.
+        if kwargs.get('event_callbacks') is None:
+            kwargs['event_callbacks'] = compat.no_event_handlers()
+        return super().create_subscription(*args, **kwargs)
+
     def _guarded_publish(self, publish):
         def guarded(msg):
             if self._destroyed:

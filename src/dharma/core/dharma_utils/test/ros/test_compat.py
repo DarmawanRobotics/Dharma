@@ -181,3 +181,18 @@ def test_collector_subscription_has_no_event_handlers(ros):
         assert list(collector.subscription.event_handlers) == []
     finally:
         node.destroy_node()
+
+
+def test_dharma_node_subscriptions_have_no_event_handlers_by_default(ros):
+    """Jazzy: an event handler busy-wakes a MultiThreadedExecutor; explicit callbacks stay."""
+    node = DharmaNode('quiet_by_default')
+    try:
+        quiet = node.create_subscription(String, 'quiet', lambda _: None, 10)
+        assert list(quiet.event_handlers) == []
+        wanted = compat.SubscriptionEventCallbacks(liveliness=lambda _: None)
+        watched = node.create_subscription(
+            String, 'watched', lambda _: None, 10, event_callbacks=wanted
+        )
+        assert list(watched.event_handlers)
+    finally:
+        node.destroy_node()

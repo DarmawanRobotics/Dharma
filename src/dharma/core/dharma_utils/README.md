@@ -148,8 +148,9 @@ for a node in a namespace. Both subscriptions share one mutually exclusive callb
 own and have no QoS event handlers. On Jazzy, any subscription with rclpy's default event handlers
 makes a `MultiThreadedExecutor` wake 7,000 to 17,000 times a second once a publisher is matched
 (about 200 without them, measured with four threads and a 50 Hz `/tf`): the executor thread then
-holds the GIL and delays every other callback. A node that spins a multi-threaded executor should
-create its own subscriptions with `event_callbacks=compat.no_event_handlers()` for the same reason.
+holds the GIL and delays every other callback. `DharmaNode.create_subscription` therefore adds no
+event handlers unless `event_callbacks` is given; a plain rclpy node spun by a multi-threaded
+executor needs `event_callbacks=compat.no_event_handlers()` (`tf2_ros.TransformListener` has them).
 
 `tf.fresh(target, source, max_age)` returns the latest transform only when it is at most
 `max_age` seconds old and stamped no more than `tf.FUTURE_TOLERANCE` (0.5 s) ahead of the node's

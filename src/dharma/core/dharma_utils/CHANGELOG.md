@@ -19,6 +19,14 @@ versions follow [SemVer](https://semver.org).
   neutral family names itself. The known families are listed in the README; `io.TAG_ROLE_DOCK`
   stays public.
 
+### Fixed
+
+- `DharmaNode.create_subscription` adds no QoS event handlers unless `event_callbacks` is given.
+  On Jazzy any event handler makes a `MultiThreadedExecutor` busy-wake once a publisher is
+  matched. A node with one plain `/tf` subscription saw its 50 Hz timer drop to 3 to 30 Hz;
+  without handlers it stays at 50 Hz. This covers every stack node that spins with `threads > 1`
+  (localization, site manager, planner, path follower, docking).
+
 ## [0.3.0] - 2026-12-07
 
 Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.

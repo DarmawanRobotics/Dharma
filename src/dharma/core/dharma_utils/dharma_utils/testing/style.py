@@ -104,8 +104,9 @@ def _node_members() -> set:
     return names | {n for n in dir(Node) if not n.startswith('__')}
 
 
-# Deliberate extensions of rclpy's Node by the base class (guarded publishers).
-BASE_OVERRIDES = {'DharmaNode': frozenset({'create_publisher'})}
+# Deliberate extensions of rclpy's Node by the base class (guarded publishers, subscriptions
+# without QoS event handlers).
+BASE_OVERRIDES = {'DharmaNode': frozenset({'create_publisher', 'create_subscription'})}
 
 
 def _shadowed_members(tree: ast.AST, rel: Path) -> list[str]:
