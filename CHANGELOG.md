@@ -7,6 +7,13 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- `scripts/setup.sh install` no longer imports `external.repos` or installs Livox-SDK2 by
+  default; `install livox external` adds them. Without `src/external`, rosdep skips the
+  `livox_ros_driver2` and `fast_lio` keys, as CI and the Dockerfile do.
+- The template-only tests key on `scripts/init_project.py`, which a product does not have, so
+  they no longer run in a product, where `init_project.py` renamed the package they named. A
+  product's own `robot.yaml` is checked as it is: an empty LiDAR `topic` or `frame` passes only
+  when the launch names it.
 - The template names no vendor, so `robot.launch.py` on its defaults needs nothing of
   `src/external`. Its `config/robot.yaml` describes a `pointcloud2` LiDAR with an empty `topic`
   and `frame` (the product writes in what its driver publishes; empty, they stop the launch,

@@ -17,7 +17,9 @@ ROBOT_FILE = ROOT / 'config' / 'robot.yaml'
 VENDOR = ('fast_lio', 'livox_ros_driver2')  # the packages of external.repos
 OUTER = ('/**', 'ros__parameters', 'robot')  # the keys above the robot block
 FILLED = {'topic': '/points', 'frame': 'lidar', 'world_frame': 'odom_est', 'body_frame': 'body'}
-template_only = pytest.mark.skipif(PACKAGE != 'robot_bringup', reason='the template only')
+# init_project.py renames robot_bringup and leaves the hub-only script out of a product
+TEMPLATE = (ROOT.parents[1] / 'scripts' / 'init_project.py').is_file()
+template_only = pytest.mark.skipif(not TEMPLATE, reason='the template only')
 
 
 def robot() -> dict:
