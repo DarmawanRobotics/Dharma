@@ -95,3 +95,17 @@ def test_the_docs_say_the_robot_launch_needs_its_one_lidar():
     assert 'none stops robot.launch.py' in comment
     readme = (ROOT / 'src' / 'robot_bringup' / 'README.md').read_text(encoding='utf-8')
     assert 'lists no LiDAR or more than one, stops the launch' in readme
+
+
+def test_the_robot_file_has_no_urdf_field():
+    # Owner decision 'One LiDAR input': the robot model (URDF and TF) is the robot's or vendor's
+    # job, so the bringup section has no urdf field (sensors.md H5 dropped).
+    rules = section(GUIDE, 'Sensors, odometry and driver')
+    assert 'holds `launch` and `run` (lists of strings) only' in rules
+    assert '`urdf` (a string)' not in GUIDE
+    frames = ' '.join(section(GUIDE, 'Frames').split())
+    assert "the robot's or vendor's job" in frames
+    assert 'names no URDF file' in frames
+    assert 'urdf' not in ROBOT.read_text(encoding='utf-8').lower()
+    changelog = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
+    assert 'other than `urdf` (a string)' not in changelog

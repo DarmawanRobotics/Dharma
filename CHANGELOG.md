@@ -206,8 +206,8 @@ versions follow [SemVer](https://semver.org).
   and stops the launch, naming the parameter, on a section of an unlisted sensor, an unknown
   sensor field, a LiDAR without `topic` or `frame`, `odometry.lidars` or `odometry.imu` naming an
   unlisted sensor, a section besides `/**` and `bringup` (node overrides belong in the stack
-  file), and in `bringup` a parameter other than `urdf` (a string), `launch` and `run` (lists of
-  strings). A robot file that launched before with node sections in it no longer does.
+  file), and in `bringup` a parameter other than `launch` and `run` (lists of strings). A robot
+  file that launched before with node sections in it no longer does.
 - `docs/guide/Safety.md` follows dharma_control (dharma_navigation #18): in REMOTE a sector
   without fresh data counts as blocked, so with one of several LiDARs dead the robot creeps only
   toward the sectors it sees, and a stale or fully blind scan allows turning in place only.
@@ -294,6 +294,11 @@ versions follow [SemVer](https://semver.org).
 
 ### Removed
 
+- The `urdf` field of the robot file's `bringup` section, which no launch read: the robot model
+  (URDF, `robot_description`, the sensor mounts) is the robot's or vendor's job, as the stack only
+  receives LiDAR data (owner decision 'One LiDAR input'). `docs/guide/Robot-Profile.md` says so
+  under Frames and lists `launch` and `run` as the only `bringup` fields; the bringup's check of
+  the robot file drops the field in dharma_bringup.
 - `experiments/e2e/sim_params.yaml`: it pinned the route loader to `/tmp/dharma_sim/sites`, which
   `sim.launch.py` already passes to localization, mapping, navigation and the simulator as one
   `sites_dir` (dharma_bringup #7). `e2e/run.sh` starts the launch without it and takes the
