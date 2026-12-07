@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 from rclpy.parameter import Parameter
 
-from dharma_health.core.checks.base import Level
 from dharma_health.health_monitor_node import HealthMonitorNode
 from dharma_utils.ros import compat
 
@@ -43,18 +42,30 @@ def test_odometry_topic_precedence(overrides, topic):
     assert watched(*overrides) == topic
 
 
-def test_an_unwatched_odometry_warns_while_it_runs(capfd):
-    """robot.odometry.watch: false, the robot file's opt-out, keeps health/status at WARN."""
+def unwatched_findings(capfd, *overrides: Parameter) -> tuple[list[str], set[str]]:
+    """Return the warning lines at start and the finding names with robot.odometry.watch false."""
     compat.init()
-    overrides = [Parameter('driver.enabled', value=False), Parameter('tf.enabled', value=False)]
-    overrides.append(Parameter('robot.odometry.watch', value=False))
-    node = HealthMonitorNode(namespace='/health_unwatched', parameter_overrides=overrides)
+    params = [Parameter('driver.enabled', value=False), Parameter('tf.enabled', value=False)]
+    params.append(Parameter('robot.odometry.watch', value=False))
+    node = HealthMonitorNode(
+        namespace='/health_unwatched', parameter_overrides=[*params, *overrides]
+    )
     try:
         lines = capfd.readouterr().err.splitlines()
-        assert any('[WARN]' in line and 'robot.odometry.watch is false' in line for line in lines)
-        report = node.evaluate()
-        assert report.level >= Level.WARN
-        assert 'odometry:unwatched' in {f.name for f in report.findings}
+        warned = [ln for ln in lines if '[WARN]' in ln and 'robot.odometry.watch is false' in ln]
+        return warned, {f.name for f in node.evaluate().findings}
     finally:
         node.destroy_node()
         compat.try_shutdown()
+
+
+def test_an_unwatched_odometry_warns_while_it_runs(capfd):
+    """watch: false and no rate: no rate rule, so health/status stays at WARN."""
+    warned, names = unwatched_findings(capfd)
+    assert warned and 'odometry:unwatched' in names
+
+
+def test_an_opt_out_that_is_still_watched_does_not_warn(capfd):
+    """watch: false with a topic and a rate: health watches the odometry, no advisory."""
+    warned, names = unwatched_findings(capfd, Parameter('robot.odometry.rate_hz', value=10.0))
+    assert not warned and 'odometry:unwatched' not in names

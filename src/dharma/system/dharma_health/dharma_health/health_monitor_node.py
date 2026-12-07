@@ -17,6 +17,7 @@ from dharma_health.core.checks.odometry import (
     OdometryCheck,
     UnwatchedOdometryCheck,
     odometry_topic,
+    unwatched_gaps,
 )
 from dharma_health.core.checks.scan import SafetyScanCheck
 from dharma_health.core.checks.sensors import SensorCheck
@@ -64,8 +65,10 @@ class HealthMonitorNode(DharmaNode):
             )
         self.odometry_check = self._odometry_check(grace_until)
         self.unwatched_check = None
-        if not self.robot.odometry.watch:  # the robot file's explicit opt-out: a standing WARN
-            self.unwatched_check = UnwatchedOdometryCheck(self.robot.odometry)
+        topic = self.odometry_check.topic if self.odometry_check else ''
+        gaps = unwatched_gaps(topic, self.robot.odometry.rate_hz)
+        if not self.robot.odometry.watch and gaps:  # the robot file's opt-out, really unwatched
+            self.unwatched_check = UnwatchedOdometryCheck(gaps)
         self.tf_check = TfCheck(c.tf, self._chain()) if c.tf.enabled else None
         self.clock_check = ClockCheck(c.clock) if c.clock.enabled else None
         self.driver_check = None

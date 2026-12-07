@@ -45,23 +45,21 @@ class OdometryCheck(Check):
 
 
 class UnwatchedOdometryCheck(Check):
-    """A standing warning while the robot file opts out of the odometry watch (watch: false)."""
+    """A standing warning while robot.odometry.watch is false and health watches no odometry."""
 
     NAME = 'odometry:unwatched'
 
-    def __init__(self, odometry):
-        self.message = unwatched_message(odometry)
+    def __init__(self, gaps: list[str]):
+        self.message = (
+            f'robot.odometry.watch is false: the odometry runs unwatched ({"; ".join(gaps)})'
+        )
 
     def run(self, now: float) -> list[Issue]:
         """Return the warning; advisory: an explicit opt-out never lowers the speed."""
         return [Issue(Level.WARN, self.NAME, self.message, advisory=True)]
 
 
-def unwatched_message(odometry) -> str:
-    """Return what robot.odometry (watch: false) leaves unwatched."""
-    names = ('topic', 'world_frame', 'body_frame') if odometry.mode == 'bridge' else ('topic',)
-    empty = [n for n in names if not getattr(odometry, n)]
-    if odometry.rate_hz <= 0.0:
-        empty.append('rate_hz')
-    gaps = f' ({", ".join(empty)} empty)' if empty else ''
-    return f'robot.odometry.watch is false: the odometry runs unwatched{gaps}'
+def unwatched_gaps(topic: str, rate_hz: float) -> list[str]:
+    """Return why health watches no odometry: no topic (after the fallbacks) or no rate."""
+    gaps = [] if topic else ['no odometry topic']
+    return gaps + (['robot.odometry.rate_hz 0: no rate rule'] if rate_hz <= 0.0 else [])

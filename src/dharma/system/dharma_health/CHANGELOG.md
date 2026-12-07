@@ -8,8 +8,10 @@ follow [SemVer](https://semver.org).
 ### Added
 
 - `odometry:unwatched`: while the robot file sets `robot.odometry.watch: false` (the explicit
-  opt-out of the odometry watch), the node logs a warning at start and reports a standing WARN
-  in `health/status` and diagnostics that names the empty odometry fields. It is advisory: it
+  opt-out of the odometry watch) and the odometry is really unwatched (no odometry topic after
+  the fallbacks, or `robot.odometry.rate_hz` 0), the node logs a warning at start and reports a
+  standing WARN in `health/status` and diagnostics that says which. An opt-out that still has a
+  topic and a rate reports nothing. It is advisory: it
   never lowers the speed (an ERROR would stop a robot whose owner chose to drive that way). Needs
   dharma_utils with `robot.odometry.watch`.
 
