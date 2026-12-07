@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dharma_console.core.menu import Item
-from dharma_console.core.options import Option, format_value
+from dharma_console.core.options import Option, format_choice, format_value
 from dharma_console.core.session import ConfigSession
 
 
@@ -31,7 +31,7 @@ def _option(session: ConfigSession, option: Option, short: bool) -> list[str]:
         high = '' if option.maximum is None else format_value(option.maximum)
         facts.append(f'range {low}..{high}')
     if option.choices:
-        facts.append('one of ' + ', '.join(format_value(c) for c in option.choices))
+        facts.append('one of ' + ', '.join(format_choice(c) for c in option.choices))
     if option.kind == 'list':
         facts.append('a list: a, b, c')
     if facts:

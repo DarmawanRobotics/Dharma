@@ -5,6 +5,12 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- An empty-string choice is shown as `""` in the choice list and the help line, so the default
+  of a parameter such as navigation's `controller` or `avoidance_mode` (empty: chosen from
+  `robot.kinematics`) is a visible entry and not a blank row.
+
 ### Fixed
 
 - Saving reports only the cross-field problems an edit adds. A problem the saved values already

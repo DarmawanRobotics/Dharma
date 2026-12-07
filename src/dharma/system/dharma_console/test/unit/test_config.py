@@ -6,7 +6,7 @@ from console_fixture import FakeEntry, provider, write_files
 import pytest
 
 from dharma_console.core.menu import search
-from dharma_console.core.options import format_value, parse_value
+from dharma_console.core.options import format_choice, format_value, parse_value
 from dharma_console.core.params import Layers, ParamsError, parse_params, read_layer
 from dharma_console.core.product import Product, ProductError, load_product, product_from
 from dharma_console.core.registry import discover
@@ -243,6 +243,7 @@ def test_parse_value_by_kind(tmp_path):
     assert parse_value(rate, 'fast')[1]
     assert parse_value(option(s, 'demo_node:mode'), 'vfh') == ('vfh', None)
     assert format_value(('a', '')) == '[a, ""]'
+    assert [format_choice(c) for c in ('', 'pid')] == ['""', 'pid']  # an empty choice is visible
     assert format_value(0.1) == '0.1'
 
 

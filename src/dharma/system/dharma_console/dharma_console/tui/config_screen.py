@@ -6,7 +6,7 @@ import curses
 import textwrap
 
 from dharma_console.core.menu import Item, Menu, search
-from dharma_console.core.options import format_value, parse_value
+from dharma_console.core.options import format_choice, format_value, parse_value
 from dharma_console.core.session import ConfigSession
 from dharma_console.tui import dialogs, help_text, mouse
 from dharma_console.tui.canvas import KEY_BACK, KEY_ENTER, KEY_ESC, Canvas, clip
@@ -207,8 +207,9 @@ class ConfigScreen:
         if toggle_only:
             return
         if option.choices:
-            names = [format_value(c) for c in option.choices]
-            current = names.index(format_value(value)) if format_value(value) in names else 0
+            names = [format_choice(c) for c in option.choices]
+            shown = format_choice(value)
+            current = names.index(shown) if shown in names else 0
             picked = dialogs.choose(canvas, option.name, names, current)
             if picked is not None:
                 self.status = store.set(option, option.choices[picked]) or ''

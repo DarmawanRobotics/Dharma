@@ -112,13 +112,14 @@ def format_value(value: Any) -> str:
     if isinstance(value, bool):
         return 'true' if value else 'false'
     if isinstance(value, (list, tuple)):
-        return '[' + ', '.join(_item(v) for v in value) + ']'
+        return '[' + ', '.join(format_choice(v) for v in value) + ']'
     if value is None:
         return ''
     return repr(value) if isinstance(value, float) else str(value)
 
 
-def _item(value: Any) -> str:
+def format_choice(value: Any) -> str:
+    """Return a choice or a list item as the menu shows it: the empty string is ""."""
     if value == '':
         return '""'
     return format_value(value)
