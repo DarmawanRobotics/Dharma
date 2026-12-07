@@ -29,6 +29,7 @@ PRESETS = ('dharma_odometry', 'config', 'presets')  # <method>.yaml: an estimato
 # argument -> the environment variable robot() takes its default from
 ENVIRONMENT = {
     'robot_ns': 'ROBOT_NS',
+    'stack_ns': 'STACK_NS',
     'robot_driver': 'ROBOT_DRIVER',
     'odometry': 'ODOMETRY',
     'site': 'SITE',

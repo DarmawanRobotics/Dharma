@@ -28,17 +28,18 @@ versions follow [SemVer](https://semver.org).
   dharma_navigation's launch, which starts `docking_node` only when it is `true`; health expects
   `/docking_node` only then. A word other than `true`, `false`, `yes`, `no`, `on`, `off`, `1` or
   `0` is an error, not silently `false`.
-- The launch argument `stack_ns` (default empty: the root) puts every stack node and the simulator
-  under one namespace: each package launch and dharma_sim's runs after `PushRosNamespace`, and
-  health expects the nodes under it. The robot driver keeps its own namespace (`robot_ns`), and
-  the odometry gate (`wait_still`, the estimator's launch prefix) stays at the root, so on Foxy
-  its section keeps its root name. In `sim` the simulator's FAST-LIO outputs stay absolute
-  (`/Odometry`, `/cloud_registered_body`, as real FAST-LIO publishes them, where mapping and
-  health read them), and RViz's stack topics (`/map`, `/initialpose`, `/goal_pose`, ...) are
-  remapped into the namespace. A value that is not a ROS namespace stops the launch. The
-  namespace separates node names and relative topics only: `/tf`, `/tf_static`, the frames and
-  absolute sensor and estimator topics (`/Odometry`, `/cloud_registered_body`) stay shared, so
-  two robots on one network still need separate `ROS_DOMAIN_ID`s.
+- The launch argument `stack_ns` (default empty: the root; `robot` takes it from `STACK_NS` like
+  `robot_ns` from `ROBOT_NS`) puts every stack node and the simulator under one namespace: each
+  package launch and dharma_sim's runs after `PushRosNamespace`, and health expects the nodes under
+  it. The robot driver keeps its own namespace (`robot_ns`), and the odometry gate (`wait_still`,
+  the estimator's launch prefix) stays at the root, so on Foxy its section keeps its root name. In
+  `sim` the simulator's FAST-LIO outputs stay absolute (`/Odometry`, `/cloud_registered_body`, as
+  real FAST-LIO publishes them, where mapping and health read them), and RViz's stack topics
+  (`/map`, `/initialpose`, `/goal_pose`, ...) are remapped into the namespace. A value that is not
+  a ROS namespace stops the launch. The namespace separates node names and relative topics only:
+  `/tf`, `/tf_static`, the frames and absolute sensor and estimator topics (`/Odometry`,
+  `/cloud_registered_body`) stay shared, so two robots on one network still need separate
+  `ROS_DOMAIN_ID`s.
 
 ### Changed
 

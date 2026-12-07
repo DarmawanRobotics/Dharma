@@ -69,6 +69,13 @@ def test_the_start_line_names_the_stack_namespace(packages):
     assert 'stack /,' in notes(robot())[0]
 
 
+def test_robot_takes_stack_ns_from_the_environment_and_sim_does_not(packages, monkeypatch):
+    monkeypatch.setenv('STACK_NS', 'fleet/r2')
+    assert 'stack /fleet/r2,' in notes(robot())[0]
+    assert 'stack /,' in notes(sim())[0]  # the simulator ignores the environment
+    assert 'stack /r1,' in notes(robot(stack_ns='r1'))[0]
+
+
 def relative_lio(tmp_path) -> str:
     """Return the stub robot file with the simulated FAST-LIO on its relative default names."""
     data = yaml.safe_load((PRODUCT_ROOT / 'config' / 'robot.yaml').read_text())
