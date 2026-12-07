@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from launch.actions import GroupAction, IncludeLaunchDescription
 import pytest
 import stub_product
-from test_launch import merged_parameters, robot, sim
+from test_launch import merged_parameters, robot, sim, text
 import yaml
 
-from dharma_bringup import launch_utils, stack
+from dharma_bringup import bringup, launch_utils, params, stack
 
 # dharma_sim's config/stack.yaml, shortened: '/**/<node>' keys, relative names.
 SIM_STACK = {
@@ -29,33 +30,45 @@ SIM_STACK = {
 
 @pytest.fixture
 def sim_files(packages, monkeypatch):
-    """Serve dharma_sim's stack file and write the product's sim.yaml from the test's data."""
-    product_sim = packages / 'sim.yaml'
-    product_sim.write_text('{}\n')
+    """Serve dharma_sim's stack file; write the product's sim.yaml or stack.yaml from test data."""
+    written = {name: packages / name for name in ('sim.yaml', 'stack.yaml')}
+    written['sim.yaml'].write_text('{}\n')
     served = launch_utils.share
 
     def share(package, *parts):
-        if package == stub_product.PRODUCT and parts == ('config', 'sim.yaml'):
-            return str(product_sim)
+        target = written.get(parts[-1]) if parts[:-1] == ('config',) else None
+        if package == stub_product.PRODUCT and target is not None and target.exists():
+            return str(target)
         return served(package, *parts)
 
     monkeypatch.setattr(launch_utils, 'share', share)
     Path(launch_utils.share(*stub_product.SIM_STACK)).write_text(yaml.safe_dump(SIM_STACK))
-    return lambda data: product_sim.write_text(yaml.safe_dump(data))
+
+    def write(data, name='sim.yaml'):
+        written[name].write_text(yaml.safe_dump(data))
+
+    return write
 
 
 def values(actions, node: str) -> dict:
-    """Return the merged parameters of a node."""
-    return merged_parameters(actions).get(node, {}).get('ros__parameters', {})
+    """Return the parameters of a node as rcl reads the written file: dotted, the last one wins."""
+    for group in (a for a in actions if isinstance(a, GroupAction)):
+        for sub in group.get_sub_entities():
+            if isinstance(sub, IncludeLaunchDescription):
+                args = {text(k): text(v) for k, v in sub.launch_arguments}
+                data = bringup.load_params(args['params_file'])
+                section = data.get(f'{params.WILDCARD}/{node}', {})
+                return params.flatten(section.get('ros__parameters', {}))
+    raise AssertionError('no include')
 
 
 def test_sim_reads_the_simulated_robots_stack_file(sim_files):
     actions = sim(docking='true')
-    assert values(actions, 'lidar_sector_node')['input']['type'] == 'pointcloud2'
+    assert values(actions, 'lidar_sector_node')['input.type'] == 'pointcloud2'
     docking = values(actions, 'docking_node')
     assert docking['goal.distance'] == 0.75
     assert docking['hooks.engage'] == ['sim/sit']
-    topics = values(actions, stack.HEALTH_NODE)['sensors']['topics']
+    topics = values(actions, stack.HEALTH_NODE)['sensors.topics']
     assert topics[:2] == ['cloud_registered_body:5.0', 'Odometry:8.0']
 
 
@@ -68,3 +81,13 @@ def test_the_products_sim_file_wins_over_the_simulated_robots(sim_files):
 
 def test_robot_does_not_read_the_simulated_robots_stack_file(sim_files):
     assert 'docking_node' not in merged_parameters(robot(docking='true'))
+
+
+DOTTED = {'docking_node': {'ros__parameters': {'goal.distance': 1.0}}}
+NESTED = {'docking_node': {'ros__parameters': {'goal': {'distance': 1.0}}}}
+
+
+@pytest.mark.parametrize('product_stack', [DOTTED, NESTED], ids=['dotted', 'nested'])
+def test_the_simulated_robots_file_wins_over_the_products_stack_file(sim_files, product_stack):
+    sim_files(product_stack, 'stack.yaml')
+    assert values(sim(docking='true'), 'docking_node')['goal.distance'] == 0.75
