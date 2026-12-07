@@ -141,3 +141,32 @@ def test_a_path_that_turns_on_the_spot_within_the_margin_is_not_refused():
 def test_a_path_backward_is_refused_whatever_the_margin():
     back = path((2.0, 0.95, math.pi / 2), (2.0, 0.9, math.pi / 2))
     assert starts_unseen(FP, START, back, UNSEEN, 1.0, 0.10)
+
+
+def test_the_follower_reports_a_turn_margin_wider_than_the_one_of_the_mux():
+    """A wider margin plans turns the mux refuses; an unknown mux margin is not checked."""
+    config = FollowerConfig(blind=BlindConfig(turn_margin_m=0.10))
+    lateral = config.safety.lateral_margin
+    assert any('turn_margin' in p for p in config.check_control(lateral, 0.0, 0.0, 0.05))
+    assert not config.check_control(lateral, 0.0, 0.0, 0.10)
+    assert not config.check_control(lateral, 0.0, 0.0, None)
+
+
+def test_the_control_check_asks_the_mux_for_its_turn_margin():
+    from rcl_interfaces.msg import ParameterType, ParameterValue
+
+    from dharma_navigation.utils.control_check import FIELD_PARAMETERS, ControlFieldCheck
+
+    class Future:
+        def result(self):
+            values = [ParameterValue(type=ParameterType.PARAMETER_DOUBLE, double_value=v)
+                      for v in (0.1, 0.5, 0.15, 0.05)]  # fmt: skip
+            return type('Response', (), {'values': values})()
+
+    seen = []
+    check = ControlFieldCheck(None, '', lambda *values: seen.append(values) or [])
+    check.timer = type('Timer', (), {'cancel': lambda self: None})()
+    check.node = type('Node', (), {'log': type('Log', (), {'info': lambda *a, **k: None})()})()
+    check.on_answer(Future())
+    assert 'blind.turn_margin_m' in FIELD_PARAMETERS
+    assert seen == [(0.1, 0.5, 0.15, 0.05)]

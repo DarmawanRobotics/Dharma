@@ -55,8 +55,8 @@ class PathFollowerNode(DharmaNode):
         self.state_group = MutuallyExclusiveCallbackGroup()
         self.hooks = FollowerHooks(self, self.config.hooks, ReentrantCallbackGroup(), self.lock)
         self.out = FollowerOutputs(self)
-        safety = self.config.safety  # the margins are read-only
-        self.field_check = ControlFieldCheck(self, self.config.control_node, safety.check_control)
+        config = self.config.value  # the margins are read-only
+        self.field_check = ControlFieldCheck(self, self.config.control_node, config.check_control)
         self.subscriptions_and_services()
         self.config.on_change(self.on_config)
         self.robot.on_change(lambda old, new: self.locked(self.on_robot)())

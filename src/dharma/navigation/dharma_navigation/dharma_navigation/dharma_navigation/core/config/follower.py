@@ -280,3 +280,13 @@ class FollowerConfig:
         if self.critical_battery > self.low_battery:
             problems.append('critical_battery must not exceed low_battery')
         return problems
+
+    def check_control(self, lateral_margin, human_speed=0.0, margin=0.0, turn_margin=None):
+        """Return why the follower would plan motions the control mux refuses (its values)."""
+        problems = self.safety.check_control(lateral_margin, human_speed, margin)
+        if turn_margin is not None and self.blind.turn_margin_m > turn_margin + 1e-9:
+            problems.append(
+                f'blind.turn_margin_m {self.blind.turn_margin_m:.2f} m is above the control mux'
+                f' blind.turn_margin_m {turn_margin:.2f} m: the mux stops turns the guard plans'
+            )
+        return problems

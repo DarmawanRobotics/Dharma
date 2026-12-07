@@ -222,7 +222,9 @@ follower starts over on a new route from where the robot is.
   `human_speed` and `pass_margin` default to the mux field's values and must not be below them,
   so the follower never plans a motion the mux refuses; the follower asks `control_node`
   (`control_mux_node`) for its field parameters once and logs an error when the guard is less
-  cautious.
+  cautious. It also asks for the mux's `blind.turn_margin_m` and logs an error when its own is
+  wider, since the mux would then stop turns the follower plans (a mux without that parameter
+  is not checked for it).
 - **Sectors without data** (blocked, NaN, or a scan that does not cover the full circle) count
   as obstacles from the body edge outward in their direction, so in AUTO only the motion toward
   them stops: a robot whose rear is not seen drives forward and refuses to back up. They do not

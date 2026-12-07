@@ -85,7 +85,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   (0.09 m/s or less, whose braking distance fit in that gap) no longer creeps into a blind rear,
   and a holonomic robot does not strafe toward a blind sector that reaches along its side. A
   turn refused for such a sector stalls the follower, which goes `BLOCKED` and replans instead
-  of holding without a word.
+  of holding without a word. The follower's check of the control mux also compares
+  `blind.turn_margin_m` and logs an error when its own is wider than the mux's.
 - **Breaking:** `path_follower_node` and `docking_node` refuse to start on a robot nobody
   measured (S1). They declare the robot profile with `declare_robot(measured=True)`
   (dharma_utils): when the robot parameters leave out `robot.base_height`,
