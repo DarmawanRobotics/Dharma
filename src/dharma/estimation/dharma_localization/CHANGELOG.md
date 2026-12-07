@@ -101,6 +101,15 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   `robot_params:=` or `params_file:=` that does not exist stops the launch instead of being
   passed on to the node. `use_sim_time:=on` now means true, as in every other package (it
   meant false here).
+- config/localization.yaml is keyed `/**/localization_node` instead of `localization_node`, so
+  its defaults reach the node under a namespace (for example `/robot1/localization_node`).
+  Before, rcl dropped the section there and the node started from the defaults in the code. On
+  Foxy, which matches only `/**` or the full name, `dharma_utils.ros.launch.parameters` hands
+  the node its own copy of each file keyed `/**`, so a `robot_params` or `params_file` keyed
+  `/**` or `/**/localization_node` beats the defaults there too. The launch arguments come
+  last and still win over every file. On Foxy a file that keys the node both
+  `/**/localization_node` and `/<ns>/localization_node` stops the launch with an error, because
+  Foxy would apply the full-name section whatever the order.
 - Foxy: `sites_dir:=`, `tags_file:=` and `use_sim_time:=` lost against the node's section of
   config/localization.yaml; the launch passes them with `dharma_utils.ros.launch.node_overrides`.
 
