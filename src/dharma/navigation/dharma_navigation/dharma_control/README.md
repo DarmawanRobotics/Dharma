@@ -185,8 +185,29 @@ the robot command, default `cmd_vel` in the namespace); empty arguments override
 false / 0 / no / off; another word, or a `robot_params` or `params_file` that does not exist,
 stops the launch with an error. The node respawns if it dies (Humble and
 Jazzy; on Foxy it stays down); the robot driver must stop on its own command timeout meanwhile
-(channel 1). On Foxy, entries under `control_mux_node` win over `/**` entries whatever the file
-order: write `params_file` values under the node's name.
+(channel 1).
+
+The defaults key the mux section `/**/control_mux_node`, so the launch file works inside a
+`PushRosNamespace` group: the mux then runs as `/<namespace>/control_mux_node` and still reads
+them (on Foxy, which matches only `/**` and the full name, the launch file hands the node a copy
+of every file). rcl keeps one section per name across the files (defaults, then `robot_params`,
+then `params_file`), a later file's values laid over the earlier ones of the same name, and
+applies the sections that match the node in the order their names first appear. The defaults
+name an empty `/**` first and `/**/control_mux_node` second, so on Foxy, Humble and Jazzy the
+order is fixed whatever the file order: `/**`, then `/**/control_mux_node`, then the node's full
+name (`/control_mux_node`, `/robot1/control_mux_node`; the bare `control_mux_node` is the full
+name at the root and matches nothing in a namespace). A later section wins; for the same section
+the later file wins. So:
+
+- To override a default, write it under the node's full name. That beats every other section
+  in any file, and in `params_file` it beats `robot_params`.
+- A `/**/control_mux_node` entry beats the defaults and `/**`, but loses to the node's full or
+  bare name in any file, an earlier one too.
+- A `/**` entry (the robot profile) never changes a value that the defaults or a node section
+  set; it only adds the values they leave out (`robot.*`).
+
+A set `use_sim_time` wins over every file. On Foxy, one file must not name the mux both as
+`/**/control_mux_node` and by its full name: the launch stops with an error.
 
 ## Tests
 
