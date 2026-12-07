@@ -21,7 +21,8 @@ from dharma_utils.ros import compat
 
 NS = 'ns_test/r1'
 STARTUP_SEC = 60.0
-PRODUCT_FILES = ('stack.yaml', 'sim.yaml')  # what sim() merges over the package defaults
+# What sim() merges over the package defaults: dharma_sim's config/stack.yaml, then these.
+PRODUCT_FILES = ('stack.yaml', 'sim.yaml')
 # Written by the bringup itself (the started nodes, the driver's battery): checked apart.
 DERIVED = {(stack.HEALTH_NODE, 'nodes.expected'), (stack.HEALTH_NODE, 'sensors.topics')}
 # The stub product's sim() under stack_ns, with the installed stack packages.
@@ -57,7 +58,9 @@ def entry_points() -> list:
 
 def configured(arguments: dict[str, dict]) -> dict[str, dict]:
     """Return node -> {parameter: value}: package files, the product's, launch arguments."""
-    product = [bringup.load_params(str(PRODUCT_ROOT / 'config' / f)) for f in PRODUCT_FILES]
+    simulated = os.path.join(get_package_share_directory(stack.SIM[0]), 'config', 'stack.yaml')
+    merged = [simulated, *(str(PRODUCT_ROOT / 'config' / f) for f in PRODUCT_FILES)]
+    product = [bringup.load_params(f) for f in merged]
     out = {}
     for ep in entry_points():
         info = ep.load()()

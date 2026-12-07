@@ -8,7 +8,7 @@ import shutil
 from launch import LaunchContext
 from launch.actions import GroupAction, IncludeLaunchDescription, LogInfo, OpaqueFunction
 from launch.utilities import normalize_to_list_of_substitutions, perform_substitutions
-from stub_product import PRODUCT, PRODUCT_ROOT, STUB
+from stub_product import PRODUCT, PRODUCT_ROOT, SIM_STACK, STUB
 
 from dharma_bringup import bringup, launch_utils, params, stack
 from dharma_bringup import launch as product_launch
@@ -36,6 +36,8 @@ def serve(root: Path):
             shutil.copy(installed, target)
         if package == stack.SIM[0] and target.name == 'robot.yaml':  # the simulated robot
             shutil.copy(ROBOT, target)
+        if (package, *path) == SIM_STACK and not target.exists():
+            target.write_text('{}\n')
         return str(target)
 
     return share

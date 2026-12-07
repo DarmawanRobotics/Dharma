@@ -47,7 +47,7 @@ def generate_launch_description():
 | --------------------------- | ----------------- | -------------------------------------------------------------------------------------- |
 | `config/robot.yaml`         | `robot`           | the robot profile, `/**: ros__parameters: robot: {...}` (unless `robot_params` is set) |
 | `config/stack.yaml`         | `robot` and `sim` | per-node overrides of the package defaults for this robot                              |
-| `config/sim.yaml`           | `sim`             | on top of `stack.yaml` (PointCloud2 input, simulator topics)                           |
+| `config/sim.yaml`           | `sim`             | on top of `stack.yaml` and dharma_sim's `config/stack.yaml` (optional overrides)       |
 | `config/bringup.yaml`       | `robot` and `sim` | the product's launch argument defaults (optional)                                      |
 
 `config/bringup.yaml` holds the product's defaults of the launch arguments, for example its
@@ -133,11 +133,13 @@ are generated from it. The defaults shown are those of `Options`; the product's
    too; the error names every missing one. `sim` without `robot_params` reads dharma_sim's
    simulated robot, which sets them all, so the simulator runs before the product's robot is
    measured. A product package that is not built stops the launch with the command that builds it.
-2. Merges the product's `config/stack.yaml` (+ `config/sim.yaml`) and `params_file` into one
-   parameter file (later wins, parameter by parameter; a section keyed `/**/<node>` or `/<node>`
-   counts as `<node>`, and the written file keys it `/**/<node>` so that it reaches the node under
-   any namespace. Foxy's rcl skips `/**/<node>`: there a node reads it only through the per-node
-   copy of `dharma_utils.ros.launch.parameters()` in its package launch. `wait_still` (node
+2. Merges the product's `config/stack.yaml` (in `sim` then dharma_sim's `config/stack.yaml`, the
+   simulated robot's PointCloud2 input, health sensors and dock, and the product's
+   `config/sim.yaml`) and `params_file` into one parameter file (later wins, parameter by
+   parameter; a section keyed `/**/<node>` or `/<node>` counts as `<node>`, and the written file
+   keys it `/**/<node>` so that it reaches the node under any namespace. Foxy's rcl skips
+   `/**/<node>`: there a node reads it only through the per-node copy of
+   `dharma_utils.ros.launch.parameters()` in its package launch. `wait_still` (node
    `odometry_gate`, at the root) gets such copies from `dharma_odometry`'s launch too), adds every
    started node to the health monitor's `nodes.expected` (names already listed there, e.g. the
    driver's, are kept) and the driver's battery `<battery topic>:0.5:0` to its `sensors.topics`
@@ -171,11 +173,12 @@ are generated from it. The defaults shown are those of `Options`; the product's
    battery (an empty topic) gives navigation `/_none/odom` or `/_none/battery`, which nothing
    publishes, and health watches no battery.
 
-6. Derives the package parameters from the robot file (`robot` only; `sim` keeps the product's
-   `config/sim.yaml`). It loads the preset of the estimator that `robot.odometry.method` names (or
-   the `odometry` argument), `dharma_odometry/config/presets/<method>.yaml`, puts its `/**` values
-   under the robot file (the robot file wins) and passes that file as `robot_params`, so every node
-   reads what the estimator publishes. The derived parameters sit below the stack file and
+6. Derives the package parameters from the robot file (`robot` only; `sim` keeps dharma_sim's
+   `config/stack.yaml` and the product's `config/sim.yaml`). It loads the preset of the estimator
+   that `robot.odometry.method` names (or the `odometry` argument),
+   `dharma_odometry/config/presets/<method>.yaml`, puts its `/**` values under the robot file (the
+   robot file wins) and passes that file as `robot_params`, so every node reads what the estimator
+   publishes. The derived parameters sit below the stack file and
    `params_file`, the preset's node sections below those: a file that sets a derived parameter
    wins, and the launch warns with its name. Health's `sensors.topics` and `degradation.rules` are
    united with the product's lists by topic or rule pattern (the product's entry wins); a stack

@@ -90,7 +90,8 @@ def resolve(arg, package: str, sim: bool = False):
     robot_params = robot_params or default_robot_params(package, sim)
     profile, sensors = bringup.robot_description(robot_params)
     files = [share(package, 'config', 'stack.yaml')]
-    if sim:
+    if sim:  # the simulated robot's stack parameters, then the product's simulator overrides
+        files.append(share(stack.SIM[0], 'config', 'stack.yaml'))
         files.append(share(package, 'config', 'sim.yaml'))
     files.append(bringup.existing_file('params_file', arg('params_file')))
     namespace, wired = driver.topics(arg('robot_ns'), profile.driver)
