@@ -7,11 +7,14 @@ import shlex
 
 from ament_index_python.packages import get_package_prefix, get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, EmitEvent, LogInfo, OpaqueFunction
+from launch.events import matches_action
+from launch.events.process import ShutdownProcess
 from launch.substitutions import LaunchConfiguration
 import yaml
 
 from dharma_odometry import methods as registry
+from dharma_odometry.core.still import REFUSED
 import dharma_utils.ros.launch as dl
 
 PACKAGE = 'dharma_odometry'
@@ -88,6 +91,16 @@ def gate_prefix(arg, files: list[str]) -> str | None:
     return f'{shlex.quote(gate)} {params}{required} --'
 
 
+def stop_respawn_when_refused(event, _context):
+    """Keep a start the gate refused (exit 2) from respawning: it would refuse on every try."""
+    if event.returncode != REFUSED:
+        return None
+    return [
+        LogInfo(msg='odometry gate refused the start: the estimator is not respawned'),
+        EmitEvent(event=ShutdownProcess(process_matcher=matches_action(event.action))),
+    ]
+
+
 def estimator(arg, method: str, files: list[str], common: dict, namespace: str) -> list:
     """Return the estimator node the method's descriptor names (none for external)."""
     # the gate runs at the root namespace: the node's namespace goes to the node only; on Foxy
@@ -101,6 +114,8 @@ def estimator(arg, method: str, files: list[str], common: dict, namespace: str) 
     tuned = existing(name, arg(name)) if name else []
     overrides = {spec.save_map_parameter: save_map} if spec.save_map_parameter else {}
     extra = {'remappings': list(spec.remappings)} if spec.remappings else {}
+    if prefix is not None:
+        extra['on_exit'] = stop_respawn_when_refused  # the respawn delay leaves it time
     return [
         dl.node(
             package=spec.package,
@@ -199,7 +214,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 'save_map',
                 default_value='false',
-                description='teach: keep the FAST-LIO map (PCD); RAM grows',
+                description='teach: keep the estimator map (FAST-LIO: PCD); RAM grows',
             ),
             DeclareLaunchArgument(
                 'wait_still',

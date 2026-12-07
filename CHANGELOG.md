@@ -153,6 +153,8 @@ versions follow [SemVer](https://semver.org).
 - `dharma_odometry`: `wait_still` no longer hangs on Foxy when a Jazzy node on the same
   `ROS_DOMAIN_ID` matches the gate's topics. It execs the estimator, or exits, without destroying
   its DDS entities, which blocked for good in Foxy's `destroy_node`.
+- `dharma_odometry`: a start that `wait_still` refuses (exit 2) is no longer respawned forever, and
+  the console takes the estimator nodes from the method registry instead of naming FAST-LIO.
 
 ## [0.3.0] - 2026-12-07
 

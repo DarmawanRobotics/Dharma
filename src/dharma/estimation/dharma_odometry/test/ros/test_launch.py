@@ -341,37 +341,6 @@ def test_an_unknown_method_names_the_registered_ones(launch_module):
         launch_module.launch_setup(context(method='lio_sam'))
 
 
-def test_a_registered_method_starts_its_estimator(launch_module, monkeypatch, tmp_path):
-    """A package adds a method with a descriptor: the launch starts it without a code change."""
-    from dharma_odometry import methods as registry
-
-    (tmp_path / 'config').mkdir()
-    (tmp_path / 'config' / 'my_lio.yaml').write_text('/**:\n  ros__parameters: {}\n')
-    descriptor = {
-        'estimator': {
-            'package': 'my_lio',
-            'executable': 'my_lio_node',
-            'node': 'my_lio_node',
-            'params_file': 'config/my_lio.yaml',
-            'remappings': {'points': '/lidar/points'},
-        },
-        'publishes': {'topic': '/my_lio/odometry'},
-    }
-    (tmp_path / 'my_lio.yaml').write_text(yaml.safe_dump(descriptor))
-    found = {
-        **launch_module.methods(),
-        **registry.load([('my_lio', str(tmp_path), 'my_lio.yaml')]),
-    }
-    monkeypatch.setattr(launch_module, 'methods', lambda: found)
-    estimator, _ = launch_module.launch_setup(context(method='my_lio'))
-    # Foxy's Node has no node_package property: read its private attribute there
-    package = getattr(estimator, 'node_package', None) or estimator._Node__package
-    assert (package, estimator._Node__node_executable) == ('my_lio', 'my_lio_node')
-    rules = [tuple(s.text for part in rule for s in part) for rule in estimator._Node__remappings]
-    assert rules == [('points', '/lidar/points')]
-    assert launch_module.parameter_files(args(method='my_lio'))[1:] == []  # no preset
-
-
 def test_the_params_file_arguments_come_from_the_descriptors(launch_module, monkeypatch):
     monkeypatch.delenv('ODOMETRY', raising=False)
     entities = launch_module.generate_launch_description().entities

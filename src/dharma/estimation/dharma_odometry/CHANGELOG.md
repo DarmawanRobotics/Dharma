@@ -63,6 +63,16 @@ follow [SemVer](https://semver.org).
 
 ### Fixed
 
+- A start that `wait_still` refuses (exit 2: the method needs an IMU and `imu_topic` is empty) is no
+  longer respawned every 3 s forever. The gate would refuse it on every try, so the estimator
+  node's exit handler stops its respawn on exit code 2 and logs why; any other exit respawns as
+  before. Without the gate (`wait_still:=false`) nothing changes.
+- The console takes the estimator nodes and their parameter files from the method registry instead
+  of naming `fastlio_mapping_node` and `config/fast_lio.yaml` as defaults. A method registered by
+  another package shows up too.
+- `odometry_monitor_node`'s docstring and the `save_map` argument no longer name FAST-LIO's
+  `/Odometry` or map as the default: the monitor reads `odom_topic`, `save_map` sets the
+  `save_map_parameter` of the method. The README no longer says that Foxy's launch cannot respawn.
 - `wait_still` no longer hangs on Foxy when a newer distro shares the `ROS_DOMAIN_ID`. With a
   Jazzy node subscribed to `/rosout` and `/parameter_events` on the same domain, Foxy's
   `destroy_node` blocked for good while it destroyed the gate's publishers and subscriptions

@@ -14,13 +14,12 @@ import rclpy
 from sensor_msgs.msg import Imu
 
 from dharma_odometry.core.config import StillConfig
-from dharma_odometry.core.still import GateDecision, StillGate
+from dharma_odometry.core.still import REFUSED, GateDecision, StillGate
 from dharma_odometry.imu_axes import ImuAxes
 from dharma_utils.ros import SENSOR, DharmaNode, compat
 
 LOG_PERIOD_SEC = 5.0
 INTERRUPTED = 130  # SIGINT or SIGTERM while held: the command never runs
-REFUSED = 2  # --require-imu and no imu_topic: the estimator would start unchecked
 
 
 class StillGateNode(DharmaNode):

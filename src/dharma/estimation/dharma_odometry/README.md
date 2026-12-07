@@ -210,7 +210,7 @@ this to `dharma_utils.ros.launch`, so every Dharma package reads its arguments t
 | `robot_params`              |                           | robot profile (`robot.*`)                                       |
 | `site_config`               |                           | site parameters on top (estimator, gate, monitor)               |
 | `use_sim_time`, `log_level` | , `info`                  |                                                                 |
-| `save_map`                  | `false`                   | keep the map while teaching (FAST-LIO PCD); RAM grows           |
+| `save_map`                  | `false`                   | keep the estimator map when teaching (FAST-LIO: PCD); RAM grows |
 | `wait_still`                | `true`                    | hold the estimator (and every respawn) until the IMU is still   |
 | `respawn`                   | `true`                    | respawn a crashed estimator (the monitor always respawns)       |
 | `leg_odom_topic`            |                           | robot odometry for the speed test; empty: from the params files |
@@ -227,7 +227,8 @@ off). For a method with a preset this launch file loads it after the defaults an
 `robot_params`, so `method:=fast_lio` on its own watches `/Odometry` and keeps the origin rule.
 Since the preset sets `needs_imu: true`, `wait_still` refuses to start FAST-LIO while `imu_topic`
 is empty (exit 2, an error that names `imu_topic`); set it, or pass `wait_still:=false` to start
-unchecked.
+unchecked. The launch does not respawn a start that exits with 2, since the gate would refuse it on
+every try; any other exit respawns as before.
 
 ## Methods
 
@@ -299,8 +300,7 @@ workspace. No estimator is a dependency (a [method](#methods) only describes how
 a product that chooses `method:=fast_lio` builds
 `fast_lio` (FAST-LIO2, ROS 2 branch, GPL-2.0) with the Livox driver from source in the same
 workspace; `method:=external` needs neither. Runs on ROS 2 Foxy (Python
-3.8), Humble and Jazzy; on Foxy (Ubuntu 20.04) install loguru with `pip3 install loguru`, and note
-that Foxy's launch cannot respawn (`respawn` has no effect there, a crashed node stays down).
+3.8), Humble and Jazzy; on Foxy (Ubuntu 20.04) install loguru with `pip3 install loguru`.
 
 ```bash
 cd Dharma                          # the hub workspace: the stack is in src/dharma

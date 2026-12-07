@@ -9,6 +9,8 @@ import math
 import numpy as np
 
 UP = np.array([0.0, 0.0, 1.0])
+# wait_still exit code: --require-imu and an empty imu_topic (the launch does not respawn it)
+REFUSED = 2
 
 
 @dataclass(frozen=True)
