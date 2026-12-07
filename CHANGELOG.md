@@ -146,6 +146,11 @@ versions follow [SemVer](https://semver.org).
   `/**/<node>`, so a copy of it that rcl reads directly reaches the nodes in any namespace; a
   bare name reached the root node only (the bringup rewrote it, other readers did not).
 
+### Fixed
+
+- `dharma_localization` logs a tag correction at INFO on change only (a start, another tag, or the
+  same tag after 30 s) instead of every 0.5 s while the robot stands at a tag.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added

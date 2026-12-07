@@ -22,6 +22,10 @@ follow [SemVer](https://semver.org).
 
 ### Fixed
 
+- The node no longer logs `map->odom from a tag` at INFO at every tag poll (0.5 s) while the robot
+  stands at a tag. A tag correction is logged at INFO when localization starts from a tag, when
+  another tag corrects, or when the same tag corrects again after 30 s; the others go to DEBUG.
+  `localization/status` still names the tag of the last correction as its source.
 - `localization/status` no longer goes back to an older state. The 1 Hz status timer read the
   state under the lock but published after releasing it, so a status read just before an odometry
   restart or a reset could be published after the newer `NONE` and stay latched until the next

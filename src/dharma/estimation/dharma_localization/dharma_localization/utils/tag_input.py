@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 
 import numpy as np
 from rclpy.time import Time
@@ -29,11 +30,23 @@ class Detection:
         return to_sec(self.stamp_msg)
 
 
+REPEAT_LOG_SEC = 30.0  # the same tag correcting again is logged at INFO at most this often
+
+
 class TagInput:
     """Polls the tag frames under their camera (TF parent) and hands them to the localizer."""
 
     def __init__(self, node):
         self.node = node
+        self.logged = ('', -math.inf)  # (tag, time) of the last INFO about a tag correction
+
+    def announce(self, frame: str, auto_start: bool, now: float) -> bool:
+        """Return True when a tag correction is news: a start, another tag or a quiet while."""
+        last, at = self.logged
+        if auto_start or frame != last or now - at >= REPEAT_LOG_SEC:
+            self.logged = (frame, now)
+            return True
+        return False
 
     def detections(self, frames) -> list[Detection]:
         """Return every fresh detection among frames, each under the camera that published it."""
@@ -86,7 +99,10 @@ class TagInput:
                 samples = loc.on_tag(measurement, Pose2D.from_matrix(m_odom_base), node.now())
                 node.send(samples)
             if samples:
-                node.log.info('map->odom from a tag', tag=frame, auto_start=not was)
+                news = self.announce(frame, not was, node.now())
+                (node.log.info if news else node.log.debug)(
+                    'map->odom from a tag', tag=frame, auto_start=not was
+                )
                 node.publish_status()
             elif 'rejected' in loc.message:
                 node.log.warning(loc.message, throttle=5.0)
