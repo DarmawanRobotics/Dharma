@@ -9,8 +9,21 @@ NEEDS = re.compile(r'Needs\s+dharma_utils\s+with\s+[^.]*?`ros\.launch\.(\w+)`')
 
 
 def unreleased() -> str:
+    """The newest entries: [Unreleased], or the latest release when [Unreleased] is empty."""
     text = (ROOT / 'CHANGELOG.md').read_text()
-    return text.split('## [Unreleased]', 1)[1].split('\n## [', 1)[0]
+    sections = text.split('## [Unreleased]', 1)[1].split('\n## [')
+    newest = sections[0]
+    if not newest.strip() and len(sections) > 1:
+        newest = sections[1].split('\n', 1)[1]
+    return newest
+
+
+def newest_naming(marker: str) -> str:
+    """The newest section of the CHANGELOG, [Unreleased] first, that contains the marker."""
+    text = (ROOT / 'CHANGELOG.md').read_text().split('## [Unreleased]', 1)[1]
+    found = [section for section in text.split('\n## [') if marker in ' '.join(section.split())]
+    assert found, f'no CHANGELOG section names {marker}'
+    return found[0]
 
 
 def launch_calls() -> set:
@@ -26,7 +39,7 @@ def launch_calls() -> set:
 
 
 def test_the_dharma_utils_the_changelog_needs_is_what_the_launch_calls():
-    needed = set(NEEDS.findall(' '.join(unreleased().split())))
+    needed = set(NEEDS.findall(' '.join(newest_naming('Needs dharma_utils').split())))
     assert needed, 'the [Unreleased] section names no dharma_utils requirement'
     assert needed <= launch_calls(), f'not called by the launch: {needed - launch_calls()}'
 
@@ -93,15 +106,16 @@ def test_nothing_shipped_names_leg_kilo():
 
 
 def test_the_breaking_entry_says_how_to_move_off_leg_kilo():
-    text = ' '.join(unreleased().split())
+    text = ' '.join(newest_naming('`method:=leg_kilo`').split())
     assert 'BREAKING CHANGE' in text
     entry = text.split('`method:=leg_kilo`', 1)
-    assert len(entry) == 2, 'no [Unreleased] entry names method:=leg_kilo'
     assert 'method:=external' in entry[1][:600], 'the entry gives no migration'
 
 
-def test_the_leg_kilo_migration_sets_the_topic_external_has_no_default_for():
-    text = ' '.join(unreleased().split())
-    entry = text.split('`method:=leg_kilo`', 1)[1].split(' - ', 1)[0]
-    assert 'odom_topic' in entry, 'method:=external watches nothing unless odom_topic is set'
-    assert 'restart.at_origin' in entry, 'the migration leaves out the origin restart rule'
+def test_the_breaking_entry_says_what_method_external_must_set_now():
+    """0.3.0 moved Leg-KILO users to method:=external, which now has no odom_topic."""
+    breaking = unreleased().split('### Breaking', 1)[1].split('\n### ', 1)[0]
+    entry = ' '.join(breaking.split()).split('`method:=external`', 1)
+    assert len(entry) == 2, 'the Breaking entry does not name method:=external'
+    assert 'odom_topic' in entry[1], 'method:=external watches nothing unless odom_topic is set'
+    assert 'restart.at_origin' in entry[1], 'the entry leaves out the origin restart rule'
