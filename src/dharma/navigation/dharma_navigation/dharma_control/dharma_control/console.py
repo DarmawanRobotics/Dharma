@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from dharma_control.core.config import FieldConfig, MuxConfig
+from dharma_control.core.config import BlindConfig, FieldConfig, MuxConfig
 
 
 def nodes() -> dict:
     """Return the control mux with the configurations it declares."""
-    configs = [(MuxConfig, ''), (FieldConfig, 'field.')]
+    configs = [(MuxConfig, ''), (FieldConfig, 'field.'), (BlindConfig, 'blind.')]
     return {
         'package': 'dharma_control',
         'defaults': ['config/control_params.yaml'],

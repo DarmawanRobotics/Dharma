@@ -96,8 +96,21 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   full-circle coverage; it is STALE when invalid, not received for `field.scan_timeout_sec`
   (monotonic) or its stamp is older than `field.scan_max_age_sec` (or more than
   `field.scan_clock_tolerance_sec` in the future). Any blocked or NaN sector makes it BLIND.
-  AUTO: STALE or BLIND -> zero. REMOTE: the fastest point of the body is capped at
-  `field.remote_degraded_speed`, and with `field.in_remote` a sector without fresh data counts
+  AUTO: STALE or a fully BLIND scan -> zero. With some sectors without data (one of two
+  LiDARs silent, a 270° scanner) AUTO is limited by the seen sectors as usual, and a command
+  whose braking arc would take the body into a sector without data is stopped as a whole: the
+  side of the body that leads the translation never enters one, and elsewhere a turn may swing
+  the body, its corners above all, up to `blind.turn_margin_m` (0.10 m, per robot) into one.
+  With the rear silent AUTO drives forward and turns but does not back up, at any speed: a
+  command whose braking distance is shorter than the gap to the unseen points plus one step
+  (8 cm) also has its translation checked straight over those 8 cm. The field reports BLIND
+  while it does. The points without data and the arc are those of the follower's guard
+  (dharma_navigation), so the follower plans no such motion the field refuses, as long as its
+  `blind.turn_margin_m` is not wider than the mux's. While sectors are blind, the holonomic
+  follower turns only in place at the corners of the route (owner decision 2026-12-07, option
+  b), so the side that leads its translation stays the front and the field lets the route
+  finish (dharma_navigation, `test_blind_with_mux.py`). REMOTE: the fastest point of the body is
+  capped at `field.remote_degraded_speed`, and with `field.in_remote` a sector without fresh data counts
   as blocked: the robot translates only toward sectors it sees, and it turns in place only
   while no corner of the body swings into such a sector (the yaw rate is limited as if an
   obstacle filled the ring the turning body sweeps there). With one of two LiDARs silent it
@@ -162,6 +175,7 @@ lists them too (`console.py`, entry point `dharma.console`).
 | `field.min_speed`, `field.min_yaw_rate`                                              | 0.02 m/s, 0.05 rad/s    | slower allowed motion stops                                                                                                             |
 | `field.remote_degraded_speed`                                                        | 0.15 m/s                | REMOTE with a stale or blind scan                                                                                                       |
 | `field.scan_timeout_sec`, `field.scan_max_age_sec`, `field.scan_clock_tolerance_sec` | 0.5, 0.5, 0.1 s         | scan freshness                                                                                                                          |
+| `blind.turn_margin_m`                                                                | 0.10 m                  | AUTO with sectors without data: how far a turn may swing the body into them                                                             |
 | `robot.*`                                                                            | product robot profile   | footprint, `limits` (max_vx, max_vy, max_wz, max_decel, max_yaw_accel, reaction_time), kinematics, `frames.base`, `driver.cmd_vel_type` |
 
 Measure `robot.limits.max_decel`, `max_yaw_accel` and `reaction_time` on the robot (worst case:

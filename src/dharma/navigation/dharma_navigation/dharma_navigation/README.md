@@ -258,7 +258,8 @@ follower starts over on a new route from where the robot is.
   With `blind.turn_margin_m: 0.0` no turn may swing the body into it, and a rectangular robot does
   not turn in place there. With no sector with data the scan is blind.
 - **Command shaper**: robot envelope (x and y scaled together, `vy = 0` for diff robots),
-  smoothing of yaw rate and sideways speed, slew limits from `robot.limits`, non-finite -> 0.
+  smoothing of yaw rate and sideways speed (a smoothed sideways speed below 1 mm/s is 0 when the
+  target has none), slew limits from `robot.limits`, non-finite -> 0.
 
 | State          | Meaning                                                                                            |
 | -------------- | -------------------------------------------------------------------------------------------------- |

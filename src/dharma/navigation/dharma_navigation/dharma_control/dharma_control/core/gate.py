@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 import math
 
 from dharma_control.core.command import ZERO, Command, speed_ratio
-from dharma_control.core.config import FieldConfig, MuxConfig
+from dharma_control.core.config import TURN_MARGIN_M, FieldConfig, MuxConfig
 from dharma_control.core.envelope import Envelope, HealthLimit
 from dharma_control.core.field import FieldResult, FieldState, ProtectiveField
 from dharma_control.core.scan import ScanData, ScanMonitor, ScanView
@@ -28,13 +28,15 @@ class GateResult:
 class Gate:
     """Envelope (clamp first), then the health scale, then the protective field."""
 
-    def __init__(self, robot: RobotProfile, mux: MuxConfig, field: FieldConfig):
+    def __init__(
+        self, robot: RobotProfile, mux: MuxConfig, field: FieldConfig, turn_margin=TURN_MARGIN_M
+    ):
         self.envelope = Envelope(robot)
         self.health = HealthLimit(
             mux.use_health_limit, mux.health_timeout_sec, mux.health_stale_scale
         )
         self.scan = ScanMonitor(robot.frames.base, field)
-        self.field = ProtectiveField(robot, field)
+        self.field = ProtectiveField(robot, field, turn_margin)
 
     def update_scan(self, scan: ScanData, received: float) -> str:
         """Store a safety scan (monotonic receive time); return its problem or ''."""

@@ -16,8 +16,8 @@ follow [SemVer](https://semver.org).
   count as without data. A replan with such sectors goes on unless the path starts into one.
   Before, any blocked sector held the follower (`SCAN_BLIND`) and failed every replan. Only the
   braking arc of the whole command is checked against them, so a forward arc keeps its turn; a
-  command whose arc enters one stops as a whole. The control mux still stops AUTO on such a scan
-  (field `BLIND`); that is a change of its own.
+  command whose arc enters one stops as a whole. The control mux applies the same rule in AUTO
+  (see dharma_control).
 - AUTO turning and corners with sectors without data (owner decisions 2026-12-07, "AUTO turning
   with a blind rear" option A and "AUTO corners with blind sectors" option b): a turn may swing the
   body into a sector without data by at most `blind.turn_margin_m` (new, 0.10 m, read-only, on
@@ -40,9 +40,17 @@ follow [SemVer](https://semver.org).
   (`velocity_scale` 0) still stops it. So the front leads every move. With a full
   scan none of this changes. A turn refused for such a sector stalls the follower, which goes
   `BLOCKED` and replans instead of holding without a word. The follower's check of the control mux
-  also compares `blind.turn_margin_m` and logs an error when its own is wider than the mux's. This
-  is the follower alone: the control mux still stops AUTO on such a scan (see above), so on a
-  robot the route is driven only with the matching change of dharma_control.
+  also compares `blind.turn_margin_m` and logs an error when its own is wider than the mux's. The
+  guard follows the exact arc of the command (as the mux field does) instead of stepping it, and a
+  test checks that it refuses every motion into a sector without data that the mux refuses. With
+  the control mux in the loop, as on a robot, and the rear quarter without data, a `holonomic` and
+  a `pure_pursuit` robot both finish an L route whose goal faces across the last leg, and the mux
+  changes none of their commands; a holonomic robot that starts beside a route facing across it
+  walks onto it and finishes it the same way.
+- The command shaper sets a smoothed sideways speed below 1 mm/s to exactly 0 when the target has
+  none. The filter only tends to 0, and the leftover (for example 7e-6 m/s while turning at 0.45
+  rad/s) gave the published command a leading side the guard never checked, which the control mux
+  refuses when that side faces a sector without data.
 
 ## [0.3.0] - 2026-12-07
 

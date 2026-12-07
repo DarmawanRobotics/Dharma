@@ -11,11 +11,10 @@ from dharma_navigation.core.config.blind import TURN_MARGIN_M
 from dharma_navigation.core.config.follower import SafetyConfig
 from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.core.follower.state import ScanInput
-from dharma_navigation.core.planning.blind import covers, leads_into
+from dharma_navigation.core.planning.blind import arc_pose, covers, leads_into
 from dharma_navigation.core.scan import UNSEEN_GAP, UNSEEN_STEP
 from dharma_navigation.core.separation import separation_speed
 from dharma_navigation.core.sweep import swept_clearance
-from dharma_utils.math import Pose2D
 from dharma_utils.robot import RobotProfile
 from dharma_utils.safety import rotation_room, stopping_distance, stopping_yaw_rate
 
@@ -80,12 +79,9 @@ class MotionGuard:
             return False
         # braking keeps the curvature: the slower of the two stops sets the extent of the arc
         horizon = lim.reaction_time + max(speed / lim.max_decel, turn / lim.max_yaw_accel) / 2.0
-        dt = horizon / ARC_STEPS
-        step, pose = Pose2D(command.vx * dt, command.vy * dt, command.wz * dt), Pose2D(0, 0, 0)
         heading = (command.vx, command.vy) if speed > 1e-6 else (0.0, 0.0)
-        for _ in range(ARC_STEPS):
-            pose = pose @ step
-            local = pose.inverse().apply(points)
+        for t in np.linspace(horizon / ARC_STEPS, horizon, ARC_STEPS):
+            local = arc_pose(command, t).inverse().apply(points)
             if covers(fp, local, heading, self.turn_margin):
                 return True
         # the unseen points start a gap beyond the body: a command braking within it would creep

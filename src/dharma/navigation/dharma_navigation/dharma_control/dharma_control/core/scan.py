@@ -45,6 +45,7 @@ class ScanView:
     reason: str = ''
     blocked_angles: np.ndarray = field(default_factory=lambda: NO_ANGLES)
     sector_width: float = 0.0
+    sectors: int = 0  # in the scan (0: unknown)
 
 
 class ScanMonitor:
@@ -57,6 +58,7 @@ class ScanMonitor:
         self._blocked = 0
         self._blocked_angles = NO_ANGLES
         self._width = 0.0
+        self._sectors = 0
         self._received: float | None = None
         self._stamp = 0.0
         self._problem = 'no safety scan received yet'
@@ -76,6 +78,7 @@ class ScanMonitor:
         index = np.flatnonzero(sectors.blocked)
         self._blocked_angles = scan.angle_min + (index + 0.5) * scan.angle_increment
         self._width = abs(scan.angle_increment)
+        self._sectors = len(scan.ranges)
         self._received = received
         self._stamp = scan.stamp_sec
         self._problem = ''
@@ -103,6 +106,7 @@ class ScanMonitor:
                 reason,
                 self._blocked_angles,
                 self._width,
+                self._sectors,
             )
         return ScanView(ScanState.OK, self._points)
 

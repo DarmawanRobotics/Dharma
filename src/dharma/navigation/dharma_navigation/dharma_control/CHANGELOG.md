@@ -5,6 +5,28 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- AUTO with partial coverage (owner decisions "AUTO with partial coverage" and "AUTO turning
+  with a blind rear", option A): a scan with some sectors without data no longer stops AUTO
+  outright. The field limits the command by the seen sectors as usual and stops it as a whole
+  only when its braking arc would take the body into a sector without data: the side that
+  leads the translation never enters one, and a turn may swing the body into one by at most
+  `blind.turn_margin_m` (new, 0.10 m, read-only). With the rear LiDAR silent AUTO drives
+  forward and turns but does not back up, at any speed: a command whose braking distance is
+  shorter than the gap to the unseen points plus one step has its translation also checked
+  straight over that distance, so a slow reverse does not creep into a silent rear. A stale
+  or fully blind scan still stops AUTO, the field still reports BLIND, and REMOTE is unchanged.
+  A scan counts as fully blind when every one of its sectors is without data, also when it is
+  short of a full circle by less than one sector (which the mux accepts as a full circle). The
+  points without data start where the follower's start, 3 cm beyond the body grown by that gap
+  (before: 2 cm beyond the body edge), so the follower and the mux refuse the same motions; a
+  test in dharma_navigation checks that the follower refuses every one the mux refuses. The rule
+  is unchanged by the owner decision "AUTO corners with blind sectors" (option b): the holonomic
+  follower turns only in place at corners while sectors are blind, and with the mux in the loop
+  a holonomic and a pure_pursuit robot with a blind rear quarter both finish an L route without
+  a command changed by the mux.
+
 ## [0.3.0] - 2026-12-07
 
 Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.

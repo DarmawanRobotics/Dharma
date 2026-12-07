@@ -12,7 +12,7 @@ from std_srvs.srv import Trigger
 
 from dharma_control.core.arbiter import DOCK, NAV, Arbiter, ArbiterState, Mode
 from dharma_control.core.command import ZERO, Command
-from dharma_control.core.config import FieldConfig, MuxConfig
+from dharma_control.core.config import BlindConfig, FieldConfig, MuxConfig
 from dharma_control.core.field import FieldState
 from dharma_control.core.gate import Gate
 from dharma_control.utils.avoidance import RemoteAvoidance
@@ -40,11 +40,11 @@ class ControlMuxNode(DharmaNode):
         self._robot = self.declare_robot(measured=True).value
         self._mux = self.declare_config(MuxConfig).value
         field_cfg = self.declare_config(FieldConfig, 'field.')
+        blind = self.declare_config(BlindConfig, 'blind.').value
         self.add_on_set_parameters_callback(self._freeze_robot)
         self._arb = Arbiter(self._mux, time.monotonic())
-        self._gate = Gate(self._robot, self._mux, field_cfg.value)
-        self._field = (FieldState.STALE, 0.0, 0.0)
-        self._field_time: float | None = None
+        self._gate = Gate(self._robot, self._mux, field_cfg.value, blind.turn_margin_m)
+        self._field, self._field_time = (FieldState.STALE, 0.0, 0.0), None  # time: mono or None
         self._reported = None
         self._health_fresh: bool | None = None
         self._cmd_pub = CommandPublisher(self, self._robot)

@@ -203,7 +203,7 @@ def test_remote_creeps_only_toward_what_it_sees_with_one_of_two_lidars_silent():
     assert ahead.vx == pytest.approx(CFG.remote_degraded_speed)
     for vx, vy in ((-0.3, 0.0), (0.0, 0.3), (0.0, -0.3), (-0.2, 0.2)):
         assert FIELD.limit(Command(vx, vy, 0.0), view, remote=True).command.speed == 0.0
-    assert FIELD.limit(Command(0.3, 0.0, 0.0), view, remote=False).command == ZERO
+    assert FIELD.limit(Command(0.3, 0.0, 0.0), view, remote=False).command.vx == 0.3  # AUTO too
     for wz in (0.5, -0.5):  # turning swings a rear corner into the sectors without data
         assert FIELD.limit(Command(0.0, 0.0, wz), view, remote=True).command == ZERO
     turning = FIELD.limit(Command(0.3, 0.0, 0.5), view, remote=True).command
