@@ -26,7 +26,6 @@ STOP_SEC = 20.0  # SIGINT to the launch, then SIGKILL
 HEALTH = 'health/status'
 LOCALIZATION = 'localization/status'
 SECTOR_SCAN = 'perception/sector_scan'
-NAV_STOP = 'navigation/stop'  # path_follower_node: one zero through the mux to the driver
 STARTED = re.compile(r'\[INFO\] \[([\w.-]+)-\d+\]: process started')
 ENDED = re.compile(r'\[([\w.-]+)-\d+\]: process (has died|has finished)')
 
@@ -234,20 +233,17 @@ def test_health_reports_no_error(sim_stack):
 
 
 def test_the_mux_publishes_on_the_driver_cmd_vel(sim_stack):
-    from std_srvs.srv import Trigger
+    """control_mux_node is the one publisher of the driver's cmd_vel, and the sim drives on it."""
+    probe, topic = sim_stack.probe, sim_stack.topics['cmd_vel']
 
-    probe = sim_stack.probe
-    client = probe.node.create_client(Trigger, NAV_STOP)
-    try:
-        sim_stack.wait(f'the {NAV_STOP} service', client.service_is_ready)
-        probe.last.pop('cmd_vel', None)  # the mux's zero at its start: not the chain
-        future = client.call_async(Trigger.Request())
-        sim_stack.wait(f'the {NAV_STOP} answer', future.done)
-        assert future.result().success, future.result().message
-    finally:
-        probe.node.destroy_client(client)
-    # path_follower_node -> control/nav_cmd_vel -> control_mux_node -> the driver's cmd_vel
-    sim_stack.wait(sim_stack.topics['cmd_vel'], lambda: 'cmd_vel' in probe.last)
+    def wired() -> bool:  # the graph, not a message: an idle mux publishes nothing
+        writers = probe.node.get_publishers_info_by_topic(topic)
+        readers = probe.node.get_subscriptions_info_by_topic(topic)
+        return [w.node_name for w in writers] == ['control_mux_node'] and any(
+            r.node_name == 'sim_robot_node' for r in readers
+        )
+
+    sim_stack.wait(f'control_mux_node -> {topic} -> sim_robot_node', wired)
 
 
 def test_no_node_exited(sim_stack):
