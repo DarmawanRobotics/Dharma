@@ -87,10 +87,14 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   the body never more than `blind.turn_margin_m` (plus 1 cm of sampling) into the blind rear (test
   `test_with_a_blind_rear_the_l_route_reaches_the_goal_within_the_margin`), and an omni robot that
   starts beside the route facing across it walks onto it before it turns (test
-  `test_with_a_blind_rear_an_omni_robot_walks_onto_the_route_before_it_turns`). This is the
-  follower alone: the control mux still stops AUTO on such a scan (see above), so on a robot the
-  route is driven only with the matching change of dharma_control. With a full scan the approach
-  turns while it moves, as before. `0.0` keeps the strict rule, which stops it `BLOCKED`. A
+  `test_with_a_blind_rear_an_omni_robot_walks_onto_the_route_before_it_turns`). That is the
+  follower alone. With the control mux in the loop, as on a robot, `pure_pursuit` reaches the goal
+  and the mux changes none of its commands, but a `holonomic` robot is still refused at a corner
+  and ends `BLOCKED` (test `test_with_the_mux_in_the_loop_the_l_route_reaches_the_goal`, an
+  expected failure for it): it strafes at the corner, and while it speeds up from rest the slow
+  sideways command it publishes has its translation checked straight over 8 cm, into the rays at
+  the edge of the blind rear quarter, which lie beside the body. The guard passed the faster target.
+  This needs an owner decision. With a full scan the approach turns while it moves, as before. `0.0` keeps the strict rule, which stops it `BLOCKED`. A
   command whose braking distance is shorter than the gap to the unseen points plus one step (8 cm)
   has its translation also checked straight over those 8 cm, so a slow reverse (0.09 m/s or less)
   no longer creeps into a blind rear. A turn refused for such a sector stalls the follower, which
@@ -98,6 +102,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   mux also compares `blind.turn_margin_m` and logs an error when its own is wider than the mux's.
   The guard follows the exact arc of the command (as the mux field does) instead of stepping it,
   and a test checks that it refuses every motion into a sector without data that the mux refuses.
+- The command shaper sets a smoothed sideways speed below 1 mm/s to exactly 0 when the target has
+  none. The filter only tends to 0, and the leftover (for example 7e-6 m/s while turning at 0.45
+  rad/s) gave the published command a leading side the guard never checked, so with a blind rear the
+  control mux refused 66 of the commands of a holonomic robot at the first corner of an L route.
 - **Breaking:** `path_follower_node` and `docking_node` refuse to start on a robot nobody
   measured (S1). They declare the robot profile with `declare_robot(measured=True)`
   (dharma_utils): when the robot parameters leave out `robot.base_height`,

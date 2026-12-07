@@ -106,7 +106,10 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   (8 cm) also has its translation checked straight over those 8 cm. The field reports BLIND
   while it does. The points without data and the arc are those of the follower's guard
   (dharma_navigation), so the follower plans no such motion the field refuses, as long as its
-  `blind.turn_margin_m` is not wider than the mux's. REMOTE: the fastest point of the body is capped at
+  `blind.turn_margin_m` is not wider than the mux's. Known gap: the follower checks its target
+  command, and a holonomic robot that strafes at a corner of the route, speeding up from rest,
+  publishes slower sideways commands that the field can still refuse with a blind rear quarter,
+  so it can end BLOCKED there (dharma_navigation, `test_blind_with_mux.py`). REMOTE: the fastest point of the body is capped at
   `field.remote_degraded_speed`, and with `field.in_remote` a sector without fresh data counts
   as blocked: the robot translates only toward sectors it sees, and it turns in place only
   while no corner of the body swings into such a sector (the yaw rate is limited as if an

@@ -8,6 +8,8 @@ from dharma_navigation.core.controllers.base import Command
 from dharma_utils.math import Ema, SlewLimiter, clamp
 from dharma_utils.robot import RobotProfile
 
+SETTLED = 1e-3  # m/s: a smoothed sideways speed this small, with a target of 0, is 0
+
 
 class CommandShaper:
     """Shape a target command: finite, within the limits, filtered and slew limited."""
@@ -41,6 +43,10 @@ class CommandShaper:
         vy, wz = target.vy, target.wz
         if smooth:
             vy, wz = self.smooth_vy.update(vy), self.smooth_wz.update(wz)
+            if target.vy == 0.0 and abs(vy) < SETTLED:
+                # the filter only tends to 0: a leftover sideways speed would give the motion a
+                # leading side the guard did not check, which the mux refuses with a blind sector
+                vy = self.smooth_vy.value = 0.0
         else:
             self.smooth_vy.value, self.smooth_wz.value = vy, wz
         out = Command(self.vx.step(target.vx, dt), self.vy.step(vy, dt), self.wz.step(wz, dt))
