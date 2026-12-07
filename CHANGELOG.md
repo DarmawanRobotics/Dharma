@@ -300,6 +300,12 @@ versions follow [SemVer](https://semver.org).
 
 ### Removed
 
+- Leg-KILO, which dharma_odometry drops as an odometry method (dharma_odometry #26, owner
+  decision 'drop Leg-KILO'). The hub no longer names Leg-KILO: the commented-out `legkilo` entry
+  of `external.repos` is gone, the dev image (`docker/Dockerfile`) and the hub CI no longer skip
+  the `legkilo` rosdep key, and the guide, the diagrams, the site, the manual and the paper's
+  methods name FAST-LIO and an external estimator only. A robot that runs Leg-KILO starts it
+  itself and uses `odometry:=external`.
 - `experiments/e2e/sim_params.yaml`: it pinned the route loader to `/tmp/dharma_sim/sites`, which
   `sim.launch.py` already passes to localization, mapping, navigation and the simulator as one
   `sites_dir` (dharma_bringup #7). `e2e/run.sh` starts the launch without it and takes the

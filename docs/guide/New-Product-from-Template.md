@@ -102,7 +102,7 @@ e-stop to `control/hw_estop` ([Safety](Safety.md)).
 
 ```bash
 ros2 launch my_robot_bringup robot.launch.py robot_driver:=my_driver           # or ROBOT_DRIVER=...
-ros2 launch my_robot_bringup robot.launch.py odometry:=leg_kilo                 # fast_lio | leg_kilo | external
+ros2 launch my_robot_bringup robot.launch.py odometry:=external                 # fast_lio | external
 ```
 
 ## 5. Per-node values

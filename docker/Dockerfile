@@ -71,7 +71,7 @@ COPY --from=manifests /src /tmp/src
 RUN apt-get update \
     && rosdep update --rosdistro "${ROS_DISTRO}" --include-eol-distros \
     && rosdep install --from-paths /tmp/src --ignore-src -r -y --rosdistro "${ROS_DISTRO}" \
-        --skip-keys "livox_ros_driver2 fast_lio legkilo" \
+        --skip-keys "livox_ros_driver2 fast_lio" \
     && rm -rf /var/lib/apt/lists/* /tmp/src
 
 # User with the host's uid (the noble images already have uid 1000: ubuntu). A gid the image

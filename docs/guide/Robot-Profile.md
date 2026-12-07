@@ -218,9 +218,9 @@ what it reads. The bringup puts it under the robot file (the robot file wins), p
 to every node as `robot_params`, and stops the launch when the description does not fit it: a
 number of `odometry.lidars` other than the preset's, no IMU for an estimator that needs one, or
 a LiDAR `type` other than the one the preset is tuned for while `odometry.params_file` is
-empty. For an estimator without a preset (`leg_kilo`, `external`), write its outputs in
-`robot.odometry`: for a method other than `external` the launch stops, naming the missing
-preset file, when `topic` (and for `mode: bridge` `world_frame` and `body_frame`) is empty. The
+empty. For an estimator without a preset (`external`, the robot's own estimator), write its
+outputs in `robot.odometry`: for a method other than `external` the launch stops, naming the
+missing preset file, when `topic` (and for `mode: bridge` `world_frame` and `body_frame`) is empty. The
 robot file describes one LiDAR (see the rules above). `sim.launch.py` derives nothing; the
 simulator has its own parameters.
 

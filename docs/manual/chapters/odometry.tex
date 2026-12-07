@@ -16,20 +16,16 @@ it. The defaults are for a Livox Mid-360 indoors.
     correct. The initial gravity $\vect{g}_0$ is the mean acceleration of the first samples and
     \frm{camera_init} is the IMU frame at that time. It runs with \texttt{extrinsic\_est\_en: false}
     since the Mid-360 IMU is built in and factory calibrated (review finding \#8).
-  \item[\code{method:=leg_kilo}] Leg-KILO~\cite{ou2024legkilo} through the DarmawanRobotics fork
-    (headless viewer, the same \frm{odom}/\frm{body} frames as FAST-LIO, the
-    \topic{/cloud_registered_body} output). It runs in LIO mode with \texttt{init\_type: 2}
-    (gravity alignment: the start rotation aligns the mean acceleration with gravity). Its KILO
-    mode needs per-foot contact forces that most drivers do not publish.
-  \item[\code{method:=external}] another publisher of \topic{/Odometry} (the simulator); only the
-    monitor runs.
+  \item[\code{method:=external}] another publisher of \topic{/Odometry} (the simulator, or an
+    estimator the robot starts itself); only the monitor runs, and \code{wait_still} does not
+    hold that estimator's start.
 \end{description}
 
 \section{\texorpdfstring{Start gate (\code{wait_still})}{Start gate (wait_still)}}
 \label{sec:wait-still}
 
-Both estimators take gravity and the IMU biases from their first samples, so they must start
-standing still. \code{wait_still} is the launch prefix of the estimator: it holds the start, and
+FAST-LIO2 takes gravity and the IMU biases from its first samples, so it must start standing
+still. \code{wait_still} is the launch prefix of the estimator: it holds the start, and
 every respawn, until a window of \param{still_sec} (2~s) of IMU samples satisfies
 \begin{equation}
   \max_k \|\vect{\omega}_k\| < \omega_{\max}, \qquad
@@ -112,7 +108,7 @@ recovery. The test is off without leg odometry or while it is older than
 \frm{odom}, gives the tilt of \frm{odom} itself; above \param{tilt.max_deg} the estimator
 started tilted and $z$ will drift with distance. A robot standing on a ramp tilts its body, not
 \frm{odom}, and stays \code{OK}. This assumes the IMU axes are the \topic{/Odometry} body axes
-(true for FAST-LIO and Leg-KILO).
+(true for FAST-LIO).
 
 \section{Parameters}
 
@@ -124,13 +120,12 @@ started tilted and $z$ will drift with distance. A robot standing on a ramp tilt
 
 \begin{lstlisting}
 ros2 launch dharma_odometry odometry.launch.py                  # FAST-LIO2
-ros2 launch dharma_odometry odometry.launch.py method:=leg_kilo save_map:=true
+ros2 launch dharma_odometry odometry.launch.py save_map:=true    # FAST-LIO2, saves its map
 ros2 launch dharma_odometry odometry.launch.py method:=external  # simulator
 \end{lstlisting}
 
 Arguments: \code{method}, \code{params_file}, \code{robot_params}, \code{site_config},
 \code{use_sim_time}, \code{log_level}, \code{save_map}, \code{wait_still}, \code{respawn},
-\code{leg_odom_topic}, \code{fast_lio_params_file}, \code{leg_kilo_config_file},
-\code{leg_kilo_viewer}. A file argument that is set but missing fails the launch (finding
+\code{leg_odom_topic}, \code{fast_lio_params_file}. A file argument that is set but missing fails the launch (finding
 \#17). The package no longer includes the localization launch file nor records routes (moved
 to \pkg{dharma_mapping}): odometry must not depend on a layer above it.

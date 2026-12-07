@@ -34,7 +34,7 @@ puts each one in the folder of its layer, `src/dharma/<layer>/<repository>`:
 | [Dharma](https://github.com/DarmawanRobotics/Dharma)                           | hub and template: `dharma.repos`, dev container, scripts, `robot_bringup`, the docs                                |              |
 | [dharma_utils](https://github.com/DarmawanRobotics/dharma_utils)               | math, typed configuration, the robot profile, the braking model, file IO, grids, `DharmaNode`, test helpers        | `core`       |
 | [dharma_interfaces](https://github.com/DarmawanRobotics/dharma_interfaces)     | typed status messages, sector scans, waypoints and the services of the stack                                       | `core`       |
-| [dharma_odometry](https://github.com/DarmawanRobotics/dharma_odometry)         | FAST-LIO / Leg-KILO (or an external estimator) behind a still-start gate, and the odometry monitor                 | `estimation` |
+| [dharma_odometry](https://github.com/DarmawanRobotics/dharma_odometry)         | FAST-LIO (or an external estimator) behind a still-start gate, and the odometry monitor                            | `estimation` |
 | [dharma_localization](https://github.com/DarmawanRobotics/dharma_localization) | gravity-aligned odometry bridge, fiducial-anchored SE(2) EKF over `map -> odom`, scan matching                     | `estimation` |
 | [dharma_perception](https://github.com/DarmawanRobotics/dharma_perception)     | LiDAR to front (avoidance) and 360° (safety) sector scans, fail-safe when blind; AprilTag throttle, ArUco detector | `perception` |
 | [dharma_mapping](https://github.com/DarmawanRobotics/dharma_mapping)           | occupancy grids per site, crash-safe maps, sites (map, fiducials, routes), route recorder                          | `estimation` |
@@ -45,7 +45,7 @@ puts each one in the folder of its layer, `src/dharma/<layer>/<repository>`:
 | [dharma_rviz](https://github.com/DarmawanRobotics/dharma_rviz)                 | RViz panels and the robot layout                                                                                   | `tools`      |
 | [dharma_sim](https://github.com/DarmawanRobotics/dharma_sim)                   | software-in-the-loop robot: kinematic body, ray-cast Mid-360, drifting odometry, scenarios                         | `tools`      |
 
-`external.repos` of the hub adds the Livox driver and FAST-LIO (and optionally Leg-KILO).
+`external.repos` of the hub adds the Livox driver and FAST-LIO.
 
 ## Documents
 

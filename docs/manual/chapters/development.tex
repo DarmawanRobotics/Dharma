@@ -292,7 +292,7 @@ The \code{Dharma} repository is the hub of the stack and a GitHub template a rob
 from. It holds:
 \begin{description}
   \item[\code{dharma.repos}, \code{external.repos}] every Dharma repository at \code{main}; the
-    Livox driver (\code{livox_ros_driver2}), FAST-LIO and, commented out, the Leg-KILO fork.
+    Livox driver (\code{livox_ros_driver2}) and FAST-LIO.
   \item[\code{docker/}, \code{compose.yaml}, \code{.devcontainer/}] a development image for
     Foxy, Humble and Jazzy (\texttt{ARG ROS\_DISTRO}, \code{ros:<distro>-ros-base}) with an XFCE
     desktop over VNC and noVNC; one compose service per distribution (profiles \code{foxy},
@@ -335,7 +335,7 @@ merged file and only the arguments that are set. It remaps the mux's \topic{cmd_
 \topic{/<robot_ns>/cmd_vel}. Arguments: \code{robot_params}, \code{params_file},
 \code{use_sim_time}, \code{log_level}, \code{robot_ns} (\code{ROBOT_NS}), \code{robot_driver}
 (\code{<package>[/<file>.launch.py]}, started with \code{namespace:=<robot_ns>}),
-\code{odometry} (\code{fast_lio}, \code{leg_kilo} or \code{external}), \code{site},
+\code{odometry} (\code{fast_lio} or \code{external}), \code{site},
 \code{sites_dir}, \code{start_mapping}, \code{fiducials}, \code{fiducials_detector}
 (\code{aruco}, the default, or \code{apriltag}), \code{camera_image},
 \code{camera_info}, \code{health}, and for the simulator \code{world}, \code{scenario},
