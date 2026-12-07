@@ -238,10 +238,10 @@ follower starts over on a new route from where the robot is.
   margin and at any speed: when the braking distance is shorter than the gap between the body and
   the unseen points plus one step (8 cm), the translation is also checked straight over those 8 cm.
   A refused turn stalls the follower like a refused translation, so it goes `BLOCKED` and replans
-  instead of holding. The margin does not get the robot to every goal: an omni robot with a blind
-  rear quarter on an L route whose goal faces across the last leg stops `BLOCKED` 13 to 21 cm short
-  of it with a heading error of about 44 deg, because turning toward the goal while it moves would
-  take the leading side into the blind rear. With `blind.turn_margin_m: 0.0` no turn may swing the
+  instead of holding. While the scan has such sectors, an omni robot's final approach and its walk
+  onto the route keep the heading until the robot is in position and turn in place there: turning
+  while it moves can take the side that leads into one (a goal that faces across the last leg, with
+  a blind rear), which the guard refuses. With `blind.turn_margin_m: 0.0` no turn may swing the
   body into it, and a rectangular robot does not turn in place there. With no sector with data the
   scan is blind.
 - **Command shaper**: robot envelope (x and y scaled together, `vy = 0` for diff robots),

@@ -10,9 +10,10 @@ from rig import ROBOT, Rig, S, darken, is_zero, sector_scan
 from sim import noisy_route, route_of, straight_route
 
 from dharma_navigation.core.config.blind import BlindConfig
-from dharma_navigation.core.config.follower import FollowerConfig, SafetyConfig
+from dharma_navigation.core.config.follower import ApproachConfig, FollowerConfig, SafetyConfig
 from dharma_navigation.core.config.planner import PlannerConfig
 from dharma_navigation.core.controllers.base import Command
+from dharma_navigation.core.follower.approach import FinalApproach
 from dharma_navigation.core.follower.guard import MotionGuard
 from dharma_navigation.core.follower.state import ScanInput
 from dharma_navigation.core.planning.blind import starts_unseen
@@ -124,15 +125,22 @@ def round_the_corner(margin: float, unseen=REAR, controller='holonomic') -> Rig:
 
 
 @pytest.mark.parametrize('controller', ['holonomic', 'pure_pursuit'])
-def test_with_a_blind_rear_the_l_route_ends_blocked_short_of_the_goal(controller):
-    """The goal faces +x after a leg along +y; turning toward it would take the side into REAR."""
-    strict = round_the_corner(0.0, controller=controller)
-    assert strict.state is S.BLOCKED and strict.pose.y < 2.9  # the strict rule stops it earlier
-    rig = round_the_corner(0.10, controller=controller)
-    assert rig.state is S.BLOCKED, rig.decisions[-1].report.message
-    short = math.hypot(3.0 - rig.pose.x, 3.0 - rig.pose.y)
-    assert rig.pose.y > 2.5 and 0.05 < short < 0.30  # round the corner, not at the goal
-    assert deepest_cut(rig) <= 0.10 + 0.01  # it stops rather than enter the blind rear
+def test_with_a_blind_rear_the_l_route_reaches_the_goal_within_the_margin(controller):
+    """The goal faces +x after a leg along +y: it drives there first, then turns in place."""
+    assert round_the_corner(0.0, controller=controller).state is S.BLOCKED  # strict: refused
+    margin = BlindConfig().turn_margin_m
+    rig = round_the_corner(margin, controller=controller)
+    assert rig.state is S.GOAL_REACHED, rig.decisions[-1].report.message
+    assert deepest_cut(rig) <= margin + 0.01  # the guard samples rays and the arc
+
+
+def test_with_a_blind_sector_an_omni_approach_turns_only_once_in_position():
+    approach, goal = FinalApproach(ApproachConfig(), True), Pose2D(3.0, 3.0, 0.0)
+    far, there = Pose2D(3.0, 2.8, 1.5), Pose2D(3.0, 2.99, 1.5)
+    assert approach.step(far, goal).command.wz != 0.0  # a full scan: both together, as before
+    held = approach.step(far, goal, turn_last=True).command
+    assert held.wz == 0.0 and held.vx > 0.0
+    assert approach.step(there, goal, turn_last=True).command.wz < 0.0
 
 
 def wedge(unseen) -> np.ndarray:
@@ -183,8 +191,8 @@ SIDES = (100.0, 260.0)
     [
         (REAR, 0.02, 'holonomic'),
         (REAR, 0.02, 'pure_pursuit'),
-        (SIDES, 0.05, 'holonomic'),
-        (SIDES, 0.05, 'pure_pursuit'),
+        (SIDES, 0.03, 'holonomic'),
+        (SIDES, 0.03, 'pure_pursuit'),
     ],
 )
 def test_cutting_the_corner_never_swings_the_body_deeper_than_the_margin_into_it(
