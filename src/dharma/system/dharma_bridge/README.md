@@ -263,6 +263,28 @@ Parameters are applied as `[config/bridge_params.yaml, robot_params, params_file
 {non-empty arguments}]`, as in every Dharma package. Arguments: `params_file`, `robot_params`,
 `use_sim_time`, `log_level` (`info`). The node respawns (Humble and Jazzy).
 
+The defaults key the node's section `/**/bridge_node`, so the launch file works inside a
+`PushRosNamespace` group: the node then runs as `/<namespace>/bridge_node` and still reads them
+(on Foxy, which matches only `/**` and the full name, the launch file hands the node a copy of
+every file). rcl keeps one section per name across the files (defaults, then `robot_params`,
+then `params_file`), a later file's values laid over the earlier ones of the same name, and
+applies the sections that match the node in the order their names first appear. The defaults
+name an empty `/**` first and `/**/bridge_node` second, so on Foxy, Humble and Jazzy the order
+is fixed whatever the file order: `/**`, then `/**/bridge_node`, then the node's full name
+(`/bridge_node`, `/robot1/bridge_node`; the bare `bridge_node` is the full name at the root and
+matches nothing in a namespace). A later section wins; for the same section the later file wins.
+So:
+
+- To override a default, write it under the node's full name. That beats every other section in
+  any file, and in `params_file` it beats `robot_params`.
+- A `/**/bridge_node` entry beats the defaults and `/**`, but loses to the node's full or bare
+  name in any file, an earlier one too.
+- A `/**` entry (the robot profile) never changes a value that the defaults or a node section
+  set; it only adds the values they leave out (`robot.*`).
+
+The set launch arguments win over every file. On Foxy, one file must not name the node both as
+`/**/bridge_node` and by its full name: the launch stops with an error.
+
 ## Build
 
 Needs [`dharma_utils`](https://github.com/DarmawanRobotics/dharma_utils) and
