@@ -62,17 +62,23 @@ ws_subdir() {
     local common main
     common="$(git -C "$ROOT" rev-parse --git-common-dir 2> /dev/null)" || return 0
     main="$(cd "$ROOT" && cd "$(dirname "$common")" && pwd)"
-    if [[ "$ROOT" == "$main"/* ]]; then echo "${ROOT#"$main"}"; fi
+    if [[ "$ROOT" == "$main"/* ]]; then
+        echo "${ROOT#"$main"}"
+    elif [[ "$ROOT" != "$main" ]]; then
+        echo "a worktree outside the hub ($ROOT) is not in the container mount: use .wt/<name>" >&2
+        return 1
+    fi
 }
 
 # Run a command in the container with ROS and the workspace sourced (arguments stay quoted).
 in_container() {
-    local opts=() quoted
+    local opts=() quoted sub
+    sub="$(ws_subdir)" || exit 1
     [[ -t 0 && -t 1 ]] || opts=(-T)
     [[ -z "${ROS_DOMAIN_ID:-}" ]] || opts+=(-e "ROS_DOMAIN_ID=$ROS_DOMAIN_ID")
     printf -v quoted ' %q' "$@"
     compose exec ${opts[@]+"${opts[@]}"} "$SERVICE" bash -c \
-        "source /opt/ros/$DISTRO/setup.bash && cd \"\$WS$(ws_subdir)\" \
+        "source /opt/ros/$DISTRO/setup.bash && cd \"\$WS$sub\" \
 && { [ ! -f install/setup.bash ] || source install/setup.bash; } &&$quoted"
 }
 
@@ -149,6 +155,10 @@ project_name() {
 
 case "${1:-}" in
     up)
+        if [[ -n "$(ws_subdir)" ]]; then
+            echo "run up from the hub checkout: it mounts the hub, worktrees included" >&2
+            exit 1
+        fi
         compose up -d --build "$SERVICE"
         echo "$SERVICE up: VNC localhost:$VNC_PORT, noVNC http://localhost:$NOVNC_PORT/vnc.html"
         echo "password: ${VNC_PASSWORD:-dharma}"

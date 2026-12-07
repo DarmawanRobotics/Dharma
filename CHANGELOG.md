@@ -31,19 +31,20 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
-- The stack is in this repository: the 13 stack repositories (dharma*utils, dharma_interfaces,
-  dharma_odometry, dharma_localization, dharma_mapping, dharma_perception, dharma_navigation,
-  dharma_health, dharma_bringup, dharma_console, dharma_bridge, dharma_rviz, dharma_sim) were
+- The stack is in this repository: the 13 stack repositories (`dharma_utils`, `dharma_interfaces`,
+  `dharma_odometry`, `dharma_localization`, `dharma_mapping`, `dharma_perception`,
+  `dharma_navigation`, `dharma_health`, `dharma_bringup`, `dharma_console`, `dharma_bridge`,
+  `dharma_rviz`, `dharma_sim`) were
   merged with their whole history into `src/dharma/<layer>/<package>`. Why: one change across
   packages needed one pull request per repository, each waiting for the other's CI, and a
   release was 14 version bumps and 14 tags. Now one pull request, one CI and one tag. The old
-  repositories are archived (read-only). Their tags are kept as `dharma*<repo>/vX.Y.Z`; the
-branches that never reached main as `archive/dharma\_<repo>/<branch>`.
+  repositories are archived (read-only). Their tags are kept as `dharma_<repo>/vX.Y.Z`; the
+  branches that never reached main as `archive/dharma_<repo>/<branch>`.
 - One lint configuration and one CI at the root; `tooling/`, `scripts/sync_tooling.sh` and the
   per-package copies are gone. CI builds and tests every package on Foxy, Humble and Jazzy and
   clones nothing, so the `DHARMA_TOKEN` secret and its job are gone.
-- `dharma.repos` is gone and `scripts/setup.sh` has no `repos` component; `scripts/dev.sh
-import` imports `external.repos` only.
+- `dharma.repos` is gone and `scripts/setup.sh` has no `repos` component; `scripts/dev.sh import`
+  imports `external.repos` only.
 - A product made with `scripts/init_project.py` carries the stack in `src/dharma`;
   `scripts/update_stack.sh <tag>` moves it to another Dharma release.
 - `scripts/setup.sh install` no longer imports `external.repos` or installs Livox-SDK2 by

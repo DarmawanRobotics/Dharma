@@ -145,8 +145,8 @@ def readme(o: Options) -> str:
 
 `{o.package}` brings the robot up: its profile (`config/robot.yaml`), the per-node overrides of
 the stack (`config/stack.yaml`) and one launch for everything. The Dharma packages are in
-[src/dharma](src/dharma), a copy of a Dharma release: `scripts/update_stack.sh <tag>` moves it to
-another. The sensor driver and FAST-LIO in [external.repos](external.repos) are opt-in:
+[src/dharma](src/dharma), a copy of the Dharma stack: `scripts/update_stack.sh <tag>` pins it to
+a release. The sensor driver and FAST-LIO in [external.repos](external.repos) are opt-in:
 `scripts/setup.sh install livox external build` on a Livox/FAST-LIO robot.
 
 ## Quick start

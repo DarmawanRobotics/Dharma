@@ -47,7 +47,8 @@ def rig(tmp_path):
     """A hub with the real dev.sh, the stack in src/dharma, an upstream for external.repos."""
     commits = {}
     (tmp_path / 'third').mkdir()
-    git(tmp_path / 'third', 'init', '-q', '-b', 'main')
+    git(tmp_path / 'third', 'init', '-q')
+    git(tmp_path / 'third', 'symbolic-ref', 'HEAD', 'refs/heads/main')  # Focal git: no init -b
     commits['third'] = commit(tmp_path / 'third', 'main')
     hub = tmp_path / 'hub'
     for path in ('scripts', 'src/robot_bringup', 'src/dharma/core/dharma_pkg'):
@@ -63,7 +64,7 @@ def rig(tmp_path):
     (tools / 'docker').chmod((tools / 'docker').stat().st_mode | stat.S_IEXEC)
     for directory in os.environ['PATH'].split(os.pathsep):
         for tool in Path(directory).glob('*') if Path(directory).is_dir() else ():
-            if tool.name != 'vcs' and not (tools / tool.name).exists():
+            if tool.name != 'vcs' and not os.path.lexists(tools / tool.name):
                 (tools / tool.name).symlink_to(tool)
     return tmp_path, commits
 

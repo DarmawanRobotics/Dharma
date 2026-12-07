@@ -3,7 +3,7 @@
 A robot product (a tour guide, an inspection robot, ...) is its own repository made from the
 [Dharma hub](https://github.com/DarmawanRobotics/Dharma), which is a GitHub template. The product
 holds its bringup package, its robot profile, its driver integration and its own features;
-Dharma stays unchanged underneath, as a copy of a Dharma release in `src/dharma`.
+Dharma stays unchanged underneath, as a copy of the stack in `src/dharma`.
 
 ## 1. Create the repository
 
@@ -26,8 +26,9 @@ can push a comment or a docstring over the line limit: `pre-commit` then names t
 
 ## 2. The stack in the product
 
-`src/dharma` is a copy of the stack of the Dharma release the template was made from. The product
-builds it with its own packages; its CI clones nothing and needs no secret. Do not edit it in
+`src/dharma` is a copy of the stack of the hub's main when the template was used, not of a
+release. Right after `init_project.py`, pin a release with `scripts/update_stack.sh <tag>` (a tag
+from v0.4.0 on: older tags have no `src/dharma`). The product builds it with its own packages; its CI clones nothing and needs no secret. Do not edit it in
 place: a fix goes into Dharma, and the product takes the next release. To move to another release:
 
 ```bash

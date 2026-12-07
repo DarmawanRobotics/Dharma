@@ -30,7 +30,8 @@ def rig(tmp_path):
     """A hub with scripts/dev.sh, an upstream of two commits and a PATH without vcs."""
     upstream = tmp_path / 'upstream'
     upstream.mkdir()
-    git(upstream, 'init', '-q', '-b', 'main')
+    git(upstream, 'init', '-q')
+    git(upstream, 'symbolic-ref', 'HEAD', 'refs/heads/main')  # Focal git: no init -b
     commits = []
     for text in ('one', 'two'):
         (upstream / 'file').write_text(text)
@@ -45,7 +46,7 @@ def rig(tmp_path):
     tools.mkdir()
     for directory in os.environ['PATH'].split(os.pathsep):
         for tool in Path(directory).glob('*') if Path(directory).is_dir() else ():
-            if tool.name != 'vcs' and not (tools / tool.name).exists():
+            if tool.name != 'vcs' and not os.path.lexists(tools / tool.name):
                 (tools / tool.name).symlink_to(tool)
     return hub, upstream, commits, str(tools)
 

@@ -116,7 +116,8 @@ def repo(tree):
     for script in ('check.sh', 'dev.sh', 'changed_packages.py'):
         shutil.copy(ROOT / 'scripts' / script, tree / 'scripts' / script)
     (tree / '.gitignore').write_text('/bin/\n/build/\n*.log\n')
-    git(tree, 'init', '-q', '-b', 'main')
+    git(tree, 'init', '-q')
+    git(tree, 'symbolic-ref', 'HEAD', 'refs/heads/main')  # git 2.25 (Focal) has no init -b
     git(tree, 'add', '-A')
     git(tree, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'base')
     git(tree, 'checkout', '-q', '-b', 'topic')
