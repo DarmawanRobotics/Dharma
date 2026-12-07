@@ -11,10 +11,8 @@ from dharma_utils.io.paths import NAME_RE, PathError, expand, resolve_inside, va
 from dharma_utils.io.routes import RouteError, RoutePoint, format_route, read_route, write_route
 from dharma_utils.io.sites import (
     SITES_DIR,
-    TAG_FAMILIES,
     TAG_KEYS,
     TAG_ROLE_DOCK,
-    TAG_ROLES,
     SiteLayout,
     SiteTag,
     list_sites,
@@ -26,9 +24,7 @@ from dharma_utils.io.sites import (
 __all__ = [
     'NAME_RE',
     'SITES_DIR',
-    'TAG_FAMILIES',
     'TAG_KEYS',
-    'TAG_ROLES',
     'TAG_ROLE_DOCK',
     'PathError',
     'RouteError',

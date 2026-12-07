@@ -7,7 +7,6 @@ import pytest
 
 from dharma_utils.io import (
     SITES_DIR,
-    TAG_FAMILIES,
     TAG_KEYS,
     SiteLayout,
     SiteTag,
@@ -94,7 +93,18 @@ def test_an_unknown_family_is_a_problem(tmp_path):
     tags, problems = read_site_tags(path)
     assert tags['a'].family == '' and tags['a'].id == 1
     assert len(problems) == 1 and 'DICT_4X4_50' in problems[0]
-    assert 'tag36h11' in TAG_FAMILIES and 'aruco_4x4_50' in TAG_FAMILIES
+
+
+@pytest.mark.parametrize(
+    'family',
+    ['tag16h5', 'tag25h9', 'tag36h10', 'tag36h11', 'aruco_4x4_50', 'aruco_7x7_1000',
+     'aruco_original', 'aruco_mip_36h12'],
+)  # fmt: skip
+def test_every_documented_family_is_known(tmp_path, family):
+    path = str(tmp_path / 'tags.json')
+    write_file(path, {'a': {'id': 1, 'family': family}})
+    tags, problems = read_site_tags(path)
+    assert problems == [] and tags['a'].family == family
 
 
 @pytest.mark.parametrize(

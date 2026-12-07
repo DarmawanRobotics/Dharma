@@ -182,13 +182,13 @@ pose in the map:
 }
 ```
 
-| Key                                   | Meaning                                                                                                                                                                            |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                                  | marker id within the family                                                                                                                                                        |
-| `family`                              | a neutral name from `io.TAG_FAMILIES`: `tag16h5`, `tag25h9`, `tag36h10`, `tag36h11`, `aruco_<n>x<n>_<k>`, `aruco_original`, `aruco_mip_36h12`; the detector maps it to its library |
-| `size`                                | edge of the black square, in m                                                                                                                                                     |
-| `role`                                | empty, or `dock`                                                                                                                                                                   |
-| `x`, `y`, `z`, `qx`, `qy`, `qz`, `qw` | pose in the map; all seven or none (not surveyed yet)                                                                                                                              |
+| Key                                   | Meaning                                                                                                                                                     |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                                  | marker id within the family                                                                                                                                 |
+| `family`                              | a neutral name: `tag16h5`, `tag25h9`, `tag36h10`, `tag36h11`, `aruco_<n>x<n>_<k>`, `aruco_original`, `aruco_mip_36h12`; the detector maps it to its library |
+| `size`                                | edge of the black square, in m                                                                                                                              |
+| `role`                                | empty, or `dock`                                                                                                                                            |
+| `x`, `y`, `z`, `qx`, `qy`, `qz`, `qw` | pose in the map; all seven or none (not surveyed yet)                                                                                                       |
 
 - `io.read_site_tags(path)` returns every entry as a `SiteTag` (undeclared fields: `id` -1,
   `family` and `role` empty, `size` 0; `pose` None when not surveyed) and the problems it found
