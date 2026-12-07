@@ -2,8 +2,8 @@
 
 # dharma_odometry
 
-**LiDAR-inertial odometry behind one launch: FAST-LIO2, Leg-KILO or an external estimator, a
-start gate that waits for a still and level IMU, and a monitor that says when the odometry can
+**LiDAR-inertial odometry behind one launch: FAST-LIO2 or an external estimator, a start
+gate that waits for a still and level IMU, and a monitor that says when the odometry can
 no longer be trusted.**
 
 [![CI](https://github.com/DarmawanRobotics/dharma_odometry/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/dharma_odometry/actions/workflows/ci.yml)
@@ -14,7 +14,7 @@ no longer be trusted.**
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 [Nodes](#nodes) · [Monitor](#monitor) · [Parameters](#parameters) · [Launch](#launch) ·
-[Leg-KILO](#leg-kilo) · [Build](#build) · [Docs](docs/README.md)
+[Build](#build) · [Docs](docs/README.md)
 
 </div>
 
@@ -30,11 +30,11 @@ robot file and the estimator preset, which the bringup hands to the nodes.
 
 `odometry.launch.py` starts:
 
-| Part                    | Role                                                                                                                                                                                                                 |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| estimator               | `method:=external` (default) when a simulator or another estimator publishes the odometry, `fast_lio` or `leg_kilo` ([below](#leg-kilo))                                                                             |
-| `wait_still`            | launch prefix of the estimator: holds its start, and every respawn, until the IMU is still and level (at most `max_tilt_deg`, 3 deg), since both estimators take gravity and the IMU biases from their first samples |
-| `odometry_monitor_node` | `odometry/status` and `odometry/restarted`, see [Monitor](#monitor); `odometry/trip`, see [Trip](#trip)                                                                                                              |
+| Part                    | Role                                                                                                                                                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| estimator               | `method:=external` (default) when a simulator or another estimator publishes the odometry, or `fast_lio`                                                                                                            |
+| `wait_still`            | launch prefix of the estimator: holds its start, and every respawn, until the IMU is still and level (at most `max_tilt_deg`, 3 deg), since the estimator takes gravity and the IMU biases from their first samples |
+| `odometry_monitor_node` | `odometry/status` and `odometry/restarted`, see [Monitor](#monitor); `odometry/trip`, see [Trip](#trip)                                                                                                             |
 
 | Interface                       | Type                                        |                                                                                        |
 | ------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -95,7 +95,7 @@ robot file and the estimator preset, which the bringup hands to the nodes.
   body, not odom, and stays `OK`.
 - **IMU axes.** Both `wait_still` and the monitor read the IMU in the axes of the estimator
   body, `robot.odometry.urdf_frame`. Empty (the default), the IMU axes are the body axes
-  (FAST-LIO, Leg-KILO: the body is the IMU). Set, each sample is rotated by the TF
+  (FAST-LIO: the body is the IMU). Set, each sample is rotated by the TF
   `urdf_frame <- IMU frame`, where the IMU frame is `robot.sensors.imu.<robot.odometry.imu>.frame`
   or, empty, the `frame_id` of the message; so a tilted or upside-down IMU passes the still gate
   on a level robot. While that TF is missing the samples are not used: `wait_still` holds the
@@ -194,7 +194,6 @@ lists these parameters, typed and checked (`console.py`, entry point `dharma.con
 ```bash
 ros2 launch dharma_odometry odometry.launch.py                   # external: monitor only
 ros2 launch dharma_odometry odometry.launch.py method:=fast_lio  # FAST-LIO2
-ros2 launch dharma_odometry odometry.launch.py method:=leg_kilo params_file:=my_leg_kilo_params.yaml  # see Leg-KILO
 ros2 topic echo /odometry/status
 ```
 
@@ -204,19 +203,18 @@ but does not exist fails the launch. A boolean argument takes `true`, `1`, `yes`
 `0`, `no`, `off`; any other word fails the launch with the argument's name. The launch file leaves
 this to `dharma_utils.ros.launch`, so every Dharma package reads its arguments the same way.
 
-| Argument                                       | Default                   |                                                                         |
-| ---------------------------------------------- | ------------------------- | ----------------------------------------------------------------------- |
-| `method`                                       | `$ODOMETRY` or `external` | `external`, `fast_lio` or `leg_kilo`                                    |
-| `params_file`                                  |                           | parameters on top of the defaults                                       |
-| `robot_params`                                 |                           | robot profile (`robot.*`)                                               |
-| `site_config`                                  |                           | site parameters on top (estimator, gate, monitor)                       |
-| `use_sim_time`, `log_level`                    | , `info`                  |                                                                         |
-| `save_map`                                     | `false`                   | keep the map while teaching (FAST-LIO PCD, Leg-KILO backend); RAM grows |
-| `wait_still`                                   | `true`                    | hold the estimator (and every respawn) until the IMU is still           |
-| `respawn`                                      | `true`                    | respawn a crashed estimator (the monitor always respawns)               |
-| `leg_odom_topic`                               |                           | robot odometry for the speed test; empty: from the params files         |
-| `fast_lio_params_file`, `leg_kilo_config_file` | [config/](config)         | a product passes its own tuned files                                    |
-| `leg_kilo_viewer`                              | `false`                   | Leg-KILO viewer (needs a display)                                       |
+| Argument                    | Default                   |                                                                 |
+| --------------------------- | ------------------------- | --------------------------------------------------------------- |
+| `method`                    | `$ODOMETRY` or `external` | `external` or `fast_lio`                                        |
+| `params_file`               |                           | parameters on top of the defaults                               |
+| `robot_params`              |                           | robot profile (`robot.*`)                                       |
+| `site_config`               |                           | site parameters on top (estimator, gate, monitor)               |
+| `use_sim_time`, `log_level` | , `info`                  |                                                                 |
+| `save_map`                  | `false`                   | keep the map while teaching (FAST-LIO PCD); RAM grows           |
+| `wait_still`                | `true`                    | hold the estimator (and every respawn) until the IMU is still   |
+| `respawn`                   | `true`                    | respawn a crashed estimator (the monitor always respawns)       |
+| `leg_odom_topic`            |                           | robot odometry for the speed test; empty: from the params files |
+| `fast_lio_params_file`      | [config/](config)         | a product passes its own tuned file                             |
 
 FAST-LIO runs with `extrinsic_est_en: false`: the Mid-360 IMU is built in and factory calibrated.
 
@@ -230,25 +228,6 @@ off). For a method with a preset this launch file loads it after the defaults an
 Since the preset sets `needs_imu: true`, `wait_still` refuses to start FAST-LIO while `imu_topic`
 is empty (exit 2, an error that names `imu_topic`); set it, or pass `wait_still:=false` to start
 unchecked.
-
-## Leg-KILO
-
-Optional: put the DarmawanRobotics fork of Leg-KILO (`legkilo`) in the workspace. The fork adds
-what running headless on a robot needs: `--viewer=false`, `odom_frame` / `body_frame` (the same
-frames as FAST-LIO), `publish_path: false`, `backend_enable`, the `/cloud_registered_body` output,
-and `COLCON_IGNORE` on its bundled `livox_ros_driver2`.
-
-It runs in LIO mode with `init_type: 2` (GravityAlignment: the start rotation aligns the mean
-acceleration with gravity, so `camera_init` has z up; `1` is Identity). KILO mode adds leg
-kinematics, but it needs per-foot contact forces that most robot drivers do not publish. While
-mapping (`save_map:=true`) its backend runs: submaps, loop closure, recording.
-
-Leg-KILO has no preset, and the defaults name no topic, so `method:=leg_kilo` on its own leaves
-the monitor `LOST`. Pass a `params_file` that sets what a preset would: `odom_topic: /Odometry`
-and `restart.at_origin: true` for `odometry_monitor_node` (it publishes `/Odometry` and starts
-over at the identity pose), and `imu_topic` for `odometry_gate` and the monitor (the IMU of
-`config/leg_kilo.yaml`), or `wait_still` starts it at once without the stillness check its LIO
-initialisation needs.
 
 ## Build
 

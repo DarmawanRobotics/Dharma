@@ -72,3 +72,29 @@ def test_the_readme_says_what_an_estimator_without_a_preset_must_set():
         section = readme.split(marker, 1)[1].split('\n## ', 1)[0]
         for name in ('odom_topic', 'imu_topic', 'restart.at_origin'):
             assert f'`{name}' in section, (method, name)
+
+
+LEG_KILO = re.compile(r'leg[-_ ]?kilo', re.IGNORECASE)
+# files a user reads or the build uses; the CHANGELOG keeps the history, the launch names it
+# only to refuse it (test_launch.py)
+SHIPPED = ('README.md', 'docs', 'config', 'package.xml', 'setup.py', '.github')
+
+
+def test_nothing_shipped_names_leg_kilo():
+    files = [ROOT / name for name in SHIPPED]
+    files = [f for top in files for f in ([top] if top.is_file() else top.rglob('*'))]
+    files = [f for f in files if '__pycache__' not in f.parts]
+    named = [
+        str(f.relative_to(ROOT))
+        for f in files
+        if f.is_file() and LEG_KILO.search(f.read_text(errors='replace'))
+    ]
+    assert not named, f'Leg-KILO is dropped but named in {named}'
+
+
+def test_the_breaking_entry_says_how_to_move_off_leg_kilo():
+    text = ' '.join(unreleased().split())
+    assert 'BREAKING CHANGE' in text
+    entry = text.split('`method:=leg_kilo`', 1)
+    assert len(entry) == 2, 'no [Unreleased] entry names method:=leg_kilo'
+    assert 'method:=external' in entry[1][:600], 'the entry gives no migration'
