@@ -291,6 +291,18 @@ def test_the_shipped_files_configure_only_known_nodes():
     assert bringup.unknown_sections(data, stack.known_sections()) == []
 
 
+def with_lidar(robot_file: str, tmp_path: Path) -> str:
+    """Return robot_file with its LiDAR placeholders filled (test_template_vendor.py: named)."""
+    data = yaml.safe_load(Path(robot_file).read_text())
+    robot = data['/**']['ros__parameters']['robot']
+    for lidar in robot.get('sensors', {}).get('lidar', {}).values():
+        lidar['topic'] = lidar.get('topic') or '/points'
+        lidar['frame'] = lidar.get('frame') or 'lidar'
+    out = tmp_path / 'with_lidar.yaml'
+    out.write_text(yaml.safe_dump(data))
+    return str(out)
+
+
 def check_robot_file(robot_file: str) -> None:
     """Fail unless the robot launch takes robot_file or names every field it does not set."""
     data = bringup.load_params(robot_file).get(bringup.WILDCARD, {})
@@ -305,12 +317,13 @@ def check_robot_file(robot_file: str) -> None:
     assert missing == [], 'the error names every field that must be measured'
 
 
-def test_the_robot_file_is_measured_or_the_robot_launch_names_what_is_missing():
-    check_robot_file(str(CONFIG / 'robot.yaml'))  # the template: unmeasured, a product: measured
+def test_the_robot_file_is_measured_or_the_robot_launch_names_what_is_missing(tmp_path):
+    # the template: unmeasured, a product: measured
+    check_robot_file(with_lidar(str(CONFIG / 'robot.yaml'), tmp_path))
 
 
 def test_a_measured_robot_file_passes_the_robot_file_check(tmp_path):
-    data = yaml.safe_load((CONFIG / 'robot.yaml').read_text())
+    data = yaml.safe_load(Path(with_lidar(str(CONFIG / 'robot.yaml'), tmp_path)).read_text())
     robot = data['/**']['ros__parameters']['robot']
     for name in MEASURED:
         *parents, leaf = name.split('.')

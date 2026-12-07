@@ -5,6 +5,21 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- The template names no vendor, so `robot.launch.py` on its defaults needs nothing of
+  `src/external`. Its `config/robot.yaml` describes a `pointcloud2` LiDAR with an empty `topic`
+  and `frame` (the product writes in what its driver publishes; empty, they stop the launch,
+  naming them), no IMU, and `external` odometry with an empty `topic`, `world_frame` and
+  `body_frame`. Before, it described a Livox Mid-360 with FAST-LIO, which needs
+  `livox_ros_driver2`, FAST_LIO and Livox-SDK2. A product with that robot writes the Livox and
+  FAST-LIO values back in (the guide's Robot Profile page shows them).
+- The default install builds no vendor SDK or package: `scripts/provision.sh install` installs
+  `tools` only and `scripts/setup.sh install` `tools repos rosdep build`. Livox-SDK2 is the opt-in
+  component `livox`, and the packages of `external.repos` (livox_ros_driver2, FAST_LIO) the new
+  opt-in component `external` of `scripts/setup.sh`; `repos` imports `dharma.repos` only. A robot
+  with a Livox LiDAR or FAST-LIO runs `scripts/setup.sh install livox external build`.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added

@@ -93,6 +93,14 @@ unknown name or an out-of-range value. The template has no value for the body an
 `robot.launch.py` does not launch until each of them is measured and written in (the error names
 every missing one). `sim.launch.py` runs meanwhile on dharma_sim's simulated robot.
 
+The template names no vendor: its LiDAR is a `pointcloud2` input with an empty `topic` and
+`frame`, it lists no IMU, and its odometry is `external` (the robot's own estimator, started
+outside the stack) with an empty `topic`, `world_frame` and `body_frame`. Write in what the
+robot's driver and estimator publish: an empty LiDAR `topic` or `frame` stops `robot.launch.py`,
+naming it. A Livox LiDAR with FAST-LIO is opt-in: `type: livox_custom`, `odometry.method:
+fast_lio` with `lidars` and `imu`, and `scripts/setup.sh install livox external build`
+([Sensors, odometry and driver](Robot-Profile.md#sensors-odometry-and-driver)).
+
 ## 4. Connect the driver
 
 The vendor's packages (robot driver, LiDAR driver, URDF/TF) live in their own workspace and are
