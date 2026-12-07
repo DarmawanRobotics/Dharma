@@ -16,6 +16,12 @@ versions follow [SemVer](https://semver.org).
 - `scripts/dev.sh exec <command>` runs one command in the dev container; the commands run inside
   get `ROS_DOMAIN_ID` when it is set, and a linked git worktree inside the hub (`.wt/<name>`) runs
   in its own folder of the mount instead of the hub's.
+- `scripts/release.py X.Y.Z [--date] [--dry-run]`: a release in one command. It sets the version
+  in every `package.xml`, `setup.py` and `__version__` of the stack, in `docs/authors.tex` and in
+  the docs that name it, and moves `[Unreleased]` of the root and every package CHANGELOG to
+  `[X.Y.Z] - date` under a new empty `[Unreleased]`. It refuses a version that is not greater and
+  a CHANGELOG with nothing to release (`--allow-empty NAME`), and prints the commit and tag
+  commands instead of running them. Why: a release was the same edits by hand in 14 places.
 
 ### Changed
 

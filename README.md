@@ -128,6 +128,7 @@ composition. Details in the [package README](src/robot_bringup/README.md).
 | `scripts/provision.sh`    | the computer only (no workspace): `check`, `install ros tools livox service timesync ptp`; `setup.sh` uses it, the dev image runs it                                                                                                               |
 | `scripts/brake_test.py`   | commissioning: measure the braking limits of the robot profile (`drive` on the robot, `analyze`, `demo`), see [Robot Profile](docs/guide/Robot-Profile.md#measure-the-braking-limits)                                                              |
 | `scripts/init_project.py` | turn the template into a product                                                                                                                                                                                                                   |
+| `scripts/release.py`      | a release: `X.Y.Z [--date] [--dry-run] [--allow-empty NAME ...]` sets the version in every stack package, CHANGELOG and the docs; commits and tags nothing (prints the git commands)                                                               |
 | `scripts/update_stack.sh` | a product: replace `src/dharma` with the `src/dharma` of a Dharma release tag (staged, then commit)                                                                                                                                                |
 
 ## CI
