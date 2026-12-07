@@ -7,7 +7,8 @@ uint8 APPROACHING = 3     # moving toward the dock, kept centred, until the goal
 uint8 SETTLING = 4        # holding still, then checking the final pose against the tag
 uint8 BACKING_OFF = 5     # moving away from the dock before another attempt
 uint8 ENGAGING = 6        # the engage hooks run (the robot couples with the dock)
-uint8 CHARGING = 7        # the start-charge hooks run, then waiting for the battery to charge
+uint8 CHARGING = 7        # the start-charge hooks run, then, only when a charge confirmation
+                          # is configured, waiting for the battery to report charging
 uint8 DOCKED = 8          # on the dock
 uint8 UNDOCKING = 9       # stop-charge and release hooks, then backing away from the dock
 uint8 FAILED = 10

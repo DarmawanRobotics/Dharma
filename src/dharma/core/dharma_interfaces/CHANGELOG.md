@@ -34,6 +34,11 @@ follow [SemVer](https://semver.org).
 - `NavigationStatus`: the comments say that `navigation/status` is latched, as
   `path_follower_node` publishes it and the README states, and `JOINING` no longer assumes a
   legged robot ("moving to the path"). Names and values are unchanged.
+- `DockingStatus`: the `CHARGING` comment says that docking waits for the battery to report
+  charging only when a charge confirmation is configured; by default dharma_navigation's
+  docking goes on to `DOCKED` at once. `NavigationStatus.pause_reasons` lists `disarmed` next
+  to the other reasons `path_follower_node` reports. Comments only: names and values are
+  unchanged.
 
 ## [0.2.0] - 2026-10-23
 
