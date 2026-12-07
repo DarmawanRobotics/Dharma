@@ -16,6 +16,7 @@ from std_srvs.srv import Trigger
 
 from dharma_interfaces.msg import LocalizationStatus
 from dharma_sim.core.config import SimConfig
+from dharma_sim.core.dock import DOCK_SERVICES
 from dharma_sim.core.interfaces import interfaces
 from dharma_sim.core.odometry import lio_transform, point_velocity
 from dharma_sim.core.scenario import Scenario, load_scenario
@@ -83,10 +84,11 @@ class SimRobotNode(DharmaNode):
         )
         self.create_service(Trigger, 'sim/inspect', self.on_inspect)
         station = self.sim.station
-        for name, action in (('sit', station.sit), ('stand', station.stand),
-                             ('charge/start', lambda: station.start_charge(self.sim.body.pose)),
-                             ('charge/stop', station.stop_charge)):  # fmt: skip
-            self.create_service(Trigger, f'sim/{name}', self.dock_service(name, action))
+        actions = {'engage': station.sit, 'release': station.stand,
+                   'start_charge': lambda: station.start_charge(self.sim.body.pose),
+                   'stop_charge': station.stop_charge}  # fmt: skip
+        for hook, service in DOCK_SERVICES.items():  # the docking hooks of config/stack.yaml
+            self.create_service(Trigger, service, self.dock_service(service, actions[hook]))
 
     def _create_timers(self, cfg: SimConfig):
         self.every(1.0 / cfg.rate_hz, self.step)

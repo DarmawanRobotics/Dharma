@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 import yaml
 
+from dharma_sim.core.dock import DOCK_SERVICES
 from dharma_sim.core.interfaces import LIO_CLOUD_TOPIC, LIO_ODOMETRY_TOPIC
 from dharma_sim.utils.files import STACK_FILE
 
@@ -33,11 +35,19 @@ def test_perception_reads_the_simulated_cloud():
 def test_health_watches_the_simulated_estimator_outputs():
     """The health monitor watches the cloud and the odometry the simulator publishes."""
     health = section('health_monitor_node')
-    watched = [entry.split(':')[0].lstrip('/') for entry in health['sensors']['topics']]
-    assert watched == [LIO_CLOUD_TOPIC, LIO_ODOMETRY_TOPIC]
-    rules = health['degradation']['rules']
-    assert all(f'sensor:/{topic}=0.5' in rules for topic in watched)
+    watched = [entry.split(':')[0] for entry in health['sensors']['topics']]
+    assert watched == [LIO_CLOUD_TOPIC, LIO_ODOMETRY_TOPIC]  # relative, as the simulator's
     assert health['clock.enabled'] is False  # the simulator runs on this computer's clock
+
+
+def test_health_slows_down_on_a_late_estimator_output_in_any_namespace():
+    """A sensor rule matches the resolved name (sensor:/<ns>/<topic>), with or without a ns."""
+    rules = [r.rpartition('=') for r in section('health_monitor_node')['degradation']['rules']]
+    for topic in (LIO_CLOUD_TOPIC, LIO_ODOMETRY_TOPIC):
+        for name in (f'/{topic}', f'/r1/{topic}', f'/fleet/r1/{topic}'):
+            scales = [float(s) for p, _, s in rules if fnmatchcase(f'sensor:{name}', p)]
+            assert scales and min(scales) == 0.5, name
+    assert ('tf:*', '=', '0.5') in rules
 
 
 def test_docking_uses_the_simulated_dock_station():
@@ -45,11 +55,12 @@ def test_docking_uses_the_simulated_dock_station():
     world = yaml.safe_load((CONFIG / 'worlds' / 'mall_loop.yaml').read_text(encoding='utf-8'))
     docking = section('docking_node')
     assert docking['goal.distance'] == world['dock']['distance']
-    names = ('engage', 'start_charge', 'stop_charge', 'release')
-    assert {name: docking[f'hooks.{name}'] for name in names} == {
-        'engage': ['/sim/sit'],
-        'start_charge': ['/sim/charge/start'],
-        'stop_charge': ['/sim/charge/stop'],
-        'release': ['/sim/stand'],
-    }
+    hooks = {group: docking[f'hooks.{group}'] for group in DOCK_SERVICES}
+    assert hooks == {group: [service] for group, service in DOCK_SERVICES.items()}
     assert docking['charge.confirm_timeout_sec'] == 30.0  # its battery reports charging
+
+
+def test_dock_services_are_relative():
+    """The simulator serves sim/<name> in its namespace, so the hooks name them relative."""
+    assert set(DOCK_SERVICES) == {'engage', 'start_charge', 'stop_charge', 'release'}
+    assert all(s.startswith('sim/') for s in DOCK_SERVICES.values())
