@@ -92,7 +92,7 @@ class ScanMatchConfig:
 
     enabled: bool = param(False, live=False, doc='match the registered cloud against the map')
     cloud_topic: str = param(
-        'cloud_registered_body', live=False, doc='deskewed cloud in the LIO body frame'
+        '', live=False, doc='deskewed cloud in the LIO body frame (empty: no scan matching)'
     )
     rate_hz: float = param(1.0, min=0.05, max=10.0, unit='Hz', doc='matches per second, at most')
     min_height_m: float = param(0.1, min=-1.0, max=5.0, unit='m', doc='band above the floor')
@@ -118,7 +118,7 @@ class LevelingConfig:
     """Gravity alignment of odom from the IMU while the robot stands still."""
 
     enabled: bool = param(True, live=False, doc='level odom with the IMU (off: odom = base)')
-    imu_topic: str = param('livox/imu', live=False, doc='IMU; turned into imu_frame by TF')
+    imu_topic: str = param('', live=False, doc='IMU, turned into imu_frame by TF; empty: no level')
     window_sec: float = param(1.0, min=0.1, max=10.0, unit='s', doc='still window')
     max_rate_deg_s: float = param(
         3.0, min=0.1, max=90.0, unit='deg/s', doc='still: gyro rate below this'
@@ -140,9 +140,9 @@ class LocalizationConfig:
 
     sites_dir: str = param(SITES_DIR, live=False, doc='load_tags paths must be inside')
     tags_file: str = param('', live=False, doc='tags file at start (empty: none until load_tags)')
-    lio_odom_frame: str = param('camera_init', live=False, doc='LIO world frame')
-    lio_body_frame: str = param('body', live=False, doc='LIO body frame (the IMU)')
-    imu_frame: str = param('livox_imu_frame', live=False, doc='URDF frame of the LIO body')
+    lio_odom_frame: str = param('', live=False, doc='LIO world frame (mode bridge: required)')
+    lio_body_frame: str = param('', live=False, doc='LIO body frame (mode bridge: required)')
+    imu_frame: str = param('', live=False, doc='URDF frame of the LIO body (bridge: required)')
     publish_hz: float = param(
         20.0, min=1.0, max=200.0, unit='Hz', live=False, doc='map->odom on /tf'
     )

@@ -5,6 +5,18 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** no estimator frames, IMU topic or cloud topic in the defaults. `lio_odom_frame`,
+  `lio_body_frame`, `imu_frame`, `leveling.imu_topic` and `scan_match.cloud_topic` default to
+  `""` (they were `camera_init`, `body`, `livox_imu_frame`, `livox/imu` and
+  `cloud_registered_body`); the bringup derives them from the robot description. In mode
+  `bridge` an empty frame keeps the bridge down: the node logs an error and `localization/status`
+  stays `NONE` with a message that names the empty parameters. An empty `leveling.imu_topic`
+  turns leveling off with a warning (the bridge goes up unleveled at once), and an empty
+  `scan_match.cloud_topic` turns scan matching off with an error instead of failing at start. A
+  robot started without the bringup sets these values itself.
+
 ## [0.3.0] - 2026-12-07
 
 Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.

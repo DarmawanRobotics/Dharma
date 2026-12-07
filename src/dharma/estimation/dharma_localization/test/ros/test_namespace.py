@@ -65,7 +65,7 @@ def test_pose_estimate_is_heard_in_the_namespace(start, namespace):
 
 @ROOT_AND_NAMESPACED
 def test_map_and_cloud_are_heard_in_the_namespace(start, namespace):
-    """A10: map and the default cloud topic are relative, so scan matching uses this robot's."""
+    """A10: map and a relative cloud topic resolve in the namespace: this robot's are used."""
     loc = start(namespace, {'scan_match.enabled': True, 'leveling.enabled': False})
     grid = loc.probe.create_publisher(OccupancyGrid, loc.topic('map'), LATCHED)
     cloud = loc.probe.create_publisher(PointCloud2, loc.topic('cloud_registered_body'), SENSOR)
@@ -77,7 +77,7 @@ def test_map_and_cloud_are_heard_in_the_namespace(start, namespace):
 
 @ROOT_AND_NAMESPACED
 def test_imu_levels_odom_in_the_namespace(start, namespace):
-    """The default IMU topic is relative: the IMU inside the namespace levels odom."""
+    """A relative IMU topic resolves in the namespace: the IMU inside it levels odom."""
     loc = start(namespace, {})
     assert loc.bridge_up()
     assert loc.node.odometry.bridge.leveled

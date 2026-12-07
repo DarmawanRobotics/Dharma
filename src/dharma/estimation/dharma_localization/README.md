@@ -51,6 +51,13 @@ How odometry reaches the node is `robot.odometry.mode`, from the robot descripti
 | `tf`     | `odom → base_link` already on TF (the robot's own odometry)   | no static transform; no IMU, no leveling  |
 | `topic`  | a `nav_msgs/Odometry` topic (`robot.odometry.topic`)          | `odom → base_link` on `/tf`, at its stamp |
 
+Mode `bridge` needs `lio_odom_frame`, `lio_body_frame` and `imu_frame`, which have no defaults:
+the bringup derives them from the robot description (`robot.odometry.world_frame`, `body_frame`,
+`urdf_frame`). While one is empty the bridge does not start, the node logs an error and
+`localization/status` stays `NONE` with a message that names the empty parameters. An empty
+`leveling.imu_topic` (no default either) turns leveling off with a warning, so the bridge goes up
+unleveled at once instead of waiting for `leveling.timeout_sec`.
+
 In modes `tf` and `topic` the `lio_*` frames, `imu_frame` and `leveling.*` are not used, and an
 `odometry/restarted` only resets `map → odom`. In mode `topic` the node reads
 `robot.odometry.topic`, or the driver's odometry (`robot.driver.namespace` and `odom_topic`, so
@@ -76,9 +83,9 @@ reports `UNCERTAIN` (`NONE` while not localized) with a message that names the t
 | `localization/tag_markers`     | `visualization_msgs/MarkerArray`, latched       | the known tags                                                                    |
 | `odometry/restarted`           | `std_msgs/Empty`                                | the odometry started over: `map → odom` and the level are void                    |
 | `initialpose`                  | `geometry_msgs/PoseWithCovarianceStamped`       | RViz 2D Pose Estimate (operator, trusted, no gate)                                |
-| `livox/imu`                    | `sensor_msgs/Imu`                               | leveling (`leveling.imu_topic`), mode `bridge` only                               |
+| the IMU (`leveling.imu_topic`) | `sensor_msgs/Imu`                               | leveling, mode `bridge` only; an empty topic: no leveling                         |
 | `/robot/odom`                  | `nav_msgs/Odometry`                             | odometry (`robot.odometry.topic`, else the driver's), mode `topic` only           |
-| `map`, `cloud_registered_body` | `OccupancyGrid`, `PointCloud2`                  | scan matching, only with `scan_match.enabled` (`scan_match.cloud_topic`)          |
+| `map`, the cloud               | `OccupancyGrid`, `PointCloud2`                  | with `scan_match.enabled`, cloud `scan_match.cloud_topic` (empty: off, error)     |
 
 `record_tags` writes site anchors, so it refuses unless the state is `LOCALIZED`, and it never
 records a tag the current `map → odom` was derived from (circular). It runs as a session over the
@@ -95,8 +102,8 @@ size the file declares. Recording keeps every declaration.
 
 Every topic and service name above is relative. In the root namespace they are `/map`,
 `/initialpose`, `/localization/status` and so on. In a namespace the node hears and serves them
-inside it: under `robot1` that is `/robot1/map`, `/robot1/initialpose`, `/robot1/livox/imu`,
-`/robot1/cloud_registered_body` and `/robot1/localization/...`, so two robots share none of them.
+inside it: under `robot1` that is `/robot1/map`, `/robot1/initialpose` and
+`/robot1/localization/...`, so two robots share none of them.
 `leveling.imu_topic` and `scan_match.cloud_topic` resolve like any name: a relative value follows
 the namespace, a value with a leading slash stays global.
 
@@ -147,7 +154,7 @@ parameter has a description, a unit and a range: `ros2 param describe /localizat
 | `robot.odometry.mode`                                    | `bridge`                                     | `bridge`, `tf` or `topic`, see [Node](#node)            |
 | `robot.odometry.topic`                                   | `""`                                         | mode `topic`; empty: the driver's odometry              |
 | `robot.odometry.rate_hz`                                 | `0`                                          | mode `topic`: stale after 5 periods; `0`: after 1 s     |
-| `lio_odom_frame`, `lio_body_frame`, `imu_frame`          | `camera_init`, `body`, `livox_imu_frame`     | the bridge; IMU samples are turned into `imu_frame`     |
+| `lio_odom_frame`, `lio_body_frame`, `imu_frame`          | `""`                                         | mode `bridge`: required; IMU turned into `imu_frame`    |
 | `publish_hz`, `pose_hz`                                  | `20`, `10`                                   | `map → odom`, `localization/pose`                       |
 | `assume_start_origin`                                    | `false`                                      | the odometry origin is the map origin at start          |
 | `estimator.sigma_xy_per_sqrt_m`                          | `0.03`                                       | drift per metre travelled (not per second)              |
@@ -158,9 +165,9 @@ parameter has a description, a unit and a range: `ros2 param describe /localizat
 | `tag.max_distance_m`, `tag.max_view_angle_deg`           | `4.0`, `60`                                  | farther or more oblique detections are ignored          |
 | `tag.sigma_xy_at_1m`, `tag.sigma_yaw_deg_at_1m`          | `0.02`, `1.0`                                | detection noise, growing with d² (position) and d (yaw) |
 | `tag.record_duration_sec`, `record_min_samples`          | `2.0`, `5`                                   | `record_tags`; noisier recordings are refused           |
-| `leveling.enabled`, `leveling.imu_topic`                 | `true`, `livox/imu`                          | gravity alignment of odom; IMU header frame on TF       |
+| `leveling.enabled`, `leveling.imu_topic`                 | `true`, `""`                                 | gravity alignment of odom; empty topic: off (warning)   |
 | `leveling.timeout_sec`                                   | `15`                                         | then the bridge goes up unleveled (warning)             |
-| `scan_match.enabled`, `scan_match.cloud_topic`           | `false`, `cloud_registered_body`             | scan-to-map corrections against `map`                   |
+| `scan_match.enabled`, `scan_match.cloud_topic`           | `false`, `""`                                | scan-to-map corrections; empty topic: off (error)       |
 
 Defaults that differ from the code: [config/localization.yaml](config/localization.yaml).
 
