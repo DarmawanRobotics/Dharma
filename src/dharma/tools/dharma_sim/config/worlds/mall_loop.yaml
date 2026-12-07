@@ -1,0 +1,26 @@
+# A small mall: one block of shops in the middle, a 3 m corridor around it, three pillars.
+# Map frame, metres. walls: polylines (repeat the first point to close) or
+# {points: [...], height: h} (default 2.5 m); pillars: [x, y, radius(, height)] (default 3 m);
+# start: [x, y, yaw_deg]; tags: frame: {id, family, size (m, black square), at: [x, y, z,
+# facing_deg]} (plates; a drawn site's tags.json declares them, dock.tag with role dock);
+# dock: the charging contacts, distance in front of the dock tag (sim/sit, sim/charge/start).
+walls:
+  - [[-6.0, -4.5], [6.0, -4.5], [6.0, 4.5], [-6.0, 4.5], [-6.0, -4.5]] # outer walls
+  - [[-3.0, -1.5], [3.0, -1.5], [3.0, 1.5], [-3.0, 1.5], [-3.0, -1.5]] # shops
+pillars:
+  - [5.3, 3.8, 0.25]
+  - [-5.3, -3.8, 0.25]
+  - [0.0, 3.9, 0.2]
+start: [-4.5, -3.0, 0.0] # on the patrol loop, facing +x
+tags:
+  base_map: # on the east wall, facing the start corridor
+    {id: 2, family: tag36h11, size: 0.16, at: [6.0, -3.0, 0.8, 180.0]}
+  charging_dock: # on the west wall, facing the west corridor
+    {id: 4, family: tag36h11, size: 0.16, at: [-6.0, 0.0, 0.3, 0.0]}
+  patrol_start: # on the shops, in view of the start (2.5 m, 37 deg)
+    {id: 3, family: tag36h11, size: 0.16, at: [-2.2, -1.5, 0.5, -90.0]}
+dock: # the robot charges sitting here: 0.75 m in front of charging_dock, facing it
+  tag: charging_dock
+  distance: 0.75
+  tolerance: 0.08 # m
+  yaw_tolerance_deg: 8.0
