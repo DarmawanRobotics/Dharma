@@ -1,10 +1,9 @@
-"""Short obstacle memory in the odom frame for what drops below the sensors' views."""
+"""Short obstacle memory in the odom frame for what drops below the sensor's view."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 import math
-from typing import Sequence
 
 import numpy as np
 
@@ -92,15 +91,10 @@ class ObstacleMemory:
         near = np.hypot(xy[:, 0], xy[:, 1]) <= self.radius
         return xy[near], heights[near]
 
-    def hidden(
-        self, odom_base: Pose2D, now: float, view: NearField | Sequence[NearField]
-    ) -> np.ndarray:
-        """Return the remembered points no sensor sees now (below the lowest beam of each view)."""
+    def hidden(self, odom_base: Pose2D, now: float, view: NearField) -> np.ndarray:
+        """Return the remembered points the sensor cannot see now (top below the lowest beam)."""
         xy, heights = self.points(odom_base, now)
-        below = np.ones(len(xy), dtype=bool)
-        for v in [view] if isinstance(view, NearField) else view:
-            below &= heights < v.visible_height(xy)
-        return xy[below]
+        return xy[heights < view.visible_height(xy)]
 
     def forget(self, odom_base: Pose2D, seen) -> int:
         """Forget the cells a sensor sees now (seen(xy) -> bool per point); return how many."""
