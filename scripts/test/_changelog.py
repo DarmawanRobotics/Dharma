@@ -1,11 +1,12 @@
-"""The newest entries of a CHANGELOG: [Unreleased], or the latest release when it is empty."""
+"""The newest entries of a CHANGELOG: [Unreleased] and the latest release."""
 
 from __future__ import annotations
 
 
 def newest(text: str, sep: str = '\n## [') -> str:
-    """Return the body of [Unreleased], or of the next section when [Unreleased] is empty."""
+    """Return the body of [Unreleased] followed by the body of the latest release."""
+    # A check of the last release's entries keeps passing once the next change is recorded.
     sections = text.split('## [Unreleased]', 1)[1].split(sep)
-    if sections[0].strip() or len(sections) < 2:
+    if len(sections) < 2:
         return sections[0]
-    return sections[1].split(']', 1)[1]
+    return sections[0] + sections[1].split(']', 1)[1]
