@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -12,8 +11,7 @@ import yaml
 from dharma_sim.core.dock import DOCK_SERVICES
 from dharma_sim.core.interfaces import interfaces
 from dharma_sim.utils.files import STACK_FILE
-from dharma_utils.robot.profile import OdometrySource, SensorNames
-from dharma_utils.robot.sensors import Imu, Sensors
+from dharma_utils.robot.sensors import Sensors
 
 CONFIG = Path(__file__).resolve().parents[2] / 'config'
 
@@ -35,11 +33,6 @@ def value_in(params: dict, name: str):
     return params[name] if name in params or not rest else value_in(params[head], rest)
 
 
-def root(topic: str) -> str:
-    """Return where a simulator output is under dharma_bringup: at /, with or without stack_ns."""
-    return f'/{topic.lstrip("/")}'
-
-
 @pytest.fixture
 def published(robot, sim_config):
     """Return the topics and frames sim_robot_node publishes for the simulated robot."""
@@ -53,10 +46,9 @@ def test_every_section_is_keyed_for_any_namespace():
     assert all(key.startswith('/**/') for key in data)
 
 
-def test_perception_reads_the_simulated_cloud(published, sim_config):
+def test_perception_reads_the_simulated_cloud(sim_config):
     """The simulator publishes a PointCloud2, no Livox CustomMsg, from its LiDAR frame."""
     assert value('lidar_sector_node', 'input.type') == 'pointcloud2'
-    assert value('lidar_sector_node', 'input.pointcloud_topic') == root(published.cloud_topic)
     assert value('lidar_sector_node', 'input.frame') == sim_config.lidar.frame
 
 
@@ -94,31 +86,18 @@ def test_dock_services_are_relative():
     assert all(s.startswith('sim/') for s in DOCK_SERVICES.values())
 
 
-def test_localization_bridges_the_simulated_estimator(published):
-    """L3: the package names no estimator frame or IMU; the simulated robot's are set here."""
-    assert value('localization_node', 'lio_odom_frame') == published.world_frame
-    assert value('localization_node', 'lio_body_frame') == published.body_frame
-    assert value('localization_node', 'imu_frame') == published.imu_frame
-    assert value('localization_node', 'leveling.imu_topic') == root(published.imu_topic)
-    assert value('localization_node', 'scan_match.cloud_topic') == root(published.cloud_topic)
-
-
-def test_mapping_integrates_the_simulated_cloud(published):
-    """M2: grid_mapper_node has no cloud topic by default; the simulator's is set here."""
-    assert value('grid_mapper_node', 'cloud_topic') == root(published.cloud_topic)
-
-
-def test_odometry_monitor_watches_the_simulated_estimator(published):
-    """O2: no odometry or IMU topic by default; the simulator's FAST-LIO-like outputs are set."""
-    assert value('odometry_monitor_node', 'odom_topic') == root(published.lio_topic)
-    assert value('odometry_monitor_node', 'imu_topic') == root(published.imu_topic)
+def test_odometry_monitor_restarts_as_the_simulated_estimator():
+    """The simulated odometry restarts like FAST-LIO."""
     # the simulated odometry starts over at the identity pose, as FAST-LIO (scenario restarts)
     assert value('odometry_monitor_node', 'restart.at_origin') is True
     assert value('odometry_monitor_node', 'restart.after_gap') is False
 
 
-ESTIMATOR_TOPICS = [
+ESTIMATOR_NAMES = [
     ('lidar_sector_node', 'input.pointcloud_topic'),
+    ('localization_node', 'lio_odom_frame'),
+    ('localization_node', 'lio_body_frame'),
+    ('localization_node', 'imu_frame'),
     ('localization_node', 'leveling.imu_topic'),
     ('localization_node', 'scan_match.cloud_topic'),
     ('grid_mapper_node', 'cloud_topic'),
@@ -127,20 +106,10 @@ ESTIMATOR_TOPICS = [
 ]
 
 
-@pytest.mark.parametrize(('node', 'name'), ESTIMATOR_TOPICS)
-def test_estimator_topics_are_at_the_root(node, name):
-    """dharma_bringup puts the simulator's outputs at /, also under stack_ns: read them there."""
-    assert value(node, name).startswith('/')
-
-
-def test_a_robot_with_its_own_estimator_names_sets_them_in_its_sim_file(robot, sim_config):
-    """The file fits the default robot only; a product naming its own sets them in its sim.yaml."""
-    imus = (('main', Imu(topic='/imu/data', frame='imu_link')),)
-    odometry = OdometrySource(topic='/lio/odom', imu='main')
-    product = replace(robot, sensors=SensorNames(imus=('main',)), odometry=odometry)
-    got = interfaces(sim_config, product, Sensors(imus=imus), driver_given=False)
-    assert value('odometry_monitor_node', 'odom_topic') != got.lio_topic
-    assert value('localization_node', 'imu_frame') != got.imu_frame
-    header = (CONFIG / STACK_FILE).read_text(encoding='utf-8').split('\n/**/')[0]
-    for name in ('odom_topic', 'imu_topic', 'imu_frame', 'cloud_topic', "product's sim.yaml"):
-        assert name in header, name
+@pytest.mark.parametrize(('node', 'name'), ESTIMATOR_NAMES)
+def test_the_estimator_names_are_left_to_the_bringup(node, name):
+    """dharma_bringup's sim() derives them from the robot file: this file names none."""
+    data = yaml.safe_load((CONFIG / STACK_FILE).read_text(encoding='utf-8'))
+    params = data.get(f'/**/{node}', {}).get('ros__parameters', {})
+    with pytest.raises(KeyError):
+        value_in(params, name)

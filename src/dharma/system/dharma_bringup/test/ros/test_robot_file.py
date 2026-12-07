@@ -60,3 +60,25 @@ def test_a_robot_file_without_measured_fields_stops_the_launch(shares, tmp_path)
         with pytest.raises(bringup.BringupError, match='measured') as error:
             launch_utils.resolve(arguments(robot_params=str(unmeasured)), PRODUCT, sim=sim)
         assert 'robot.limits.max_decel' in str(error.value)
+
+
+def test_sim_lays_the_estimator_names_between_dharma_sims_and_the_products_files(shares):
+    # dharma_sim's stack.yaml names none; the product's sim.yaml still wins over the derived ones.
+    shares[(stack.SIM[0], 'config', 'stack.yaml')].write_text(
+        yaml.safe_dump({'/**/grid_mapper_node': {'ros__parameters': {'cloud_topic': '/old'}}})
+    )
+    seen = []
+
+    def estimator(robot_params, data):
+        seen.append(robot_params)
+        return {
+            'grid_mapper_node': {'ros__parameters': {'cloud_topic': '/derived'}},
+            'lidar_sector_node': {'ros__parameters': {'input.type': 'x', 'input.frame': 'f'}},
+        }
+
+    options, _, _ = launch_utils.resolve(arguments(), PRODUCT, sim=True, estimator=estimator)
+    written = bringup.merge_files([options.params_file])
+    assert seen == [str(shares[(stack.SIM[0], 'config', 'robot.yaml')])]
+    assert written['grid_mapper_node']['ros__parameters'] == {'cloud_topic': '/derived'}
+    sector = written['lidar_sector_node']['ros__parameters']['input']
+    assert sector == {'type': 'pointcloud2', 'frame': 'f'}  # the product's sim.yaml sets type

@@ -75,8 +75,8 @@ def sim_defaults() -> dict:
     return {**SIM_DEFAULTS, 'sites_dir': SITES_DIR}
 
 
-def sim_outputs(robot_params: str, stack_params: dict | None = None) -> tuple[str, str, str]:
-    """Return the simulator's odometry, cloud and IMU topics as dharma_sim resolves them."""
+def sim_interfaces(robot_params: str, stack_params: dict | None = None):
+    """Return the simulator's topics and frames as dharma_sim resolves them (its Interfaces)."""
     from ament_index_python.packages import get_package_share_directory
 
     from dharma_sim.core.config import SimConfig  # imported here, like sim_defaults()
@@ -91,8 +91,18 @@ def sim_outputs(robot_params: str, stack_params: dict | None = None) -> tuple[st
     for section in (s for s in data if s in (params.WILDCARD, stack.SIM[2][0])):
         values.update(params.flatten(data[section]['ros__parameters']))
     cfg = build(SimConfig, {n: v for n, v in values.items() if n in names})
-    found = interfaces(cfg, *bringup.robot_description(robot_params), driver_given=False)
+    return interfaces(cfg, *bringup.robot_description(robot_params), driver_given=False)
+
+
+def sim_outputs(robot_params: str, stack_params: dict | None = None) -> tuple[str, str, str]:
+    """Return the simulator's odometry, cloud and IMU topics as dharma_sim resolves them."""
+    found = sim_interfaces(robot_params, stack_params)
     return found.lio_topic, found.cloud_topic, found.imu_topic
+
+
+def sim_estimator(robot_params: str, stack_params: dict | None = None) -> dict:
+    """Return the stack nodes' estimator topics and frames for what the simulator publishes."""
+    return stack.sim_estimator_params(sim_interfaces(robot_params, stack_params))
 
 
 def _check_defaults(launch: str, names: list, defaults: dict) -> None:
@@ -125,7 +135,9 @@ def _robot_setup(context, package: str) -> list:
 def _sim_setup(context, package: str) -> list:
     """Start the simulated robot, then the stack against it."""
     arg = lu.performer(context)
-    options, wired, notes = lu.resolve(arg, package, sim=True, outputs=sim_outputs)
+    options, wired, notes = lu.resolve(
+        arg, package, sim=True, outputs=sim_outputs, estimator=sim_estimator
+    )
     rviz = bringup.truthy(arg('rviz'))
     simulator = stack.sim_include(options, arg('world'), arg('scenario'), rviz)
     outputs = sim_outputs(options.robot_params, bringup.merge_files([options.params_file]))

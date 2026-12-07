@@ -47,6 +47,10 @@ versions follow [SemVer](https://semver.org).
   removed. They repeated the package README; what only they said (the code layout, where
   parameters are documented) is now in the package README, and the README headers no longer link
   them.
+- The template's `config/sim.yaml` says that the estimator topics and frames on the simulator
+  come from what it publishes for `config/robot.yaml`: dharma_bringup's `sim()` derives them, so
+  a product with other estimator names no longer restates them there.
+
 - `make -C docs reference` (`docs/manual/tools/reference.py`) finds the packages by their
   `package.xml` under `src/` (the default; `SRC` or `--src` names another folder) instead of a
   fixed list of folders in separate checkouts next to the hub, which the stack no longer has. The

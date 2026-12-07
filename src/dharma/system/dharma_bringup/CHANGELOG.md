@@ -8,6 +8,17 @@ versions follow [SemVer](https://semver.org).
 ### Changed
 
 - README: the Dharma section lists every part of the stack, as the other packages' READMEs do.
+- `sim()` derives the stack's estimator names from the simulator's outputs (`sim_outputs`, the
+  robot file's `robot.odometry.*` and IMU, else dharma_sim's `config/sim.yaml`) instead of taking
+  them fixed from dharma_sim's `config/stack.yaml`: `odometry_monitor_node` `odom_topic` and
+  `imu_topic`, `localization_node` `lio_odom_frame`, `lio_body_frame`, `imu_frame`,
+  `leveling.imu_topic` and `scan_match.cloud_topic`, `grid_mapper_node` `cloud_topic` and
+  `lidar_sector_node` `input.pointcloud_topic`, the topics at the root. They are laid over
+  dharma_sim's `config/stack.yaml` and under the product's `sim.yaml` and `params_file`, which
+  still win. Why: a product robot file with other names had to restate them in its `sim.yaml`.
+  New: `launch.sim_interfaces`, `launch.sim_estimator`, `stack.sim_estimator_params` and the
+  `estimator=` argument of `launch_utils.resolve`.
+
 - **BREAKING** `robot()` stops with a `BringupError` naming the fields while a method without a
   preset (`external` included) leaves no odometry topic (`robot.odometry.topic` empty and no
   driver `odom_topic`, its fallback), `rate_hz` at 0 or, for `mode: bridge`, `world_frame` or

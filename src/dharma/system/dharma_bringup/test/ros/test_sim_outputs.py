@@ -95,3 +95,55 @@ def test_the_bringup_sources_name_no_estimator_output():
         if word in source.read_text()
     ]
     assert named == []
+
+
+def _renamed_robot(tmp_path) -> str:
+    """Return a robot file whose estimator and IMU have other names than dharma_sim's."""
+    data = yaml.safe_load(SIMULATED_ROBOT)
+    data['/**']['ros__parameters']['robot'].update(
+        {
+            'sensors': {
+                'imus': ['main'],
+                'imu': {'main': {'topic': 'imu/data', 'frame': 'imu_link', 'rate_hz': 0.0}},
+            },
+            'odometry': {
+                'imu': 'main',
+                'topic': '/lio/odom',
+                'cloud_topic': 'lio/cloud',
+                'world_frame': 'lio_world',
+                'body_frame': 'lio_body',
+            },
+        }
+    )
+    return _written(tmp_path, data)
+
+
+def test_the_stack_reads_the_estimator_names_the_simulator_publishes(tmp_path):
+    # A product robot file with other names needs no restating in its sim.yaml.
+    robot = _renamed_robot(tmp_path)
+    assert product_launch.sim_outputs(robot) == ('/lio/odom', 'lio/cloud', 'imu/data')
+    names = {k: v['ros__parameters'] for k, v in product_launch.sim_estimator(robot).items()}
+    assert names == {
+        'lidar_sector_node': {'input': {'pointcloud_topic': '/lio/cloud'}},
+        'odometry_monitor_node': {'odom_topic': '/lio/odom', 'imu_topic': '/imu/data'},
+        'localization_node': {
+            'lio_odom_frame': 'lio_world',
+            'lio_body_frame': 'lio_body',
+            'imu_frame': 'imu_link',
+            'leveling': {'imu_topic': '/imu/data'},
+            'scan_match': {'cloud_topic': '/lio/cloud'},
+        },
+        'grid_mapper_node': {'cloud_topic': '/lio/cloud'},
+    }
+
+
+def test_the_estimator_names_follow_the_simulators_own_without_robot_odometry(tmp_path):
+    robot = tmp_path / 'robot.yaml'
+    robot.write_text(SIMULATED_ROBOT)
+    lio, cloud, imu = (f'/{t.lstrip("/")}' for t in simulators_own(str(robot)))
+    names = product_launch.sim_estimator(str(robot))
+    assert names['odometry_monitor_node']['ros__parameters'] == {
+        'odom_topic': lio,
+        'imu_topic': imu,
+    }
+    assert names['grid_mapper_node']['ros__parameters'] == {'cloud_topic': cloud}

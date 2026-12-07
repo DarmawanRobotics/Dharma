@@ -83,16 +83,19 @@ def default_robot_params(package: str, sim: bool) -> str:
     return share(package, 'config', 'robot.yaml')
 
 
-def resolve(arg, package: str, sim: bool = False, outputs=None):
+def resolve(arg, package: str, sim: bool = False, outputs=None, estimator=None):
     """Validate the arguments and merge the product's files; return (Options, Wired, notes)."""
     # outputs(robot_params, params): the simulator's odometry, cloud and IMU topics, which stay
-    # at the root (sim only; launch.sim_outputs)
+    # at the root (sim only; launch.sim_outputs). estimator(robot_params, params): the stack's
+    # estimator names for them, laid over dharma_sim's stack.yaml (launch.sim_estimator)
     robot_params = bringup.existing_file('robot_params', arg('robot_params'))
     robot_params = robot_params or default_robot_params(package, sim)
     profile, sensors = bringup.robot_description(robot_params)
     files = [share(package, 'config', 'stack.yaml')]
     if sim:  # the simulated robot's stack parameters, then the product's simulator overrides
         files.append(share(stack.SIM[0], 'config', 'stack.yaml'))
+    derived_at = len(files)  # the simulator's estimator names go here: the product's win
+    if sim:
         files.append(share(package, 'config', 'sim.yaml'))
     files.append(bringup.existing_file('params_file', arg('params_file')))
     namespace, wired = driver.topics(arg('robot_ns'), profile.driver)
@@ -105,6 +108,13 @@ def resolve(arg, package: str, sim: bool = False, outputs=None):
     if options.start_mapping and not options.site:
         raise bringup.BringupError('start_mapping:=true needs site:=<name>')
     written = bringup.merge_files(files)
+    if estimator is not None:
+        names = params.node_sections(estimator(robot_params, written))
+        before, after = (
+            bringup.merge_files(files[:derived_at]),
+            bringup.merge_files(files[derived_at:]),
+        )
+        written = params.merge(params.merge(before, names), after)
     data, derived, wired_params, unwatched_notes = written, [], None, []
     if not sim:  # the simulator is described by its own parameters
         options, wired, wired_params, preset_nodes, unwatched_notes = wire(options, wired)

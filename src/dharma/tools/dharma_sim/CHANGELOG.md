@@ -13,6 +13,14 @@ follow [SemVer](https://semver.org).
 ### Changed
 
 - The short `docs/README.md` is removed: it repeated this README, whose header no longer links it.
+- `config/stack.yaml` no longer names the estimator's outputs: `odometry_monitor_node`
+  `odom_topic` and `imu_topic`, `localization_node` `lio_odom_frame`, `lio_body_frame`,
+  `imu_frame`, `leveling.imu_topic` and `scan_match.cloud_topic`, `grid_mapper_node`
+  `cloud_topic` and `lidar_sector_node` `input.pointcloud_topic`. dharma_bringup's `sim()`
+  derives them from what the simulator publishes for the robot file, so a product whose robot
+  file names other ones no longer restates them in its `sim.yaml`. Needs dharma_bringup with
+  `launch.sim_estimator`; for dharma_sim's own robot the values are the same.
+
 - The simulated sensor's and estimator's names are no longer code defaults (A2): `lio_topic`,
   `lio_cloud_topic`, `lio_odom_frame`, `lio_body_frame`, `imu_topic`, `lidar.frame` and
   `lidar.imu_frame` default to empty, and only `config/sim.yaml` names them. A launched simulator

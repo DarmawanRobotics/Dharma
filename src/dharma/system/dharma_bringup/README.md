@@ -135,7 +135,8 @@ are generated from it. The defaults shown are those of `Options`; the product's
    simulated robot, which sets them all, so the simulator runs before the product's robot is
    measured. A product package that is not built stops the launch with the command that builds it.
 2. Merges the product's `config/stack.yaml` (in `sim` then dharma_sim's `config/stack.yaml`, the
-   simulated robot's PointCloud2 input, health sensors and dock, and the product's
+   simulated robot's PointCloud2 input, health sensors and dock, the estimator names derived
+   from the simulator's outputs (`launch.sim_estimator()`, see 4), and the product's
    `config/sim.yaml`) and `params_file` into one parameter file (later wins, parameter by
    parameter; a dotted name such as `goal.distance` and the same name nested under `goal:` are
    one parameter, written once, nested; a section keyed `/**/<node>` or `/<node>` counts as `<node>`, and the written file
@@ -166,6 +167,11 @@ are generated from it. The defaults shown are those of `Options`; the product's
    `config/sim.yaml`, the robot file, the merged stack file with the product's `sim.yaml`), so
    `robot.odometry.topic`, `cloud_topic` and the described IMU win, and a renamed simulator
    parameter (`imu_topic`, and in newer dharma_sim `lio_topic`, `lio_cloud_topic`) is followed.
+   From the same answer the stack nodes get the estimator names (`odometry_monitor_node`
+   `odom_topic` and `imu_topic`, `localization_node` `lio_odom_frame`, `lio_body_frame`,
+   `imu_frame`, `leveling.imu_topic`, `scan_match.cloud_topic`, `grid_mapper_node`
+   `cloud_topic`, `lidar_sector_node` `input.pointcloud_topic`), the topics absolute, so a
+   product's `sim.yaml` restates none of them; a value it sets still wins.
    Health's `sensors.topics` entries for those outputs (dharma_sim's `config/stack.yaml` names
    them relative) are written absolute too, so health watches the topics where the simulator
    publishes them. dharma_rviz's layout is relative, so RViz shows the

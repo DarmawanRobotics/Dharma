@@ -16,12 +16,13 @@ import rclpy
 from rclpy.parameter import Parameter
 from stub_product import PRODUCT, PRODUCT_ROOT
 
-from dharma_bringup import bringup, driver, stack, testing
+from dharma_bringup import bringup, driver, launch, stack, testing
 from dharma_utils.ros import compat
 
 NS = 'ns_test/r1'
 STARTUP_SEC = 60.0
-# What sim() merges over the package defaults: dharma_sim's config/stack.yaml, then these.
+# What sim() merges over the package defaults: dharma_sim's config/stack.yaml, the estimator
+# names it derives from the simulator's outputs (launch.sim_estimator), then these.
 PRODUCT_FILES = ('stack.yaml', 'sim.yaml')
 # Written by the bringup itself (the started nodes, the driver's battery): checked apart.
 DERIVED = {(stack.HEALTH_NODE, 'nodes.expected'), (stack.HEALTH_NODE, 'sensors.topics')}
@@ -61,6 +62,9 @@ def configured(arguments: dict[str, dict]) -> dict[str, dict]:
     simulated = os.path.join(get_package_share_directory(stack.SIM[0]), 'config', 'stack.yaml')
     merged = [simulated, *(str(PRODUCT_ROOT / 'config' / f) for f in PRODUCT_FILES)]
     product = [bringup.load_params(f) for f in merged]
+    robot = os.path.join(get_package_share_directory(stack.SIM[0]), 'config', 'robot.yaml')
+    estimator = launch.sim_estimator(robot, bringup.merge_files(merged))
+    product.insert(1, {f'/**/{node}': section for node, section in estimator.items()})
     out = {}
     for ep in entry_points():
         info = ep.load()()

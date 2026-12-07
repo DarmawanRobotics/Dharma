@@ -214,6 +214,27 @@ def sim_remaps(stack_ns: str, outputs: tuple = ()) -> tuple:
     return tuple((t, f'/{t}') for t in topics if t and not t.startswith('/'))
 
 
+def sim_estimator_params(found) -> dict:
+    """Return the stack's estimator names for the simulator's outputs (dharma_sim Interfaces)."""
+    # The outputs are at the root, under stack_ns too (sim_remaps): the nodes read them there.
+    cloud, odom, imu = (
+        f'/{t.lstrip("/")}' for t in (found.cloud_topic, found.lio_topic, found.imu_topic)
+    )
+    sections = {
+        'lidar_sector_node': {'input': {'pointcloud_topic': cloud}},
+        'odometry_monitor_node': {'odom_topic': odom, 'imu_topic': imu},
+        'localization_node': {
+            'lio_odom_frame': found.world_frame,
+            'lio_body_frame': found.body_frame,
+            'imu_frame': found.imu_frame,
+            'leveling': {'imu_topic': imu},
+            'scan_match': {'cloud_topic': cloud},
+        },
+        'grid_mapper_node': {'cloud_topic': cloud},
+    }
+    return {node: {'ros__parameters': values} for node, values in sections.items()}
+
+
 def sim_sensor_topics(topics: list, outputs: tuple) -> list:
     """Return health sensors.topics with the simulator's outputs at the root, as under stack_ns."""
     # sim_remaps puts a relative output at /<name>, and an absolute one is there already.
