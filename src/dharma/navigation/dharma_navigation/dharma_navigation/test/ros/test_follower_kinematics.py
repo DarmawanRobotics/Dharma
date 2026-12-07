@@ -10,6 +10,7 @@ from ros_rig import measured_args, measured_robot
 
 from dharma_navigation.path_follower_node import PathFollowerNode
 from dharma_utils.config import ConfigError
+import dharma_utils.ros.launch as dl
 
 DIFF = [Parameter('robot.kinematics', value='diff'), Parameter('robot.limits.max_vy', value=0.0)]
 
@@ -52,7 +53,8 @@ def test_path_shift_on_a_diff_robot_refuses_to_start(ros):
 def test_a_diff_robot_starts_on_the_shipped_parameter_file(ros):
     """Like ros2 launch: the package's navigation_params.yaml, then robot.kinematics=diff."""
     shipped = Path(__file__).parents[2] / 'config' / 'navigation_params.yaml'
-    args = ['--ros-args', '--params-file', str(shipped), *measured_args()]
+    # on Foxy, which does not match '/**/<node>', the copy the launch file would hand the node
+    args = ['--ros-args', '--params-file', dl.defaults_file(str(shipped)), *measured_args()]
     args += ['-p', 'robot.kinematics:=diff', '-p', 'robot.limits.max_vy:=0.0']
     node = PathFollowerNode(cli_args=args)
     try:

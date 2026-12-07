@@ -15,6 +15,7 @@ from dharma_navigation.core.docking.state import D, DockInputs, PoseInput
 from dharma_utils.math import Pose2D, default_rng, planar_transform
 
 DT = 0.05
+FRAME = 'dock_7'  # the site's dock tag, handed to Docking.dock()
 TAG = Pose2D(3.0, 0.0, math.pi)  # on a wall at x = 3, its normal toward -x (the robot)
 
 

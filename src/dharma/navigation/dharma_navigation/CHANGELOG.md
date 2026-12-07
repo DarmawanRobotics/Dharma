@@ -9,9 +9,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
-- `navigation.launch.py` takes a `docking` argument (default true, so nothing changes):
-  `docking:=false` starts no `docking_node`, for a robot without a dock. A word that is not a
-  boolean stops the launch.
+- `navigation.launch.py` takes a `docking` argument: `docking:=true` starts `docking_node`,
+  `docking:=false` (the default, see Changed) starts none, for a robot without a dock. A word
+  that is not a boolean stops the launch.
 - Backing up when stuck (`backtrack.*`, on): no progress along the route (0.3 m) for 30 s
   while following, the robot backs up 1 m along the way it drove (around corners too, keeping
   its heading there; straight back without a trail) at 0.15 m/s, guarded on the 360° safety
@@ -30,7 +30,7 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   person, stood BLOCKED with a gap they pass facing it.
 - Docking and charging: `docking_node` (`docking/dock`, `docking/undock`, `docking/cancel`,
   `docking/status` `DockingStatus`, `docking/goal`). It finds the dock through the dock tag on
-  TF (`tag.frame`, any detector: apriltag_ros, ArUco), centres on the tag's approach line, walks
+  TF (the site's tag with the role dock, see Changed; any detector: apriltag_ros, ArUco), centres on the tag's approach line, walks
   to `goal.distance` in front of it (forward or backing in), checks the pose, calls the robot's
   `hooks.engage` and `hooks.start_charge` Trigger services and, when asked, waits for the
   battery to report charging; undocking calls `hooks.stop_charge`, `hooks.release` and backs
@@ -54,6 +54,17 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- **Breaking:** the dock tag is the tag that the active site declares with the role `dock`
+  (site design A9): `docking_node` reads it from `site/tags` (`SiteTags`, latched, from the
+  site manager) and the parameter `tag.frame` is gone. `docking/dock` is refused, with a
+  message that names the site, until `site/tags` has arrived, when no site is loaded, and when
+  the site declares no dock tag or more than one. The frame is captured when `docking/dock` is
+  accepted, so a site switch during an attempt does not change it. Migration: give the dock
+  tag `"role": "dock"` in each site's `tags.json` and delete `tag.frame` from the overrides.
+- **Breaking:** `navigation.launch.py` starts `docking_node` only with `docking:=true`; the
+  default is false (site design A8: docking is off unless the product turns it on). The
+  composition (dharma_bringup) passes the argument explicitly, so a product that docks turns
+  docking on in its configuration; a hand launch without the argument starts no docking.
 - AUTO with partial coverage (owner decision, option A): a sector of the safety scan without
   data stops the follower only when the motion would take the body into it, over the braking
   distance and with the arc when turning, instead of stopping every motion. A robot with a
@@ -64,7 +75,6 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   whole command is checked against them, so a forward arc keeps its turn; a command whose arc
   enters one stops as a whole. The control mux still stops AUTO on such a scan (field `BLIND`);
   that is a change of its own.
-
 - **Breaking:** `path_follower_node` and `docking_node` refuse to start on a robot nobody
   measured (S1). They declare the robot profile with `declare_robot(measured=True)`
   (dharma_utils): when the robot parameters leave out `robot.base_height`,
@@ -161,6 +171,20 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- The navigation nodes run under a namespace: `config/navigation_params.yaml` keys its node
+  sections `/**/<node>` (`/**/planner_node`, `/**/path_loader_node`, `/**/path_follower_node`,
+  `/**/obstacle_avoidance_node`, `/**/docking_node`), and `navigation.launch.py` passes the
+  namespace `PushRosNamespace` set to `dharma_utils.ros.launch.parameters`, so a node launched
+  as `/<namespace>/<node>` reads the defaults on Foxy, Humble and Jazzy (on Foxy through a copy
+  of each file for that node). Before, a node in a namespace got none of them. The defaults
+  start with an empty `/**` section, so a `/**/<node>` entry of any file wins over a `/**`
+  entry (the robot profile's `robot.*`) whatever the file order. Launched at the root, the nodes
+  get the same values as before, except that a `/**` entry no longer changes a value the
+  defaults set under the node (before, on Humble and Jazzy, it did). Tools that read the
+  defaults by section name must use the `/**/<node>` keys. An override belongs under the node's
+  full name (`/robot1/planner_node`; the bare name at the root), which beats `/**/<node>` and
+  `/**` in any file. On Foxy, a file that names one node both as `/**/<node>` and by its full
+  name in the namespace stops the launch.
 - The planner's inputs (`map`, `navigation/status`, `perception/safety_scan`) have no QoS event
   handlers. On Jazzy, rclpy's default handlers made the planner's multi-threaded executor wake
   thousands of times a second once a publisher was matched: the planner used most of a core

@@ -2,7 +2,17 @@
 # validated at start: the node refuses to start on a bad value. Robot geometry, limits
 # (max_vx, max_vy, max_wz, max_decel, max_yaw_accel, reaction_time), kinematics and frames come
 # from the product's robot params file (robot.*), never from here.
-control_mux_node:
+# '/**/control_mux_node' reaches the node under any namespace (on Foxy the launch file hands the
+# node a copy that Foxy matches).
+
+# Empty on purpose, and first: rcl applies the sections of all files in the order their names
+# first appear, so a '/**/control_mux_node' entry of any file wins over '/**' (the robot
+# profile), and the node's full name (/control_mux_node), which comes later, over both: write
+# overrides there.
+/**:
+  ros__parameters: {}
+
+/**/control_mux_node:
   ros__parameters:
     mode: auto # auto (navigation drives) | remote (an operator source drives)
     remote_sources: [handheld, dashboard] # control/remote/<source>/cmd_vel; the first is the default

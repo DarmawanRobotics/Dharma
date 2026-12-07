@@ -25,9 +25,8 @@ def renamed_problems(names) -> list[str]:
 
 @dataclass(frozen=True)
 class TagConfig:
-    """The fiducial on the dock, as a TF frame published by the detector (AprilTag or ArUco)."""
+    """The fiducial on the dock: the site's tag with the role dock, seen by the detector."""
 
-    frame: str = param('charging_dock', live=False, doc='TF frame of the dock tag')
     normal_axis: str = param(
         'z', choices=TAG_AXES, doc='tag axis along the plate normal (its sign is found)'
     )
