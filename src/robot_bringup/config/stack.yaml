@@ -5,11 +5,11 @@
 # Backing up after a stop point (path_follower_node inspection.reverse_distance_m > 0) needs
 # the avoidance to see behind: lidar_sector_node front.fov_deg: 360.0.
 
-control_mux_node:
+/**/control_mux_node: # any namespace
   ros__parameters:
     use_health_limit: true # scale commands by health/status speed_scale
 
-health_monitor_node:
+/**/health_monitor_node:
   ros__parameters:
     # sensors.topics ("topic:min_hz[:max_age_sec]") and degradation.rules are not set here:
     # robot.launch.py watches the LiDAR of the robot file at half its rate_hz and the

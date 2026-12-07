@@ -144,6 +144,9 @@ versions follow [SemVer](https://semver.org).
 - `test_release.py`'s `test_empty_unreleased_needs_allow_empty` writes its own dharma_rviz
   CHANGELOG with an empty `[Unreleased]` instead of relying on the real one having no entry, so
   a dharma_rviz change no longer breaks it.
+- The template's `config/stack.yaml` keys `control_mux_node` and `health_monitor_node`
+  `/**/<node>`, so a copy of it that rcl reads directly reaches the nodes in any namespace; a
+  bare name reached the root node only (the bringup rewrote it, other readers did not).
 
 ## [0.3.0] - 2026-12-07
 

@@ -1,9 +1,9 @@
 # The stack overrides of a stub product (the template's config/stack.yaml, shortened).
-control_mux_node:
+/**/control_mux_node:
   ros__parameters:
     use_health_limit: true
 
-health_monitor_node:
+/**/health_monitor_node:
   ros__parameters:
     # sensors.topics and degradation.rules are not set: robot() derives them from the robot file.
     nodes:

@@ -60,6 +60,11 @@ versions follow [SemVer](https://semver.org).
   default `outputs` of `stack.sim_remaps()` (now empty) and `stack.sim_sensor_topics()` (now
   required). Pass the topics `launch.sim_outputs()` returns.
 
+### Fixed
+
+- The stub product of the tests (`test/product/config/stack.yaml`, `sim.yaml`) keys its node
+  sections `/**/<node>`, as a product should, instead of bare node names.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added

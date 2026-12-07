@@ -1,10 +1,10 @@
 # The simulator overrides of a stub product (the template's config/sim.yaml, shortened).
-lidar_sector_node:
+/**/lidar_sector_node:
   ros__parameters:
     input:
       type: pointcloud2
 
-health_monitor_node:
+/**/health_monitor_node:
   ros__parameters:
     sensors:
       topics: ["/cloud_registered_body:5.0", "/Odometry:8.0"]
