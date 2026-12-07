@@ -80,7 +80,9 @@ class Phases:
         if not self._turns_at_corners(inputs):
             return out.command
         route, reach = self.tracker.route, self._corner_reach()
-        return self.tracker.corner.step(route, s, pose, out.command, out.speed, reach)
+        # no faster than the tracker allowed: reactive avoidance scales only out.command
+        speed = min(out.speed, math.hypot(out.command.vx, out.command.vy))
+        return self.tracker.corner.step(route, s, pose, out.command, speed, reach)
 
     def _slides_on_emergency(self) -> bool:
         """Return True when an emergency holds only the forward motion (path shift slides)."""

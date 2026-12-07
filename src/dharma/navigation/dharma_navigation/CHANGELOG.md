@@ -30,7 +30,9 @@ follow [SemVer](https://semver.org).
   place, and a holonomic follower on an omni robot stops at every corner of the route and turns in
   place there: within the controller's lookahead of a corner it drives straight on to the line of
   the next leg, turns onto it, and drives on without strafing until it is that lookahead past the
-  corner, with path shift held on the route meanwhile. So the front leads every move. With a full
+  corner, with path shift held on the route meanwhile. The drive to the corner is no faster than
+  the translation the follower would command there, so reactive avoidance without a gap
+  (`velocity_scale` 0) still stops it. So the front leads every move. With a full
   scan none of this changes. A turn refused for such a sector stalls the follower, which goes
   `BLOCKED` and replans instead of holding without a word. The follower's check of the control mux
   also compares `blind.turn_margin_m` and logs an error when its own is wider than the mux's. This

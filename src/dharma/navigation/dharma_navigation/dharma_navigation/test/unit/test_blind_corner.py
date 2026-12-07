@@ -8,6 +8,7 @@ from rig import Rig, S
 from sim import noisy_route, route_of
 from test_blind_margin import REAR, round_the_corner
 
+from dharma_navigation.core.avoidance import AvoidanceOut
 from dharma_navigation.core.config.blind import BlindConfig
 from dharma_navigation.core.config.follower import FollowerConfig
 from dharma_utils.math import Pose2D
@@ -57,3 +58,16 @@ def test_path_shift_takes_no_direction_without_data_for_an_obstacle():
     assert full.speed > 0.0
     assert blind.speed == full.speed
     assert blind.shift.target == full.shift.target
+
+
+def test_near_a_corner_reactive_avoidance_without_a_gap_stops_the_translation():
+    """With velocity_scale 0 the drive to the corner does not translate, blind rear or not."""
+    route = route_of(noisy_route(L_ROUTE, noise=0.0))
+    config = FollowerConfig(require_localization=False, avoidance_mode='reactive')
+    start = Pose2D(2.6, 0.0, 0.0)
+    rig = Rig(route, config, controller='holonomic', pose=start)
+    rig.sectors, rig.unseen = 72, REAR
+    rig.avoidance = AvoidanceOut(velocity_scale=0.0)
+    assert rig.follower.start(rig.pose)[0]
+    rig.run(2.0)
+    assert math.hypot(rig.pose.x - start.x, rig.pose.y - start.y) < 0.01, rig.pose

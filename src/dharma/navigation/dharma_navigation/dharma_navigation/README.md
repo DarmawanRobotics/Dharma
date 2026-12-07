@@ -247,7 +247,8 @@ follower starts over on a new route from where the robot is.
   lookahead of a corner (the route turning more than 10° from the heading) it drives on with the
   heading it has to where its heading line meets the next leg, turns in place onto that leg, and
   drives on without strafing until it is that lookahead past the corner, so the front leads every
-  move and the control mux lets the route finish. Path shift stays on the route meanwhile, and it
+  move and the control mux lets the route finish. That drive is no faster than the translation the
+  follower would command there, so reactive avoidance that stops the robot stops it too. Path shift stays on the route meanwhile, and it
   takes only the seen sectors for obstacles: the unseen points move with the robot and made it
   shift, or stop it, beside the route for nothing; the guard still keeps the body out of them.
   With `blind.turn_margin_m: 0.0` no turn may swing the body into it, and a rectangular robot does
