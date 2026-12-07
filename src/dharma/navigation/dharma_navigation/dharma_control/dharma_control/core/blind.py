@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 
 import numpy as np
@@ -11,9 +12,10 @@ from dharma_control.core.command import Command
 from dharma_control.core.scan import ScanView
 from dharma_control.core.sweep import swept_clearance
 from dharma_utils.robot import Footprint, Limits
+from dharma_utils.safety import ALLOWANCE_M
 
 EPS = 1e-6
-GAP_M = 0.02  # unseen points start this far beyond the body edge
+GAP_M = ALLOWANCE_M + 0.01  # unseen points start this far beyond the body (as the follower's)
 STEP_M = 0.05  # between the unseen points along a ray
 ARC_STEPS = 24  # poses checked along the braking arc
 LEAD_M = GAP_M + STEP_M  # a slow translation is checked straight at least this far
@@ -40,9 +42,14 @@ def body_edge(footprint: Footprint, angles: np.ndarray) -> np.ndarray:
 
 def unseen_points(footprint: Footprint, view: ScanView, reach: float) -> np.ndarray:
     """Return points (robot frame) from just beyond the body edge to reach in unseen sectors."""
+    # built as the follower builds them (dharma_navigation SectorScanData.view): from the edge of
+    # the body grown by GAP_M, so the follower refuses whatever motion the field refuses
     edges = np.array([-0.5, 0.0, 0.5]) * view.sector_width
     rays = (view.blocked_angles[:, None] + edges[None, :]).ravel()
-    radii = body_edge(footprint, rays)[:, None] + GAP_M + np.arange(0.0, reach, STEP_M)[None, :]
+    grown = replace(footprint, front=footprint.front + GAP_M, rear=footprint.rear + GAP_M,
+                    half_width=footprint.half_width + GAP_M)  # fmt: skip
+    steps = np.arange(0.0, reach + STEP_M, STEP_M)
+    radii = body_edge(grown, rays)[:, None] + steps[None, :]
     a = np.broadcast_to(rays[:, None], radii.shape)
     return np.column_stack(((radii * np.cos(a)).ravel(), (radii * np.sin(a)).ravel()))
 

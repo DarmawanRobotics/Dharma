@@ -73,8 +73,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   data. A replan with such sectors goes on unless the path starts into one. Before, any blocked
   sector held the follower (`SCAN_BLIND`) and failed every replan. Only the braking arc of the
   whole command is checked against them, so a forward arc keeps its turn; a command whose arc
-  enters one stops as a whole. The control mux still stops AUTO on such a scan (field `BLIND`);
-  that is a change of its own.
+  enters one stops as a whole. The control mux applies the same rule in AUTO (see
+  dharma_control).
 - AUTO turning with a blind rear (owner decision 2026-12-07, option A): a turn may swing the
   body into a sector without data by at most `blind.turn_margin_m` (new, 0.10 m, on
   `path_follower_node` and `planner_node`); beyond it the motion is refused. The side of the
@@ -85,7 +85,9 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   translation also checked straight over those 8 cm, so a slow reverse (0.09 m/s or less) no
   longer creeps into a blind rear. A turn refused for such a sector stalls the follower, which
   goes `BLOCKED` and replans instead of holding without a word. The follower's check of the control mux also compares
-  `blind.turn_margin_m` and logs an error when its own is wider than the mux's.
+  `blind.turn_margin_m` and logs an error when its own is wider than the mux's. The guard
+  follows the exact arc of the command (as the mux field does) instead of stepping it, and a
+  test checks that it refuses every motion into a sector without data that the mux refuses.
 - **Breaking:** `path_follower_node` and `docking_node` refuse to start on a robot nobody
   measured (S1). They declare the robot profile with `declare_robot(measured=True)`
   (dharma_utils): when the robot parameters leave out `robot.base_height`,
