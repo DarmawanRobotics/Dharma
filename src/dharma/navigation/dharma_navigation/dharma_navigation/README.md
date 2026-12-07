@@ -225,8 +225,8 @@ follower starts over on a new route from where the robot is.
   cautious. It also asks for the mux's `blind.turn_margin_m` and logs an error when its own is
   wider, since the mux would then stop turns the follower plans (a mux without that parameter
   is not checked for it).
-- **Sectors without data** (blocked, NaN, or a scan that does not cover the full circle) count
-  as obstacles from the body edge outward in their direction, so in AUTO only the motion toward
+- **Sectors without data** (blocked: NaN, 0 or less, -inf; or a scan that does not cover the
+  full circle) count as obstacles from the body edge outward in their direction, so in AUTO only the motion toward
   them stops: a robot whose rear is not seen drives forward and refuses to back up. They do not
   limit the speed or the turn on their own: only the braking arc of the whole command (driving
   and turning together) counts, and a command whose arc would take the body into one stops as a
@@ -238,9 +238,12 @@ follower starts over on a new route from where the robot is.
   less than the margin and at any speed: when the braking distance is shorter than the gap
   between the body and the unseen points plus one step (8 cm), the translation is also checked
   straight over those 8 cm. A refused turn stalls the follower like a refused translation, so
-  it goes `BLOCKED` and replans instead of holding. With `blind.turn_margin_m: 0.0` no turn may
-  swing the body into it, and a rectangular robot does not turn in place there. With no sector
-  with data the scan is blind.
+  it goes `BLOCKED` and replans instead of holding. While the scan has such sectors, an omni
+  robot's final approach and its walk onto the route keep the heading until the robot is in
+  position and turn in place there: turning while it moves can take the side that leads into
+  one (a goal that faces across the last leg, with a blind rear), which the guard refuses.
+  With `blind.turn_margin_m: 0.0` no turn may swing the body into it, and a rectangular robot
+  does not turn in place there. With no sector with data the scan is blind.
 - **Command shaper**: robot envelope (x and y scaled together, `vy = 0` for diff robots),
   smoothing of yaw rate and sideways speed, slew limits from `robot.limits`, non-finite -> 0.
 
@@ -295,7 +298,7 @@ they make the multi-threaded executor busy-wake and delay TF, timers and service
   direction of travel are evaluated, with angles relative to it; the emergency cone is centred
   on it. The direction is forward, or backward while navigation reverses
   (`control/nav_cmd_vel` with `vx < 0`), which needs a 360° scan. Obstacles behind never steer
-  the robot. Blocked or NaN sectors are obstacles at the robot; no sector around the direction
+  the robot. Blocked or NaN sectors are obstacles at the robot (+inf, as `range_max`, is free); no sector around the direction
   of travel is an emergency.
 - **Body width.** `vfh` and `follow_gap` choose a heading that is a collision-free straight
   course: an obstacle sector at range `d` blocks every heading within

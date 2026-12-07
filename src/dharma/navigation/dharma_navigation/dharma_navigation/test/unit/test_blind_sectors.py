@@ -126,3 +126,20 @@ def test_an_arc_into_a_blind_sector_is_refused():
     assert GUARD.limit(arc, scan.guard_points, False).command == arc
     assert is_zero(guarded(arc, unseen, STRICT))
     assert guarded(Command(-0.6), unseen, STRICT) == Command(-0.6)  # straight back passes it
+
+
+def test_an_infinite_range_is_free_and_only_nan_or_blocked_ranges_have_no_data():
+    """SectorScan.msg: +inf (or >= range_max) is free, as for the mux; NaN, <= 0 and -inf not."""
+    ranges = [math.inf, 2.0, math.nan, 0.0, -math.inf, 5.0, math.inf, math.inf]
+    data = SectorScanData.of(-math.pi, 2 * math.pi / 8, 5.0, ranges)
+    assert data.blocked().tolist() == [False, False, True, True, True, False, False, False]
+    assert data.cleaned().tolist() == [5.0, 2.0, 0.0, 0.0, 0.0, 5.0, 5.0, 5.0]
+    assert len(data.unseen_angles()) == 3 * 3  # three rays through each of the 3 blind sectors
+
+
+def test_a_scan_of_infinite_ranges_is_open_space_not_a_blind_scan():
+    data = SectorScanData.of(-math.pi, 2 * math.pi / 72, 8.0, np.full(72, math.inf))
+    view = data.view(ROBOT.footprint, GUARD.reach())
+    assert view.seen and len(view.unseen) == 0 and len(view.points) == 0
+    scan = ScanInput.of(view, not view.seen, 0.0)
+    assert GUARD.scan_limit(Command(-0.2, 0.1, 0.5), scan).command == Command(-0.2, 0.1, 0.5)

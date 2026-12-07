@@ -84,7 +84,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   distance is shorter than the gap to the unseen points plus one step (8 cm) has its
   translation also checked straight over those 8 cm, so a slow reverse (0.09 m/s or less) no
   longer creeps into a blind rear. A turn refused for such a sector stalls the follower, which
-  goes `BLOCKED` and replans instead of holding without a word. The follower's check of the control mux also compares
+  goes `BLOCKED` and replans instead of holding without a word. While the scan has such
+  sectors, an omni robot's final approach and its walk onto the route keep the heading until
+  the robot is in position, then turn in place: turning on the way swung the side that leads
+  the translation into the blind rear, so a goal facing across the last leg ended `BLOCKED`
+  13 to 20 cm short of it. The follower's check of the control mux also compares
   `blind.turn_margin_m` and logs an error when its own is wider than the mux's. The guard
   follows the exact arc of the command (as the mux field does) instead of stepping it, and a
   test checks that it refuses every motion into a sector without data that the mux refuses.
@@ -184,6 +188,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- A sector of the safety scan at +inf is free, as `SectorScan.msg` and the control mux
+  (dharma_utils `sector_points`) say, not a sector without data. Before, the follower, the
+  planner and avoidance counted it as blind: a producer that writes +inf for nothing in range
+  made those directions unseen, and a scan of +inf only stopped AUTO with `SCAN_BLIND` while the
+  mux let the same commands through. NaN, 0 or less and -inf still have no data.
 - The navigation nodes run under a namespace: `config/navigation_params.yaml` keys its node
   sections `/**/<node>` (`/**/planner_node`, `/**/path_loader_node`, `/**/path_follower_node`,
   `/**/obstacle_avoidance_node`, `/**/docking_node`), and `navigation.launch.py` passes the
