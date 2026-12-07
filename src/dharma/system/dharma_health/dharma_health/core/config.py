@@ -19,9 +19,7 @@ class SensorsConfig:
     """Watched topics: rate and header stamp age, subscribed raw (no deserialisation)."""
 
     topics: tuple[str, ...] = param(
-        ('/livox/lidar:5.0', '/Odometry:8.0'),
-        live=False,
-        doc='"topic:min_hz[:max_age_sec]" (max_age_sec 0: no stamp check)',
+        (), live=False, doc='"topic:min_hz[:max_age_sec]" (max_age_sec 0: no stamp check)'
     )
     rate_tolerance: float = param(
         0.8, min=0.0, max=1.0, doc='a rate below this share of min_hz is an issue'
@@ -163,7 +161,7 @@ class DegradationConfig:
     """Speed scale on health/status: errors 0, warnings by rule, otherwise 1."""
 
     rules: tuple[str, ...] = param(
-        ('sensor:/livox/lidar=0.5', 'sensor:/Odometry=0.5', 'tf:*=0.5'),
+        ('tf:*=0.5',),
         doc='"<issue name pattern>=<scale>" for warnings (fnmatch); the lowest match wins',
     )
     warn_scale: float = param(1.0, min=0.0, max=1.0, doc='scale of warnings without a rule')

@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
 from geometry_msgs.msg import TransformStamped, Twist, TwistStamped
 from nav_msgs.msg import Odometry
+import pytest
 import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
@@ -341,6 +342,25 @@ def test_parameters_are_validated_and_live():
         assert not node.set_parameters([Parameter('sensors.topics', value=['/x:1'])])[0].successful
         assert node.set_parameters([Parameter('sensors.max_age_sec', value=1.5)])[0].successful
         assert node.sensor_check.config.max_age_sec == 1.5
+    finally:
+        node.destroy_node()
+        compat.try_shutdown()
+
+
+@pytest.mark.parametrize(
+    'topics', [None, [''], ['/robot/battery:0.5:0']], ids=['default', 'blank', 'battery-only']
+)
+def test_default_config_reports_that_no_sensor_is_watched(capfd, topics):
+    """No watched sensor that slows the robot (none, or only the battery) warns, never silent."""
+    compat.init()
+    overrides = list(QUIET_SYSTEM)
+    if topics is not None:  # config/health_params.yaml writes [""]
+        overrides.append(Parameter('sensors.topics', value=topics))
+    node = HealthMonitorNode(namespace='/health_none', parameter_overrides=overrides)
+    try:
+        lines = capfd.readouterr().err.splitlines()
+        assert any('[WARN]' in line and 'no sensor watched' in line for line in lines)
+        assert 'sensor:none' in {f.name for f in node.evaluate().findings}
     finally:
         node.destroy_node()
         compat.try_shutdown()

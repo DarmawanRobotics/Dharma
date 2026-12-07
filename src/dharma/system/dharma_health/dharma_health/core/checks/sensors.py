@@ -5,9 +5,16 @@ from __future__ import annotations
 from dataclasses import replace
 
 from dharma_health.core.checks.base import Check, Issue, Level, fmt
-from dharma_health.core.config import SensorsConfig
-from dharma_health.core.specs import TopicSpec, parse_topics
+from dharma_health.core.config import DegradationConfig, SensorsConfig
+from dharma_health.core.report import issue_scale
+from dharma_health.core.specs import TopicSpec, parse_rules, parse_topics
 from dharma_utils.math import RateMeter
+
+NONE_WATCHED = 'no sensor watched: set sensors.topics or use the Dharma bringup'
+NONE_GUARDED = (
+    'no sensor watched for speed: no watched topic has a sensor:<topic> rule below 1 in '
+    'degradation.rules, so a dead LiDAR keeps full speed'
+)
 
 
 class TopicMonitor:
@@ -30,16 +37,27 @@ class TopicMonitor:
 class SensorCheck(Check):
     """One finding per configured topic: published, fast enough, stamps neither old nor ahead."""
 
-    def __init__(self, config: SensorsConfig, resolve=None):
+    def __init__(self, config: SensorsConfig, resolve=None, degradation=None):
         """resolve: topic -> fully qualified name (the node's namespace), identity by default."""
         self.config = config
+        self.degradation = degradation or DegradationConfig()
         resolve = resolve or (lambda topic: topic)
         specs = [replace(s, topic=resolve(s.topic)) for s in parse_topics(config.topics)]
         self.topics = {s.topic: TopicMonitor(s, config.window_sec) for s in specs}
 
-    def configure(self, config: SensorsConfig):
-        """Apply live changes (thresholds; the topic list is fixed at start)."""
+    def configure(self, config: SensorsConfig, degradation: DegradationConfig | None = None):
+        """Apply live changes (thresholds and rules; the topic list is fixed at start)."""
         self.config = config
+        self.degradation = degradation or self.degradation
+
+    def unwatched(self) -> str:
+        """Return why no watched topic lowers the speed when late ('' when one does)."""
+        if not self.topics:
+            return NONE_WATCHED
+        rules = parse_rules(self.degradation.rules)
+        warn = self.degradation.warn_scale
+        late = [Issue(Level.WARN, f'sensor:{topic}', '') for topic in self.topics]
+        return '' if any(issue_scale(i, rules, warn) < 1.0 for i in late) else NONE_GUARDED
 
     def subscribed(self, topic: str):
         """Mark a topic as subscribed (it is published)."""
@@ -54,8 +72,11 @@ class SensorCheck(Check):
         self.topics[topic].on_message(now, age_sec)
 
     def run(self, now: float) -> list[Issue]:
-        """Return one finding per topic."""
-        return [self._check(m, now) for m in self.topics.values()]
+        """Return one finding per topic, and sensor:none when no topic lowers the speed."""
+        findings = [self._check(m, now) for m in self.topics.values()]
+        reason = self.unwatched()
+        none = Issue(Level.WARN, 'sensor:none', reason, advisory=True)  # never slows down
+        return [*findings, none] if reason else findings
 
     def _check(self, monitor: TopicMonitor, now: float) -> Issue:
         spec = monitor.spec

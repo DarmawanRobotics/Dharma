@@ -24,6 +24,7 @@ class Issue:
     name: str
     message: str
     values: dict = field(default_factory=dict)
+    advisory: bool = False  # True: reported, but never lowers the speed scale
 
     @property
     def ok(self) -> bool:

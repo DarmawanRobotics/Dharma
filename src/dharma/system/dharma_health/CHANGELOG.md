@@ -5,6 +5,20 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- Breaking: nothing is watched by default. `sensors.topics` is empty and `degradation.rules` is
+  only `tf:*=0.5`, in the dataclasses and in `config/health_params.yaml`: the defaults named a
+  Livox topic and the FAST-LIO odometry topic, which most robots do not have. The Dharma bringup
+  (dharma_bringup) derives `sensors.topics` and the `sensor:<topic>` rules of the LiDAR and the
+  odometry from the robot description, and watches the driver battery without a rule; a launch
+  without that bringup must set them itself. When no watched topic would lower the speed while
+  late (no topic, or only topics without a `sensor:<topic>` rule below 1, such as the driver
+  battery), the node logs a warning at start-up and reports a `sensor:none` warning in
+  `health/status` and diagnostics, so a robot whose LiDAR is not watched is named instead of
+  silent. The item never lowers the speed: no rule (not even `sensor:*` or `*`) and no
+  `warn_scale` applies to it.
+
 ## [0.3.0] - 2026-12-07
 
 Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.

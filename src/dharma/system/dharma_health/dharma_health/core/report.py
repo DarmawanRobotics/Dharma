@@ -29,8 +29,8 @@ class Report:
 
 
 def issue_scale(issue: Issue, rules: list[Rule], warn_scale: float) -> float:
-    """Return the speed scale one finding asks for: OK 1, ERROR 0, WARN by the lowest rule."""
-    if issue.level is Level.OK:
+    """Return the speed scale one finding asks for: OK or advisory 1, ERROR 0, WARN by rule."""
+    if issue.level is Level.OK or issue.advisory:
         return 1.0
     if issue.level is Level.ERROR:
         return 0.0

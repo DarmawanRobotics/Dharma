@@ -5,14 +5,19 @@ from __future__ import annotations
 from dataclasses import replace
 import struct
 
+import pytest
+
 from dharma_health.core.checks.base import Level
 from dharma_health.core.checks.sensors import SensorCheck
-from dharma_health.core.config import SensorsConfig
+from dharma_health.core.config import DegradationConfig, SensorsConfig
+from dharma_health.core.report import aggregate
 from dharma_health.core.stamp import cdr_stamp, starts_with_header
 
+GUARDED = DegradationConfig(rules=('sensor:*=0.5',))  # every topic slows: no sensor:none
 
-def check(*topics: str, **kwargs) -> SensorCheck:
-    sensors = SensorCheck(SensorsConfig(topics=topics, **kwargs))
+
+def check(*topics: str, degradation=GUARDED, **kwargs) -> SensorCheck:
+    sensors = SensorCheck(SensorsConfig(topics=topics, **kwargs), None, degradation)
     for topic in sensors.topics:
         sensors.subscribed(topic)
     return sensors
@@ -78,12 +83,51 @@ def test_slow_and_silent_topics():
 
 def test_unpublished_and_single_message_topics():
     """Empty window: no division by zero, a single message is 0 Hz."""
-    sensors = SensorCheck(SensorsConfig(topics=('/a:5', '/b:5')))
+    sensors = SensorCheck(SensorsConfig(topics=('/a:5', '/b:5')), None, GUARDED)
     sensors.subscribed('/b')
     sensors.on_message('/b', 10.0)
     a, b = sensors.run(10.0)
     assert a.level is Level.WARN and a.message == '/a not published'
     assert b.level is Level.WARN and b.values['hz'] == 0.0
+
+
+@pytest.mark.parametrize(
+    'degradation',
+    [
+        DegradationConfig(),
+        DegradationConfig(rules=('sensor:*=0.5',)),
+        DegradationConfig(rules=('*=0.5',)),
+        DegradationConfig(warn_scale=0.5),
+    ],
+    ids=['defaults', 'sensor-wildcard', 'wildcard', 'warn_scale'],
+)
+def test_no_watched_sensor_warns_without_slowing_down(degradation):
+    """An empty sensors.topics is named in health/status, but no rule or warn_scale slows it."""
+    (issue,) = SensorCheck(SensorsConfig(topics=()), None, degradation).run(10.0)
+    assert issue.level is Level.WARN and issue.name == 'sensor:none'
+    assert 'sensors.topics' in issue.message
+    assert aggregate([issue], degradation).speed_scale == 1.0
+
+
+def test_watched_topics_without_a_slowing_rule_still_warn():
+    """The bringup's battery entry alone is no sensor the speed depends on: sensor:none."""
+    sensors = check('/robot/battery:0.5:0', degradation=DegradationConfig())
+    names = {f.name for f in sensors.run(10.0)}
+    assert names == {'sensor:/robot/battery', 'sensor:none'}
+    (none,) = [f for f in sensors.run(10.0) if f.name == 'sensor:none']
+    assert none.level is Level.WARN and 'degradation.rules' in none.message
+
+
+def test_a_watched_topic_with_a_slowing_rule_ends_the_warning():
+    """A sensor:<topic> rule below 1, or warn_scale below 1, guards the speed: no sensor:none."""
+    topics = SensorsConfig(topics=('/robot/battery:0.5:0', '/lidar:5'))
+    ruled = DegradationConfig(rules=('sensor:/lidar=0.5',))
+    assert 'sensor:none' not in {f.name for f in SensorCheck(topics, None, ruled).run(10.0)}
+    harmless = DegradationConfig(rules=('sensor:/lidar=1.0',))
+    assert 'sensor:none' in {f.name for f in SensorCheck(topics, None, harmless).run(10.0)}
+    sensors = SensorCheck(topics, None, harmless)
+    sensors.configure(topics, DegradationConfig(rules=(), warn_scale=0.5))  # live change
+    assert 'sensor:none' not in {f.name for f in sensors.run(10.0)}
 
 
 def test_rate_tolerance():
@@ -110,7 +154,7 @@ def test_header_detection():
 
 
 def test_published_topic_without_its_type_installed():
-    sensors = SensorCheck(SensorsConfig(topics=('/livox/lidar:5',)))
+    sensors = SensorCheck(SensorsConfig(topics=('/livox/lidar:5',)), None, GUARDED)
     sensors.unavailable('/livox/lidar', 'type livox_ros_driver2/msg/CustomMsg not installed')
     (issue,) = sensors.run(0.0)
     assert issue.level is Level.WARN

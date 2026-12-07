@@ -50,6 +50,8 @@ def test_defaults_build():
     assert not config.clock.enabled  # chrony is optional
     assert not config.driver.enabled  # on once the bringup takes driver topics from robot.driver
     assert config.nodes.expected == ()
+    assert config.sensors.topics == ()  # the launch sets them
+    assert config.degradation.rules == ('tf:*=0.5',)  # no sensor names in the defaults
 
 
 @pytest.mark.parametrize(
