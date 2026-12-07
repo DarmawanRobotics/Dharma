@@ -103,6 +103,7 @@ ros2 launch my_robot_bringup sim.launch.py rviz:=true scenario:=person_crossing
 | `params_file`                  |                                                                      | parameters on top of `config/stack.yaml`                                                                                                    |
 | `use_sim_time` / `log_level`   | / `info`                                                             |                                                                                                                                             |
 | `robot_ns`                     | (`ROBOT_NS`)                                                         | driver namespace; empty: `robot.driver.namespace` of the robot file. Set, it replaces that namespace (relative driver topics move with it)  |
+| `stack_ns`                     | (`STACK_NS`)                                                         | namespace of every stack node and the simulator, `/<stack_ns>/<node>`; empty: the root. The driver keeps `robot_ns`                         |
 | `robot_driver`                 | (`ROBOT_DRIVER`)                                                     | `<package>[/<file>.launch.py]` (default file `bringup.launch.py`), started with `namespace:=<driver namespace>`; empty: started elsewhere   |
 | `odometry`                     | (`ODOMETRY`)                                                         | `fast_lio` or `external` (`robot` only); empty: `robot.odometry.method` of the robot file                                                   |
 | `site` / `sites_dir`           | (`SITE`, `SITES_DIR`); `sim`: `mall_loop` / dharma_sim's `SITES_DIR` | empty: from the parameter files (or the last site); `sites_dir` reaches localization, mapping, navigation and the simulator as one argument |
@@ -134,23 +135,35 @@ are generated from it. The defaults shown are those of `Options`; the product's
    measured. A product package that is not built stops the launch with the command that builds it.
 2. Merges the product's `config/stack.yaml` (+ `config/sim.yaml`) and `params_file` into one
    parameter file (later wins, parameter by parameter; a section keyed `/**/<node>` or `/<node>`
-   counts as `<node>`, and the written file keys it `/**/<node>` so that it reaches the node
-   under any namespace. Foxy's rcl skips `/**/<node>`: there a node reads it only through the
-   per-node copy of `dharma_utils.ros.launch.parameters()` in its package launch. `wait_still`
-   (node `odometry_gate`) reads the file without that copy and runs at the root, so on Foxy its
-   section is also named `/odometry_gate`, through `dharma_utils.ros.launch.defaults_file()`),
-   adds every started node to the health monitor's `nodes.expected` (names
-   already listed there, e.g. the driver's, are kept) and the driver's battery
-   `<battery topic>:0.5:0` to its `sensors.topics` (unless that topic is listed already; none when
-   the robot file's `battery_topic` is empty), and reports sections that match no node (typos)
-   and `/**` parameters besides `robot.*`: Foxy applies a node's own section after `/**` whatever
-   the file order, so put overrides under the node name.
+   counts as `<node>`, and the written file keys it `/**/<node>` so that it reaches the node under
+   any namespace. Foxy's rcl skips `/**/<node>`: there a node reads it only through the per-node
+   copy of `dharma_utils.ros.launch.parameters()` in its package launch. `wait_still` (node
+   `odometry_gate`, at the root) gets such copies from `dharma_odometry`'s launch too), adds every
+   started node to the health monitor's `nodes.expected` (names already listed there, e.g. the
+   driver's, are kept) and the driver's battery `<battery topic>:0.5:0` to its `sensors.topics`
+   (unless that topic is listed already; none when the robot file's `battery_topic` is empty), and
+   reports sections that match no node (typos) and `/**` parameters besides `robot.*`: Foxy applies
+   a node's own section after `/**` whatever the file order, so put overrides under the node name.
 3. Includes each package launch (`dharma_odometry`, `dharma_localization`, `dharma_perception`,
    `dharma_mapping`, `dharma_navigation`, `dharma_control`, `dharma_health`) with
    `robot_params`, the merged `params_file` and only the arguments that are set. Each include runs
    in its own launch scope: no argument of this launch leaks into a package launch (Foxy has no
    `GroupAction(forwarding=False)`: the scope unsets this launch's arguments instead).
-4. Takes the driver's namespace and topics from `robot.driver` of the robot file: relative topics
+4. Runs each package launch (and in `sim` the simulator) under `stack_ns` when it is set
+   (`PushRosNamespace` inside the include's scope): node names and relative topics move under it,
+   the merged file's `/**/<node>` sections still reach the nodes, health expects
+   `/<stack_ns>/<node>`, and on Foxy each package hands its nodes their sections under the full
+   name (`dharma_utils.ros.launch.node_namespace()`). The robot driver is not pushed, and the
+   odometry gate (`wait_still`, the estimator's launch prefix) stays at the root (on Foxy
+   `dharma_odometry`'s launch hands it copies for `/odometry_gate`). In `sim` the simulator's
+   relative FAST-LIO outputs and IMU are remapped to their absolute names (`/Odometry`,
+   `/cloud_registered_body`, `/livox/imu`, as a real robot publishes them; the IMU is the robot
+   file's, else dharma_sim's `livox/imu`). dharma_rviz's layout is relative, so RViz shows the
+   namespaced stack and its tools reach it; its robot topics (`stack.RVIZ_ROBOT_TOPICS`:
+   `robot_description`, the camera image) are remapped to the root. The namespace separates node
+   names and relative topics only: `/tf`, the frames and absolute sensor and estimator topics
+   stay shared, so two robots on one network still need separate `ROS_DOMAIN_ID`s.
+5. Takes the driver's namespace and topics from `robot.driver` of the robot file: relative topics
    sit under the namespace (`robot_ns`, when set, replaces it, also in the robot file the nodes
    and the simulator read), absolute ones stay as written. The control mux gets the command topic
    (the only publisher; an empty `cmd_vel_topic` stops the launch); navigation reads the battery
@@ -158,7 +171,7 @@ are generated from it. The defaults shown are those of `Options`; the product's
    battery (an empty topic) gives navigation `/_none/odom` or `/_none/battery`, which nothing
    publishes, and health watches no battery.
 
-5. Derives the package parameters from the robot file (`robot` only; `sim` keeps the product's
+6. Derives the package parameters from the robot file (`robot` only; `sim` keeps the product's
    `config/sim.yaml`). It loads the preset of the estimator that `robot.odometry.method` names (or
    the `odometry` argument), `dharma_odometry/config/presets/<method>.yaml`, puts its `/**` values
    under the robot file (the robot file wins) and passes that file as `robot_params`, so every node

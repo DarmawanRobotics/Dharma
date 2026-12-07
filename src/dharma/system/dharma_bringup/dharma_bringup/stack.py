@@ -45,6 +45,9 @@ class Options:
     robot_ns: str = param(
         '', doc='driver namespace; empty: robot.driver.namespace of the robot file'
     )
+    stack_ns: str = param(
+        '', doc='namespace of every stack node and the simulator (not the driver); empty: the root'
+    )
     robot_driver: str = param('', doc='<package>[/<file>.launch.py]; empty: started elsewhere')
     odometry: str = param(
         '', doc='fast_lio | external; empty: robot.odometry.method of the robot file'
@@ -100,6 +103,11 @@ COMPONENTS = {
 }
 ESTIMATOR_NODES = {'fast_lio': ('fastlio_mapping_node',)}
 SIM = ('dharma_sim', 'sim.launch.py', ('sim_robot_node',))
+# The simulated FAST-LIO outputs (relative in dharma_sim); real FAST-LIO publishes them absolute
+LIO_OUTPUTS = ('Odometry', 'cloud_registered_body')
+# The robot's topics in dharma_rviz's (relative) layout: under stack_ns, RViz reads them at the
+# root, where they are without stack_ns; its stack topics follow RViz into stack_ns
+RVIZ_ROBOT_TOPICS = ('robot_description', 'camera/camera/color/image_raw')
 PARAMETER_ONLY = ('odometry_gate',)  # reads the files, then exits (wait_still)
 
 
@@ -192,6 +200,15 @@ def sim_include(o: Options, world: str = '', scenario: str = '', rviz: bool = Fa
     return Include(package, launch_file, non_empty(args))
 
 
+def sim_remaps(stack_ns: str, outputs=LIO_OUTPUTS) -> tuple:
+    """Return the simulator's remaps under stack_ns: its outputs and RViz's robot topics at /."""
+    # Remaps of the include, not Include arguments: they hold under stack_ns only (H10)
+    if not stack_ns:
+        return ()
+    topics = (*outputs, *RVIZ_ROBOT_TOPICS)
+    return tuple((t, f'/{t}') for t in topics if t and not t.startswith('/'))
+
+
 def node_names(o: Options, sim: bool = False) -> list[str]:
     """Return the fully qualified names of every node the bringup starts."""
     names = [n for c in components(o) for n in COMPONENTS[c][2]]
@@ -201,7 +218,8 @@ def node_names(o: Options, sim: bool = False) -> list[str]:
         names += FIDUCIAL_NODES[o.fiducials_detector]
     if sim:
         names += SIM[2]
-    return sorted(f'/{n}' for n in names)
+    ns = f'/{o.stack_ns}' if o.stack_ns else ''
+    return sorted(f'{ns}/{n}' for n in names)
 
 
 def known_sections() -> list[str]:

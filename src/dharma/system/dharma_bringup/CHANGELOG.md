@@ -28,6 +28,19 @@ versions follow [SemVer](https://semver.org).
   dharma_navigation's launch, which starts `docking_node` only when it is `true`; health expects
   `/docking_node` only then. A word other than `true`, `false`, `yes`, `no`, `on`, `off`, `1` or
   `0` is an error, not silently `false`.
+- The launch argument `stack_ns` (default empty: the root; `robot` takes it from `STACK_NS` like
+  `robot_ns` from `ROBOT_NS`) puts every stack node and the simulator under one namespace: each
+  package launch and dharma_sim's runs after `PushRosNamespace`, and health expects the nodes under
+  it. The robot driver keeps its own namespace (`robot_ns`), and the odometry gate (`wait_still`,
+  the estimator's launch prefix) stays at the root (on Foxy `dharma_odometry`'s launch hands it
+  copies for `/odometry_gate`). In `sim` the simulator's FAST-LIO outputs and IMU stay absolute
+  (`/Odometry`, `/cloud_registered_body`, `/livox/imu`, as a real robot publishes them, where
+  mapping, health and the odometry monitor read them). RViz follows the stack into the namespace
+  (dharma_rviz's layout is relative), and reads the robot's topics (`robot_description`, the
+  camera image) at the root. A value that is not a ROS namespace stops the launch. The namespace
+  separates node names and relative topics only: `/tf`, `/tf_static`, the frames and absolute
+  sensor and estimator topics (`/Odometry`, `/cloud_registered_body`, `/livox/imu`) stay shared,
+  so two robots on one network still need separate `ROS_DOMAIN_ID`s.
 - A robot file whose LiDAR is a 2D `laserscan` gives `lidar_sector_node` `front.k: 1` and
   `safety.k: 1` (one point per ray), so perception starts on it without a stack file override.
 
@@ -63,20 +76,18 @@ versions follow [SemVer](https://semver.org).
 - `sim()` without `robot_params` reads dharma_sim's simulated robot (its `config/robot.yaml`)
   instead of the product's `config/robot.yaml`, so the simulator runs before the product's robot
   is measured. `robot()` still reads the product's file.
-- A node section keyed `/**/<node>` (the key of the package defaults, so that a node runs under
-  any namespace) or `/<node>` counts as `<node>`: `merge_files()` merges the three keys of one
-  node into one `<node>` section, the typo check does not report them, and
-  `testing.package_defaults()` and `restated()` read them. The helpers live in the new pure module
-  `params.py`. The merged parameter file the launch writes keys every node section `/**/<node>`
+- A node section keyed `/**/<node>` (the key of the package defaults, so that a node runs under any
+  namespace) or `/<node>` counts as `<node>`: `merge_files()` merges the three keys of one node
+  into one `<node>` section, the typo check does not report them, and `testing.package_defaults()`
+  and `restated()` read them. The helpers live in the new pure module `params.py`. The merged
+  parameter file the launch writes keys every node section `/**/<node>`
   (`params.wildcard_sections()`), because rcl matches a bare `<node>` to `/<node>` only: the
   sections reach the nodes when a product starts the stack under a pushed namespace. Foxy's rcl
   skips `/**/<node>`: there a node reads such a section only through the per-node copy that
   `dharma_utils.ros.launch.parameters()` makes in its package launch. `wait_still` (node
-  `odometry_gate`) gets the file from `dharma_odometry`'s launch without such a copy and runs at
-  the root, so the written file also names its section `/odometry_gate`, as
-  `dharma_utils.ros.launch.defaults_file()` names it on Foxy (from Galactic on it adds nothing).
-  A process that reads the file outside `parameters()`, other than `wait_still`, is not covered
-  on Foxy.
+  `odometry_gate`, at the root) gets such copies from `dharma_odometry`'s launch too, so the
+  written file names no node by its full name. A process that reads the file outside `parameters()`
+  is not covered on Foxy.
 - **Breaking:** the robot file describes the robot's inputs (`robot.driver`, `robot.sensors`,
   `robot.odometry` of `dharma_utils.robot`), and `bringup.robot_description(path)` returns the
   profile and the sensors (`robot_profile(path)` still returns the profile). The launch stops,

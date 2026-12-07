@@ -18,16 +18,17 @@ from launch.launch_description_sources import (
     PythonLaunchDescriptionSource,
 )
 from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import PushRosNamespace, SetRemap
 
 from dharma_bringup import bringup, driver, params, stack, wiring
 from dharma_utils.config import entries
-from dharma_utils.ros import launch as dl
 from dharma_utils.ros.launch import group
 
 PRESETS = ('dharma_odometry', 'config', 'presets')  # <method>.yaml: an estimator preset
 # argument -> the environment variable robot() takes its default from
 ENVIRONMENT = {
     'robot_ns': 'ROBOT_NS',
+    'stack_ns': 'STACK_NS',
     'robot_driver': 'ROBOT_DRIVER',
     'odometry': 'ODOMETRY',
     'site': 'SITE',
@@ -83,14 +84,6 @@ def default_robot_params(package: str, sim: bool) -> str:
     return share(package, 'config', 'robot.yaml')
 
 
-def root_sections(data: dict, nodes=stack.PARAMETER_ONLY) -> dict:
-    """Return data plus the root names dl.defaults_file gives the sections of nodes (Foxy)."""
-    # wait_still reads the merged file without a per-node copy and runs at the root
-    own = {k: v for k, v in data.items() if k != params.WILDCARD and params.node_name(k) in nodes}
-    named = bringup.load_params(dl.defaults_file(bringup.write_params(own))) if own else {}
-    return {**data, **named}
-
-
 def resolve(arg, package: str, sim: bool = False):
     """Validate the arguments and merge the product's files; return (Options, Wired, notes)."""
     robot_params = bringup.existing_file('robot_params', arg('robot_params'))
@@ -120,7 +113,7 @@ def resolve(arg, package: str, sim: bool = False):
         names = stack.node_names(options, sim=sim)
         data = bringup.with_expected_nodes(data, stack.HEALTH_NODE, names)
         data = with_health(data, written, wired, wired_params)
-    written_file = bringup.write_params(root_sections(params.wildcard_sections(data)))
+    written_file = bringup.write_params(params.wildcard_sections(data))
     options = replace(options, params_file=written_file)
     used = ', '.join(f for f in files if f)
     odometry = None if sim else options.odometry  # sim: the simulator is the odometry
@@ -128,6 +121,7 @@ def resolve(arg, package: str, sim: bool = False):
     notes = [
         LogInfo(
             msg=f'{package}: robot {profile.name} ({profile.kinematics}), ns /{options.robot_ns}, '
+            f'stack /{options.stack_ns}, '
             f'lidars {", ".join(name for name, _ in sensors.lidars) or "none"}, '
             f'described odometry {profile.odometry.method or "none"}, '
             f'odometry {options.odometry}, site {options.site or "(from files)"}, '
@@ -228,6 +222,7 @@ def _options(arg, robot_params: str, sim: bool, method: str | None = None) -> st
     return stack.Options(
         robot_params=robot_params,
         params_file='',
+        stack_ns=bringup.resolve_stack_ns(arg('stack_ns')),
         robot_driver='' if sim else arg('robot_driver').strip(),
         odometry='external' if sim else bringup.resolve_odometry(arg('odometry'), method),
         use_sim_time=arg('use_sim_time').strip(),
@@ -252,12 +247,15 @@ def isolated(actions: list) -> GroupAction:
     return group([*hidden, *actions], scoped=True, forwarding=False)
 
 
-def include_action(include: stack.Include) -> GroupAction:
-    """Return a package launch in its own scope: only its explicit arguments reach it."""
+def include_action(include: stack.Include, namespace: str = '', remaps=()) -> GroupAction:
+    """Return a package launch in its own scope, under namespace ('': the root), with remaps."""
+    # Only its explicit arguments reach it; its nodes find the namespace in ros_namespace
+    # (dharma_utils.ros.launch.node_namespace), which the scope drops again after the include.
     path = share(include.package, 'launch', include.launch_file)
     source = PythonLaunchDescriptionSource(path)
     launch = IncludeLaunchDescription(source, launch_arguments=include.arguments.items())
-    return isolated([launch])
+    pushed = [PushRosNamespace(namespace)] if namespace else []
+    return isolated([*pushed, *(SetRemap(a, b) for a, b in remaps), launch])
 
 
 def driver_action(options: stack.Options) -> GroupAction | None:

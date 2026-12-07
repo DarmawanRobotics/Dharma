@@ -145,6 +145,31 @@ def test_sim_include():
     assert 'world' not in sim.arguments
 
 
+def test_the_simulator_has_no_remaps_at_the_root():
+    assert stack.sim_remaps('') == ()
+
+
+def test_under_stack_ns_the_simulated_outputs_stay_absolute_like_a_real_robot():
+    # The stack's consumers (mapping, health, the odometry monitor) read /Odometry,
+    # /cloud_registered_body and /livox/imu, which a real robot publishes whatever the namespace.
+    remaps = dict(stack.sim_remaps('fleet/r1', ('Odometry', '/lio/cloud', 'livox/imu')))
+    assert remaps['Odometry'] == '/Odometry'
+    assert remaps['livox/imu'] == '/livox/imu'
+    assert '/lio/cloud' not in remaps  # already absolute
+    assert stack.sim_remaps('r1')[:2] == (
+        ('Odometry', '/Odometry'),
+        ('cloud_registered_body', '/cloud_registered_body'),
+    )
+
+
+def test_under_stack_ns_rviz_reads_the_robot_topics_at_the_root():
+    # The layout is relative: its stack topics follow RViz into stack_ns without a remap.
+    remaps = dict(stack.sim_remaps('fleet/r1'))
+    assert remaps['robot_description'] == '/robot_description'
+    assert remaps['camera/camera/color/image_raw'] == '/camera/camera/color/image_raw'
+    assert not [t for t in remaps if 'map' in t or 'pose' in t], remaps
+
+
 def test_node_names():
     names = stack.node_names(options(odometry='fast_lio'))
     assert '/health_monitor_node' in names
@@ -189,3 +214,10 @@ def test_docking_is_off_by_default():
     o = options()
     assert by_package(stack.compose(o))['dharma_navigation'].arguments['docking'] == 'false'
     assert '/docking_node' not in stack.node_names(o)
+
+
+def test_node_names_under_the_stack_namespace():
+    names = stack.node_names(options(stack_ns='fleet/r1'), sim=True)
+    assert '/fleet/r1/health_monitor_node' in names
+    assert '/fleet/r1/sim_robot_node' in names  # the simulated robot runs with the stack
+    assert all(n.startswith('/fleet/r1/') for n in names), names

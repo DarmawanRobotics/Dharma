@@ -75,6 +75,14 @@ def resolve_namespace(value: str, described: str) -> str:
     return ns
 
 
+def resolve_stack_ns(value: str) -> str:
+    """Return the stack namespace without slashes ('': the root)."""
+    ns = str(value).strip().strip('/')
+    if ns and not NAMESPACE_RE.match(ns):
+        raise BringupError(f'stack_ns:={value!r} is not a valid ROS namespace')
+    return ns
+
+
 def resolve_odometry(value: str, described: str | None = None) -> str:
     """Return the odometry method: the argument, else robot.odometry.method ('': external)."""
     # described None: the robot file sets no method (written before it could), fast_lio as before
