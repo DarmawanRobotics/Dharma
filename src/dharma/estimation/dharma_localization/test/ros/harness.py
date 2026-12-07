@@ -17,6 +17,7 @@ from dharma_localization.localization_node import LocalizationNode
 from dharma_utils.math import Pose2D, compose, inverse, make_transform, quat_from_rpy
 from dharma_utils.ros import LATCHED, compat
 from dharma_utils.ros.convert import transform_stamped
+from dharma_utils.ros.tf import GlobalTfListener
 from dharma_utils.testing import Collector, Spinner, wait_for
 
 BASE_IMU = make_transform((0.14, -0.02, 0.13), quat_from_rpy(0.0, math.radians(3.0), 0.0))
@@ -122,7 +123,8 @@ class Harness:
         status = self.topic('localization/status')
         self.status = Collector(self.probe, LocalizationStatus, status, LATCHED)
         self.buffer = tf2_ros.Buffer()
-        self.listener = tf2_ros.TransformListener(self.buffer, self.probe)
+        # no tf2_ros.TransformListener: its QoS event handlers busy-wake this executor on Jazzy
+        self.listener = GlobalTfListener(self.buffer, self.probe)
         self.executor = MultiThreadedExecutor(num_threads=6)
         for node in (self.node, self.robot, self.probe):
             self.executor.add_node(node)

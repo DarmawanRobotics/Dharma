@@ -23,6 +23,11 @@ follow [SemVer](https://semver.org).
   state under the lock but published after releasing it, so a status read just before an odometry
   restart or a reset could be published after the newer `NONE` and stay latched until the next
   tick. The status is now read and published under the same lock.
+- On Jazzy the node no longer runs its timers at a fraction of their rate. Its IMU, restart and
+  pose estimate subscriptions had rclpy's default QoS event handlers, which busy-wake its
+  four-thread executor; `DharmaNode` now creates subscriptions without them. The in-process test
+  harness listens to TF through `GlobalTfListener` instead of `tf2_ros.TransformListener` for the
+  same reason.
 
 ## [0.3.0] - 2026-12-07
 
