@@ -2,12 +2,12 @@
 # `ros2 param describe`). No sensor or estimator names here: the topics come from the robot
 # file and the estimator preset (config/presets/), handed to the nodes by the bringup.
 
-odometry_gate: # wait_still, the launch prefix of the estimator
+/**/odometry_gate: # wait_still, the launch prefix of the estimator
   ros__parameters:
     imu_topic: "" # the estimator's IMU; "": the estimator starts at once, with a warning
     max_tilt_deg: 3.0 # gravity against the IMU z axis at the start (sitting robot); 0: off
 
-odometry_monitor_node:
+/**/odometry_monitor_node:
   ros__parameters:
     odom_topic: "" # the estimator's odometry topic; "": LOST, naming this parameter
     imu_topic: "" # axes of the estimator body; "": no tilt check

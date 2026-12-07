@@ -1,5 +1,5 @@
 # FAST-LIO2 (hku-mars ROS2 branch) for a Livox Mid-360, indoors.
-fastlio_mapping_node:
+/**/fastlio_mapping_node:
   ros__parameters:
     feature_extract_enable: false
     point_filter_num: 3

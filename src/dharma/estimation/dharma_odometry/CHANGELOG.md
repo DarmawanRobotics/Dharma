@@ -25,6 +25,16 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- The node sections of `config/odometry_params.yaml`, `config/fast_lio.yaml` and
+  `config/presets/fast_lio.yaml` are keyed `/**/<node>` instead of `<node>`, so the defaults
+  reach `odometry_gate`, `odometry_monitor_node` and `fastlio_mapping_node` when the stack runs
+  under a namespace; before, a namespaced node got none of them. A reader of these files looks
+  for the new keys. Foxy matches only `/**` and a node's full name, so on Foxy
+  `odometry.launch.py` hands every node, the `wait_still` gate (at the root namespace) included,
+  its own `/**` copy of each parameter file (defaults, robot, params, site) with the node's
+  `/**/<node>` sections resolved in file order. The launch arguments are written under the
+  node's full name, so they still win on Foxy. Needs dharma_utils with the per-node Foxy copies
+  of `ros.launch.parameters` (dharma_utils #28).
 - Tidy-up: one-line docstrings (the details are in this README). No change in behaviour.
 - `from __future__ import annotations` in every module; ruff targets Python 3.8.
 - `wait_still` uses `dharma_utils.ros.compat` (`init`, `try_shutdown`, `ExternalShutdownException`)
@@ -63,6 +73,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- On Foxy a `/**/odometry_gate` section in the robot, params or site file did not reach the
+  `wait_still` gate: only the defaults were rewritten for Foxy, the other files were passed as
+  written and Foxy matches only `/**` and full names. Every file now goes through
+  `dharma_utils.ros.launch.parameters` for `odometry_gate`, so on Foxy the gate gets a copy of
+  each with its section resolved in file order; the site file still wins.
 - A tilted or upside-down IMU held the start forever (`wait_still`: "tilted 180.0 deg") and made
   the monitor report odom tilted, because both took the IMU axes for the estimator body axes.
   With `robot.odometry.urdf_frame` set, they now rotate every IMU sample into that frame by the

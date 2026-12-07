@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 
@@ -14,6 +15,7 @@ import rclpy
 import yaml
 
 from dharma_utils.ros import compat
+import dharma_utils.ros.launch as dl
 from launch import LaunchContext
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -155,14 +157,15 @@ def params_files(action: Node, ctx: LaunchContext) -> list[str]:
     return [texts[i + 1] for i, text in enumerate(texts) if text == '--params-file']
 
 
-def test_empty_arguments_never_override(launch_module):
+def test_empty_arguments_never_override(launch_module, monkeypatch):
+    monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', True)  # Foxy gets a rewritten copy instead
     ctx = context()
     (monitor,) = launch_module.launch_setup(ctx)
     assert params_files(monitor, ctx) == [str(ROOT / 'config' / 'odometry_params.yaml')]
     ctx = context(use_sim_time='false', leg_odom_topic=' /legs ')
     (monitor,) = launch_module.launch_setup(ctx)
     overrides = yaml.safe_load(Path(params_files(monitor, ctx)[1]).read_text())
-    values = overrides['odometry_monitor_node']['ros__parameters']
+    values = overrides['/odometry_monitor_node']['ros__parameters']
     assert values == {'use_sim_time': False, 'leg_odom_topic': '/legs'}
 
 
@@ -192,7 +195,7 @@ def test_leg_kilo_config_sets_backend(launch_module):
 def test_fast_lio_does_not_estimate_the_factory_extrinsic():
     """#8: the Mid-360 IMU is factory calibrated."""
     config = yaml.safe_load((ROOT / 'config' / 'fast_lio.yaml').read_text())
-    mapping = config['fastlio_mapping_node']['ros__parameters']['mapping']
+    mapping = config['/**/fastlio_mapping_node']['ros__parameters']['mapping']
     assert mapping['extrinsic_est_en'] is False
 
 
@@ -204,7 +207,7 @@ def test_default_params_are_known_parameters():
     config = yaml.safe_load((ROOT / 'config' / 'odometry_params.yaml').read_text())
     for section, cls in (('odometry_gate', StillConfig), ('odometry_monitor_node', MonitorConfig)):
         names = {e.name for e in entries(cls)}
-        assert set(config[section]['ros__parameters']) <= names
+        assert set(config[f'/**/{section}']['ros__parameters']) <= names
 
 
 PRESET = Path('config') / 'presets' / 'fast_lio.yaml'
@@ -246,25 +249,25 @@ def test_fast_lio_preset_names_only_known_parameters(launch_module):
 
     preset = yaml.safe_load((ROOT / PRESET).read_text())
     monitor_name = launch_module.MONITOR
-    assert set(preset) <= {'preset', '/**', monitor_name}
+    assert set(preset) <= {'preset', '/**', f'/**/{monitor_name}'}
     facts = preset['preset']['ros__parameters']
     assert set(facts) == PRESET_KEYS
     assert facts['node'] == launch_module.FAST_LIO
     assert facts['params_argument'] in DEFAULTS
     fast_lio = yaml.safe_load((ROOT / 'config' / 'fast_lio.yaml').read_text())
-    common = fast_lio[facts['node']]['ros__parameters']['common']
+    common = fast_lio[f'/**/{facts["node"]}']['ros__parameters']['common']
     for name in (facts['lidar_param'], facts['imu_param']):
         assert name.split('.', 1)[1] in common
     robot = preset['/**']['ros__parameters']['robot']
     assert set(robot) == {'odometry'} and set(robot['odometry']) <= ROBOT_ODOMETRY
-    monitor = preset.get(monitor_name, {}).get('ros__parameters', {})
+    monitor = preset.get(f'/**/{monitor_name}', {}).get('ros__parameters', {})
     assert set(flatten(monitor)) <= {e.name for e in entries(MonitorConfig)}
 
 
 def test_fast_lio_preset_keeps_the_origin_restart_rule(launch_module):
     """FAST-LIO starts over at the identity pose: its preset turns the origin rule on."""
     preset = yaml.safe_load((ROOT / PRESET).read_text())
-    monitor = preset[launch_module.MONITOR]['ros__parameters']
+    monitor = preset[f'/**/{launch_module.MONITOR}']['ros__parameters']
     assert monitor['restart'] == {'at_origin': True, 'after_gap': False}
 
 
@@ -277,7 +280,7 @@ def flatten(values: dict, prefix: str = '') -> list[str]:
     return names
 
 
-def effective(action: Node, ctx: LaunchContext, name: str, names: tuple) -> dict:
+def effective(action: Node, ctx: LaunchContext, name: str, names: tuple, ns: str = '') -> dict:
     """Return the parameters rcl gives the node of a launch action (dicts as launch_ros does)."""
     action._perform_substitutions(ctx)
     texts = [s.text for part in action.cmd for s in part if isinstance(s, TextSubstitution)]
@@ -286,7 +289,10 @@ def effective(action: Node, ctx: LaunchContext, name: str, names: tuple) -> dict
     compat.init()
     try:
         probe = rclpy.create_node(
-            name, cli_args=ros_args, automatically_declare_parameters_from_overrides=True
+            name,
+            namespace=ns or None,
+            cli_args=ros_args,
+            automatically_declare_parameters_from_overrides=True,
         )
         found = {n: probe.get_parameter(n).value for n in names if probe.has_parameter(n)}
         probe.destroy_node()
@@ -295,27 +301,31 @@ def effective(action: Node, ctx: LaunchContext, name: str, names: tuple) -> dict
         compat.try_shutdown()
 
 
-def test_set_arguments_win_over_the_defaults_files(launch_module):
+@pytest.mark.parametrize('ns', ['', 'robot1'])
+def test_set_arguments_win_over_the_defaults_files(launch_module, ns):
     """Foxy applies a node's section of a file over /** whatever the order (both nodes)."""
     ctx = context(method='fast_lio', save_map='true', leg_odom_topic='/legs', use_sim_time='true')
+    ctx.launch_configurations['ros_namespace'] = ns
     fast_lio, monitor = launch_module.launch_setup(ctx)
     names = ('pcd_save.pcd_save_en', 'use_sim_time', 'mapping.extrinsic_est_en')
-    assert effective(fast_lio, ctx, 'fastlio_mapping_node', names) == {
+    assert effective(fast_lio, ctx, 'fastlio_mapping_node', names, ns) == {
         'pcd_save.pcd_save_en': True,
         'use_sim_time': True,
         'mapping.extrinsic_est_en': False,  # the rest of config/fast_lio.yaml still applies
     }
     names = ('leg_odom_topic', 'use_sim_time')
-    found = effective(monitor, ctx, 'odometry_monitor_node', names)
+    found = effective(monitor, ctx, 'odometry_monitor_node', names, ns)
     assert found == {'leg_odom_topic': '/legs', 'use_sim_time': True}
 
 
-def test_empty_arguments_keep_the_defaults_files(launch_module):
+@pytest.mark.parametrize('ns', ['', 'robot1'])
+def test_empty_arguments_keep_the_defaults_files(launch_module, ns):
     ctx = context(method='fast_lio')
+    ctx.launch_configurations['ros_namespace'] = ns
     fast_lio, monitor = launch_module.launch_setup(ctx)
-    found = effective(fast_lio, ctx, 'fastlio_mapping_node', ('pcd_save.pcd_save_en',))
+    found = effective(fast_lio, ctx, 'fastlio_mapping_node', ('pcd_save.pcd_save_en',), ns)
     assert found == {'pcd_save.pcd_save_en': False}  # save_map defaults to false
-    found = effective(monitor, ctx, 'odometry_monitor_node', ('leg_odom_topic',))
+    found = effective(monitor, ctx, 'odometry_monitor_node', ('leg_odom_topic',), ns)
     assert found == {'leg_odom_topic': ''}
 
 
@@ -336,3 +346,69 @@ def test_gate_of_an_imu_estimator_refuses_an_empty_imu_topic(launch_module):
     files = ['/a/odometry_params.yaml']
     assert launch_module.gate_prefix(args(method='fast_lio'), files).endswith(' --require-imu --')
     assert '--require-imu' not in launch_module.gate_prefix(args(method='external'), files)
+
+
+def sections(path: str) -> set:
+    """Return the top-level keys of a parameters file."""
+    return set(yaml.safe_load(Path(path).read_text()))
+
+
+@pytest.mark.parametrize('ns', ['', 'robot1'])
+def test_on_foxy_every_node_gets_a_copy_without_wildcard_sections(launch_module, monkeypatch, ns):
+    """Foxy matches only '/**' and the full name, so a '/**/<node>' section would reach no node."""
+    monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
+    gated = []
+    gate = launch_module.gate_prefix
+    monkeypatch.setattr(launch_module, 'gate_prefix', lambda a, f: gated.append(f) or gate(a, f))
+    ctx = context(method='fast_lio', save_map='true', leg_odom_topic='/legs')
+    ctx.launch_configurations['ros_namespace'] = ns
+    fast_lio, monitor = launch_module.launch_setup(ctx)
+    for action, node in ((fast_lio, launch_module.FAST_LIO), (monitor, launch_module.MONITOR)):
+        defaults, overrides = params_files(action, ctx)[:2]
+        assert sections(defaults) == {'/**'}  # a copy for this node alone (dharma_utils)
+        assert sections(overrides) == {dl.full_name(node, ns)}
+    # the gate runs at the root: it takes only its own --ros-args, not the node's namespace
+    assert not any(key.startswith('/**/') for f in gated[0] for key in sections(f))
+
+
+def gate_values(prefix: str, names: tuple) -> dict:
+    """Return the parameters rcl gives odometry_gate from the --params-file of its prefix."""
+    words = shlex.split(prefix)
+    files = [words[i + 1] for i, word in enumerate(words[:-1]) if word == '--params-file']
+    ros_args = ['--ros-args'] + [x for f in files for x in ('--params-file', f)]
+    compat.init()
+    try:
+        probe = rclpy.create_node(
+            'odometry_gate',
+            cli_args=ros_args,
+            automatically_declare_parameters_from_overrides=True,
+        )
+        found = {n: probe.get_parameter(n).value for n in names if probe.has_parameter(n)}
+        probe.destroy_node()
+        return found
+    finally:
+        compat.try_shutdown()
+
+
+@pytest.mark.parametrize('wildcard', [True, False], ids=['galactic+', 'foxy'])
+@pytest.mark.parametrize('ns', ['', 'robot1'])
+def test_the_gate_reads_its_section_of_every_file(
+    launch_module, monkeypatch, tmp_path, wildcard, ns
+):
+    """A '/**/odometry_gate' value of the robot, params or site file reaches the gate on Foxy."""
+    monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', wildcard and dl.WILDCARD_SECTIONS)
+    files = {}
+    for name, tilt in (('robot_params', 4.0), ('params_file', 5.0), ('site_config', 6.0)):
+        files[name] = tmp_path / f'{name}.yaml'
+        section = {'/**/odometry_gate': {'ros__parameters': {'max_tilt_deg': tilt}}}
+        if name == 'robot_params':
+            section['/**/odometry_gate']['ros__parameters']['imu_topic'] = '/robot/imu'
+        files[name].write_text(yaml.safe_dump(section))
+    prefixes = []
+    gate = launch_module.gate_prefix
+    monkeypatch.setattr(launch_module, 'gate_prefix', lambda a, f: prefixes.append(gate(a, f)))
+    ctx = context(method='fast_lio', **{name: str(f) for name, f in files.items()})
+    ctx.launch_configurations['ros_namespace'] = ns
+    launch_module.launch_setup(ctx)
+    found = gate_values(prefixes[0], ('imu_topic', 'max_tilt_deg'))
+    assert found == {'imu_topic': '/robot/imu', 'max_tilt_deg': 6.0}  # the site file is last

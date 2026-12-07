@@ -23,7 +23,7 @@ preset: # read by the bringup only
         body_frame: body
         cloud_topic: /cloud_registered_body
 
-odometry_monitor_node:
+/**/odometry_monitor_node:
   ros__parameters:
     odom_topic: /Odometry # FAST-LIO's output topic
     restart:
