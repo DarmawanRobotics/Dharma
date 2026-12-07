@@ -13,7 +13,7 @@ uint8 FAILED = 9
 
 std_msgs/Header header
 uint8 state
-string[] pause_reasons    # operator, estop, remote, localization, battery
+string[] pause_reasons    # operator, estop, remote, localization, battery, disarmed
 uint32 index              # current waypoint
 uint32 count              # waypoints in the path
 float32 remaining         # m along the path
