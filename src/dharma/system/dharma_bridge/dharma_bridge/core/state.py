@@ -1,0 +1,213 @@
+"""State, welcome and beacon JSON from plain snapshots, in the words the app reads."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+
+FIELD_WORDS = {'blind': 'stale'}  # the app has no word for a blind field: show it as no scan
+
+
+@dataclass(frozen=True)
+class ControlView:
+    """control/status in words: mode auto | remote, field off | clear | ... | blind."""
+
+    mode: str
+    remote_source: str
+    estop: bool
+    estop_reasons: tuple
+    armed: bool
+    field: str
+    docking_source: str = ''  # the docking source while docking drives in AUTO
+
+
+@dataclass(frozen=True)
+class NavView:
+    """navigation/status: the state name, waypoint count and message."""
+
+    state: str
+    count: int
+    message: str
+
+
+@dataclass(frozen=True)
+class LocalizationView:
+    """localization/status: none | localized | uncertain and the last correction source."""
+
+    state: str
+    source: str
+
+
+@dataclass(frozen=True)
+class Battery:
+    """Battery figures; None or NaN when unknown."""
+
+    pct: float | None = None
+    v: float | None = None
+    a: float | None = None
+    temp: float | None = None
+
+
+@dataclass(frozen=True)
+class HealthView:
+    """health/status: ok and its issues."""
+
+    ok: bool
+    issues: tuple = ()
+
+
+@dataclass(frozen=True)
+class Speed:
+    """Patrol speed: target, min and max [m/s]."""
+
+    target: float
+    min: float
+    max: float
+
+
+@dataclass(frozen=True)
+class Trip:
+    """Trip meter: distance [m], moving time [s], speeds [m/s], since [s since the epoch]."""
+
+    m: float
+    s: float
+    v: float
+    avg: float
+    max: float
+    since: float = 0.0
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    """Everything one state message reports; source is the bridge's own remote source."""
+
+    seq: int
+    source: str
+    control: ControlView | None = None
+    nav: NavView | None = None
+    localization: LocalizationView | None = None
+    pose: tuple | None = None
+    battery: Battery | None = None
+    cmd: tuple | None = None
+    health: HealthView | None = None
+    speed: Speed | None = None
+    trip: Trip | None = None
+    recording: bool = False
+    issues: tuple = ()  # the bridge's own problems, e.g. a stale control status
+    control_stale: bool = False  # control/status older than drive.status_timeout_sec
+
+
+def known(value) -> bool:
+    """Return True for a finite number."""
+    return isinstance(value, (int, float)) and math.isfinite(value)
+
+
+def figures(obj, names: tuple) -> dict:
+    """Return the finite numeric attributes of obj, rounded."""
+    out = {}
+    for name in names:
+        value = getattr(obj, name)
+        if known(value):
+            out[name] = round(float(value), 3)
+    return out
+
+
+def nav_word(nav: NavView) -> str:
+    """Return the app's word for a navigation state."""
+    if nav.state == 'INACTIVE':
+        return 'NAV_INACTIVE' if nav.count else 'NO_PATH'
+    return nav.state
+
+
+def localization_word(view: LocalizationView) -> str:
+    """Return the app's text for localization: none, the source, or 'Pose Estimate'."""
+    if view.state == 'none':
+        return 'none'
+    if view.source == 'pose_estimate':
+        return 'Pose Estimate'
+    return view.source or 'localized'
+
+
+def control_fields(control: ControlView | None, source: str, stale: bool = False) -> dict:
+    """Return mode, estop and field; remote only while this bridge's source drives."""
+    if control is None:  # same keys; 'control' says that the rest is not known
+        return {
+            'control': 'unknown',
+            'mode': 'auto',
+            'remote_source': '',
+            'docking_source': '',
+            'armed': False,
+            'estop': False,
+            'estop_reasons': [],
+            'field': 'stale',
+        }
+    own = control.mode == 'remote' and control.remote_source == source
+    return {
+        'control': 'stale' if stale else 'ok',
+        'mode': 'remote' if own else 'auto',
+        'remote_source': control.remote_source,
+        'docking_source': control.docking_source,
+        'armed': control.armed,
+        'estop': control.estop,
+        'estop_reasons': list(control.estop_reasons),
+        'field': FIELD_WORDS.get(control.field, control.field),
+    }
+
+
+def health_fields(snap: Snapshot) -> dict:
+    """Return the health object: the bridge's issues first, then those of health/status."""
+    issues = list(snap.issues)
+    if snap.control is None:
+        issues.append('no control status')
+    health = snap.health
+    out = {'ok': bool(health and health.ok) and not issues}
+    out['issues'] = issues + list(health.issues if health else ())
+    return out
+
+
+def state_json(snap: Snapshot) -> dict:
+    """Return the M_RS_NA_1 state object."""
+    state = {'seq': snap.seq, **control_fields(snap.control, snap.source, snap.control_stale)}
+    nav = snap.nav
+    state.update(nav=nav_word(nav) if nav else 'NAV_INACTIVE', nav_msg=nav.message if nav else '')
+    loc = snap.localization or LocalizationView('none', '')
+    state['localization'] = localization_word(loc)
+    if snap.pose is not None and all(known(v) for v in snap.pose):
+        state['pose'] = [round(float(v), 3) for v in snap.pose]
+    if snap.battery is not None:
+        state['battery'] = figures(snap.battery, ('pct', 'v', 'a', 'temp'))
+    if snap.cmd is not None:
+        state['cmd'] = [round(float(v), 3) if known(v) else 0.0 for v in snap.cmd]
+    state['health'] = health_fields(snap)
+    if snap.speed is not None:
+        state['speed'] = figures(snap.speed, ('target', 'min', 'max'))
+    if snap.trip is not None:
+        trip = figures(snap.trip, ('m', 's', 'v', 'avg', 'max'))
+        if known(snap.trip.since) and snap.trip.since > 0:
+            trip['since'] = float(snap.trip.since)
+        state['trip'] = trip
+    state['recording'] = snap.recording
+    return state
+
+
+def welcome_json(name, robot, commands, robot_commands, limits, version: str) -> dict:
+    """Return the session open confirmation; no video until it has its own secret."""
+    return {
+        'name': name,
+        'robot': robot,
+        'commands': list(commands),
+        'robot_commands': list(robot_commands),
+        'limits': [float(v) for v in limits],
+        'cameras': [],
+        'version': version,
+    }
+
+
+def beacon_json(name: str, robot: str, in_use_by: str, mode: str, battery) -> dict:
+    """Return the discovery beacon (clear text, nothing secret in it)."""
+    beacon = {'t': 'beacon', 'name': name, 'secured': True, 'in_use_by': in_use_by}
+    beacon['mode'] = mode
+    if known(battery):
+        beacon['battery'] = round(battery)
+    beacon.update(robot=robot, protocol=2)
+    return beacon

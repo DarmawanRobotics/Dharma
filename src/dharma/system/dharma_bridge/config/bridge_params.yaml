@@ -1,0 +1,16 @@
+# bridge_node values that differ from the dataclass defaults (README, Parameters).
+# The key and the password are files of mode 0600; the node refuses to start without both.
+# '/**/bridge_node' reaches the node under any namespace (on Foxy the launch file hands the node
+# a copy that Foxy matches).
+
+# Empty on purpose, and first: rcl applies the sections of all files in the order their names
+# first appear, so a '/**/bridge_node' entry of any file wins over '/**' (the robot profile), and
+# the node's full name (/bridge_node), which comes later, over both: write overrides there.
+/**:
+  ros__parameters: {}
+
+/**/bridge_node:
+  ros__parameters:
+    link:
+      key_file: "~/.dharma/bridge/key"
+      password_file: "~/.dharma/bridge/password"

@@ -1,0 +1,322 @@
+<div align="center">
+
+# dharma_bridge
+
+**The robot side of the handheld teleop protocol v2: sealed UDP sessions with the
+DharmaController app, as one remote source of the control mux.**
+
+[![CI](https://github.com/DarmawanRobotics/dharma_bridge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/dharma_bridge/actions/workflows/ci.yml)
+[![ROS 2](https://img.shields.io/badge/ROS%202-Foxy%20%7C%20Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
+[![Ubuntu](https://img.shields.io/badge/Ubuntu-20.04%20%7C%2022.04%20%7C%2024.04-E95420?logo=ubuntu&logoColor=white)](https://ubuntu.com/server)
+![Python](https://img.shields.io/badge/Python-3.8%20%7C%203.10%20%7C%203.12-3776AB?logo=python&logoColor=white)
+[![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+
+[Node](#node) · [Session](#session) · [Driving](#driving) · [Navigation](#navigation) ·
+[Routes](#routes) · [Localization](#localization) · [E-stop](#e-stop) · [Security](#security) ·
+[Parameters](#parameters) · [Launch](#launch) · [Build](#build) · [Docs](docs/README.md)
+
+</div>
+
+---
+
+## Node
+
+`bridge_node` serves one handheld (the DharmaController app) over UDP with the teleop protocol
+v2: sealed sessions keyed by a shared key and a password. It reads the stack's status topics and
+sends the robot state to the live session at `telemetry.state_hz` (10 Hz).
+
+| Interface                                                   | Type                                       |                                                       |
+| ----------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------- |
+| UDP `link.port`                                             | protocol v2 APDUs, discovery JSON          | one socket, drained every 10 ms (steady clock)        |
+| `control/status`                                            | `dharma_interfaces/ControlStatus`, latched | mode, sources, e-stop, armed, field (input)           |
+| `navigation/status`                                         | `dharma_interfaces/NavigationStatus`       | `nav`, `nav_msg` (input)                              |
+| `localization/status`                                       | `dharma_interfaces/LocalizationStatus`     | `localization` (input)                                |
+| `health/status`                                             | `dharma_interfaces/HealthStatus`           | `health.ok`, `health.issues` (input)                  |
+| `odometry/trip`                                             | `dharma_interfaces/TripStatus`             | `trip` (input)                                        |
+| `battery`                                                   | `sensor_msgs/BatteryState`                 | `battery` (input, percent = `percentage` x 100)       |
+| `cmd_vel`                                                   | `geometry_msgs/Twist`                      | `cmd`, the mux output (input)                         |
+| TF                                                          | `robot.frames.map` -> `robot.frames.base`  | `pose` (input)                                        |
+| `control/remote/<drive.source>/cmd_vel`                     | `geometry_msgs/Twist`                      | sticks and zeros (output)                             |
+| `control/estop_request`                                     | `std_msgs/String`                          | reason `<drive.source>` on `estop` (output)           |
+| `control/estop/engage`                                      | `std_srvs/Trigger`                         | when the request is not confirmed in 0.2 s (client)   |
+| `control/estop/release`                                     | `std_srvs/Trigger`                         | `estop_release`, own e-stop only (client)             |
+| `control/set_mode`                                          | `dharma_interfaces/SetMode`                | `set_mode` (client)                                   |
+| `navigation/start`, `stop`, `pause`, `resume`               | `std_srvs/Trigger`                         | `nav_*`; `pause` also before entering REMOTE (client) |
+| `<commands.follower_node>/get_parameters`, `set_parameters` | `rcl_interfaces`                           | `speed` and `nav_speed`, `speed.cruise` only (client) |
+| `site/status`                                               | `dharma_interfaces/SiteStatus`, latched    | active site of the route commands (input)             |
+| `navigation/waypoints`                                      | `dharma_interfaces/WaypointPath`, latched  | the route stream (input)                              |
+| `route/saved`                                               | `std_msgs/String`                          | ends `recording` (input)                              |
+| `route/start`, `route/stop`                                 | `std_srvs/Trigger`                         | `record_start`, `record_stop` (client)                |
+| `route/mark_stop_point`                                     | `dharma_interfaces/MarkStopPoint`          | `mark_stop` (client)                                  |
+| `navigation/load_path`                                      | `dharma_interfaces/LoadPath`               | `load_route` (client)                                 |
+| `localization/start`, `localization/record_tags`            | `std_srvs/Trigger`                         | `localize`, `record_tags` (client)                    |
+| `odometry/trip_reset`                                       | `std_srvs/Trigger`                         | `trip_reset` (client)                                 |
+
+State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav_msg`,
+`localization`, `battery`, `cmd`, `health`, `speed`, `trip`, `recording`. Added for a later app:
+`remote_source`, `armed`, `estop_reasons`, `docking_source`, `control`.
+
+- `control` is `ok`, `stale` (older than `drive.status_timeout_sec`; the other fields keep the
+  last values) or `unknown` (no `control/status` yet). While it is `unknown`, `mode` is `auto`,
+  `estop` and `armed` are false, `estop_reasons` is empty and `field` is `stale`: these are
+  placeholders, not a report that the robot is not e-stopped.
+
+- `mode` is `remote` only while the mux reports REMOTE with this bridge's `drive.source`;
+  another source driving is shown as `auto` with its name in `remote_source`.
+- `docking_source` names the docking source while docking drives the robot in AUTO (empty
+  otherwise), as `control/status` reports it.
+- A blind protective field is sent as `stale`: the app has no word for it and would show an
+  unknown word as "off".
+- `health.issues` starts with the bridge's own problems: `no control status`, or
+  `control status stale` when `control/status` is older than `drive.status_timeout_sec`.
+- `speed` is `{target, min, max}`: the follower's `speed.cruise`, the larger of its
+  `speed.min_speed` and `speed.approach_speed`, and `robot.limits.max_vx`. It is read from
+  `commands.follower_node` once a second and left out while the follower does not answer.
+- Not reported yet: `mission`, the computer's figures (`health.cpu` and so on).
+
+## Session
+
+- **Handshake.** `Noise_NNpsk0_25519_ChaChaPoly_SHA256` with the shared key; another key or
+  protocol version is rejected. A handshake only makes a waiting channel (at most 8, 10 s each).
+- **Session open.** A waiting channel becomes the live session when its session open carries
+  the password (compared in constant time); a wrong password is answered `denied`. Another IP
+  address is answered `busy` while the driver was heard in the last 3 s; the same IP address (an
+  app restart) replaces its session. The welcome lists the commands the bridge offers, the
+  robot's speed limits and no video. A new session then gets the loaded route.
+- **Keep-alive.** The live session ends after `link.session_timeout_sec` (3 s) without an
+  authentic APDU, on a STOPDT act, or when the node stops (it sends a STOPDT act first).
+- **Test.** A test ASDU is echoed with the handheld's time.
+- **Commands.** Answered once per id and cached for the session (200 answers); a repeat of a
+  running command is answered "running" again and never runs it twice. An unknown command fails
+  with `unknown command`, and a command whose code raises fails with `internal error` (the
+  error goes to the log). Every command except `estop` is refused while `control/status` is
+  missing or stale. Offered today: `estop`, `estop_release`, `set_mode`, `nav_start`, `nav_stop`,
+  `nav_pause`, `nav_resume`, `nav_speed`, `record_start`, `record_stop`, `mark_stop`,
+  `list_routes`, `route_info`, `load_route`, `get_route`, `localize`, `record_tags`, and
+  `trip_reset` while the trip meter publishes `odometry/trip`.
+- **Discovery.** `{"t":"discover"}` is answered with a clear-text beacon (name, model, battery,
+  mode, who drives; `auto` while `control/status` is missing or stale) while `link.discovery`
+  is true. A v1 `hello` is answered with the v1 `denied`, at most once per second per address.
+  The bridge speaks v2 only.
+- Station: ASDUs for another common address than `link.station_address` (or `0xFFFF`) are
+  dropped and do not keep the session alive.
+
+## Driving
+
+The bridge is one remote source of the control mux and nothing more: it publishes only
+`control/remote/<drive.source>/cmd_vel`. The mux stays the only publisher of `cmd_vel`, with its
+envelope, protective field, watchdog and e-stop latch.
+
+- **`set_mode {mode: remote}`.** Refused while another remote source drives, unless that
+  source is listed in `drive.preempt_sources`. The bridge calls `navigation/pause` first (when
+  it exists), so a patrol continues only after `nav_resume`, then `control/set_mode` with its
+  own source. The mux disarms the source until it has sent real neutral sticks: the bridge never
+  invents them, so the robot stays still until the sticks are centred.
+- **`set_mode {mode: auto}`.** One zero, then `control/set_mode` with `auto`. Refused while
+  another remote source drives, unless listed in `drive.preempt_sources`.
+- **Sticks.** Each joystick ASDU becomes one command, only with a live session, a
+  `control/status` younger than `drive.status_timeout_sec`, mode REMOTE with this bridge's
+  source and no e-stop; only when its counter is above the last forwarded one; clamped to
+  `robot.limits` (`max_vy` 0 for diff kinematics), a value that is not finite becoming zero.
+  One zero follows `drive.joy_timeout_sec` (0.3 s) after the last stick. A held stick value is
+  never repeated from a timer.
+- **Link loss.** When the live session ends (3 s without the handheld, a STOPDT act, or the node
+  stopping) the bridge publishes one zero and leaves the mux mode as it is: AUTO stays AUTO, and
+  REMOTE stays REMOTE with the robot stopped. It never switches to AUTO (that would restart a
+  paused patrol with nobody watching) and never engages the e-stop. The mux also zeroes the
+  robot on its own 0.3 s after the last command, so this holds when the bridge crashes too.
+
+## Navigation
+
+- `nav_start`, `nav_stop`, `nav_pause`, `nav_resume` call `navigation/start`, `stop`, `pause`,
+  `resume` and answer with their result; a missing service answers
+  `navigation/<name> is not available`.
+- `nav_speed {speed}` sets `speed.cruise` of `commands.follower_node`, the only parameter the
+  bridge ever sets, and only inside the `speed` range of the state. Anything else, or a follower
+  that does not answer, is refused.
+
+## Routes
+
+Routes are the files `<commands.sites_dir>/<site>/routes/*.csv` of the active site, the one
+`site/status` names. The stack has no route list service, so the bridge reads the directory
+itself: it must run on the computer that holds the sites, with the same `sites_dir` as the path
+loader.
+
+- `record_start`, `record_stop` call `route/start`, `route/stop`. The recorder has no status
+  topic, so the state's `recording` is kept by the bridge: true after a started recording,
+  false after any answer to `record_stop`, a `route/saved` event or a change of site.
+- `mark_stop {dwell}` calls `route/mark_stop_point` with the dwell in seconds; a dwell that is
+  not a finite number above 0 is refused.
+- `list_routes` answers `[{file, created}]`, newest first, as many as fit in one answer.
+  `route_info {file}` answers `{file, points, created}`, the points `[x, y, dwell]` in metres
+  thinned until the answer fits, stop points kept; a route whose stop points alone do not fit
+  fails with `route too large for one answer`.
+- `load_route {file}` calls `navigation/load_path` with `<site>/routes/<file>`. `file` must be a
+  route name such as `20261015_093012.csv`; a path, or any name outside the site, is refused
+  before a file is read. Without an active site both are refused with
+  `no active site: load a site first`.
+- The route stream (`M_RP_NA_1`, `{"t":"route","points":[[x, y, dwell], ...]}`, map frame,
+  at most `telemetry.route_max_points` with every stop point kept) is sent from
+  `navigation/waypoints`: to a new session, on every change, and on `get_route`.
+- Not reported yet: `mission` (route name and laps), which `navigation/status` does not carry.
+
+## Localization
+
+- `localize` calls `localization/start`: localize from a tag in view.
+- `record_tags` calls `localization/record_tags`, which answers only after its recording
+  (`record_duration_sec` of the localization node, up to 60 s); it is awaited
+  `commands.long_call_timeout_sec` (65 s) instead of `commands.call_timeout_sec`.
+- `trip_reset` calls `odometry/trip_reset`. It is offered in the welcome only when the bridge
+  has received `odometry/trip`, that is when the trip meter of the odometry monitor is on; the
+  app then shows the reset.
+
+## E-stop
+
+`estop` is accepted on the live session in any mode, also while `control/status` is stale. In
+the same callback the bridge publishes one zero on `control/remote/<drive.source>/cmd_vel` and
+the reason `<drive.source>` on `control/estop_request`, and answers "running". When
+`control/status` does not report the e-stop within 0.2 s it also calls `control/estop/engage`.
+The answer is positive only once `control/status.estop` is true, negative
+(`e-stop not confirmed by control/status`) after 1 s. When the session ends first (STOPDT, an
+app restart that replaces it), the e-stop still runs to its end, engage call included; only its
+answer is dropped.
+
+`estop_release` releases only the bridge's own e-stop: it calls `control/estop/release` only
+when every reason in `control/status.estop_reasons` is `<drive.source>`. Any other reason (the
+RViz panel, the health monitor, an internal error, the engage service, the hardware e-stop)
+refuses it with `e-stop also engaged by: <reasons>; release it there`. A release while nothing
+is engaged answers positive without a call. After a release every source must re-arm and the
+follower stays paused until `nav_resume`. Known limit: the mux release clears every reason, so
+a reason added between the check and the call is cleared too; a per-owner release needs the mux
+to support it.
+
+A handheld that was told `busy` has no session and cannot stop the robot: that is the hardware
+e-stop's job.
+
+## Security
+
+- The key and the password are **files of mode 0600** named by `link.key_file` and
+  `link.password_file`, never ROS parameters (any node can read a parameter). The node refuses
+  to start without both, or when either file is readable by group or others. They never appear
+  in a log, a parameter or a status message.
+
+  ```bash
+  mkdir -p ~/.dharma/bridge && cd ~/.dharma/bridge
+  python3 -c "import secrets; print(secrets.token_hex(32))" > key && chmod 600 key
+  printf '%s\n' '<password>' > password && chmod 600 password
+  ```
+
+  The app needs the same key (64 hex digits) and password.
+
+- The cryptography protects the radio link only. The ROS graph behind the bridge is open: any
+  node on the robot's network can publish the same topics and call the same services.
+- An APDU that arrives below the highest counter is taken only within
+  `drive.reorder_grace_sec` (0.25 s) of the first higher one, so a held-back datagram does not
+  stay valid. New key agreements are limited to one per IP address every 0.2 s.
+
+## Parameters
+
+Defaults in the dataclasses (`dharma_bridge/core/config.py`);
+[config/bridge_params.yaml](config/bridge_params.yaml) holds only the values that differ (the
+key and password files). Every value is read at start; the node also reads the shared `robot.*`
+profile (limits, kinematics, frames).
+
+<details>
+<summary><b>bridge_node</b></summary>
+
+| Parameter                        | Default                     |                                                                   |
+| -------------------------------- | --------------------------- | ----------------------------------------------------------------- |
+| `link.port`                      | `9870`                      | UDP port                                                          |
+| `link.bind_address`              | `0.0.0.0`                   | address to listen on                                              |
+| `link.station_address`           | `1`                         | common address of this robot (1..65534)                           |
+| `link.key_file`                  | `~/.dharma/bridge/key`      | 32-byte key as 64 hex digits, mode 0600, required                 |
+| `link.password_file`             | `~/.dharma/bridge/password` | session password, mode 0600, required                             |
+| `link.session_timeout_sec`       | `3.0`                       | the live session ends after this silence [s]                      |
+| `link.busy_window_sec`           | `3.0`                       | another handheld is told busy while the driver was heard [s]      |
+| `link.handshake_waiting_max`     | `8`                         | handshakes kept waiting for their session open                    |
+| `link.handshake_patience_sec`    | `10.0`                      | how long a handshake waits [s]                                    |
+| `link.discovery`                 | `true`                      | answer discovery broadcasts with a beacon                         |
+| `link.robot_name`                | `''`                        | name in the beacon and welcome; empty: `robot.name`               |
+| `link.robot_kind`                | `''`                        | robot model the app shows; empty: none                            |
+| `drive.source`                   | `handheld`                  | remote source name; must be in the mux `remote_sources`           |
+| `drive.joy_timeout_sec`          | `0.3`                       | one zero after this stick silence [s]                             |
+| `drive.status_timeout_sec`       | `1.5`                       | an older `control/status` is stale [s]                            |
+| `drive.reorder_grace_sec`        | `0.25`                      | late APDUs are taken this long [s]                                |
+| `drive.preempt_sources`          | `[]`                        | remote sources the handheld may take the robot from               |
+| `telemetry.state_hz`             | `10.0`                      | robot state rate [Hz]                                             |
+| `telemetry.route_max_points`     | `600`                       | route points sent; stop points always kept                        |
+| `commands.sites_dir`             | `~/dharma/map`              | one directory per site (routes)                                   |
+| `commands.follower_node`         | `path_follower_node`        | node whose `speed.cruise` `nav_speed` sets                        |
+| `commands.call_timeout_sec`      | `2.0`                       | a service answer is awaited this long [s]                         |
+| `commands.long_call_timeout_sec` | `65.0`                      | the same for `record_tags`, which answers after its recording [s] |
+
+</details>
+
+## Launch
+
+```bash
+ros2 launch dharma_bridge bridge.launch.py robot_params:=<robot.yaml> params_file:=<bridge.yaml>
+```
+
+Parameters are applied as `[config/bridge_params.yaml, robot_params, params_file,
+{non-empty arguments}]`, as in every Dharma package. Arguments: `params_file`, `robot_params`,
+`use_sim_time`, `log_level` (`info`). The node respawns (Humble and Jazzy).
+
+The defaults key the node's section `/**/bridge_node`, so the launch file works inside a
+`PushRosNamespace` group: the node then runs as `/<namespace>/bridge_node` and still reads them
+(on Foxy, which matches only `/**` and the full name, the launch file hands the node a copy of
+every file). rcl keeps one section per name across the files (defaults, then `robot_params`,
+then `params_file`), a later file's values laid over the earlier ones of the same name, and
+applies the sections that match the node in the order their names first appear. The defaults
+name an empty `/**` first and `/**/bridge_node` second, so on Foxy, Humble and Jazzy the order
+is fixed whatever the file order: `/**`, then `/**/bridge_node`, then the node's full name
+(`/bridge_node`, `/robot1/bridge_node`; the bare `bridge_node` is the full name at the root and
+matches nothing in a namespace). A later section wins; for the same section the later file wins.
+So:
+
+- To override a default, write it under the node's full name. That beats every other section in
+  any file, and in `params_file` it beats `robot_params`.
+- A `/**/bridge_node` entry beats the defaults and `/**`, but loses to the node's full or bare
+  name in any file, an earlier one too.
+- A `/**` entry (the robot profile) never changes a value that the defaults or a node section
+  set; it only adds the values they leave out (`robot.*`).
+
+The set launch arguments win over every file. On Foxy, one file must not name the node both as
+`/**/bridge_node` and by its full name: the launch stops with an error.
+
+## Build
+
+Needs [`dharma_utils`](https://github.com/DarmawanRobotics/dharma_utils) and
+[`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces), pulled in by
+`deps.repos`.
+
+```bash
+mkdir -p ~/ws/src && cd ~/ws/src
+git clone git@github.com:DarmawanRobotics/dharma_bridge.git
+vcs import . < dharma_bridge/deps.repos          # dharma_utils, dharma_interfaces
+cd ~/ws && rosdep install --from-paths src --ignore-src -y
+colcon build && colcon test
+```
+
+## Dharma
+
+Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one repository per part:
+[utils](https://github.com/DarmawanRobotics/dharma_utils) ·
+[interfaces](https://github.com/DarmawanRobotics/dharma_interfaces) ·
+[odometry](https://github.com/DarmawanRobotics/dharma_odometry) ·
+[localization](https://github.com/DarmawanRobotics/dharma_localization) ·
+[perception](https://github.com/DarmawanRobotics/dharma_perception) ·
+[mapping](https://github.com/DarmawanRobotics/dharma_mapping) ·
+[navigation](https://github.com/DarmawanRobotics/dharma_navigation) ·
+[health](https://github.com/DarmawanRobotics/dharma_health) ·
+[console](https://github.com/DarmawanRobotics/dharma_console) ·
+**bridge** ·
+[rviz](https://github.com/DarmawanRobotics/dharma_rviz) ·
+[sim](https://github.com/DarmawanRobotics/dharma_sim).
+
+A robot product pins released versions in its `.repos` file (vcstool) and passes its robot and
+site values in its own parameter files, on top of the package defaults in `config/`. Releases
+follow SemVer, see [CHANGELOG.md](CHANGELOG.md).
+
+dharma_bridge is released under the [Apache License 2.0](LICENSE).
