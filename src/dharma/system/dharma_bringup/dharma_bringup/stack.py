@@ -55,7 +55,7 @@ class Options:
     site: str = param('', doc='site to load (or to map); empty: from the files or the last one')
     sites_dir: str = param('', doc='sites directory; empty: from the parameter files')
     start_mapping: bool = param(False, doc='true: map `site` from the start when it is new')
-    fiducials: bool = param(True, doc='camera throttle + tag detector')
+    fiducials: bool = param(False, doc='camera throttle + tag detector; the product turns it on')
     fiducials_detector: str = param(
         'aruco',
         doc='tag detector: dharma_perception (site/tags) or apriltag_ros',

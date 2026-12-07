@@ -7,6 +7,11 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- **BREAKING:** `fiducials` defaults to `false` (was `true`): the stack starts no camera throttle
+  and no tag detector, and health no longer expects them, unless the product turns them on
+  (CLEANUP A3). Migration: a product that reads tags adds `fiducials: true` to its
+  `config/bringup.yaml` (or passes `fiducials:=true`, or `robot(..., fiducials=True)`). `sim`
+  keeps `false` unless the `sim:` block sets it.
 - `sim()` takes the simulator's odometry and cloud topics from the robot file's
   `robot.odometry.topic` and `cloud_topic`, and each unset one from dharma_sim's own outputs. The
   bringup no longer names an estimator output itself (CLEANUP A2).
