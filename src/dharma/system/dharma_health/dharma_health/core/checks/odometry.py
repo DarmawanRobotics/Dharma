@@ -42,3 +42,26 @@ class OdometryCheck(Check):
         if age > self.config.stale_warn_sec:
             return [Issue(Level.WARN, name, text, values)]
         return [Issue(Level.OK, name, f'{self.topic} {fmt(age, 2)} s', values)]
+
+
+class UnwatchedOdometryCheck(Check):
+    """A standing warning while the robot file opts out of the odometry watch (watch: false)."""
+
+    NAME = 'odometry:unwatched'
+
+    def __init__(self, odometry):
+        self.message = unwatched_message(odometry)
+
+    def run(self, now: float) -> list[Issue]:
+        """Return the warning; advisory: an explicit opt-out never lowers the speed."""
+        return [Issue(Level.WARN, self.NAME, self.message, advisory=True)]
+
+
+def unwatched_message(odometry) -> str:
+    """Return what robot.odometry (watch: false) leaves unwatched."""
+    names = ('topic', 'world_frame', 'body_frame') if odometry.mode == 'bridge' else ('topic',)
+    empty = [n for n in names if not getattr(odometry, n)]
+    if odometry.rate_hz <= 0.0:
+        empty.append('rate_hz')
+    gaps = f' ({", ".join(empty)} empty)' if empty else ''
+    return f'robot.odometry.watch is false: the odometry runs unwatched{gaps}'

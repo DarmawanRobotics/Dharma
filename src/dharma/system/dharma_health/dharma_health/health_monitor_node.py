@@ -13,7 +13,11 @@ from dharma_health.core.checks import Check, Issue, Level, registry
 from dharma_health.core.checks.clock import ClockCheck
 from dharma_health.core.checks.driver import DriverCheck, contracts
 from dharma_health.core.checks.nodes import NodesCheck
-from dharma_health.core.checks.odometry import OdometryCheck, odometry_topic
+from dharma_health.core.checks.odometry import (
+    OdometryCheck,
+    UnwatchedOdometryCheck,
+    odometry_topic,
+)
 from dharma_health.core.checks.scan import SafetyScanCheck
 from dharma_health.core.checks.sensors import SensorCheck
 from dharma_health.core.checks.state import StateCheck
@@ -59,6 +63,9 @@ class HealthMonitorNode(DharmaNode):
                 c.state.safety_scan_topic, c.state.scan_timeout_sec, grace_until
             )
         self.odometry_check = self._odometry_check(grace_until)
+        self.unwatched_check = None
+        if not self.robot.odometry.watch:  # the robot file's explicit opt-out: a standing WARN
+            self.unwatched_check = UnwatchedOdometryCheck(self.robot.odometry)
         self.tf_check = TfCheck(c.tf, self._chain()) if c.tf.enabled else None
         self.clock_check = ClockCheck(c.clock) if c.clock.enabled else None
         self.driver_check = None
@@ -85,6 +92,8 @@ class HealthMonitorNode(DharmaNode):
         )
         if self.sensor_check.unwatched():
             self.log.warning(self.sensor_check.unwatched())
+        if self.unwatched_check is not None:
+            self.log.warning(self.unwatched_check.message)
 
     def _odometry_check(self, grace_until: float) -> OdometryCheck | None:
         c = self.config.value.odometry
@@ -218,6 +227,7 @@ class HealthMonitorNode(DharmaNode):
         optional = [
             self.scan_check,
             self.odometry_check,
+            self.unwatched_check,
             self.tf_check,
             self.clock_check,
             self.driver_check,

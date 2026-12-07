@@ -5,6 +5,14 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- `odometry:unwatched`: while the robot file sets `robot.odometry.watch: false` (the explicit
+  opt-out of the odometry watch), the node logs a warning at start and reports a standing WARN
+  in `health/status` and diagnostics that names the empty odometry fields. It is advisory: it
+  never lowers the speed (an ERROR would stop a robot whose owner chose to drive that way). Needs
+  dharma_utils with `robot.odometry.watch`.
+
 ### Changed
 
 - Breaking: nothing is watched by default. `sensors.topics` is empty and `degradation.rules` is

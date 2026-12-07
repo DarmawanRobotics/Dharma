@@ -1,10 +1,11 @@
-"""health_monitor_node: odometry.topic, else robot.odometry.topic, else the driver odom."""
+"""health_monitor_node: the watched odometry topic, and the robot file's opt-out of it."""
 
 from __future__ import annotations
 
 import pytest
 from rclpy.parameter import Parameter
 
+from dharma_health.core.checks.base import Level
 from dharma_health.health_monitor_node import HealthMonitorNode
 from dharma_utils.ros import compat
 
@@ -40,3 +41,20 @@ OVERRIDE = Parameter('odometry.topic', value='/x/odom')
 )
 def test_odometry_topic_precedence(overrides, topic):
     assert watched(*overrides) == topic
+
+
+def test_an_unwatched_odometry_warns_while_it_runs(capfd):
+    """robot.odometry.watch: false, the robot file's opt-out, keeps health/status at WARN."""
+    compat.init()
+    overrides = [Parameter('driver.enabled', value=False), Parameter('tf.enabled', value=False)]
+    overrides.append(Parameter('robot.odometry.watch', value=False))
+    node = HealthMonitorNode(namespace='/health_unwatched', parameter_overrides=overrides)
+    try:
+        lines = capfd.readouterr().err.splitlines()
+        assert any('[WARN]' in line and 'robot.odometry.watch is false' in line for line in lines)
+        report = node.evaluate()
+        assert report.level >= Level.WARN
+        assert 'odometry:unwatched' in {f.name for f in report.findings}
+    finally:
+        node.destroy_node()
+        compat.try_shutdown()

@@ -5,9 +5,14 @@ from __future__ import annotations
 import pytest
 
 from dharma_health.core.checks.base import Level
-from dharma_health.core.checks.odometry import OdometryCheck, odometry_topic
+from dharma_health.core.checks.odometry import (
+    OdometryCheck,
+    UnwatchedOdometryCheck,
+    odometry_topic,
+)
 from dharma_health.core.config import HealthConfig, OdometryConfig
 from dharma_utils.config import ConfigError, build
+from dharma_utils.robot.profile import OdometrySource
 
 TOPIC = '/robot/odom'
 
@@ -65,3 +70,12 @@ def test_topic_precedence():
     assert odometry_topic('', '', '/robot/odom') == '/robot/odom'  # the estimator's, else driver's
     assert odometry_topic('/lio/odom', '/x/odom', '/robot/odom') == '/x/odom'  # the override
     assert odometry_topic('', '', '') == ''
+
+
+def test_an_unwatched_odometry_is_a_standing_warning_that_keeps_the_speed():
+    unwatched = OdometrySource(watch=False, topic='/lio/odom')
+    (issue,) = UnwatchedOdometryCheck(unwatched).run(0.0)
+    assert (issue.level, issue.name, issue.advisory) == (Level.WARN, 'odometry:unwatched', True)
+    assert 'robot.odometry.watch is false' in issue.message
+    assert 'world_frame, body_frame, rate_hz empty' in issue.message
+    assert 'topic' not in issue.message.split('(')[1]
