@@ -92,6 +92,10 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_common test/test_common.cpp)
   target_link_libraries(test_common ${PROJECT_NAME}_common)
+  # The layout rviz/robot.rviz (installed as is), read as text.
+  ament_add_gtest(test_layout test/test_layout.cpp)
+  target_compile_definitions(test_layout PRIVATE
+    DHARMA_RVIZ_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/rviz/robot.rviz")
   # The gtest sources ament builds from gtest_vendor use uintptr_t / uint64_t without
   # including <cstdint>, which GCC 15's standard headers no longer pull in: add the include to
   # those targets (a precompiled header, CMake >= 3.16) instead of a global -include flag.
