@@ -41,6 +41,23 @@ def test_node_sections_merge_in_order():
     }
 
 
+def test_dotted_and_nested_names_merge_as_one_parameter():
+    # rcl reads 'goal.distance' and 'goal: {distance}' as one parameter: one entry, the last wins.
+    data = {
+        'docking_node': {'ros__parameters': {'goal': {'distance': 1.0}, 'hooks.engage': ['a']}},
+        '/**/docking_node': {'ros__parameters': {'goal.distance': 0.75, 'goal.yaw': 0.1}},
+        '/docking_node': {'ros__parameters': {'goal': {'distance': 0.6}}},
+    }
+    assert params.node_sections(data) == {
+        'docking_node': {
+            'ros__parameters': {
+                'goal': {'distance': 0.6, 'yaw': 0.1},
+                'hooks': {'engage': ['a']},
+            }
+        }
+    }
+
+
 def test_files_merge_and_check_by_node(tmp_path):
     # H10: package defaults and product files may key a node '/**/<node>' or '/<node>'.
     first = write(tmp_path / 'a.yaml', {'grid_mapper_node': {'ros__parameters': {'a': 1, 'b': 1}}})

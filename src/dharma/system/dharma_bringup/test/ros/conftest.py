@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from stub_product import HEALTH, PRODUCT, PRODUCT_ROOT, STUB
+from stub_product import HEALTH, PRODUCT, PRODUCT_ROOT, SIM_STACK, STUB
 import yaml
 
 from dharma_bringup import launch_utils, stack
@@ -33,6 +33,9 @@ def packages(tmp_path, monkeypatch):
         if package == 'dharma_health' and target.name == 'health_params.yaml':
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(yaml.safe_dump({stack.HEALTH_NODE: {'ros__parameters': HEALTH}}))
+        if (package, *path) == SIM_STACK and not target.exists():  # empty unless a test writes it
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text('{}\n')
         return str(target)
 
     monkeypatch.setattr(launch_utils, 'share', share)

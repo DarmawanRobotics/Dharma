@@ -46,6 +46,14 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- `sim()` merges dharma_sim's `config/stack.yaml` (the stack's parameters for the simulated
+  robot: PointCloud2 input of `lidar_sector_node`, health's sensors and rules, the dock distance
+  and hooks of `docking_node`) after the product's `config/stack.yaml` and before its
+  `config/sim.yaml`, so a product's `sim.yaml` only holds what it changes; it still wins.
+  `robot()` does not read the file. Under `stack_ns`, health's `sensors.topics` entries for the
+  simulator's FAST-LIO outputs (`cloud_registered_body`, `Odometry`, relative in that file) are
+  written absolute, where the simulator publishes them, instead of resolving to
+  `/<stack_ns>/<name>`, which nothing publishes.
 - `robot()` stops when the robot file's LiDAR has a `type` perception does not read; the error
   names the three it reads, `pointcloud2`, `livox_custom` and `laserscan`. Before, another word
   reached perception and perception's own `livox` alias was wired as a PointCloud2 topic.
@@ -126,6 +134,14 @@ versions follow [SemVer](https://semver.org).
   argument `docking` default to `false`, so navigation gets `docking:=false`, no `docking_node`
   starts and health does not expect it. A product with a dock sets `docking: true` in its
   `config/bringup.yaml` (or `sim: {docking: true}` for the simulator only).
+
+### Fixed
+
+- Merging the parameter files treats a dotted name (`goal.distance: 0.75`) and the same name
+  nested (`goal: {distance: 0.6}`) as one parameter and writes it once, nested. Before, both
+  reached the written file and rcl read the last one in it, so a product's nested `sim.yaml`
+  override lost to dharma_sim's dotted `goal.distance`, and a list such as health's
+  `sensors.topics` could be extended in the copy that lost.
 
 ### Removed
 

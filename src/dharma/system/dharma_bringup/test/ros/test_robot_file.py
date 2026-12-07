@@ -13,14 +13,17 @@ from dharma_bringup import bringup, launch_utils, stack
 
 @pytest.fixture
 def shares(tmp_path, monkeypatch):
-    """Serve the stub product, dharma_sim's measured robot file and dharma_health's defaults."""
+    """Serve the stub product, dharma_sim's robot and stack files and dharma_health's defaults."""
     simulated = tmp_path / 'dharma_sim' / 'robot.yaml'
     simulated.parent.mkdir()
     simulated.write_text((PRODUCT_ROOT / 'config' / 'robot.yaml').read_text())
     health = tmp_path / 'health_params.yaml'
     health.write_text(yaml.safe_dump({stack.HEALTH_NODE: {'ros__parameters': {}}}))
+    simulated_stack = tmp_path / 'dharma_sim' / 'stack.yaml'
+    simulated_stack.write_text('{}\n')
     served = {
         (stack.SIM[0], 'config', 'robot.yaml'): simulated,
+        (stack.SIM[0], 'config', 'stack.yaml'): simulated_stack,
         (stack.COMPONENTS['health'][0], 'config', 'health_params.yaml'): health,
     }
 

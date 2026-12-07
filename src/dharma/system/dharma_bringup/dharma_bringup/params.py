@@ -17,6 +17,18 @@ def flatten(values: dict, prefix: str = '') -> dict:
     return flat
 
 
+def nested(values: dict) -> dict:
+    """Return parameters with dotted names as mappings, in order: {'a.b': 1} -> {'a': {'b': 1}}."""
+    out: dict = {}
+    for key, value in values.items():
+        parts = key.split('.') if isinstance(key, str) else [key]
+        entry = nested(value) if isinstance(value, dict) else value
+        for part in reversed(parts[1:]):
+            entry = {part: entry}
+        out = merge(out, {parts[0]: entry})
+    return out
+
+
 def merge(base: dict, extra: dict) -> dict:
     """Return base with extra merged in, recursively; extra wins (lists are replaced)."""
     out = dict(base)
@@ -37,9 +49,13 @@ def node_name(section: str) -> str:
 
 def node_sections(data: dict) -> dict:
     """Return a parameter file with '/**/x', '/x' and 'x' merged into one section 'x', in order."""
+    # rcl reads 'a.b' and 'a: {b}' as one parameter: nest both, so it is written once.
     out: dict = {}
     for section, values in data.items():
-        out = merge(out, {node_name(section): values})
+        own = values.get('ros__parameters') if isinstance(values, dict) else None
+        own = own if isinstance(own, dict) else None
+        section_values = {**values, 'ros__parameters': nested(own)} if own else values
+        out = merge(out, {node_name(section): section_values})
     return out
 
 

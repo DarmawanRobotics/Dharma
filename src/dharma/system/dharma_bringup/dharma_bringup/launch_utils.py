@@ -84,13 +84,15 @@ def default_robot_params(package: str, sim: bool) -> str:
     return share(package, 'config', 'robot.yaml')
 
 
-def resolve(arg, package: str, sim: bool = False):
+def resolve(arg, package: str, sim: bool = False, outputs=None):
     """Validate the arguments and merge the product's files; return (Options, Wired, notes)."""
+    # outputs(robot_params): the simulator's FAST-LIO topics, which stay at the root (sim only)
     robot_params = bringup.existing_file('robot_params', arg('robot_params'))
     robot_params = robot_params or default_robot_params(package, sim)
     profile, sensors = bringup.robot_description(robot_params)
     files = [share(package, 'config', 'stack.yaml')]
-    if sim:
+    if sim:  # the simulated robot's stack parameters, then the product's simulator overrides
+        files.append(share(stack.SIM[0], 'config', 'stack.yaml'))
         files.append(share(package, 'config', 'sim.yaml'))
     files.append(bringup.existing_file('params_file', arg('params_file')))
     namespace, wired = driver.topics(arg('robot_ns'), profile.driver)
@@ -113,6 +115,12 @@ def resolve(arg, package: str, sim: bool = False):
         names = stack.node_names(options, sim=sim)
         data = bringup.with_expected_nodes(data, stack.HEALTH_NODE, names)
         data = with_health(data, written, wired, wired_params)
+        topics = bringup.sensor_topics(data, stack.HEALTH_NODE)
+        if outputs is not None and options.stack_ns and topics:
+            topics = stack.sim_sensor_topics(topics, outputs(options.robot_params))
+            data = bringup.merge(
+                data, {stack.HEALTH_NODE: {'ros__parameters': {'sensors': {'topics': topics}}}}
+            )
     written_file = bringup.write_params(params.wildcard_sections(data))
     options = replace(options, params_file=written_file)
     used = ', '.join(f for f in files if f)
