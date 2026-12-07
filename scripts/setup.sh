@@ -59,12 +59,17 @@ install_external() {
     vcs import --recursive --skip-existing "$ROOT/src" < "$ROOT/external.repos"
 }
 
+# The keys of the external.repos packages: skipped while src/external is not checked out (opt-in).
+EXTERNAL_KEYS="livox_ros_driver2 fast_lio"
+
 check_rosdep() {
     check_ros > /dev/null || { echo "needs ROS"; return 1; }
     [[ -d /etc/ros/rosdep/sources.list.d ]] || { echo "rosdep not initialised"; return 1; }
     source_ros
     local report=/tmp/dharma_rosdep.log
-    rosdep check --from-paths "$ROOT/src" --ignore-src --rosdistro "$ROS_DISTRO" \
+    local skip=()
+    [[ -d "$ROOT/src/external" ]] || skip=(--skip-keys "$EXTERNAL_KEYS")
+    rosdep check --from-paths "$ROOT/src" --ignore-src --rosdistro "$ROS_DISTRO" "${skip[@]}" \
         > "$report" 2>&1 && echo "all system dependencies installed" && return 0
     echo "missing keys, see $report"
     return 1
@@ -73,7 +78,9 @@ install_rosdep() {
     [[ -d /etc/ros/rosdep/sources.list.d ]] || $SUDO rosdep init
     source_ros
     rosdep update --rosdistro "$ROS_DISTRO" --include-eol-distros # foxy is end of life
-    rosdep install --from-paths "$ROOT/src" --ignore-src -r -y --rosdistro "$ROS_DISTRO"
+    local skip=()
+    [[ -d "$ROOT/src/external" ]] || skip=(--skip-keys "$EXTERNAL_KEYS")
+    rosdep install --from-paths "$ROOT/src" --ignore-src -r -y --rosdistro "$ROS_DISTRO" "${skip[@]}"
 }
 
 # The commit of the hub and of every checkout of dharma.repos and external.repos, one per line.

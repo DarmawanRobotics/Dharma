@@ -19,6 +19,8 @@ from dharma_utils.robot import MEASURED
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT.name  # the product package: robot_bringup until init_project.py renames it
+# init_project.py renames robot_bringup and leaves the hub-only script out of a product
+TEMPLATE = (ROOT.parents[1] / 'scripts' / 'init_project.py').is_file()
 CONFIG = ROOT / 'config'
 # Shipped overrides that restate a package default on purpose (file, 'node:parameter').
 RESTATED_ON_PURPOSE: set[tuple[str, str]] = set()
@@ -256,7 +258,7 @@ def check_sim_docking(bringup_file: Path, files: list[str]) -> None:
     assert params['charge.confirm_timeout_sec'] > 0  # the simulated battery reports charging
 
 
-@pytest.mark.skipif(PACKAGE != 'robot_bringup', reason='the template only')
+@pytest.mark.skipif(not TEMPLATE, reason='the template only')
 def test_the_template_docks_on_the_simulator():
     assert sim_docking(CONFIG / 'bringup.yaml')
 
@@ -265,7 +267,7 @@ def test_simulator_docking_has_its_charging_confirmation():
     check_sim_docking(CONFIG / 'bringup.yaml', sim_files())  # dharma_sim's file sets it
 
 
-@pytest.mark.skipif(PACKAGE != 'robot_bringup', reason='the template only')
+@pytest.mark.skipif(not TEMPLATE, reason='the template only')
 def test_the_template_leaves_the_simulator_parameters_to_dharma_sim():
     # dharma_sim's config/stack.yaml describes the simulated robot; sim.yaml is for the product.
     assert bringup.load_params(str(CONFIG / 'sim.yaml')) == {}
@@ -307,6 +309,18 @@ def check_robot_file(robot_file: str) -> None:
     """Fail unless the robot launch takes robot_file or names every field it does not set."""
     data = bringup.load_params(robot_file).get(bringup.WILDCARD, {})
     given = bringup.flatten(data.get('ros__parameters', {}))
+    lidar = [
+        key
+        for key, value in given.items()
+        if key.startswith('robot.sensors.lidar.')
+        and key.endswith(('.topic', '.frame'))
+        and not value
+    ]
+    if lidar:  # a product that has not named its LiDAR yet: the launch names the empty fields
+        with pytest.raises(bringup.BringupError) as error:
+            bringup.robot_profile(robot_file)
+        assert [k for k in lidar if k not in str(error.value)] == [], 'names every empty field'
+        return
     unset = [f'robot.{name}' for name in MEASURED if given.get(f'robot.{name}') is None]
     if not unset:
         bringup.robot_profile(robot_file)  # measured: the launch takes it
@@ -318,8 +332,9 @@ def check_robot_file(robot_file: str) -> None:
 
 
 def test_the_robot_file_is_measured_or_the_robot_launch_names_what_is_missing(tmp_path):
-    # the template: unmeasured, a product: measured
-    check_robot_file(with_lidar(str(CONFIG / 'robot.yaml'), tmp_path))
+    # the template: unmeasured, a product: measured; a product's own file is checked as it is
+    robot_file = str(CONFIG / 'robot.yaml')
+    check_robot_file(with_lidar(robot_file, tmp_path) if TEMPLATE else robot_file)
 
 
 def test_a_measured_robot_file_passes_the_robot_file_check(tmp_path):

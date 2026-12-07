@@ -169,7 +169,7 @@ robot: # under /**: ros__parameters:, next to the profile above
 | `sensors.lidars`                                      | none                         | the LiDAR's name: exactly one on `robot.launch.py` (none or several stop it)  |
 | `sensors.imus`                                        | none                         | names; no IMU: `[""]`                                                         |
 | `sensors.lidar.<name>.topic`, `frame`                 | required                     | cloud topic as the driver publishes it, TF frame of the points                |
-| `sensors.lidar.<name>.type`                           | `pointcloud2`                | input adapter (`pointcloud2`, `livox_custom`)                                 |
+| `sensors.lidar.<name>.type`                           | `pointcloud2`                | input adapter (`pointcloud2`, `livox_custom`, `laserscan`)                    |
 | `sensors.lidar.<name>.frame_policy`                   | `check`                      | `check`: another header frame is rejected; `override`: the header is ignored  |
 | `sensors.lidar.<name>.rate_hz`                        | `10.0`                       | nominal scan rate                                                             |
 | `sensors.lidar.<name>.stamp`                          | `header`                     | `arrival`: the sensor clock is not synchronised                               |
