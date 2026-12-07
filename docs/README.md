@@ -33,8 +33,8 @@ Start at [guide/README.md](guide/README.md): [Getting Started](guide/Getting-Sta
 ## Manual
 
 `manual/dharma_manual.tex` with one file per chapter in `manual/chapters/`. The parameter and
-interface tables in `manual/generated/` come from the code: `make reference SRC=<dir with the
-dharma_* checkouts>` regenerates them (`manual/tools/reference.py`). Chapter 3 measures a robot's
+interface tables in `manual/generated/` come from the code: `make reference` regenerates them
+from `src/dharma` (`manual/tools/reference.py`). Chapter 3 measures a robot's
 braking limits with `scripts/brake_test.py`.
 
 ## Diagrams

@@ -54,6 +54,6 @@ products move their `src/dharma` to it with `scripts/update_stack.sh <tag>`.
 ## Documentation
 
 `docs/` of the hub: `make -C docs` builds the diagrams, the manual and the paper (draw.io and a
-LaTeX installation with latexmk); `make -C docs reference SRC=<dir with the dharma_* checkouts>`
-regenerates the manual's parameter and interface tables from the code; `make -C docs pdf` rebuilds
+LaTeX installation with latexmk); `make -C docs reference` regenerates
+the manual's parameter and interface tables from the code in `src/dharma`; `make -C docs pdf` rebuilds
 the committed PDFs in `docs/pdf/`. This guide is plain Markdown in `docs/guide/`.

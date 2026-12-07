@@ -46,6 +46,9 @@ versions follow [SemVer](https://semver.org).
   `src/dharma/navigation/dharma_navigation` and `src/dharma/navigation/dharma_control`, each with
   its own README, CHANGELOG and LICENSE like every other package; the repository README is folded
   into the `dharma_navigation` README and the repository CHANGELOG is the `dharma_navigation` one.
+- `make -C docs reference` (`docs/manual/tools/reference.py`) finds the packages in
+  `src/dharma` by default (`SRC` or `--src` names another stack folder) instead of in separate
+  checkouts next to the hub, which the stack no longer has.
 - One lint configuration and one CI at the root; `tooling/`, `scripts/sync_tooling.sh` and the
   per-package copies are gone. CI builds and tests every package on Foxy, Humble and Jazzy and
   clones nothing, so the `DHARMA_TOKEN` secret and its job are gone.

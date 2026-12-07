@@ -5,7 +5,7 @@
 #   make manual     build/manual/dharma_manual.pdf
 #   make paper      build/paper/dharma.pdf
 #   make pdf        manual and paper, copied to pdf/ (the committed PDFs)
-#   make reference  regenerate manual/generated (SRC: dir with the dharma_* checkouts)
+#   make reference  regenerate manual/generated (SRC: the stack folder, default ../src/dharma)
 #   make clean      remove build/ (the exported diagrams are kept: they are committed)
 #
 # The exported diagrams and pdf/ are committed, so LaTeX builds without draw.io. Without draw.io on PATH the
@@ -63,7 +63,7 @@ pdf: manual paper
 	cp build/manual/dharma_manual.pdf pdf/dharma_manual.pdf
 	cp build/paper/dharma.pdf pdf/dharma_paper.pdf
 
-SRC ?= ../..
+SRC ?= ../src/dharma
 reference:
 	python3 manual/tools/reference.py --src $(SRC)
 
