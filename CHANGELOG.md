@@ -13,6 +13,21 @@ versions follow [SemVer](https://semver.org).
   map -> odom -> base_link, that `perception/sector_scan` sees the simulated LiDAR, that
   `health/status` is not `ERROR`, and that `control_mux_node` publishes on the driver's cmd_vel.
   Every package was tested alone; a break between packages now fails CI too.
+- `scripts/check.sh`: the checks of CI on what changed against `main` before a push. It runs
+  pre-commit on the changed files, `scripts/test` when `scripts/` changed, and in the dev container
+  `colcon build` and `colcon test` of the changed packages and their dependents (`--all` for every
+  file and package, `--base`, `--distro`, `--domain-id`, `--no-build`). Why: CI failed on a
+  multi-line docstring caught by a package's `test_style.py` and on prettier formatting, both
+  checkable before the push. `scripts/changed_packages.py` maps changed paths to packages.
+- `scripts/dev.sh exec <command>` runs one command in the dev container; the commands run inside
+  get `ROS_DOMAIN_ID` when it is set, and a linked git worktree inside the hub (`.wt/<name>`) runs
+  in its own folder of the mount instead of the hub's.
+- `scripts/release.py X.Y.Z [--date] [--dry-run]`: a release in one command. It sets the version
+  in every `package.xml`, `setup.py` and `__version__` of the stack, in `docs/authors.tex` and in
+  the docs that name it, and moves `[Unreleased]` of the root and every package CHANGELOG to
+  `[X.Y.Z] - date` under a new empty `[Unreleased]`. It refuses a version that is not greater and
+  a CHANGELOG with nothing to release (`--allow-empty NAME`), and prints the commit and tag
+  commands instead of running them. Why: a release was the same edits by hand in 14 places.
 
 ### Changed
 

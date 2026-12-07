@@ -26,6 +26,25 @@ pip install pre-commit && pre-commit install
 pre-commit run --all-files          # ruff, clang-format, prettier, shellcheck, yaml/xml checks
 ```
 
+## Before you push
+
+CI runs the same checks as `scripts/check.sh`, so run it before every push: a docstring that a
+package's `test_style.py` rejects or a Markdown table that prettier reformats then fails here,
+not in CI.
+
+```bash
+pip install pre-commit && pre-commit install   # once: the hooks run on every commit
+scripts/dev.sh up                              # once per session: the dev container
+scripts/check.sh                               # what changed against main
+scripts/check.sh --all                         # every file and every package (slow)
+scripts/check.sh --distro jazzy --domain-id 34 # another container, a ROS domain of its own
+```
+
+It runs pre-commit on the changed files, `scripts/test` when `scripts/` changed, and in the dev
+container `colcon build` and `colcon test` of the changed packages and of every package that
+depends on them (a change of `ruff.toml` counts for every package). `--base REF` compares with
+another ref, `--no-build` skips the container.
+
 ## Build and test
 
 ```bash
@@ -53,10 +72,30 @@ tests; check that `colcon test-result` reports your tests, not 0.
 ## Releases
 
 Dharma follows [SemVer](https://semver.org) with a [Keep a
-Changelog](https://keepachangelog.com) `CHANGELOG.md` in the root and in every package. A release
-bumps `package.xml` (and `setup.py`) of the packages that changed, moves `[Unreleased]` to
-`## [x.y.z] - date` and is one tag `vx.y.z` of this repository on `main`. A product moves its copy
-of the stack to a release with `scripts/update_stack.sh vx.y.z`.
+Changelog](https://keepachangelog.com) `CHANGELOG.md` in the root and in every package. The stack
+has one version: a release sets it in every package and is one tag `vx.y.z` of this repository on
+`main`. `scripts/release.py` writes it in one go:
+
+```bash
+git switch -c release/x.y.z
+scripts/release.py x.y.z --dry-run   # what it would change
+scripts/release.py x.y.z             # --date YYYY-MM-DD, default today
+git commit -am "chore(release): x.y.z"
+# pull request into main; once merged, on main:
+git tag vx.y.z && git push origin vx.y.z
+```
+
+It sets `<version>` of every `package.xml` in `src/dharma`, `version=` of their `setup.py`,
+`__version__` of their modules, `\DharmaVersion` in `docs/authors.tex` and the version named in
+the guide, the manual and the repository diagram. It moves `## [Unreleased]` of the root
+CHANGELOG and of every package CHANGELOG to `## [x.y.z] - date` under a new empty
+`## [Unreleased]`. It refuses a version that is not greater than the current one and a
+CHANGELOG with nothing under `[Unreleased]`; `--allow-empty dharma_rviz hub` releases those
+(folder name of the package, `hub` for the root) with a "no change" line. It commits and tags
+nothing; it prints the git commands. The template bringup keeps its own version: it is the
+product's.
+
+A product moves its copy of the stack to a release with `scripts/update_stack.sh vx.y.z`.
 
 The stack packages were separate repositories before; those are archived. Their old tags are kept
 here as `dharma_<repo>/vx.y.z`, their unmerged branches as `archive/dharma_<repo>/<branch>`.

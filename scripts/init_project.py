@@ -23,7 +23,7 @@ PACKAGE_RE = re.compile(r'^[a-z][a-z0-9]*(_[a-z0-9]+)*$')
 NAMESPACE_RE = re.compile(r'^[A-Za-z][A-Za-z0-9_]*$')
 SKIP_DIRS = {'.git', 'build', 'install', 'log', '__pycache__', '.pytest_cache', '.ruff_cache'}
 SKIP_PATHS = ('src/dharma', 'src/external')  # the stack (kept as it is) and the vendor checkouts
-HUB_ONLY = ('scripts/init_project.py', 'scripts/test')
+HUB_ONLY = ('scripts/init_project.py', 'scripts/release.py', 'scripts/test')
 DOCS_ONLY = (
     'docs/manual',
     'docs/paper',
