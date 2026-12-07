@@ -226,8 +226,8 @@ follower starts over on a new route from where the robot is.
   wider, since the mux would then stop turns the follower plans (a mux without that parameter
   is not checked for it).
 - **Sectors without data** (blocked: NaN, 0 or less, -inf; or a scan that does not cover the full
-  circle) count as obstacles from the body edge outward in their direction (for the guard, detours
-  and backing up, not for path shift), so in AUTO only the motion toward them stops: a robot whose
+  circle) count as obstacles from the body edge outward in their direction (for the guard, detours,
+  backing up and path shift; path shift leaves them out only near a corner, see below), so in AUTO only the motion toward them stops: a robot whose
   rear is not seen drives forward and refuses to back up.
   They do not limit the speed or the turn on their own: only the braking arc of the whole command
   (driving and turning together) counts, and a command whose arc would take the body into one stops
@@ -248,9 +248,11 @@ follower starts over on a new route from where the robot is.
   heading it has to where its heading line meets the next leg, turns in place onto that leg, and
   drives on without strafing until it is that lookahead past the corner, so the front leads every
   move and the control mux lets the route finish. That drive is no faster than the translation the
-  follower would command there, so reactive avoidance that stops the robot stops it too. Path shift stays on the route meanwhile, and it
-  takes only the seen sectors for obstacles: the unseen points move with the robot and made it
-  shift, or stop it, beside the route for nothing; the guard still keeps the body out of them.
+  follower would command there, so reactive avoidance that stops the robot stops it too. Path
+  shift stays on the route meanwhile, and there it takes only the seen sectors for obstacles: the
+  unseen points move with the robot and made it shift, or stop it, beside the route for nothing;
+  the guard still keeps the body out of them. Away from corners path shift counts them, so it
+  commits to no offset the guard would refuse.
   With `blind.turn_margin_m: 0.0` no turn may swing the body into it, and a rectangular robot does
   not turn in place there. With no sector with data the scan is blind.
 - **Command shaper**: robot envelope (x and y scaled together, `vy = 0` for diff robots),

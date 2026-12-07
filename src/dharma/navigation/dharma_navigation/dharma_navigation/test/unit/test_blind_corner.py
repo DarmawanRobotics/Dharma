@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 
-from rig import Rig, S
+from rig import Rig, S, person
 from sim import noisy_route, route_of
 from test_blind_margin import REAR, round_the_corner
 
@@ -43,7 +43,7 @@ def test_with_a_full_scan_a_holonomic_robot_still_turns_while_it_drives_round_th
     assert sum(abs(turn) for _, turn in translations(rig)) > math.radians(45.0)
 
 
-def test_path_shift_takes_no_direction_without_data_for_an_obstacle():
+def test_at_a_corner_path_shift_takes_no_direction_without_data_for_an_obstacle():
     """At the corner of the L route the blind rear neither narrows the lane nor slows the robot."""
     route = route_of(noisy_route(L_ROUTE, noise=0.0))
     config = FollowerConfig(require_localization=False)
@@ -51,10 +51,10 @@ def test_path_shift_takes_no_direction_without_data_for_an_obstacle():
     assert rig.follower.start(rig.pose)[0]
     tracker = rig.follower.tracker
     rig.sectors = 72
-    full = tracker.step(rig.pose, rig.scan(), None, 0.0, rig.dt, False, False)
+    full = tracker.step(rig.pose, rig.scan(), None, 0.0, rig.dt, False, True)
     tracker.shift.reset()
     rig.unseen = REAR
-    blind = tracker.step(rig.pose, rig.scan(), None, 0.0, rig.dt, False, False)
+    blind = tracker.step(rig.pose, rig.scan(), None, 0.0, rig.dt, False, True, seen_only=True)
     assert full.speed > 0.0
     assert blind.speed == full.speed
     assert blind.shift.target == full.shift.target
@@ -71,3 +71,18 @@ def test_near_a_corner_reactive_avoidance_without_a_gap_stops_the_translation():
     assert rig.follower.start(rig.pose)[0]
     rig.run(2.0)
     assert math.hypot(rig.pose.x - start.x, rig.pose.y - start.y) < 0.01, rig.pose
+
+
+def test_away_from_corners_path_shift_still_counts_the_unseen_points():
+    """On a straight leg it commits to no offset the guard refuses for a blind rear edge."""
+    route = route_of(noisy_route(L_ROUTE, noise=0.0))
+    rig = Rig(route, FollowerConfig(require_localization=False), controller='holonomic')
+    rig.sectors, rig.unseen = 72, REAR
+    rig.obstacles = person(1.5, 0.15, r=0.15)
+    assert rig.follower.start(rig.pose)[0]
+    offsets, messages = [], []
+    for _ in range(int(6.0 / rig.dt)):
+        messages.append(rig.tick().report.message)
+        offsets.append(abs(rig.follower.tracker.offset))
+    assert max(offsets) < 0.05, max(offsets)
+    assert not any('obstacle 0.00 m ahead' in message for message in messages), messages[-1]

@@ -10,8 +10,8 @@ follow [SemVer](https://semver.org).
 - AUTO with partial coverage (owner decision 2026-12-06, option A): a sector of the safety scan
   without data stops the follower only when the motion would take the body into it, over the
   braking distance and with the arc when turning, instead of stopping every motion. Such sectors
-  count as obstacles from the body edge outward for the motion guard, detours and backing up, not
-  for path shift. A robot with a front-only scanner drives forward and refuses to back up; a scan
+  count as obstacles from the body edge outward for the motion guard, detours, backing up and path
+  shift (path shift leaves them out only near a corner, see below). A robot with a front-only scanner drives forward and refuses to back up; a scan
   without data in every sector, or a stale one, still stops it. Directions a scan does not cover
   count as without data. A replan with such sectors goes on unless the path starts into one.
   Before, any blocked sector held the follower (`SCAN_BLIND`) and failed every replan. Only the
@@ -30,7 +30,10 @@ follow [SemVer](https://semver.org).
   place, and a holonomic follower on an omni robot stops at every corner of the route and turns in
   place there: within the controller's lookahead of a corner it drives straight on to the line of
   the next leg, turns onto it, and drives on without strafing until it is that lookahead past the
-  corner, with path shift held on the route meanwhile. The drive to the corner is no faster than
+  corner. Meanwhile path shift is held on the route and takes only the seen sectors for obstacles
+  (the unseen points beside the body narrowed the lane at the corner and stopped the robot or
+  shifted it off the route for nothing); elsewhere it still counts them, so it commits to no
+  offset the guard refuses. The drive to the corner is no faster than
   the translation the follower would command there, so reactive avoidance without a gap
   (`velocity_scale` 0) still stops it. So the front leads every move. With a full
   scan none of this changes. A turn refused for such a sector stalls the follower, which goes
