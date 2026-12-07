@@ -43,7 +43,8 @@ def test_the_shaper_ends_a_smoothed_sideways_speed_at_exactly_zero():
 
 
 def leading_cut(command: MuxCommand) -> float:
-    """Return how far (m) the straight translation of command takes the body into REAR."""
+    """Return how far (m) the translation of command, straight and not turning, goes into REAR."""
+    # stricter than the mux, which follows the arc: a forward arc that turns away passes there
     speed = math.hypot(command.vx, command.vy)
     if speed < 1e-9:
         return 0.0
