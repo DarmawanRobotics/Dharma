@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections import deque
 
 from nav_msgs.msg import OccupancyGrid
+from rclpy.exceptions import InvalidTopicNameException
+from rclpy.validate_topic_name import validate_topic_name
 from sensor_msgs.msg import PointCloud2
 from std_srvs.srv import Trigger
 
@@ -21,6 +23,8 @@ from dharma_utils.io import PathError
 from dharma_utils.ros import SENSOR, DharmaNode, run
 from dharma_utils.ros.pointcloud import CloudError, read_xyz
 from dharma_utils.ros.time import to_sec, to_stamp
+
+NO_CLOUD_TOPIC = 'cloud_topic is empty: set grid_mapper_node.cloud_topic to a PointCloud2 topic'
 
 
 class GridMapperNode(DharmaNode):
@@ -48,6 +52,8 @@ class GridMapperNode(DharmaNode):
         self.every(1.0 / self.config.publish_hz, self._publish_tick)
         self._publish_status()
         self.log.info('grid mapper ready', sites_dir=self.store.root, map=self.frames.map)
+        if self._topic_error():
+            self.log.error(self._topic_error())
 
     @property
     def grid(self) -> LogOddsGrid:
@@ -56,6 +62,17 @@ class GridMapperNode(DharmaNode):
 
     def _new_grid(self) -> LogOddsGrid:
         return LogOddsGrid(self.config.grid)
+
+    def _topic_error(self) -> str | None:
+        """Why cloud_topic cannot be subscribed (empty, blank or invalid), or None."""
+        topic = self.config.cloud_topic
+        if not topic.strip():
+            return NO_CLOUD_TOPIC
+        try:
+            validate_topic_name(topic)
+        except InvalidTopicNameException as error:
+            return f'cloud_topic {topic!r} is not a valid topic name: {error}'
+        return None
 
     def _on_cloud(self, msg: PointCloud2):
         self._clouds.append(msg)
@@ -162,6 +179,9 @@ class GridMapperNode(DharmaNode):
 
     def _on_start(self, request, response):
         """Service: map a site; reset starts its grid from scratch, else the grid continues."""
+        topic_error = self._topic_error()
+        if topic_error:
+            return self._done(response, False, topic_error)
         site = request.site.strip()
         try:
             self.store.layout(site)

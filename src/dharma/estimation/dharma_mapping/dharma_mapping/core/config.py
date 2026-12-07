@@ -143,7 +143,7 @@ class MapperConfig:
 
     sites_dir: str = param(SITES_DIR, live=False, doc='one directory per site')
     cloud_topic: str = param(
-        '/cloud_registered_body', live=False, doc='deskewed scan in a frame fixed to the robot'
+        '', live=False, doc='deskewed scan in a frame fixed to the robot; empty: no mapping'
     )
     rate_hz: float = param(2.0, min=0.1, max=50.0, unit='Hz', live=False, doc='scans integrated')
     publish_hz: float = param(

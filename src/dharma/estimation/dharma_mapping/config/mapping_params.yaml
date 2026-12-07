@@ -6,7 +6,7 @@
 
 /**/grid_mapper_node:
   ros__parameters:
-    cloud_topic: /cloud_registered_body # deskewed scan in a frame fixed to the robot
+    cloud_topic: "" # deskewed scan in a frame fixed to the robot; empty: start mapping fails
     rate_hz: 2.0 # scans integrated per second (the newest one each time)
     grid:
       resolution: 0.05
