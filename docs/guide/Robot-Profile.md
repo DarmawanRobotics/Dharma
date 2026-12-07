@@ -126,8 +126,8 @@ The same `robot:` block describes the robot's inputs: the driver's namespace and
 LiDAR and every IMU by name, and where odometry comes from. The template's `config/robot.yaml`
 names no vendor: a `pointcloud2` LiDAR whose `topic` and `frame` the product writes in (empty,
 they stop `robot.launch.py`, naming them), no IMU, and `external` odometry whose `topic`,
-`world_frame` and `body_frame` the product writes in (empty, they do not stop the launch: health
-only warns). The example below is a robot with one Livox
+`rate_hz`, `world_frame` and `body_frame` the product writes in (empty, they stop
+`robot.launch.py`, naming them: see [Unwatched odometry](#unwatched-odometry)). The example below is a robot with one Livox
 Mid-360 and FAST-LIO, the driver under `/robot`; that robot needs Livox-SDK2 and the packages of
 `external.repos` (`scripts/setup.sh install livox external build`, not in the default install):
 
@@ -179,7 +179,8 @@ robot: # under /**: ros__parameters:, next to the profile above
 | `odometry.method`, `params_file`                      | empty                        | estimator preset the bringup starts (empty: none), its file (empty: preset's) |
 | `odometry.lidars`, `imu`                              | none, empty                  | the listed sensors the estimator reads                                        |
 | `odometry.mode`                                       | `bridge`                     | `bridge`, `tf` or `topic`: how odometry reaches localization                  |
-| `odometry.topic`, `rate_hz`                           | empty, `0.0`                 | the source's `nav_msgs/Odometry` and its nominal rate (0: not watched)        |
+| `odometry.topic`, `rate_hz`                           | empty, `0.0`                 | the source's `nav_msgs/Odometry` and its nominal rate (required, see below)   |
+| `odometry.watch`                                      | `true`                       | `false`: run with the odometry unwatched (logged; health warns)               |
 | `odometry.world_frame`, `body_frame`, `urdf_frame`    | empty                        | bridge: the estimator's TF edge, and the URDF frame equal to its body         |
 | `odometry.cloud_topic`                                | empty                        | PointCloud2 for mapping and scan matching; empty: the LiDAR                   |
 
@@ -226,10 +227,24 @@ to every node as `robot_params`, and stops the launch when the description does 
 number of `odometry.lidars` other than the preset's, no IMU for an estimator that needs one, or
 a LiDAR `type` other than the one the preset is tuned for while `odometry.params_file` is
 empty. For an estimator without a preset (`external`, the robot's own estimator), write its
-outputs in `robot.odometry`: for a method other than `external` the launch stops, naming the
-missing preset file, when `topic` (and for `mode: bridge` `world_frame` and `body_frame`) is empty. The
-robot file describes one LiDAR (see the rules above). `sim.launch.py` derives nothing; the
-simulator has its own parameters.
+outputs in `robot.odometry` (see below). The robot file describes one LiDAR (see the rules
+above). `sim.launch.py` derives nothing; the simulator has its own parameters.
+
+### Unwatched odometry
+
+Without a preset nothing but the robot file says what the estimator publishes. `robot.launch.py`
+therefore stops, naming the fields, while `odometry.topic` is empty, `odometry.rate_hz` is 0 or,
+for `mode: bridge`, `odometry.world_frame` or `odometry.body_frame` is empty. It does so for
+`external` and for any other method without a preset (a method's `publishes` counts as
+written; `rate_hz` is always the robot file's). The fields are required because with them empty
+health has no rate or staleness rule for the odometry and localization gets no estimator frames:
+the robot would drive with nothing watching its odometry.
+
+A robot that must run that way says so: `odometry.watch: false` is the explicit opt-out.
+`robot.launch.py` then starts, logs `WARNING robot.odometry.watch is false: the odometry runs
+unwatched (...)` naming the empty fields, and health reports `odometry:unwatched` as a standing
+warning ([Health](Health.md#unwatched-odometry)). `sim.launch.py` needs none of this: the simulated
+robot of dharma_sim supplies the odometry.
 
 Both launch files take the driver topics from `robot.driver`: the control mux publishes
 `cmd_vel_topic`, navigation reads `battery_topic` and `odom_topic`, the odometry monitor

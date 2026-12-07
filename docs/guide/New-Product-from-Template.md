@@ -56,10 +56,15 @@ every missing one). `sim.launch.py` runs meanwhile on dharma_sim's simulated rob
 
 The template names no vendor: its LiDAR is a `pointcloud2` input with an empty `topic` and
 `frame`, it lists no IMU, and its odometry is `external` (the robot's own estimator, started
-outside the stack) with an empty `topic`, `world_frame` and `body_frame`. Write in what the
-robot's driver and estimator publish: an empty LiDAR `topic` or `frame` stops `robot.launch.py`,
-naming it. An empty odometry `topic` does not stop it: health only warns that it watches no
-odometry, and localization gets no estimator frames. The template starts no camera or tag
+outside the stack) with an empty `topic`, `world_frame` and `body_frame` and `rate_hz: 0.0`. Write
+in what the robot's driver and estimator publish: an empty LiDAR `topic` or `frame` stops
+`robot.launch.py`, naming it, and so does an empty odometry `topic`, `world_frame` or `body_frame`
+(`mode: bridge`) or a `rate_hz` of 0: without them health watches no odometry rate or silence and
+localization gets no estimator frames. A robot that must run without them sets
+`odometry.watch: false`, an explicit opt-out that the launch logs and health reports as the
+standing warning `odometry:unwatched`
+([Unwatched odometry](Robot-Profile.md#unwatched-odometry)). `sim.launch.py` needs none of these
+fields: the simulated robot supplies the odometry. The template starts no camera or tag
 detector (`fiducials: false` in `config/bringup.yaml`); a robot with tags sets it to `true`. A Livox LiDAR with FAST-LIO is opt-in: `type: livox_custom`, `odometry.method:
 fast_lio` with `lidars` and `imu`, and `scripts/setup.sh install livox external build`
 ([Sensors, odometry and driver](Robot-Profile.md#sensors-odometry-and-driver)).

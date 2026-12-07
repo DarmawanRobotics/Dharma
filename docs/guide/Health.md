@@ -26,6 +26,7 @@ ros2 run rqt_robot_monitor rqt_robot_monitor
 | `tf:<parent>-><child>` | late (cause clock, load or stopped), ahead of the clock, gone; a required edge missing |                                          |
 | `system:*`             | temperature, memory, disk, load, CPU, Jetson GPU over the limit; **unreadable**        |                                          |
 | `clock:ntp` (optional) | `chronyc tracking` offset above the limit, not synchronized, command failed            |                                          |
+| `odometry:unwatched`   | `robot.odometry.watch: false`: the robot file opts out of the odometry watch           |                                          |
 
 - **Stamps, not only rates.** Topics are subscribed raw and the header stamp is read from the
   serialized bytes (a point cloud is never deserialized). A 10 Hz topic with 2 s old stamps is
@@ -43,8 +44,7 @@ ros2 run rqt_robot_monitor rqt_robot_monitor
 - **Sensors from the robot file.** `robot.launch.py` watches what the robot file describes (see
   [Robot Profile](Robot-Profile.md#sensors-odometry-and-driver)): the LiDAR at half its `rate_hz`
   (`:0` appended for `stamp: arrival`, no stamp check), the estimator's odometry
-  `robot.odometry.topic` (empty: the driver's `odom_topic`) at 0.8 of its `rate_hz` (none when the
-  rate is 0, and the launch warns, naming `robot.odometry.rate_hz`), each with a rule
+  `robot.odometry.topic` (empty: the driver's `odom_topic`) at 0.8 of its `rate_hz`, each with a rule
   `sensor:<topic>=0.5`, and for `mode: bridge` the estimator's TF edge `<world_frame>-><body_frame>`
   in `tf.edges` (united with the edges of your files). One Mid-360 at 10 Hz and FAST-LIO give
   `/livox/lidar:5.0` and `/Odometry:8.0`. An entry of your stack file or `params_file` for the same
@@ -58,6 +58,18 @@ ros2 run rqt_robot_monitor rqt_robot_monitor
   topic in `sensors.topics` of your stack file; the bringup then keeps your entry.
 - **Nodes** are named fully qualified (`/robot/control_mux_node`); the bringup adds every node it
   starts to `nodes.expected`.
+
+### Unwatched odometry
+
+With the rate at 0 or no odometry topic health has no rate or staleness rule for the odometry.
+`robot.launch.py` therefore stops while an estimator without a preset (`external`) leaves
+`robot.odometry.topic`, `rate_hz` or, for `mode: bridge`, `world_frame` or `body_frame` empty,
+naming them ([Robot Profile](Robot-Profile.md#unwatched-odometry)). A robot file that sets
+`robot.odometry.watch: false` runs anyway; health then logs
+`robot.odometry.watch is false: the odometry runs unwatched (...)` at start and reports
+`odometry:unwatched` as a WARN for as long as it runs, so `health/status` never reads OK. The
+warning is advisory: it does not lower `speed_scale`. It is not an error because an error stops
+the robot, and the opt-out is the owner's explicit decision to drive that way.
 
 ## Speed scale
 
