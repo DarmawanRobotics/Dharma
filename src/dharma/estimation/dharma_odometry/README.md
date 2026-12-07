@@ -20,9 +20,11 @@ no longer be trusted.**
 
 ---
 
-The estimator publishes `camera_init → body` and `/Odometry`, starting from wherever the robot
+The estimator publishes its odometry (`odom_topic`; FAST-LIO: `camera_init → body` and
+`/Odometry`), starting from wherever the robot
 is at launch. It drifts slowly; dharma_localization keeps `map → odom` on top of it (the product
-bringup starts both). The defaults are for a Livox Mid-360 indoors.
+bringup starts both). The defaults name no sensor and no estimator: the topics come from the
+robot file and the estimator preset, which the bringup hands to the nodes.
 
 ## Nodes
 
@@ -30,13 +32,13 @@ bringup starts both). The defaults are for a Livox Mid-360 indoors.
 
 | Part                    | Role                                                                                                                                                                                                                |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| estimator               | `method:=fast_lio` (default), or `external` when a simulator or another estimator publishes `/Odometry`                                                                                                             |
+| estimator               | `method:=external` (default) when a simulator or another estimator publishes the odometry, or `fast_lio`                                                                                                            |
 | `wait_still`            | launch prefix of the estimator: holds its start, and every respawn, until the IMU is still and level (at most `max_tilt_deg`, 3 deg), since the estimator takes gravity and the IMU biases from their first samples |
 | `odometry_monitor_node` | `odometry/status` and `odometry/restarted`, see [Monitor](#monitor); `odometry/trip`, see [Trip](#trip)                                                                                                             |
 
 | Interface                       | Type                                        |                                                                                        |
 | ------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `/Odometry`                     | `nav_msgs/Odometry`                         | estimator, `camera_init → body` (input)                                                |
+| odometry (`odom_topic`)         | `nav_msgs/Odometry`                         | estimator (FAST-LIO: `/Odometry`, `camera_init → body`) (input)                        |
 | leg odometry (`leg_odom_topic`) | `nav_msgs/Odometry`                         | the robot's own speed, optional (input)                                                |
 | IMU (`imu_topic`)               | `sensor_msgs/Imu`                           | stillness and tilt (input)                                                             |
 | `odometry/status`               | `dharma_interfaces/OdometryStatus`, latched | `state` (`INITIALIZING`, `OK`, `DEGRADED`, `LOST`), `speed` m/s, `tilt` rad, `message` |
@@ -46,12 +48,12 @@ bringup starts both). The defaults are for a Livox Mid-360 indoors.
 
 ## Monitor
 
-| State          | When                                                                                                                                                |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `INITIALIZING` | no `/Odometry` yet (wait_still is holding the estimator)                                                                                            |
-| `LOST`         | no `/Odometry` for `stale_sec`; a jump (a step faster than `jump.speed_factor` × the robot speed limit `robot.limits`) or a restart, for `hold_sec` |
-| `DEGRADED`     | \|z\| above `max_z_drift_m` on a flat floor; odom tilted against gravity by more than `tilt.max_deg` while standing still; the speed test in alarm  |
-| `OK`           | otherwise                                                                                                                                           |
+| State          | When                                                                                                                                                                                                          |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INITIALIZING` | no odometry on `odom_topic` yet (wait_still is holding the estimator)                                                                                                                                         |
+| `LOST`         | `odom_topic` not set (the message names it); no odometry on `odom_topic` for `stale_sec`; a jump (a step faster than `jump.speed_factor` × the robot speed limit `robot.limits`) or a restart, for `hold_sec` |
+| `DEGRADED`     | \|z\| above `max_z_drift_m` on a flat floor; odom tilted against gravity by more than `tilt.max_deg` while standing still; the speed test in alarm                                                            |
+| `OK`           | otherwise                                                                                                                                                                                                     |
 
 - **Jump and restart.** `odometry/restarted` is sent for the breaks of the odom frame that two
   consecutive poses show, because `map → odom` is void after them:
@@ -59,7 +61,7 @@ bringup starts both). The defaults are for a Livox Mid-360 indoors.
   - a **jump**: a step longer than `jump.min_step_m` that the robot cannot have made in the time
     between the two stamps, at `jump.speed_factor` × its speed limit (`robot.limits`), wherever
     the step ends;
-  - with `restart.at_origin` (default on), a pose **back at the origin**
+  - with `restart.at_origin` (default off, on in the FAST-LIO preset), a pose **back at the origin**
     (`restart.origin_radius_m`, `restart.origin_yaw_deg`) after a message gap of
     `restart.gap_sec` or after a jump: an estimator that starts over at the identity pose
     (FAST-LIO: respawn, wait_still);
@@ -104,7 +106,7 @@ bringup starts both). The defaults are for a Livox Mid-360 indoors.
 
 `odometry/trip` counts how far the robot went and how fast since the last reset
 (`ros2 service call /odometry/trip_reset std_srvs/srv/Trigger`), from the estimator poses of
-`/Odometry`, so it also counts while nobody watches. The totals are written to `trip.file`
+`odom_topic`, so it also counts while nobody watches. The totals are written to `trip.file`
 (`~/.dharma/trip.json`, at most every `trip.save_sec`, at once on a reset and at shutdown) and
 continue after a restart.
 
@@ -127,8 +129,8 @@ Every node section of the files in [config/](config) is keyed `/**/<node>` (for 
 `/**/odometry_monitor_node`), so it reaches its node under any namespace (`/robot1/...`) as well.
 A product file may use either form. Foxy matches only `/**` and a node's full name; there
 `odometry.launch.py` hands each node, the `wait_still` gate (which runs at the root namespace)
-included, its own copy of every parameter file it reads (defaults, robot, params, site), with
-the node's `/**/<node>` sections resolved in file order as Galactic and later do.
+included, its own copy of every parameter file it reads (defaults, preset, robot, params,
+site), with the node's `/**/<node>` sections resolved in file order as Galactic and later do.
 
 The Dharma console's menuconfig ([dharma_console](https://github.com/DarmawanRobotics/dharma_console))
 lists these parameters, typed and checked (`console.py`, entry point `dharma.console`).
@@ -136,15 +138,15 @@ lists these parameters, typed and checked (`console.py`, entry point `dharma.con
 <details>
 <summary><b>wait_still (node <code>odometry_gate</code>)</b></summary>
 
-| Parameter         | Default      |                                                      |
-| ----------------- | ------------ | ---------------------------------------------------- |
-| `imu_topic`       | `/livox/imu` | IMU topic                                            |
-| `still_sec`       | `2.0`        | this long without motion before the start [s]        |
-| `max_gyro_rad_s`  | `0.03`       | largest angular rate in the window [rad/s]           |
-| `max_acc_rel_std` | `0.01`       | std of \|acc\| / mean \|acc\| (unit-free: m/s² or g) |
-| `max_tilt_deg`    | `3.0`        | gravity against the body z axis; 0: off [deg]        |
-| `min_samples`     | `20`         | IMU samples needed in the window                     |
-| `timeout_sec`     | `60.0`       | start anyway (with an error); 0: wait forever [s]    |
+| Parameter         | Default |                                                                                                      |
+| ----------------- | ------- | ---------------------------------------------------------------------------------------------------- |
+| `imu_topic`       | `""`    | IMU topic; empty: start at once, with a warning (refused for an estimator whose preset needs an IMU) |
+| `still_sec`       | `2.0`   | this long without motion before the start [s]                                                        |
+| `max_gyro_rad_s`  | `0.03`  | largest angular rate in the window [rad/s]                                                           |
+| `max_acc_rel_std` | `0.01`  | std of \|acc\| / mean \|acc\| (unit-free: m/s² or g)                                                 |
+| `max_tilt_deg`    | `3.0`   | gravity against the body z axis; 0: off [deg]                                                        |
+| `min_samples`     | `20`    | IMU samples needed in the window                                                                     |
+| `timeout_sec`     | `60.0`  | start anyway (with an error); 0: wait forever [s]                                                    |
 
 </details>
 
@@ -153,14 +155,14 @@ lists these parameters, typed and checked (`console.py`, entry point `dharma.con
 
 | Parameter                                                                           | Default                     |                                                              |
 | ----------------------------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------ |
-| `odom_topic`                                                                        | `/Odometry`                 | estimator odometry                                           |
+| `odom_topic`                                                                        | `""`                        | estimator odometry; empty: LOST, naming the parameter        |
 | `leg_odom_topic`                                                                    | `""`                        | robot leg / wheel odometry for the speed test; empty: off    |
-| `imu_topic`                                                                         | `/livox/imu`                | IMU for the tilt, rotated into the body axes; empty: no tilt |
+| `imu_topic`                                                                         | `""`                        | IMU for the tilt, rotated into the body axes; empty: no tilt |
 | `status_period_sec`                                                                 | `0.2`                       | odometry/status period [s]                                   |
 | `stale_sec`                                                                         | `0.5`                       | no odometry this long: LOST [s]                              |
 | `hold_sec`                                                                          | `5.0`                       | a jump or restart stays LOST this long [s]                   |
 | `max_z_drift_m`                                                                     | `0.5`                       | \|z\| above this is DEGRADED (flat floor); 0: off [m]        |
-| `restart.at_origin`                                                                 | `true`                      | the origin after a gap or a jump is a restart (FAST-LIO)     |
+| `restart.at_origin`                                                                 | `false`                     | the origin after a gap or a jump is a restart (FAST-LIO)     |
 | `restart.after_gap`                                                                 | `false`                     | any pose after a gap is a restart, wherever it is            |
 | `restart.gap_sec`                                                                   | `2.0`                       | a message gap this long counts as a gap [s]                  |
 | `restart.origin_radius_m`                                                           | `0.05`                      | a pose this close to the origin is at the origin [m]         |
@@ -190,9 +192,8 @@ lists these parameters, typed and checked (`console.py`, entry point `dharma.con
 ## Launch
 
 ```bash
-ros2 launch dharma_odometry odometry.launch.py                  # FAST-LIO2
-ros2 launch dharma_odometry odometry.launch.py save_map:=true    # FAST-LIO2, keep the map
-ros2 launch dharma_odometry odometry.launch.py method:=external  # simulator: monitor only
+ros2 launch dharma_odometry odometry.launch.py                   # external: monitor only
+ros2 launch dharma_odometry odometry.launch.py method:=fast_lio  # FAST-LIO2
 ros2 topic echo /odometry/status
 ```
 
@@ -204,7 +205,7 @@ this to `dharma_utils.ros.launch`, so every Dharma package reads its arguments t
 
 | Argument                    | Default                   |                                                                 |
 | --------------------------- | ------------------------- | --------------------------------------------------------------- |
-| `method`                    | `$ODOMETRY` or `fast_lio` | `fast_lio` or `external`                                        |
+| `method`                    | `$ODOMETRY` or `external` | `external` or `fast_lio`                                        |
 | `params_file`               |                           | parameters on top of the defaults                               |
 | `robot_params`              |                           | robot profile (`robot.*`)                                       |
 | `site_config`               |                           | site parameters on top (estimator, gate, monitor)               |
@@ -221,15 +222,20 @@ FAST-LIO runs with `extrinsic_est_en: false`: the Mid-360 IMU is built in and fa
 bringup: the node and parameters that take the LiDAR and IMU topics, the input type of
 `config/fast_lio.yaml`, one LiDAR and an IMU needed, and the `robot.odometry` values of its output
 (`/Odometry` at 10 Hz, `camera_init -> body`, `/cloud_registered_body`), and the restart rules of
-`odometry_monitor_node` (`restart.at_origin` on, `restart.after_gap` off). This launch file does
-not read it.
+`odometry_monitor_node` (`odom_topic: /Odometry`, `restart.at_origin` on, `restart.after_gap`
+off). For a method with a preset this launch file loads it after the defaults and before
+`robot_params`, so `method:=fast_lio` on its own watches `/Odometry` and keeps the origin rule.
+Since the preset sets `needs_imu: true`, `wait_still` refuses to start FAST-LIO while `imu_topic`
+is empty (exit 2, an error that names `imu_topic`); set it, or pass `wait_still:=false` to start
+unchecked.
 
 ## Build
 
 Needs [`dharma_utils`](https://github.com/DarmawanRobotics/dharma_utils) and
 [`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces), pulled in by
-`deps.repos`. The estimator, `fast_lio` (FAST-LIO2, ROS 2 branch) with the Livox driver, is built
-from source in the same workspace; `method:=external` needs neither. Runs on ROS 2 Foxy (Python
+`deps.repos`. No estimator is a dependency: a product that chooses `method:=fast_lio` builds
+`fast_lio` (FAST-LIO2, ROS 2 branch, GPL-2.0) with the Livox driver from source in the same
+workspace; `method:=external` needs neither. Runs on ROS 2 Foxy (Python
 3.8), Humble and Jazzy; on Foxy (Ubuntu 20.04) install loguru with `pip3 install loguru`, and note
 that Foxy's launch cannot respawn (`respawn` has no effect there, a crashed node stays down).
 

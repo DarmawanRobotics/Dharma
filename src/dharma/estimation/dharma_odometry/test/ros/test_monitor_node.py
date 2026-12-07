@@ -28,7 +28,9 @@ class Rig:
     def __init__(self, name: str, trip_file: str = '', extra: tuple = ()):
         self.node = OdometryMonitorNode(
             parameter_overrides=[
+                Parameter('odom_topic', value='/Odometry'),
                 Parameter('imu_topic', value=''),
+                Parameter('restart.at_origin', value=True),  # FAST-LIO's rule
                 Parameter('leg_odom_topic', value=f'/{name}/leg_odom'),
                 Parameter('robot.limits.max_vx', value=1.0),
                 Parameter('trip.file', value=trip_file),  # never the real ~/.dharma
@@ -195,6 +197,34 @@ def test_invalid_parameter_set_is_rejected():
         assert node.set_parameters([Parameter('hold_sec', value=1.0)])[0].successful
         assert node.monitor.config.hold_sec == 1.0
     finally:
+        node.destroy_node()
+        compat.try_shutdown()
+
+
+def test_empty_odom_topic_is_lost_and_names_the_parameter():
+    """No estimator topic by default: LOST, and the status says which parameter to set."""
+    compat.init()
+    node = OdometryMonitorNode(
+        parameter_overrides=[
+            Parameter('imu_topic', value=''),
+            Parameter('trip.enabled', value=False),
+        ]
+    )
+    helper = rclpy.create_node('monitor_no_topic_helper')
+    status = Collector(helper, OdometryStatus, 'odometry/status', LATCHED)
+    executor = SingleThreadedExecutor()
+    executor.add_node(node)
+    executor.add_node(helper)
+    try:
+        end = time.monotonic() + 3.0
+        while status.last is None and time.monotonic() < end:
+            executor.spin_once(timeout_sec=0.01)
+        assert status.last.state == OdometryStatus.LOST
+        assert 'odom_topic' in status.last.message
+        assert node.count_subscribers('/Odometry') == 0
+    finally:
+        executor.shutdown()
+        helper.destroy_node()
         node.destroy_node()
         compat.try_shutdown()
 

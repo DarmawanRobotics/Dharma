@@ -13,7 +13,12 @@ from std_srvs.srv import Trigger
 
 from dharma_interfaces.msg import OdometryStatus, TripStatus
 from dharma_odometry.core.config import MonitorConfig
-from dharma_odometry.core.monitor import EventKind, OdometryMonitor, OdometryState
+from dharma_odometry.core.monitor import (
+    EventKind,
+    MonitorStatus,
+    OdometryMonitor,
+    OdometryState,
+)
 from dharma_odometry.core.restart import PoseSample
 from dharma_odometry.core.trip import TripMeter, TripTotals
 from dharma_odometry.imu_axes import ImuAxes
@@ -21,6 +26,8 @@ from dharma_utils.io import read_json, write_json_atomic
 from dharma_utils.io.paths import expand
 from dharma_utils.ros import EVENTS, SENSOR, DharmaNode, run
 from dharma_utils.ros.time import to_sec
+
+UNSET = 'odom_topic is not set: no odometry to watch'
 
 
 def robot_speed_limit(robot) -> float:
@@ -44,7 +51,10 @@ class OdometryMonitorNode(DharmaNode):
         c = self.config
         self.status_pub = self.latched(OdometryStatus, 'odometry/status')
         self.restart_pub = self.create_publisher(Empty, 'odometry/restarted', EVENTS)
-        self.create_subscription(Odometry, c.odom_topic, self.on_odometry, 20)
+        if c.odom_topic:
+            self.create_subscription(Odometry, c.odom_topic, self.on_odometry, 20)
+        else:
+            self.log.error(f'{UNSET}: set it to the estimator odometry topic')
         if c.leg_odom_topic:
             self.create_subscription(Odometry, c.leg_odom_topic, self.on_leg_odometry, 20)
         if c.imu_topic:
@@ -66,7 +76,7 @@ class OdometryMonitorNode(DharmaNode):
             self.publish_trip()
         self.log.info(
             'watching odometry',
-            odom=c.odom_topic,
+            odom=c.odom_topic or 'unset',
             leg=c.leg_odom_topic or 'off',
             imu=c.imu_topic or 'off',
         )
@@ -118,6 +128,8 @@ class OdometryMonitorNode(DharmaNode):
     def publish_status(self):
         """Publish the current state (latched) and log transitions."""
         status = self.monitor.status(time.monotonic())
+        if not self.config.odom_topic:
+            status = MonitorStatus(OdometryState.LOST, 0.0, 0.0, UNSET)
         msg = OdometryStatus(
             state=status.state.value,
             speed=float(status.speed),

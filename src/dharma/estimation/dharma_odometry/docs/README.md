@@ -1,8 +1,9 @@
 # dharma_odometry docs
 
-Starts the LiDAR-inertial odometry (FAST-LIO2 by default, or `external` for a simulator or
-another estimator), holds its start until the IMU is still and level, and monitors `/Odometry`
-(`odometry/status`, `odometry/restarted`).
+Starts the LiDAR-inertial odometry (`external` by default, for a simulator or another estimator;
+FAST-LIO2 on request), holds its start until the IMU is still and level, and monitors
+the odometry of `odom_topic` (`odometry/status`, `odometry/restarted`). The defaults name no sensor
+and no estimator: the robot file and the estimator preset (`config/presets/`) set the topics.
 
 - Nodes, topics, parameters and the monitor's checks: [README](../README.md).
 - Defaults live in `config/`. Products pass their tuned files: `params_file`, `robot_params`,

@@ -17,19 +17,33 @@ from dharma_odometry.imu_axes import ImuAxes
 from dharma_utils.ros import SENSOR, DharmaNode, compat
 
 LOG_PERIOD_SEC = 5.0
+INTERRUPTED = 130  # SIGINT or SIGTERM while held: the command never runs
+REFUSED = 2  # --require-imu and no imu_topic: the estimator would start unchecked
 
 
 class StillGateNode(DharmaNode):
     """Collects IMU samples until the core gate releases the estimator start."""
 
-    def __init__(self, **kwargs):
+    def __init__(self, require_imu: bool = False, **kwargs):
         super().__init__('odometry_gate', **kwargs)
         self.settings = self.declare_config(StillConfig).value
         self.axes = ImuAxes(self)  # reads robot.odometry and the section of its IMU
         self.gate = StillGate(self.settings, time.monotonic())
         self.decision: GateDecision | None = None
         self.last_log = -LOG_PERIOD_SEC
+        self.refusal: str | None = None
         topic = self.settings.imu_topic
+        if not topic and require_imu:
+            self.refusal = 'imu_topic is not set and the estimator initialises from an IMU'
+            self.log.error(
+                'not starting odometry: set imu_topic, or wait_still:=false to start unchecked',
+                reason=self.refusal,
+            )
+            return
+        if not topic:
+            self.decision = GateDecision(True, False, 'imu_topic is not set: nothing to wait for')
+            self.log.warning('starting odometry unchecked', reason=self.decision.reason)
+            return
         self.create_subscription(Imu, topic, self.on_imu, SENSOR)
         self.every(0.2, self.evaluate, steady=True)
         self.log.info(
@@ -81,9 +95,11 @@ class StillGateNode(DharmaNode):
 
 
 def split_args(argv: list[str]) -> tuple[list[str], list[str]]:
-    """Split `[--params-file F]... -- command...` into (rclpy args, command)."""
+    """Split `[--params-file F]... [--require-imu] -- command...` into (rclpy args, command)."""
     if '--' not in argv:
-        raise SystemExit('usage: wait_still [--params-file FILE]... -- COMMAND [ARGS...]')
+        raise SystemExit(
+            'usage: wait_still [--params-file FILE]... [--require-imu] -- COMMAND [ARGS...]'
+        )
     i = argv.index('--')
     own, command = argv[:i], argv[i + 1 :]
     if not command:
@@ -106,19 +122,26 @@ def _interrupt(*_):
     raise KeyboardInterrupt
 
 
-def wait(ros_args: list[str]) -> bool:
-    """Spin the gate until it releases; return False when interrupted (SIGINT, SIGTERM)."""
+def requires_imu(argv: list[str]) -> bool:
+    """Return whether `--require-imu` comes before `--` (an empty imu_topic refuses the start)."""
+    return '--require-imu' in argv[: argv.index('--')] if '--' in argv else False
+
+
+def wait(ros_args: list[str], require_imu: bool = False) -> int:
+    """Spin the gate; return 0 on release, 130 when interrupted, REFUSED without an IMU."""
     # only our own arguments: the command's --ros-args (node name, params) are not for the gate
     compat.init(args=['wait_still', *ros_args])
     signal.signal(signal.SIGTERM, _interrupt)  # exec resets it for the command
     node = None
     try:
-        node = StillGateNode()
+        node = StillGateNode(require_imu=require_imu)
+        if node.refusal is not None:
+            return REFUSED
         while rclpy.ok() and not node.done:
             rclpy.spin_once(node, timeout_sec=0.1)
-        return node.done
+        return 0 if node.done else INTERRUPTED
     except (KeyboardInterrupt, compat.ExternalShutdownException):
-        return False
+        return INTERRUPTED
     finally:
         if node is not None:
             node.destroy_node()
@@ -127,9 +150,11 @@ def wait(ros_args: list[str]) -> bool:
 
 def main(argv=None):
     """Wait for stillness, then replace this process with the command."""
-    ros_args, command = split_args(sys.argv[1:] if argv is None else argv)
-    if not wait(ros_args):
-        return 130
+    argv = sys.argv[1:] if argv is None else argv
+    ros_args, command = split_args(argv)
+    code = wait(ros_args, requires_imu(argv))
+    if code:
+        return code
     sys.stdout.flush()
     sys.stderr.flush()
     os.execvp(command[0], command)

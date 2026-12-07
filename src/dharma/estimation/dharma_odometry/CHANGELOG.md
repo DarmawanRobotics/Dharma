@@ -5,6 +5,27 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Breaking
+
+- No sensor and no estimator in the defaults (sensors design, A2 and A3). `method` defaults to
+  `external` (was `fast_lio`); `fast_lio` is no longer an `exec_depend`, so a product that runs
+  FAST-LIO builds it itself. `imu_topic` of `odometry_gate` and `odometry_monitor_node` and
+  `odom_topic` default to empty (were `/livox/imu` and `/Odometry`); the bringup hands them over
+  from the robot file and the estimator preset. `restart.at_origin` (default `false`, was `true`)
+  is turned on by the FAST-LIO preset. With an empty `odom_topic` the monitor reports `LOST` and
+  names the parameter; with an empty `imu_topic` `wait_still` starts the estimator at once with a
+  warning. Migration: `method:=external` (the way off Leg-KILO in 0.3.0) has no preset, so its
+  monitor no longer watches `/Odometry`: set `odometry_monitor_node.odom_topic` to the
+  estimator's output in the robot or params file, and `restart.at_origin: true` if the estimator
+  restarts at the identity pose.
+- `odometry.launch.py` loads the preset of the method (`config/presets/<method>.yaml`) after the
+  defaults and before `robot_params`, so `method:=fast_lio` without the bringup still watches
+  `/Odometry` (now in the preset) and keeps the origin restart rule. For a preset with
+  `needs_imu: true` the launch passes `--require-imu` to `wait_still`, which then exits with 2
+  instead of starting the estimator unchecked when `imu_topic` is empty; `wait_still:=false`
+  starts it unchecked on purpose. On Foxy the gate gets a `/**` copy of the preset like the other
+  parameter files.
+
 ## [0.3.0] - 2026-12-07
 
 Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.

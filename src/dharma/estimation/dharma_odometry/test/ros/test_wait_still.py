@@ -129,6 +129,22 @@ def test_gate_node_rotates_the_imu_into_the_body(frame, released):
         compat.try_shutdown()
 
 
+def test_empty_imu_topic_releases_the_gate_with_a_warning():
+    """No IMU described: nothing to wait for, so the estimator starts and the log says why."""
+    compat.init()
+    gate = StillGateNode(parameter_overrides=[Parameter('timeout_sec', value=0.0)])
+    executor = SingleThreadedExecutor()
+    executor.add_node(gate)
+    try:
+        assert gate.done and not gate.decision.forced
+        assert 'imu_topic' in gate.decision.reason
+        assert gate.count_subscribers('/livox/imu') == 0
+    finally:
+        executor.shutdown()
+        gate.destroy_node()
+        compat.try_shutdown()
+
+
 def test_timeout_execs_the_command(tmp_path):
     """Without IMU data the gate gives up after timeout_sec and execs the command."""
     params = tmp_path / 'gate.yaml'
@@ -149,6 +165,28 @@ def test_timeout_execs_the_command(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     assert marker.read_text() == 'ok'
+
+
+def test_required_imu_without_imu_topic_refuses_the_command(tmp_path):
+    """Review O2: an estimator that needs an IMU never starts unchecked; exit 2, named."""
+    params = tmp_path / 'gate.yaml'
+    params.write_text('odometry_gate:\n  ros__parameters:\n    timeout_sec: 0.5\n')
+    marker = tmp_path / 'started'
+    command = [sys.executable, '-c', f'open({str(marker)!r}, "w").write("ok")']
+    code = 'import sys; from dharma_odometry.wait_still import main; sys.exit(main(sys.argv[1:]))'
+    gate = [sys.executable, '-c', code, '--params-file', str(params), '--require-imu']
+    result = subprocess.run(
+        [*gate, '--', *command],
+        env=os.environ.copy(),
+        check=False,
+        timeout=30,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 2, result.stderr
+    assert 'imu_topic' in result.stderr + result.stdout
+    assert 'wait_still:=false' in result.stderr + result.stdout
+    assert not marker.exists()
 
 
 @pytest.mark.parametrize('sig', [signal.SIGINT, signal.SIGTERM])
