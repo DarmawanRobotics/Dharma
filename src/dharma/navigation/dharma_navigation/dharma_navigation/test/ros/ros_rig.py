@@ -25,6 +25,7 @@ class World:
         self.node = rclpy.create_node(name)
         self.pose = pose
         self.blind = False
+        self.unseen = None  # (from, to) deg: the sectors in between have no data (NaN)
         self.hidden = False
         self.tf = TransformBroadcaster(self.node)
         self.scan_pub = self.node.create_publisher(SectorScan, 'perception/safety_scan', 10)
@@ -46,6 +47,12 @@ class World:
         scan.header.frame_id = 'base_link'
         scan.header.stamp = t.header.stamp
         scan.ranges = [0.0 if self.blind else 8.0] * n
+        if self.unseen is not None:
+            lo, hi = self.unseen
+            for i in range(n):
+                centre = math.degrees(scan.angle_min + (i + 0.5) * scan.angle_increment)
+                if (centre - lo) % 360.0 < (hi - lo) % 360.0 or hi - lo >= 360.0:
+                    scan.ranges[i] = math.nan
         self.scan_pub.publish(scan)
         self.avoid_pub.publish(AvoidanceCommand(velocity_scale=1.0))
 

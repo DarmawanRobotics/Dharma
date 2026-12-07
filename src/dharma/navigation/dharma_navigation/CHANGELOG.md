@@ -65,6 +65,28 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   default is false (site design A8: docking is off unless the product turns it on). The
   composition (dharma_bringup) passes the argument explicitly, so a product that docks turns
   docking on in its configuration; a hand launch without the argument starts no docking.
+- AUTO with partial coverage (owner decision, option A): a sector of the safety scan without
+  data stops the follower only when the motion would take the body into it, over the braking
+  distance and with the arc when turning, instead of stopping every motion. A robot with a
+  front-only scanner drives forward and refuses to back up; a scan without data in every
+  sector, or a stale one, still stops it. Directions a scan does not cover count as without
+  data. A replan with such sectors goes on unless the path starts into one. Before, any blocked
+  sector held the follower (`SCAN_BLIND`) and failed every replan. Only the braking arc of the
+  whole command is checked against them, so a forward arc keeps its turn; a command whose arc
+  enters one stops as a whole. The control mux still stops AUTO on such a scan (field `BLIND`);
+  that is a change of its own.
+- AUTO turning with a blind rear (owner decision 2026-12-07, option A): a turn may swing the
+  body into a sector without data by at most `blind.turn_margin_m` (new, 0.10 m, on
+  `path_follower_node` and `planner_node`); beyond it the motion is refused. The side of the
+  body that leads the translation never enters one, so with a blind rear a robot still refuses
+  to back up but now turns in place, and a holonomic robot turns round the corner of a route
+  instead of stopping there `BLOCKED`. `0.0` keeps the strict rule. The leading side is
+  checked over at least the gap to the unseen points plus one step (8 cm), so a slow reverse
+  (0.09 m/s or less, whose braking distance fit in that gap) no longer creeps into a blind rear,
+  and a holonomic robot does not strafe toward a blind sector that reaches along its side. A
+  turn refused for such a sector stalls the follower, which goes `BLOCKED` and replans instead
+  of holding without a word. The follower's check of the control mux also compares
+  `blind.turn_margin_m` and logs an error when its own is wider than the mux's.
 - **Breaking:** `path_follower_node` and `docking_node` refuse to start on a robot nobody
   measured (S1). They declare the robot profile with `declare_robot(measured=True)`
   (dharma_utils): when the robot parameters leave out `robot.base_height`,

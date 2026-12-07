@@ -45,7 +45,7 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps):
         self.pauses = PauseReasons()
         self.supervisor = Supervisor(config)
         self.shaper = CommandShaper(robot, config.speed.smoothing)
-        self.guard = MotionGuard(robot, config.safety)
+        self.guard = MotionGuard(robot, config.safety, config.blind.turn_margin_m)
         self.approach = FinalApproach(config.approach, robot.can_strafe)
         self.inspection = Inspection()
         self.tracker: Tracker | None = None
@@ -216,7 +216,7 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps):
     def _guard(self, target: Command, inputs: Inputs, pose: Pose2D):
         """Guard the target; a held command still slides toward its offset, or goes on parallel."""
         scan = inputs.scan
-        guarded = self.guard.limit(target, scan.guard_points, scan.blocked)
+        guarded = self.guard.scan_limit(target, scan)
         if not guarded.stalled or self.phase is not S.FOLLOWING or self.detour.active:
             return guarded
         tracker = self.tracker
@@ -225,7 +225,7 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps):
             tracker.held_parallel(pose, target),
         ):
             if held is not None:
-                moving = self.guard.limit(held, scan.guard_points, scan.blocked)
+                moving = self.guard.scan_limit(held, scan)
                 if not moving.stalled:
                     return moving
         return guarded

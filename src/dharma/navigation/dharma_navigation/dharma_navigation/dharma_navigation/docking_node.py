@@ -84,7 +84,7 @@ class DockingNode(DharmaNode):
         limits, strafe = self.robot.limits, self.robot.can_strafe
         return DockLimits(limits.max_vx, limits.max_vy if strafe else 0.0, limits.max_wz)
 
-    def check_field(self, lateral_margin: float, human_speed: float, margin: float) -> list:
+    def check_field(self, lateral_margin, human_speed, margin, turn_margin=None) -> list:
         """Return why the mux field (its values) would hold the robot short of the dock."""
         cfg = self.config
         speed = cfg.approach.min_speed

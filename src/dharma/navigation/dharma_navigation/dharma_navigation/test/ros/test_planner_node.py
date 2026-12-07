@@ -14,6 +14,7 @@ from std_srvs.srv import Trigger
 
 from dharma_interfaces.msg import NavigationStatus, PlannerStatus
 from dharma_interfaces.srv import GoTo, PlanPath, SetPath
+from dharma_navigation import planner_node
 from dharma_navigation.planner_node import PlannerNode
 from dharma_utils.ros import LATCHED
 from dharma_utils.testing import wait_for
@@ -69,8 +70,8 @@ class FakeFollower:
         return handle
 
 
-def start_rig(name, delay=0.0, hidden=False):
-    planner = PlannerNode()
+def start_rig(name, delay=0.0, hidden=False, params=()):
+    planner = PlannerNode(parameter_overrides=list(params))
     world = World(name, pose=(2.0, 4.0, 0.0))
     world.hidden = hidden
     follower = FakeFollower(world.node, delay)
@@ -165,6 +166,40 @@ def test_blocked_replans_and_blind_scan_fails(ros):
         assert wait_for(lambda: last(status) == P.FAILED, 6.0)
         assert 'blind' in status.last.message
         assert wait_for(lambda: follower.calls[-1] == 'stop', 3.0)
+    finally:
+        stop_rig(planner, world, spinner)
+
+
+def test_a_blind_rear_fails_a_replan_only_when_the_path_starts_backward(ros):
+    """A 270 deg scanner: a replan ahead goes on; one that starts into the blind rear fails."""
+    planner, world, follower, status, spinner = start_rig('planner_world_g')
+    try:
+        world.unseen = (135.0, 225.0)
+        time.sleep(0.3)
+        assert call(spinner, world.node, GoTo, 'planner/go_to', x=4.0, y=4.0, yaw=0.0).success
+        follower.state = NavigationStatus.BLOCKED
+        assert wait_for(lambda: len(follower.paths) == 2, 6.0), status.last.message
+        follower.state = NavigationStatus.FOLLOWING
+        assert call(spinner, world.node, GoTo, 'planner/go_to', x=0.8, y=4.0, yaw=math.pi).success
+        follower.state = NavigationStatus.BLOCKED
+        assert wait_for(lambda: last(status) == P.FAILED, 6.0)
+        assert 'without data' in status.last.message
+    finally:
+        stop_rig(planner, world, spinner)
+
+
+def test_the_replan_checks_the_path_start_with_the_turn_margin_parameter(ros, monkeypatch):
+    margins = []
+    monkeypatch.setattr(planner_node, 'starts_unseen', lambda *a: margins.append(a[-1]) or False)
+    params = [Parameter('blind.turn_margin_m', value=0.07)]
+    planner, world, follower, status, spinner = start_rig('planner_world_m', params=params)
+    try:
+        world.unseen = (135.0, 225.0)
+        time.sleep(0.3)
+        assert call(spinner, world.node, GoTo, 'planner/go_to', x=4.0, y=4.0, yaw=0.0).success
+        follower.state = NavigationStatus.BLOCKED
+        assert wait_for(lambda: len(follower.paths) == 2, 6.0), status.last.message
+        assert margins and margins[-1] == 0.07
     finally:
         stop_rig(planner, world, spinner)
 

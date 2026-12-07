@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from dharma_navigation.core.config.blind import BlindConfig
 from dharma_navigation.core.config.loader import ProcessingConfig
 from dharma_navigation.core.config.shift import BacktrackConfig, DetourConfig, PathShiftConfig
 from dharma_utils.config import nested, param
@@ -257,6 +258,7 @@ class FollowerConfig:
     )
     speed: SpeedConfig = nested(SpeedConfig)
     safety: SafetyConfig = nested(SafetyConfig)
+    blind: BlindConfig = nested(BlindConfig)
     path_shift: PathShiftConfig = nested(PathShiftConfig)
     detour: DetourConfig = nested(DetourConfig)
     backtrack: BacktrackConfig = nested(BacktrackConfig)
@@ -277,4 +279,14 @@ class FollowerConfig:
             problems.append(f'controller: unknown {self.controller!r}, use {CONTROLLERS.names()}')
         if self.critical_battery > self.low_battery:
             problems.append('critical_battery must not exceed low_battery')
+        return problems
+
+    def check_control(self, lateral_margin, human_speed=0.0, margin=0.0, turn_margin=None):
+        """Return why the follower would plan motions the control mux refuses (its values)."""
+        problems = self.safety.check_control(lateral_margin, human_speed, margin)
+        if turn_margin is not None and self.blind.turn_margin_m > turn_margin + 1e-9:
+            problems.append(
+                f'blind.turn_margin_m {self.blind.turn_margin_m:.2f} m is above the control mux'
+                f' blind.turn_margin_m {turn_margin:.2f} m: the mux stops turns the guard plans'
+            )
         return problems

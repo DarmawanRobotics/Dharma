@@ -55,8 +55,8 @@ class PathFollowerNode(DharmaNode):
         self.state_group = MutuallyExclusiveCallbackGroup()
         self.hooks = FollowerHooks(self, self.config.hooks, ReentrantCallbackGroup(), self.lock)
         self.out = FollowerOutputs(self)
-        safety = self.config.safety  # the margins are read-only
-        self.field_check = ControlFieldCheck(self, self.config.control_node, safety.check_control)
+        config = self.config.value  # the margins are read-only
+        self.field_check = ControlFieldCheck(self, self.config.control_node, config.check_control)
         self.subscriptions_and_services()
         self.config.on_change(self.on_config)
         self.robot.on_change(lambda old, new: self.locked(self.on_robot)())
@@ -112,8 +112,8 @@ class PathFollowerNode(DharmaNode):
         self.last_tick = now
         scan, avoidance, age = None, None, float('inf')
         if self.scan is not None:
-            points, centres, blocked, at = self.scan
-            scan = ScanInput(points, blocked, now - at, centres)
+            view, blocked, at = self.scan
+            scan = ScanInput.of(view, blocked, now - at)
         if self.avoidance is not None:
             avoidance, at = self.avoidance
             age = now - at
@@ -214,11 +214,10 @@ class PathFollowerNode(DharmaNode):
         return response
 
     def on_scan(self, msg: SectorScan):
-        """Keep the safety scan as points with blocked sectors (in robot.frames.base)."""
-        data = conv.scan_data(msg)
-        sectors, centres = data.points(), data.points(edges=False)
-        blocked = sectors.any_blocked or msg.header.frame_id not in ('', self.robot.frames.base)
-        self.scan = (sectors.points, centres.points, blocked, monotonic())
+        """Keep the safety scan; a sector without data is an obstacle, none with data blocks."""
+        view = conv.scan_data(msg).view(self.robot.footprint, self.follower.guard.reach())
+        blocked = not view.seen or msg.header.frame_id not in ('', self.robot.frames.base)
+        self.scan = (view, blocked, monotonic())
 
     def on_avoidance(self, msg: AvoidanceCommand):
         """Keep the latest avoidance output."""

@@ -18,7 +18,7 @@ class Problem(Enum):
     TF_STALE = 'the robot pose is too old'
     TF_CLOCK = 'the robot pose is from the future (clock mismatch?)'
     SCAN_STALE = 'no fresh perception/safety_scan'
-    SCAN_BLIND = 'the safety scan is blind (blocked sectors)'
+    SCAN_BLIND = 'the safety scan is blind (no sector has data)'
     AVOIDANCE_STALE = 'no fresh navigation/avoidance'
     EMERGENCY = 'obstacle in the emergency cone'
 
