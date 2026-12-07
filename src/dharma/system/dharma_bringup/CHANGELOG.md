@@ -7,6 +7,16 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- **BREAKING** `robot()` stops with a `BringupError` naming the fields while a method without a
+  preset (`external` included) leaves `robot.odometry.topic` empty, `rate_hz` at 0 or, for
+  `mode: bridge`, `world_frame` or `body_frame` empty: health would have no odometry rate or
+  staleness rule and localization no estimator frames. Before, `external` only logged a warning
+  and an estimator without a preset was not checked for `rate_hz`. `robot.odometry.watch: false`
+  runs anyway with a `WARNING robot.odometry.watch is false` note naming the empty fields. `sim()`
+  is unchanged. `launch_utils.no_preset` is replaced by `wiring.check_watched` and
+  `wiring.unwatched_odometry`; `launch_utils.wire` returns the notes as a fifth value. Needs
+  dharma_utils with `robot.odometry.watch`.
+
 - The odometry methods are dharma_odometry's method registry (`dharma_odometry.methods`) instead
   of a fixed list: `odometry:=` and `robot.odometry.method` accept any registered method, and an
   unknown one fails with the registered names. The preset comes from the method's descriptor

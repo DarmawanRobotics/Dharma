@@ -43,6 +43,18 @@ versions follow [SemVer](https://semver.org).
   default `--src`) instead of a fixed list of folders from the time of one checkout per
   repository. The parameter and interface tables, the stale diagram exports and the manual and
   paper PDFs were rebuilt.
+
+- **BREAKING** `robot.launch.py` no longer runs with the odometry unwatched. The template's
+  `config/robot.yaml` marks `odometry.topic`, `rate_hz`, `world_frame` and `body_frame` as
+  required: with `method: external` (or any method without a preset) an empty one, or a rate of
+  0, stops the launch and names them. Before, a product that filled only the LiDAR ran with no
+  odometry rate or staleness rule in health and no estimator frames for localization, and only a
+  launch warning said so. `robot.odometry.watch: false` (new, default `true`) is the explicit
+  opt-out: the launch logs it and health reports the standing warning `odometry:unwatched`.
+  `sim.launch.py` is unchanged: dharma_sim supplies the odometry. Migration: write the
+  estimator's topic, rate and frames into `config/robot.yaml`, or set `watch: false`. Docs:
+  Robot Profile (Unwatched odometry), Health, New Product from Template.
+
 - The stack is in this repository: the 13 stack repositories (`dharma_utils`, `dharma_interfaces`,
   `dharma_odometry`, `dharma_localization`, `dharma_mapping`, `dharma_perception`,
   `dharma_navigation`, `dharma_health`, `dharma_bringup`, `dharma_console`, `dharma_bridge`,

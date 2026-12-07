@@ -195,9 +195,12 @@ are generated from it. The defaults shown are those of `Options`; the product's
    stops when the description does not fit the preset (another number of `odometry.lidars`, no IMU
    for a preset that needs one, a LiDAR `type` other than the preset's while `odometry.params_file`
    is empty), when the robot file lists no LiDAR or one of a `type` perception does not read
-   (`pointcloud2`, `livox_custom`, `laserscan`), and for an estimator without a preset or
-   `publishes` unless the robot file writes `robot.odometry.topic` (and for `mode: bridge` `world_frame` and
-   `body_frame`).
+   (`pointcloud2`, `livox_custom`, `laserscan`), and for a method without a preset (`external`
+   included) unless the robot file (or the method's `publishes`) writes `robot.odometry.topic`,
+   `rate_hz` above 0 and for `mode: bridge` `world_frame` and `body_frame`, naming the empty ones.
+   `robot.odometry.watch: false` is the explicit opt-out: the launch then starts with a WARNING
+   and health reports `odometry:unwatched`. `sim` checks none of it (the simulator is the
+   odometry).
 
    | From the robot file                                     | To                                                                                                                      |
    | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |

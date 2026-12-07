@@ -16,7 +16,13 @@ PACKAGE = ROOT.name
 ROBOT_FILE = ROOT / 'config' / 'robot.yaml'
 VENDOR = ('fast_lio', 'livox_ros_driver2')  # the packages of external.repos
 OUTER = ('/**', 'ros__parameters', 'robot')  # the keys above the robot block
-FILLED = {'topic': '/points', 'frame': 'lidar', 'world_frame': 'odom_est', 'body_frame': 'body'}
+FILLED = {
+    'topic': '/points',
+    'frame': 'lidar',
+    'rate_hz': 10.0,
+    'world_frame': 'odom_est',
+    'body_frame': 'body',
+}
 # init_project.py renames robot_bringup and leaves the hub-only script out of a product
 TEMPLATE = (ROOT.parents[1] / 'scripts' / 'init_project.py').is_file()
 template_only = pytest.mark.skipif(not TEMPLATE, reason='the template only')
@@ -126,11 +132,44 @@ def test_a_field_the_template_marks_required_stops_the_launch_when_empty(
 
 
 @template_only
+def test_the_template_names_the_odometry_fields_robot_launch_requires():
+    assert set(required()) >= {
+        'odometry.topic',
+        'odometry.rate_hz',
+        'odometry.world_frame',
+        'odometry.body_frame',
+    }
+    assert robot()['odometry']['watch'] is True  # the opt-out is explicit, never the default
+
+
+@template_only
+def test_the_template_with_only_the_lidar_stops_at_the_unwatched_odometry(monkeypatch, tmp_path):
+    lidar = {'sensors.lidar.main.topic': '/points', 'sensors.lidar.main.frame': 'lidar'}
+    with pytest.raises(bringup.BringupError) as error:
+        launch(monkeypatch, robot_file(tmp_path, lidar))
+    text = str(error.value)
+    assert 'robot.odometry.topic, world_frame, body_frame, rate_hz' in text
+    assert 'robot.odometry.watch: false' in text
+
+
+@template_only
+def test_the_template_runs_unwatched_only_when_the_robot_file_says_so(monkeypatch, tmp_path):
+    values = {
+        'sensors.lidar.main.topic': '/points',
+        'sensors.lidar.main.frame': 'lidar',
+        'odometry.watch': False,
+    }
+    options, _ = launch(monkeypatch, robot_file(tmp_path, values))
+    assert options.odometry == 'external'
+
+
+@template_only
 def test_the_filled_template_launches_without_the_external_packages(monkeypatch, tmp_path):
     filled = {
         'sensors.lidar.main.topic': '/points',
         'sensors.lidar.main.frame': 'lidar',
         'odometry.topic': '/odom_estimate',
+        'odometry.rate_hz': 20.0,
         'odometry.world_frame': 'odom_estimate',
         'odometry.body_frame': 'body_estimate',
     }

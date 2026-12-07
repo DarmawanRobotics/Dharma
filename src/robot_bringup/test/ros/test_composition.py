@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 import pytest
 import yaml
 
-from dharma_bringup import bringup, launch, stack, testing
+from dharma_bringup import bringup, launch, stack, testing, wiring
 from dharma_bringup.params import node_sections
 from dharma_utils.robot import MEASURED
 
@@ -323,12 +323,26 @@ def check_robot_file(robot_file: str) -> None:
         return
     unset = [f'robot.{name}' for name in MEASURED if given.get(f'robot.{name}') is None]
     if not unset:
-        bringup.robot_profile(robot_file)  # measured: the launch takes it
+        check_odometry(bringup.robot_profile(robot_file))  # measured: the launch takes it
         return
     with pytest.raises(bringup.BringupError, match='measured') as error:
         bringup.robot_profile(robot_file)
     missing = [name for name in unset if name not in str(error.value)]
     assert missing == [], 'the error names every field that must be measured'
+
+
+def check_odometry(profile) -> None:
+    """Fail unless the robot launch watches the odometry or names every field it does not set."""
+    method = bringup.odometry_methods()[profile.odometry.method or 'external']
+    if method.preset:  # the preset writes what its estimator publishes
+        return
+    missing = wiring.unwatched_odometry(profile.odometry)
+    if not missing or not profile.odometry.watch:  # watched, or the explicit opt-out
+        wiring.check_watched(profile.odometry, method.name, method)
+        return
+    with pytest.raises(bringup.BringupError, match=r'robot\.odometry') as error:
+        wiring.check_watched(profile.odometry, method.name, method)
+    assert [n for n in missing if n not in str(error.value)] == [], 'names every empty field'
 
 
 def test_the_robot_file_is_measured_or_the_robot_launch_names_what_is_missing(tmp_path):

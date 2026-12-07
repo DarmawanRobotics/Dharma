@@ -168,16 +168,37 @@ def test_a_robot_without_an_imu_starts_the_estimator_without_the_still_gate(tmp_
     assert include_arguments(actions, 'dharma_odometry')['wait_still'] == 'false'
 
 
-def test_unwatched_odometry_is_named(template):
-    # external, no robot.odometry.topic or rate_hz: health would watch no odometry in silence
-    lines = notes(robot(robot_params=template, odometry='external'))
-    assert any(n.startswith('WARNING') and 'robot.odometry.rate_hz' in n for n in lines), lines
+def test_unwatched_external_odometry_stops_the_robot_launch(template):
+    # external, no robot.odometry.topic, rate_hz or frames: nothing would watch the odometry
+    gap = r'odometry external: .*outside the stack.*topic, world_frame, body_frame, rate_hz'
+    with pytest.raises(bringup.BringupError, match=gap) as error:
+        robot(robot_params=template, odometry='external')
+    assert 'robot.odometry.watch: false' in str(error.value)
+
+
+def test_unwatched_odometry_runs_only_when_the_robot_file_says_so(template, tmp_path):
+    data = bringup.load_params(template)
+    data['/**']['ros__parameters']['robot']['odometry']['watch'] = False
+    lines = notes(robot(robot_params=write(tmp_path / 'opt_out.yaml', data), odometry='external'))
+    opt_out = [n for n in lines if n.startswith('WARNING robot.odometry.watch is false')]
+    assert len(opt_out) == 1 and 'topic, world_frame, body_frame, rate_hz empty' in opt_out[0]
+    assert any('health watches no odometry' in n or 'robot.odometry.rate_hz' in n for n in lines)
+
+
+def test_a_robot_file_that_writes_the_external_outputs_launches(template, tmp_path):
+    data = bringup.load_params(template)
+    data['/**']['ros__parameters']['robot']['odometry'].update(
+        {'topic': '/vendor/odom', 'rate_hz': 50.0, 'world_frame': 'w', 'body_frame': 'b'}
+    )
+    actions = robot(robot_params=write(tmp_path / 'filled.yaml', data), odometry='external')
+    assert '/vendor/odom:40.0' in health(actions)['sensors']['topics']
+    assert not [n for n in notes(actions) if 'robot.odometry.watch' in n], notes(actions)
 
 
 def test_an_estimator_without_a_preset_needs_its_outputs_in_the_robot_file(
     template, no_preset_method
 ):
-    gap = r'odometry my_lio: .*no preset.*robot\.odometry\.topic, world_frame, body_frame'
+    gap = r'odometry my_lio: .*no preset.*robot\.odometry\.topic, world_frame, body_frame, rate'
     with pytest.raises(bringup.BringupError, match=gap):
         robot(robot_params=template, odometry=no_preset_method)
 
@@ -186,7 +207,12 @@ def test_a_registered_method_without_a_preset_writes_what_it_publishes(template,
     """A method descriptor's publishes stand in for the preset's robot.odometry outputs."""
     outputs = {'topic': '/my_lio/odom', 'world_frame': 'my_init', 'body_frame': 'my_body'}
     register(monkeypatch, my_lio(publishes=outputs))
-    actions = robot(robot_params=template, odometry='my_lio')
+    with pytest.raises(bringup.BringupError, match=r'robot\.odometry\.rate_hz'):
+        robot(robot_params=template, odometry='my_lio')  # the rate is the robot file's
+    data = bringup.load_params(template)
+    data['/**']['ros__parameters']['robot']['odometry']['rate_hz'] = 10.0
+    rated = write(Path(template).with_name('rated.yaml'), data)
+    actions = robot(robot_params=rated, odometry='my_lio')
     arguments = include_arguments(actions, 'dharma_odometry')
     assert arguments['method'] == 'my_lio'
     described = bringup.load_params(arguments['robot_params'])['/**']['ros__parameters']

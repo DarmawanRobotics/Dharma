@@ -45,6 +45,11 @@ follow [SemVer](https://semver.org).
   read the README, is gone. The defaults it stood for (`method` `external`, an empty
   `odom_topic`) are checked in `test/ros/test_launch.py`, which now also checks that the launch
   reads the method's preset.
+
+- `config/methods/external.yaml` says what the robot file must write for `external`:
+  `robot.odometry.topic`, `rate_hz` and, for `mode: bridge`, the frames (dharma_bringup's
+  `robot.launch.py` stops without them unless `robot.odometry.watch` is false).
+
 - `odometry.launch.py` starts the estimator its method's descriptor names instead of branching on
   `fast_lio`. `fast_lio` and `external` start the same nodes with the same parameters and
   defaults (`external` stays the default, `$ODOMETRY` still sets it), the preset comes from the

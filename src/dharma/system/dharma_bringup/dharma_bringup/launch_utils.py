@@ -105,9 +105,9 @@ def resolve(arg, package: str, sim: bool = False, outputs=None):
     if options.start_mapping and not options.site:
         raise bringup.BringupError('start_mapping:=true needs site:=<name>')
     written = bringup.merge_files(files)
-    data, derived, wired_params = written, [], None
+    data, derived, wired_params, unwatched_notes = written, [], None, []
     if not sim:  # the simulator is described by its own parameters
-        options, wired, wired_params, preset_nodes = wire(options, wired)
+        options, wired, wired_params, preset_nodes, unwatched_notes = wire(options, wired)
         derived = wiring.overridden(wired_params.params, written)
         data = bringup.merge(bringup.merge(preset_nodes, wired_params.params), written)
     unknown = bringup.unknown_sections(data, stack.known_sections())
@@ -137,6 +137,7 @@ def resolve(arg, package: str, sim: bool = False, outputs=None):
         ),
         *[LogInfo(msg=f'WARNING no node is called "{n}" (typo?)') for n in unknown],
         *[LogInfo(msg=f'WARNING {c} (the launch value counts)') for c in conflicts],
+        *[LogInfo(msg=f'WARNING {n}') for n in unwatched_notes],
         *[
             LogInfo(msg=f'WARNING {w}')
             for w in (wired_params.warnings if wired_params and options.health else [])
@@ -193,8 +194,9 @@ def wire(options: stack.Options, wired: stack.Wired):
     if under is not None:
         robot_params = bringup.write_params(wiring.robot_with_preset(robot, under))
     profile, sensors = bringup.robot_description(robot_params)
-    if preset is None and (method is None or method.estimator is not None):
-        no_preset(profile.odometry, options.odometry)
+    notes = []
+    if preset is None:  # no preset fills robot.odometry: the robot file must
+        notes = wiring.check_watched(profile.odometry, options.odometry, method)
     spec = wiring.read_preset(preset) if preset is not None else None
     wiring.check(profile, sensors, spec)
     out = wiring.derive(profile, sensors, spec)
@@ -203,7 +205,7 @@ def wire(options: stack.Options, wired: stack.Wired):
         arguments[spec.params_argument] = package_file(arguments[spec.params_argument])
     options = replace(options, robot_params=robot_params)
     wired = replace(wired, odometry_arguments=tuple(arguments.items()))
-    return options, wired, out, wiring.preset_nodes(preset) if preset else {}
+    return options, wired, out, wiring.preset_nodes(preset) if preset else {}, notes
 
 
 def method_preset(method) -> dict | None:
@@ -212,18 +214,6 @@ def method_preset(method) -> dict | None:
         return None
     path = share(method.package, *method.preset.split('/'))
     return bringup.load_params(path) if os.path.isfile(path) else None
-
-
-def no_preset(odometry, method: str) -> None:
-    """Raise BringupError unless the robot file writes what an estimator without a preset does."""
-    # Without them health watches no odometry and localization gets no estimator frames.
-    names = ('topic', 'world_frame', 'body_frame') if odometry.mode == 'bridge' else ('topic',)
-    missing = [n for n in names if not getattr(odometry, n)]
-    if missing:
-        raise bringup.BringupError(
-            f'odometry {method}: its method names no preset and publishes nothing, so set '
-            f'robot.odometry.{", ".join(missing)} in the robot file'
-        )
 
 
 def package_file(value: str) -> str:
