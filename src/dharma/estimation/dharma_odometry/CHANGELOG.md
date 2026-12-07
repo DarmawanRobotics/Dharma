@@ -31,7 +31,7 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   under a namespace; before, a namespaced node got none of them. A reader of these files looks
   for the new keys. Foxy matches only `/**` and a node's full name, so on Foxy
   `odometry.launch.py` hands every node, the `wait_still` gate (at the root namespace) included,
-  its own `/**` copy of each parameter file (defaults, robot, params, site) with the node's
+  its own `/**` copy of each parameter file (defaults, preset, robot, params, site) with the node's
   `/**/<node>` sections resolved in file order. The launch arguments are written under the
   node's full name, so they still win on Foxy. Needs dharma_utils with the per-node Foxy copies
   of `ros.launch.parameters` (dharma_utils #28).
@@ -56,12 +56,14 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   section 2.4). The `preset` section says which node and parameters take the LiDAR and IMU
   topics, the input type `config/fast_lio.yaml` expects, one LiDAR and an IMU needed; the `/**`
   section gives `robot.odometry` (`mode: bridge`, `/Odometry` at 10 Hz, `camera_init -> body`,
-  `/cloud_registered_body`). Installed with the package; nothing reads it yet.
+  `/cloud_registered_body`). `odometry.launch.py` loads it for `method:=fast_lio` (see
+  Breaking).
 - Restart rules as parameters of `odometry_monitor_node`, so the restart detector follows the
-  estimator: `restart.at_origin` (default `true`, as before) makes a pose back at the origin
+  estimator: `restart.at_origin` (default `false`, see Breaking) makes a pose back at the origin
   after a gap or a jump a restart; `restart.after_gap` (default `false`) makes any pose after a
   gap of `restart.gap_sec` a restart, for an estimator that starts over wherever it is. The
-  FAST-LIO preset sets both in an `odometry_monitor_node` section. No change with the defaults.
+  FAST-LIO preset sets both in an `odometry_monitor_node` section (`at_origin` on, as FAST-LIO
+  ran before).
 - `console.py` (entry point `dharma.console`): the nodes and their configurations for the
   Dharma console's menuconfig (dharma_console).
 - Trip meter in `odometry_monitor_node`: `odometry/trip` (`TripStatus`, latched) with the
