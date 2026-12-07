@@ -27,9 +27,16 @@ def _nodes(context):
         output='screen',
         respawn=True,
         respawn_delay=1.0,
-        # [defaults, robot_params, params_file, use_sim_time]; the argument also goes under
-        # the node's name: on Foxy only that beats the defaults file's section
-        parameters=dl.parameters(NODE, defaults, files, use_sim_time=arg('use_sim_time')),
+        # [defaults, robot_params, params_file, use_sim_time]; '/**/<node>' sections reach the
+        # node in any namespace; Foxy matches only '/**' and the full name, so there each file
+        # becomes a copy for this node; the argument also goes under the full name
+        parameters=dl.parameters(
+            NODE,
+            defaults,
+            files,
+            use_sim_time=arg('use_sim_time'),
+            namespace=dl.node_namespace(context),  # the one PushRosNamespace set, '' at the root
+        ),
         remappings=[('cmd_vel', cmd_vel)] if cmd_vel else [],
         ros_arguments=['--log-level', arg('log_level') or 'info'],
     )

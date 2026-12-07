@@ -85,6 +85,18 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- The control mux runs under a namespace: `config/control_params.yaml` keys its section
+  `/**/control_mux_node`, and `control.launch.py` passes the namespace `PushRosNamespace` set to
+  `dharma_utils.ros.launch.parameters`, so a mux launched as `/<namespace>/control_mux_node`
+  reads the defaults on Foxy, Humble and Jazzy (on Foxy through a copy of each file for the
+  node). Before, a mux in a namespace got none of them. The defaults start with an empty `/**`
+  section, so a `/**/control_mux_node` entry of any file wins over a `/**` entry (the robot
+  profile's `robot.*`) whatever the file order. Launched at the root, the values are the same as
+  before, except that a `/**` entry no longer changes a value the defaults set under the node
+  (before, on Humble and Jazzy, it did). Tools that read the defaults by section name must use
+  the `/**/control_mux_node` key. An override belongs under the node's full name
+  (`/robot1/control_mux_node`; the bare name at the root). On Foxy, a file that names the mux
+  both as `/**/control_mux_node` and by its full name in the namespace stops the launch.
 - `package.xml` declares what the package imports: `ament_index_python` (launch) and
   `python3-yaml` (launch test). A test (`check_manifest` of dharma_utils) compares the imports
   with `package.xml`.
