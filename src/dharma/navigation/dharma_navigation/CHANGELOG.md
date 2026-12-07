@@ -83,10 +83,14 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   route keep the heading until the robot is in position, then turn in place (owner decision
   2026-12-07, option b): turning on the way swung the side that leads the translation into the
   blind rear, so on an L route whose goal faces across the last leg an omni robot with a blind rear
-  quarter stopped `BLOCKED` 13 to 21 cm short of the goal. It now reaches the goal, with the body
-  never more than `blind.turn_margin_m` (plus 1 cm of sampling) into the blind rear (test
-  `test_with_a_blind_rear_the_l_route_reaches_the_goal_within_the_margin`). With a full scan the
-  approach turns while it moves, as before. `0.0` keeps the strict rule, which stops it `BLOCKED`. A
+  quarter stopped `BLOCKED` 13 to 21 cm short of the goal. The follower now reaches the goal, with
+  the body never more than `blind.turn_margin_m` (plus 1 cm of sampling) into the blind rear (test
+  `test_with_a_blind_rear_the_l_route_reaches_the_goal_within_the_margin`), and an omni robot that
+  starts beside the route facing across it walks onto it before it turns (test
+  `test_with_a_blind_rear_an_omni_robot_walks_onto_the_route_before_it_turns`). This is the
+  follower alone: the control mux still stops AUTO on such a scan (see above), so on a robot the
+  route is driven only with the matching change of dharma_control. With a full scan the approach
+  turns while it moves, as before. `0.0` keeps the strict rule, which stops it `BLOCKED`. A
   command whose braking distance is shorter than the gap to the unseen points plus one step (8 cm)
   has its translation also checked straight over those 8 cm, so a slow reverse (0.09 m/s or less)
   no longer creeps into a blind rear. A turn refused for such a sector stalls the follower, which
