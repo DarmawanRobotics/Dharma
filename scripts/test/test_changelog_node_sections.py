@@ -30,15 +30,14 @@ def test_on_foxy_the_entry_names_the_per_node_copies_of_dharma_utils():
     assert 'dharma_utils.ros.launch.parameters()' in entry
 
 
-def test_on_foxy_only_wait_still_is_named_for_the_root():
+def test_on_foxy_wait_still_takes_the_per_node_copies_too():
     entry = node_key_entry()
-    # dharma_bringup #12 writes no bare <node> section: it names only wait_still's section
-    # /odometry_gate (through defaults_file); other processes outside parameters() get nothing.
+    # dharma_odometry #25: the gate (wait_still, node odometry_gate) gets its files through
+    # dharma_utils.ros.launch.parameters() too, so no process of the stack is left out on Foxy.
     assert 'bare `<node>`' not in entry
-    assert '`wait_still` (node `odometry_gate`)' in entry
-    assert '`/odometry_gate`' in entry
-    assert '`dharma_utils.ros.launch.defaults_file()`' in entry
-    assert 'other than `wait_still`, is not covered on Foxy' in entry
+    assert 'the odometry gate `wait_still` among them (dharma_odometry #25)' in entry
+    assert 'other than `wait_still`' not in entry
+    assert 'A process that reads the file outside `parameters()` is not covered on Foxy' in entry
 
 
 def test_the_entry_lines_fit_100_columns():
