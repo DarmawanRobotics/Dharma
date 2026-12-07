@@ -98,3 +98,10 @@ def test_the_breaking_entry_says_how_to_move_off_leg_kilo():
     entry = text.split('`method:=leg_kilo`', 1)
     assert len(entry) == 2, 'no [Unreleased] entry names method:=leg_kilo'
     assert 'method:=external' in entry[1][:600], 'the entry gives no migration'
+
+
+def test_the_leg_kilo_migration_sets_the_topic_external_has_no_default_for():
+    text = ' '.join(unreleased().split())
+    entry = text.split('`method:=leg_kilo`', 1)[1].split(' - ', 1)[0]
+    assert 'odom_topic' in entry, 'method:=external watches nothing unless odom_topic is set'
+    assert 'restart.at_origin' in entry, 'the migration leaves out the origin restart rule'

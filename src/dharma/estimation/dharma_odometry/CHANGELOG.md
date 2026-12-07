@@ -58,8 +58,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   `leg_kilo_config_file` and `leg_kilo_viewer` and `config/leg_kilo.yaml` are gone, and CI no
   longer skips the `legkilo` rosdep key. Migration: switch to `method:=fast_lio`, or start
   Leg-KILO (or any other estimator) from your own launch file and pass `method:=external`, so
-  this launch runs only the monitor on its `/Odometry`; the `wait_still` gate then does not hold
-  that estimator.
+  this launch runs only the monitor. `external` has no preset and `odom_topic` defaults to empty
+  (see Breaking), so set `odometry_monitor_node.odom_topic` to the estimator's output in the
+  robot or params file, and `restart.at_origin: true` if it restarts at the identity pose;
+  without `odom_topic` the monitor reports `LOST`. The `wait_still` gate does not hold that
+  estimator.
 
 ### Added
 
