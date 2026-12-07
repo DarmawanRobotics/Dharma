@@ -172,3 +172,12 @@ def test_subscription_without_event_handlers(ros):
         assert list(quiet.event_handlers) == []
     finally:
         node.destroy_node()
+
+
+def test_collector_subscription_has_no_event_handlers(ros):
+    node = rclpy.create_node('compat_quiet_collector')
+    try:
+        collector = Collector(node, String, 'quiet')
+        assert list(collector.subscription.event_handlers) == []
+    finally:
+        node.destroy_node()
