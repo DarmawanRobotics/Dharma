@@ -202,6 +202,37 @@ def test_shipped_files_use_no_old_docking_name(name):
     assert sorted(set(params) & set(RENAMED)) == []
 
 
+def retired_tag_keys(file: Path) -> list[str]:
+    """Return 'node: parameter' for every tag.frame, tag.frames or ids the file sets."""
+    found = []
+    for node, section in bringup.load_params(str(file)).items():
+        for name in bringup.flatten(section.get('ros__parameters', {})):
+            if any(f'.{name}'.endswith(f'.{key}') for key in ('tag.frame', 'tag.frames', 'ids')):
+                found.append(f'{node}: {name}')
+    return found
+
+
+@pytest.mark.parametrize('name', ['stack.yaml', 'sim.yaml'])
+def test_shipped_files_set_no_tag_frame_or_ids(name):
+    # A site's tags.json names each tag's id and frame; no node takes them from a file.
+    assert retired_tag_keys(CONFIG / name) == []
+
+
+@pytest.mark.parametrize(
+    'values',
+    [
+        {'tag': {'frame': 'dock_tag'}},
+        {'tag': {'frames': ['dock_tag']}},
+        {'ids': [7]},
+        {'tag': {'ids': [7]}},
+    ],
+)
+def test_the_tag_check_finds_a_file_that_sets_them(tmp_path, values):
+    product = tmp_path / 'stack.yaml'
+    product.write_text(yaml.safe_dump({stack.DOCKING_NODE: {'ros__parameters': values}}))
+    assert len(retired_tag_keys(product)) == 1
+
+
 def sim_docking(bringup_file: Path) -> bool:
     """Return whether sim.launch.py starts docking_node with bringup_file, as sim() resolves it."""
     try:
