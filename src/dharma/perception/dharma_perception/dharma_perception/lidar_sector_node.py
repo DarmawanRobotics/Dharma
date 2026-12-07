@@ -46,7 +46,8 @@ class LidarSectorNode(DharmaNode):
         self.input = self._adapter(self.input_type)
         self.base = self.robot.frames.base
         self._last_ok = time.monotonic()
-        self.tf.static(self.base, self.config.input.frame)  # start listening now
+        if self.config.input.frame:
+            self.tf.static(self.base, self.config.input.frame)  # start listening now
         self._front_pub = self.create_publisher(SectorScan, 'perception/sector_scan', COMMAND)
         self._safety_pub = (
             self.create_publisher(SectorScan, 'perception/safety_scan', COMMAND)
@@ -180,6 +181,12 @@ class LidarSectorNode(DharmaNode):
 
     def _process(self, cloud: Cloud):
         frame_id, stamp = cloud.frame_id or self.config.input.frame, cloud.stamp
+        if not frame_id:
+            self.log.warning(
+                'cloud without a frame and input.frame is not set, scans BLOCKED', throttle=2.0
+            )
+            self._publish(stamp, self.pipeline.blocked('no sensor frame'))
+            return
         mount = self.tf.static(self.base, frame_id)
         if mount is None:
             self.log.warning(

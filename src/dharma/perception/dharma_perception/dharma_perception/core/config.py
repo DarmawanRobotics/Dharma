@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from dharma_utils.config import nested, param
 
 LEVEL_SOURCES = ('tf', 'none')
+LIVOX_TYPES = ('livox', 'livox_custom')  # on input.livox_topic; other adapters: pointcloud_topic
 
 
 @dataclass(frozen=True)
@@ -14,15 +15,15 @@ class InputConfig:
     """Where the points come from."""
 
     type: str = param(
-        'livox',
+        '',
         live=False,
         doc='input adapter: livox_custom (or livox), pointcloud2, laserscan, or a registered one',
     )
-    livox_topic: str = param('livox/lidar', live=False, doc='Livox CustomMsg topic')
+    livox_topic: str = param('', live=False, doc='Livox CustomMsg topic (livox_custom)')
     pointcloud_topic: str = param(
-        '/cloud_registered_body', live=False, doc='PointCloud2 topic (frame fixed to the robot)'
+        '', live=False, doc='PointCloud2 or LaserScan topic (frame fixed to the robot)'
     )
-    frame: str = param('livox_frame', live=False, doc='sensor frame when the header has none')
+    frame: str = param('', live=False, doc='sensor frame when the header has none')
     timeout_sec: float = param(
         0.5,
         min=0.05,
@@ -31,6 +32,13 @@ class InputConfig:
         live=False,
         doc='no usable cloud for this long: every sector is published BLOCKED',
     )
+
+    def validate(self) -> list[str]:
+        """Return the values the robot must name: the adapter and the topic it reads."""
+        if not self.type:
+            return ['type is not set: name the adapter (livox_custom, pointcloud2, laserscan)']
+        topic = 'livox_topic' if self.type in LIVOX_TYPES else 'pointcloud_topic'
+        return [] if getattr(self, topic) else [f'{topic} is not set (the {self.type} input)']
 
 
 @dataclass(frozen=True)

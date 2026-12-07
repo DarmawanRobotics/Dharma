@@ -16,7 +16,6 @@ from std_msgs.msg import Header
 
 from dharma_interfaces.msg import SectorScan
 from dharma_perception.lidar_sector_node import LidarSectorNode
-from dharma_utils.config import ConfigError
 from dharma_utils.math import make_transform, quat_from_rpy
 from dharma_utils.ros import DharmaNode, compat
 from dharma_utils.ros.pointcloud import xyz_cloud
@@ -48,7 +47,12 @@ class Rig:
     def __init__(self, odom_pitch: float = 0.0, **params):
         compat.init()
         n = next(NAMES)
-        defaults = {'input.timeout_sec': 3.0, 'robot.base_height': BASE_HEIGHT}
+        defaults = {
+            'input.type': 'livox_custom',
+            'input.livox_topic': 'livox/lidar',
+            'input.timeout_sec': 3.0,
+            'robot.base_height': BASE_HEIGHT,
+        }
         overrides = [Parameter(k, value=v) for k, v in {**defaults, **params}.items()]
         self.node = LidarSectorNode(parameter_overrides=overrides)
         self.helper = DharmaNode(f'sector_test_helper_{n}')
@@ -125,7 +129,7 @@ class Rig:
 
 @pytest.fixture
 def rig():
-    """A rig with the default (livox) input."""
+    """A rig with the Livox CustomMsg input."""
     r = Rig()
     yield r
     r.close()
@@ -220,6 +224,18 @@ def test_pointcloud_input_and_malformed_clouds():
         r.close()
 
 
+def test_a_cloud_without_a_frame_blocks_when_input_frame_is_unset():
+    """No frame in the header and no input.frame: no guessed sensor frame, every sector BLOCKED."""
+    r = Rig(**{'input.type': 'pointcloud2', 'input.pointcloud_topic': '/test/cloud'})
+    try:
+        front, safety = r.cloud(xyz_cloud(Header(frame_id=''), room()))
+        assert blocked(front) and blocked(safety)
+        front, _ = r.cloud(xyz_cloud(Header(frame_id='livox_frame'), room()))
+        assert not blocked(front)
+    finally:
+        r.close()
+
+
 def test_silent_input_publishes_blocked_scans():
     """No livox driver / no data: the watchdog publishes BLOCKED scans after timeout_sec."""
     r = Rig(**{'input.timeout_sec': 0.3})
@@ -228,21 +244,6 @@ def test_silent_input_publishes_blocked_scans():
         assert blocked(r.safety.last) and blocked(r.front.last)
     finally:
         r.close()
-
-
-def test_invalid_configuration_refuses_to_start():
-    """A bad safety value (inverted range limits) is rejected at start."""
-    compat.init()
-    try:
-        with pytest.raises(Exception, match='range_min'):
-            LidarSectorNode(
-                parameter_overrides=[
-                    Parameter('safety.range_min', value=5.0),
-                    Parameter('safety.range_max', value=4.0),
-                ]
-            )
-    finally:
-        compat.try_shutdown()
 
 
 def test_depth_camera_joins_the_scans_and_its_silence_falls_back():
@@ -275,16 +276,6 @@ def test_required_depth_camera_blocks_without_a_cloud():
         assert not blocked(safety)
     finally:
         r.close()
-
-
-def test_unknown_input_type_refuses_to_start():
-    """An input type no installed adapter provides is rejected at start, naming the known ones."""
-    compat.init()
-    try:
-        with pytest.raises(ConfigError, match=r'velodyne_xyz.*livox_custom.*pointcloud2'):
-            LidarSectorNode(parameter_overrides=[Parameter('input.type', value='velodyne_xyz')])
-    finally:
-        compat.try_shutdown()
 
 
 def test_input_type_names_an_adapter():

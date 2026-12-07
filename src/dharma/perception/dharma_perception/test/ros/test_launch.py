@@ -192,9 +192,9 @@ def test_a_namespaced_node_reads_the_defaults(launch, monkeypatch, namespace, fo
     sector = actions['lidar_sector_node']
     if namespace:
         assert sector.node_name == dl.full_name('lidar_sector_node', namespace)
-    names = ('input.type', 'front.num_sectors', 'use_sim_time')
+    names = ('input.timeout_sec', 'front.num_sectors', 'use_sim_time')
     assert effective(sector, 'lidar_sector_node', names) == {
-        'input.type': 'livox',
+        'input.timeout_sec': 0.5,
         'front.num_sectors': 32,
         'use_sim_time': True,
     }
