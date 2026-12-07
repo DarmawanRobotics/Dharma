@@ -175,3 +175,22 @@ def test_lookup_lists_the_registered_methods():
         registry.lookup('lio_sam', found, 'odometry')
     with pytest.raises(MethodError, match='registered: none'):
         registry.lookup('x', {})
+
+
+def test_discover_reads_the_index_once_per_prefix_path(monkeypatch, tmp_path):
+    from ament_index_python import resources
+
+    reads = []
+    monkeypatch.setattr(resources, 'get_resources', lambda kind: reads.append(kind) or {})
+    registry._discover.cache_clear()
+    try:
+        monkeypatch.setenv('AMENT_PREFIX_PATH', str(tmp_path))
+        assert registry.discover() == {}
+        registry.discover()['x'] = None  # a copy: the cache stays as read
+        assert registry.discover() == {}
+        assert len(reads) == 1
+        monkeypatch.setenv('AMENT_PREFIX_PATH', f'{tmp_path}:/opt/other')
+        registry.discover()
+        assert len(reads) == 2  # another prefix path is read again
+    finally:
+        registry._discover.cache_clear()

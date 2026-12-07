@@ -123,6 +123,8 @@ versions follow [SemVer](https://semver.org).
   `test_brake_drive.py`, `test_brake_test.py` and `test_ci_dev_image.py`. The behaviour they
   stood for is tested in the packages; the removed `tag.frame` of `docking_node` is checked in
   the new `scripts/test/test_docking_tag.py`.
+- `dharma_odometry` reads the odometry method registry once per process (per
+  `AMENT_PREFIX_PATH`) instead of at every lookup.
 
 ### Fixed
 

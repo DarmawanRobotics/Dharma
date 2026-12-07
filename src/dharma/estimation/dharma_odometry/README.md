@@ -289,7 +289,8 @@ data_files = (
 
 or with CMake: `ament_index_register_resource(dharma_odometry_methods CONTENT "config/methods")`
 plus an `install(DIRECTORY config DESTINATION share/${PROJECT_NAME})`.
-`dharma_odometry.methods.discover()` returns the registry (name -> `Method`); the bringup checks
+`dharma_odometry.methods.discover()` returns the registry (name -> `Method`), read once per
+process and `AMENT_PREFIX_PATH`; the bringup checks
 `odometry:=` and `robot.odometry.method` against the same names.
 
 ## Build

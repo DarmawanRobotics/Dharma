@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import functools
 import os
 import re
 
@@ -229,6 +230,13 @@ def resource_lines(content: str) -> list[str]:
 
 def discover() -> dict:
     """Return name -> Method of every package that registers methods in the ament index."""
+    # read once per process and AMENT_PREFIX_PATH: the launch and the bringup ask often
+    return dict(_discover(os.environ.get('AMENT_PREFIX_PATH', '')))
+
+
+@functools.lru_cache(maxsize=None)
+def _discover(_prefix_path: str) -> dict:
+    """Return the registry of the ament index of a prefix path (a failure is not cached)."""
     from ament_index_python.resources import get_resource, get_resources
 
     entries = []

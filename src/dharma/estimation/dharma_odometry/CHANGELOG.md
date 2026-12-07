@@ -43,6 +43,9 @@ follow [SemVer](https://semver.org).
 - README: Build describes the code layout (pure `core/`, thin `DharmaNode` wrappers), moved from
   the removed `docs/README.md`.
 - The short `docs/README.md` is removed: it repeated this README, whose header no longer links it.
+- `dharma_odometry.methods.discover()` reads the ament index once per process and
+  `AMENT_PREFIX_PATH` and returns a copy; the launch file and the bringup ask for the registry
+  several times per start. A broken descriptor is not cached and fails every call.
 - The tests check behaviour, not prose: `test/unit/test_changelog.py` is now
   `test/unit/test_shipped.py` without its CHANGELOG checks, and `test/unit/test_docs.py`, which
   read the README, is gone. The defaults it stood for (`method` `external`, an empty
