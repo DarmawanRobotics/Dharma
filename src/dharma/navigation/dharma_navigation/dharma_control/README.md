@@ -101,8 +101,10 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   whose braking arc would take the body into a sector without data is stopped as a whole: the
   side of the body that leads the translation never enters one, and elsewhere a turn may swing
   the body, its corners above all, up to `blind.turn_margin_m` (0.10 m, per robot) into one.
-  With the rear silent AUTO drives forward and turns but does not back up; the field reports
-  BLIND while it does. REMOTE: the fastest point of the body is capped at
+  With the rear silent AUTO drives forward and turns but does not back up, at any speed: a
+  command whose braking distance is shorter than the gap to the unseen points plus one step
+  (8 cm) also has its translation checked straight over those 8 cm. The field reports BLIND
+  while it does. REMOTE: the fastest point of the body is capped at
   `field.remote_degraded_speed`, and with `field.in_remote` a sector without fresh data counts
   as blocked: the robot translates only toward sectors it sees, and it turns in place only
   while no corner of the body swings into such a sector (the yaw rate is limited as if an

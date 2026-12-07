@@ -83,3 +83,11 @@ def test_a_fully_blind_or_stale_scan_still_stops_auto():
     assert (
         auto(Command(0.3, 0.0, 0.0), ScanView(ScanState.STALE, np.empty((0, 2)))).command == ZERO
     )
+
+
+@pytest.mark.parametrize('speed', [0.03, 0.05, 0.09])
+@pytest.mark.parametrize('margin', [0.10, 0.0])
+def test_slow_reversing_into_the_silent_side_is_refused_too(speed, margin):
+    """Its braking distance is shorter than the gap to the unseen points; it is refused anyway."""
+    assert auto(Command(-speed, 0.0, 0.0), REAR_SILENT, margin).command == ZERO
+    assert auto(Command(-speed, 0.0, 0.1), REAR_SILENT, margin).command == ZERO

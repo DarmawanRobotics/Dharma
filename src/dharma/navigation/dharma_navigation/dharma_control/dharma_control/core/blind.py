@@ -9,12 +9,14 @@ import numpy as np
 from dharma_control.core.arc import arc_poses
 from dharma_control.core.command import Command
 from dharma_control.core.scan import ScanView
+from dharma_control.core.sweep import swept_clearance
 from dharma_utils.robot import Footprint, Limits
 
 EPS = 1e-6
 GAP_M = 0.02  # unseen points start this far beyond the body edge
 STEP_M = 0.05  # between the unseen points along a ray
 ARC_STEPS = 24  # poses checked along the braking arc
+LEAD_M = GAP_M + STEP_M  # a slow translation is checked straight at least this far
 
 
 def sees_nothing(view: ScanView) -> bool:
@@ -61,4 +63,8 @@ def enters(footprint: Footprint, limits: Limits, cmd: Command, view: ScanView, m
         leading = local @ heading > 1e-9
         if np.any(inside & leading) or np.any(footprint.contains(local, -margin)):
             return True
+    # the unseen points start GAP_M beyond the body: a command braking within it would creep into
+    # them without end, so its translation is also checked straight over at least LEAD_M
+    if 0.0 < v * horizon < LEAD_M:
+        return swept_clearance(footprint, cmd.vx / v, cmd.vy / v, points) <= LEAD_M
     return False
