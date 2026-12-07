@@ -26,7 +26,7 @@ ros2 run rqt_robot_monitor rqt_robot_monitor
 | `tf:<parent>-><child>` | late (cause clock, load or stopped), ahead of the clock, gone; a required edge missing |                                          |
 | `system:*`             | temperature, memory, disk, load, CPU, Jetson GPU over the limit; **unreadable**        |                                          |
 | `clock:ntp` (optional) | `chronyc tracking` offset above the limit, not synchronized, command failed            |                                          |
-| `odometry:unwatched`   | `robot.odometry.watch: false`: the robot file opts out of the odometry watch           |                                          |
+| `odometry:unwatched`   | `robot.odometry.watch: false` and no odometry topic or `rate_hz` 0: nothing watched    |                                          |
 
 - **Stamps, not only rates.** Topics are subscribed raw and the header stamp is read from the
   serialized bytes (a point cloud is never deserialized). A 10 Hz topic with 2 s old stamps is
@@ -61,14 +61,17 @@ ros2 run rqt_robot_monitor rqt_robot_monitor
 
 ### Unwatched odometry
 
-With the rate at 0 or no odometry topic health has no rate or staleness rule for the odometry.
-`robot.launch.py` therefore stops while an estimator without a preset (`external`) leaves
-`robot.odometry.topic`, `rate_hz` or, for `mode: bridge`, `world_frame` or `body_frame` empty,
-naming them ([Robot Profile](Robot-Profile.md#unwatched-odometry)). A robot file that sets
-`robot.odometry.watch: false` runs anyway; health then logs
-`robot.odometry.watch is false: the odometry runs unwatched (...)` at start and reports
-`odometry:unwatched` as a WARN for as long as it runs, so `health/status` never reads OK. The
-warning is advisory: it does not lower `speed_scale`. It is not an error because an error stops
+With the rate at 0 or no odometry topic (`robot.odometry.topic`, else the driver's `odom_topic`)
+health has no rate or staleness rule for the odometry. `robot.launch.py` therefore stops while an
+estimator without a preset (`external`) leaves no odometry topic, `rate_hz` at 0 or, for
+`mode: bridge`, `world_frame` or `body_frame` empty, naming them
+([Robot Profile](Robot-Profile.md#unwatched-odometry)). A robot file that sets
+`robot.odometry.watch: false` runs anyway. `odometry:unwatched` means the odometry is really
+unwatched: health reports it only while `watch` is false and it has no odometry topic or the rate
+is 0. Then it logs `robot.odometry.watch is false: the odometry runs unwatched (...)` at start and
+reports a WARN for as long as it runs, so `health/status` never reads OK. An opt-out that still
+gives a topic and a rate (or a preset method such as `fast_lio`, whose preset writes them) is
+watched and reports nothing. The warning is advisory: it does not lower `speed_scale`. It is not an error because an error stops
 the robot, and the opt-out is the owner's explicit decision to drive that way.
 
 ## Speed scale

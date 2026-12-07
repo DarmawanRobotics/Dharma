@@ -39,22 +39,23 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
-- `docs/manual/tools/reference.py` finds the packages by their `package.xml` under `src/` (the
-  default `--src`) instead of a fixed list of folders from the time of one checkout per
-  repository. The parameter and interface tables, the stale diagram exports and the manual and
-  paper PDFs were rebuilt.
-
+- `make -C docs reference` (`docs/manual/tools/reference.py`) finds the packages by their
+  `package.xml` under `src/` (the default; `SRC` or `--src` names another folder) instead of a
+  fixed list of folders in separate checkouts next to the hub, which the stack no longer has. The
+  parameter and interface tables, the stale diagram exports and the manual and paper PDFs were
+  rebuilt.
 - **BREAKING** `robot.launch.py` no longer runs with the odometry unwatched. The template's
-  `config/robot.yaml` marks `odometry.topic`, `rate_hz`, `world_frame` and `body_frame` as
-  required: with `method: external` (or any method without a preset) an empty one, or a rate of
-  0, stops the launch and names them. Before, a product that filled only the LiDAR ran with no
+  `config/robot.yaml` marks `odometry.rate_hz`, `world_frame` and `body_frame` as required: with
+  `method: external` (or any method without a preset) a rate of 0, an empty frame (`mode: bridge`)
+  or no odometry topic (an empty `odometry.topic` falls back to the driver's `odom_topic`) stops
+  the launch and names them. Before, a product that filled only the LiDAR ran with no
   odometry rate or staleness rule in health and no estimator frames for localization, and only a
   launch warning said so. `robot.odometry.watch: false` (new, default `true`) is the explicit
-  opt-out: the launch logs it and health reports the standing warning `odometry:unwatched`.
-  `sim.launch.py` is unchanged: dharma_sim supplies the odometry. Migration: write the
-  estimator's topic, rate and frames into `config/robot.yaml`, or set `watch: false`. Docs:
-  Robot Profile (Unwatched odometry), Health, New Product from Template.
-
+  opt-out: the launch logs it, and health reports the standing warning `odometry:unwatched` while
+  it watches no odometry (no topic, or a rate of 0). `sim.launch.py` is unchanged: dharma_sim
+  supplies the odometry. Migration: write the estimator's rate, frames and (unless it is the
+  driver's) topic into `config/robot.yaml`, or set `watch: false`. Docs: Robot Profile
+  (Unwatched odometry), Health, New Product from Template.
 - The stack is in this repository: the 13 stack repositories (`dharma_utils`, `dharma_interfaces`,
   `dharma_odometry`, `dharma_localization`, `dharma_mapping`, `dharma_perception`,
   `dharma_navigation`, `dharma_health`, `dharma_bringup`, `dharma_console`, `dharma_bridge`,
@@ -70,9 +71,6 @@ versions follow [SemVer](https://semver.org).
   `src/dharma/navigation/dharma_navigation` and `src/dharma/navigation/dharma_control`, each with
   its own README, CHANGELOG and LICENSE like every other package; the repository README is folded
   into the `dharma_navigation` README and the repository CHANGELOG is the `dharma_navigation` one.
-- `make -C docs reference` (`docs/manual/tools/reference.py`) finds the packages in
-  `src/dharma` by default (`SRC` or `--src` names another stack folder) instead of in separate
-  checkouts next to the hub, which the stack no longer has.
 - One lint configuration and one CI at the root; `tooling/`, `scripts/sync_tooling.sh` and the
   per-package copies are gone. CI builds and tests every package on Foxy, Humble and Jazzy and
   clones nothing, so the `DHARMA_TOKEN` secret and its job are gone.
@@ -91,8 +89,8 @@ versions follow [SemVer](https://semver.org).
   `src/external`. Its `config/robot.yaml` describes a `pointcloud2` LiDAR with an empty `topic`
   and `frame` (the product writes in what its driver publishes; empty, they stop the launch,
   naming them), no IMU, and `external` odometry with an empty `topic`, `world_frame` and
-  `body_frame` (empty, these do not stop the launch: health only warns that it watches no
-  odometry). Before, it described a Livox Mid-360 with FAST-LIO, which needs
+  `body_frame` (see the `robot.launch.py` odometry entry above for what stops the launch).
+  Before, it described a Livox Mid-360 with FAST-LIO, which needs
   `livox_ros_driver2`, FAST_LIO and Livox-SDK2. A product with that robot writes the Livox and
   FAST-LIO values back in (the guide's Robot Profile page shows them).
 - The template starts no camera or tag detector: its `config/bringup.yaml` sets

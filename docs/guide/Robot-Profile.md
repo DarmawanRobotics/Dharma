@@ -125,9 +125,10 @@ check the analysis. The manual (chapter 3) has the full procedure and an example
 The same `robot:` block describes the robot's inputs: the driver's namespace and topics, the
 LiDAR and every IMU by name, and where odometry comes from. The template's `config/robot.yaml`
 names no vendor: a `pointcloud2` LiDAR whose `topic` and `frame` the product writes in (empty,
-they stop `robot.launch.py`, naming them), no IMU, and `external` odometry whose `topic`,
-`rate_hz`, `world_frame` and `body_frame` the product writes in (empty, they stop
-`robot.launch.py`, naming them: see [Unwatched odometry](#unwatched-odometry)). The example below is a robot with one Livox
+they stop `robot.launch.py`, naming them), no IMU, and `external` odometry whose
+`rate_hz`, `world_frame`, `body_frame` and `topic` (empty: the driver's `odom_topic`) the product
+writes in (empty, they stop `robot.launch.py`, naming them: see
+[Unwatched odometry](#unwatched-odometry)). The example below is a robot with one Livox
 Mid-360 and FAST-LIO, the driver under `/robot`; that robot needs Livox-SDK2 and the packages of
 `external.repos` (`scripts/setup.sh install livox external build`, not in the default install):
 
@@ -161,28 +162,28 @@ robot: # under /**: ros__parameters:, next to the profile above
     imu: main
 ```
 
-| Parameter                                             | Default                      | Meaning                                                                       |
-| ----------------------------------------------------- | ---------------------------- | ----------------------------------------------------------------------------- |
-| `driver.namespace`                                    | `robot`                      | namespace of the driver topics; may be empty                                  |
-| `driver.cmd_vel_topic`, `odom_topic`, `battery_topic` | `cmd_vel`, `odom`, `battery` | relative: under the namespace; `/x`: as written; empty: none (not cmd_vel)    |
-| `driver.cmd_vel_type`                                 | `twist`                      | `twist` or `twist_stamped`                                                    |
-| `sensors.lidars`                                      | none                         | the LiDAR's name: exactly one on `robot.launch.py` (none or several stop it)  |
-| `sensors.imus`                                        | none                         | names; no IMU: `[""]`                                                         |
-| `sensors.lidar.<name>.topic`, `frame`                 | required                     | cloud topic as the driver publishes it, TF frame of the points                |
-| `sensors.lidar.<name>.type`                           | `pointcloud2`                | input adapter (`pointcloud2`, `livox_custom`, `laserscan`)                    |
-| `sensors.lidar.<name>.frame_policy`                   | `check`                      | `check`: another header frame is rejected; `override`: the header is ignored  |
-| `sensors.lidar.<name>.rate_hz`                        | `10.0`                       | nominal scan rate                                                             |
-| `sensors.lidar.<name>.stamp`                          | `header`                     | `arrival`: the sensor clock is not synchronised                               |
-| `sensors.lidar.<name>.required`                       | `true`                       | not usable: every sector blocked; `false`: adds points, never blocks          |
-| `sensors.lidar.<name>.lowest_beam_deg`                | `0.0`                        | lowest beam in the sensor frame, for the near-field memory                    |
-| `sensors.imu.<name>.topic`, `frame`, `rate_hz`        | required, empty, `0.0`       | IMU topic, its frame (wins over the header), nominal rate (0: not watched)    |
-| `odometry.method`, `params_file`                      | empty                        | estimator preset the bringup starts (empty: none), its file (empty: preset's) |
-| `odometry.lidars`, `imu`                              | none, empty                  | the listed sensors the estimator reads                                        |
-| `odometry.mode`                                       | `bridge`                     | `bridge`, `tf` or `topic`: how odometry reaches localization                  |
-| `odometry.topic`, `rate_hz`                           | empty, `0.0`                 | the source's `nav_msgs/Odometry` and its nominal rate (required, see below)   |
-| `odometry.watch`                                      | `true`                       | `false`: run with the odometry unwatched (logged; health warns)               |
-| `odometry.world_frame`, `body_frame`, `urdf_frame`    | empty                        | bridge: the estimator's TF edge, and the URDF frame equal to its body         |
-| `odometry.cloud_topic`                                | empty                        | PointCloud2 for mapping and scan matching; empty: the LiDAR                   |
+| Parameter                                             | Default                      | Meaning                                                                         |
+| ----------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------- |
+| `driver.namespace`                                    | `robot`                      | namespace of the driver topics; may be empty                                    |
+| `driver.cmd_vel_topic`, `odom_topic`, `battery_topic` | `cmd_vel`, `odom`, `battery` | relative: under the namespace; `/x`: as written; empty: none (not cmd_vel)      |
+| `driver.cmd_vel_type`                                 | `twist`                      | `twist` or `twist_stamped`                                                      |
+| `sensors.lidars`                                      | none                         | the LiDAR's name: exactly one on `robot.launch.py` (none or several stop it)    |
+| `sensors.imus`                                        | none                         | names; no IMU: `[""]`                                                           |
+| `sensors.lidar.<name>.topic`, `frame`                 | required                     | cloud topic as the driver publishes it, TF frame of the points                  |
+| `sensors.lidar.<name>.type`                           | `pointcloud2`                | input adapter (`pointcloud2`, `livox_custom`, `laserscan`)                      |
+| `sensors.lidar.<name>.frame_policy`                   | `check`                      | `check`: another header frame is rejected; `override`: the header is ignored    |
+| `sensors.lidar.<name>.rate_hz`                        | `10.0`                       | nominal scan rate                                                               |
+| `sensors.lidar.<name>.stamp`                          | `header`                     | `arrival`: the sensor clock is not synchronised                                 |
+| `sensors.lidar.<name>.required`                       | `true`                       | not usable: every sector blocked; `false`: adds points, never blocks            |
+| `sensors.lidar.<name>.lowest_beam_deg`                | `0.0`                        | lowest beam in the sensor frame, for the near-field memory                      |
+| `sensors.imu.<name>.topic`, `frame`, `rate_hz`        | required, empty, `0.0`       | IMU topic, its frame (wins over the header), nominal rate (0: not watched)      |
+| `odometry.method`, `params_file`                      | empty                        | estimator preset the bringup starts (empty: none), its file (empty: preset's)   |
+| `odometry.lidars`, `imu`                              | none, empty                  | the listed sensors the estimator reads                                          |
+| `odometry.mode`                                       | `bridge`                     | `bridge`, `tf` or `topic`: how odometry reaches localization                    |
+| `odometry.topic`, `rate_hz`                           | empty, `0.0`                 | the source's `nav_msgs/Odometry` and its nominal rate (required, see below)     |
+| `odometry.watch`                                      | `true`                       | `false`: run with the odometry fields empty (logged; health warns if unwatched) |
+| `odometry.world_frame`, `body_frame`, `urdf_frame`    | empty                        | bridge: the estimator's TF edge, and the URDF frame equal to its body           |
+| `odometry.cloud_topic`                                | empty                        | PointCloud2 for mapping and scan matching; empty: the LiDAR                     |
 
 Rules the bringup checks at launch (each stops the launch and names the parameter):
 
@@ -233,17 +234,18 @@ above). `sim.launch.py` derives nothing; the simulator has its own parameters.
 ### Unwatched odometry
 
 Without a preset nothing but the robot file says what the estimator publishes. `robot.launch.py`
-therefore stops, naming the fields, while `odometry.topic` is empty, `odometry.rate_hz` is 0 or,
-for `mode: bridge`, `odometry.world_frame` or `odometry.body_frame` is empty. It does so for
+therefore stops, naming the fields, while there is no odometry topic (`odometry.topic` empty and
+no `driver.odom_topic`, its fallback), `odometry.rate_hz` is 0 or, for `mode: bridge`,
+`odometry.world_frame` or `odometry.body_frame` is empty. It does so for
 `external` and for any other method without a preset (a method's `publishes` counts as
 written; `rate_hz` is always the robot file's). The fields are required because with them empty
 health has no rate or staleness rule for the odometry and localization gets no estimator frames:
 the robot would drive with nothing watching its odometry.
 
 A robot that must run that way says so: `odometry.watch: false` is the explicit opt-out.
-`robot.launch.py` then starts, logs `WARNING robot.odometry.watch is false: the odometry runs
-unwatched (...)` naming the empty fields, and health reports `odometry:unwatched` as a standing
-warning ([Health](Health.md#unwatched-odometry)). `sim.launch.py` needs none of this: the simulated
+`robot.launch.py` then starts and logs `WARNING robot.odometry.watch is false: the odometry runs
+with ... empty` naming the empty fields. Health reports `odometry:unwatched` as a standing warning
+while it watches no odometry: no topic or a rate of 0 ([Health](Health.md#unwatched-odometry)). `sim.launch.py` needs none of this: the simulated
 robot of dharma_sim supplies the odometry.
 
 Both launch files take the driver topics from `robot.driver`: the control mux publishes
