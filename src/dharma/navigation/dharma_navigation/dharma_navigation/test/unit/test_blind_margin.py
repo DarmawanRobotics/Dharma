@@ -10,9 +10,10 @@ from rig import ROBOT, Rig, S, darken, is_zero, sector_scan
 from sim import noisy_route, route_of, straight_route
 
 from dharma_navigation.core.config.blind import BlindConfig
-from dharma_navigation.core.config.follower import FollowerConfig, SafetyConfig
+from dharma_navigation.core.config.follower import ApproachConfig, FollowerConfig, SafetyConfig
 from dharma_navigation.core.config.planner import PlannerConfig
 from dharma_navigation.core.controllers.base import Command
+from dharma_navigation.core.follower.approach import FinalApproach
 from dharma_navigation.core.follower.guard import MotionGuard
 from dharma_navigation.core.follower.state import ScanInput
 from dharma_navigation.core.planning.blind import starts_unseen
@@ -123,10 +124,21 @@ def round_the_corner(margin: float, unseen=REAR, controller='holonomic') -> Rig:
     return rig
 
 
-def test_the_margin_lets_a_holonomic_robot_with_a_blind_rear_turn_round_a_corner():
-    assert round_the_corner(0.0).pose.y < 0.5  # strict: its turn at the corner is refused
-    rig = round_the_corner(0.10)
-    assert rig.state is not S.OFF_PATH and rig.pose.y > 2.5
+@pytest.mark.parametrize('controller', ['holonomic', 'pure_pursuit'])
+def test_the_margin_lets_a_robot_with_a_blind_rear_turn_round_a_corner_to_the_goal(controller):
+    """The goal faces +x after a leg along +y: it drives there first, then turns in place."""
+    assert round_the_corner(0.0, controller=controller).state is S.BLOCKED  # strict: refused
+    rig = round_the_corner(0.10, controller=controller)
+    assert rig.state is S.GOAL_REACHED, rig.decisions[-1].report.message
+
+
+def test_with_a_blind_sector_an_omni_approach_turns_only_once_in_position():
+    approach, goal = FinalApproach(ApproachConfig(), True), Pose2D(3.0, 3.0, 0.0)
+    far, there = Pose2D(3.0, 2.8, 1.5), Pose2D(3.0, 2.99, 1.5)
+    assert approach.step(far, goal).command.wz != 0.0  # a full scan: both together, as before
+    held = approach.step(far, goal, turn_last=True).command
+    assert held.wz == 0.0 and held.vx > 0.0
+    assert approach.step(there, goal, turn_last=True).command.wz < 0.0
 
 
 def wedge(unseen) -> np.ndarray:

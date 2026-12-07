@@ -84,7 +84,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   distance is shorter than the gap to the unseen points plus one step (8 cm) has its
   translation also checked straight over those 8 cm, so a slow reverse (0.09 m/s or less) no
   longer creeps into a blind rear. A turn refused for such a sector stalls the follower, which
-  goes `BLOCKED` and replans instead of holding without a word. The follower's check of the control mux also compares
+  goes `BLOCKED` and replans instead of holding without a word. While the scan has such
+  sectors, an omni robot's final approach and its walk onto the route keep the heading until
+  the robot is in position, then turn in place: turning on the way swung the side that leads
+  the translation into the blind rear, so a goal facing across the last leg ended `BLOCKED`
+  13 to 20 cm short of it. The follower's check of the control mux also compares
   `blind.turn_margin_m` and logs an error when its own is wider than the mux's.
 - **Breaking:** `path_follower_node` and `docking_node` refuse to start on a robot nobody
   measured (S1). They declare the robot profile with `declare_robot(measured=True)`
