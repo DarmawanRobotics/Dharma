@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import pytest
+from stub_product import STUB
 from wiring_helpers import (
     DATA,
     ROBOT,
-    STUB,
     health,
     include_arguments,
     notes,

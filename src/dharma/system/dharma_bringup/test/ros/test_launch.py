@@ -8,54 +8,14 @@ from launch import LaunchContext
 from launch.actions import GroupAction, IncludeLaunchDescription, LogInfo, OpaqueFunction
 from launch.utilities import normalize_to_list_of_substitutions, perform_substitutions
 import pytest
+from stub_product import PRODUCT, PRODUCT_ROOT, STUB
 import yaml
 
 from dharma_bringup import bringup, launch_utils, params, stack
 from dharma_bringup import launch as product_launch
 from dharma_utils.config import entries
 
-PRODUCT = 'my_bringup'  # a stub product: its config/ is test/product/config
-PRODUCT_ROOT = Path(__file__).resolve().parents[1] / 'product'
 CONTRACT = {'params_file', 'robot_params', 'use_sim_time', 'log_level'}
-# dharma_health's defaults as the stub share serves them (config/health_params.yaml).
-HEALTH = {'sensors': {'topics': ['/livox/lidar:5.0', '/Odometry:8.0']}}
-SIM = {'world': '', 'scenario': '', 'rviz': 'false'}
-STUB = """from launch import LaunchDescription
-
-
-def generate_launch_description():
-    return LaunchDescription([])
-"""
-
-
-@pytest.fixture(autouse=True)
-def hermetic(monkeypatch):
-    """Unset the environment variables robot() reads, so the caller's environment is ignored."""
-    for variable, _, _ in launch_utils.ARGUMENTS.values():
-        if variable:
-            monkeypatch.delenv(variable, raising=False)
-
-
-@pytest.fixture
-def packages(tmp_path, monkeypatch):
-    """Serve the stub product from the test tree and the other packages from stub shares."""
-
-    def share(package, *path):
-        # The simulated robot of dharma_sim is the stub product's robot file.
-        if package == PRODUCT or (package, *path) == (stack.SIM[0], 'config', 'robot.yaml'):
-            return str(PRODUCT_ROOT.joinpath(*path))
-        root = tmp_path / 'share' / package
-        (root / 'launch').mkdir(parents=True, exist_ok=True)
-        target = root.joinpath(*path)
-        if package.startswith('dharma_') and target.suffix == '.py':
-            target.write_text(STUB)
-        if package == 'dharma_health' and target.name == 'health_params.yaml':
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(yaml.safe_dump({stack.HEALTH_NODE: {'ros__parameters': HEALTH}}))
-        return str(target)
-
-    monkeypatch.setattr(launch_utils, 'share', share)
-    return tmp_path
 
 
 def declared(description) -> dict:
@@ -257,21 +217,6 @@ def test_sim_launch_adds_the_simulator(packages):
     expected = data[stack.HEALTH_NODE]['ros__parameters']['nodes']['expected']
     assert '/sim_robot_node' in expected
     assert '/fastlio_mapping_node' not in expected
-
-
-@pytest.fixture
-def product_file(packages, monkeypatch):
-    """Serve config/bringup.yaml of the stub product from data written by the test."""
-    path = packages / 'bringup.yaml'
-    served = launch_utils.share
-
-    def share(package, *parts):
-        if package == PRODUCT and parts == ('config', 'bringup.yaml'):
-            return str(path)
-        return served(package, *parts)
-
-    monkeypatch.setattr(launch_utils, 'share', share)
-    return lambda data: path.write_text(yaml.safe_dump(data))
 
 
 def test_product_file_sets_the_namespace(product_file):

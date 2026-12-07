@@ -2,19 +2,9 @@
 
 from __future__ import annotations
 
-from test_launch import (
-    hermetic,
-    include_arguments,
-    merged_parameters,
-    packages,
-    product_file,
-    robot,
-    sim,
-)
+from test_launch import include_arguments, merged_parameters, robot, sim
 
 from dharma_bringup import stack
-
-__all__ = ['hermetic', 'packages', 'product_file']  # fixtures shared with test_launch.py
 
 
 def docking(actions) -> tuple:

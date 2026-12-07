@@ -5,12 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from stub_product import PRODUCT, PRODUCT_ROOT
 import yaml
 
 from dharma_bringup import bringup, launch_utils, stack
-
-PRODUCT = 'my_bringup'  # a stub product: its config/ is test/product/config
-PRODUCT_ROOT = Path(__file__).resolve().parents[1] / 'product'
 
 
 @pytest.fixture
