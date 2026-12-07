@@ -62,29 +62,27 @@ def test_the_changelog_does_not_call_the_preset_unread():
     assert 'nothing reads it' not in ' '.join(unreleased().split())
 
 
-def methods_without_preset() -> set:
+def launch_methods() -> tuple:
     text = (ROOT / 'launch' / 'odometry.launch.py').read_text()
-    methods = ast.literal_eval(re.search(r'(?m)^METHODS = (\(.*?\))', text).group(1))
+    return ast.literal_eval(re.search(r'(?m)^METHODS = (\(.*?\))', text).group(1))
+
+
+def methods_without_preset(methods) -> set:
     presets = ROOT / 'config' / 'presets'
     return {m for m in methods if m != 'external' and not (presets / f'{m}.yaml').is_file()}
 
 
-def test_the_breaking_entry_names_every_estimator_left_without_a_preset():
-    """An estimator without a preset loses the old defaults: the Breaking entry says so."""
-    breaking = unreleased().split('### Breaking', 1)[1].split('\n### ', 1)[0]
-    missing = {m for m in methods_without_preset() if f'method:={m}' not in breaking}
-    assert not missing, f'the Breaking entry does not name {missing}'
+def test_every_estimator_the_launch_offers_has_a_preset():
+    """Without a preset an estimator starts with empty topics: each one ships its preset."""
+    assert launch_methods(), 'the launch offers no estimator'
+    assert methods_without_preset(launch_methods()) == set()
 
 
-def test_the_readme_says_what_an_estimator_without_a_preset_must_set():
-    """The README section of such an estimator names the values the preset would give."""
-    readme = (ROOT / 'README.md').read_text()
-    for method in methods_without_preset():
-        marker = f'`method:={method}`'
-        assert marker in readme, f'the README never names {marker}'
-        section = readme.split(marker, 1)[1].split('\n## ', 1)[0]
-        for name in ('odom_topic', 'imu_topic', 'restart.at_origin'):
-            assert f'`{name}' in section, (method, name)
+def test_an_estimator_without_a_preset_is_caught():
+    """The guard above can fail: a method with no config/presets/<method>.yaml is reported."""
+    assert methods_without_preset(('fast_lio', 'external', 'no_such_estimator')) == {
+        'no_such_estimator'
+    }
 
 
 LEG_KILO = re.compile(r'leg[-_ ]?kilo', re.IGNORECASE)
