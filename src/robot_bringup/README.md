@@ -55,8 +55,11 @@ the arguments of `dharma_bringup`, every node the composition starts or configur
 its package (`dharma.console` entry points), the shipped files configure only known nodes and set
 nothing that equals the package default (except `RESTATED_ON_PURPOSE`), and `robot.launch.py`
 takes `config/robot.yaml` or names every measured field it does not set: the template's file
-stops the launch, a product's measured file passes. `test/test_style.py` checks the package
-conventions.
+stops the launch, a product's measured file passes. The simulator checks read the files that
+`dharma_bringup` merges for `sim.launch.py` (the product's `config/stack.yaml`, then
+dharma_sim's `config/stack.yaml`, then `config/sim.yaml`); without dharma_sim, or with a dharma_sim
+that ships no `config/stack.yaml`, they are skipped and the robot checks still run.
+`test/test_style.py` checks the package conventions.
 
 ```bash
 colcon build --packages-up-to robot_bringup && colcon test --packages-select robot_bringup

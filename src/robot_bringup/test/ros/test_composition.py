@@ -8,11 +8,13 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import xml.etree.ElementTree as ET
 
 import pytest
 import yaml
 
 from dharma_bringup import bringup, launch, stack, testing
+from dharma_bringup.params import node_sections
 from dharma_utils.robot import MEASURED
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -56,15 +58,43 @@ def console_nodes() -> dict[str, list[str]]:
 
 
 def sim_stack_file() -> str:
-    """Return dharma_sim's config/stack.yaml: the simulated robot's stack parameters."""
-    from ament_index_python.packages import get_package_share_directory
+    """Return dharma_sim's config/stack.yaml; skip the test when it is not installed."""
+    from ament_index_python import packages
 
-    return str(Path(get_package_share_directory(stack.SIM[0])) / 'config' / 'stack.yaml')
+    try:
+        share = Path(packages.get_package_share_directory(stack.SIM[0]))
+    except LookupError:  # a robot-only workspace: the simulator checks do not apply
+        pytest.skip(f'{stack.SIM[0]} is not installed: the simulator checks need it')
+    found = share / 'config' / 'stack.yaml'
+    if not found.is_file():
+        pytest.skip(f'{stack.SIM[0]} ships no config/stack.yaml: build a newer {stack.SIM[0]}')
+    return str(found)
 
 
 def sim_files() -> list[str]:
     """Return the stack files of sim.launch.py, in order: the product's, dharma_sim's, sim.yaml."""
     return [str(CONFIG / 'stack.yaml'), sim_stack_file(), str(CONFIG / 'sim.yaml')]
+
+
+def launched_sim_params(monkeypatch) -> dict:
+    """Return node -> section: what sim.launch.py merges, as dharma_bringup resolves it."""
+    from dharma_bringup import launch_utils
+
+    installed = launch_utils.share
+
+    def share(package, *parts):
+        return str(ROOT.joinpath(*parts)) if package == PACKAGE else installed(package, *parts)
+
+    monkeypatch.setattr(launch_utils, 'share', share)  # this checkout, installed or not
+    defaults = {name: default for name, (_, default, _) in launch_utils.ARGUMENTS.items()}
+    arg = {**defaults, 'robot_params': '', 'health': 'false'}.__getitem__  # health adds lists
+    options, _, _ = launch_utils.resolve(arg, PACKAGE, sim=True)
+    return node_sections(bringup.load_params(options.params_file))
+
+
+def test_sim_files_are_the_files_the_simulator_launch_merges(monkeypatch):
+    # The checks below read sim_files(): this pins it to what dharma_bringup really merges.
+    assert launched_sim_params(monkeypatch) == bringup.merge_files(sim_files())
 
 
 def package_defaults(below=()) -> dict:
@@ -107,11 +137,12 @@ def test_composition_node_names_match_the_packages():
     assert sorted(set(stack.known_sections()) - every) == []
 
 
-@pytest.mark.parametrize(('name', 'below'), [('stack.yaml', 0), ('sim.yaml', 2)])
-def test_shipped_overrides_differ_from_the_defaults(name, below):
+def check_overrides(name: str, below: int) -> None:
+    """Fail when config/<name> restates a default of the files below it (the first below)."""
     if not console_entries():
         pytest.skip('no dharma.console entry point: the stack is not built')
-    defaults = package_defaults(sim_files()[:below])  # sim.yaml comes after dharma_sim's file
+    below_files = sim_files()[:below] if below else []  # the robot side needs no dharma_sim
+    defaults = package_defaults(below_files)  # sim.yaml comes after dharma_sim's file
     if not defaults:
         pytest.skip('no dharma.console entry point: the stack is not built')
     allowed = {entry for file, entry in RESTATED_ON_PURPOSE if file == name}
@@ -119,6 +150,47 @@ def test_shipped_overrides_differ_from_the_defaults(name, below):
     assert testing.restated(overrides, defaults, allowed) == []
     # An allowed entry that no longer restates its default is stale: drop it from the list.
     assert sorted(allowed - set(testing.restated(overrides, defaults))) == []
+
+
+@pytest.mark.parametrize(('name', 'below'), [('stack.yaml', 0), ('sim.yaml', 2)])
+def test_shipped_overrides_differ_from_the_defaults(name, below):
+    check_overrides(name, below)
+
+
+def hide_package(monkeypatch, package: str) -> None:
+    """Make the ament index and the console entry points answer that package is not installed."""
+    from ament_index_python import packages
+
+    original = packages.get_package_share_directory
+    entries = [info for info in console_entries() if info['package'] != package]
+    monkeypatch.setitem(globals(), 'console_entries', lambda: entries)
+
+    def share(name, *args, **kwargs):
+        if name == package:
+            raise packages.PackageNotFoundError(name)
+        return original(name, *args, **kwargs)
+
+    monkeypatch.setattr(packages, 'get_package_share_directory', share)
+
+
+def test_without_dharma_sim_the_robot_checks_run_and_the_simulator_checks_skip(monkeypatch):
+    hide_package(monkeypatch, stack.SIM[0])  # a robot-only workspace, the M20 computer for one
+    check_overrides('stack.yaml', 0)  # the robot side reads no simulator file
+    with pytest.raises(pytest.skip.Exception, match=stack.SIM[0]):
+        sim_files()
+
+
+def test_a_dharma_sim_without_its_stack_file_skips_the_simulator_checks(monkeypatch, tmp_path):
+    from ament_index_python import packages
+
+    monkeypatch.setattr(packages, 'get_package_share_directory', lambda name: str(tmp_path))
+    with pytest.raises(pytest.skip.Exception, match=r'config/stack\.yaml'):
+        sim_files()  # an older dharma_sim: its share has no config/stack.yaml
+
+
+def test_the_package_declares_the_simulator_its_tests_read():
+    root = ET.parse(ROOT / 'package.xml').getroot()
+    assert stack.SIM[0] in {e.text for e in root.iter('test_depend')}
 
 
 @pytest.mark.parametrize('name', ['stack.yaml', 'sim.yaml'])
