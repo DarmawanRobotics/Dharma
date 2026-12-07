@@ -12,7 +12,7 @@ import yaml
 
 from dharma_sim.core.site_fixture import write_site
 from dharma_sim.core.world import World
-from dharma_sim.utils.files import DEFAULT_WORLD, ROBOT_FILE, SITES_DIR, resolve
+from dharma_sim.utils.files import DEFAULT_WORLD, ROBOT_FILE, SIM_FILE, SITES_DIR, resolve
 from dharma_utils.io import SiteLayout, read_route
 import dharma_utils.ros.launch as dl
 from launch import LaunchDescription
@@ -114,7 +114,7 @@ def check_node_sections(paths, namespace: str = '') -> None:
 def launch_setup(context):
     """Build the actions from the evaluated launch arguments."""
     arg = lambda name: LaunchConfiguration(name).perform(context).strip()  # noqa: E731
-    defaults = os.path.join(get_package_share_directory(PACKAGE), 'config', 'sim.yaml')
+    defaults = os.path.join(get_package_share_directory(PACKAGE), 'config', SIM_FILE)
     extra = {
         'world_file': arg('world'),
         'scenario_file': arg('scenario'),

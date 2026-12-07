@@ -8,8 +8,9 @@ from dharma_sim.core.config import SimConfig
 from dharma_utils.robot import RobotProfile
 from dharma_utils.robot.sensors import Imu, Sensors, imu_prefix
 
-LIO_ODOMETRY_TOPIC = 'Odometry'  # FAST-LIO's outputs, relative: /<namespace>/Odometry
-LIO_CLOUD_TOPIC = 'cloud_registered_body'
+# Deprecated: read lio_topic and lio_cloud_topic of dharma_sim.utils.files.sim_config()
+LIO_ODOMETRY_TOPIC = SimConfig().lio_topic
+LIO_CLOUD_TOPIC = SimConfig().lio_cloud_topic
 
 
 @dataclass(frozen=True)
@@ -79,8 +80,8 @@ def interfaces(
         )
         cmd_vel_type = 'twist'
     return Interfaces(
-        lio_topic=odometry.topic or LIO_ODOMETRY_TOPIC,
-        cloud_topic=odometry.cloud_topic or LIO_CLOUD_TOPIC,
+        lio_topic=odometry.topic or cfg.lio_topic,
+        cloud_topic=odometry.cloud_topic or cfg.lio_cloud_topic,
         world_frame=world_frame,
         body_frame=body_frame,
         imu_topic=imu.topic if imu else cfg.imu_topic,

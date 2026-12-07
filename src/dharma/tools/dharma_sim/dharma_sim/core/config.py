@@ -9,19 +9,21 @@ from dharma_utils.config import nested, param
 
 @dataclass(frozen=True)
 class LidarConfig:
-    """The simulated Livox Mid-360 and its mount (URDF base_link -> livox_frame -> IMU)."""
+    """The simulated LiDAR and its mount (URDF base_link -> frame -> IMU)."""
 
     rate_hz: float = param(10.0, min=0.5, max=50.0, unit='Hz', live=False, doc='scans per second')
     frame: str = param('livox_frame', live=False, doc='URDF frame of the LiDAR')
-    imu_frame: str = param('livox_imu_frame', live=False, doc='URDF frame of the built-in IMU')
+    imu_frame: str = param(
+        'livox_imu_frame', live=False, doc='URDF frame of the built-in IMU, unless described'
+    )
     mount_xyz: tuple[float, ...] = param(
-        (0.13011, -0.02329, 0.17598), unit='m', live=False, doc='livox_frame in base_link'
+        (0.13011, -0.02329, 0.17598), unit='m', live=False, doc='lidar.frame in base_link'
     )
     imu_xyz: tuple[float, ...] = param(
         (0.011, 0.02329, -0.04412),
         unit='m',
         live=False,
-        doc='IMU in livox_frame (Livox Mid-360 manual; FAST-LIO extrinsic_T is its negative)',
+        doc='IMU in lidar.frame (Livox Mid-360 manual; FAST-LIO extrinsic_T is its negative)',
     )
     azimuth_rays: int = param(360, min=8, max=3600, live=False, doc='rays per ring over 360 deg')
     rings: int = param(16, min=1, max=128, live=False, doc='elevations over the vertical fov')
@@ -142,9 +144,11 @@ class SimConfig:
     )
     seed: int = param(0, min=0, max=2**31 - 1, live=False, doc='RNG seed (a scenario may set it)')
     rate_hz: float = param(100.0, min=5.0, max=1000.0, unit='Hz', live=False, doc='physics')
-    odom_rate_hz: float = param(20.0, min=1.0, max=500.0, unit='Hz', live=False, doc='/Odometry')
+    odom_rate_hz: float = param(20.0, min=1.0, max=500.0, unit='Hz', live=False, doc='lio_topic')
     imu_rate_hz: float = param(50.0, min=0.0, max=500.0, unit='Hz', live=False, doc='0: off')
-    imu_topic: str = param('livox/imu', live=False, doc='IMU (sensor_msgs/Imu, in g)')
+    imu_topic: str = param(
+        'livox/imu', live=False, doc='IMU (sensor_msgs/Imu, in g), unless robot.* describes one'
+    )
     max_dt: float = param(
         0.1, min=0.001, max=1.0, unit='s', live=False, doc='longest physics step (stalls)'
     )
@@ -168,8 +172,20 @@ class SimConfig:
         live=False,
         doc='true pose on initialpose while localization is NONE (hides its faults); 0: off',
     )
-    lio_odom_frame: str = param('camera_init', live=False, doc='FAST-LIO world frame')
-    lio_body_frame: str = param('body', live=False, doc='FAST-LIO body frame (the IMU)')
+    lio_topic: str = param(
+        'Odometry', live=False, doc='LIO odometry topic, unless robot.odometry.topic is set'
+    )
+    lio_cloud_topic: str = param(
+        'cloud_registered_body',
+        live=False,
+        doc='deskewed cloud in the body frame, unless robot.odometry.cloud_topic',
+    )
+    lio_odom_frame: str = param(
+        'camera_init', live=False, doc='LIO world frame, unless robot.odometry.world_frame is set'
+    )
+    lio_body_frame: str = param(
+        'body', live=False, doc='LIO body frame (the IMU), unless robot.odometry.body_frame is set'
+    )
     lidar: LidarConfig = nested(LidarConfig)
     odometry: OdometryNoiseConfig = nested(OdometryNoiseConfig)
     latency: LatencyConfig = nested(LatencyConfig)
