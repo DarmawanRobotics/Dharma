@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable, Iterable, Union
+
+# a fixed tuple, or a function asked each time (the names of a registry that plugins extend)
+Choices = Union[tuple, Callable[[], Iterable], None]
 
 SPEC_KEY = 'dharma_spec'
 NESTED_KEY = 'dharma_nested'
@@ -17,16 +20,24 @@ class Spec:
     unit: str = ''
     min: float | None = None
     max: float | None = None
-    choices: tuple | None = None
+    allowed: Choices = None
     live: bool = True
+
+    @property
+    def choices(self) -> tuple | None:
+        """Return the allowed values (None: any value)."""
+        if callable(self.allowed):
+            return tuple(self.allowed()) or None
+        return self.allowed
 
     def describe(self) -> str:
         """Return a one-line description for parameter descriptors and docs."""
         text = self.doc
         if self.unit:
             text = f'{text} [{self.unit}]' if text else f'[{self.unit}]'
-        if self.choices:
-            text = f'{text} ({" | ".join(str(c) for c in self.choices)})'.strip()
+        choices = self.choices
+        if choices:
+            text = f'{text} ({" | ".join(_choice(c) for c in choices)})'.strip()
         return text
 
 
@@ -37,16 +48,23 @@ def param(
     unit: str = '',
     min: float | None = None,
     max: float | None = None,
-    choices: tuple | None = None,
+    choices: Choices = None,
     live: bool = True,
 ):
-    """Declare a configuration field with its default and spec."""
+    """Declare a configuration field with its default and spec (choices: values or a function)."""
     if isinstance(default, list):
         default = tuple(default)
-    spec = Spec(doc, unit, min, max, tuple(choices) if choices else None, live)
+    if not callable(choices):
+        choices = tuple(choices) if choices else None
+    spec = Spec(doc, unit, min, max, choices, live)
     return field(default=default, metadata={SPEC_KEY: spec})
 
 
 def nested(cls: type):
     """Declare a nested configuration section (parameters prefixed with the field name)."""
     return field(default_factory=cls, metadata={NESTED_KEY: True})
+
+
+def _choice(value: Any) -> str:
+    # an empty string is typeset "" so that the (a | b) list of a description stays readable
+    return '""' if value == '' else str(value)

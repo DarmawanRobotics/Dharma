@@ -82,3 +82,21 @@ class Parent:
 def test_nested_validate_runs_with_prefix():
     with pytest.raises(ConfigError, match=r'p\.band\.low must be below high'):
         build(Parent, {'p.band.low': 3.0}, 'p.')
+
+
+def test_choices_from_a_function_are_asked_each_time():
+    names = ['a']
+
+    @dataclass(frozen=True)
+    class Picked:
+        name: str = param('', choices=lambda: ('', *names), doc='which one')
+
+    (entry,) = entries(Picked)
+    assert entry.spec.choices == ('', 'a')
+    assert entry.spec.describe() == 'which one ("" | a)'
+    names.append('b')  # a plugin registered later
+    assert build(Picked, {'name': 'b'}).name == 'b'
+    assert entry.spec.describe() == 'which one ("" | a | b)'
+    with pytest.raises(ConfigError, match="'c' is not one of"):
+        build(Picked, {'name': 'c'})
+    assert entries(Outer)[1].spec.choices == ('a', 'b')

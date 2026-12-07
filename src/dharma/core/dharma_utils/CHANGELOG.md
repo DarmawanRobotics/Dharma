@@ -11,6 +11,11 @@ versions follow [SemVer](https://semver.org).
   odometry unwatched, an explicit opt-out the bringup and health read (dharma_bringup lets
   `robot.launch.py` start without the odometry rate, frames and topic; dharma_health reports
   `odometry:unwatched` while it then watches no odometry).
+- `param(choices=...)` takes a function as well as values: it is asked each time the choices
+  are read (the range check, the parameter description, the console), so a parameter that names
+  a plugin offers every registered name, those of installed plugins too. `Spec.choices` is a
+  property now; the stored tuple or function is `Spec.allowed`. An empty-string choice is written
+  `""` in the description (`which one ("" | a | b)`), which dharma_rviz reads as the empty string.
 
 ### Changed
 
