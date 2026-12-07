@@ -42,13 +42,15 @@ class Phases:
         if tracker.progress.remaining <= near and math.hypot(*(end - (pose.x, pose.y))) <= near:
             return self._route_end()
         window = near + self.robot.footprint.front + self.config.path_shift.look_ahead
-        hold = self.stops.ahead(s) <= window or self._near_corner(inputs, pose, s)
+        corner = self._near_corner(inputs, pose, s)
+        hold = self.stops.ahead(s) <= window or corner
         detour = self._detour_step(inputs, pose, s, lateral, hold)
         if detour is not None:
             return detour
         forward, last = not self.forward_held, self.shaper.last  # emergency: slide only
+        scan = inputs.scan  # near a corner path shift takes only the seen sectors for obstacles
         out = tracker.step(
-            pose, inputs.scan, inputs.avoidance, inputs.now, inputs.dt, slow, hold, forward, last
+            pose, scan, inputs.avoidance, inputs.now, inputs.dt, slow, hold, forward, last, corner
         )
         self.debug.update(out.debug, offset=tracker.offset)
         search = ' searching' if tracker.shifting and tracker.shift.searching else ''
@@ -80,7 +82,9 @@ class Phases:
         if not self._turns_at_corners(inputs):
             return out.command
         route, reach = self.tracker.route, self._corner_reach()
-        return self.tracker.corner.step(route, s, pose, out.command, out.speed, reach)
+        # no faster than the tracker allowed: reactive avoidance scales only out.command
+        speed = min(out.speed, math.hypot(out.command.vx, out.command.vy))
+        return self.tracker.corner.step(route, s, pose, out.command, speed, reach)
 
     def _slides_on_emergency(self) -> bool:
         """Return True when an emergency holds only the forward motion (path shift slides)."""

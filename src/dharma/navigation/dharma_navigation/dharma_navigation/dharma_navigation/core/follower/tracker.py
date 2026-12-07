@@ -125,6 +125,7 @@ class Tracker:
         hold_route: bool,
         forward: bool = True,
         last: Command | None = None,
+        seen_only: bool = False,
     ) -> TrackOut:
         """Return the target command; hold_route keeps the robot on the route (near stops)."""
         s = self.progress.s
@@ -133,7 +134,9 @@ class Tracker:
             speed = min(speed, self.config.speed.min_speed)
         shift = None
         if self.shifting:
-            seen = scan.seen_obstacles  # the guard keeps the body out of what it cannot see
+            # at a corner held on the route (seen_only) the unseen points beside the body would
+            # narrow the lane for nothing; elsewhere they keep it from offsets the guard refuses
+            seen = scan.seen_obstacles if seen_only else scan.points
             points = pose.apply(seen) if len(seen) else np.zeros((0, 2))
             lateral = self.lateral(pose)
             held = last is not None and self.along(pose, last) < HOLD_SPEED
