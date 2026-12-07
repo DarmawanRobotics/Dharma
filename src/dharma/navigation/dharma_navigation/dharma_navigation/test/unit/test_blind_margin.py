@@ -16,6 +16,7 @@ from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.core.follower.guard import MotionGuard
 from dharma_navigation.core.follower.state import ScanInput
 from dharma_navigation.core.planning.blind import starts_unseen
+from dharma_navigation.core.scan import UNSEEN_GAP
 from dharma_utils.io import RoutePoint
 from dharma_utils.math import Pose2D
 
@@ -69,12 +70,12 @@ def test_the_margin_never_lets_the_robot_reverse_into_a_blind_rear():
     assert guarded(Command(-0.3), 0.10).vx == 0.0
 
 
-@pytest.mark.parametrize('speed', [0.03, 0.05, 0.09])
+@pytest.mark.parametrize('speed', [0.001, 0.01, 0.03, 0.05, 0.09])
 @pytest.mark.parametrize('margin', [0.10, 0.0])
 def test_slow_reversing_into_a_blind_rear_is_refused_too(speed, margin):
     """Its braking distance is shorter than the gap to the unseen points; it is refused anyway."""
-    assert guarded(Command(-speed), margin).vx == 0.0
-    assert guarded(Command(-speed, 0.0, 0.1), margin).vx == 0.0
+    for wz in (-1.0, -0.1, 0.0, 0.1, 1.0):
+        assert guarded(Command(-speed, 0.0, wz), margin).vx == 0.0
 
 
 def test_slow_forward_driving_with_a_blind_rear_is_still_allowed():
@@ -104,15 +105,20 @@ def test_a_forward_arc_with_a_blind_rear_keeps_its_turn_within_the_margin():
     assert guarded(arc, 0.10) == arc
 
 
-def round_the_corner(margin: float) -> Rig:
+def round_the_corner(margin: float, unseen=REAR, controller='holonomic') -> Rig:
     """A holonomic robot with a blind rear on an L route: it turns rather than strafes."""
     route = route_of(noisy_route([(0, 0), (3, 0), (3, 3)], noise=0.0))
     config = FollowerConfig(require_localization=False, blind=BlindConfig(turn_margin_m=margin))
-    rig = Rig(route, config, controller='holonomic')
-    rig.sectors, rig.unseen = 72, REAR
+    rig = Rig(route, config, controller=controller)
+    rig.sectors, rig.unseen = 72, unseen
+    rig.trace = []  # (pose, command, next pose) of every tick that moved
     assert rig.follower.start(rig.pose)[0]
     for _ in range(int(40.0 / rig.dt)):
-        if rig.tick().report.state in (S.GOAL_REACHED, S.OFF_PATH, S.BLOCKED):
+        before = rig.pose
+        decision = rig.tick()
+        if decision.command is not None:
+            rig.trace.append((before, decision.command, rig.pose))
+        if decision.report.state in (S.GOAL_REACHED, S.OFF_PATH, S.BLOCKED):
             break
     return rig
 
@@ -121,6 +127,57 @@ def test_the_margin_lets_a_holonomic_robot_with_a_blind_rear_turn_round_a_corner
     assert round_the_corner(0.0).pose.y < 0.5  # strict: its turn at the corner is refused
     rig = round_the_corner(0.10)
     assert rig.state is not S.OFF_PATH and rig.pose.y > 2.5
+
+
+def wedge(unseen) -> np.ndarray:
+    """Dense points of a blind sector (robot frame), from the gap beyond the body to 1 m."""
+    a = np.radians(np.linspace(unseen[0], unseen[1], 91))
+    c, s = np.cos(a), np.sin(a)
+    with np.errstate(divide='ignore'):
+        edge = np.minimum(
+            np.where(c > 0, FP.front, FP.rear) / np.abs(c), FP.half_width / np.abs(s)
+        )
+    r = (edge + UNSEEN_GAP)[:, None] + np.arange(0.0, 1.0, 0.01)[None, :]
+    return np.column_stack(((r * c[:, None]).ravel(), (r * s[:, None]).ravel()))
+
+
+def depth(points: np.ndarray) -> float:
+    """Return how far (m) the body reaches past the nearest edge into points (body frame)."""
+    x, y = points[:, 0], points[:, 1]
+    inside = np.minimum(np.minimum(FP.front - x, FP.rear + x), FP.half_width - np.abs(y))
+    return float(max(0.0, inside.max())) if len(points) else 0.0
+
+
+def on_arc(c: Command, t: float) -> Pose2D:
+    """Return the pose after t (s) at the constant twist c (exact arc)."""
+    if abs(c.wz) < 1e-9:
+        return Pose2D(c.vx * t, c.vy * t, 0.0)
+    a = c.wz * t
+    sin, cos = math.sin(a), 1.0 - math.cos(a)
+    return Pose2D((c.vx * sin - c.vy * cos) / c.wz, (c.vx * cos + c.vy * sin) / c.wz, a)
+
+
+def deepest_cut(rig: Rig) -> float:
+    """Return how far the body went, or would go braking, into the blind sector at any tick."""
+    blind, lim, worst = wedge(rig.unseen), ROBOT.limits, 0.0
+    for pose, c, after in rig.trace:
+        speed, turn = math.hypot(c.vx, c.vy), abs(c.wz)
+        horizon = lim.reaction_time + max(speed / lim.max_decel, turn / lim.max_yaw_accel) / 2.0
+        poses = [on_arc(c, t) for t in np.linspace(0.0, horizon, 60)]
+        poses.append(pose.inverse() @ after)
+        worst = max([worst] + [depth(p.inverse().apply(blind)) for p in poses])
+    return worst
+
+
+@pytest.mark.parametrize(
+    ('unseen', 'margin'), [(REAR, 0.10), (REAR, 0.02), ((100.0, 260.0), 0.05)]
+)
+def test_cutting_the_corner_never_swings_the_body_deeper_than_the_margin_into_it(unseen, margin):
+    """Measured on the moves made: the body corners stay within the margin of a blind sector."""
+    # without the margin rule the corners reach about 5 cm into REAR and 10 cm into 100..260 deg
+    rig = round_the_corner(margin, unseen)
+    assert rig.trace
+    assert deepest_cut(rig) <= margin + 0.01  # the guard samples rays and the arc
 
 
 START = Pose2D(2.0, 1.0, math.pi / 2)
