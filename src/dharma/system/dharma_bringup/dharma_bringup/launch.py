@@ -73,15 +73,16 @@ def sim_defaults() -> dict:
 
 
 def sim_outputs(robot_params: str) -> tuple[str, str, str]:
-    """Return the simulator's FAST-LIO odometry, cloud and IMU topics for the robot file."""
-    from dharma_sim.core.config import SimConfig  # imported here, like sim_defaults()
-    from dharma_sim.core.interfaces import described_imu
+    """Return the simulator's odometry, cloud and IMU topics for the robot file."""
+    from dharma_sim.core import interfaces  # imported here, like sim_defaults()
+    from dharma_sim.core.config import SimConfig
 
+    # robot.odometry names them; unset, the simulator publishes its own (dharma_sim decides)
     profile, sensors = bringup.robot_description(robot_params)
-    lio, imu = profile.odometry, described_imu(profile, sensors)
+    lio, imu = profile.odometry, interfaces.described_imu(profile, sensors)
     return (
-        lio.topic or stack.LIO_OUTPUTS[0],
-        lio.cloud_topic or stack.LIO_OUTPUTS[1],
+        lio.topic or interfaces.LIO_ODOMETRY_TOPIC,
+        lio.cloud_topic or interfaces.LIO_CLOUD_TOPIC,
         imu[1].topic if imu else SimConfig().imu_topic,
     )
 

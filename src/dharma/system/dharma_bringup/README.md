@@ -159,9 +159,10 @@ are generated from it. The defaults shown are those of `Options`; the product's
    name (`dharma_utils.ros.launch.node_namespace()`). The robot driver is not pushed, and the
    odometry gate (`wait_still`, the estimator's launch prefix) stays at the root (on Foxy
    `dharma_odometry`'s launch hands it copies for `/odometry_gate`). In `sim` the simulator's
-   relative FAST-LIO outputs and IMU are remapped to their absolute names (`/Odometry`,
-   `/cloud_registered_body`, `/livox/imu`, as a real robot publishes them; the IMU is the robot
-   file's, else dharma_sim's `livox/imu`). Health's `sensors.topics` entries for those outputs
+   relative estimator outputs and IMU are remapped to their absolute names, as a real robot
+   publishes them. The odometry and cloud topics are the robot file's `robot.odometry.topic` and
+   `cloud_topic`, the IMU the robot file's; each unset one is dharma_sim's own (`Odometry`,
+   `cloud_registered_body`, `livox/imu`): the bringup names no estimator output itself. Health's `sensors.topics` entries for those outputs
    (dharma_sim's `config/stack.yaml` names them relative) are written absolute too, so health
    watches the topics where the simulator publishes them. dharma_rviz's layout is relative, so RViz shows the
    namespaced stack and its tools reach it; its robot topics (`stack.RVIZ_ROBOT_TOPICS`:

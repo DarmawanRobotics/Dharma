@@ -156,10 +156,8 @@ def test_under_stack_ns_the_simulated_outputs_stay_absolute_like_a_real_robot():
     assert remaps['Odometry'] == '/Odometry'
     assert remaps['livox/imu'] == '/livox/imu'
     assert '/lio/cloud' not in remaps  # already absolute
-    assert stack.sim_remaps('r1')[:2] == (
-        ('Odometry', '/Odometry'),
-        ('cloud_registered_body', '/cloud_registered_body'),
-    )
+    # Only the outputs it is given: the bringup names no estimator output itself
+    assert stack.sim_remaps('r1') == tuple((t, f'/{t}') for t in stack.RVIZ_ROBOT_TOPICS)
 
 
 def test_health_watches_the_simulated_outputs_at_the_root():

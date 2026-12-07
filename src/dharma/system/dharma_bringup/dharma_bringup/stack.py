@@ -103,8 +103,6 @@ COMPONENTS = {
 }
 ESTIMATOR_NODES = {'fast_lio': ('fastlio_mapping_node',)}
 SIM = ('dharma_sim', 'sim.launch.py', ('sim_robot_node',))
-# The simulated FAST-LIO outputs (relative in dharma_sim); real FAST-LIO publishes them absolute
-LIO_OUTPUTS = ('Odometry', 'cloud_registered_body')
 # The robot's topics in dharma_rviz's (relative) layout: under stack_ns, RViz reads them at the
 # root, where they are without stack_ns; its stack topics follow RViz into stack_ns
 RVIZ_ROBOT_TOPICS = ('robot_description', 'camera/camera/color/image_raw')
@@ -200,8 +198,9 @@ def sim_include(o: Options, world: str = '', scenario: str = '', rviz: bool = Fa
     return Include(package, launch_file, non_empty(args))
 
 
-def sim_remaps(stack_ns: str, outputs=LIO_OUTPUTS) -> tuple:
+def sim_remaps(stack_ns: str, outputs: tuple = ()) -> tuple:
     """Return the simulator's remaps under stack_ns: its outputs and RViz's robot topics at /."""
+    # outputs: the simulator's estimator and IMU topics (launch.sim_outputs)
     # Remaps of the include, not Include arguments: they hold under stack_ns only (H10)
     if not stack_ns:
         return ()
@@ -209,7 +208,7 @@ def sim_remaps(stack_ns: str, outputs=LIO_OUTPUTS) -> tuple:
     return tuple((t, f'/{t}') for t in topics if t and not t.startswith('/'))
 
 
-def sim_sensor_topics(topics: list, outputs=LIO_OUTPUTS) -> list:
+def sim_sensor_topics(topics: list, outputs: tuple) -> list:
     """Return health sensors.topics with the simulator's outputs at the root, as under stack_ns."""
     # sim_remaps puts a relative output at /<name>, and an absolute one is there already.
     root = {t.lstrip('/'): f'/{t.lstrip("/")}' for t in outputs if t}

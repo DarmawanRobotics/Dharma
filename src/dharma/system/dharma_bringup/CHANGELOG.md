@@ -5,6 +5,18 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- `sim()` takes the simulator's odometry and cloud topics from the robot file's
+  `robot.odometry.topic` and `cloud_topic`, and each unset one from dharma_sim's own outputs. The
+  bringup no longer names an estimator output itself (CLEANUP A2).
+
+### Removed
+
+- `stack.LIO_OUTPUTS` (the FAST-LIO names `Odometry` and `cloud_registered_body`), and with it the
+  default `outputs` of `stack.sim_remaps()` (now empty) and `stack.sim_sensor_topics()` (now
+  required). Pass the topics `launch.sim_outputs()` returns.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added
