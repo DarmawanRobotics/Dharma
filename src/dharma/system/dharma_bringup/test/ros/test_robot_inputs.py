@@ -38,7 +38,6 @@ def test_robot_file_facts_the_launch_does_not_use_are_flagged():
     lines = notes(robot(robot_params=str(DATA / 'livox3.yaml'), robot_ns='robot'))
     assert any('robot.driver.namespace ""' in n and 'robot_ns:=robot' in n for n in lines), lines
     assert not [n for n in lines if 'cmd_vel_type' in n], lines  # the mux publishes either type
-    assert any('"bringup" run: not used yet' in n for n in lines), lines
     assert not [n for n in notes(robot()) if 'robot file' in n]
 
 

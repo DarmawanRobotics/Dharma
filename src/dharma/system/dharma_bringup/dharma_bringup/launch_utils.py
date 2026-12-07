@@ -125,7 +125,6 @@ def resolve(arg, package: str, sim: bool = False):
     used = ', '.join(f for f in files if f)
     odometry = None if sim else options.odometry  # sim: the simulator is the odometry
     conflicts = bringup.description_conflicts(profile, options.robot_ns, odometry)
-    unused = bringup.unused_bringup(bringup.load_params(robot_params))
     notes = [
         LogInfo(
             msg=f'{package}: robot {profile.name} ({profile.kinematics}), ns /{options.robot_ns}, '
@@ -143,10 +142,6 @@ def resolve(arg, package: str, sim: bool = False):
         *[
             LogInfo(msg=f'WARNING {name}: a parameter file replaces the value of the robot file')
             for name in derived
-        ],
-        *[
-            LogInfo(msg=f'WARNING robot file "bringup" {name}: not used yet, start it elsewhere')
-            for name in unused
         ],
         *[
             LogInfo(msg=f'WARNING "/**" {name}: on Foxy a node section of the defaults wins')
