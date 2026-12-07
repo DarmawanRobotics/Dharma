@@ -7,8 +7,8 @@ import math
 import numpy as np
 
 from dharma_navigation.core.path.route import Route
-from dharma_navigation.core.sweep import ALLOWANCE_M
 from dharma_utils.robot import Footprint
+from dharma_utils.safety import ALLOWANCE_M
 
 MARGIN_M = 0.5
 

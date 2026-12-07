@@ -11,9 +11,8 @@ from dharma_control.core.command import Command
 from dharma_control.core.config import FieldConfig
 from dharma_control.core.field import FieldState, ProtectiveField
 from dharma_control.core.scan import ScanState, ScanView
-from dharma_control.core.separation import protective_distance, separation_speed
 from dharma_utils.robot import RobotProfile
-from dharma_utils.safety import stopping_speed
+from dharma_utils.safety import protective_distance, separation_speed, stopping_speed
 
 ROBOT = RobotProfile()
 LIM = ROBOT.limits

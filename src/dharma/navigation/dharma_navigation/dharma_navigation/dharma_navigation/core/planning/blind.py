@@ -7,9 +7,9 @@ import math
 import numpy as np
 
 from dharma_navigation.core.config.blind import TURN_MARGIN_M
-from dharma_navigation.core.sweep import swept_clearance
 from dharma_utils.math import Pose2D, angle_diff
 from dharma_utils.robot import Footprint
+from dharma_utils.safety import swept_clearance
 
 STEP_M = 0.02  # between the poses checked along the path
 STEP_YAW = math.radians(2.0)  # between the poses checked while turning

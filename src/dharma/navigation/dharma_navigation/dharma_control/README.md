@@ -76,9 +76,9 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   toward the robot at `field.human_speed` covers `v_h (t_r + v / a)` until it stands:
 
   - translation: free distance of the footprint swept along the motion at its own orientation,
-    widened across it by `lateral_margin` (`core/sweep.py`; a point already beside the body
+    widened across it by `lateral_margin` (`dharma_utils.safety`; a point already beside the body
     within the margin may be passed, not approached) minus the margin bounds the speed so that
-    `v t_r + v²/2a + v_h (t_r + v/a)` fits; the follower guard uses the same file;
+    `v t_r + v²/2a + v_h (t_r + v/a)` fits; the follower guard uses the same code;
   - rotation: free turning angle of the footprint (`rotation_room`) minus `yaw_margin` bounds
     `|wz|` with `max_yaw_accel`;
   - combined motion: the footprint is checked along the commanded arc until standstill (reaction

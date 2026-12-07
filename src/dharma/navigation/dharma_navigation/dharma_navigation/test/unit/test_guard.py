@@ -13,6 +13,7 @@ from sim import route_of, straight_route
 from dharma_navigation.core.config.follower import FollowerConfig, SafetyConfig
 from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.core.follower.guard import MotionGuard
+from dharma_utils import safety
 from dharma_utils.robot import Footprint
 from dharma_utils.safety import translation_clearance
 
@@ -94,14 +95,19 @@ def test_person_beside_the_route_is_passed_on_the_field_point_model():
     assert all(d.report.state is not S.BLOCKED for d in rig.decisions)
 
 
-def test_sweep_is_the_same_in_both_packages():
-    """core/sweep.py is shared with dharma_control (until it moves to dharma_utils.safety)."""
+def test_guard_and_field_use_the_dharma_utils_sweep():
+    """T5: the follower guard and the mux field share one sweep, the one in dharma_utils.safety."""
+    from dharma_navigation.core.follower import guard
+
+    assert guard.swept_clearance is safety.swept_clearance
+    assert guard.separation_speed is safety.separation_speed
     package = Path(__file__).resolve().parents[2]
-    ours = package / 'dharma_navigation' / 'core' / 'sweep.py'
-    theirs = package.parent / 'dharma_control' / 'dharma_control' / 'core' / 'sweep.py'
-    if not theirs.is_file():
-        pytest.skip('dharma_control is not next to this package')
-    assert ours.read_text() == theirs.read_text()
+    for core in (
+        package / 'dharma_navigation' / 'core',
+        package.parent / 'dharma_control' / 'dharma_control' / 'core',
+    ):
+        assert not (core / 'sweep.py').exists()
+        assert not (core / 'separation.py').exists()
 
 
 def test_asymmetric_footprint_sweeps_its_own_corners():

@@ -7,6 +7,10 @@ follow [SemVer](https://semver.org).
 
 ### Changed
 
+- The swept footprint and the ISO/TS 15066 separation terms come from `dharma_utils.safety`:
+  the copies `core/sweep.py` and `core/separation.py`, kept byte-identical with dharma_control,
+  are removed, so the follower guard and the control mux field share one implementation. No
+  behaviour change.
 - AUTO with partial coverage (owner decision 2026-12-06, option A): a sector of the safety scan
   without data stops the follower only when the motion would take the body into it, over the
   braking distance and with the arc when turning, instead of stopping every motion. Such sectors
