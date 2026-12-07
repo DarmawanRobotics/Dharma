@@ -5,6 +5,17 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `grid_mapper_node.cloud_topic` has no default (it was `/cloud_registered_body`,
+  a FAST-LIO topic). The product names its deskewed scan; while the parameter is empty, blank or
+  not a valid topic name, `grid_mapper/start` fails with a message that names it, and the node
+  logs the same error at start, instead of mapping from a topic the robot may not have.
+  dharma_bringup sets the parameter from the robot description, and dharma_sim sets it for the
+  simulator.
+
+## [0.3.0] - 2026-12-07
+
 Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
@@ -25,11 +36,6 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   Dharma console's menuconfig (dharma_console).
 
 ### Changed
-
-- **Breaking:** `grid_mapper_node.cloud_topic` has no default (it was `/cloud_registered_body`,
-  a FAST-LIO topic). The product names its deskewed scan; while the parameter is empty, blank
-  or not a valid topic name, `grid_mapper/start` fails with a message that names it, and the node logs the same error at
-  start, instead of mapping from a topic the robot may not have.
 
 - A mapping reset archives the tag poses with the map and routes, and writes the declarations
   (id, family, size, role) back to `tags.json`, so a remapped site keeps its tags on `site/tags`.
