@@ -40,15 +40,17 @@ The body is planar: no gait, pitch or roll, no negative obstacles.
 
 (\*) The stack localizes in the simulator as on the robot: from the tag in view of the start pose
 (`patrol_start` on the shops' south wall, from the dharma_sim release that adds it) or from
-`localization/start` or a 2D Pose Estimate. The bringup's `config/sim.yaml` sets
-`initial_pose_hz: 0` under `sim_robot_node`, so the simulator never hands localization the true
-pose, whatever dharma_sim's default is. Set it to `1.0` to have the simulator send its true pose
-as the initial pose while `localization/status` is `NONE` (dharma_sim 0.2.0 and older do that by
-default and have no tag at the start pose). A site drawn before the tag was added keeps its old
+`localization/start` or a 2D Pose Estimate. dharma_sim's `initial_pose_hz` is 0, so the
+simulator does not hand localization the true pose. Set it to `1.0` under `sim_robot_node` in the
+bringup's `config/sim.yaml` to have the simulator send its true pose as the initial pose while
+`localization/status` is `NONE` (dharma_sim 0.2.0 and older do that by default and have no tag at
+the start pose). A site drawn before the tag was added keeps its old
 `tags.json`: delete the site to redraw it.
 
-There is no `/livox/lidar`: the bringup's `config/sim.yaml` switches perception to PointCloud2
-input and health to `/cloud_registered_body`.
+There is no `/livox/lidar`: dharma_sim's `config/stack.yaml`, which `sim.launch.py` merges over
+the product's `config/stack.yaml`, switches perception to PointCloud2 input and health to
+`cloud_registered_body`. The bringup's `config/sim.yaml` (empty in the template) comes last: a
+product sets there what it changes on the simulator.
 
 ## Scenarios
 

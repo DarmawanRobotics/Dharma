@@ -19,11 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT.name  # the product package: robot_bringup until init_project.py renames it
 CONFIG = ROOT / 'config'
 # Shipped overrides that restate a package default on purpose (file, 'node:parameter').
-RESTATED_ON_PURPOSE = {
-    # Pairs the simulated robot with the world's contact distance (mall_loop.yaml), so a change
-    # of the navigation default cannot make the simulator miss its contacts.
-    ('sim.yaml', 'docking_node:goal.distance'),
-}
+RESTATED_ON_PURPOSE: set[tuple[str, str]] = set()
 
 
 def load_launch(name: str):
@@ -59,12 +55,24 @@ def console_nodes() -> dict[str, list[str]]:
     return out
 
 
+def sim_stack_file() -> str:
+    """Return dharma_sim's config/stack.yaml: the simulated robot's stack parameters."""
+    from ament_index_python.packages import get_package_share_directory
+
+    return str(Path(get_package_share_directory(stack.SIM[0])) / 'config' / 'stack.yaml')
+
+
+def sim_files() -> list[str]:
+    """Return the stack files of sim.launch.py, in order: the product's, dharma_sim's, sim.yaml."""
+    return [str(CONFIG / 'stack.yaml'), sim_stack_file(), str(CONFIG / 'sim.yaml')]
+
+
 def package_defaults(below=()) -> dict:
     """Return node -> {parameter: Entry}: the package defaults, then the files below (in order)."""
     from ament_index_python.packages import get_package_share_directory
 
     defaults = {}
-    under = [bringup.load_params(str(CONFIG / name)) for name in below]
+    under = [bringup.load_params(str(path)) for path in below]
     for info in console_entries():
         root = Path(get_package_share_directory(info['package']))
         files = [bringup.load_params(str(root / name)) for name in info['defaults']]
@@ -99,9 +107,11 @@ def test_composition_node_names_match_the_packages():
     assert sorted(set(stack.known_sections()) - every) == []
 
 
-@pytest.mark.parametrize(('name', 'below'), [('stack.yaml', ()), ('sim.yaml', ('stack.yaml',))])
+@pytest.mark.parametrize(('name', 'below'), [('stack.yaml', 0), ('sim.yaml', 2)])
 def test_shipped_overrides_differ_from_the_defaults(name, below):
-    defaults = package_defaults(below)  # sim.yaml is merged on top of stack.yaml
+    if not console_entries():
+        pytest.skip('no dharma.console entry point: the stack is not built')
+    defaults = package_defaults(sim_files()[:below])  # sim.yaml comes after dharma_sim's file
     if not defaults:
         pytest.skip('no dharma.console entry point: the stack is not built')
     allowed = {entry for file, entry in RESTATED_ON_PURPOSE if file == name}
@@ -132,11 +142,11 @@ def sim_docking(bringup_file: Path) -> bool:
     return bringup.truthy(value)
 
 
-def check_sim_docking(bringup_file: Path, sim_file: Path) -> None:
-    """Fail when the simulator docks without a charging confirmation."""
+def check_sim_docking(bringup_file: Path, files: list[str]) -> None:
+    """Fail when the simulator docks without a charging confirmation (files merged in order)."""
     if not sim_docking(bringup_file):
         return  # a product may leave docking off on the simulator
-    params = bringup.load_params(str(sim_file))[stack.DOCKING_NODE]['ros__parameters']
+    params = bringup.merge_files(files)[stack.DOCKING_NODE]['ros__parameters']
     assert params['charge.confirm_timeout_sec'] > 0  # the simulated battery reports charging
 
 
@@ -146,7 +156,13 @@ def test_the_template_docks_on_the_simulator():
 
 
 def test_simulator_docking_has_its_charging_confirmation():
-    check_sim_docking(CONFIG / 'bringup.yaml', CONFIG / 'sim.yaml')
+    check_sim_docking(CONFIG / 'bringup.yaml', sim_files())  # dharma_sim's file sets it
+
+
+@pytest.mark.skipif(PACKAGE != 'robot_bringup', reason='the template only')
+def test_the_template_leaves_the_simulator_parameters_to_dharma_sim():
+    # dharma_sim's config/stack.yaml describes the simulated robot; sim.yaml is for the product.
+    assert bringup.load_params(str(CONFIG / 'sim.yaml')) == {}
 
 
 @pytest.mark.parametrize(
@@ -165,7 +181,7 @@ def test_the_simulator_docks_as_the_launch_resolves_it(tmp_path, text, docks):
 
 
 def test_the_shipped_files_configure_only_known_nodes():
-    data = bringup.merge_files([str(CONFIG / 'stack.yaml'), str(CONFIG / 'sim.yaml')])
+    data = bringup.merge_files(sim_files())
     assert bringup.unknown_sections(data, stack.known_sections()) == []
 
 

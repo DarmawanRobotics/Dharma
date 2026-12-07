@@ -12,7 +12,7 @@ launch argument and what the launch does.
 | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
 | `config/robot.yaml`            | the robot profile, `/**: ros__parameters: robot: {...}` (kinematics, footprint, limits, frames; driver, sensors, odometry) |
 | `config/stack.yaml`            | per-node overrides for this robot (only what differs from the package defaults)                                            |
-| `config/sim.yaml`              | on top of `stack.yaml` in `sim.launch.py` (PointCloud2 input, sim topics, no true initial pose)                            |
+| `config/sim.yaml`              | in `sim.launch.py`, on top of dharma_sim's `config/stack.yaml` (empty: the template changes nothing)                       |
 | `config/bringup.yaml`          | this product's defaults of the launch arguments, for example `fiducials_detector`                                          |
 | `launch/robot.launch.py`       | `dharma_bringup.launch.robot('robot_bringup')`: the robot driver (optional) and the stack                                  |
 | `launch/sim.launch.py`         | `dharma_bringup.launch.sim('robot_bringup')`: dharma_sim and the stack (odometry external)                                 |

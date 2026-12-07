@@ -124,8 +124,8 @@ UNDOCKING: stop_charge hooks ─► release hooks ─► back away undock.distan
    contacts) and `hooks.engage_settle_sec`, then `hooks.start_charge` (`std_srvs/Trigger`). An
    empty hook group skips its step and its settle time, so a wheeled robot on contacts goes from
    SETTLING to DOCKED. With `charge.confirm_timeout_sec` > 0 it then waits that long for `battery`
-   to report `POWER_SUPPLY_STATUS_CHARGING` or `FULL`; the default 0 does not wait (the template's
-   `sim.yaml` sets 30 s, the simulated battery reports charging). Undocking runs
+   to report `POWER_SUPPLY_STATUS_CHARGING` or `FULL`; the default 0 does not wait (dharma_sim's
+   `config/stack.yaml` sets 30 s, the simulated battery reports charging). Undocking runs
    `hooks.stop_charge`, then `hooks.release` (stand up) and `hooks.release_settle_sec`. The old
    names `hooks.sit`, `hooks.charge`, `hooks.stand` and their `*_settle_sec` stop `docking_node`
    at start with the new name.

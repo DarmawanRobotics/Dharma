@@ -317,8 +317,8 @@ from. It holds:
   \item[\code{scripts/sync_tooling.sh}, \code{tooling/}] the canonical tooling files and their
     copy into every checkout (maintainers).
   \item[\code{src/robot_bringup}] the placeholder product package: \code{config/robot.yaml} (the
-    robot profile), \code{config/stack.yaml} (per-node overrides), \code{config/sim.yaml} (on
-    top of it for the simulator), \code{launch/robot.launch.py} (an optional robot driver and the
+    robot profile), \code{config/stack.yaml} (per-node overrides), \code{config/sim.yaml} (the
+    product's changes on the simulator, over \pkg{dharma_sim}'s \code{config/stack.yaml}), \code{launch/robot.launch.py} (an optional robot driver and the
     stack) and \code{launch/sim.launch.py} (\pkg{dharma_sim} and the stack, odometry external),
     each a call of \pkg{dharma_bringup}, which holds the composition; \code{config/bringup.yaml}
     sets the product's launch argument defaults.
@@ -328,7 +328,8 @@ from. It holds:
 
 \textbf{Bringup.} \texttt{ros2 launch robot\_bringup robot.launch.py} validates every argument
 and the robot profile (unknown names and out-of-range values stop the launch with the reason),
-merges \code{stack.yaml} (and \code{sim.yaml}) with \code{params_file} into one parameter file,
+merges \code{stack.yaml} (and on the simulator \pkg{dharma_sim}'s \code{stack.yaml} and
+\code{sim.yaml}) with \code{params_file} into one parameter file,
 adds every started node to the health monitor's \param{nodes.expected}, reports sections that
 match no node, and includes each package launch in its own scope with \code{robot_params}, the
 merged file and only the arguments that are set. It remaps the mux's \topic{cmd_vel} to

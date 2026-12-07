@@ -91,6 +91,13 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- The template's `config/sim.yaml` is empty: `sim.launch.py` takes the simulated robot's stack
+  parameters (PointCloud2 input, the health topics and rules, the dock station's docking values)
+  from dharma_sim's `config/stack.yaml`, which dharma_bringup merges after the product's
+  `config/stack.yaml` and before `config/sim.yaml` (dharma_bringup H6). A product keeps only what
+  it changes on the simulator in `config/sim.yaml`. `test/ros/test_composition.py` checks the
+  simulator's docking confirmation and the known sections against dharma_sim's file, and the
+  guide, the READMEs and the manual name it.
 - The guide follows the owner decision 'Vendor packages': the robot vendor's packages (robot
   driver, LiDAR driver, URDF/TF) live in their own workspace and are started outside the Dharma
   stack, which only consumes their topics. `docs/guide/Robot-Profile.md` has a Vendor packages
