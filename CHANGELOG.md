@@ -91,6 +91,12 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- The guide follows the owner decision 'Vendor packages': the robot vendor's packages (robot
+  driver, LiDAR driver, URDF/TF) live in their own workspace and are started outside the Dharma
+  stack, which only consumes their topics. `docs/guide/Robot-Profile.md` has a Vendor packages
+  section and no longer lists `launch` and `run` as fields of the robot file's `bringup` section:
+  `bringup.launch` and `bringup.run` are dropped. `docs/guide/New-Product-from-Template.md` says
+  that `robot_driver` stays empty when the driver is started elsewhere.
 - **Breaking:** the docs follow dharma_navigation #22: the dock is the active site's tag with
   `"role": "dock"` in its `tags.json`, and `tag.frame` is gone. `docs/guide/Navigation.md` and
   the manual's docking and perception chapters say that `docking/dock` is refused while the site

@@ -95,10 +95,14 @@ every missing one). `sim.launch.py` runs meanwhile on dharma_sim's simulated rob
 
 ## 4. Connect the driver
 
-The robot driver is a separate package. It provides `launch/bringup.launch.py` (or another file)
-accepting `namespace`; it publishes `/<ns>/odom`, `/<ns>/battery`, the LiDAR and IMU and the URDF
-TF, and subscribes `/<ns>/cmd_vel`. It must stop on its own command timeout. Wire the hardware
-e-stop to `control/hw_estop` ([Safety](Safety.md)).
+The vendor's packages (robot driver, LiDAR driver, URDF/TF) live in their own workspace and are
+started outside the Dharma stack; the stack only consumes their topics
+([Vendor packages](Robot-Profile.md#vendor-packages)). The driver publishes `/<ns>/odom`,
+`/<ns>/battery`, the LiDAR and IMU and the URDF TF, and subscribes `/<ns>/cmd_vel`. It must stop
+on its own command timeout. Wire the hardware e-stop to `control/hw_estop` ([Safety](Safety.md)).
+
+`robot_driver` stays empty when the driver is started elsewhere. Set, the bringup starts the
+driver's `launch/bringup.launch.py` (or another file), which accepts `namespace`:
 
 ```bash
 ros2 launch my_robot_bringup robot.launch.py robot_driver:=my_driver           # or ROBOT_DRIVER=...

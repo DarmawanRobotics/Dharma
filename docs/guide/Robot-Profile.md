@@ -190,8 +190,9 @@ Rules the bringup checks at launch (each stops the launch and names the paramete
   vendor's job.
 - The robot file holds the `/**` section and, for launch-only facts, a `bringup` section; node
   overrides go into the stack file.
-- The `bringup` section holds `launch` and `run` (lists of strings) only; a `urdf` field stops
-  the launch, which says it was dropped (dharma_bringup #15, see Frames).
+- The `bringup` section starts nothing: its `launch` and `run` lists are dropped (see
+  [Vendor packages](#vendor-packages)); a `urdf` field stops the launch, which says it was
+  dropped (dharma_bringup #15, see Frames).
 
 `robot.launch.py` derives package parameters from the description and writes them into the
 merged parameter file, below `config/stack.yaml` and `params_file` (a file that sets one of them
@@ -237,8 +238,8 @@ An empty `cmd_vel_topic` stops the launch. An empty `odom_topic` or `battery_top
 navigation subscribes the hidden topic `/_none/odom` or `/_none/battery`, which nothing
 publishes, and health watches no battery. The launch warns at start where it does not follow the file: when `robot_ns` differs from `driver.namespace`, when a set
 `odometry` argument differs from `odometry.method` (empty equals `external`), and for every set
-parameter of the `bringup` section, which no launch reads yet: the drivers and launch files
-written there are not started, start them elsewhere (for example with `robot_driver`).
+parameter of the `bringup` section, which no launch reads: the packages written there are not
+started (see [Vendor packages](#vendor-packages)).
 `cmd_vel_type` draws no warning: the control mux publishes `cmd_vel` as `Twist` or
 `TwistStamped`, as the file says.
 
@@ -247,6 +248,19 @@ the robot) or one Ouster are described in `src/robot_bringup/test/unit/data/`. T
 does not merge: with `multi_topic:=0` it puts every sensor's scans and IMU on the shared
 `livox/lidar` and `livox/imu`, so the example runs it with `multi_topic:=1` (`livox/lidar_<ip>`,
 `livox/imu_<ip>`) and merges the scans on the robot.
+
+## Vendor packages
+
+The robot vendor's packages (the robot driver, the LiDAR driver, the URDF and its TF) live in
+their own workspace and are started outside the Dharma stack, for example by the vendor's own
+launch or boot service. The stack only consumes their topics, as the robot file names them under
+`robot.driver` and `robot.sensors`. The robot file therefore lists no packages to start:
+`bringup.launch` and `bringup.run` are dropped (owner decision 'Vendor packages', 2026-12-07).
+Until dharma_bringup removes them, the launch warns when one is set and starts nothing from it.
+
+The optional `robot_driver` argument of `robot.launch.py` (`ROBOT_DRIVER`) stays for now: it
+names a driver launch the bringup starts with the driver namespace; empty (the default) means the
+driver is started elsewhere.
 
 ## Frames
 
