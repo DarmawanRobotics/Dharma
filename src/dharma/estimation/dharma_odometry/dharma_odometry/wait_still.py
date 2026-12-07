@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import math
 import os
 import signal
 import sys
 import time
+import traceback
 
 import rclpy
 from sensor_msgs.msg import Imu
@@ -125,6 +127,8 @@ def requires_imu(argv: list[str]) -> bool:
 
 def wait(ros_args: list[str], require_imu: bool = False) -> int:
     """Spin the gate; return 0 on release, 130 when interrupted, REFUSED without an IMU."""
+    # Nothing is torn down: main execs or exits right after. On Foxy, destroying a publisher
+    # or subscription matched by a newer distro's participant on the domain can block for good.
     stop: list[int] = []
 
     def on_signal(signum, _frame):
@@ -135,42 +139,48 @@ def wait(ros_args: list[str], require_imu: bool = False) -> int:
         signal.signal(signum, on_signal)  # exec resets them for the command
     # only our own arguments: the command's --ros-args (node name, params) are not for the gate
     compat.init(args=['wait_still', *ros_args])
-    node = executor = None
+    node = StillGateNode(require_imu=require_imu)
+    if node.refusal is not None:
+        return REFUSED
+    executor = compat.make_executor()
+    executor.add_node(node)
+    # Foxy's rclpy puts its own SIGINT handler in front when an executor is created; it
+    # triggers guard conditions inside the signal handler, which can deadlock the
+    # process. Ours takes its place again: the spin below wakes every 0.1 s anyway.
+    signal.signal(signal.SIGINT, on_signal)
     try:
-        node = StillGateNode(require_imu=require_imu)
-        if node.refusal is not None:
-            return REFUSED
-        executor = compat.make_executor()
-        executor.add_node(node)
-        # Foxy's rclpy puts its own SIGINT handler in front when an executor is created; it
-        # triggers guard conditions inside the signal handler, which can deadlock the
-        # process. Ours takes its place again: the spin below wakes every 0.1 s anyway.
-        signal.signal(signal.SIGINT, on_signal)
         while rclpy.ok() and not node.done and not stop:
             executor.spin_once(timeout_sec=0.1)
     except compat.ExternalShutdownException:
         pass  # the context went down from outside: the start was not released
-    finally:
-        if executor is not None:
-            executor.shutdown()
-        if node is not None:
-            node.destroy_node()
-        compat.try_shutdown()
-    # checked after the teardown: a signal during it still keeps the command from running
     return 0 if node.done and not stop else INTERRUPTED
 
 
+def close_on_exec():
+    """Keep the gate's DDS sockets and files (every fd above stderr) from the command."""
+    fds = '/proc/self/fd'
+    for name in os.listdir(fds) if os.path.isdir(fds) else ():
+        if int(name) > 2:
+            with contextlib.suppress(OSError):  # the fd of the listing itself, closed by now
+                os.set_inheritable(int(name), False)
+
+
 def main(argv=None):
-    """Wait for stillness, then replace this process with the command."""
+    """Wait for stillness, then replace this process with the command; else exit at once."""
+    # the gate's DDS entities are never destroyed (see wait): exec or os._exit end them
     argv = sys.argv[1:] if argv is None else argv
     ros_args, command = split_args(argv)
-    code = wait(ros_args, requires_imu(argv))
-    if code:
-        return code
+    try:
+        code = wait(ros_args, requires_imu(argv))
+    except Exception:  # reported, then the exit below: no teardown, no atexit
+        traceback.print_exc()
+        code = 1
     sys.stdout.flush()
     sys.stderr.flush()
+    if code:
+        os._exit(code)  # no atexit: rclpy's own teardown can block like destroy_node
+    close_on_exec()
     os.execvp(command[0], command)
-    return 0
 
 
 if __name__ == '__main__':

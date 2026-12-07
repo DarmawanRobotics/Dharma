@@ -167,6 +167,30 @@ def test_timeout_execs_the_command(tmp_path):
     assert marker.read_text() == 'ok'
 
 
+@pytest.mark.skipif(not os.path.isdir('/proc/self/fd'), reason='needs /proc')
+def test_released_command_gets_no_descriptor_of_the_gate(tmp_path):
+    """The gate execs without a DDS teardown: its sockets and files stay out of the command."""
+    params = tmp_path / 'gate.yaml'
+    params.write_text(
+        'odometry_gate:\n  ros__parameters:\n'
+        '    imu_topic: /wait_still_fd_test/imu\n    timeout_sec: 0.5\n'
+    )
+    listing = "import os; print(*os.listdir('/proc/self/fd'))"
+    code = 'import sys; from dharma_odometry.wait_still import main; sys.exit(main(sys.argv[1:]))'
+    result = subprocess.run(
+        [sys.executable, '-c', code, '--params-file', str(params), '--', sys.executable, '-c',
+         listing],
+        env=os.environ.copy(),
+        check=False,
+        timeout=30,
+        capture_output=True,
+        text=True,
+    )  # fmt: skip
+    assert result.returncode == 0, result.stderr
+    fds = {int(fd) for fd in result.stdout.strip().splitlines()[-1].split()}
+    assert fds <= {0, 1, 2, 3}  # 3: the listing's own directory fd
+
+
 def test_required_imu_without_imu_topic_refuses_the_command(tmp_path):
     """Review O2: an estimator that needs an IMU never starts unchecked; exit 2, named."""
     params = tmp_path / 'gate.yaml'

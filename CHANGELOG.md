@@ -150,6 +150,9 @@ versions follow [SemVer](https://semver.org).
 
 - `dharma_localization` logs a tag correction at INFO on change only (a start, another tag, or the
   same tag after 30 s) instead of every 0.5 s while the robot stands at a tag.
+- `dharma_odometry`: `wait_still` no longer hangs on Foxy when a Jazzy node on the same
+  `ROS_DOMAIN_ID` matches the gate's topics. It execs the estimator, or exits, without destroying
+  its DDS entities, which blocked for good in Foxy's `destroy_node`.
 
 ## [0.3.0] - 2026-12-07
 

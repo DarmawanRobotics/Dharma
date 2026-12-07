@@ -63,6 +63,15 @@ follow [SemVer](https://semver.org).
 
 ### Fixed
 
+- `wait_still` no longer hangs on Foxy when a newer distro shares the `ROS_DOMAIN_ID`. With a
+  Jazzy node subscribed to `/rosout` and `/parameter_events` on the same domain, Foxy's
+  `destroy_node` blocked for good while it destroyed the gate's publishers and subscriptions
+  (20 of 20 releases hung). The gate now tears nothing down: on release it marks every file
+  descriptor above stderr close-on-exec and execs the command, so the command gets no DDS socket,
+  shared memory lock or log file of the gate. When it does not release, it exits with
+  `os._exit`, without rclpy's atexit teardown. Exit codes stay: 130 on SIGINT or SIGTERM, 2 when
+  refused, and 1 on an error; the command never runs in those cases. Other nodes see the gate's
+  participant until its DDS lease runs out.
 - `wait_still` could hang on Foxy after Ctrl-C while it held the odometry start. Foxy's rclpy
   installs its own SIGINT handler when an executor is created; that handler triggers guard
   conditions from inside the signal handler and can deadlock the process. The gate now installs
