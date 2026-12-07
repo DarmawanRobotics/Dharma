@@ -5,6 +5,16 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- Avoidance modes are plugins: `avoidance_mode` names an `AvoidanceMode` in the registry
+  `dharma.avoidance_modes` (`core/avoidance_modes/`), like the controllers and the avoidance
+  policies. `path_shift`, `reactive` and `off` are the built-in modes, with the same parameter
+  values and the same behaviour; the tracker calls every mode through one interface, so a new
+  method (a local planner, for example) is a new plugin. An unknown mode is refused at
+  configuration time with the registered ones in the message; a mode that needs sideways motion
+  is refused on a diff robot, as `path_shift` is.
+
 ### Changed
 
 - The swept footprint and the ISO/TS 15066 separation terms come from `dharma_utils.safety`:
