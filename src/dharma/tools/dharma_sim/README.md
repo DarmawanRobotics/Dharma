@@ -42,13 +42,19 @@ With dharma_localization's bridge (`odom -> camera_init`, `body -> base_link`) t
 `odom -> base_link`; the IMU lets the bridge level at once, and the cloud is dense enough for
 dharma_perception (well above `blind.min_points` in the height band).
 
-The topics and frames above are the defaults. The robot description (`robot.*`, see
+The topics and frames above are those of [config/sim.yaml](config/sim.yaml) (`lio_topic`,
+`lio_cloud_topic`, `lio_odom_frame`, `lio_body_frame`, `imu_topic`, `lidar.frame`,
+`lidar.imu_frame`), which the launch always passes. A product may set them in its
+`robot_params` or `params_file` as well: `dharma_sim.utils.files.sim_config(files, namespace)`
+merges config/sim.yaml with the sections of those files that apply to `sim_robot_node`, in the
+launch's order, so another package (dharma_bringup) reads the names the simulator publishes. Pass
+it the same files and namespace as the launch. The robot description (`robot.*`, see
 [dharma_utils](https://github.com/DarmawanRobotics/dharma_utils)) replaces them where it sets a
 value:
 
 | Described                                                      | Replaces                                                                             |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `robot.odometry.topic` / `cloud_topic`                         | `Odometry` / `cloud_registered_body`                                                 |
+| `robot.odometry.topic` / `cloud_topic`                         | `lio_topic` / `lio_cloud_topic` (`Odometry` / `cloud_registered_body`)               |
 | `robot.odometry.world_frame` / `body_frame`                    | `lio_odom_frame` / `lio_body_frame` (`camera_init` / `body`)                         |
 | the IMU `robot.odometry.imu` names, else the first listed one  | `imu_topic` and `lidar.imu_frame` (an IMU without a `frame` keeps `lidar.imu_frame`) |
 | any `robot.driver.*` parameter: its namespace, topics and type | `robot_ns`; an empty driver topic is not used; `twist_stamped` takes `TwistStamped`  |
@@ -59,7 +65,7 @@ described namespace applies only when `robot_ns` is empty. A described IMU frame
 in the TF tree (`base_link`, `map`, `odom`, `lidar.frame`, `camera.frame`, the estimator world or
 body frame) is not used: the sim would send it as a child of `lidar.frame` and make a cycle or a
 second parent. The IMU then keeps `lidar.imu_frame`, and the node warns with the field name. Without a description the node
-behaves as before. The LiDAR sections (`robot.sensors.lidar.*`)
+uses the names of `config/sim.yaml`. The LiDAR sections (`robot.sensors.lidar.*`)
 are declared but not simulated: the scan is the estimator's cloud.
 
 The tag camera publishes what a detector on a real camera does (dharma_perception's
@@ -160,7 +166,7 @@ the package defaults leave empty, with the values of this package's own
 (`robot.odometry.topic`, `robot.odometry.cloud_topic`, its IMU's topic or frame) sets them in its
 `sim.yaml`: `odometry_monitor_node` `odom_topic` and `imu_topic`, `localization_node`
 `imu_frame`, `leveling.imu_topic` and `scan_match.cloud_topic`, `grid_mapper_node`
-`cloud_topic`. A product that keeps the simulator's outputs needs no simulator section.
+`cloud_topic`, `lidar_sector_node` `input.pointcloud_topic`. A product that keeps the simulator's outputs needs no simulator section.
 
 The estimator topics are absolute: the bringup puts the simulator's outputs at the root, also
 under `stack_ns` (remapped), so the odometry monitor, localization and mapping read them there.
@@ -171,6 +177,7 @@ written `sensor:*/<topic>` to hold in any namespace.
 | Node                    | Parameters                                                                          | Why                                                                         |
 | ----------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | `lidar_sector_node`     | `input.type: pointcloud2`                                                           | the simulator publishes a PointCloud2, no Livox CustomMsg                   |
+| `lidar_sector_node`     | `input.pointcloud_topic: /cloud_registered_body`, `input.frame: livox_frame`        | the simulated deskewed cloud and the simulated LiDAR's frame                |
 | `odometry_monitor_node` | `odom_topic: /Odometry`, `imu_topic: /livox/imu`                                    | the simulator is the estimator (`method` external)                          |
 | `odometry_monitor_node` | `restart.at_origin: true`, `restart.after_gap: false`                               | a scenario's odometry restart starts over at the identity pose, as FAST-LIO |
 | `localization_node`     | `lio_odom_frame: camera_init`, `lio_body_frame: body`, `imu_frame: livox_imu_frame` | the simulated estimator's frames for mode bridge                            |
@@ -185,27 +192,31 @@ written `sensor:*/<topic>` to hold in any namespace.
 The Dharma console's menuconfig ([dharma_console](https://github.com/DarmawanRobotics/dharma_console))
 lists these parameters, typed and checked (`console.py`, entry point `dharma.console`).
 
-| Parameter                                            | Default                      |                                                    |
-| ---------------------------------------------------- | ---------------------------- | -------------------------------------------------- |
-| `world_file` / `scenario_file`                       | `''` / `''`                  | path or name in `config/worlds` (`''`: mall_loop)  |
-| `robot_ns`                                           | `''`                         | driver namespace (`''`: relative driver topics)    |
-| `seed`                                               | `0`                          | RNG seed (a scenario's seed wins)                  |
-| `rate_hz` / `odom_rate_hz` / `imu_rate_hz`           | `100` / `20` / `50`          | physics, `Odometry`, IMU (0: off)                  |
-| `max_dt` / `cmd_timeout_sec`                         | `0.1` / `0.5`                | longest physics step, stale command                |
-| `lidar.rate_hz` / `rings` / `azimuth_rays`           | `10` / `16` / `360`          |                                                    |
-| `lidar.fov_min_deg` / `fov_max_deg`                  | `-7` / `52`                  | vertical field of view                             |
-| `lidar.range_min` / `range_max` / `noise_m`          | `0.1` / `40` / `0.01`        | m                                                  |
-| `lidar.mount_xyz` / `imu_xyz`                        | URDF / Livox manual          | `livox_frame` in `base_link`, IMU in `livox_frame` |
-| `odometry.sigma_x` / `sigma_y` / `sigma_yaw_deg`     | `0.005` / `0.005` / `0.1`    | per sqrt(m) travelled                              |
-| `odometry.scale_error` / `yaw_bias_deg_per_m`        | `0` / `0`                    |                                                    |
-| `latency.lidar_sec` / `odometry_sec` / `command_sec` | `0.05` / `0.01` / `0.02`     | s                                                  |
-| `latency.camera_sec`                                 | `0.08`                       | s, the age of a tag when it is published           |
-| `obstacle_radius` / `obstacle_height`                | `0.25` / `1.7`               | `sim/obstacles` circles (live)                     |
-| `initial_pose_hz`                                    | `0`                          | true pose on `initialpose` while NONE (0: off)     |
-| `camera.rate_hz` / `fov_deg` / `range_max`           | `10` / `80` / `4.0`          | tag camera (0 Hz: off), every tag of the world     |
-| `camera.frame`                                       | `camera_color_optical_frame` | optical frame the tags are under                   |
-| `camera.mount_xyz` / `yaw_deg`                       | `[0.30, 0, 0.25]` / `0`      | camera in `base_link`, `yaw_deg: 180`: rear        |
-| `charge_per_hour`                                    | `1.0`                        | battery gained per hour on the dock                |
+| Parameter                                            | Default                              |                                                    |
+| ---------------------------------------------------- | ------------------------------------ | -------------------------------------------------- |
+| `world_file` / `scenario_file`                       | `''` / `''`                          | path or name in `config/worlds` (`''`: mall_loop)  |
+| `robot_ns`                                           | `''`                                 | driver namespace (`''`: relative driver topics)    |
+| `seed`                                               | `0`                                  | RNG seed (a scenario's seed wins)                  |
+| `rate_hz` / `odom_rate_hz` / `imu_rate_hz`           | `100` / `20` / `50`                  | physics, `lio_topic`, IMU (0: off)                 |
+| `max_dt` / `cmd_timeout_sec`                         | `0.1` / `0.5`                        | longest physics step, stale command                |
+| `lidar.rate_hz` / `rings` / `azimuth_rays`           | `10` / `16` / `360`                  |                                                    |
+| `lidar.fov_min_deg` / `fov_max_deg`                  | `-7` / `52`                          | vertical field of view                             |
+| `lidar.range_min` / `range_max` / `noise_m`          | `0.1` / `40` / `0.01`                | m                                                  |
+| `lio_topic` / `lio_cloud_topic`                      | `Odometry` / `cloud_registered_body` | estimator outputs (relative)                       |
+| `lio_odom_frame` / `lio_body_frame`                  | `camera_init` / `body`               | estimator world and body frames                    |
+| `imu_topic`                                          | `livox/imu`                          | IMU (Imu, in g)                                    |
+| `lidar.frame` / `imu_frame`                          | `livox_frame` / `livox_imu_frame`    | URDF frames of the LiDAR and its IMU               |
+| `lidar.mount_xyz` / `imu_xyz`                        | URDF / Livox manual                  | `lidar.frame` in `base_link`, IMU in `lidar.frame` |
+| `odometry.sigma_x` / `sigma_y` / `sigma_yaw_deg`     | `0.005` / `0.005` / `0.1`            | per sqrt(m) travelled                              |
+| `odometry.scale_error` / `yaw_bias_deg_per_m`        | `0` / `0`                            |                                                    |
+| `latency.lidar_sec` / `odometry_sec` / `command_sec` | `0.05` / `0.01` / `0.02`             | s                                                  |
+| `latency.camera_sec`                                 | `0.08`                               | s, the age of a tag when it is published           |
+| `obstacle_radius` / `obstacle_height`                | `0.25` / `1.7`                       | `sim/obstacles` circles (live)                     |
+| `initial_pose_hz`                                    | `0`                                  | true pose on `initialpose` while NONE (0: off)     |
+| `camera.rate_hz` / `fov_deg` / `range_max`           | `10` / `80` / `4.0`                  | tag camera (0 Hz: off), every tag of the world     |
+| `camera.frame`                                       | `camera_color_optical_frame`         | optical frame the tags are under                   |
+| `camera.mount_xyz` / `yaw_deg`                       | `[0.30, 0, 0.25]` / `0`              | camera in `base_link`, `yaw_deg: 180`: rear        |
+| `charge_per_hour`                                    | `1.0`                                | battery gained per hour on the dock                |
 
 ## Launch
 

@@ -1,29 +1,22 @@
-"""Shared fixtures: the simulated robot as its profile file describes it."""
+"""Shared fixtures: the simulated robot and the simulator's defaults as their files give them."""
 
 from __future__ import annotations
 
-from pathlib import Path
-
+from config_files import robot_params, sim_params
 import pytest
-import yaml
 
+from dharma_sim.core.config import SimConfig
 from dharma_utils.config import build
 from dharma_utils.robot import RobotProfile
-
-ROBOT_FILE = Path(__file__).resolve().parents[1] / 'config' / 'robot.yaml'
-
-
-def dotted(values: dict, prefix: str = '') -> dict:
-    """Return nested parameters as dotted names (robot.footprint.front: 0.4)."""
-    out = {}
-    for key, value in values.items():
-        name = f'{prefix}{key}'
-        out.update(dotted(value, f'{name}.') if isinstance(value, dict) else {name: value})
-    return out
 
 
 @pytest.fixture
 def robot() -> RobotProfile:
     """Return the profile of config/robot.yaml, every measured field set explicitly."""
-    params = yaml.safe_load(ROBOT_FILE.read_text(encoding='utf-8'))['/**']['ros__parameters']
-    return build(RobotProfile, dotted(params), 'robot.')
+    return build(RobotProfile, robot_params(), 'robot.')
+
+
+@pytest.fixture
+def sim_config() -> SimConfig:
+    """Return the configuration of config/sim.yaml, as the launch gives it to the node."""
+    return build(SimConfig, sim_params())

@@ -12,13 +12,21 @@ import yaml
 
 from dharma_sim.core.site_fixture import write_site
 from dharma_sim.core.world import World
-from dharma_sim.utils.files import DEFAULT_WORLD, ROBOT_FILE, SITES_DIR, resolve
+from dharma_sim.utils.files import (
+    DEFAULT_WORLD,
+    NODE,
+    ROBOT_FILE,
+    SIM_FILE,
+    SITES_DIR,
+    matches,
+    node_sections,
+    resolve,
+)
 from dharma_utils.io import SiteLayout, read_route
 import dharma_utils.ros.launch as dl
 from launch import LaunchDescription
 
 PACKAGE = 'dharma_sim'
-NODE = 'sim_robot_node'
 
 
 def draw_site(world_path: str, sites_dir: str, site: str) -> bool:
@@ -65,39 +73,18 @@ def _keys(section) -> set[str]:
     return names
 
 
-def _sections(data, prefix: str = '') -> dict:
-    """Return a file's sections by the name rcl gives them (nested keys joined with '/')."""
-    found = {}
-    for key, value in data.items() if isinstance(data, dict) else ():
-        name = f'{prefix.rstrip("/")}/{str(key).lstrip("/")}' if prefix else str(key)
-        if isinstance(value, dict) and 'ros__parameters' in value:
-            found[name] = value
-        elif isinstance(value, dict):
-            found.update(_sections(value, name))
-    return found
-
-
-def _matches(pattern: list[str], name: list[str]) -> bool:
-    """Return whether the tokens of a section name match a node's ('*' one, '**' any number)."""
-    if not pattern:
-        return not name
-    if pattern[0] == '**':
-        return any(_matches(pattern[1:], name[i:]) for i in range(len(name) + 1))
-    return bool(name) and pattern[0] in ('*', name[0]) and _matches(pattern[1:], name[1:])
-
-
 def check_node_sections(paths, namespace: str = '') -> None:
     """Raise when a node section's key would lose to a '/**' value of this or an earlier file."""
     # rcl applies the sections in the order their names first appear; config/sim.yaml's
     # '/**/<node>' comes first, so a '/**' value hides the same key in it (H10, S1)
     node = dl.full_name(NODE, namespace).strip('/').split('/')
-    ours = lambda name: name != '/**' and _matches(name.strip('/').split('/'), node)  # noqa: E731
+    ours = lambda name: name != '/**' and matches(name.strip('/').split('/'), node)  # noqa: E731
     order, under_all = [f'/**/{NODE}'], set()
     for file in (os.path.expanduser(p.strip()) for p in paths):
         if not os.path.isfile(file):
             continue  # an empty one is not set; dl.parameters refuses a missing one
         with open(file) as f:
-            data = _sections(yaml.safe_load(f))
+            data = node_sections(yaml.safe_load(f))
         order += [name for name in data if name not in order]
         under_all |= _keys(data.get('/**'))
         before = order[: order.index('/**')] if '/**' in order else []
@@ -114,7 +101,7 @@ def check_node_sections(paths, namespace: str = '') -> None:
 def launch_setup(context):
     """Build the actions from the evaluated launch arguments."""
     arg = lambda name: LaunchConfiguration(name).perform(context).strip()  # noqa: E731
-    defaults = os.path.join(get_package_share_directory(PACKAGE), 'config', 'sim.yaml')
+    defaults = os.path.join(get_package_share_directory(PACKAGE), 'config', SIM_FILE)
     extra = {
         'world_file': arg('world'),
         'scenario_file': arg('scenario'),

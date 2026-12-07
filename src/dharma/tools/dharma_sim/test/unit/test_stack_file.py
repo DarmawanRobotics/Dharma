@@ -9,9 +9,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from dharma_sim.core.config import SimConfig
 from dharma_sim.core.dock import DOCK_SERVICES
-from dharma_sim.core.interfaces import LIO_CLOUD_TOPIC, LIO_ODOMETRY_TOPIC, interfaces
+from dharma_sim.core.interfaces import interfaces
 from dharma_sim.utils.files import STACK_FILE
 from dharma_utils.robot.profile import OdometrySource, SensorNames
 from dharma_utils.robot.sensors import Imu, Sensors
@@ -42,9 +41,9 @@ def root(topic: str) -> str:
 
 
 @pytest.fixture
-def published(robot):
+def published(robot, sim_config):
     """Return the topics and frames sim_robot_node publishes for the simulated robot."""
-    return interfaces(SimConfig(), robot, Sensors(), driver_given=False)
+    return interfaces(sim_config, robot, Sensors(), driver_given=False)
 
 
 def test_every_section_is_keyed_for_any_namespace():
@@ -54,23 +53,25 @@ def test_every_section_is_keyed_for_any_namespace():
     assert all(key.startswith('/**/') for key in data)
 
 
-def test_perception_reads_the_simulated_cloud():
-    """The simulator publishes a PointCloud2, no Livox CustomMsg."""
-    assert section('lidar_sector_node')['input']['type'] == 'pointcloud2'
+def test_perception_reads_the_simulated_cloud(published, sim_config):
+    """The simulator publishes a PointCloud2, no Livox CustomMsg, from its LiDAR frame."""
+    assert value('lidar_sector_node', 'input.type') == 'pointcloud2'
+    assert value('lidar_sector_node', 'input.pointcloud_topic') == root(published.cloud_topic)
+    assert value('lidar_sector_node', 'input.frame') == sim_config.lidar.frame
 
 
-def test_health_watches_the_simulated_estimator_outputs():
+def test_health_watches_the_simulated_estimator_outputs(published):
     """The health monitor watches the cloud and the odometry the simulator publishes."""
     health = section('health_monitor_node')
     watched = [entry.split(':')[0] for entry in health['sensors']['topics']]
-    assert watched == [LIO_CLOUD_TOPIC, LIO_ODOMETRY_TOPIC]  # relative, as the simulator's
+    assert watched == [published.cloud_topic, published.lio_topic]  # relative, as the sim's
     assert health['clock.enabled'] is False  # the simulator runs on this computer's clock
 
 
-def test_health_slows_down_on_a_late_estimator_output_in_any_namespace():
+def test_health_slows_down_on_a_late_estimator_output_in_any_namespace(published):
     """A sensor rule matches the resolved name (sensor:/<ns>/<topic>), with or without a ns."""
     rules = [r.rpartition('=') for r in section('health_monitor_node')['degradation']['rules']]
-    for topic in (LIO_CLOUD_TOPIC, LIO_ODOMETRY_TOPIC):
+    for topic in (published.cloud_topic, published.lio_topic):
         for name in (f'/{topic}', f'/r1/{topic}', f'/fleet/r1/{topic}'):
             scales = [float(s) for p, _, s in rules if fnmatchcase(f'sensor:{name}', p)]
             assert scales and min(scales) == 0.5, name
@@ -117,6 +118,7 @@ def test_odometry_monitor_watches_the_simulated_estimator(published):
 
 
 ESTIMATOR_TOPICS = [
+    ('lidar_sector_node', 'input.pointcloud_topic'),
     ('localization_node', 'leveling.imu_topic'),
     ('localization_node', 'scan_match.cloud_topic'),
     ('grid_mapper_node', 'cloud_topic'),
@@ -131,12 +133,12 @@ def test_estimator_topics_are_at_the_root(node, name):
     assert value(node, name).startswith('/')
 
 
-def test_a_robot_with_its_own_estimator_names_sets_them_in_its_sim_file(robot):
+def test_a_robot_with_its_own_estimator_names_sets_them_in_its_sim_file(robot, sim_config):
     """The file fits the default robot only; a product naming its own sets them in its sim.yaml."""
     imus = (('main', Imu(topic='/imu/data', frame='imu_link')),)
     odometry = OdometrySource(topic='/lio/odom', imu='main')
     product = replace(robot, sensors=SensorNames(imus=('main',)), odometry=odometry)
-    got = interfaces(SimConfig(), product, Sensors(imus=imus), driver_given=False)
+    got = interfaces(sim_config, product, Sensors(imus=imus), driver_given=False)
     assert value('odometry_monitor_node', 'odom_topic') != got.lio_topic
     assert value('localization_node', 'imu_frame') != got.imu_frame
     header = (CONFIG / STACK_FILE).read_text(encoding='utf-8').split('\n/**/')[0]

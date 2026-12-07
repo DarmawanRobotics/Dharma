@@ -10,7 +10,17 @@
     seed: 0 # a scenario's seed replaces it
     rate_hz: 100.0 # physics; the body integrates the measured time (max_dt clamps stalls)
     cmd_timeout_sec: 0.5 # older command: the body brakes to a stop, like the driver
+    # The simulated estimator's names, as FAST-LIO publishes them (relative: under the node's
+    # namespace). A robot.odometry.* or robot.sensors.imu.* value of the robot file wins. They are
+    # named here, not in the code (A2); config/stack.yaml gives the stack the same ones.
+    lio_topic: Odometry
+    lio_cloud_topic: cloud_registered_body # deskewed, in lio_body_frame
+    lio_odom_frame: camera_init
+    lio_body_frame: body # the IMU
+    imu_topic: livox/imu # the Mid-360 IMU, in g
     lidar: # Livox Mid-360: vertical fov -7..52 deg, 0.1..40 m (mount from the URDF)
+      frame: livox_frame
+      imu_frame: livox_imu_frame # unless the robot file describes the IMU's frame
       rate_hz: 10.0
       mount_xyz: [0.13011, -0.02329, 0.17598] # livox_frame in base_link
       imu_xyz: [0.011, 0.02329, -0.04412] # IMU in livox_frame (Livox manual)

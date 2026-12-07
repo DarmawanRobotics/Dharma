@@ -8,13 +8,17 @@
 # whose robot file names other ones (robot.odometry.topic, .cloud_topic, its IMU's topic and
 # frame) sets them in the product's sim.yaml: odometry_monitor_node odom_topic and imu_topic,
 # localization_node imu_frame, leveling.imu_topic and scan_match.cloud_topic, grid_mapper_node
-# cloud_topic. The estimator topics are absolute: dharma_bringup puts the simulator's outputs at
-# the root, under stack_ns too (remapped), so the stack nodes read them there. The health
-# monitor's topics stay relative; the bringup moves them to the root itself.
+# cloud_topic, lidar_sector_node input.pointcloud_topic. dharma_sim's own names are in its
+# config/sim.yaml (lio_topic, lio_cloud_topic, the frames, imu_topic). The estimator topics are
+# absolute: dharma_bringup puts the simulator's outputs at the root, under stack_ns too
+# (remapped), so the stack nodes read them there. The health monitor's topics stay relative; the
+# bringup moves them to the root itself.
 /**/lidar_sector_node: # any namespace
   ros__parameters:
     input:
       type: pointcloud2
+      pointcloud_topic: /cloud_registered_body
+      frame: livox_frame # the simulated LiDAR's, when a header has none
 
 /**/odometry_monitor_node: # the simulator is the estimator (method external)
   ros__parameters:

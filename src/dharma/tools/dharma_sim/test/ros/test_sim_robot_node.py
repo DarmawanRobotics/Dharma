@@ -7,6 +7,7 @@ import math
 from pathlib import Path
 import time
 
+from config_files import sim_params
 from geometry_msgs.msg import (
     Pose,
     PoseArray,
@@ -56,7 +57,7 @@ class Rig:
 
     def __init__(self, namespace: str = '', **params):
         compat.init()
-        values = {'world_file': WORLD, **params}
+        values = {**sim_params(), 'world_file': WORLD, **params}  # config/sim.yaml, as launched
         ns = str(values.get('robot_ns', '')).strip('/')
         driver = f'/{ns}/' if ns else '/'  # the probe is in the root namespace
         self.node = SimRobotNode(

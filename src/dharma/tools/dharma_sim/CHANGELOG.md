@@ -5,7 +5,26 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- The simulated sensor's and estimator's names are written in `config/sim.yaml`, which the launch
+  always passes: `lio_topic`, `lio_cloud_topic`, `lio_odom_frame`, `lio_body_frame`,
+  `imu_topic`, `lidar.frame` and `lidar.imu_frame`, with the values they had. The new parameters
+  `lio_topic` and `lio_cloud_topic` replace the constants of `core/interfaces.py`, which stay one
+  more step as deprecated aliases. The topics and frames the simulator publishes do not change.
+
 ### Added
+
+- `dharma_sim.utils.files.sim_config(files, namespace)` returns the simulator's configuration as
+  the launch gives it: the shipped `config/sim.yaml`, then the `sim_robot_node` sections of the
+  given files (`robot_params`, `params_file`) in order. `dharma_bringup` reads the simulator's
+  names there instead of from `SimConfig()` defaults or the `LIO_*` constants, which a later release
+  empties (A2), and a product that renames an output in its own file renames it for the bringup
+  too.
+- `config/stack.yaml` sets `lidar_sector_node` `input.pointcloud_topic: /cloud_registered_body`
+  and `input.frame: livox_frame`, the simulated cloud and LiDAR frame, so perception keeps reading
+  the simulator once dharma_perception's defaults name no sensor. The topic is absolute, like the
+  other estimator topics of the file.
 
 - `config/stack.yaml` sets the estimator names that the package defaults of dharma_odometry,
   dharma_localization and dharma_mapping no longer carry, with the values the simulated robot

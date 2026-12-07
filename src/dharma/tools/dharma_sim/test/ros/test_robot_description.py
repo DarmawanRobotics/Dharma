@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 import time
 
+from config_files import sim_params
 from geometry_msgs.msg import PoseStamped, Twist, TwistStamped, Vector3
 from nav_msgs.msg import Odometry
 from rclpy.executors import SingleThreadedExecutor
@@ -38,7 +39,7 @@ class Rig:
 
     def __init__(self, **params):
         compat.init()
-        values = {'world_file': WORLD, **params}
+        values = {**sim_params(), 'world_file': WORLD, **params}  # config/sim.yaml, as launched
         self.node = SimRobotNode(
             parameter_overrides=[Parameter(k, value=v) for k, v in values.items()]
         )
