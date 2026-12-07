@@ -7,9 +7,12 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
-- `sim()` takes the simulator's odometry and cloud topics from the robot file's
-  `robot.odometry.topic` and `cloud_topic`, and each unset one from dharma_sim's own outputs. The
-  bringup no longer names an estimator output itself (CLEANUP A2).
+- `sim()` asks dharma_sim which odometry, cloud and IMU topics the simulator publishes:
+  `launch.sim_outputs(robot_params, stack_params)` builds the simulator's configuration from the
+  files its node gets (dharma_sim's `config/sim.yaml`, the robot file, the merged stack file) and
+  calls `dharma_sim.core.interfaces.interfaces()`. The robot file's `robot.odometry` still wins;
+  a product `sim.yaml` that renames a simulator output is now followed by the remaps and health.
+  The bringup no longer names an estimator output itself (CLEANUP A2).
 
 ### Removed
 

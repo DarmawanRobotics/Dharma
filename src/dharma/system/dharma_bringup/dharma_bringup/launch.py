@@ -9,11 +9,14 @@
 
 from __future__ import annotations
 
+import os
+
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 
-from dharma_bringup import bringup, product, stack
+from dharma_bringup import bringup, params, product, stack
 from dharma_bringup import launch_utils as lu
+from dharma_utils.config import build, entries
 
 ROBOT_ARGUMENTS = list(lu.ARGUMENTS)
 SIM_ARGUMENTS = [n for n in lu.ARGUMENTS if n not in ('robot_driver', 'odometry')]
@@ -72,19 +75,24 @@ def sim_defaults() -> dict:
     return {**SIM_DEFAULTS, 'sites_dir': SITES_DIR}
 
 
-def sim_outputs(robot_params: str) -> tuple[str, str, str]:
-    """Return the simulator's odometry, cloud and IMU topics for the robot file."""
-    from dharma_sim.core import interfaces  # imported here, like sim_defaults()
-    from dharma_sim.core.config import SimConfig
+def sim_outputs(robot_params: str, stack_params: dict | None = None) -> tuple[str, str, str]:
+    """Return the simulator's odometry, cloud and IMU topics as dharma_sim resolves them."""
+    from ament_index_python.packages import get_package_share_directory
 
-    # robot.odometry names them; unset, the simulator publishes its own (dharma_sim decides)
-    profile, sensors = bringup.robot_description(robot_params)
-    lio, imu = profile.odometry, interfaces.described_imu(profile, sensors)
-    return (
-        lio.topic or interfaces.LIO_ODOMETRY_TOPIC,
-        lio.cloud_topic or interfaces.LIO_CLOUD_TOPIC,
-        imu[1].topic if imu else SimConfig().imu_topic,
-    )
+    from dharma_sim.core.config import SimConfig  # imported here, like sim_defaults()
+    from dharma_sim.core.interfaces import interfaces
+
+    # sim_robot_node's files in its order: its config/sim.yaml, robot_params, stack_params (the
+    # stack's merged file); dharma_sim decides from them, the bringup names no output (A2)
+    shipped = os.path.join(get_package_share_directory(stack.SIM[0]), 'config', 'sim.yaml')
+    data = params.merge(bringup.merge_files([shipped, robot_params]), stack_params or {})
+    names = {entry.name for entry in entries(SimConfig)}
+    values = {}
+    for section in (s for s in data if s in (params.WILDCARD, stack.SIM[2][0])):
+        values.update(params.flatten(data[section]['ros__parameters']))
+    cfg = build(SimConfig, {n: v for n, v in values.items() if n in names})
+    found = interfaces(cfg, *bringup.robot_description(robot_params), driver_given=False)
+    return found.lio_topic, found.cloud_topic, found.imu_topic
 
 
 def _check_defaults(launch: str, names: list, defaults: dict) -> None:
@@ -120,7 +128,8 @@ def _sim_setup(context, package: str) -> list:
     options, wired, notes = lu.resolve(arg, package, sim=True, outputs=sim_outputs)
     rviz = bringup.truthy(arg('rviz'))
     simulator = stack.sim_include(options, arg('world'), arg('scenario'), rviz)
-    remaps = stack.sim_remaps(options.stack_ns, sim_outputs(options.robot_params))
+    outputs = sim_outputs(options.robot_params, bringup.merge_files([options.params_file]))
+    remaps = stack.sim_remaps(options.stack_ns, outputs)
     return [
         *notes,
         lu.include_action(simulator, options.stack_ns, remaps),
