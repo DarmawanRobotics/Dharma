@@ -72,6 +72,9 @@ follow [SemVer](https://semver.org).
   section silently beat a later file's `/**` or `/**/sim_robot_node` override. The error names
   the hiding section and the file that sets it. A node section a file writes after its own `/**`
   still overrides it.
+- The camera TF tests wait for the static `base_link -> <camera.frame>` transform before they
+  read it: under load `/tf_static` could arrive after the first tag on `/tf`, and
+  `test_tags_are_under_the_camera_frame_like_a_detector` failed with a `TypeError` on `None`.
 
 ## [0.3.0] - 2026-12-07
 

@@ -250,6 +250,8 @@ def test_tags_are_under_the_camera_frame_like_a_detector(tmp_path):
     try:
         tf = r.probe.tf
         assert wait_for(lambda: tf.lookup(CAMERA, 'charging_dock') is not None, 5.0)
+        # /tf_static may arrive after /tf under load: wait for it before reading it
+        assert wait_for(lambda: tf.static('base_link', CAMERA) is not None, 5.0)
         edges = tf.edge_ages()  # the dynamic edges: child -> (parent, age)
         assert edges['charging_dock'][0] == CAMERA  # where the tag input looks it up
         assert CAMERA not in edges  # static, like a URDF joint
@@ -269,7 +271,7 @@ def test_camera_frame_is_a_parameter(tmp_path):
     try:
         tf = r.probe.tf
         assert wait_for(lambda: tf.lookup('rear_optical', 'charging_dock') is not None, 5.0)
-        assert tf.static('base_link', 'rear_optical') is not None
+        assert wait_for(lambda: tf.static('base_link', 'rear_optical') is not None, 5.0)
         assert tf.lookup(CAMERA, 'charging_dock') is None
     finally:
         r.close()
