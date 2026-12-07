@@ -25,8 +25,12 @@ DRIVER_RE = re.compile(
 DEFAULT_DRIVER_LAUNCH = 'bringup.launch.py'
 ROBOT_PREFIX = 'robot.'
 BRINGUP_SECTION = 'bringup'  # launch-only facts of the robot file (no node reads it)
-# The bringup section's parameters: the robot's URDF, launch files and executables to start.
-BRINGUP_KEYS = {'urdf': str, 'launch': list, 'run': list}
+# The bringup section's parameters: launch files and executables to start.
+BRINGUP_KEYS = {'launch': list, 'run': list}
+# key -> why it is gone: a set one stops the launch, naming it
+DROPPED_BRINGUP_KEYS = {
+    'urdf': 'the robot or its vendor publishes the robot model (robot_description, TF)',
+}
 TRUE_WORDS = ('1', 'true', 'yes', 'on')
 FALSE_WORDS = ('0', 'false', 'no', 'off')
 
@@ -186,6 +190,9 @@ def check_bringup_section(path: str, data: dict) -> None:
     for key, value in section.items():
         kind = BRINGUP_KEYS.get(key)
         name = f'{BRINGUP_SECTION}.{key}'
+        if key in DROPPED_BRINGUP_KEYS:
+            why = DROPPED_BRINGUP_KEYS[key]
+            raise BringupError(f'{path}: {name} was dropped: {why}; remove it')
         if kind is None:
             raise BringupError(
                 f'{path}: unknown parameter {name}, use {", ".join(BRINGUP_KEYS)} (typo?)'
