@@ -47,8 +47,8 @@ Parameter & Default & Unit & Range & Description \\
 \code{republish_sec} & 2 & s & 0..60 & navigation/path republish for RViz (0: off) \\
 \multicolumn{5}{@{}l}{\textbf{path\_\allowbreak{}follower\_\allowbreak{}node}} \\
 \code{control_rate}$^\dagger$ & 20 & Hz & 1..200 & loop rate \\
-\code{controller} & \code{""} &  &  & path controller (dharma.controllers; empty: holonomic omni, pure\_\allowbreak{}pursuit diff) \\
-\code{avoidance_mode} & \code{""} &  &  & how to pass obstacles (dharma.avoidance\_\allowbreak{}modes: path\_\allowbreak{}shift omni only, reactive, off; empty: path\_\allowbreak{}shift omni, reactive diff) \\
+\code{controller} & \code{""} &  & \code{""}, holonomic, lqr, mppi, pid, pure\_\allowbreak{}pursuit, stanley & path controller (dharma.controllers; empty: holonomic omni, pure\_\allowbreak{}pursuit diff) \\
+\code{avoidance_mode} & \code{""} &  & \code{""}, off, path\_\allowbreak{}shift, reactive & how to pass obstacles (dharma.avoidance\_\allowbreak{}modes, path\_\allowbreak{}shift omni only; empty: path\_\allowbreak{}shift omni, reactive diff) \\
 \code{loop_route} & false &  &  & restart a closed route at its end (patrol) \\
 \code{loop_close_distance} & 1 & m & 0..20 & end this close to the start: a closed route \\
 \code{require_localization} & true &  &  & pause while localization/status is NONE \\
@@ -154,7 +154,7 @@ Parameter & Default & Unit & Range & Description \\
 \code{processing.max_deviation} & 0.3 & m & 0..5 & warn when smoothing moves the route further \\
 \code{markers} & true &  &  & publish RViz markers \\
 \multicolumn{5}{@{}l}{\textbf{obstacle\_\allowbreak{}avoidance\_\allowbreak{}node}} \\
-\code{policy} & \code{vfh} &  &  & avoidance policy (dharma.avoidance) \\
+\code{policy} & \code{vfh} &  & braitenberg, follow\_\allowbreak{}gap, potential\_\allowbreak{}field, vfh & avoidance policy (dharma.avoidance) \\
 \code{shared.safe_distance} & 1.5 & m & 0.1..20 & obstacles closer than this to base\_\allowbreak{}link shape the command (past the emergency reach) \\
 \code{shared.emergency_distance} & 0.35 & m & 0..10 & obstacle in the cone closer than this to the leading footprint edge: stop \\
 \code{shared.emergency_cone_deg} & 60 & deg & 1..360 & frontal cone of the emergency stop \\

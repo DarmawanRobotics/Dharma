@@ -138,7 +138,7 @@ def value(v) -> str:
 def span(spec) -> str:
     """Typeset the range or the choices of a parameter."""
     if spec.choices:
-        return ', '.join(tex(c) for c in spec.choices)
+        return ', '.join(value(c) if c == '' else tex(c) for c in spec.choices)
     lo = '' if spec.min is None else f'{spec.min:g}'
     hi = '' if spec.max is None or spec.max > 1e6 else f'{spec.max:g}'
     return f'{lo}..{hi}' if lo or hi else ''
