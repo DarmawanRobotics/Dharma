@@ -5,6 +5,8 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
 ### Added
 
 - `TripStatus` (`odometry/trip`): distance, moving time and speeds of the LiDAR-inertial
