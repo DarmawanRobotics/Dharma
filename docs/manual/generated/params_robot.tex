@@ -33,6 +33,7 @@ Parameter & Default & Unit & Range & Description \\
 \code{robot.odometry.mode}$^\dagger$ & \code{bridge} &  & bridge, tf, topic & how odometry reaches localization \\
 \code{robot.odometry.topic}$^\dagger$ & \code{""} &  &  & nav\_\allowbreak{}msgs/Odometry of the source; empty: the driver's \\
 \code{robot.odometry.rate_hz}$^\dagger$ & 0 & Hz & 0..1000 & nominal rate; 0: not watched \\
+\code{robot.odometry.watch}$^\dagger$ & true &  &  & false: run unwatched, robot.launch.py takes topic, rate, frames empty \\
 \code{robot.odometry.world_frame}$^\dagger$ & \code{""} &  &  & bridge: the estimator's own world frame \\
 \code{robot.odometry.body_frame}$^\dagger$ & \code{""} &  &  & bridge: the estimator's own body frame \\
 \code{robot.odometry.urdf_frame}$^\dagger$ & \code{""} &  &  & URDF frame equal to the estimator body; empty: frame of imu \\
