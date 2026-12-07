@@ -126,7 +126,8 @@ The same `robot:` block describes the robot's inputs: the driver's namespace and
 LiDAR and every IMU by name, and where odometry comes from. The template's `config/robot.yaml`
 names no vendor: a `pointcloud2` LiDAR whose `topic` and `frame` the product writes in (empty,
 they stop `robot.launch.py`, naming them), no IMU, and `external` odometry whose `topic`,
-`world_frame` and `body_frame` the product writes in. The example below is a robot with one Livox
+`world_frame` and `body_frame` the product writes in (empty, they do not stop the launch: health
+only warns). The example below is a robot with one Livox
 Mid-360 and FAST-LIO, the driver under `/robot`; that robot needs Livox-SDK2 and the packages of
 `external.repos` (`scripts/setup.sh install livox external build`, not in the default install):
 

@@ -97,7 +97,9 @@ The template names no vendor: its LiDAR is a `pointcloud2` input with an empty `
 `frame`, it lists no IMU, and its odometry is `external` (the robot's own estimator, started
 outside the stack) with an empty `topic`, `world_frame` and `body_frame`. Write in what the
 robot's driver and estimator publish: an empty LiDAR `topic` or `frame` stops `robot.launch.py`,
-naming it. A Livox LiDAR with FAST-LIO is opt-in: `type: livox_custom`, `odometry.method:
+naming it. An empty odometry `topic` does not stop it: health only warns that it watches no
+odometry, and localization gets no estimator frames. The template starts no camera or tag
+detector (`fiducials: false` in `config/bringup.yaml`); a robot with tags sets it to `true`. A Livox LiDAR with FAST-LIO is opt-in: `type: livox_custom`, `odometry.method:
 fast_lio` with `lidars` and `imu`, and `scripts/setup.sh install livox external build`
 ([Sensors, odometry and driver](Robot-Profile.md#sensors-odometry-and-driver)).
 

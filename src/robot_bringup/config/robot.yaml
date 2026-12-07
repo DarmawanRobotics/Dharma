@@ -65,10 +65,10 @@
         method: external # estimator preset; external: none started by the bringup
         params_file: "" # '<package>/<path>' or absolute; empty: the preset's
         mode: bridge # bridge | tf | topic: how odometry reaches localization
-        topic: "" # required: the estimator's nav_msgs/Odometry topic
+        topic: "" # write in: the estimator's nav_msgs/Odometry topic (empty: health warns only)
         rate_hz: 0.0 # Hz, nominal; 0: health does not watch it
-        world_frame: "" # required for bridge: the estimator's TF edge world -> body
-        body_frame: "" # required for bridge
+        world_frame: "" # write in for bridge: the estimator's TF edge world -> body
+        body_frame: "" # write in for bridge (empty: localization gets no estimator frames)
         # A preset (dharma_odometry/config/presets/<method>.yaml) says what its estimator
         # publishes (mode, topic, rate_hz, world_frame, body_frame, cloud_topic); write it here
         # only to change it.

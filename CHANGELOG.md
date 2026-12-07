@@ -11,9 +11,14 @@ versions follow [SemVer](https://semver.org).
   `src/external`. Its `config/robot.yaml` describes a `pointcloud2` LiDAR with an empty `topic`
   and `frame` (the product writes in what its driver publishes; empty, they stop the launch,
   naming them), no IMU, and `external` odometry with an empty `topic`, `world_frame` and
-  `body_frame`. Before, it described a Livox Mid-360 with FAST-LIO, which needs
+  `body_frame` (empty, these do not stop the launch: health only warns that it watches no
+  odometry). Before, it described a Livox Mid-360 with FAST-LIO, which needs
   `livox_ros_driver2`, FAST_LIO and Livox-SDK2. A product with that robot writes the Livox and
   FAST-LIO values back in (the guide's Robot Profile page shows them).
+- The template starts no camera or tag detector: its `config/bringup.yaml` sets
+  `fiducials: false`, so `robot.launch.py` on its defaults needs no camera and no `apriltag_ros`.
+  Before, it took dharma_bringup's default `fiducials:=true` and started `apriltag_throttle` and
+  `aruco_detector_node`. A robot with a camera and tags sets `fiducials: true` there.
 - The default install builds no vendor SDK or package: `scripts/provision.sh install` installs
   `tools` only and `scripts/setup.sh install` `tools repos rosdep build`. Livox-SDK2 is the opt-in
   component `livox`, and the packages of `external.repos` (livox_ros_driver2, FAST_LIO) the new

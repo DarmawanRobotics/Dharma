@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 
 import pytest
 import yaml
@@ -14,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT.name
 ROBOT_FILE = ROOT / 'config' / 'robot.yaml'
 VENDOR = ('fast_lio', 'livox_ros_driver2')  # the packages of external.repos
+OUTER = ('/**', 'ros__parameters', 'robot')  # the keys above the robot block
+FILLED = {'topic': '/points', 'frame': 'lidar', 'world_frame': 'odom_est', 'body_frame': 'body'}
 template_only = pytest.mark.skipif(PACKAGE != 'robot_bringup', reason='the template only')
 
 
@@ -42,21 +45,51 @@ def robot_file(tmp_path: Path, values: dict) -> str:
     return str(out)
 
 
-def resolve(monkeypatch, robot_params: str):
-    """Return the Options of robot.launch.py on robot_params, in a workspace without VENDOR."""
+def required() -> list[str]:
+    """Return the dotted names the template's robot file marks '# required' (empty values)."""
+    names, parents = [], []
+    for line in ROBOT_FILE.read_text().splitlines():
+        match = re.match(r'^( *)(\w+):(.*)$', line)
+        if not match:
+            continue
+        indent, key, rest = len(match[1]), match[2], match[3]
+        parents = [(i, k) for i, k in parents if i < indent]
+        if '# required' in rest:
+            names.append('.'.join([k for _, k in parents if k not in OUTER] + [key]))
+        parents.append((indent, key))
+    return names
+
+
+def launch(monkeypatch, robot_params: str) -> tuple[stack.Options, list[str]]:
+    """Run robot.launch.py on robot_params without VENDOR; return Options, packages looked up."""
+    from launch import LaunchContext
+
+    from dharma_bringup import launch as bringup_launch
     from dharma_bringup import launch_utils
 
-    installed = launch_utils.share
+    installed, resolve_ = launch_utils.share, launch_utils.resolve
+    looked_up, resolved = [], []
 
     def share(package, *parts):
+        looked_up.append(package)
         if package in VENDOR:
             raise bringup.BringupError(f'package {package!r} is not built in this workspace')
         return str(ROOT.joinpath(*parts)) if package == PACKAGE else installed(package, *parts)
 
+    def spy(*args, **kwargs):
+        result = resolve_(*args, **kwargs)
+        resolved.append(result[0])
+        return result
+
     monkeypatch.setattr(launch_utils, 'share', share)
-    defaults = {name: default for name, (_, default, _) in launch_utils.ARGUMENTS.items()}
-    arg = {**defaults, 'robot_params': robot_params, 'health': 'false'}.__getitem__
-    return launch_utils.resolve(arg, PACKAGE, sim=False)[0]
+    monkeypatch.setattr(launch_utils, 'resolve', spy)
+    for variable in launch_utils.ENVIRONMENT.values():
+        monkeypatch.delenv(variable, raising=False)
+    context = LaunchContext()
+    context.launch_configurations.update({'robot_params': robot_params, 'health': 'false'})
+    for entity in bringup_launch.robot(PACKAGE).entities:  # the arguments, then the setup
+        entity.visit(context)
+    return resolved[0], looked_up
 
 
 @template_only
@@ -74,9 +107,20 @@ def test_the_template_names_no_vendor_and_starts_no_estimator():
 @template_only
 def test_the_template_names_the_lidar_placeholders_it_leaves_empty(monkeypatch, tmp_path):
     with pytest.raises(bringup.BringupError) as error:
-        resolve(monkeypatch, robot_file(tmp_path, {}))
+        launch(monkeypatch, robot_file(tmp_path, {}))
     assert 'lidar.main' in str(error.value)
     assert 'topic' in str(error.value) and 'frame' in str(error.value)
+
+
+@template_only
+@pytest.mark.parametrize('name', required())
+def test_a_field_the_template_marks_required_stops_the_launch_when_empty(
+    monkeypatch, tmp_path, name
+):
+    others = {n: FILLED[n.rsplit('.', 1)[1]] for n in required() if n != name}
+    with pytest.raises(bringup.BringupError) as error:
+        launch(monkeypatch, robot_file(tmp_path, others))
+    assert name.rsplit('.', 1)[1] in str(error.value)
 
 
 @template_only
@@ -88,7 +132,11 @@ def test_the_filled_template_launches_without_the_external_packages(monkeypatch,
         'odometry.world_frame': 'odom_estimate',
         'odometry.body_frame': 'body_estimate',
     }
-    options = resolve(monkeypatch, robot_file(tmp_path, filled))
+    options, looked_up = launch(monkeypatch, robot_file(tmp_path, filled))
     assert options.odometry == 'external'
+    assert sorted(set(VENDOR) & set(looked_up)) == []  # no include or file of src/external
+    started = {n.rsplit('/', 1)[-1] for n in stack.node_names(options)}  # without namespace
     estimators = {n for nodes in stack.ESTIMATOR_NODES.values() for n in nodes}
-    assert sorted(estimators & set(stack.node_names(options))) == []
+    fiducials = {n for nodes in stack.FIDUCIAL_NODES.values() for n in nodes}
+    assert sorted(estimators & started) == []
+    assert sorted(fiducials & started) == []  # no camera or tag detector by default
