@@ -44,7 +44,6 @@
         imu: front
 bringup:
   ros__parameters:
-    urdf: my_robot_description/urdf/my_robot.urdf
     launch:
       - "my_base_driver/bringup.launch.py"
     run:

@@ -95,7 +95,7 @@ def test_a_robot_file_describes_one_lidar(tmp_path):
 
 
 def test_robot_file_holds_only_the_shared_and_bringup_sections(tmp_path):
-    path = robot_file(tmp_path, one_lidar(), bringup={'ros__parameters': {'urdf': ''}})
+    path = robot_file(tmp_path, one_lidar(), bringup={'ros__parameters': {'launch': ['']}})
     assert bringup.robot_description(path)[1].lidar('main').frame == 'lidar'
     planner = {'ros__parameters': {'x': 1}}
     with pytest.raises(BringupError, match='planner_node'):
@@ -103,12 +103,12 @@ def test_robot_file_holds_only_the_shared_and_bringup_sections(tmp_path):
 
 
 def test_unused_bringup_names_the_set_keys_of_the_section():
-    section = {'urdf': 'u', 'launch': ['a/b.launch.py'], 'run': ['']}
+    section = {'launch': ['a/b.launch.py'], 'run': ['']}
     data = {'/**': {'ros__parameters': {}}, 'bringup': {'ros__parameters': section}}
-    assert bringup.unused_bringup(data) == ['launch', 'urdf']  # run [""]: none
+    assert bringup.unused_bringup(data) == ['launch']  # run [""]: none
     assert bringup.unused_bringup({'/**': {'ros__parameters': {}}}) == []
     airy2 = bringup.load_params(str(DATA / 'airy2.yaml'))
-    assert bringup.unused_bringup(airy2) == ['launch', 'run', 'urdf']
+    assert bringup.unused_bringup(airy2) == ['launch', 'run']
 
 
 @pytest.mark.parametrize(
@@ -118,16 +118,23 @@ def test_unused_bringup_names_the_set_keys_of_the_section():
         ({'run': {'lidar': 'x'}}, r'bringup\.run'),
         ({'launch': 'a/b.launch.py'}, r'bringup\.launch'),
         ({'launch': ['a', 3]}, r'bringup\.launch'),
-        ({'urdf': ['a.urdf']}, r'bringup\.urdf'),
     ],
 )
 def test_robot_file_bringup_section_is_checked(tmp_path, section, named):
     path = robot_file(tmp_path, one_lidar(), bringup={'ros__parameters': section})
     with pytest.raises(BringupError, match=named):
         bringup.robot_description(path)
-    empties = {'urdf': '', 'launch': [''], 'run': ['']}  # the template's empty values pass
+    empties = {'launch': [''], 'run': ['']}  # the template's empty values pass
     path = robot_file(tmp_path, one_lidar(), bringup={'ros__parameters': empties})
     assert bringup.robot_description(path)[1].lidar('main').frame == 'lidar'
+
+
+@pytest.mark.parametrize('value', ['my_robot_description/urdf/my_robot.urdf', ''])
+def test_a_urdf_in_the_bringup_section_stops_the_launch(tmp_path, value):
+    # Owner decision 'One LiDAR input': the robot or its vendor publishes the robot model.
+    path = robot_file(tmp_path, one_lidar(), bringup={'ros__parameters': {'urdf': value}})
+    with pytest.raises(BringupError, match=r'bringup\.urdf was dropped: .*robot model.*remove'):
+        bringup.robot_description(path)
 
 
 NS = 'the robot file says robot.driver.namespace "{}", the launch uses robot_ns:={}'
