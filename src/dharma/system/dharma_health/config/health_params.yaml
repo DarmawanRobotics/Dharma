@@ -1,7 +1,8 @@
 # dharma_health defaults. Every parameter, its unit and range: README.md (or
 # `ros2 param describe`). Products set the topics and nodes of their robot.
+# '/**/<node>' reaches the node under any namespace (on Foxy the launch file renames it).
 
-health_monitor_node:
+/**/health_monitor_node:
   ros__parameters:
     sensors:
       # "topic:min_hz[:max_age_sec]": below 80 % of min_hz, or header stamps older than
