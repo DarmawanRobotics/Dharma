@@ -67,7 +67,9 @@ def test_empty_imu_topic_brings_the_bridge_up_unleveled_with_a_warning(start, ca
 
 
 def test_empty_cloud_topic_turns_scan_matching_off_with_a_named_error(start, capfd):
-    loc = start({'scan_match.enabled': True, 'scan_match.cloud_topic': ''})
+    """Leveling is off so the bridge check does not depend on IMU timing."""
+    overrides = {'scan_match.enabled': True, 'scan_match.cloud_topic': ''}
+    loc = start({**overrides, 'leveling.enabled': False})
     assert 'scan matching off: scan_match.cloud_topic is empty' in capfd.readouterr().err
     assert loc.node.scan_input is None
     assert loc.bridge_up()
