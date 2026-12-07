@@ -117,3 +117,7 @@ versions follow [SemVer](https://semver.org).
 - `Include.remappings`: no component used it, and a remapping set by the composition would hide a
   topic name from the README of the package that owns it. A package launch gets its arguments only.
 - `stack.ROUTE_NODE` and `bringup.with_sites_dir()`: navigation takes `sites_dir` as an argument.
+- **Breaking:** the odometry method `leg_kilo` (owner decision 'drop Leg-KILO'; dharma_odometry
+  drops its launch too). `odometry:=leg_kilo` or `robot.odometry.method: leg_kilo` stops the launch
+  with `Leg-KILO was dropped: start it yourself and use external`; the methods are `fast_lio` and
+  `external`.
