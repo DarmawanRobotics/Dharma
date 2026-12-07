@@ -10,3 +10,8 @@ def test_console_lists_the_mux_with_valid_defaults():
     assert node['node'] == 'control_mux_node'
     for cls, prefix in node['configs']:
         build(cls, {}, prefix)
+
+
+def test_console_lists_the_turn_margin_of_the_mux():
+    (node,) = nodes()['nodes']
+    assert 'blind.' in [prefix for _, prefix in node['configs']]

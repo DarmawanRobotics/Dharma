@@ -9,8 +9,9 @@ import math
 import numpy as np
 
 from dharma_control.core.arc import ArcCheck
+from dharma_control.core.blind import enters, sees_nothing
 from dharma_control.core.command import ZERO, Command, speed_ratio
-from dharma_control.core.config import FieldConfig
+from dharma_control.core.config import TURN_MARGIN_M, FieldConfig
 from dharma_control.core.scan import ScanState, ScanView
 from dharma_control.core.separation import separation_speed
 from dharma_control.core.sweep import swept_clearance
@@ -44,10 +45,11 @@ class FieldResult:
 class ProtectiveField:
     """Speed and separation monitoring on the 360 deg safety scan."""
 
-    def __init__(self, robot: RobotProfile, config: FieldConfig):
+    def __init__(self, robot: RobotProfile, config: FieldConfig, turn_margin=TURN_MARGIN_M):
         self.footprint = robot.footprint
         self.limits = robot.limits
         self.config = config
+        self.turn_margin = turn_margin  # m a turn may swing the body into unseen sectors (AUTO)
         self.arc = ArcCheck(robot.footprint, robot.limits, config.lateral_margin)
 
     def limit(self, cmd: Command, view: ScanView, remote: bool) -> FieldResult:
@@ -120,10 +122,15 @@ class ProtectiveField:
         return math.copysign(allowed, wz)
 
     def _degraded(self, cmd: Command, view: ScanView, remote: bool) -> FieldResult:
-        """STALE or BLIND: AUTO stops; REMOTE creeps; a sector without data counts as blocked."""
+        """STALE or BLIND: AUTO moves only away from sectors without data; REMOTE creeps."""
         state = FieldState.STALE if view.state is ScanState.STALE else FieldState.BLIND
         if not remote:
-            return FieldResult(ZERO, state, 0.0, 0.0)
+            if state is FieldState.STALE or sees_nothing(view):
+                return FieldResult(ZERO, state, 0.0, 0.0)
+            out = self.apply(cmd, view.points, self.config.margin)
+            if enters(self.footprint, self.limits, out, view, self.turn_margin):
+                out = ZERO  # a slower command would still creep into the sector
+            return FieldResult(out, state, 0.0, speed_ratio(cmd, out))
         out = self.capped(cmd, self.config.remote_degraded_speed)
         if self.config.in_remote:
             if state is FieldState.BLIND:

@@ -141,3 +141,20 @@ class FieldConfig:
     scan_clock_tolerance_sec: float = param(
         0.1, min=0.0, max=1.0, unit='s', live=False, doc='accepted negative stamp age (clocks)'
     )
+
+
+TURN_MARGIN_M = 0.10
+
+
+@dataclass(frozen=True)
+class BlindConfig:
+    """How far a turn may swing the body into directions without data in AUTO (read-only)."""
+
+    turn_margin_m: float = param(
+        TURN_MARGIN_M,
+        min=0.0,
+        max=0.5,
+        unit='m',
+        live=False,
+        doc='swept corners may enter sectors without data this far; driving into them never',
+    )

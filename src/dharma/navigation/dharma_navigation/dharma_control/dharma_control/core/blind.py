@@ -1,0 +1,64 @@
+"""AUTO with sectors without data: the braking arc may not take the body into them."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+from dharma_control.core.arc import arc_poses
+from dharma_control.core.command import Command
+from dharma_control.core.scan import ScanView
+from dharma_utils.robot import Footprint, Limits
+
+EPS = 1e-6
+GAP_M = 0.02  # unseen points start this far beyond the body edge
+STEP_M = 0.05  # between the unseen points along a ray
+ARC_STEPS = 24  # poses checked along the braking arc
+
+
+def sees_nothing(view: ScanView) -> bool:
+    """Return True when no sector of a blind view is known to have data."""
+    angles = view.blocked_angles
+    return angles.size == 0 or angles.size * view.sector_width >= 2.0 * math.pi - 1e-6
+
+
+def body_edge(footprint: Footprint, angles: np.ndarray) -> np.ndarray:
+    """Return the distance (m) from base_link to the footprint edge along every angle."""
+    c, s = np.cos(angles), np.sin(angles)
+    with np.errstate(divide='ignore'):
+        along = np.where(c > 0.0, footprint.front, footprint.rear) / np.abs(c)
+        beside = footprint.half_width / np.abs(s)
+    return np.minimum(along, beside)
+
+
+def unseen_points(footprint: Footprint, view: ScanView, reach: float) -> np.ndarray:
+    """Return points (robot frame) from just beyond the body edge to reach in unseen sectors."""
+    edges = np.array([-0.5, 0.0, 0.5]) * view.sector_width
+    rays = (view.blocked_angles[:, None] + edges[None, :]).ravel()
+    radii = body_edge(footprint, rays)[:, None] + GAP_M + np.arange(0.0, reach, STEP_M)[None, :]
+    a = np.broadcast_to(rays[:, None], radii.shape)
+    return np.column_stack(((radii * np.cos(a)).ravel(), (radii * np.sin(a)).ravel()))
+
+
+def enters(footprint: Footprint, limits: Limits, cmd: Command, view: ScanView, margin: float):
+    """Return True when braking from cmd on its arc takes the body into an unseen sector."""
+    # the side that leads the translation may not enter one at all; elsewhere a turn may swing
+    # the body into one by margin (m)
+    v, w = cmd.speed, abs(cmd.wz)
+    if v <= EPS and w <= EPS:
+        return False
+    horizon = limits.reaction_time + 0.5 * max(v / limits.max_decel, w / limits.max_yaw_accel)
+    reach = (v + w * footprint.circumscribed_radius) * horizon + STEP_M
+    points = unseen_points(footprint, view, reach)
+    poses = arc_poses(cmd, np.linspace(horizon / ARC_STEPS, horizon, ARC_STEPS))
+    heading = np.array([cmd.vx, cmd.vy]) if v > EPS else np.zeros(2)
+    for x, y, yaw in poses:
+        c, s = math.cos(yaw), math.sin(yaw)
+        dx, dy = points[:, 0] - x, points[:, 1] - y
+        local = np.column_stack((c * dx + s * dy, -s * dx + c * dy))
+        inside = footprint.contains(local)
+        leading = local @ heading > 1e-9
+        if np.any(inside & leading) or np.any(footprint.contains(local, -margin)):
+            return True
+    return False

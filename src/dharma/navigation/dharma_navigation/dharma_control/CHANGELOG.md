@@ -43,6 +43,14 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- AUTO with partial coverage (owner decisions "AUTO with partial coverage" and "AUTO turning
+  with a blind rear", option A): a scan with some sectors without data no longer stops AUTO
+  outright. The field limits the command by the seen sectors as usual and stops it as a whole
+  only when its braking arc would take the body into a sector without data: the side that
+  leads the translation never enters one, and a turn may swing the body into one by at most
+  `blind.turn_margin_m` (new, 0.10 m, read-only). With the rear LiDAR silent AUTO drives
+  forward and turns but does not back up. A stale or fully blind scan still stops AUTO, the
+  field still reports BLIND, and REMOTE is unchanged.
 - **Breaking:** `control_mux_node` refuses to start on a robot nobody measured (S1). It
   declares the robot profile with `declare_robot(measured=True)` (dharma_utils): when the robot
   parameters leave out `robot.base_height`, `robot.footprint.*` or `robot.limits.*` (the

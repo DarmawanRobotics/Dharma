@@ -29,8 +29,10 @@
     status_hz: 2.0 # control/status period (also published on every change)
 
     # Protective field on perception/safety_scan (360 deg, in robot.frames.base). AUTO always;
-    # REMOTE when field.in_remote. Stale or blind scan: AUTO stops, REMOTE creeps; a sector
-    # without data counts as blocked for driving and turning (stale or fully blind: no motion).
+    # REMOTE when field.in_remote. Stale or fully blind scan: AUTO stops. Partly blind: AUTO
+    # moves only where its braking arc keeps the body out of the sectors without data (a turn
+    # may swing it blind.turn_margin_m into them), REMOTE creeps; a sector without data counts
+    # as blocked for driving and turning in REMOTE (stale or fully blind: no motion).
     # field.in_remote: REMOTE obstacle avoidance; false (robots without rear coverage) makes
     # REMOTE ignore the scan, logged and reported as a WARN; changeable while running.
     field.in_remote: true
@@ -45,3 +47,6 @@
     field.scan_timeout_sec: 0.5 # s since the last scan arrived (monotonic)
     field.scan_max_age_sec: 0.5 # s, header stamp age
     field.scan_clock_tolerance_sec: 0.1 # s, accepted stamps from the future (clock offset)
+    # m a turn may swing the body into sectors without data in AUTO (per robot, the same as the
+    # navigation nodes' blind.turn_margin_m); translating into them is always refused
+    blind.turn_margin_m: 0.10
