@@ -14,7 +14,7 @@ no longer be trusted.**
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 [Nodes](#nodes) · [Monitor](#monitor) · [Parameters](#parameters) · [Launch](#launch) ·
-[Build](#build) · [Docs](docs/README.md)
+[Methods](#methods) · [Build](#build) · [Docs](docs/README.md)
 
 </div>
 
@@ -32,7 +32,7 @@ robot file and the estimator preset, which the bringup hands to the nodes.
 
 | Part                    | Role                                                                                                                                                                                                                |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| estimator               | `method:=external` (default) when a simulator or another estimator publishes the odometry, or `fast_lio`                                                                                                            |
+| estimator               | `method:=external` (default) when a simulator or another estimator publishes the odometry, or a registered method such as `fast_lio`, see [Methods](#methods)                                                       |
 | `wait_still`            | launch prefix of the estimator: holds its start, and every respawn, until the IMU is still and level (at most `max_tilt_deg`, 3 deg), since the estimator takes gravity and the IMU biases from their first samples |
 | `odometry_monitor_node` | `odometry/status` and `odometry/restarted`, see [Monitor](#monitor); `odometry/trip`, see [Trip](#trip)                                                                                                             |
 
@@ -205,7 +205,7 @@ this to `dharma_utils.ros.launch`, so every Dharma package reads its arguments t
 
 | Argument                    | Default                   |                                                                 |
 | --------------------------- | ------------------------- | --------------------------------------------------------------- |
-| `method`                    | `$ODOMETRY` or `external` | `external` or `fast_lio`                                        |
+| `method`                    | `$ODOMETRY` or `external` | a registered method: `external`, `fast_lio`, ...                |
 | `params_file`               |                           | parameters on top of the defaults                               |
 | `robot_params`              |                           | robot profile (`robot.*`)                                       |
 | `site_config`               |                           | site parameters on top (estimator, gate, monitor)               |
@@ -214,7 +214,7 @@ this to `dharma_utils.ros.launch`, so every Dharma package reads its arguments t
 | `wait_still`                | `true`                    | hold the estimator (and every respawn) until the IMU is still   |
 | `respawn`                   | `true`                    | respawn a crashed estimator (the monitor always respawns)       |
 | `leg_odom_topic`            |                           | robot odometry for the speed test; empty: from the params files |
-| `fast_lio_params_file`      | [config/](config)         | a product passes its own tuned file                             |
+| `fast_lio_params_file`      | [config/](config)         | a product passes its own tuned file (`params_argument`)         |
 
 FAST-LIO runs with `extrinsic_est_en: false`: the Mid-360 IMU is built in and factory calibrated.
 
@@ -229,11 +229,74 @@ Since the preset sets `needs_imu: true`, `wait_still` refuses to start FAST-LIO 
 is empty (exit 2, an error that names `imu_topic`); set it, or pass `wait_still:=false` to start
 unchecked.
 
+## Methods
+
+The estimator of `method:=<name>` is declared, not coded in the launch file: each method is one
+YAML descriptor, and the launch reads the registry of all of them. An estimator is a third-party
+package built in the vendor workspace, so a descriptor says how to start it and is no dependency
+on it. This package ships [config/methods/](config/methods):
+
+| Method     | Starts                                               | Preset                                                       |
+| ---------- | ---------------------------------------------------- | ------------------------------------------------------------ |
+| `external` | nothing: a simulator or another estimator publishes  |                                                              |
+| `fast_lio` | `fast_lio/fastlio_mapping` as `fastlio_mapping_node` | [config/presets/fast_lio.yaml](config/presets/fast_lio.yaml) |
+
+```yaml
+# config/methods/<name>.yaml (the file stem is the method name: lowercase, digits, _)
+description: what the method is
+estimator: # leave out when the launch starts nothing (as external)
+  package: my_lio
+  executable: my_lio_node
+  node: my_lio_node # node name; parameter files key it '/**/my_lio_node'
+  params_file: config/my_lio.yaml # relative to the registering package's share, or absolute
+  params_argument: my_lio_params_file # optional: a launch argument that replaces params_file
+  save_map_parameter: map.save # optional: the estimator parameter save_map:= sets
+  remappings: # optional, from: to
+    points: /lidar/points
+preset: config/presets/my_lio.yaml # optional, relative to the share; see the FAST-LIO preset
+publishes: # optional, keyed as robot.odometry: what the rest of the stack consumes
+  topic: /my_lio/odometry
+  cloud_topic: /my_lio/cloud
+  world_frame: my_lio_init
+  body_frame: my_lio_body
+```
+
+The estimator node runs behind the `wait_still` gate with the respawn rule of the launch, and gets
+`[params_file or <params_argument>, site_config, {save_map_parameter, use_sim_time}]`. The preset
+is loaded after the defaults as for FAST-LIO; `publishes` must agree with the preset's
+`robot.odometry` when both are set, and without a preset the bringup puts it under the robot file.
+An unknown key, a missing `params_file` or `preset`, or a name registered twice fails the launch
+with the file named; an unknown method fails with the list of registered methods.
+
+Another package adds methods without touching this one: it installs its descriptors and an ament
+resource index entry of type `dharma_odometry_methods` named after the package, whose lines are descriptor files
+or directories relative to its share (`#` starts a comment). This package registers itself the same
+way ([resource/methods/dharma_odometry](resource/methods/dharma_odometry)). In a `setup.py`:
+
+```python
+data_files = (
+    [
+        (
+            'share/ament_index/resource_index/dharma_odometry_methods',
+            ['resource/methods/my_lio_methods'],
+        ),
+        ('share/my_lio_methods/config/methods', ['config/methods/my_lio.yaml']),
+        ('share/my_lio_methods/config', ['config/my_lio.yaml']),
+    ],
+)
+```
+
+or with CMake: `ament_index_register_resource(dharma_odometry_methods CONTENT "config/methods")`
+plus an `install(DIRECTORY config DESTINATION share/${PROJECT_NAME})`.
+`dharma_odometry.methods.discover()` returns the registry (name -> `Method`); the bringup checks
+`odometry:=` and `robot.odometry.method` against the same names.
+
 ## Build
 
 Needs [`dharma_utils`](../../core/dharma_utils) and
 [`dharma_interfaces`](../../core/dharma_interfaces), in the same
-workspace. No estimator is a dependency: a product that chooses `method:=fast_lio` builds
+workspace. No estimator is a dependency (a [method](#methods) only describes how to start it):
+a product that chooses `method:=fast_lio` builds
 `fast_lio` (FAST-LIO2, ROS 2 branch, GPL-2.0) with the Livox driver from source in the same
 workspace; `method:=external` needs neither. Runs on ROS 2 Foxy (Python
 3.8), Humble and Jazzy; on Foxy (Ubuntu 20.04) install loguru with `pip3 install loguru`, and note

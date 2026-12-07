@@ -1,0 +1,3 @@
+# external: no estimator is started here. A simulator or the robot's own estimator publishes
+# the odometry; the robot file (robot.odometry) or odom_topic names what it publishes.
+description: started elsewhere (a simulator or another estimator); only the monitor runs

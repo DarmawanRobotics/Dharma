@@ -12,10 +12,16 @@ setup(
     packages=find_packages(exclude=['test', 'test.*']),
     data_files=[
         ('share/ament_index/resource_index/packages', [f'resource/{package_name}']),
+        # the odometry methods of this package (dharma_odometry.methods.RESOURCE_TYPE)
+        (
+            'share/ament_index/resource_index/dharma_odometry_methods',
+            [f'resource/methods/{package_name}'],
+        ),
         (f'share/{package_name}', ['package.xml']),
         (f'share/{package_name}/launch', glob('launch/*.launch.py')),
         (f'share/{package_name}/config', glob('config/*.yaml')),
         (f'share/{package_name}/config/presets', glob('config/presets/*.yaml')),
+        (f'share/{package_name}/config/methods', glob('config/methods/*.yaml')),
     ],
     install_requires=['setuptools'],
     extras_require={'test': ['pytest']},

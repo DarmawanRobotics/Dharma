@@ -11,14 +11,14 @@ from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 import yaml
 
+from dharma_odometry import methods as registry
 import dharma_utils.ros.launch as dl
 
 PACKAGE = 'dharma_odometry'
-METHODS = ('fast_lio', 'external')  # external: simulator or another estimator
+DEFAULT_METHOD = 'external'  # a simulator or another estimator publishes
 DROPPED = {'leg_kilo': 'Leg-KILO was dropped: start it yourself and use method:=external'}
 RESPAWN_DELAY_SEC = 3.0
 MONITOR = 'odometry_monitor_node'
-FAST_LIO = 'fastlio_mapping_node'
 GATE = 'odometry_gate'  # the node of wait_still
 
 
@@ -42,10 +42,22 @@ def flag(arg, name: str) -> bool:
     return dl.boolean(arg(name), name)
 
 
+def methods() -> dict:
+    """Return the registered odometry methods (name -> dharma_odometry.methods.Method)."""
+    return registry.discover()
+
+
+def selected(method: str) -> registry.Method:
+    """Return the registered method; a dropped or unknown one fails with what to do instead."""
+    found = methods()
+    if method in DROPPED and method not in found:
+        raise ValueError(f'method:={method}: {DROPPED[method]}')
+    return registry.lookup(method, found)
+
+
 def preset(method: str) -> str | None:
-    """Return the estimator preset of the method (config/presets/), or None when it has none."""
-    path = config_file(os.path.join('presets', f'{method}.yaml'))
-    return path if os.path.isfile(path) else None
+    """Return the estimator preset of the method, or None when it has none."""
+    return selected(method).preset_path() or None
 
 
 def needs_imu(method: str) -> bool:
@@ -77,31 +89,36 @@ def gate_prefix(arg, files: list[str]) -> str | None:
 
 
 def estimator(arg, method: str, files: list[str], common: dict, namespace: str) -> list:
-    """Return the estimator node of the method (none for external)."""
+    """Return the estimator node the method's descriptor names (none for external)."""
     # the gate runs at the root namespace: the node's namespace goes to the node only; on Foxy
     # every file becomes a copy for the gate, so its '/**/odometry_gate' sections reach it too
     prefix = gate_prefix(arg, dl.parameters(GATE, files[0], files[1:], namespace=''))
     save_map = flag(arg, 'save_map')
-    if method == 'fast_lio':
-        tuned = existing('fast_lio_params_file', arg('fast_lio_params_file'))
-        return [
-            dl.node(
-                package='fast_lio',
-                executable='fastlio_mapping',
-                name=FAST_LIO,
-                parameters=dl.parameters(
-                    FAST_LIO,
-                    (tuned or [config_file('fast_lio.yaml')])[0],
-                    [arg('site_config')],
-                    {'pcd_save.pcd_save_en': save_map},
-                    use_sim_time=arg('use_sim_time'),
-                    namespace=namespace,
-                ),
-                prefix=prefix,
-                **common,
-            )
-        ]
-    return []  # external: /Odometry and camera_init -> body come from elsewhere
+    spec = selected(method).estimator
+    if spec is None:
+        return []  # external: the odometry and its frames come from elsewhere
+    name = spec.params_argument
+    tuned = existing(name, arg(name)) if name else []
+    overrides = {spec.save_map_parameter: save_map} if spec.save_map_parameter else {}
+    extra = {'remappings': list(spec.remappings)} if spec.remappings else {}
+    return [
+        dl.node(
+            package=spec.package,
+            executable=spec.executable,
+            name=spec.node,
+            parameters=dl.parameters(
+                spec.node,
+                (tuned or [spec.params_file])[0],
+                [arg('site_config')],
+                overrides,
+                use_sim_time=arg('use_sim_time'),
+                namespace=namespace,
+            ),
+            prefix=prefix,
+            **extra,
+            **common,
+        )
+    ]
 
 
 def launch_setup(context):
@@ -111,10 +128,7 @@ def launch_setup(context):
         return LaunchConfiguration(name).perform(context)
 
     method = arg('method').strip()
-    if method in DROPPED:
-        raise ValueError(f'method:={method}: {DROPPED[method]}')
-    if method not in METHODS:
-        raise ValueError(f'method:={method!r}, choose one of {METHODS}')
+    selected(method)  # a dropped or unknown method fails before anything is built
     files = parameter_files(arg)
     respawn = flag(arg, 'respawn')
     common = {'output': 'screen', 'respawn': respawn, 'respawn_delay': RESPAWN_DELAY_SEC}
@@ -143,14 +157,31 @@ def launch_setup(context):
     ]
 
 
+def params_arguments(found: dict) -> list:
+    """Return an argument per estimator parameter file argument the descriptors name."""
+    names = {}
+    for method in found.values():
+        if method.estimator is not None and method.estimator.params_argument:
+            names.setdefault(method.estimator.params_argument, []).append(method.name)
+    return [
+        DeclareLaunchArgument(
+            name,
+            default_value='',
+            description=f'{", ".join(users)}: replaces params_file of the method (empty: keep it)',
+        )
+        for name, users in sorted(names.items())
+    ]
+
+
 def generate_launch_description():
     """Declare the arguments; the nodes are built when the launch runs."""
+    found = methods()
     return LaunchDescription(
         [
             DeclareLaunchArgument(
                 'method',
-                default_value=os.environ.get('ODOMETRY', 'external'),
-                description='fast_lio | external (default: $ODOMETRY or external)',
+                default_value=os.environ.get('ODOMETRY', DEFAULT_METHOD),
+                description=f'{" | ".join(found)} (default: $ODOMETRY or {DEFAULT_METHOD})',
             ),
             DeclareLaunchArgument(
                 'params_file', default_value='', description='parameters on top of the defaults'
@@ -183,9 +214,7 @@ def generate_launch_description():
                 default_value='',
                 description='robot odometry for the speed test; empty: from the params files',
             ),
-            DeclareLaunchArgument(
-                'fast_lio_params_file', default_value='', description='empty: config/fast_lio.yaml'
-            ),
+            *params_arguments(found),
             OpaqueFunction(function=launch_setup),
         ]
     )

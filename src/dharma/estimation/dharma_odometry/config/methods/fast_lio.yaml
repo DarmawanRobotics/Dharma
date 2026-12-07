@@ -1,0 +1,21 @@
+# FAST-LIO2 (hku-mars/FAST_LIO): LiDAR-inertial odometry, one LiDAR and one IMU. Built from
+# source by the product that chooses it (external.repos); not a dependency of dharma_odometry.
+description: FAST-LIO2 LiDAR-inertial odometry (fast_lio, built from source)
+
+estimator:
+  package: fast_lio
+  executable: fastlio_mapping
+  node: fastlio_mapping_node
+  params_file: config/fast_lio.yaml # relative to this package's share, or absolute
+  params_argument: fast_lio_params_file # odometry.launch.py argument that replaces it
+  save_map_parameter: pcd_save.pcd_save_en # set from save_map:=
+
+# What the bringup reads and the launch loads after the defaults (config/presets/).
+preset: config/presets/fast_lio.yaml
+
+# What the rest of the stack consumes, keyed as robot.odometry (the preset must agree).
+publishes:
+  topic: /Odometry
+  cloud_topic: /cloud_registered_body
+  world_frame: camera_init
+  body_frame: body

@@ -7,7 +7,7 @@ import shlex
 
 import pytest
 import rclpy
-from test_launch import context, params_files
+from test_launch import FAST_LIO, context, params_files
 import yaml
 
 from dharma_utils.ros import compat
@@ -29,7 +29,7 @@ def test_on_foxy_every_node_gets_a_copy_without_wildcard_sections(launch_module,
     ctx = context(method='fast_lio', save_map='true', leg_odom_topic='/legs')
     ctx.launch_configurations['ros_namespace'] = ns
     fast_lio, monitor = launch_module.launch_setup(ctx)
-    for action, node in ((fast_lio, launch_module.FAST_LIO), (monitor, launch_module.MONITOR)):
+    for action, node in ((fast_lio, FAST_LIO), (monitor, launch_module.MONITOR)):
         *copies, overrides = params_files(action, ctx)
         assert sections(copies[0]) == {'/**'}  # a copy for this node alone (dharma_utils)
         assert not any(key.startswith('/**/') for f in copies for key in sections(f))
