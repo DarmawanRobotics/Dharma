@@ -22,8 +22,8 @@ NAME_RE = re.compile(r'^[A-Z][A-Za-z0-9]*$')
 PACKAGE_RE = re.compile(r'^[a-z][a-z0-9]*(_[a-z0-9]+)*$')
 NAMESPACE_RE = re.compile(r'^[A-Za-z][A-Za-z0-9_]*$')
 SKIP_DIRS = {'.git', 'build', 'install', 'log', '__pycache__', '.pytest_cache', '.ruff_cache'}
-SKIP_PATHS = ('src/dharma', 'src/external')  # stack checkouts (vcs import)
-HUB_ONLY = ('tooling', 'scripts/sync_tooling.sh', 'scripts/init_project.py', 'scripts/test')
+SKIP_PATHS = ('src/dharma', 'src/external')  # the stack (kept as it is) and the vendor checkouts
+HUB_ONLY = ('scripts/init_project.py', 'scripts/release.py', 'scripts/test')
 DOCS_ONLY = (
     'docs/manual',
     'docs/paper',
@@ -137,16 +137,17 @@ def readme(o: Options) -> str:
 
 [![CI]({repo}/actions/workflows/ci.yml/badge.svg?branch=main)]({repo}/actions/workflows/ci.yml)
 [![ROS 2](https://img.shields.io/badge/ROS%202-Foxy%20%7C%20Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
-[![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](dharma.repos)
+[![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](src/dharma)
 
 </div>
 
 ---
 
 `{o.package}` brings the robot up: its profile (`config/robot.yaml`), the per-node overrides of
-the stack (`config/stack.yaml`) and one launch for everything. The Dharma packages come from
-[dharma.repos](dharma.repos). The sensor driver and FAST-LIO in [external.repos](external.repos) are
-opt-in: `scripts/setup.sh install livox external build` on a Livox/FAST-LIO robot.
+the stack (`config/stack.yaml`) and one launch for everything. The Dharma packages are in
+[src/dharma](src/dharma), a copy of the Dharma stack: `scripts/update_stack.sh <tag>` pins it to
+a release. The sensor driver and FAST-LIO in [external.repos](external.repos) are opt-in:
+`scripts/setup.sh install livox external build` on a Livox/FAST-LIO robot.
 
 ## Quick start
 
@@ -163,9 +164,6 @@ The robot driver runs in the namespace `/{o.robot_ns}` (`/{o.robot_ns}/cmd_vel`,
 
 Before the robot drives on its own, measure the braking limits of `config/robot.yaml` with
 `scripts/brake_test.py`: [procedure]({GUIDE}/Robot-Profile.md#measure-the-braking-limits).
-
-CI clones the private Dharma repositories with the repository secret `DHARMA_TOKEN`:
-[how to create it]({GUIDE}/New-Product-from-Template.md#2-give-ci-access-to-the-stack).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the conventions.
 """  # noqa: E501

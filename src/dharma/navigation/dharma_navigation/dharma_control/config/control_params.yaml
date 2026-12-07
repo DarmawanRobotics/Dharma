@@ -1,0 +1,52 @@
+# dharma_control defaults. Every value here is read-only at runtime (safety parameters) and
+# validated at start: the node refuses to start on a bad value. Robot geometry, limits
+# (max_vx, max_vy, max_wz, max_decel, max_yaw_accel, reaction_time), kinematics and frames come
+# from the product's robot params file (robot.*), never from here.
+# '/**/control_mux_node' reaches the node under any namespace (on Foxy the launch file hands the
+# node a copy that Foxy matches).
+
+# Empty on purpose, and first: rcl applies the sections of all files in the order their names
+# first appear, so a '/**/control_mux_node' entry of any file wins over '/**' (the robot
+# profile), and the node's full name (/control_mux_node), which comes later, over both: write
+# overrides there.
+/**:
+  ros__parameters: {}
+
+/**/control_mux_node:
+  ros__parameters:
+    mode: auto # auto (navigation drives) | remote (an operator source drives)
+    remote_sources: [handheld, dashboard] # control/remote/<source>/cmd_vel; the first is the default
+    nav_timeout_sec: 0.5 # s, one zero when navigation is silent
+    remote_timeout_sec: 0.3 # s, one zero when the operator is silent
+    estop_hold_hz: 10.0 # zero commands per second while the e-stop is engaged
+    rearm_neutral_count: 3 # neutral commands before a source drives after a release
+    neutral_eps: 0.01 # m/s, rad/s: neutral = every axis below
+    use_hw_estop: false # true: control/hw_estop is required from start
+    hw_estop_timeout_sec: 0.5 # s, > 0: engage when control/hw_estop goes silent (once heard)
+    use_health_limit: false # scale commands by health/status speed_scale
+    health_timeout_sec: 3.0 # s, older health is stale
+    health_stale_scale: 0.0 # speed scale without fresh health (0: stop), never above the last one
+    status_hz: 2.0 # control/status period (also published on every change)
+
+    # Protective field on perception/safety_scan (360 deg, in robot.frames.base). AUTO always;
+    # REMOTE when field.in_remote. Stale or fully blind scan: AUTO stops. Partly blind: AUTO
+    # moves only where its braking arc keeps the body out of the sectors without data (a turn
+    # may swing it blind.turn_margin_m into them), REMOTE creeps; a sector without data counts
+    # as blocked for driving and turning in REMOTE (stale or fully blind: no motion).
+    # field.in_remote: REMOTE obstacle avoidance; false (robots without rear coverage) makes
+    # REMOTE ignore the scan, logged and reported as a WARN; changeable while running.
+    field.in_remote: true
+    field.margin: 0.15 # m, gap kept to an obstacle in AUTO
+    field.remote_margin: 0.10 # m, gap kept in REMOTE
+    field.lateral_margin: 0.10 # m, extra width of the swept path (the follower guard's too)
+    field.human_speed: 0.5 # m/s, person walking toward the robot (ISO/TS 15066; 1.6 to hurry)
+    field.yaw_margin: 0.10 # rad, turning kept short of a contact
+    field.min_speed: 0.02 # m/s, a lower allowed speed stops instead
+    field.min_yaw_rate: 0.05 # rad/s, a lower allowed yaw rate stops instead
+    field.remote_degraded_speed: 0.15 # m/s, REMOTE with a stale or blind scan
+    field.scan_timeout_sec: 0.5 # s since the last scan arrived (monotonic)
+    field.scan_max_age_sec: 0.5 # s, header stamp age
+    field.scan_clock_tolerance_sec: 0.1 # s, accepted stamps from the future (clock offset)
+    # m a turn may swing the body into sectors without data in AUTO (per robot, the same as the
+    # navigation nodes' blind.turn_margin_m); translating into them is always refused
+    blind.turn_margin_m: 0.10

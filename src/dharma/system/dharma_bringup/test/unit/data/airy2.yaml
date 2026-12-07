@@ -1,0 +1,42 @@
+# Two RoboSense Airy, an IMU inside each; the robot merges both clouds into one topic and FAST-LIO
+# reads it with the front IMU (example; vendor values unverified).
+/**:
+  ros__parameters:
+    robot:
+      name: airy2
+      base_height: 0.35 # example values: measure them on the robot
+      footprint: {front: 0.40, rear: 0.40, half_width: 0.28}
+      limits:
+        max_vx: 0.8
+        max_vy: 0.4
+        max_wz: 1.0
+        max_accel: 0.5
+        max_decel: 0.6
+        max_yaw_accel: 1.5
+        reaction_time: 0.25
+      driver:
+        namespace: robot
+        cmd_vel_topic: cmd_vel
+        cmd_vel_type: twist
+        odom_topic: odom
+        battery_topic: battery
+      sensors:
+        lidars: [merged] # one topic: the robot side merges the two clouds
+        lidar:
+          merged:
+            topic: /rslidar/points_merged
+            type: pointcloud2
+            frame: base_link
+            frame_policy: check
+            rate_hz: 10.0
+            stamp: header
+            required: true
+            lowest_beam_deg: 0.0
+        imus: [front]
+        imu:
+          front: {topic: /front/rslidar_imu, frame: front_lidar_imu, rate_hz: 0.0}
+      odometry:
+        method: fast_lio
+        params_file: my_robot_bringup/config/fast_lio_airy.yaml
+        lidars: [merged]
+        imu: front

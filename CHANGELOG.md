@@ -5,8 +5,48 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- An integration test of the whole stack: `src/robot_bringup/test/ros/test_sim_bringup.py`
+  starts `sim.launch.py` headless and checks that every node runs and none exits, that the
+  driver's and the estimator's odometry flow, that localization leaves `NONE` and TF has
+  map -> odom -> base_link, that `perception/sector_scan` sees the simulated LiDAR, that
+  `health/status` is not `ERROR`, and that `control_mux_node` publishes on the driver's cmd_vel.
+  Every package was tested alone; a break between packages now fails CI too.
+- `scripts/check.sh`: the checks of CI on what changed against `main` before a push. It runs
+  pre-commit on the changed files, `scripts/test` when `scripts/` changed, and in the dev container
+  `colcon build` and `colcon test` of the changed packages and their dependents (`--all` for every
+  file and package, `--base`, `--distro`, `--domain-id`, `--no-build`). Why: CI failed on a
+  multi-line docstring caught by a package's `test_style.py` and on prettier formatting, both
+  checkable before the push. `scripts/changed_packages.py` maps changed paths to packages.
+- `scripts/dev.sh exec <command>` runs one command in the dev container; the commands run inside
+  get `ROS_DOMAIN_ID` when it is set, and a linked git worktree inside the hub (`.wt/<name>`) runs
+  in its own folder of the mount instead of the hub's.
+- `scripts/release.py X.Y.Z [--date] [--dry-run]`: a release in one command. It sets the version
+  in every `package.xml`, `setup.py` and `__version__` of the stack, in `docs/authors.tex` and in
+  the docs that name it, and moves `[Unreleased]` of the root and every package CHANGELOG to
+  `[X.Y.Z] - date` under a new empty `[Unreleased]`. It refuses a version that is not greater and
+  a CHANGELOG with nothing to release (`--allow-empty NAME`), and prints the commit and tag
+  commands instead of running them. Why: a release was the same edits by hand in 14 places.
+
 ### Changed
 
+- The stack is in this repository: the 13 stack repositories (`dharma_utils`, `dharma_interfaces`,
+  `dharma_odometry`, `dharma_localization`, `dharma_mapping`, `dharma_perception`,
+  `dharma_navigation`, `dharma_health`, `dharma_bringup`, `dharma_console`, `dharma_bridge`,
+  `dharma_rviz`, `dharma_sim`) were
+  merged with their whole history into `src/dharma/<layer>/<package>`. Why: one change across
+  packages needed one pull request per repository, each waiting for the other's CI, and a
+  release was 14 version bumps and 14 tags. Now one pull request, one CI and one tag. The old
+  repositories are archived (read-only). Their tags are kept as `dharma_<repo>/vX.Y.Z`; the
+  branches that never reached main as `archive/dharma_<repo>/<branch>`.
+- One lint configuration and one CI at the root; `tooling/`, `scripts/sync_tooling.sh` and the
+  per-package copies are gone. CI builds and tests every package on Foxy, Humble and Jazzy and
+  clones nothing, so the `DHARMA_TOKEN` secret and its job are gone.
+- `dharma.repos` is gone and `scripts/setup.sh` has no `repos` component; `scripts/dev.sh import`
+  imports `external.repos` only.
+- A product made with `scripts/init_project.py` carries the stack in `src/dharma`;
+  `scripts/update_stack.sh <tag>` moves it to another Dharma release.
 - `scripts/setup.sh install` no longer imports `external.repos` or installs Livox-SDK2 by
   default; `install livox external` adds them. Without `src/external`, rosdep skips the
   `livox_ros_driver2` and `fast_lio` keys, as CI and the Dockerfile do.

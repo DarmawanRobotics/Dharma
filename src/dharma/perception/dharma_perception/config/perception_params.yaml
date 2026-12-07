@@ -1,0 +1,96 @@
+# dharma_perception defaults. Every value of lidar_sector_node is documented in its parameter
+# descriptors (ros2 param describe /lidar_sector_node <name>); only the important ones are
+# repeated here. The robot (frames, footprint, base_height) comes from the product's robot
+# profile (robot_params:=robot.yaml, `/**: ros__parameters: robot: {...}`).
+# '/**/<node>' reaches the node under any namespace (on Foxy the launch file hands each node a
+# copy that Foxy matches).
+
+# Empty on purpose, and first: rcl applies the sections of all files in the order their names
+# first appear, so a '/**/<node>' entry of any file wins over '/**' (the robot profile), and the
+# node's full name (/lidar_sector_node), which comes later, over both: write overrides there.
+/**:
+  ros__parameters: {}
+
+/**/lidar_sector_node:
+  ros__parameters:
+    input:
+      # The one LiDAR, named by the robot (dharma_bringup sets these from the robot file):
+      # type: the input adapter. livox_custom (or livox): Livox CustomMsg on input.livox_topic,
+      # read from the serialized bytes (~1 ms per scan). pointcloud2: any PointCloud2 in a frame
+      # fixed to the robot, on input.pointcloud_topic (a registered cloud of an odometry
+      # estimator may have a `blind` radius cut out: near obstacles are missed). laserscan: a 2D
+      # LaserScan on input.pointcloud_topic; needs front.k and safety.k 1 (one point per ray).
+      # input.frame: the sensor frame, used when the cloud header has none.
+      # No default: without type and its topic the node refuses to start. Exactly one LiDAR
+      # input: merging several LiDARs into one cloud is the robot's job.
+      timeout_sec: 0.5 # no usable cloud for this long: every sector BLOCKED
+    front: # perception/sector_scan, avoidance
+      num_sectors: 32
+      fov_deg: 180.0 # up to 360: avoidance around the direction of travel, reversing too
+      range_max: 8.0
+      k: 2 # a sector needs 2 points; its range is the 2nd nearest
+    safety: # perception/safety_scan, 360 deg protective field
+      num_sectors: 72 # 5 deg sectors
+      range_max: 4.0
+      k: 2
+    filter:
+      # The band is measured above the floor in a level frame: roll and pitch of base_link in
+      # odom (TF) are removed first, so the gait never lifts the floor into the band.
+      # Without that TF the scans are BLOCKED; level_source: none trusts a level base.
+      level_source: tf
+      height_min: 0.10 # m above the floor: lower is floor (raise on uneven floors)
+      height_max: 1.60
+      ground_segmentation: false
+      drop_adhesion_noise: true # Livox tag bits 0-1 low confidence ("glue" between objects)
+      drop_particle_noise: true # Livox tag bits 2-3 low confidence (rain, fog, dust)
+    memory: # obstacles below the lowest beam (near-field blind zone) stay in the safety scan
+      enabled: true
+      memory_sec: 10.0
+      lower_fov_deg: -7.0 # Mid-360
+    blind:
+      min_points: 100 # fewer points off the robot body (2D scan: rays with evidence): blind
+      regions: 4
+      min_region_points: 0 # > 0: also blind when a quarter of the view is empty (covered)
+    depth: # a depth camera pitched down: the low objects near the robot, below the LiDAR
+      enabled: false
+      # realsense2_camera with pointcloud.enable (stream_filter 0: no texture, the whole
+      # depth field); any PointCloud2 in a frame with TF to the base
+      topic: /camera/camera/depth/color/points
+      timeout_sec: 0.3 # older: not merged, the LiDAR alone (required: true, BLOCKED)
+      required: false
+      range_max: 3.0 # m from the camera: the stereo depth error grows with range squared
+      cell_points: 4 # an obstacle needs 4 points in one 5 cm cell (424 x 240 decimated by 2)
+      confirm_radius: 0.15 # m, and such a cell this close in the previous cloud too
+      floor_fit: true # heights above the floor the camera sees, not the mount's nominal one
+      memory_sec: 6.0 # s, its obstacles out of its view (a box beside the robot) stay this long
+
+/**/apriltag_throttle:
+  ros__parameters:
+    rate_hz: 5.0 # camera frames per second given to the AprilTag detector
+
+# fiducials_detector:=apriltag only: apriltag_ros, which no manifest installs.
+/**/apriltag:
+  ros__parameters:
+    image_transport: raw
+    family: 36h11
+    size: 0.16 # default tag edge length (m)
+    max_hamming: 0
+    detector:
+      threads: 1
+      decimate: 2.0
+      blur: 0.0
+      refine: true
+      sharpening: 0.25
+      debug: false
+    pose_estimation_method: pnp
+    # No tag table here: a site's tags (id, family, size, frame) live in its tags.json only,
+    # and the default detector (aruco_detector_node) reads them from site/tags. apriltag_ros
+    # reads its table only at start: a product that still uses it sets tag.ids, tag.frames and
+    # tag.sizes in its own parameter file, equal to the site's tags.json.
+
+# fiducials_detector:=aruco (default): the markers the active site declares on site/tags (id,
+# family, size per TF frame in its tags.json), AprilTag or ArUco, on the throttled camera,
+# published on TF in the apriltag_ros tag convention (docking and localization use the frames).
+/**/aruco_detector_node:
+  ros__parameters:
+    max_distance: 6.0 # m, poses further than this are dropped

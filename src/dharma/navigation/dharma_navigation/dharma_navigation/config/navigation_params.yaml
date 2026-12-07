@@ -1,0 +1,90 @@
+# dharma_navigation defaults: only what differs from the configuration dataclasses, plus notes.
+# Every parameter has a description and range (ros2 param describe <node> <name>).
+# Footprint, kinematics, limits (max_vx, max_vy, max_wz, max_accel, max_decel, max_yaw_accel,
+# reaction_time) and frames (map, base) come from the product's robot params file (robot.*).
+# '/**/<node>' reaches the node under any namespace (on Foxy the launch file hands each node a
+# copy that Foxy matches).
+
+# Empty on purpose, and first: rcl applies the sections of all files in the order their names
+# first appear, so a '/**/<node>' entry of any file wins over '/**' (the robot profile), and the
+# node's full name (/planner_node), which comes later, over both: write overrides there.
+/**:
+  ros__parameters: {}
+
+/**/planner_node:
+  ros__parameters:
+    # Lethal = inscribed radius + costmap.margin; closer than the circumscribed radius the
+    # oriented footprint is checked along the path at the heading the follower will use.
+    costmap.margin: 0.1 # m
+    costmap.inflation_radius: 0.8 # m, paths keep away from walls up to here
+    monitor.replan_after_sec: 3.0 # s of follower BLOCKED before planning around it
+    monitor.max_replans: 5
+    # m a turn may swing the body into sectors of the safety scan without data; keep it equal
+    # to the follower's value (a replan refuses a path the follower would refuse)
+    blind.turn_margin_m: 0.10
+
+/**/path_loader_node:
+  ros__parameters:
+    route: "" # route CSV loaded at start ("" : the remembered one)
+
+/**/path_follower_node:
+  ros__parameters:
+    # holonomic (omni / legged: x, y, yaw) | pure_pursuit | pid | lqr | stanley | mppi
+    # "": from robot.kinematics (omni: holonomic, diff: pure_pursuit)
+    controller: ""
+    # path_shift: slide sideways around obstacles (omni only), reactive: obstacle_avoidance_node,
+    # off, or a dharma.avoidance_modes plugin; "": from robot.kinematics (omni: path_shift,
+    # diff: reactive)
+    avoidance_mode: ""
+    loop_route: false # true: patrol a closed route
+    speed.cruise: 0.4 # m/s, never above robot.limits.max_vx
+    safety.blocked_timeout_sec: 10.0 # s standing still (measured): BLOCKED (the planner replans)
+    # The guard must be at least as cautious as the control mux field (checked against
+    # control_node at start): lateral_margin >= field.lateral_margin, human_speed >=
+    # field.human_speed (ISO/TS 15066 separation; 1.6 m/s where people may hurry).
+    safety.lateral_margin: 0.10 # m
+    safety.human_speed: 0.5 # m/s
+    # AUTO with sectors without data (a 270 deg scanner, a silent lidar): a turn may swing the
+    # body this far into them (per robot); translating into them is always refused.
+    blind.turn_margin_m: 0.10 # m
+    # Back up after a stop point's inspection (0: off), guarded by the 360 deg safety scan.
+    inspection.reverse_distance_m: 0.0 # m
+    inspection.reverse_speed: 0.1 # m/s
+    # hooks.start / hooks.stop / hooks.inspection: std_srvs/Trigger services called on start
+    # (the robot moves only when all succeeded), on stop and at every stop point, e.g.
+    # hooks.inspection: [camera/snapshot]
+
+/**/obstacle_avoidance_node:
+  ros__parameters:
+    policy: vfh # braitenberg | vfh | potential_field | follow_gap
+    # safe_distance must reach beyond where the follower guard stops for an obstacle (front +
+    # safety.stop_margin + the protective distance at cruise speed), or a policy steers only
+    # once the robot already stands; body_margin above the guard's safety.lateral_margin, so
+    # a chosen heading is not held by the guard. It must also pass the emergency reach (the
+    # longer of front and rear + emergency_distance), or the node refuses to start.
+    shared.safe_distance: 1.5 # m from base_link
+    # Measured from the leading footprint edge (robot.footprint.front, rear while reversing).
+    shared.emergency_distance: 0.35 # m, obstacle in the frontal cone: emergency stop
+    shared.body_margin: 0.15 # m beside the body on a chosen heading (vfh, follow_gap)
+    # Sectors within +-window_deg / 2 of the direction of travel are evaluated (forward, or
+    # backward while reversing on a 360 deg scan: lidar_sector_node front.fov_deg: 360.0).
+    shared.window_deg: 180.0
+
+/**/docking_node:
+  ros__parameters:
+    # The dock tag is the active site's tag with the role dock (site/tags, from the site's
+    # tags.json); the fiducial detector puts it on TF under the camera.
+    # Docked pose: base_link this far in front of the tag, on its normal. With
+    # direction: backward the robot backs in (a rear camera must see the tag).
+    # The control mux field still applies: the tag and the dock are in the safety scan, so
+    # the leading edge must stay field.margin + the separation term (about 0.31 m with the
+    # defaults) from them, or the robot is held short ("held"). docking_node checks this
+    # against control_mux_node at start and logs an error with the distance it needs.
+    goal.distance: 0.75 # m (front 0.40 m + 0.31 m + a little)
+    goal.direction: forward
+    approach.speed: 0.12 # m/s
+    # Robot driver services (std_srvs/Trigger), called in order; an empty group skips its step
+    # and its settle time, e.g. hooks.engage: [robot/sit], hooks.start_charge:
+    # [robot/charge/start], hooks.stop_charge: [robot/charge/stop], hooks.release: [robot/stand]
+    # charge.confirm_timeout_sec: s to wait for battery power_supply_status CHARGING once
+    # docked (default 0: not checked); set it when the driver reports charging.

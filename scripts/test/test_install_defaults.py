@@ -34,8 +34,7 @@ def test_the_default_install_builds_no_livox_sdk(script):
 
 def test_the_default_install_imports_no_external_package():
     # external.repos (livox_ros_driver2, FAST_LIO) needs Livox-SDK2: 'install external' opts in.
-    assert 'external.repos' not in function('setup.sh', 'install_repos')
-    assert 'external.repos' not in function('setup.sh', 'check_repos')
+    assert 'repos' not in array('setup.sh', 'ALL')  # the stack is in src/dharma: nothing to import
     assert 'external.repos' in function('setup.sh', 'install_external')
     assert 'external' not in array('setup.sh', 'DEFAULT_INSTALL')
     assert 'external' in array('setup.sh', 'ALL')

@@ -12,7 +12,7 @@ Livox Mid-360 (or any LiDAR as PointCloud2 with another LiDAR-inertial estimator
 The robot is described by the [robot profile](Robot-Profile.md); the driver is a product package.
 
 **Foxy, Humble or Jazzy?**
-All three. Every repository is built and tested on each in CI. Foxy (Ubuntu 20.04, Python 3.8)
+All three. Every package is built and tested on each in CI. Foxy (Ubuntu 20.04, Python 3.8)
 is end of life: use it for robots whose vendor SDK needs it. On Foxy a crashed node is not
 respawned (its launch has no `respawn`); the health monitor reports it.
 

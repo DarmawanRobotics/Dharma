@@ -6,8 +6,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-# stack checkouts (vcs import, scripts/dev.sh import)
-/src/dharma/
+# third-party checkouts (vcs import < external.repos, scripts/dev.sh import)
 /src/external/
 
 # local settings

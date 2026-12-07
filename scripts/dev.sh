@@ -3,19 +3,24 @@
 #
 #   scripts/dev.sh [--distro foxy|humble|jazzy] <command> [args]
 #
-#   up             import the stack if missing, build the image if needed, start the container
+#   up             build the image if needed, start the container
 #   shell          interactive shell inside (ROS and the workspace sourced)
 #   build [args]   colcon build inside (args go to colcon, e.g. --packages-up-to robot_bringup)
 #   test [args]    colcon test + colcon test-result inside: the stack and the bringup, not the
 #                  third-party code of src/external (--base-paths src tests that too)
+#   exec <command> run one command inside (ROS and the workspace sourced)
 #   vnc            print the VNC / noVNC addresses (opens Screen Sharing on macOS)
 #   down           stop and remove the container (build/install/log volumes are kept)
 #   clean          down, then delete this distro's build/install/log volumes
-#   import [--update]  vcs import dharma.repos and external.repos into src/ (--update: move
-#                  existing checkouts to the listed versions too); plain git without vcstool
+#   import [--update]  vcs import external.repos (the opt-in vendor packages) into src/external
+#                  (--update: move existing checkouts to the listed versions too); plain git
+#                  without vcstool. The stack itself is in src/dharma of this repository.
 #   doctor         check Docker, compose, CPU / memory, the architecture and GitHub access
 #
+# A linked git worktree inside the hub (e.g. .wt/<name>) runs in its own folder of the mount.
+#
 # Env: DHARMA_DISTRO (default distro, humble), VNC_PASSWORD (dharma), VNC=0 (no desktop),
+#      ROS_DOMAIN_ID (passed to the commands run inside when set),
 #      USER_UID / USER_GID (container user; default: yours on Linux, 1000 on macOS, where
 #      Docker Desktop maps file ownership of the bind mount itself)
 # Runs on the bash 3.2 of macOS: no empty "${array[@]}" under set -u, no bash 4 features.
@@ -51,13 +56,29 @@ if [[ "$(uname -s)" == Linux ]]; then
 fi
 compose() { docker compose --profile "$DISTRO" "$@"; }
 
+# The folder of this checkout under the hub mount: empty for the hub, /.wt/<name> for a linked
+# worktree inside it (the container mounts the hub only).
+ws_subdir() {
+    local common main
+    common="$(git -C "$ROOT" rev-parse --git-common-dir 2> /dev/null)" || return 0
+    main="$(cd "$ROOT" && cd "$(dirname "$common")" && pwd)"
+    if [[ "$ROOT" == "$main"/* ]]; then
+        echo "${ROOT#"$main"}"
+    elif [[ "$ROOT" != "$main" ]]; then
+        echo "a worktree outside the hub ($ROOT) is not in the container mount: use .wt/<name>" >&2
+        return 1
+    fi
+}
+
 # Run a command in the container with ROS and the workspace sourced (arguments stay quoted).
 in_container() {
-    local tty=() quoted
-    [[ -t 0 && -t 1 ]] || tty=(-T)
+    local opts=() quoted sub
+    sub="$(ws_subdir)" || exit 1
+    [[ -t 0 && -t 1 ]] || opts=(-T)
+    [[ -z "${ROS_DOMAIN_ID:-}" ]] || opts+=(-e "ROS_DOMAIN_ID=$ROS_DOMAIN_ID")
     printf -v quoted ' %q' "$@"
-    compose exec ${tty[@]+"${tty[@]}"} "$SERVICE" bash -c \
-        "source /opt/ros/$DISTRO/setup.bash && cd \"\$WS\" \
+    compose exec ${opts[@]+"${opts[@]}"} "$SERVICE" bash -c \
+        "source /opt/ros/$DISTRO/setup.bash && cd \"\$WS$sub\" \
 && { [ ! -f install/setup.bash ] || source install/setup.bash; } &&$quoted"
 }
 
@@ -93,15 +114,13 @@ git_import() {
 }
 
 import_repos() {
-    local flags=(--recursive --skip-existing) update=0 file
+    local flags=(--recursive --skip-existing) update=0 file=external.repos
     if [[ "${1:-}" == "--update" ]]; then flags=(--recursive) update=1; fi
-    for file in dharma.repos external.repos; do
-        if command -v vcs > /dev/null; then
-            vcs import "${flags[@]}" src < "$file"
-        else
-            git_import "$file" "$update"
-        fi
-    done
+    if command -v vcs > /dev/null; then
+        vcs import "${flags[@]}" src < "$file"
+    else
+        git_import "$file" "$update"
+    fi
 }
 
 # Is the machine ready for the dev container? Prints one line per check, exit 1 on a failure.
@@ -127,13 +146,6 @@ doctor() {
         echo "     or build with fewer jobs: scripts/dev.sh build --parallel-workers 1"
     fi
     if command -v vcs > /dev/null; then echo "ok   vcs (vcstool)"; else echo "ok   git import (no vcstool)"; fi
-    if git ls-remote -q "$(repos_entries dharma.repos | awk 'NR == 1 { print $2 }')" > /dev/null 2>&1; then
-        echo "ok   GitHub access to the dharma repositories"
-    else
-        echo "FAIL no access to the private dharma repositories: gh auth login (or an SSH key)"
-        failed=1
-    fi
-    if [[ -d src/dharma ]]; then echo "ok   stack imported in src/dharma"; else echo "WARN stack not imported yet (up does it)"; fi
     return "$failed"
 }
 
@@ -143,8 +155,9 @@ project_name() {
 
 case "${1:-}" in
     up)
-        if [[ ! -d src/dharma ]]; then
-            import_repos || echo "warning: the stack is not imported (scripts/dev.sh import)" >&2
+        if [[ -n "$(ws_subdir)" ]]; then
+            echo "run up from the hub checkout: it mounts the hub, worktrees included" >&2
+            exit 1
         fi
         compose up -d --build "$SERVICE"
         echo "$SERVICE up: VNC localhost:$VNC_PORT, noVNC http://localhost:$NOVNC_PORT/vnc.html"
@@ -152,6 +165,11 @@ case "${1:-}" in
         ;;
     shell) compose exec "$SERVICE" bash ;;
     build) shift; in_container colcon build "$@" ;;
+    exec)
+        shift
+        [[ $# -gt 0 ]] || { usage; exit 1; }
+        in_container "$@"
+        ;;
     test)
         shift
         paths=(--base-paths)

@@ -11,7 +11,7 @@ import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'dev.sh'
 REPOS = """repositories:
-  dharma/{name}:
+  external/{name}:
     type: git
     url: {url}
     version: {version}
@@ -30,7 +30,8 @@ def rig(tmp_path):
     """A hub with scripts/dev.sh, an upstream of two commits and a PATH without vcs."""
     upstream = tmp_path / 'upstream'
     upstream.mkdir()
-    git(upstream, 'init', '-q', '-b', 'main')
+    git(upstream, 'init', '-q')
+    git(upstream, 'symbolic-ref', 'HEAD', 'refs/heads/main')  # Focal git: no init -b
     commits = []
     for text in ('one', 'two'):
         (upstream / 'file').write_text(text)
@@ -41,19 +42,18 @@ def rig(tmp_path):
     hub = tmp_path / 'hub'
     (hub / 'scripts').mkdir(parents=True)
     shutil.copy(SCRIPT, hub / 'scripts' / 'dev.sh')
-    (hub / 'external.repos').write_text('repositories:\n')
     tools = tmp_path / 'bin'
     tools.mkdir()
     for directory in os.environ['PATH'].split(os.pathsep):
         for tool in Path(directory).glob('*') if Path(directory).is_dir() else ():
-            if tool.name != 'vcs' and not (tools / tool.name).exists():
+            if tool.name != 'vcs' and not os.path.lexists(tools / tool.name):
                 (tools / tool.name).symlink_to(tool)
     return hub, upstream, commits, str(tools)
 
 
 def run_import(rig, version: str, *args: str) -> Path:
     hub, upstream, _, path = rig
-    (hub / 'dharma.repos').write_text(
+    (hub / 'external.repos').write_text(
         REPOS.format(name='pkg', url=upstream.as_uri(), version=version)
     )
     env = {**os.environ, 'PATH': path}
@@ -61,7 +61,7 @@ def run_import(rig, version: str, *args: str) -> Path:
         ['bash', str(hub / 'scripts' / 'dev.sh'), 'import', *args],
         capture_output=True, text=True, env=env, check=True,
     )  # fmt: skip
-    return hub / 'src' / 'dharma' / 'pkg'
+    return hub / 'src' / 'external' / 'pkg'
 
 
 def test_import_a_branch(rig):

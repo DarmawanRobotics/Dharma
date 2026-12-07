@@ -1,0 +1,18 @@
+# dharma_localization defaults. Only what differs from the dataclass defaults, plus docs; every
+# parameter with its unit and range: `ros2 param describe /localization_node <name>`.
+# Frames (map, odom, base_link) and base_height come from the product's robot.* parameters.
+/**/localization_node: # reaches the node in any namespace
+  ros__parameters:
+    tags_file: "" # the site manager hands <site>/tags.json over with localization/load_tags
+
+    # Mode bridge: the estimator's frames and IMU come from the robot description (the bringup
+    # derives them from robot.odometry.*); none is a default. With an empty frame the bridge does
+    # not start and localization/status names it. The IMU header frame must be on TF: samples are
+    # turned into imu_frame by it, and a sample with no TF is ignored.
+
+    tag:
+      auto_localize: true # a known tag in view localizes while NONE
+      auto_correct: true # while localized, tags in view are fused through the gate
+
+    scan_match:
+      enabled: false # matches scan_match.cloud_topic against map when true

@@ -1,0 +1,137 @@
+# Changelog
+
+All notable changes to dharma_bridge. Format: [Keep a Changelog](https://keepachangelog.com), versions
+follow [SemVer](https://semver.org).
+
+## [Unreleased]
+
+## [0.3.0] - 2026-12-07
+
+### Fixed
+
+- The bridge runs under a namespace: `config/bridge_params.yaml` keys its node section
+  `/**/bridge_node`, after an empty `/**` section that comes first on purpose, and
+  `bridge.launch.py` passes the namespace `PushRosNamespace` set to
+  `dharma_utils.ros.launch.parameters`, so a node launched as `/<namespace>/bridge_node` reads
+  the defaults (the key and password files) on Foxy, Humble and Jazzy (on Foxy through a copy of
+  each file for the node). Before, a node in a namespace got none of them and refused to start.
+  The set launch arguments now go under the node's full name (`/bridge_node`). An override
+  belongs under the node's full name (`/robot1/bridge_node`; the bare name at the root), which
+  beats `/**/bridge_node` and `/**` in any file. Tools that read the defaults by section name
+  must use the `/**/bridge_node` key. On Foxy, a file that names the node both as
+  `/**/bridge_node` and by its full name in the namespace stops the launch.
+
+## [0.2.0] - 2026-12-06
+
+First release.
+
+### Added
+
+- Package skeleton: manifests, the shared Dharma tooling (ruff, prettier, pre-commit, CI on
+  Foxy, Humble and Jazzy) and the style test.
+- Protocol v2 codec in `core/` (no ROS): constants (`types.py`), the 16-byte APCI with the
+  counter bound, the ASDU with an exact length, and the elements (three float32, the test time,
+  JSON objects with a size limit, stream segments). Tested against the app's test vectors, copied
+  to `test/vectors/protocol_v2.json` with their origin and a pinned SHA-256.
+- `core/crypto.py`: X25519 and ChaCha20-Poly1305 from pyca `cryptography` (rosdep key
+  `python3-cryptography`), SHA-256, HMAC and Noise's HKDF from the standard library. A shared
+  secret of all zero bytes (a point of low order) gives no secret. Checked with the RFC 7748
+  and RFC 8439 vectors.
+- `core/noise.py`: the `Noise_NNpsk0_25519_ChaChaPoly_SHA256` responder with the prologue
+  `pashupati-teleop-v2` plus the 16 APCI bytes of the request, and an initiator for tests. It
+  answers the vectors' request with their answer and keys; another key, another session number,
+  a changed byte or a point of low order gives no answer.
+- `core/replay.py` and `core/channel.py`: the sealed transport of one session. The nonce is the
+  APCI counter and the associated data the 16 APCI bytes; a received APDU is taken when its
+  session matches, its counter is fresh in a 1,024-counter window and its tag opens, and only
+  then marked. Sending stops with an error before the counter reaches 2^63.
+- `core/link.py`: the robot's end of the session, without sockets. A handshake that
+  authenticates makes a waiting channel (at most 8, 10 s each, the same request gets the same
+  answer); another key or version gets the unsealed reject. A channel becomes the live session
+  only with a session open carrying the password (compared in constant time); a wrong one is
+  `denied`, another IP address while the driver was heard in the last 3 s is `busy`, the same IP
+  address replaces its session. The live session ends after 3 s without an authentic APDU, on a
+  STOPDT act, or when the node ends it. ASDUs for another station are dropped (logged as refused)
+  and do not keep the session alive; only activations are taken. New key agreements are limited to one
+  per IP address every 0.2 s. An APDU below the highest counter is taken only while the first
+  higher counter is younger than 0.25 s, so a held-back command does not stay valid for 1,024
+  counters.
+- `core/key.py`: the key as 64 hex digits, spaces and colons allowed.
+- `core/handheld.py`: a minimal handheld built from `core/` for the tests and tools.
+- `core/commands.py`: named commands (an integer id, a name, an object of arguments), their
+  confirmation and termination in the vectors' bytes, and a ledger of 200 answers per session.
+  A repeat of a running id is answered "running" again instead of running it twice; a finished
+  id gets its cached answer.
+- `core/drive.py`: the stick gate. A stick is forwarded only with a live session, a
+  `control/status` younger than 1.5 s, mode REMOTE with this bridge's source and no e-stop; only
+  when its counter is above the last forwarded one; clamped to the robot's limits, a value that
+  is not finite becoming zero. One command per stick and a single zero 0.3 s after the last;
+  never a held value from a timer.
+- `core/state.py`: the state, welcome and beacon JSON from plain snapshots. `mode` is `remote`
+  only while this bridge's source drives; `remote_source`, `armed` and `estop_reasons` are added
+  for a later app. A blind protective field is shown as `stale` (the app has no word for it and
+  would show an unknown word as `off`). The bridge's own problems lead `health.issues`. The
+  welcome offers no `video`.
+- `core/streams.py`: one frame counter per robot, segment ASDUs and the route JSON, thinned to
+  a maximum with every stop point kept.
+- `core/config.py`: the parameters of the node in four sections (`link`, `drive`, `telemetry`,
+  `commands`). The key and the password are named by `link.key_file` and `link.password_file`,
+  never given as values; every value is read at start only.
+- `bridge_node`: one non-blocking UDP socket drained every 10 ms, discovery
+  beacons, v1 `hello` answered `denied` (at most once per second and address), handshakes and
+  the session, the test echo, and the robot state at 10 Hz from `control/status`,
+  `navigation/status`, `localization/status`, `health/status`, `odometry/trip`, `battery`,
+  `cmd_vel` and TF. An unknown command fails with `unknown command`. The node refuses to start
+  without the key file and the password file, or when either is readable by group or others
+  (`core/secrets.py`). On shutdown it sends a STOPDT act.
+- `launch/bridge.launch.py` (arguments `params_file`, `robot_params`, `use_sim_time`,
+  `log_level`), `config/bridge_params.yaml`, the console entry point (`dharma.console`), and
+  node tests against a fake stack and a handheld socket (`test/ros`).
+- **Safety:** the `estop` command, accepted in any mode and with a stale `control/status`. It
+  publishes one zero for the bridge's source and the reason `<drive.source>` on
+  `control/estop_request` at once, calls `control/estop/engage` when `control/status` does not
+  report the e-stop within 0.2 s, and answers positive only once `control/status.estop` is true
+  (negative after 1 s). Not tried on a robot yet.
+- **Safety:** `set_mode` and the joystick. Entering REMOTE calls `navigation/pause` first (when
+  it exists), then `control/set_mode` with the bridge's source; leaving it publishes one zero,
+  then sets `auto`. Both are refused while another remote source drives, unless it is listed in
+  `drive.preempt_sources`. Sticks pass the gate of `core/drive.py`, one command each and one zero
+  0.3 s after the last. When the session ends the bridge publishes one zero and leaves the mode
+  as it is (AUTO stays AUTO, REMOTE stays REMOTE, no e-stop). Every command except `estop` is
+  refused while `control/status` is missing or stale. Not tried on a robot yet.
+- **Safety:** `estop_release`, for the bridge's own e-stop only. `control/estop/release` is
+  called only when every reason in `control/status` is the bridge's source; any other reason
+  (RViz, health, an internal error, the engage service, the hardware e-stop) refuses it. Not
+  tried on a robot yet.
+- Navigation commands `nav_start`, `nav_stop`, `nav_pause`, `nav_resume` (the
+  `navigation/*` services) and `nav_speed`, which sets `speed.cruise` of the path follower
+  inside the range the state reports. The state's `speed` is read from the follower once a
+  second.
+- Route commands `record_start`, `record_stop`, `mark_stop` (the `route/*` services),
+  `list_routes` and `route_info` (read from `<commands.sites_dir>/<site>/routes/` of the site
+  that `site/status` names), `load_route` (a route name only, loaded through
+  `navigation/load_path`) and `get_route`. The state's `recording` is tracked by the bridge. The
+  route stream is sent from `navigation/waypoints` to a new session and on every change.
+- Commands `localize` (`localization/start`), `record_tags` (`localization/record_tags`,
+  awaited `commands.long_call_timeout_sec`, 65 s) and `trip_reset` (`odometry/trip_reset`,
+  offered only while `odometry/trip` is received).
+- The state's `docking_source`: the docking source while docking drives the robot in AUTO
+  (empty otherwise), from the new `docking_source` of `control/status`, for a later app.
+
+### Fixed
+
+- **Safety:** an `estop` whose session ends within 0.2 s (STOPDT, or an app restart that
+  replaces the session) still calls `control/estop/engage` when `control/status` does not report
+  the e-stop. The session end dropped the running e-stop, so it rested on the single
+  `control/estop_request` message alone.
+- A command whose handler or poll raises is answered `internal error` and its poll ends. Before,
+  the app waited for an answer that never came, and a job that raised on every poll stayed in
+  the list for good.
+- The single zero after the sticks stop is published before the commands are polled, so a
+  command that raises no longer skips it and leaves it to the mux watchdog.
+- `route_info` of a route whose stop points alone do not fit in one answer fails with
+  `route too large for one answer` instead of raising while it encodes the answer.
+- With no `control/status` yet, the state has the same keys as with one (`field` is `stale`,
+  `estop_reasons` is empty) and the new `control` field says `unknown`; it is `ok` or `stale`
+  otherwise. Before, the app read `estop: false` with nothing to tell it the e-stop state was
+  unknown. The discovery beacon now treats a stale `control/status` like a missing one (`auto`).

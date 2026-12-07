@@ -80,6 +80,9 @@ Two ways to pass obstacles (`avoidance_mode`):
   `potential_field`, `follow_gap`) bends the command with a heading offset (rad) and a yaw-rate
   bias (rad/s), the same way in every controller; an obstacle inside the emergency cone stops.
 
+`off` passes nothing. The modes are plugins: a product adds its own (a local planner, for
+example) through the `dharma.avoidance_modes` entry point group, see the package README.
+
 Every command (following, joining, approach) also passes the **motion guard**: limited along its
 direction by the 360° safety scan with the footprint and the braking model.
 

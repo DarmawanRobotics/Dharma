@@ -11,15 +11,7 @@ TEST_DIRS = frozenset(('test', 'tests'))
 # Names kept on purpose: each has a reader the check cannot see or a tracked pull request that
 # brings one. An entry that gains a caller or leaves __all__ fails test_dead_code.py.
 ALLOWED = {
-    # The A9 tag declarations: their readers (localization, sim, mapping, docking, perception)
-    # come in the pull requests that follow dharma_utils #17.
-    'io.TAG_FAMILIES': 'A9, readers follow',
-    'io.TAG_ROLES': 'A9, readers follow',
-    # T5: dharma_navigation and dharma_control still hold copies; they switch to these.
-    'safety.swept_clearance': 'T5, navigation and control switch to it',
-    'safety.ALLOWANCE_M': 'T5, navigation and control switch to it',
-    'safety.protective_distance': 'T5, navigation and control switch to it',
-    'safety.separation_speed': 'T5, navigation and control switch to it',
+    # T5: navigation and control use the shared sweep; this one has no caller yet.
     'safety.translation_clearance': 'T5, navigation and control switch to it',
     # The robot profile's sections and choices: nodes reach them as RobotProfile attributes.
     'robot.CMD_VEL_TYPES': 'choices of robot.driver.cmd_vel_type',

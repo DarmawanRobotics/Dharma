@@ -16,9 +16,9 @@ end-to-end check drives the real nodes of `robot_bringup sim.launch.py`.
 ## Run
 
 The cores are imported from the package checkouts: `common/stack.py` puts them on `sys.path`,
-searching `$DHARMA_SRC`, `src/dharma/` and its layer folders (`vcs import src < dharma.repos`)
-and the directory next to the hub. Python 3.8+, numpy, scipy, PyYAML; matplotlib for the figures, pytest for the
-tests. No ROS is needed for E1-E5.
+searching `$DHARMA_SRC`, `src/dharma/` and its layer folders (the stack in the hub) and the
+directory next to the hub. Python 3.8+, numpy, scipy, PyYAML; matplotlib for the figures, pytest
+for the tests. No ROS is needed for E1-E5.
 
 ```bash
 python3 experiments/run_all.py               # every experiment, 20 seeds, 2 processes

@@ -1,0 +1,46 @@
+"""Streams: one frame counter per robot, segment ASDUs and the route JSON."""
+
+from __future__ import annotations
+
+from dharma_bridge.core.asdu import Asdu
+from dharma_bridge.core.elements import encode_json, split_segments
+from dharma_bridge.core.types import Cause
+
+
+class FrameCounter:
+    """Frame numbers shared by every stream of the robot; wraps at 2^32."""
+
+    def __init__(self, start: int = 0):
+        self._frame = start & 0xFFFFFFFF
+
+    def next(self) -> int:
+        """Return the next frame number."""
+        self._frame = (self._frame + 1) & 0xFFFFFFFF
+        return self._frame
+
+
+def stream_asdus(kind: int, frame: int, payload: bytes, cause: int = Cause.PERIODIC) -> list:
+    """Return the ASDUs that carry payload as one frame of type kind."""
+    return [Asdu(kind, cause, ((0, s.encode()),)) for s in split_segments(frame, payload)]
+
+
+def evenly(count: int, keep: int) -> list:
+    """Return at most keep indexes spread evenly over range(count), first and last kept."""
+    if count <= keep:
+        return list(range(count))
+    if keep <= 1:
+        return [0][:keep]
+    return sorted({round(i * (count - 1) / (keep - 1)) for i in range(keep)})
+
+
+def route_rows(points, max_points: int) -> list:
+    """Return [x, y, dwell] rows in metres, thinned to max_points with every stop point kept."""
+    stops = [i for i, p in enumerate(points) if p[2] > 0.0]
+    others = max(2, max_points - len(stops))
+    kept = sorted(set(evenly(len(points), others)) | set(stops))
+    return [[round(points[i][0], 3), round(points[i][1], 3), round(points[i][2], 1)] for i in kept]
+
+
+def route_payload(points, max_points: int) -> bytes:
+    """Return the route JSON, (x, y, dwell) in metres; thinned with every stop point kept."""
+    return encode_json({'t': 'route', 'points': route_rows(points, max_points)})

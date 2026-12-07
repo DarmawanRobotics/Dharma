@@ -1,0 +1,205 @@
+# Changelog
+
+All notable changes to dharma_utils. Format: [Keep a Changelog](https://keepachangelog.com),
+versions follow [SemVer](https://semver.org).
+
+## [Unreleased]
+
+### Removed
+
+- **BREAKING** `io.TAG_FAMILIES` and `io.TAG_ROLES` are private now. No package read them: the
+  tags file is checked inside `io` (`read_site_tags`, `write_tags`), and the detector maps the
+  neutral family names itself. The known families are listed in the README; `io.TAG_ROLE_DOCK`
+  stays public.
+
+## [0.3.0] - 2026-12-07
+
+Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
+
+### Added
+
+- `ros.compat.parameter_overrides(node)`: the parameters a node was given at start (files,
+  command line, constructor) as name and value, declared or not.
+- `ros.compat.wrap_publish(publisher, wrap)`: puts a wrapper in front of a publisher's
+  `publish`.
+- `ros.launch.boolean(value, name)`, `sim_time(value)`, `parameter_files(defaults, files)` and
+  `parameters(node, defaults, files, overrides, use_sim_time=)`: one way to read a boolean
+  launch argument (`true` / `1` / `yes` / `on`, `false` / `0` / `no` / `off`, any case; another
+  word raises `ValueError`) and to assemble a node's parameters (defaults, the set files, then
+  the launch arguments; an empty argument overrides nothing; a set file that is missing raises
+  `FileNotFoundError`). Launch files no longer need to parse `use_sim_time` themselves.
+- `testing.check_manifest(root)`: compares the imports of a package with its `package.xml`.
+  It reports every import that is not declared (a ROS package under its own name, a Python
+  module by its rosdep key, `test/` may use `test_depend`, imports guarded by
+  `except ImportError` are optional unless the handler raises again) and, for the rosdep keys
+  it knows, declared keys that nothing imports. A module without rosdep key is named under
+  `<export>` as `<undeclared_import module="...">reason</undeclared_import>`; an import of it
+  that is not optional is reported, because rosdep cannot install the module.
+- `package.xml` names loguru as such a module: rosdep has no key for it on Ubuntu 20.04, 22.04
+  or 24.04, it stays optional and is installed by hand (README, Build). A test writes through
+  the console and file sinks with loguru blocked, so CI covers the path without it.
+- `testing.check_package` reports docstrings of more than one line: the convention is a
+  one-line docstring, details belong in the README or a short comment.
+- `ros.compat`: `init` / `try_shutdown` (repeatable on Foxy), `ExternalShutdownException`,
+  `ParameterUninitializedException`, `parameter_descriptor`, `declare_parameter`,
+  `parameter_value`, `make_executor`, `create_timer`, `tf_buffer`.
+- `ros.launch`: `node()` (respawn, `ros_arguments`) and `group()` (`forwarding`) where supported.
+- `config.resolve_annotation` / `config.type_hints`: PEP 604 / 585 hints on Python 3.8.
+- `plugins.entry_points(group)` for Python 3.8 to 3.12.
+- `math.default_rng`: `numpy.random.default_rng`, or `LegacyGenerator` on numpy < 1.17;
+  `LegacyGenerator.integers(dtype=)`.
+- `math.default_rngs(seed, n)`: independent child generators (`SeedSequence` on numpy 1.17+).
+- `ros.launch.node_overrides(node, values)`: launch arguments win over the package defaults
+  file on Foxy too (written under the node's name as well as `/**`).
+- `ros.compat.resolve_topic_name(node, name)` (Foxy has no `Node.resolve_topic_name`).
+- `testing.check_package` reports what breaks on Python 3.8 / Foxy at runtime (3.9+ builtins and
+  keywords, runtime `list[int]`, distro-specific rclpy / launch arguments); `# foxy: ok` skips a
+  line.
+- CI: Foxy in the build and test matrix.
+- `ros.compat.stop_executor(executor, timeout_sec)`: stop callbacks and wait (bounded) for the
+  running ones, worker threads included, on every distro.
+- `DharmaNode.destroyed`; `DharmaNode.create_publisher` returns publishers whose `publish()`
+  is dropped once the node is destroyed.
+- `run(..., exit_deadline_sec=8.0)`: the first stop signal arms a deadline; a node still alive
+  then (stuck in a callback, a shutdown hook or a thread the interpreter waits for at exit)
+  prints the stack of every thread and exits with 1 instead of hanging until SIGKILL.
+- `safety.swept_clearance` (with `box_distance`, `entry_distances`, `rounded_entry_distances`,
+  `ALLOWANCE_M`) and `safety.protective_distance` / `separation_speed`: the swept footprint and
+  the ISO/TS 15066 speed and separation model, until now copied byte for byte in
+  dharma_navigation and dharma_control. Those packages switch to these in their own pull
+  requests; the code is unchanged.
+- `RobotProfile` describes the sensors, the odometry source and the driver:
+  `robot.sensors.lidars` / `imus`, `robot.odometry.*` and `robot.driver.*` (README, Robot
+  description), all read-only after start, with defaults that change nothing. `Driver.resolve`
+  gives a driver topic's absolute name. `robot.sensors` has `Lidar`, `Imu`, `Sensors`,
+  `read(values)` and `known_names(values)` for the per-sensor sections
+  `robot.sensors.lidar.<name>.*` and `robot.sensors.imu.<name>.*`.
+- `DharmaNode.declare_sensors()`: declares the section of every listed sensor and returns
+  `Sensors`; a section of an unlisted name, an unknown field or a missing `topic` / `frame`
+  raises `ConfigError` naming the parameter. `declare_robot()` now declares once and returns
+  the same `LiveConfig` on later calls. The unknown-parameter warning skips
+  `robot.sensors.lidar.*` and `robot.sensors.imu.*`, which nodes without `declare_sensors()`
+  receive too.
+- `io.SITES_DIR` (`~/dharma/map`): the one default of the sites directory.
+- `io.SiteTag`, `io.read_site_tags(path)`, `io.TAG_FAMILIES`, `io.TAG_ROLES`: the tags file of a
+  site declares each tag's `id`, neutral `family`, `size` (m) and `role` (`dock`); the pose keys
+  are optional until the tag is surveyed. Unknown families and roles, wrong types and partial
+  poses are reported as problems.
+- `ros.compat.no_event_handlers()`: `event_callbacks` for `create_subscription` that add no QoS
+  event handler, on Foxy, Humble and Jazzy.
+- `robot.MEASURED` and `robot.require_measured(profile)`: the body (`base_height`,
+  `footprint.*`) and the limits (`limits.*`) have defaults that are placeholders, not
+  measurements. `RobotProfile.given` holds the fields the `robot.*` parameters set (`None` when
+  the origin is unknown, as for a profile built in a test), `placeholders()` the fields left at
+  their default, and `require_measured` returns the `robot.*` names of the measured fields that
+  were not set. `DharmaNode.declare_robot(measured=True)` raises `ConfigError` naming each of
+  them, so a node that moves the robot refuses to start with an empty `robot.yaml`. Without
+  `measured` nothing changes: nodes that only display, plan or map still run on the defaults.
+- `ParamBinder.declare(cls, prefix, mark)`: `mark(value)` may annotate the built value.
+- `ros.launch.defaults_file(path, namespace)`, `full_name(node, namespace)`,
+  `node_namespace(context, namespace)` and `parameters(..., namespace=)`: a package's defaults
+  may key its node sections `/**/<node>`, so the stack runs under a namespace. Foxy matches only
+  `/**` or a node's full name, so there `defaults_file` writes a copy of the file in which each
+  `/**/<node>` section is named `/<namespace>/<node>` (order and values kept, `/**` and full
+  names untouched, a name that ends up twice raises `ValueError`); from Galactic on it returns
+  the file unchanged. With `namespace=` set, `parameters` writes the launch arguments under
+  the node's full name, so they still win on Foxy; how its files reach the node on Foxy is in
+  Fixed.
+
+### Changed
+
+- `DharmaNode` reads no private attribute of rclpy any more. The check for unknown parameters
+  asks `has_parameter()`; what rclpy offers no public way for (the parameters given at start,
+  the replaced `publish`, the thread pool of a multi-threaded executor) is taken in
+  `ros/compat.py` only. `test/ros/test_rclpy_internals.py` fails when an rclpy release moves
+  one of them, and when another module reads a private name. No behaviour change.
+- One-line docstrings everywhere; the rationale that mattered kept as short comments.
+- Every module starts with `from __future__ import annotations`; ruff targets py38 (rule `FA`,
+  required import).
+- `io.write_tags` checks the pose length itself (no `zip(strict=)`).
+- `io.write_tags` keeps every key of the file that is not a pose key, also for entries it was
+  not given, and also takes `SiteTag`s. Before, it rewrote the file with the poses only and
+  dropped every declaration.
+- `io.read_tags` skips an entry without any pose key silently (declared, not surveyed); it was
+  reported as broken.
+
+### Removed
+
+- Helpers that nothing in the stack, the hub or the products called: `math.adjoint`,
+  `math.kth_smallest`, `math.mahalanobis2`, `math.mean_angle`, `math.point_segment_distance`,
+  `math.quat_multiply`, `GridSpec.size_m`, `ros.time.stamp_age`, `ros.convert.pose_to_matrix`,
+  and `LegacyGenerator.permutation` / `.shuffle` (numpy's own are still reached through the
+  generator, like every other distribution).
+
+### Fixed
+
+- `testing.Collector` subscribes with `event_callbacks=compat.no_event_handlers()`. With
+  rclpy's default QoS event handlers, a node test that spins a `MultiThreadedExecutor` woke the
+  executor thousands of times a second on Jazzy once a publisher matched (see TF in the README),
+  so the collector itself could starve the node under test.
+- `safety.sector_points` counted a `+inf` range as blocked, against `SectorScan.msg`
+  (`ranges >= range_max` is free, only `<= BLOCKED` or NaN is blocked): a producer that writes
+  `+inf` for nothing in range (REP-117) stopped the robot. `+inf` is now free; `-inf` and NaN
+  stay blocked.
+- `TfCache.fresh` accepted a transform of any negative age: with `use_sim_time` before `/clock`
+  arrived (now is 0), or with a sensor clock ahead of the node, a stale or future transform
+  passed as fresh. A transform stamped more than `FUTURE_TOLERANCE` (0.5 s) in the future is
+  now refused and `TfCache.error` says so.
+- A parameter set that spans two configuration sections (`set_parameters_atomically`) and is
+  refused by the later section (read-only field or `ConfigError`) left the earlier
+  `LiveConfig` with the new value, so the node acted on values the parameter server did not
+  have. `ParamBinder` now builds every affected section first and changes them only when all
+  of them accept.
+- `ros.launch.WILDCARD_SECTIONS` read an unset or empty `ROS_DISTRO` (a systemd unit or cron
+  job that does not source `setup.bash`) as Galactic or later, so on Foxy the `/**/<node>`
+  sections were silently dropped. Without `ROS_DISTRO` it now follows the installed launch:
+  `launch_ros` without `respawn` is Foxy. The README names this as the one place that reads
+  `ROS_DISTRO`.
+- `ros.launch.parameters` without `namespace=` passed the defaults file on untouched, so on
+  Foxy no `/**/<node>` section reached its node and the node ran on its code defaults without
+  an error. The defaults now reach the node on Foxy with or without `namespace=` (see the
+  next entry).
+- `ros.launch.parameters` rewrote only the defaults file for Foxy, and named its sections for
+  one namespace: a robot, site or product file in `files` with a `/**/<node>` section (as
+  `dharma_console menuconfig` writes them) reached no node on Foxy, and a node pushed into a
+  namespace (`PushRosNamespace`) without `namespace=` lost its defaults; the node ran on its
+  code defaults without an error. On Foxy each file with a `/**` or `/**/` section (when one
+  of the files has a `/**/` section) is now handed to the node as its own copy, in its place in
+  the list, keyed `/**`: the node's `/**` and `/**/<node>` values from this file and the
+  earlier ones, resolved the way rcl does from Galactic on (one section per name across the
+  files, applied in the order the names first appear), so the last copy holds the values
+  Humble and Jazzy give the node. A parameter file given to one `Node` reaches only that node,
+  so `/**` in the copy means this node in any namespace, however it gets it; no namespace is
+  needed. The entries stay plain paths. A file that names the node both as `/**/<node>` and by
+  its full name still raises `ValueError`. One Foxy limit is left: an exact full-name section
+  in any file still beats every `/**` section.
+- `robot.*` could be changed with `ros2 param set` in every node but the control mux, so two
+  nodes could hold different footprints or brake models. Every field of `RobotProfile` is now
+  read-only after start (`robot.profile.fixed`): change the robot's parameter file and restart.
+- ruff skipped `dharma_utils/log` (exclude pattern `log` matched the package): anchored.
+- `safety.sector_points` no longer warns about NaN ranges on old numpy.
+- `TfCache` (`DharmaNode.tf`) subscribes to `/tf` and `/tf_static` on every distro: Foxy's
+  `TransformListener` used the relative `tf`, so a namespaced node never saw any transform.
+- `check_package` reports `np.random.SeedSequence` and `.resolve_topic_name`.
+- `GlobalTfListener` (`DharmaNode.tf`) made a Jazzy `MultiThreadedExecutor` wake 7,000 to
+  17,000 times a second once `/tf` had a publisher: rclpy's default QoS event handlers on its
+  reentrant subscriptions kept the wait set ready, the executor thread held the GIL and other
+  callbacks ran late. Its subscriptions now have no event handlers and one mutually exclusive
+  callback group of their own (about 200 wakeups a second with a 50 Hz `/tf`).
+- Crashes at shutdown: `run()` raised KeyboardInterrupt from the signal handler wherever the
+  main thread was, also inside rclpy's message conversion (`take_message` RuntimeError "Unable
+  to convert call argument '0'"); worker threads of a multi-threaded executor kept running
+  callbacks and published after `destroy_node()` (`InvalidHandle`); a second SIGINT during
+  interpreter exit gave exit code -2. Now the signal only stops the spin loop, the executor is
+  stopped (bounded wait) before the shutdown hooks and `destroy_node()`, guarded timers do
+  nothing and publications are dropped after destruction, and late signals are ignored.
+
+## [0.2.0] - 2026-10-23
+
+### Added
+
+- First release: math (angles, quaternions, SE(3), `Pose2D`, filters, statistics), typed
+  configuration, `RobotProfile`, safety model (stopping, swept clearance, sector scans), io
+  (atomic files, path guards, routes, sites, fiducials), grid (distance fields, scan matching),
+  plugin registry, structured logging (loguru), ROS helpers (`DharmaNode`, `run`, QoS, TF,
+  conversions, point clouds, markers, diagnostics) and test helpers.

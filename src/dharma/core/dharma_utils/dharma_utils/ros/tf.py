@@ -1,0 +1,173 @@
+"""TF lookups as numpy transforms, with the age of the data and per-edge diagnostics."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
+from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile
+from rclpy.time import Time
+from tf2_msgs.msg import TFMessage
+from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster, TransformException
+import yaml
+
+from dharma_utils.math import Pose2D
+from dharma_utils.ros import compat
+from dharma_utils.ros.convert import transform_stamped, transform_to_matrix
+from dharma_utils.ros.time import to_sec
+
+FUTURE_TOLERANCE = 0.5
+"""Seconds a transform may be stamped ahead of the node's clock and still be fresh."""
+
+
+@dataclass(frozen=True)
+class TfResult:
+    """A looked-up transform, the time it is valid at and how old that is."""
+
+    matrix: np.ndarray
+    stamp: float
+    age: float
+
+    @property
+    def pose2d(self) -> Pose2D:
+        """Planar part of the transform."""
+        return Pose2D.from_matrix(self.matrix)
+
+
+GLOBAL_TF = '/tf'
+GLOBAL_TF_STATIC = '/tf_static'
+AUTHORITY = 'default_authority'
+
+
+class GlobalTfListener:
+    """Feed a tf2 buffer from /tf and /tf_static, also for a node in a namespace."""
+
+    def __init__(self, buffer, node, depth: int = 100):
+        self.buffer = buffer
+        self.node = node
+        # One group of its own, so a long node callback never delays TF; no QoS event handlers,
+        # which busy-wake a MultiThreadedExecutor on Jazzy (README, TF).
+        self.group = MutuallyExclusiveCallbackGroup()
+        events = compat.no_event_handlers()
+        dynamic = QoSProfile(
+            depth=depth, durability=DurabilityPolicy.VOLATILE, history=HistoryPolicy.KEEP_LAST
+        )
+        latched = QoSProfile(
+            depth=depth,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL,
+            history=HistoryPolicy.KEEP_LAST,
+        )
+        self.tf_sub = node.create_subscription(
+            TFMessage,
+            GLOBAL_TF,
+            self.callback,
+            dynamic,
+            callback_group=self.group,
+            event_callbacks=events,
+        )
+        self.tf_static_sub = node.create_subscription(
+            TFMessage,
+            GLOBAL_TF_STATIC,
+            self.static_callback,
+            latched,
+            callback_group=self.group,
+            event_callbacks=events,
+        )
+
+    def callback(self, msg: TFMessage):
+        """Add dynamic transforms to the buffer."""
+        for transform in msg.transforms:
+            self.buffer.set_transform(transform, AUTHORITY)
+
+    def static_callback(self, msg: TFMessage):
+        """Add static transforms to the buffer."""
+        for transform in msg.transforms:
+            self.buffer.set_transform_static(transform, AUTHORITY)
+
+    def unregister(self):
+        """Destroy both subscriptions."""
+        self.node.destroy_subscription(self.tf_sub)
+        self.node.destroy_subscription(self.tf_static_sub)
+
+
+class TfCache:
+    """TF buffer and listener on a node; static transforms are cached once found."""
+
+    def __init__(self, node, cache_sec: float = 10.0):
+        self.node = node
+        self.buffer = compat.tf_buffer(cache_sec)
+        self.listener = GlobalTfListener(self.buffer, node)
+        self._static: dict[tuple[str, str], np.ndarray] = {}
+        self.error = ''
+
+    def lookup(self, target: str, source: str, stamp=None) -> TfResult | None:
+        """Return target <- source at stamp (None: the latest common time), or None."""
+        when = (
+            Time()
+            if stamp is None
+            else (stamp if isinstance(stamp, Time) else Time.from_msg(stamp))
+        )
+        try:
+            t = self.buffer.lookup_transform(target, source, when)
+        except TransformException as error:
+            self.error = str(error)
+            return None
+        at = to_sec(t.header.stamp)
+        now = self.node.get_clock().now().nanoseconds * 1e-9
+        return TfResult(transform_to_matrix(t.transform), at, now - at)
+
+    def fresh(self, target: str, source: str, max_age: float) -> TfResult | None:
+        """Return the latest transform when it is at most max_age old and not in the future."""
+        result = self.lookup(target, source)
+        if result is not None and result.age > max_age:
+            self.error = f'{target} <- {source} is {result.age:.2f} s old'
+            return None
+        # a clock ahead of the node, or sim time before /clock (now = 0), is no fresh transform
+        if result is not None and result.age < -FUTURE_TOLERANCE:
+            self.error = f'{target} <- {source} is stamped {-result.age:.2f} s in the future'
+            return None
+        return result
+
+    def static(self, target: str, source: str) -> np.ndarray | None:
+        """Return a transform that never changes (URDF, extrinsics), cached."""
+        key = (target, source)
+        if key not in self._static:
+            result = self.lookup(target, source)
+            if result is None:
+                return None
+            self._static[key] = result.matrix
+        return self._static[key]
+
+    def edge_ages(self) -> dict[str, tuple[str, float]]:
+        """Return child -> (parent, age of its newest transform) for every dynamic edge."""
+        try:
+            frames = yaml.safe_load(self.buffer.all_frames_as_yaml()) or {}
+        except yaml.YAMLError:
+            return {}
+        now = self.node.get_clock().now().nanoseconds * 1e-9
+        out = {}
+        for child, info in frames.items():
+            newest = float(info.get('most_recent_transform', 0.0) or 0.0)
+            if newest > 0.0:
+                out[child] = (info.get('parent', ''), now - newest)
+        return out
+
+
+class TfPublisher:
+    """Broadcast dynamic and static transforms from numpy matrices."""
+
+    def __init__(self, node):
+        self.node = node
+        self._dynamic = TransformBroadcaster(node)
+        self._static = StaticTransformBroadcaster(node)
+
+    def send(self, matrix: np.ndarray, parent: str, child: str, stamp=None):
+        """Broadcast a dynamic transform (stamp: now by default)."""
+        stamp = stamp or self.node.get_clock().now().to_msg()
+        self._dynamic.sendTransform(transform_stamped(matrix, parent, child, stamp))
+
+    def send_static(self, transforms: list[tuple[np.ndarray, str, str]]):
+        """Latch static transforms (all of them in one message)."""
+        stamp = self.node.get_clock().now().to_msg()
+        self._static.sendTransform([transform_stamped(m, p, c, stamp) for m, p, c in transforms])

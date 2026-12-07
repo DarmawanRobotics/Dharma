@@ -138,7 +138,7 @@ def test_the_filled_template_launches_without_the_external_packages(monkeypatch,
     assert options.odometry == 'external'
     assert sorted(set(VENDOR) & set(looked_up)) == []  # no include or file of src/external
     started = {n.rsplit('/', 1)[-1] for n in stack.node_names(options)}  # without namespace
-    estimators = {n for nodes in stack.ESTIMATOR_NODES.values() for n in nodes}
+    estimators = {n for nodes in stack.estimator_nodes().values() for n in nodes}
     fiducials = {n for nodes in stack.FIDUCIAL_NODES.values() for n in nodes}
     assert sorted(estimators & started) == []
     assert sorted(fiducials & started) == []  # no camera or tag detector by default

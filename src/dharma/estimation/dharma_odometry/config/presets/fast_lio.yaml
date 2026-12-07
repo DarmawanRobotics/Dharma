@@ -1,0 +1,31 @@
+# FAST-LIO2 as an estimator preset: its constants in one place, so a product file does not
+# restate them. The bringup reads `preset` and merges the rest under the robot file;
+# odometry.launch.py loads this file itself, after the defaults, for method:=fast_lio.
+
+preset: # read by the bringup only
+  ros__parameters:
+    node: fastlio_mapping_node
+    lidar_param: common.lid_topic
+    imu_param: common.imu_topic
+    params_argument: fast_lio_params_file
+    input_type: livox_custom # what config/fast_lio.yaml expects (preprocess.lidar_type 1)
+    lidars: 1 # FAST-LIO reads one cloud topic
+    needs_imu: true # and one IMU topic
+
+/**:
+  ros__parameters:
+    robot:
+      odometry:
+        mode: bridge # FAST-LIO publishes camera_init -> body itself
+        topic: /Odometry
+        rate_hz: 10.0
+        world_frame: camera_init
+        body_frame: body
+        cloud_topic: /cloud_registered_body
+
+/**/odometry_monitor_node:
+  ros__parameters:
+    odom_topic: /Odometry # FAST-LIO's output topic
+    restart:
+      at_origin: true # FAST-LIO starts over at the identity pose
+      after_gap: false # and keeps its frame across a silence

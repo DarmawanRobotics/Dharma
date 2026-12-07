@@ -1,0 +1,173 @@
+"""Protective field: limit a command to what the robot can still stop within."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import Enum
+import math
+
+import numpy as np
+
+from dharma_control.core.arc import ArcCheck
+from dharma_control.core.blind import enters, sees_nothing
+from dharma_control.core.command import ZERO, Command, speed_ratio
+from dharma_control.core.config import TURN_MARGIN_M, FieldConfig
+from dharma_control.core.scan import ScanState, ScanView
+from dharma_utils.robot import Footprint, RobotProfile
+from dharma_utils.safety import rotation_room, separation_speed, stopping_yaw_rate, swept_clearance
+
+EPS = 1e-6
+
+
+class FieldState(Enum):
+    """What the field did to the command (ControlStatus.FIELD_*)."""
+
+    OFF = 'off'
+    CLEAR = 'clear'
+    LIMITED = 'limited'
+    STOP = 'stop'
+    STALE = 'stale'
+    BLIND = 'blind'
+
+
+@dataclass(frozen=True)
+class FieldResult:
+    """The limited command, the field state, clearance (m, inf: clear) and the applied scale."""
+
+    command: Command
+    state: FieldState
+    clearance: float = math.inf
+    scale: float = 1.0
+
+
+class ProtectiveField:
+    """Speed and separation monitoring on the 360 deg safety scan."""
+
+    def __init__(self, robot: RobotProfile, config: FieldConfig, turn_margin=TURN_MARGIN_M):
+        self.footprint = robot.footprint
+        self.limits = robot.limits
+        self.config = config
+        self.turn_margin = turn_margin  # m a turn may swing the body into unseen sectors (AUTO)
+        self.arc = ArcCheck(robot.footprint, robot.limits, config.lateral_margin)
+
+    def limit(self, cmd: Command, view: ScanView, remote: bool) -> FieldResult:
+        """Return the command limited for the scan view; remote selects REMOTE behaviour."""
+        if view.state is not ScanState.OK:
+            return self._degraded(cmd, view, remote)
+        clearance = self.clearance(cmd, view.points)
+        if remote and not self.config.in_remote:
+            return FieldResult(cmd, FieldState.OFF, clearance)
+        margin = self.config.remote_margin if remote else self.config.margin
+        out = self.apply(cmd, view.points, margin)
+        return FieldResult(out, _state(cmd, out), clearance, speed_ratio(cmd, out))
+
+    def clearance(self, cmd: Command, points: np.ndarray) -> float:
+        """Free distance (m) of the footprint along the commanded translation (inf: none)."""
+        speed = cmd.speed
+        if speed <= EPS:
+            return math.inf
+        ux, uy = cmd.vx / speed, cmd.vy / speed
+        return swept_clearance(self.footprint, ux, uy, points, self.config.lateral_margin)
+
+    def apply(self, cmd: Command, points: np.ndarray, margin: float) -> Command:
+        """Limit translation, rotation and their combination for obstacle points (robot frame)."""
+        vx, vy = self._translation(cmd, points, margin)
+        out = Command(vx, vy, self._rotation(cmd.wz, points))
+        lim = self.limits
+        person = self.config.human_speed * (lim.reaction_time + self.arc.braking_time(out))
+        scale = self.arc.scale(out, points, margin + person, self.config.yaw_margin)
+        if scale >= 1.0:
+            return out
+        out = out.scaled(scale)
+        vx, vy, wz = out.vx, out.vy, out.wz
+        if out.speed < self.config.min_speed:
+            vx = vy = 0.0
+        if abs(wz) < self.config.min_yaw_rate:
+            wz = 0.0
+        return Command(vx, vy, wz)
+
+    def capped(self, cmd: Command, speed: float) -> Command:
+        """Scale the command so no point of the footprint moves faster than speed (m/s)."""
+        fastest = cmd.speed + abs(cmd.wz) * self.footprint.circumscribed_radius
+        if fastest <= speed:
+            return cmd
+        return cmd.scaled(speed / fastest)
+
+    def _translation(self, cmd: Command, points: np.ndarray, margin: float) -> tuple:
+        speed = cmd.speed
+        if speed <= EPS:
+            return cmd.vx, cmd.vy
+        room = self.clearance(cmd, points) - margin
+        lim = self.limits
+        allowed = separation_speed(room, lim.max_decel, lim.reaction_time, self.config.human_speed)
+        if allowed >= speed:
+            return cmd.vx, cmd.vy
+        if allowed < self.config.min_speed:
+            return 0.0, 0.0
+        scale = allowed / speed
+        return cmd.vx * scale, cmd.vy * scale
+
+    def _rotation(self, wz: float, points: np.ndarray) -> float:
+        """Limit the yaw rate by the free turning angle of the footprint (finding C1)."""
+        if abs(wz) <= EPS:
+            return wz
+        room = rotation_room(self.footprint, points, wz) - self.config.yaw_margin
+        allowed = stopping_yaw_rate(room, self.limits.max_yaw_accel, self.limits.reaction_time)
+        if allowed >= abs(wz):
+            return wz
+        if allowed < self.config.min_yaw_rate:
+            return 0.0
+        return math.copysign(allowed, wz)
+
+    def _degraded(self, cmd: Command, view: ScanView, remote: bool) -> FieldResult:
+        """STALE or BLIND: AUTO moves only away from sectors without data; REMOTE creeps."""
+        state = FieldState.STALE if view.state is ScanState.STALE else FieldState.BLIND
+        if not remote:
+            if state is FieldState.STALE or sees_nothing(view):
+                return FieldResult(ZERO, state, 0.0, 0.0)
+            out = self.apply(cmd, view.points, self.config.margin)
+            if enters(self.footprint, self.limits, out, view, self.turn_margin):
+                out = ZERO  # a slower command would still creep into the sector
+            return FieldResult(out, state, 0.0, speed_ratio(cmd, out))
+        out = self.capped(cmd, self.config.remote_degraded_speed)
+        if self.config.in_remote:
+            if state is FieldState.BLIND:
+                out = self.apply(out, view.points, self.config.remote_margin)
+            if _toward_unseen(out, view):
+                out = Command(0.0, 0.0, out.wz)
+            unseen = _unseen_ring(self.footprint, view)
+            out = Command(out.vx, out.vy, self._rotation(out.wz, unseen))
+        return FieldResult(out, state, 0.0, speed_ratio(cmd, out))
+
+
+def _toward_unseen(cmd: Command, view: ScanView) -> bool:
+    """Return True when the translation heads toward a sector without fresh data (S9)."""
+    if cmd.speed <= EPS:
+        return False
+    angles = view.blocked_angles
+    if view.state is ScanState.STALE or (view.blocked and angles.size == 0):
+        return True  # no sector is known to be seen: every one counts as blocked
+    heading = math.atan2(cmd.vy, cmd.vx)
+    return bool(np.any(np.cos(angles - heading) > -math.sin(0.5 * view.sector_width)))
+
+
+def _unseen_ring(footprint: Footprint, view: ScanView) -> np.ndarray:
+    """Return points in the ring the turning body sweeps, in every sector without data (S9)."""
+    angles = view.blocked_angles
+    if view.state is ScanState.STALE or angles.size == 0:
+        angles = np.radians(np.arange(0.0, 360.0, 1.0))  # no sector is known to be seen
+    else:
+        edges = np.linspace(-0.5, 0.5, 5) * view.sector_width
+        angles = (angles[:, None] + edges[None, :]).ravel()
+    radii = np.linspace(footprint.inscribed_radius, footprint.circumscribed_radius, 12)
+    a, r = np.meshgrid(angles, radii)
+    points = np.column_stack(((r * np.cos(a)).ravel(), (r * np.sin(a)).ravel()))
+    return points[~footprint.contains(points)]
+
+
+def _state(cmd: Command, out: Command) -> FieldState:
+    if out == cmd:
+        return FieldState.CLEAR
+    if out == ZERO:
+        return FieldState.STOP
+    return FieldState.LIMITED

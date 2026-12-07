@@ -1,0 +1,237 @@
+# Changelog
+
+All notable changes to dharma_perception. Format: [Keep a Changelog](https://keepachangelog.com), versions
+follow [SemVer](https://semver.org).
+
+## [Unreleased]
+
+### Changed
+
+- BREAKING CHANGE: the input defaults name no sensor. `input.type`, `input.livox_topic`,
+  `input.pointcloud_topic` and `input.frame` were `livox`, `livox/lidar`,
+  `/cloud_registered_body` and `livox_frame` in the code and in `config/perception_params.yaml`;
+  they are empty now, because one robot's LiDAR is not a default for every robot. Without
+  `input.type`, or without the topic its adapter reads, `lidar_sector_node` refuses to start
+  with a named error: `input.type is not set`, `input.livox_topic is not set` or
+  `input.pointcloud_topic is not set`. A cloud whose header has no frame while `input.frame` is
+  empty blocks every sector (`no sensor frame`) instead of assuming `livox_frame`. Migration:
+  under dharma_bringup nothing changes, it sets these values from the robot file's LiDAR. A
+  launch without dharma_bringup sets them in its parameter file; the old behaviour is
+  `input.type: livox_custom`, `input.livox_topic: livox/lidar`, `input.frame: livox_frame`.
+  Known break: dharma_console checks a pending `lidar_sector_node` edit against the values in
+  the product's files only, and a dharma_bringup product has no `input.*` there (bringup sets
+  them at launch). Until dharma_console merges the bringup-derived values before that check,
+  every such edit reports `lidar_sector_node: input.type is not set`. Follow-up: dharma_console.
+- BREAKING CHANGE: the defaults declare no site tags. The `apriltag` (apriltag_ros) section of
+  `config/perception_params.yaml` no longer sets `tag.ids: [2, 4]`,
+  `tag.frames: [base_map, charging_dock]` and `tag.sizes`: those were one site's tags, and a
+  mismatch with another site's `tags.json` was a silent "no tag". A site's tags live in its
+  `tags.json` only; the default detector, `aruco_detector_node`, reads them from `site/tags`.
+  Migration: with the default `fiducials_detector:=aruco` nothing changes. A product that still
+  runs `fiducials_detector:=apriltag` sets `tag.ids`, `tag.frames` and `tag.sizes` of the
+  `apriltag` node in its own parameter file, equal to its site's `tags.json`; without them
+  apriltag_ros publishes no site frames.
+
+## [0.3.0] - 2026-12-07
+
+Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
+
+### Added
+
+- `laserscan` input adapter (`input.type: laserscan`, on `input.pointcloud_topic`): a 2D
+  `sensor_msgs/LaserScan` becomes points in its scan plane, so a robot whose LiDAR is a 2D
+  scanner gets front and safety scans. `-inf` (REP 117: too close to measure) and ranges below
+  `range_min` become a point at `range_min`, so an object against the scanner is not free;
+  `+inf`, NaN, a range of exactly 0 (no return, for several 2D drivers) and ranges beyond
+  `range_max` give no point. NaN, 0 and a finite range above `range_max` (an error code of
+  several drivers, discarded by the LaserScan definition) are no evidence; `+inf` is free, so
+  a scan that sees nothing within range (open space) is free, not blind. Free space
+  reaches no farther than the scan's own `range_max`: a sector without an obstacle reads at most
+  that range, not `front.range_max` or `safety.range_max`, measured from the sensor's mount (a
+  scanner 0.4 m ahead of `base_link` reads 0.4 m less behind the robot; a tilted plane only as
+  far as it reaches level). The header of every scan is checked in one place: a scan whose
+  `range_min` or `range_max` is not finite or breaks `0 <= range_min < range_max`, whose
+  `angle_min`, `angle_max` or `angle_increment` is not finite, whose `angle_increment` is 0,
+  whose `angle_max` lies more than one increment away from the last ray's azimuth, or whose
+  rays span more than a full turn blocks every sector at once, with a throttled error
+  `input blind, scans BLOCKED` naming the field. Before, a NaN `range_max` read free out to
+  `safety.range_max`, a NaN angle read every sector free, and a negative `range_min` or an
+  `angle_max` that does not fit the rays was not checked at all. A scan without rays (an empty
+  `ranges[]`) is blind whatever `blind.min_points` says. A ray is evidence only for the sector
+  its own direction falls in (seen from the sensor's mount) and is never widened: a sector that
+  no ray with evidence falls in is unmeasured and BLOCKED. Before, each ray covered half an
+  increment on either side, so two, three or four `+inf` rays spread over a turn read the whole
+  circle free, and rays a little closer than a sector missed a sector behind an off-centre
+  mount. The sectors partly outside the rays' field (first to last ray), seen from the sensor's
+  mount position and rotation from the robot body out to the sector's `range_max` (behind a
+  270° scanner, beside the robot behind a scanner at the front edge), and the sectors whose
+  rays all lack evidence (NaN or 0, tipped out of the band by a pitched body, or hitting the
+  robot body, which hides what lies behind it) are BLOCKED, not free. A driver whose scan
+  wraps past one full turn must be cropped to one turn: the header check refuses it. A scan
+  plane outside `filter.height_min..height_max` above the floor, or one where fewer than
+  `blind.min_points` rays give evidence in the band (a point in it, or free space along a line
+  that stays in it out to `safety.range_max`), is blind and blocks every sector with a reason
+  naming the band. A 2D scan gives one point per ray, so `k` 2 would lose a thin obstacle one
+  ray hits: with `input.type: laserscan` the node refuses to start unless `front.k` and
+  `safety.k` are 1. A scanner that does not see all around publishes BLOCKED safety sectors
+  on every scan. The decided behaviour is that AUTO stops only when BLOCKED or blind sectors
+  lie in the direction of motion, so a front-only 2D scanner drives forward; dharma_navigation
+  implements it. Until that change is merged there, its follower and planner take any BLOCKED
+  safety sector for a blind scan and such a robot holds AUTO. The README
+  states that the node takes exactly one LiDAR input and that merging several LiDARs is the
+  robot's job.
+- `aruco_detector_node` detects the AprilTag families `tag16h5`, `tag25h9`, `tag36h10` and
+  `tag36h11` (OpenCV's AprilTag dictionaries) next to the ArUco ones, with the camera -> tag
+  transform apriltag_ros gives (x right, y up, z out of the printed tag), proven on the
+  reference bitmap of tag 0 of `tag36h11`. Corners are refined (AprilTag edge fitting for
+  these families, sub-pixel corners for ArUco), so a 15 cm tag at 1 m is placed to a few mm.
+- `aruco_detector_node` takes its markers from `site/tags` (`dharma_interfaces/SiteTags`, latched):
+  every tag of the active site with an id, an ArUco family (`aruco_4x4_50` ... `aruco_7x7_1000`,
+  `aruco_original`, `aruco_mip_36h12`) and a size becomes a marker, and each message replaces
+  the table, so a site switch needs no restart. Incomplete, unsupported or duplicate tags are
+  skipped with a warning; until the first message nothing is detected and one warning says so.
+- `console.py` (entry point `dharma.console`): the nodes as launched and their configurations
+  for the Dharma console's menuconfig (dharma_console).
+- Depth camera obstacles (`depth.*`, off by default): a depth camera's PointCloud2 (e.g. the
+  RealSense `depth/color/points`) joins both scans and the memory, for the low objects near the
+  robot below a high LiDAR's lowest beam. Same self filter, leveling and height band as the
+  LiDAR, plus `range_max`, a floor fitted in every cloud (a few degrees of mount or body pitch
+  never lift the far floor into the band; the fit is logged as the mount's offset from its TF),
+  `cell_points` per `cell_size` cell against speckles and `confirm_radius` against one-frame
+  ghosts. Its own memory (`memory_sec`, odom frame) keeps camera obstacles in the safety scan
+  while they are out of the camera's view and below the LiDAR (a box beside the robot as it
+  passes); the camera forgets what it sees free again. A silent (`timeout_sec`), blind
+  (`min_points`) or unusable camera leaves the scans to the LiDAR alone, or BLOCKS them with
+  `required`. RViz: `perception/obstacles` namespace `depth`.
+- `ObstacleMemory.forget`: drop the cells a sensor sees now.
+- `aruco_detector_node`: ArUco markers (OpenCV, `dictionary`, `ids`, `frames`, `sizes`) on the
+  throttled camera as TF frames in the apriltag_ros tag convention, so docking and localization
+  take either detector; launch argument `fiducials_detector` (`apriltag` | `aruco`); exec
+  dependency `python3-opencv`.
+
+### Changed
+
+- The perception nodes run under a namespace: `config/perception_params.yaml` keys its node
+  sections `/**/<node>` (`/**/lidar_sector_node`, `/**/apriltag_throttle`, `/**/apriltag`,
+  `/**/aruco_detector_node`), and `perception.launch.py` passes the namespace `PushRosNamespace`
+  set to `dharma_utils.ros.launch.parameters`, so a node launched as `/<namespace>/<node>`
+  reads the defaults on Foxy, Humble and Jazzy (on Foxy through a copy of each file for that
+  node). Before, a node in a namespace got none of them. The defaults start with an empty
+  `/**` section, so a `/**/<node>` entry of any file wins over a `/**` entry (the robot
+  profile's `robot.*`) whatever the file order; before, a `robot.*` key under a node section of
+  `robot_params` lost to the same key under `/**` in `params_file`. Launched at the root, the
+  nodes get the same values as before. Tools that read the defaults by section name must use
+  the `/**/<node>` keys. The order is fixed whatever the file order: `/**`, then `/**/<node>`,
+  then the node's full name (`/lidar_sector_node`, `/robot1/lidar_sector_node`; the bare name
+  at the root), a later section winning and, for one section, the later file. An override
+  belongs under the full name: a `/**/<node>` key in `params_file` loses to the same key under
+  the bare or full name in `robot_params`, and a `/**` key never changes a default. The launch
+  warns about every key of `robot_params` or `params_file` that an earlier file beats this way.
+  Needs `dharma_utils` #21 and #28 (`node_namespace`, `parameters(namespace=)` and the Foxy
+  copies).
+- **Breaking:** the launch argument `fiducials` defaults to `false`: `perception.launch.py`
+  alone starts `lidar_sector_node` only, without the camera throttle and a tag detector that
+  need a camera and fiducials not every robot has. Pass `fiducials:=true` where tags are used.
+  The robot_bringup `robot.launch.py` composition sets the argument itself, and the hub's tmux
+  robot layout (`scripts/tmux/robot.yaml`) passes `fiducials:=true` since hub pull request #19.
+- The sector pipeline takes one LiDAR cloud per scan (one LiDAR input, owner decision of
+  2026-12-06: merging several LiDARs into one cloud is the robot's job). The per-cloud stage
+  (self filter, blindness, leveling, height band) is `core/stage.py`, with
+  `SectorPipeline.filter` next to `process`, and the memories' clock is `core/timeline.py`. The
+  several-cloud merge of the unreleased stage split (`core/fusion.py`, `SectorPipeline.merge`, a
+  list of views in `ObstacleMemory.hidden`) is removed again before any release: nothing called
+  it. One LiDAR gives the same scans as before, held by a golden test, and any cloud stamped
+  older than the previous one still clears the obstacle memories.
+- Input adapters behind a registry (`dharma_perception.inputs`, entry point group
+  `dharma_perception.inputs`): `pointcloud2` and `livox_custom` are built in, and a package adds
+  another without a fork. `input.type` names the adapter (`livox` stays the name of
+  `livox_custom`); an unknown name stops the node at start and lists the installed ones instead
+  of failing the `choices` check. The Livox byte parser and its tag-noise filter moved from
+  `core/livox.py` into the `livox_custom` adapter, so the pure core imports no vendor module and
+  `Frame` has no `tags` field. Scans are unchanged.
+- The launch argument `fiducials_detector` defaults to `aruco`: the stack's detector, which
+  follows `site/tags`, runs instead of `apriltag_ros`, which no manifest installs.
+  `fiducials_detector:=apriltag` keeps the old path.
+- **Breaking:** `aruco_detector_node` parameters `dictionary`, `ids`, `frames` and `sizes` are
+  removed; declare the markers in the site's `tags.json` instead (one edit per site).
+- Tidy-up: one-line docstrings (details in this README, the Livox CDR layout as a comment), one
+  helper for the respawning nodes of the launch file. No change in behaviour.
+- `ThrottleConfig` moved to `core/config.py` (importable without ROS).
+- `from __future__ import annotations` in every module; ruff targets Python 3.8.
+- Launch uses `dharma_utils.ros.launch.node`: `--log-level` on every distro, respawn where supported.
+- Tests use `dharma_utils.ros.compat.init` / `try_shutdown` and `dharma_utils.math.default_rng`.
+- No `zip(strict=)`; the Livox parser ignores numpy's NaN comparison warning (numpy < 1.15).
+- CI: Foxy in the build and test matrix.
+- Launch reads its booleans and assembles the parameters with `dharma_utils.ros.launch`
+  (`boolean`, `sim_time`, `parameter_files`, `parameters`). Two behaviour changes come with it: a
+  word that is not a boolean in `fiducials`, `draw_tags` or `use_sim_time` raises (before,
+  `use_sim_time:=yes` or a typo was silently false), while `yes` / `on` / `no` / `off` / `1` / `0`
+  now work like `true` / `false`; a set `params_file` or `robot_params` that does not exist raises
+  (as before), and a leading `~` in it is now expanded.
+
+### Fixed
+
+- `pointcloud2` input drops all-zero points, as the Livox parser does: organised clouds (one row
+  per beam) fill a missing return with 0, 0, 0, which was read as an obstacle at the LiDAR's
+  mount and could hold a sector at the mount's distance when the mount lies outside the
+  footprint.
+- `front.fov_deg` between 180 and 360 deg: points beyond +-90 deg were dropped by the sector
+  binning (wrap-around); every fov up to 360 deg now bins counter-clockwise from `angle_min`.
+- Foxy: `use_sim_time:=` lost against a node's section of a params file; the launch passes it with
+  `dharma_utils.ros.launch.node_overrides` (also under each node's name).
+
+## [0.2.0] - 2026-10-23
+
+### Added
+
+- Leveling: points rotated by roll/pitch of the base in odom (TF) before the height band.
+- Height band relative to the floor from `robot.base_height`; optional ground segmentation.
+- k-th nearest point per sector (`front.k`, `safety.k`), sector counts configurable.
+- Obstacle memory in the odom frame for the near-field blind zone, merged into the safety scan.
+- Livox tag-bit noise filter (adhesion, particles, other; configurable confidence).
+- Blindness per azimuth region; watchdog publishing BLOCKED scans when no usable cloud arrives.
+- Typed, validated parameters (`input.*`, `front.*`, `safety.*`, `filter.*`, `memory.*`,
+  `blind.*`) and the shared `robot.*` profile.
+- Launch arguments `robot_params`, `use_sim_time`, `log_level`, `fiducials`, camera topics.
+- Unit tests for core, node tests with raw Livox bytes, style test, shared tooling and CI.
+
+### Changed
+
+- Package split into `core/` (pure), `utils/` and thin `DharmaNode` nodes.
+- Self filter from the robot footprint (`filter.self_margin`), frames from `robot.frames`.
+- Missing sensor TF, missing leveling TF and processing errors publish BLOCKED scans.
+- Livox parser validates every length, reads big endian too, returns tags.
+- Nodes respawn in launch; empty launch arguments never override parameter files.
+- Depends on dharma_utils; deps.repos at main.
+
+### Fixed
+
+- Floor in the band 1.4-2.9 m ahead when the body pitches 2 deg (P1).
+- Low objects near the robot dropping out of the safety scan (B4).
+- A malformed cloud killing the node (#4).
+- Livox noise points blocking sectors (#12).
+- Livox path without a real test (#16).
+
+### Removed
+
+- `visitor_tracker_node`, visitor clustering, camera people fusion and their parameters.
+- Footprint box parameters (`self_filter_*`), corridor marker parameters, `num_sectors` field.
+- ament_flake8 / pep257 / copyright tests, `livox_ros_driver2` and `tf_transformations`
+  dependencies.
+
+## [0.1.1] - 2026-10-18
+
+### Added
+
+- CI builds and tests on ROS 2 Humble and Jazzy.
+- `docs/` with a short overview.
+
+## [0.1.0] - 2026-10-18
+
+### Added
+
+- Split out of Molly (with the Pashupati history it grew from) as part of the Dharma stack.
+
+### Changed
+
+- Packages renamed `molly_*` → `dharma_*`; default paths under `~/dharma` and `~/.dharma`.

@@ -52,7 +52,7 @@ def test_rename_and_removed():
     assert init.rename_path(rel, 'pkg') == 'src/pkg/pkg/x.py'
     assert init.rename_path('src/robot_bringup/resource/robot_bringup', 'p') == 'src/p/resource/p'
     o = options()
-    assert init.removed('tooling/ruff.toml', o)
+    assert init.removed('scripts/test/test_x.py', o)
     assert init.removed('scripts/init_project.py', o)
     assert init.removed('docs/paper/dharma.tex', o)
     assert init.removed('docs/guide/Safety.md', o)
@@ -60,7 +60,8 @@ def test_rename_and_removed():
     assert not init.removed('.github/workflows/ci.yml', o)
     assert not init.removed('docs/README.md', o)
     assert not init.removed('docs/paper/dharma.tex', options(keep_docs=True))
-    assert not init.removed('toolingx/file', o)
+    assert not init.removed('scripts/testx/file', o)
+    assert not init.removed('scripts/update_stack.sh', o)  # how a product moves its stack
 
 
 def test_edits():
@@ -89,7 +90,7 @@ def copy(tmp_path):
     patterns = shutil.ignore_patterns('.git', 'build', 'install', 'log', '__pycache__', '.*_cache')
 
     def ignore(directory, names):
-        # src/dharma and src/external are other repositories (vcs import): init leaves them.
+        # src/dharma (the stack) and src/external (vendor checkouts): init leaves them as they are.
         rel = Path(directory).relative_to(ROOT)
         stack = {n for n in names if (rel / n).as_posix() in init.SKIP_PATHS}
         return patterns(directory, names) | stack
@@ -113,7 +114,7 @@ def test_dry_run_changes_nothing(copy, capsys):
                       '--dry-run']) == 0  # fmt: skip
     assert sorted(p.relative_to(copy) for p in copy.rglob('*')) == before
     out = capsys.readouterr().out
-    assert 'remove  tooling/ruff.toml' in out
+    assert 'remove  scripts/init_project.py' in out
     assert 'src/robot_bringup/package.xml -> src/mr_bringup/package.xml' in out
 
 
@@ -124,7 +125,6 @@ def test_conversion(copy):
     assert not (package / 'mr_bringup').exists()  # dharma_bringup holds the composition
     assert (package / 'resource' / 'mr_bringup').is_file()
     assert not (copy / 'src' / 'robot_bringup').exists()
-    assert not (copy / 'tooling').exists()
     assert not (copy / 'scripts' / 'init_project.py').exists()
     assert not (copy / 'docs' / 'paper').exists()
     assert not (copy / 'docs' / 'guide').exists()
@@ -178,7 +178,7 @@ def test_keep_docs(copy):
     init.main(['--name', 'MyRobot', '--package', 'mr_bringup', '--keep-docs', '--root', str(copy)])
     assert (copy / 'docs' / 'paper' / 'x.tex').is_file()
     assert (copy / 'docs' / 'guide' / 'Safety.md').is_file()
-    assert not (copy / 'tooling').exists()
+    assert not (copy / 'scripts' / 'test').exists()
 
 
 def test_invalid_arguments_exit(copy):

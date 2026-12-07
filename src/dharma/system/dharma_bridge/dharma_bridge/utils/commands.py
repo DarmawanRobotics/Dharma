@@ -1,0 +1,198 @@
+"""Named commands of the live session: a closed list, each answered once per id."""
+
+from __future__ import annotations
+
+from geometry_msgs.msg import Twist
+from std_msgs.msg import String
+from std_srvs.srv import Trigger
+
+from dharma_bridge.core.commands import Ledger
+from dharma_bridge.core.drive import mode_refusal
+from dharma_bridge.core.estop import DONE, ENGAGE, FAILED, EstopJob, release_refusal
+from dharma_bridge.utils import estimation, navigation
+from dharma_bridge.utils.clients import Chain, Clients, Step
+from dharma_bridge.utils.routes import Routes
+from dharma_interfaces.srv import SetMode
+from dharma_utils.ros import COMMAND, EVENTS
+
+ANY_STATUS = ('estop',)  # accepted while control/status is missing or stale
+INTERNAL_ERROR = 'internal error'  # the answer of a command whose code raised
+
+
+class Commands:
+    """Dispatch commands to the stack and send their answers over the link."""
+
+    def __init__(self, node, link, inputs, drive, config):
+        self._node, self._link, self._inputs, self._cfg = node, link, inputs, config
+        self._drive = drive
+        self.source = config.drive.source
+        self.ledger = Ledger()
+        self._jobs: list = []  # (command id or None once unanswered, job, poll function)
+        self._clients = Clients(node)
+        self._cmd_pub = node.create_publisher(
+            Twist, f'control/remote/{self.source}/cmd_vel', COMMAND
+        )
+        self._estop_pub = node.create_publisher(String, 'control/estop_request', EVENTS)
+        self._handlers = {
+            'estop': self._estop,
+            'estop_release': self._estop_release,
+            'set_mode': self._set_mode,
+        }
+        cmd_cfg = config.commands
+        self.speed = navigation.SpeedWatch(
+            self._clients, cmd_cfg.follower_node, drive.limits[0], cmd_cfg.call_timeout_sec
+        )
+        self._handlers.update(navigation.handlers(self, self.speed))
+        self.routes = Routes(node, self, link, config)
+        self._handlers.update(self.routes.handlers())
+        self._handlers.update(estimation.handlers(self, cmd_cfg.long_call_timeout_sec))
+
+    def offered(self) -> list:
+        """Return the command names for the welcome; trip_reset only with a trip meter."""
+        hidden = () if self._inputs.trip is not None else (estimation.TRIP_RESET,)
+        return [name for name in self._handlers if name not in hidden]
+
+    def reset(self):
+        """Forget the answers and the running commands; an e-stop runs on, unanswered."""
+        self.ledger = Ledger()
+        self._jobs = [
+            (None, job, self._poll_estop_unanswered)
+            for _, job, _ in self._jobs
+            if isinstance(job, EstopJob)
+        ]
+
+    def zero(self):
+        """Publish one zero command for this bridge's source."""
+        self.drive((0.0, 0.0, 0.0))
+
+    def drive(self, cmd: tuple):
+        """Publish one command (vx, vy, wz) for this bridge's source."""
+        msg = Twist()
+        msg.linear.x, msg.linear.y, msg.angular.z = (float(v) for v in cmd)
+        self._cmd_pub.publish(msg)
+
+    def on_command(self, command, now: float):
+        """Answer a command once per id: repeat the known answer or run it."""
+        repeat = self.ledger.answer(command.id)
+        if repeat is not None:
+            self._link.send(repeat)
+            return
+        handler = self._handlers.get(command.name)
+        if handler is None:
+            self.finish(command.id, False, 'unknown command')
+            return
+        if command.name not in ANY_STATUS and not self._drive.status_fresh(now):
+            stale = self._drive.control is not None
+            self.finish(
+                command.id, False, 'control status stale' if stale else 'no control status'
+            )
+            return
+        try:
+            handler(command, now)
+        except Exception:
+            self._node.log.exception(f'{command.name} failed', id=command.id)
+            self.finish(command.id, False, INTERNAL_ERROR)
+
+    def tick(self, now: float):
+        """Poll the running commands and the patrol speed; a poll that raises fails its job."""
+        for entry in list(self._jobs):
+            cid, job, poll = entry
+            try:
+                done = poll(job, now)
+            except Exception:
+                self._node.log.exception('polling a command failed', id=cid, throttle=5.0)
+                if cid is not None:
+                    self.finish(cid, False, INTERNAL_ERROR)
+                done = True
+            if done:
+                self._jobs.remove(entry)
+        self.speed.tick(now)
+
+    def running(self, cid: int, job, poll):
+        """Answer 'running' and poll job until poll(job, now) returns True."""
+        self.ledger.begin(cid)
+        self._link.send(self.ledger.answer(cid))
+        self._jobs.append((cid, job, poll))
+
+    def finish(self, cid: int, ok: bool, msg: str, data=None):
+        """Send and remember the termination of a command."""
+        self._link.send(self.ledger.finish(cid, ok, msg, data))
+
+    def chain(self, cid: int, steps: list, now: float, data=None, done=None, timeout=None):
+        """Run service calls in turn; answer with the last result after done(ok, response)."""
+        timeout = self._cfg.commands.call_timeout_sec if timeout is None else timeout
+
+        def poll(job: Chain, at: float) -> bool:
+            result = job.poll(at)
+            if result is not None:
+                ok, message, response = result
+                if done is not None:
+                    done(ok, response)
+                self.finish(cid, ok, message, data if ok else None)
+            return result is not None
+
+        self.running(cid, Chain(self._clients, steps, timeout, now), poll)
+
+    # set_mode -----------------------------------------------------------------------------
+
+    def _set_mode(self, command, now: float):
+        target = command.args.get('mode')
+        preempt = self._cfg.drive.preempt_sources
+        refusal = mode_refusal(target, self._drive.control, self.source, preempt)
+        if refusal is not None:
+            self.finish(command.id, False, refusal)
+            return
+        steps = []
+        if target == 'remote':  # a patrol continues only after nav_resume
+            steps.append(Step(Trigger, 'navigation/pause', Trigger.Request(), required=False))
+        else:
+            self.zero()
+        source = self.source if target == 'remote' else ''
+        steps.append(
+            Step(SetMode, 'control/set_mode', SetMode.Request(mode=target, source=source))
+        )
+        self._node.log.info('set_mode', mode=target, id=command.id)
+        self.chain(command.id, steps, now, {'mode': target})
+
+    # estop --------------------------------------------------------------------------------
+
+    def _estop(self, command, now: float):
+        self.zero()
+        self._estop_pub.publish(String(data=self.source))
+        self._node.log.error('E-STOP requested by the handheld', id=command.id)
+        self.running(command.id, EstopJob(command.id, now), self._poll_estop)
+
+    def _poll_estop_unanswered(self, job: EstopJob, now: float) -> bool:
+        return self._poll_estop(job, now, answer=False)  # its session has ended
+
+    def _poll_estop(self, job: EstopJob, now: float, answer: bool = True) -> bool:
+        control = self._inputs.control
+        step = job.poll(now, engaged=control is not None and control.estop)
+        if step == ENGAGE:
+            timeout = self._cfg.commands.call_timeout_sec
+            call = self._clients.call(
+                Trigger, 'control/estop/engage', Trigger.Request(), timeout, now
+            )
+            self._node.log.warning(
+                'e-stop not confirmed, calling the engage service', sent=bool(call)
+            )
+        elif step == DONE and answer:
+            self.finish(job.cid, True, 'e-stop engaged')
+        elif step == FAILED and answer:
+            self.finish(job.cid, False, 'e-stop not confirmed by control/status')
+        elif step == FAILED:
+            self._node.log.error('e-stop not confirmed by control/status', id=job.cid)
+        return step in (DONE, FAILED)
+
+    def _estop_release(self, command, now: float):
+        control = self._inputs.control  # fresh: checked before every handler but estop
+        if not control.estop:
+            self.finish(command.id, True, 'e-stop was not engaged')
+            return
+        refusal = release_refusal(control.estop_reasons, self.source)
+        if refusal is not None:
+            self.finish(command.id, False, refusal)
+            return
+        self._node.log.warning('e-stop release requested by the handheld', id=command.id)
+        step = Step(Trigger, 'control/estop/release', Trigger.Request())
+        self.chain(command.id, [step], now)

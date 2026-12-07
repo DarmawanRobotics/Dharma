@@ -12,7 +12,6 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-TOKEN = 'github_pat_secret'
 REPOS = 'repositories:\n  {path}:\n    type: git\n    url: {url}\n    version: {version}\n'
 DOCKER = """#!/usr/bin/env bash
 # log the call; fail when it matches the pattern in $FAKE/fail
@@ -45,23 +44,17 @@ def commit(repo: Path, text: str) -> str:
 
 @pytest.fixture
 def rig(tmp_path):
-    """A hub with the real dev.sh, an upstream for each .repos file and the PATH of a runner."""
+    """A hub with the real dev.sh, the stack in src/dharma, an upstream for external.repos."""
     commits = {}
-    for name in ('stack', 'third'):
-        (tmp_path / name).mkdir()
-        git(tmp_path / name, 'init', '-q', '-b', 'main')
-        commits[name] = commit(tmp_path / name, 'main')
-    git(tmp_path / 'stack', 'checkout', '-q', '-b', 'feat/x')
-    commits['feat/x'] = commit(tmp_path / 'stack', 'branch')
-    git(tmp_path / 'stack', 'checkout', '-q', 'main')
+    (tmp_path / 'third').mkdir()
+    git(tmp_path / 'third', 'init', '-q')
+    git(tmp_path / 'third', 'symbolic-ref', 'HEAD', 'refs/heads/main')  # Focal git: no init -b
+    commits['third'] = commit(tmp_path / 'third', 'main')
     hub = tmp_path / 'hub'
-    for path in ('scripts', 'src/robot_bringup'):
+    for path in ('scripts', 'src/robot_bringup', 'src/dharma/core/dharma_pkg'):
         (hub / path).mkdir(parents=True)
     shutil.copy(ROOT / 'scripts' / 'dev.sh', hub / 'scripts' / 'dev.sh')
-    stack, third = ((tmp_path / name).as_uri() for name in ('stack', 'third'))
-    (hub / 'dharma.repos').write_text(
-        REPOS.format(path='dharma/core/dharma_pkg', url=stack, version='main')
-    )
+    third = (tmp_path / 'third').as_uri()
     (hub / 'external.repos').write_text(
         REPOS.format(path='external/third', url=third, version=commits['third'])
     )
@@ -71,12 +64,12 @@ def rig(tmp_path):
     (tools / 'docker').chmod((tools / 'docker').stat().st_mode | stat.S_IEXEC)
     for directory in os.environ['PATH'].split(os.pathsep):
         for tool in Path(directory).glob('*') if Path(directory).is_dir() else ():
-            if tool.name != 'vcs' and not (tools / tool.name).exists():
+            if tool.name != 'vcs' and not os.path.lexists(tools / tool.name):
                 (tools / tool.name).symlink_to(tool)
     return tmp_path, commits
 
 
-def run_job(root: Path, branch: str = 'no-such-branch', fail: str = '') -> list:
+def run_job(root: Path, fail: str = '') -> list:
     """Run the run steps in order the way a runner does; stop at the first one that fails."""
     assert job()['defaults']['run']['shell'] == 'bash'  # bash -eo pipefail, as below
     temp = root / 'runner'
@@ -84,7 +77,7 @@ def run_job(root: Path, branch: str = 'no-such-branch', fail: str = '') -> list:
     if fail:
         (root / 'fail').write_text(fail)
     env = {key: str(value) for key, value in job()['env'].items()}
-    env.update(HOME=str(root / 'home'), FAKE=str(root), BRANCH=branch)
+    env.update(HOME=str(root / 'home'), FAKE=str(root))
     env.update(RUNNER_TEMP=str(temp), GITHUB_PATH=str(temp / 'path'))
     (root / 'home').mkdir()
     results = []
@@ -93,11 +86,10 @@ def run_job(root: Path, branch: str = 'no-such-branch', fail: str = '') -> list:
             continue
         added = (temp / 'path').read_text().split() if (temp / 'path').exists() else []
         path = os.pathsep.join([*added, str(root / 'bin')])
-        secrets = dict.fromkeys(step.get('env', {}), TOKEN)  # the only step variable
         done = subprocess.run(
             ['bash', '--noprofile', '--norc', '-eo', 'pipefail', '-c', step['run']],
             cwd=root / 'hub',
-            env={**env, **secrets, 'PATH': path},
+            env={**env, 'PATH': path},
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -121,7 +113,7 @@ def calls(root: Path) -> list:
     return [line.split('&& ')[-1].strip() for line in log]
 
 
-def test_the_pinned_set_is_built_and_tested_in_the_jazzy_dev_container(rig):
+def test_the_stack_and_the_vendor_packages_are_built_and_tested_in_the_jazzy_container(rig):
     root, commits = rig
     results = run_job(root)
     assert [code for _, code, _ in results] == [0] * len(results), results[-1]
@@ -132,35 +124,7 @@ def test_the_pinned_set_is_built_and_tested_in_the_jazzy_dev_container(rig):
         'colcon test --base-paths src/dharma src/robot_bringup',
         'colcon test-result --verbose',
     ]
-    source = root / 'hub' / 'src'
-    assert git(source / 'dharma/core/dharma_pkg', 'rev-parse', 'HEAD') == commits['stack']
-    assert git(source / 'external/third', 'rev-parse', 'HEAD') == commits['third']
-    assert TOKEN not in ''.join(output for _, _, output in results)
-
-
-def test_a_stack_branch_of_the_same_name_replaces_the_pinned_version(rig):
-    root, commits = rig
-    results = run_job(root, branch='feat/x')
-    assert results[-1][1] == 0, results[-1]
-    source = root / 'hub' / 'src'
-    assert git(source / 'dharma/core/dharma_pkg', 'rev-parse', 'HEAD') == commits['feat/x']
-    assert git(source / 'external/third', 'rev-parse', 'HEAD') == commits['third']
-
-
-def test_a_push_or_a_pinned_tag_keeps_the_version_of_dharma_repos(rig):
-    """Only a pull request branch replaces a version, and only a branch, never a tag pin."""
-    assert job()['env']['BRANCH'] == '${{ github.head_ref }}'  # empty on a push to main
-    root, commits = rig
-    stack = root / 'stack'
-    git(stack, 'tag', 'v1', commits['stack'])
-    commit(stack, 'main moved on')
-    (root / 'hub' / 'dharma.repos').write_text(
-        REPOS.format(path='dharma/core/dharma_pkg', url=stack.as_uri(), version='v1')
-    )
-    results = run_job(root, branch='main')
-    assert not job_failed(results), results[-1]
-    dep = root / 'hub' / 'src' / 'dharma/core/dharma_pkg'
-    assert git(dep, 'rev-parse', 'HEAD') == commits['stack']
+    assert git(root / 'hub' / 'src' / 'external/third', 'rev-parse', 'HEAD') == commits['third']
 
 
 @pytest.mark.parametrize(
@@ -216,5 +180,5 @@ def test_the_container_starts_without_the_desktop():
 def test_the_docs_say_what_dev_image_costs_and_that_its_tests_do_not_block(doc):
     """A product inherits dev-image: its first run builds the image and the whole stack."""
     text = ' '.join((ROOT / doc).read_text(encoding='utf-8').split())
-    for fact in ('`dev-image`', 'minutes', 'non-blocking', 'pins'):
+    for fact in ('`dev-image`', 'minutes', 'non-blocking'):
         assert fact in text, fact

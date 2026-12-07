@@ -1,0 +1,98 @@
+"""Messages <-> core types of the localization node."""
+
+from __future__ import annotations
+
+import math
+
+from geometry_msgs.msg import PoseWithCovarianceStamped
+import numpy as np
+from tf2_msgs.msg import TFMessage
+
+from dharma_interfaces.msg import LocalizationStatus
+from dharma_localization.core.localizer import Status
+from dharma_utils.grid import GridSpec
+from dharma_utils.math import Pose2D, yaw_from_quat
+from dharma_utils.ros import LATCHED
+from dharma_utils.ros.convert import (
+    planar_covariance,
+    pose2d_to_pose,
+    pose_to_pose2d,
+    transform_stamped,
+)
+from dharma_utils.ros.time import to_sec
+
+PLANAR = [0, 1, 5]
+STATIC_QOS = LATCHED  # /tf_static
+
+
+def status_msg(status: Status, stamp, frame: str) -> LocalizationStatus:
+    """Return the LocalizationStatus message of a status."""
+    msg = LocalizationStatus()
+    msg.header.stamp, msg.header.frame_id = stamp, frame
+    msg.state = status.state.value
+    msg.source = status.source
+    msg.sigma_xy = _finite_or_inf(status.sigma_xy)
+    msg.sigma_yaw = _finite_or_inf(status.sigma_yaw)
+    msg.since_correction = _finite_or_inf(status.since_correction)
+    msg.message = status.message
+    return msg
+
+
+def _finite_or_inf(value: float) -> float:
+    return float(value) if math.isfinite(value) else math.inf
+
+
+def pose_msg(pose: Pose2D, cov3: np.ndarray, stamp, frame: str) -> PoseWithCovarianceStamped:
+    """Return map->base as PoseWithCovarianceStamped (planar covariance)."""
+    msg = PoseWithCovarianceStamped()
+    msg.header.stamp, msg.header.frame_id = stamp, frame
+    msg.pose.pose = pose2d_to_pose(pose)
+    msg.pose.covariance = planar_covariance(cov3)
+    return msg
+
+
+def initial_pose(msg: PoseWithCovarianceStamped) -> tuple[Pose2D, np.ndarray, float]:
+    """Return (pose, 3x3 covariance, stamp) of an RViz 2D Pose Estimate."""
+    cov6 = np.asarray(msg.pose.covariance, dtype=float).reshape(6, 6)
+    return pose_to_pose2d(msg.pose.pose), cov6[np.ix_(PLANAR, PLANAR)], to_sec(msg.header.stamp)
+
+
+def imu_vectors(msg, rotation: np.ndarray) -> tuple[float, np.ndarray, np.ndarray]:
+    """Return (stamp, acceleration, angular velocity) of a sensor_msgs/Imu, turned by rotation."""
+    a, w = msg.linear_acceleration, msg.angular_velocity
+    r = np.asarray(rotation)[:3, :3]
+    return to_sec(msg.header.stamp), r @ [a.x, a.y, a.z], r @ [w.x, w.y, w.z]
+
+
+def occupancy(msg, threshold: int) -> tuple[np.ndarray, GridSpec] | str:
+    """Return (occupied cells, grid spec) of an OccupancyGrid, or why it is not usable."""
+    info = msg.info
+    q = info.origin.orientation
+    if abs(yaw_from_quat(q.x, q.y, q.z, q.w)) > 1e-6:
+        return 'rotated map origins are not supported'
+    if info.width == 0 or info.height == 0 or len(msg.data) != info.width * info.height:
+        return f'map data has {len(msg.data)} cells for {info.width} x {info.height}'
+    data = np.asarray(msg.data, dtype=np.int16).reshape(info.height, info.width)
+    spec = GridSpec(
+        float(info.resolution),
+        float(info.origin.position.x),
+        float(info.origin.position.y),
+        int(info.width),
+        int(info.height),
+    )
+    return data >= threshold, spec
+
+
+class StaticTransforms:
+    """Latched global /tf_static that can be replaced (Jazzy keeps the first per child frame)."""
+
+    def __init__(self, node):
+        self.node = node
+        self.publisher = node.create_publisher(TFMessage, '/tf_static', STATIC_QOS)
+
+    def send(self, transforms: list[tuple[np.ndarray, str, str]]):
+        """Publish (matrix, parent, child) transforms as the complete static set."""
+        stamp = self.node.get_clock().now().to_msg()
+        self.publisher.publish(
+            TFMessage(transforms=[transform_stamped(m, p, c, stamp) for m, p, c in transforms])
+        )
