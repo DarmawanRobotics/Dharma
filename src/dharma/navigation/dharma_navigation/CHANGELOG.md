@@ -1,0 +1,387 @@
+# Changelog
+
+All notable changes to dharma_navigation. Format: [Keep a Changelog](https://keepachangelog.com), versions
+follow [SemVer](https://semver.org).
+
+## [Unreleased]
+
+### Changed
+
+- The swept footprint and the ISO/TS 15066 separation terms come from `dharma_utils.safety`:
+  the copies `core/sweep.py` and `core/separation.py`, kept byte-identical with dharma_control,
+  are removed, so the follower guard and the control mux field share one implementation. No
+  behaviour change.
+- AUTO with partial coverage (owner decision 2026-12-06, option A): a sector of the safety scan
+  without data stops the follower only when the motion would take the body into it, over the
+  braking distance and with the arc when turning, instead of stopping every motion. Such sectors
+  count as obstacles from the body edge outward for the motion guard, detours, backing up and path
+  shift (path shift leaves them out only near a corner, see below). A robot with a front-only scanner drives forward and refuses to back up; a scan
+  without data in every sector, or a stale one, still stops it. Directions a scan does not cover
+  count as without data. A replan with such sectors goes on unless the path starts into one.
+  Before, any blocked sector held the follower (`SCAN_BLIND`) and failed every replan. Only the
+  braking arc of the whole command is checked against them, so a forward arc keeps its turn; a
+  command whose arc enters one stops as a whole. The control mux applies the same rule in AUTO
+  (see dharma_control).
+- AUTO turning and corners with sectors without data (owner decisions 2026-12-07, "AUTO turning
+  with a blind rear" option A and "AUTO corners with blind sectors" option b): a turn may swing the
+  body into a sector without data by at most `blind.turn_margin_m` (new, 0.10 m, read-only, on
+  `path_follower_node` and `planner_node`); beyond it the motion is refused, and `0.0` keeps the
+  strict rule. The side of the body that leads the translation never enters one, at any speed: a
+  command whose braking distance is shorter than the gap to the unseen points plus one step (8 cm)
+  has its translation also checked straight over those 8 cm. So with a blind rear a robot refuses
+  to back up but turns in place. While the scan has such sectors, an omni robot's final approach
+  and its walk onto the route keep the heading until the robot is in position and then turn in
+  place, and a holonomic follower on an omni robot stops at every corner of the route and turns in
+  place there: within the controller's lookahead of a corner it drives straight on to the line of
+  the next leg, turns onto it, and drives on without strafing until it is that lookahead past the
+  corner. Meanwhile path shift is held on the route and takes only the seen sectors for obstacles
+  (the unseen points beside the body narrowed the lane at the corner and stopped the robot or
+  shifted it off the route for nothing); elsewhere it still counts them, so it commits to no
+  offset the guard refuses. No detour starts within that reach of a corner (before it, at it and
+  past it, and along the whole of a curve tighter than about 4 m radius): an obstacle there is
+  waited out until the follower goes `BLOCKED` and replans. The drive to the corner is no faster than
+  the translation the follower would command there, so reactive avoidance without a gap
+  (`velocity_scale` 0) still stops it. So the front leads every move. With a full
+  scan none of this changes. A turn refused for such a sector stalls the follower, which goes
+  `BLOCKED` and replans instead of holding without a word. The follower's check of the control mux
+  also compares `blind.turn_margin_m` and logs an error when its own is wider than the mux's. The
+  guard follows the exact arc of the command (as the mux field does) instead of stepping it, and a
+  test checks that it refuses every motion into a sector without data that the mux refuses. With
+  the control mux in the loop, as on a robot, and the rear quarter without data, a `holonomic` and
+  a `pure_pursuit` robot both finish an L route whose goal faces across the last leg, and the mux
+  changes none of their commands; a holonomic robot that starts beside a route facing across it
+  walks onto it and finishes it the same way.
+- The command shaper sets a smoothed sideways speed below 1 mm/s to exactly 0 when the target has
+  none. The filter only tends to 0, and the leftover (for example 7e-6 m/s while turning at 0.45
+  rad/s) gave the published command a leading side the guard never checked, which the control mux
+  refuses when that side faces a sector without data.
+
+## [0.3.0] - 2026-12-07
+
+Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
+
+### Added
+
+- `navigation.launch.py` takes a `docking` argument: `docking:=true` starts `docking_node`,
+  `docking:=false` (the default, see Changed) starts none, for a robot without a dock. A word
+  that is not a boolean stops the launch.
+- Backing up when stuck (`backtrack.*`, on): no progress along the route (0.3 m) for 30 s
+  while following, the robot backs up 1 m along the way it drove (around corners too, keeping
+  its heading there; straight back without a trail) at 0.15 m/s, guarded on the 360° safety
+  scan, then follows again with the room path shift and detours lacked; reported `JOINING`
+  with the attempt. After 3 attempts at one place it stays `BLOCKED` and waits. Field (L1W):
+  wedged where it could neither slide nor turn, it stood until someone moved it.
+- `console.py` (entry point `dharma.console`): the nodes and their configurations for the
+  Dharma console's menuconfig (dharma_console).
+- Detours (`detour.*`): stuck while following (slower than 0.1 m/s for `detour.after_sec`,
+  1.5 s, not near a stop point), the robot turns in place toward a gap and drives a straight
+  run through it, the body turned onto the heading checked with the guard's model (rotation
+  room, swept footprint, margins), within `detour.max_angle_deg` of the route direction, up to
+  `detour.length` and no further from the route than path shift goes; the run that gets
+  furthest along the route wins. It ends as soon as the way along the route opens again. Field
+  (L1W): walls too close to slide with a box ahead, and a robot that cannot strafe behind a
+  person, stood BLOCKED with a gap they pass facing it.
+- Docking and charging: `docking_node` (`docking/dock`, `docking/undock`, `docking/cancel`,
+  `docking/status` `DockingStatus`, `docking/goal`). It finds the dock through the dock tag on
+  TF (the site's tag with the role dock, see Changed; any detector: apriltag_ros, ArUco), centres on the tag's approach line, walks
+  to `goal.distance` in front of it (forward or backing in), checks the pose, calls the robot's
+  `hooks.engage` and `hooks.start_charge` Trigger services and, when asked, waits for the
+  battery to report charging; undocking calls `hooks.stop_charge`, `hooks.release` and backs
+  away. Omni / legged and diff
+  robots; retries after backing off; e-stop / REMOTE end an attempt, a held robot fails it; the
+  goal is checked against the control mux field at start. Pure core in `core/docking/`.
+- `ControlFieldCheck` takes the log messages of its result (reused by docking).
+- Back up after a stop point's inspection: `inspection.reverse_distance_m` (0 = off) and
+  `inspection.reverse_speed`; straight along the heading, guarded by the 360° safety scan, ends
+  early when the rear is blocked, then rejoins the route or reports BLOCKED with the reason.
+- 360° avoidance: every policy evaluates the sectors within `shared.window_deg` of the
+  direction of travel (backward while reversing, from `control/nav_cmd_vel`).
+- ISO/TS 15066 separation term in the motion guard: `safety.human_speed` (0.5 m/s).
+- Pause reason `disarmed`: the follower sends neutral commands until the mux arms it.
+- `safety.pass_margin` (0.15 m, the mux's `field.margin`).
+- `safety.lateral_margin` (0.10 m, the mux's), `safety.stall_distance`, `safety.stall_yaw_deg`,
+  `path_shift.max_lead`, `shared.body_margin`, `control_node` (field margins checked once).
+- Path shift patience: held `path_shift.patience_sec` (3 s) with no clear offset, it searches the
+  offsets up to `path_shift.search_offset` (1.5 m) and goes around a person or box wider than
+  `max_offset` allows (it stood BLOCKED in front of it); back near the route the search ends.
+
+### Changed
+
+- **Breaking:** the dock tag is the tag that the active site declares with the role `dock`
+  (site design A9): `docking_node` reads it from `site/tags` (`SiteTags`, latched, from the
+  site manager) and the parameter `tag.frame` is gone. `docking/dock` is refused, with a
+  message that names the site, until `site/tags` has arrived, when no site is loaded, and when
+  the site declares no dock tag or more than one. The frame is captured when `docking/dock` is
+  accepted, so a site switch during an attempt does not change it. Migration: give the dock
+  tag `"role": "dock"` in each site's `tags.json` and delete `tag.frame` from the overrides.
+- **Breaking:** `navigation.launch.py` starts `docking_node` only with `docking:=true`; the
+  default is false (site design A8: docking is off unless the product turns it on). The
+  composition (dharma_bringup) passes the argument explicitly, so a product that docks turns
+  docking on in its configuration; a hand launch without the argument starts no docking.
+- **Breaking:** `path_follower_node` and `docking_node` refuse to start on a robot nobody
+  measured (S1). They declare the robot profile with `declare_robot(measured=True)`
+  (dharma_utils): when the robot parameters leave out `robot.base_height`,
+  `robot.footprint.*` or `robot.limits.*` (the braking model included), the node stops with a
+  `ConfigError` that names every missing field. Before, those fields fell back to placeholder
+  defaults (a 0.80 x 0.56 m body, 0.6 m/s² braking) and the robot drove on them without a
+  warning. A value equal to the default counts as set. The planner, the route loader and
+  obstacle avoidance do not move the robot and still start on the defaults.
+- A node that refuses its configuration at start exits with code 78 (`EX_CONFIG`) and prints
+  the error, and `navigation.launch.py` then shuts the launch down. Before, the respawn started
+  the node again every second for ever with the same traceback, so a launch with an empty
+  robot params file never stopped.
+- **Breaking:** docking uses neutral names. State 6 is `ENGAGING` (was `SITTING`, the number
+  is the same, as `DockingStatus.ENGAGING`), and the hooks are `hooks.engage` (was
+  `hooks.sit`), `hooks.start_charge` (was `hooks.charge`), `hooks.stop_charge` and
+  `hooks.release` (was `hooks.stand`), with `hooks.engage_settle_sec` and
+  `hooks.release_settle_sec`. An old name stops `docking_node` with an error that names the new
+  one, instead of being ignored as an unknown parameter (a legged robot would then dock
+  without sitting down or charging). Rename the keys in the product's configuration. The
+  `APPROACHING` status message reads `approaching the dock` (was `walking to the dock`), and
+  the hook phases live in `core/docking/hooks.py` (`HookPhases`, was `seated.py`).
+- Docking: `charge.confirm_timeout_sec` defaults to 0 (charging is not confirmed), because the
+  driver contract does not promise `power_supply_status`; a robot whose battery reports
+  charging sets it (30 s was the default). A hook group without services now skips its step
+  and its settle time: with no hooks a wheeled robot on a contact dock goes `SETTLING`,
+  `DOCKED` instead of passing through `ENGAGING` and `CHARGING`, and undocking backs away at
+  once.
+- `navigation.launch.py` takes a `sites_dir` argument and passes it to `path_loader_node`, so
+  the composition hands one sites directory to localization, mapping and navigation. The
+  default of `sites_dir` is `dharma_utils.io.SITES_DIR` (still `~/dharma/map`); the package
+  defaults file no longer restates it.
+- The launch file builds the parameters with `dharma_utils.ros.launch.parameters` (`boolean`,
+  `sim_time`, `parameter_files`) instead of parsing `use_sim_time` and assembling the list
+  itself. Two behaviour changes come with it: `use_sim_time:=` with a word that is not a
+  boolean (for example `maybe`) stops the launch with an error instead of meaning false, and a
+  `robot_params:=` or `params_file:=` that does not exist stops the launch instead of being
+  passed on to the node. `use_sim_time:=on` now means true, as in every other package (it
+  meant false here).
+- **Breaking:** `shared.emergency_distance` of `obstacle_avoidance_node` is measured from the
+  leading edge of the footprint (`robot.footprint.front`, the rear while reversing), no
+  longer from `base_link`; the default is 0.35 m instead of 0.75 m, the same reach for the
+  default body (front 0.40 m). Before, a longer body had its emergency distance inside it.
+  Migration: subtract the front (or rear) of the footprint from a configured value.
+- **Breaking:** `obstacle_avoidance_node` refuses to start, and refuses a parameter set, when
+  `shared.safe_distance` (from `base_link`) does not pass the emergency reach: the longer of
+  `robot.footprint.front` and `rear` plus `shared.emergency_distance`. Before, it only
+  compared `emergency_distance` with `safe_distance`, two distances from different origins, so
+  the emergency stop could fire outside the zone where the policies slow down.
+- The RViz emergency cone (`navigation/avoidance_markers`) is drawn at the emergency reach
+  from `base_link` and points in the direction of travel (backward while reversing). Before,
+  it was drawn at `emergency_distance` from `base_link`, inside the default body, and always
+  forward.
+- The tuning values of path shift, detours and backing up are parameters instead of module
+  constants, with the old values as defaults: `path_shift.slide_gain`, `slide_min_speed`,
+  `slide_tolerance`; `detour.kp_yaw`, `max_yaw_rate`, `held_sec`, `stuck_speed`,
+  `stuck_turn_deg`, `angle_step_deg`; `backtrack.kp_yaw`, `max_yaw_rate`, `look_ahead`,
+  `slow_distance`, `rear_hold_sec`. No change in behaviour.
+- **Breaking:** `controller` and `avoidance_mode` default to empty, which means "from
+  `robot.kinematics`": `holonomic` and `path_shift` on an omni robot (as before),
+  `pure_pursuit` and `reactive` on a diff robot. `avoidance_mode: path_shift` on a diff robot
+  is refused at start and on `ros2 param set`, because path shift slides sideways. Before, a
+  diff robot got the holonomic controller and path shift unless its configuration said
+  otherwise, also through `config/navigation_params.yaml`. The README says what is supported:
+  omni and diff kinematics only, no Ackermann.
+- **Breaking:** `docking_node` publishes on `control/dock_cmd_vel`, its own source of the
+  control mux, instead of the follower's `control/nav_cmd_vel`. It needs a dharma_control with
+  that source (same release); with an older mux docking does not move.
+- Tidy-up: one-line docstrings (the details are in the README), the detour planner split into
+  one run per angle. No change in behaviour.
+- Path shift passes things beside it parallel: a point beside the body only holds the robot
+  when the body touches it (the guard's and the field's rule), so with no offset that has its
+  clearance the robot keeps driving its own line while nothing is ahead on it. Field (L1W): a
+  person 5 cm beside it, a wall 14 cm on the other side, and the way back to the route past a
+  bench beside it held the robot until BLOCKED with nothing ahead. Sliding away from a point
+  beside is always reachable (offsets are reached exactly, not in 10 cm steps), the current
+  target is kept with its clearance alone, also off the grid, and a guard-held slide goes on
+  parallel to the route.
+- Path shift lanes: a lane bounded ahead on both sides with less than
+  `path_shift.centre_room` (0.25 m) beside the body is driven in its middle, to the
+  centimetre: a corridor 0.80 m wide whose middle was 5 cm off the route stopped the robot
+  at its mouth.
+- An emergency (obstacle in the cone of `obstacle_avoidance_node`) holds a following,
+  path-shifting robot only forward: `vx` 0 at once, the slide toward its offset goes on, guarded
+  (`path_shift.emergency_slide`, default on; off: zero as before). Field (L1W): a pole in the
+  cone held the robot for good with room on both sides.
+- `PathShiftConfig` lives in `core/config/shift.py` (still imported by `core/config/follower.py`).
+- Every module starts with `from __future__ import annotations`; ruff targets Python 3.8.
+- Launch uses `dharma_utils.ros.launch.node` (respawn where the distro has it, `--log-level`
+  as ROS arguments on every distro) and `node_overrides` for set arguments.
+- MPPI samples from `dharma_utils.math.default_rng` (numpy 1.14 to 2.x; other streams on numpy
+  < 1.17, same seeding guarantees).
+- `tf2_ros_py` test dependency becomes `tf2_ros` on Foxy.
+- CI matrix Foxy, Humble and Jazzy.
+
+### Fixed
+
+- Reactive avoidance (`obstacle_avoidance_node`) takes a safety scan sector at +inf as free
+  (`range_max`), as `SectorScan.msg` and the control mux (dharma_utils `sector_points`) say.
+  Before, it put such a sector at the robot: with a producer that writes +inf for nothing in
+  range, open space in the emergency cone read as an emergency and the robot stopped. NaN, 0 or less and -inf still have no data.
+  The dharma_control scan test expected +inf to be blind and failed on every distro since
+  dharma_utils #26; it now checks -inf as blind and +inf or `range_max` as free.
+- The navigation nodes run under a namespace: `config/navigation_params.yaml` keys its node
+  sections `/**/<node>` (`/**/planner_node`, `/**/path_loader_node`, `/**/path_follower_node`,
+  `/**/obstacle_avoidance_node`, `/**/docking_node`), and `navigation.launch.py` passes the
+  namespace `PushRosNamespace` set to `dharma_utils.ros.launch.parameters`, so a node launched
+  as `/<namespace>/<node>` reads the defaults on Foxy, Humble and Jazzy (on Foxy through a copy
+  of each file for that node). Before, a node in a namespace got none of them. The defaults
+  start with an empty `/**` section, so a `/**/<node>` entry of any file wins over a `/**`
+  entry (the robot profile's `robot.*`) whatever the file order. Launched at the root, the nodes
+  get the same values as before, except that a `/**` entry no longer changes a value the
+  defaults set under the node (before, on Humble and Jazzy, it did). Tools that read the
+  defaults by section name must use the `/**/<node>` keys. An override belongs under the node's
+  full name (`/robot1/planner_node`; the bare name at the root), which beats `/**/<node>` and
+  `/**` in any file. On Foxy, a file that names one node both as `/**/<node>` and by its full
+  name in the namespace stops the launch.
+- The planner's inputs (`map`, `navigation/status`, `perception/safety_scan`) have no QoS event
+  handlers. On Jazzy, rclpy's default handlers made the planner's multi-threaded executor wake
+  thousands of times a second once a publisher was matched: the planner used most of a core
+  while idle and held the Python GIL, so its TF, timers and service answers came hundreds of
+  milliseconds late. A replan then found no fresh robot pose and the goal FAILED
+  (`robot pose unknown`): the cause of the flaky `test_blocked_replans_and_blind_scan_fails`.
+- The inputs of `path_follower_node`, `docking_node` and `obstacle_avoidance_node` have no QoS
+  event handlers either (`utils.inputs.quiet_inputs`): the same busy-wake delayed their TF, so
+  `navigation/start` could refuse with `robot pose unknown` while the robot was localized.
+- A replan waits up to `pose_wait_sec` for a fresh robot pose, as `go_to` and `plan` do, instead
+  of failing the goal on a robot pose older than `tf_timeout_sec` at that moment.
+  `planner/cancel` ends the wait.
+- `package.xml` declares what the package imports: `rcl_interfaces` (the control check and the
+  kinematics check), `ament_index_python` (launch) and `python3-yaml` (launch test). A test
+  (`check_manifest` of dharma_utils) compares the imports with `package.xml`.
+- The planner subscribes to the relative `map` instead of `/map`, so it runs under a namespace
+  and two robots no longer share one map. In the root namespace the name resolves to `/map` as
+  before; under `/robot1` it is `/robot1/map`. A bringup that publishes the map elsewhere
+  remaps it. Every other name of the package was already relative; tests now start each node
+  (and the control mux) under a namespace and check that only `/tf` and `/tf_static` stay
+  global. The hook examples in `navigation_params.yaml` and in the parameter descriptions now
+  use relative names (`robot/sit`), so robots that copy them call their own driver.
+- A `battery` reading outside 0..1 is no longer ignored in silence: the follower warns once,
+  naming the topic, and treats the reading as unknown. The new `battery_scale` (1.0) converts
+  a driver's percentage (0.01 for 0..100). Before, a driver that reports 0..100 never
+  triggered the low or critical battery handling.
+- A final approach that times out off the goal (`approach.timeout_sec`) ends `FAILED` with
+  `goal not reached: approach timeout, x m off`, never `GOAL_REACHED`; the planner then fails
+  the goal. Before, the follower reported the goal reached however far off it stood. Stop
+  points keep their behaviour (the robot dwells and goes on, the note names the distance).
+- Planner: the `/map`, `navigation/status` and `perception/safety_scan` subscriptions each
+  run in their own mutually exclusive callback group instead of the reentrant group of the
+  service clients. On Jazzy with Fast DDS, the QoS event handlers of reentrant subscriptions
+  woke the multi-threaded executor thousands of times a second with nothing to do, which held
+  the GIL and delayed TF and the other callbacks by up to 2 s. The TF listener of
+  dharma_utils is still in a reentrant group and causes the same load on its own.
+- Planner: `planner/go_to` and `planner/plan` wait up to `pose_wait_sec` (2 s) for a fresh
+  robot pose before refusing with "robot pose unknown" (TF lags right after LOCALIZED on a
+  loaded machine); the wait runs on the services' thread, TF, status and `planner/cancel` go on
+  (a cancel ends it).
+- Follower: `navigation/start` waits up to `pose_wait_sec` (2 s) for the robot pose before
+  refusing with "robot pose unknown"; the planner's `go_to` no longer fails at the follower when
+  TF reaches it later than the planner. The wait runs outside the state lock, so the control
+  loop and the inputs go on.
+- Docking at shutdown: no publication after the node is destroyed (dharma_utils `run()` stops
+  the executor before the shutdown hooks); the three shutdown zeros are 10 ms apart so that one
+  reaches the wire with the depth-1 `COMMAND` QoS on Foxy too.
+- Foxy: `use_sim_time:=` wins over a node's section of the defaults or robot files (Foxy's rcl
+  applies entries under the node's name over the `/**` dict of the launch file).
+- Python 3.8: no `itertools.pairwise`, no `zip(strict=)` (explicit length checks).
+- numpy 1.14: avoidance sorts sectors with `kind='mergesort'` (no `'stable'` before 1.15); NaN
+  ranges are masked without a RuntimeWarning.
+- Node test fixtures use `compat.init` / `compat.try_shutdown`.
+- Path shift deadlock: a robot held within `stop_margin` of a person before its offset still
+  slides sideways toward the offset (E4 seeds 3, 7).
+- Path shift: the committed offset never runs more than `max_lead` ahead of the robot, so a
+  held robot does not end OFF_PATH (E4 seed 16); offsets behind a person beside the robot are
+  not reachable.
+- BLOCKED from the measured motion, not the command: a robot held by the mux is reported and
+  replanned (E4 `beside_route` off 1, 11).
+- The guard corridor is as wide as the mux's (0.05 -> 0.10 m): no planned pass is refused.
+- VFH and follow-the-gap choose headings with the swept body width plus `body_margin`
+  (angular inflation `asin((w + m) / d)`), never a clipped collision course.
+- Reactive avoidance does not hold a dwelling robot.
+- Guard geometry: the footprint at its own orientation swept along the command, widened by
+  `safety.lateral_margin` once (`core/sweep.py`, shared with the mux field), on the sector
+  centres the mux sees; no more rotated bounding box on sector-edge points (diagonal passes
+  and people ~0.1 m beside the body were held).
+- Rejoin after a back-up aims at the first route point whose straight approach is clear
+  (`core/follower/rejoin.py`), turning in place onto the route heading first; with no clear
+  way it stands BLOCKED and plans again every tick (E5 free: 43.7 s BLOCKED).
+- Path shift: a point beyond an outer route corner keeps its distance to the corner (it was
+  projected onto it with its offset from one segment's extension: a stop at a corner facing
+  a wall held the robot `stop_margin` short).
+- The guard holds a point the body passes within `lateral_margin` only `safety.pass_margin`
+  (0.15 m, the field's `margin`, checked against the mux) short, not `stop_margin`: people
+  ~0.12 m beside the route are passed again (E4 `beside_route` off 3, 8).
+- Reactive avoidance on a strafing robot drives the chosen heading (the carrot pulled the
+  course back toward the route, into the person); a held pull back goes on parallel to the
+  route; `shared.safe_distance` 1.0 -> 1.5 m (beyond the guard's stopping reach) and
+  `shared.body_margin` 0.10 -> 0.15 m (above the guard's lateral margin).
+
+## [0.2.0] - 2026-10-23
+
+### Added
+
+- `core/` packages of pure Python (config, planning, path, controllers, avoidance, shift,
+  follower) with unit tests; nodes on `DharmaNode` with typed, validated parameters.
+- Controller and avoidance registries, open to entry points `dharma.controllers` and
+  `dharma.avoidance`.
+- Oriented footprint check along planned paths; radii from the robot profile.
+- Follower pause reasons (`operator`, `estop`, `remote`, `localization`, `battery`),
+  `navigation/start`, `stop`, `pause`, `resume` (Trigger), start / stop / inspection hooks.
+- Speed profile forward pass; TF age handling (`TF_STARTING`, `TF_STALE`, `TF_CLOCK`,
+  prediction of slightly old poses); 360° motion guard in every phase.
+- MPPI obstacle cost from the safety scan, warm start and seed; PID anti-windup.
+- In-process node tests, style test, pre-commit and the shared CI.
+
+### Changed
+
+- The follower publishes `control/nav_cmd_vel`, reads `control/status` and
+  `localization/status` (typed messages); frames come from `robot.frames`.
+- Avoidance outputs `heading_offset` (rad) and `yaw_rate_bias` (rad/s), applied the same way by
+  every controller.
+- Progress is searched in a window against the offset line and capped per tick; stop points are
+  detected by progress and passed only when reached.
+- One braking model (`dharma_utils.safety`) for path shift, speed profile and the guard.
+- Routes: CSV through `dharma_utils.io`, yaw in radians, paths inside `sites_dir` only.
+- Parameters renamed into sections (`speed.*`, `safety.*`, `path_shift.*`, `costmap.*`, ...).
+
+### Fixed
+
+- Planner radius below the robot's half diagonal; snapped goals never arriving; follower kept
+  walking after a failed plan; cancel blocked behind planning; costmap kept after a parameter
+  change; robot pose used without an age check; line of sight through diagonal pinches.
+- Blind safety scans (0 / NaN sectors) read as free in path shift, planner and avoidance.
+- No zero command when stopping or shutting down; start racing the control loop.
+- Path shift speed limit ignoring the measured offset; progress jumping to a parallel leg;
+  stop points skipped or triggered early while shifted; joining and final approach checked by
+  the front cone only; timers running while paused.
+- Unchecked numeric parameters (NaN, zero temperature, negative accelerations).
+- Stop points closer than 3 cm dropped by route processing; one-point paths accepted;
+  inspections of an earlier stop accepted after a restart; route markers keyed on the count.
+- Avoidance smoothing slowing down braking; speed regulator integrating |ω| without reset.
+- "Paused until relocalized" never resuming.
+
+### Removed
+
+- POI goals, `site/pois`, `MissionStatus`, `navigation/start_nav` and `navigation/pause`
+  (SetBool), `path_follower.launch.py`, `obstacle_avoidance.launch.py`, ament lint tests.
+
+## [0.1.1] - 2026-10-18
+
+### Added
+
+- CI builds and tests on ROS 2 Humble and Jazzy.
+- `docs/` with a short overview.
+
+### Changed
+
+- README without product leftovers.
+
+## [0.1.0] - 2026-10-18
+
+### Added
+
+- Split out of Molly (with the Pashupati history it grew from) as part of the Dharma stack.
+
+### Changed
+
+- Packages renamed `molly_*` → `dharma_*`; default paths under `~/dharma` and `~/.dharma`.

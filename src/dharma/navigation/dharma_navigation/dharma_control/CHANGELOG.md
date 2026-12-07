@@ -1,0 +1,194 @@
+# Changelog
+
+All notable changes to dharma_control. Format: [Keep a Changelog](https://keepachangelog.com),
+versions follow [SemVer](https://semver.org).
+
+## [Unreleased]
+
+### Changed
+
+- The swept footprint and the ISO/TS 15066 separation terms come from `dharma_utils.safety`:
+  the copies `core/sweep.py` and `core/separation.py`, kept byte-identical with
+  dharma_navigation, are removed, so the field and the follower guard share one
+  implementation. No behaviour change.
+- AUTO with partial coverage (owner decisions "AUTO with partial coverage" and "AUTO turning
+  with a blind rear", option A): a scan with some sectors without data no longer stops AUTO
+  outright. The field limits the command by the seen sectors as usual and stops it as a whole
+  only when its braking arc would take the body into a sector without data: the side that
+  leads the translation never enters one, and a turn may swing the body into one by at most
+  `blind.turn_margin_m` (new, 0.10 m, read-only). With the rear LiDAR silent AUTO drives
+  forward and turns but does not back up, at any speed: a command whose braking distance is
+  shorter than the gap to the unseen points plus one step has its translation also checked
+  straight over that distance, so a slow reverse does not creep into a silent rear. A stale
+  or fully blind scan still stops AUTO, the field still reports BLIND, and REMOTE is unchanged.
+  A scan counts as fully blind when every one of its sectors is without data, also when it is
+  short of a full circle by less than one sector (which the mux accepts as a full circle). The
+  points without data start where the follower's start, 3 cm beyond the body grown by that gap
+  (before: 2 cm beyond the body edge), so the follower and the mux refuse the same motions; a
+  test in dharma_navigation checks that the follower refuses every one the mux refuses. The rule
+  is unchanged by the owner decision "AUTO corners with blind sectors" (option b): the holonomic
+  follower turns only in place at corners while sectors are blind, and with the mux in the loop
+  a holonomic and a pure_pursuit robot with a blind rear quarter both finish an L route without
+  a command changed by the mux.
+
+## [0.3.0] - 2026-12-07
+
+Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
+
+### Added
+
+- `field.in_remote` (REMOTE obstacle avoidance, default true) can be changed while the mux
+  runs, for robots without rear coverage that must still be driven in REMOTE. False makes
+  REMOTE ignore the safety scan (obstacles, blind and stale sectors; a stale or blind scan is
+  still capped at `field.remote_degraded_speed`); the e-stop, the speed envelope, the health
+  limit, the operator watchdog and AUTO are unchanged. Each change is logged as a warning, and
+  while it is off `diagnostics` carries `control_mux: remote obstacle avoidance` at WARN once a
+  second (OK while on). Before, the parameter was read only at start.
+- `cmd_vel` as `geometry_msgs/TwistStamped` with `robot.driver.cmd_vel_type: twist_stamped`
+  (default `twist`, unchanged): stamped with the node clock and in `robot.frames.base`, for
+  drivers that take only stamped commands. Every command, zero, e-stop zero and shutdown zero
+  goes out in the configured type; the mux stays the only publisher, no relay node is needed.
+- Docking is its own AUTO source: `control/dock_cmd_vel` next to `control/nav_cmd_vel`. The
+  AUTO source that drives keeps AUTO while it commands; commands of the other one are ignored
+  with a throttled warning, and it takes over once the first has been silent for
+  `nav_timeout_sec`. Docking is disarmed by a release and re-arms like navigation. Before,
+  `docking_node` published on the follower's `control/nav_cmd_vel`, and the mux could not tell
+  the two apart.
+- `control/status` names the docking source: `docking_source` is `docking` while docking is
+  the AUTO source that commands, and empty when navigation drives, when docking has been
+  silent for `nav_timeout_sec`, and in REMOTE. Before, the status could not tell whether the
+  follower or docking was driving. Needs the `ControlStatus.docking_source` field of
+  dharma_interfaces.
+- The mux counts the publishers on the topic of its own `cmd_vel` publisher once a second, so
+  a remapped `cmd_vel` is counted on Foxy too. More than one is logged as an error and reported
+  on `diagnostics` (`control_mux: cmd_vel publishers`, ERROR, with the count); none (the mux
+  cannot see its own publisher) is an error too. `control/status` has no field for it; the
+  message is unchanged.
+- `console.py` (entry point `dharma.console`): the nodes and their configurations for the
+  Dharma console's menuconfig (dharma_console).
+- ISO/TS 15066 separation term in the protective field: `field.human_speed` (0.5 m/s), the
+  distance a person walking toward the robot covers until it stands (translation and arc).
+
+### Changed
+
+- **Breaking:** `control_mux_node` refuses to start on a robot nobody measured (S1). It
+  declares the robot profile with `declare_robot(measured=True)` (dharma_utils): when the robot
+  parameters leave out `robot.base_height`, `robot.footprint.*` or `robot.limits.*` (the
+  braking model included), the node stops with a `ConfigError` that names every missing field.
+  Before, the field and the brake model ran on placeholder defaults without a warning. A value
+  equal to the default counts as set.
+- A configuration error at start ends `control.launch.py`: the mux exits with code 78
+  (`EX_CONFIG`) and prints the error, and the launch shuts down instead of respawning the mux
+  every second for ever with the same traceback.
+- **Breaking:** in REMOTE a sector without fresh data counts as blocked, so the robot creeps
+  only toward the sectors it sees (owner decision on S9). Before, a fully blind scan (every
+  sector blocked, for example every LiDAR silent) or a stale scan let the operator creep in any
+  direction at `field.remote_degraded_speed`; now the robot does not move at all. With one of
+  two LiDARs silent, the robot still creeps toward the side the other one sees. Turning in place
+  counts those sectors as blocked too: the yaw rate is limited as if an obstacle filled the ring
+  the turning body sweeps in each sector without data, so the robot turns only while no corner
+  swings into one (turning away from a silent side is allowed). With `field.in_remote: false`
+  REMOTE stays capped only.
+- The launch file builds the parameters with `dharma_utils.ros.launch.parameters` (`boolean`,
+  `sim_time`, `parameter_files`) instead of parsing `use_sim_time` and assembling the list
+  itself. Two behaviour changes come with it: `use_sim_time:=` with a word that is not a
+  boolean (for example `maybe`) stops the launch with an error instead of meaning false, and a
+  `robot_params:=` or `params_file:=` that does not exist stops the launch instead of being
+  passed on to the node. `use_sim_time:=on` now means true, as in every other package (it
+  meant false here).
+- **Breaking:** `remote_sources` refuses the names `navigation` and `docking` (the AUTO
+  sources); the mux does not start with them.
+- Tidy-up: one-line docstrings (the details are in the README). No change in behaviour.
+- Every module starts with `from __future__ import annotations`; ruff targets Python 3.8.
+- Launch uses `dharma_utils.ros.launch.node` and `node_overrides`.
+- **Breaking:** `control/hw_estop` is now a periodic signal, no longer an event input. Once a
+  message arrived, silence for `hw_estop_timeout_sec` (now 0.5 s by default and always above 0;
+  0 refuses to start) latches the e-stop (`hardware e-stop signal lost`). A bridge that
+  publishes only on change (true when pressed, false when released) latches the e-stop 0.5 s
+  after any button event. The new `use_hw_estop` (false) makes the signal required from start.
+  Before, the default 0 meant a dead e-stop publisher was never noticed. Migration: publish
+  `control/hw_estop` at a fixed rate, at least 4 times per `hw_estop_timeout_sec` (10 Hz for
+  0.5 s); a robot that set `hw_estop_timeout_sec > 0` to require the signal from start now
+  also sets `use_hw_estop: true`.
+
+### Fixed
+
+- The control mux runs under a namespace: `config/control_params.yaml` keys its section
+  `/**/control_mux_node`, and `control.launch.py` passes the namespace `PushRosNamespace` set to
+  `dharma_utils.ros.launch.parameters`, so a mux launched as `/<namespace>/control_mux_node`
+  reads the defaults on Foxy, Humble and Jazzy (on Foxy through a copy of each file for the
+  node). Before, a mux in a namespace got none of them. The defaults start with an empty `/**`
+  section, so a `/**/control_mux_node` entry of any file wins over a `/**` entry (the robot
+  profile's `robot.*`) whatever the file order. Launched at the root, the values are the same as
+  before, except that a `/**` entry no longer changes a value the defaults set under the node
+  (before, on Humble and Jazzy, it did). Tools that read the defaults by section name must use
+  the `/**/control_mux_node` key. An override belongs under the node's full name
+  (`/robot1/control_mux_node`; the bare name at the root). On Foxy, a file that names the mux
+  both as `/**/control_mux_node` and by its full name in the namespace stops the launch.
+- `package.xml` declares what the package imports: `ament_index_python` (launch) and
+  `python3-yaml` (launch test). A test (`check_manifest` of dharma_utils) compares the imports
+  with `package.xml`.
+- With `use_health_limit`, a missing or stale `health/status` no longer means full speed: the
+  mux scales by the new `health_stale_scale` (default 0: stop), never above the last requested
+  scale, logs a warning and reports the limit in `control/status` `speed_scale`, also while
+  the robot stands still. Before, a dead health monitor (or one that reported an error and
+  went silent) let the robot drive at full speed after `health_timeout_sec`.
+- Translation check with the swept footprint (`core/sweep.py`): the footprint at its own
+  orientation slides along the command, widened across it by `field.lateral_margin`; a
+  diagonal motion was checked with the bounding box rotated to it and refused passes the body
+  makes. Along a body axis nothing changes.
+- Shutdown: the three zero commands are 10 ms apart, so each one leaves the process (Foxy's DDS
+  publishes asynchronously and the depth-1 command QoS kept only the last of a burst).
+- Foxy: `use_sim_time:=` wins over the mux section of the defaults or robot files.
+- Node test fixtures use `compat.init` / `compat.try_shutdown`.
+- A person walking at 0.2 m/s brushed the robot with the static model (E4 `beside_route`
+  seed 15).
+
+### Removed
+
+- `GateResult.health_scale`: nothing read it, and `speed_scale` already includes the health
+  scale because it is computed after the health scaling. No change in behaviour.
+
+## [0.2.0] - 2026-10-23
+
+### Added
+
+- `control/hw_estop` input (hardware e-stop, two-channel architecture in the README); release
+  is refused while it is pressed; optional `hw_estop_timeout_sec` signal watchdog.
+- Re-arm after release, at start and after switching to a remote source: nothing is forwarded
+  until the source sent `rearm_neutral_count` neutral commands.
+- Protective field limits rotation (`rotation_room`) and combined motion (footprint along the
+  stopping arc), not only translation.
+- Scan validation: base frame, full circle, receive age (monotonic) and header age; blocked or
+  NaN sectors -> BLIND.
+- `control/status` (ControlStatus, latched): mode, source, e-stop reasons, armed, field,
+  clearance, speed scale.
+- `use_health_limit`: `health/status` speed scale.
+- Fail-safe: callback errors engage the e-stop (`internal error`); zero three times on shutdown.
+
+### Changed
+
+- Topics and services under `control/`: `control/nav_cmd_vel`,
+  `control/remote/<source>/cmd_vel` per source, `control/estop_request`, `control/set_mode`,
+  `control/estop/engage` and `control/estop/release` (Trigger).
+- Node on `DharmaNode`, logic in `core/` (arbiter, envelope, field, scan, gate).
+- Limits, footprint, braking model, kinematics and frames from `robot.*`; one stopping model
+  (`dharma_utils.safety`).
+- Field on in REMOTE by default (`field.remote_margin`).
+- Watchdog and e-stop hold on the steady clock.
+- Safety parameters read-only at runtime, validated at start (the node refuses bad values).
+
+### Fixed
+
+- Blind LiDAR (all sectors 0) read as clear.
+- E-stop resumed through `set_mode`; release forwarded the next held stick command.
+- `SetBool` default request released the e-stop.
+- Re-sending the same mode injected a zero; a second e-stop reason overwrote the first.
+- `max_decel: 0` crashed, NaN limits disabled the envelope.
+- Wrong-frame, partial and NaN scans accepted.
+
+### Removed
+
+- `bridge/*` topics, `bridge/estop` (SetBool), `navigation/pause` calls, `pause_nav_on_remote`,
+  own footprint / limit parameters (`field.front`, `max_vx`, ...), `mux.py`,
+  `protective_field.py`, ament linter tests.
