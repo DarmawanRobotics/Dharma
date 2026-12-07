@@ -101,7 +101,7 @@ def test_the_robot_file_has_no_urdf_field():
     # Owner decision 'One LiDAR input': the robot model (URDF and TF) is the robot's or vendor's
     # job, so the bringup section has no urdf field (sensors.md H5 dropped).
     rules = ' '.join(section(GUIDE, 'Sensors, odometry and driver').split())
-    assert 'holds `launch` and `run` (lists of strings) only' in rules
+    assert 'holds `launch` and `run` (lists of strings) only' not in rules
     # dharma_bringup #15 drops urdf from BRINGUP_KEYS: the field stops the launch.
     assert (
         'a `urdf` field stops the launch, which says it was dropped (dharma_bringup #15' in rules
@@ -115,3 +115,21 @@ def test_the_robot_file_has_no_urdf_field():
     assert 'other than `urdf` (a string), `launch` and `run`' in changelog
     assert 'still accepts it' not in changelog
     assert 'so a `bringup.urdf` stops the launch, naming it (dharma_bringup #15)' in changelog
+
+
+def test_the_guide_says_vendor_packages_start_outside_the_stack():
+    # Owner decision 'Vendor packages' (2026-12-07): the vendor's driver, LiDAR driver and
+    # URDF/TF live in their own workspace and start outside the stack; bringup.launch and
+    # bringup.run are dropped, robot_driver stays optional.
+    vendor = ' '.join(section(GUIDE, 'Vendor packages').split())
+    assert 'their own workspace' in vendor
+    assert 'started outside the Dharma stack' in vendor
+    assert '`bringup.launch` and `bringup.run` are dropped' in vendor
+    assert '`robot_driver`' in vendor
+    rules = ' '.join(section(GUIDE, 'Sensors, odometry and driver').split())
+    assert 'which no launch reads yet' not in rules
+    assert '[Vendor packages](#vendor-packages)' in rules
+    template = (ROOT / 'docs' / 'guide' / 'New-Product-from-Template.md').read_text('utf-8')
+    driver = ' '.join(section(template, '4. Connect the driver').split())
+    assert 'their own workspace' in driver
+    assert 'Robot-Profile.md#vendor-packages' in driver
