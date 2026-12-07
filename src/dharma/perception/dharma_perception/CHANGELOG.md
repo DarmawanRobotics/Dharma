@@ -18,6 +18,10 @@ follow [SemVer](https://semver.org).
   under dharma_bringup nothing changes, it sets these values from the robot file's LiDAR. A
   launch without dharma_bringup sets them in its parameter file; the old behaviour is
   `input.type: livox_custom`, `input.livox_topic: livox/lidar`, `input.frame: livox_frame`.
+  Known break: dharma_console checks a pending `lidar_sector_node` edit against the values in
+  the product's files only, and a dharma_bringup product has no `input.*` there (bringup sets
+  them at launch). Until dharma_console merges the bringup-derived values before that check,
+  every such edit reports `lidar_sector_node: input.type is not set`. Follow-up: dharma_console.
 
 ## [0.3.0] - 2026-12-07
 
