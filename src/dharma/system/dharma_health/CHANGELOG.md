@@ -42,9 +42,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 - Breaking: nothing is watched by default. `sensors.topics` is empty and `degradation.rules` is
   only `tf:*=0.5`, in the dataclasses and in `config/health_params.yaml`: the defaults named a
-  Livox topic and the FAST-LIO odometry topic, which most robots do not have. The launch must set
-  both; the template's `config/stack.yaml` lists them explicitly (deriving them from the robot
-  description is planned in the hub bringup, H2). When no watched topic would lower the speed
+  Livox topic and the FAST-LIO odometry topic, which most robots do not have. The Dharma bringup
+  (dharma_bringup) derives `sensors.topics` and the `sensor:<topic>` rules of the LiDAR and the
+  odometry from the robot description; a launch without that bringup must set them itself. When
+  no watched topic would lower the speed
   while late (no topic, or only topics without a `sensor:<topic>` rule below 1, such as the
   battery the bringup always adds), the node logs a warning at start-up and reports a
   `sensor:none` warning in `health/status` and diagnostics, so a robot whose LiDAR is not watched
