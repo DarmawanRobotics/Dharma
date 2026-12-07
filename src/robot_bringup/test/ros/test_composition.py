@@ -80,6 +80,7 @@ def launched_sim_params(monkeypatch) -> dict:
     """Return node -> section: what sim.launch.py merges, as dharma_bringup resolves it."""
     from dharma_bringup import launch_utils
 
+    sim_stack_file()  # skip, not fail, where dharma_sim or its stack file is missing
     installed = launch_utils.share
 
     def share(package, *parts):
@@ -176,8 +177,9 @@ def hide_package(monkeypatch, package: str) -> None:
 def test_without_dharma_sim_the_robot_checks_run_and_the_simulator_checks_skip(monkeypatch):
     hide_package(monkeypatch, stack.SIM[0])  # a robot-only workspace, the M20 computer for one
     check_overrides('stack.yaml', 0)  # the robot side reads no simulator file
-    with pytest.raises(pytest.skip.Exception, match=stack.SIM[0]):
-        sim_files()
+    for check in (sim_files, lambda: launched_sim_params(monkeypatch)):
+        with pytest.raises(pytest.skip.Exception, match=stack.SIM[0]):
+            check()
 
 
 def test_a_dharma_sim_without_its_stack_file_skips_the_simulator_checks(monkeypatch, tmp_path):
