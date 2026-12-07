@@ -161,6 +161,20 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- The navigation nodes run under a namespace: `config/navigation_params.yaml` keys its node
+  sections `/**/<node>` (`/**/planner_node`, `/**/path_loader_node`, `/**/path_follower_node`,
+  `/**/obstacle_avoidance_node`, `/**/docking_node`), and `navigation.launch.py` passes the
+  namespace `PushRosNamespace` set to `dharma_utils.ros.launch.parameters`, so a node launched
+  as `/<namespace>/<node>` reads the defaults on Foxy, Humble and Jazzy (on Foxy through a copy
+  of each file for that node). Before, a node in a namespace got none of them. The defaults
+  start with an empty `/**` section, so a `/**/<node>` entry of any file wins over a `/**`
+  entry (the robot profile's `robot.*`) whatever the file order. Launched at the root, the nodes
+  get the same values as before, except that a `/**` entry no longer changes a value the
+  defaults set under the node (before, on Humble and Jazzy, it did). Tools that read the
+  defaults by section name must use the `/**/<node>` keys. An override belongs under the node's
+  full name (`/robot1/planner_node`; the bare name at the root), which beats `/**/<node>` and
+  `/**` in any file. On Foxy, a file that names one node both as `/**/<node>` and by its full
+  name in the namespace stops the launch.
 - The planner's inputs (`map`, `navigation/status`, `perception/safety_scan`) have no QoS event
   handlers. On Jazzy, rclpy's default handlers made the planner's multi-threaded executor wake
   thousands of times a second once a publisher was matched: the planner used most of a core
