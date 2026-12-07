@@ -91,7 +91,7 @@ jobs:
           rosdep update --rosdistro "$ROS_DISTRO" --include-eol-distros
           # python3-loguru has no focal package: installed below
           rosdep install --from-paths src --ignore-src -y --rosdistro "$ROS_DISTRO" \
-            --skip-keys "livox_ros_driver2 fast_lio legkilo python3-loguru" > rosdep.log 2>&1 || {
+            --skip-keys "fast_lio python3-loguru" > rosdep.log 2>&1 || {
             cat rosdep.log
             report "rosdep failed ($ROS_DISTRO)" rosdep.log
             exit 1
