@@ -100,12 +100,17 @@ def test_the_docs_say_the_robot_launch_needs_its_one_lidar():
 def test_the_robot_file_has_no_urdf_field():
     # Owner decision 'One LiDAR input': the robot model (URDF and TF) is the robot's or vendor's
     # job, so the bringup section has no urdf field (sensors.md H5 dropped).
-    rules = section(GUIDE, 'Sensors, odometry and driver')
+    rules = ' '.join(section(GUIDE, 'Sensors, odometry and driver').split())
     assert 'holds `launch` and `run` (lists of strings) only' in rules
-    assert '`urdf` (a string)' not in GUIDE
+    # dharma_bringup still accepts the field (BRINGUP_KEYS): the guide must not claim a check
+    # the launch does not do.
+    assert '`urdf` field (a string) is still accepted, unused, and the launch warns' in rules
+    assert 'until dharma_bringup drops it' in rules
     frames = ' '.join(section(GUIDE, 'Frames').split())
     assert "the robot's or vendor's job" in frames
     assert 'names no URDF file' in frames
     assert 'urdf' not in ROBOT.read_text(encoding='utf-8').lower()
-    changelog = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
-    assert 'other than `urdf` (a string)' not in changelog
+    changelog = ' '.join((ROOT / 'CHANGELOG.md').read_text(encoding='utf-8').split())
+    assert 'other than `urdf` (a string), `launch` and `run`' in changelog
+    assert 'drops the field in dharma_bringup' not in changelog
+    assert 'dharma_bringup still accepts it, unused, and warns when it is set' in changelog

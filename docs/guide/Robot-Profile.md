@@ -190,7 +190,9 @@ Rules the bringup checks at launch (each stops the launch and names the paramete
   vendor's job.
 - The robot file holds the `/**` section and, for launch-only facts, a `bringup` section; node
   overrides go into the stack file.
-- The `bringup` section holds `launch` and `run` (lists of strings) only.
+- The `bringup` section holds `launch` and `run` (lists of strings) only. A `urdf` field
+  (a string) is still accepted, unused, and the launch warns when it is set, until
+  dharma_bringup drops it (see Frames).
 
 `robot.launch.py` derives package parameters from the description and writes them into the
 merged parameter file, below `config/stack.yaml` and `params_file` (a file that sets one of them
