@@ -5,6 +5,18 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- `scripts/check.sh`: the checks of CI on what changed against `main` before a push. It runs
+  pre-commit on the changed files, `scripts/test` when `scripts/` changed, and in the dev container
+  `colcon build` and `colcon test` of the changed packages and their dependents (`--all` for every
+  file and package, `--base`, `--distro`, `--domain-id`, `--no-build`). Why: CI failed on a
+  multi-line docstring caught by a package's `test_style.py` and on prettier formatting, both
+  checkable before the push. `scripts/changed_packages.py` maps changed paths to packages.
+- `scripts/dev.sh exec <command>` runs one command in the dev container; the commands run inside
+  get `ROS_DOMAIN_ID` when it is set, and a linked git worktree inside the hub (`.wt/<name>`) runs
+  in its own folder of the mount instead of the hub's.
+
 ### Changed
 
 - The stack is in this repository: the 13 stack repositories (dharma*utils, dharma_interfaces,

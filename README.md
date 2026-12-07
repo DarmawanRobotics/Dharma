@@ -120,14 +120,15 @@ composition. Details in the [package README](src/robot_bringup/README.md).
 
 ## Scripts
 
-| Script                    |                                                                                                                                                                                       |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scripts/dev.sh`          | dev container: `up`, `shell`, `build`, `test`, `vnc`, `down`, `clean`, `import`, `doctor`; `--distro foxy\|humble\|jazzy`                                                             |
-| `scripts/setup.sh`        | robot / dev machine: `check [component]`, `install ros tools livox external rosdep build service` (`livox`, `external` opt-in); the build stamp holds every checkout's commit         |
-| `scripts/provision.sh`    | the computer only (no workspace): `check`, `install ros tools livox service timesync ptp`; `setup.sh` uses it, the dev image runs it                                                  |
-| `scripts/brake_test.py`   | commissioning: measure the braking limits of the robot profile (`drive` on the robot, `analyze`, `demo`), see [Robot Profile](docs/guide/Robot-Profile.md#measure-the-braking-limits) |
-| `scripts/init_project.py` | turn the template into a product                                                                                                                                                      |
-| `scripts/update_stack.sh` | a product: replace `src/dharma` with the `src/dharma` of a Dharma release tag (staged, then commit)                                                                                   |
+| Script                    |                                                                                                                                                                                                                                                    |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scripts/dev.sh`          | dev container: `up`, `shell`, `build`, `test`, `exec`, `vnc`, `down`, `clean`, `import`, `doctor`; `--distro foxy\|humble\|jazzy`                                                                                                                  |
+| `scripts/check.sh`        | before a push: the CI checks on what changed against `main` (`--base REF`, `--all`): pre-commit, `scripts/test`, colcon build and test of the changed packages and their dependents in the dev container (`--distro`, `--domain-id`, `--no-build`) |
+| `scripts/setup.sh`        | robot / dev machine: `check [component]`, `install ros tools livox external rosdep build service` (`livox`, `external` opt-in); the build stamp holds every checkout's commit                                                                      |
+| `scripts/provision.sh`    | the computer only (no workspace): `check`, `install ros tools livox service timesync ptp`; `setup.sh` uses it, the dev image runs it                                                                                                               |
+| `scripts/brake_test.py`   | commissioning: measure the braking limits of the robot profile (`drive` on the robot, `analyze`, `demo`), see [Robot Profile](docs/guide/Robot-Profile.md#measure-the-braking-limits)                                                              |
+| `scripts/init_project.py` | turn the template into a product                                                                                                                                                                                                                   |
+| `scripts/update_stack.sh` | a product: replace `src/dharma` with the `src/dharma` of a Dharma release tag (staged, then commit)                                                                                                                                                |
 
 ## CI
 

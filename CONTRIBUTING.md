@@ -26,6 +26,25 @@ pip install pre-commit && pre-commit install
 pre-commit run --all-files          # ruff, clang-format, prettier, shellcheck, yaml/xml checks
 ```
 
+## Before you push
+
+CI runs the same checks as `scripts/check.sh`, so run it before every push: a docstring that a
+package's `test_style.py` rejects or a Markdown table that prettier reformats then fails here,
+not in CI.
+
+```bash
+pip install pre-commit && pre-commit install   # once: the hooks run on every commit
+scripts/dev.sh up                              # once per session: the dev container
+scripts/check.sh                               # what changed against main
+scripts/check.sh --all                         # every file and every package (slow)
+scripts/check.sh --distro jazzy --domain-id 34 # another container, a ROS domain of its own
+```
+
+It runs pre-commit on the changed files, `scripts/test` when `scripts/` changed, and in the dev
+container `colcon build` and `colcon test` of the changed packages and of every package that
+depends on them (a change of `ruff.toml` counts for every package). `--base REF` compares with
+another ref, `--no-build` skips the container.
+
 ## Build and test
 
 ```bash
