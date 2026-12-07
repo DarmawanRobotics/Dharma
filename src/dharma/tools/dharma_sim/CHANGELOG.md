@@ -5,6 +5,19 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- `config/stack.yaml` sets the estimator names that the package defaults of dharma_odometry,
+  dharma_localization and dharma_mapping no longer carry, with the values the simulated robot
+  publishes: `odometry_monitor_node` `odom_topic: Odometry`, `imu_topic: livox/imu` and
+  `restart.at_origin: true` (a scenario's odometry restart starts over at the identity pose);
+  `localization_node` `lio_odom_frame: camera_init`, `lio_body_frame: body`,
+  `imu_frame: livox_imu_frame`, `leveling.imu_topic: livox/imu` and
+  `scan_match.cloud_topic: cloud_registered_body`; `grid_mapper_node`
+  `cloud_topic: cloud_registered_body`. Under the simulator dharma_bringup derives nothing from
+  the robot file, so without these the stack would start in the simulator with no odometry to
+  watch, no bridge and no mapping. The names are relative, as the simulator's.
+
 ## [0.3.0] - 2026-12-07
 
 Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.

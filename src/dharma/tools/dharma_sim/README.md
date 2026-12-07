@@ -152,20 +152,26 @@ does not start on placeholders for the body and the brakes. The tests take the r
 
 [config/stack.yaml](config/stack.yaml) holds the stack's parameters for the simulated robot:
 what differs from the package defaults because the robot is this simulator, each section keyed
-`/**/<node>` (any namespace). The bringup can pass it to the stack nodes it starts with the
-simulator, so a product's own files need no simulator section (dharma_bringup does not pass it
-yet). Every name in it is relative, as the simulator's: in a namespace the health monitor watches
+`/**/<node>` (any namespace). dharma_bringup's `sim()` passes it to the stack nodes it starts
+with the simulator, after the product's `stack.yaml` and before its `sim.yaml`, so a product's own
+files need no simulator section. Under the simulator the bringup derives nothing from the robot
+file, so this file sets every estimator name the package defaults leave empty. Every name in it is relative, as the simulator's: in a namespace the health monitor watches
 `/<namespace>/cloud_registered_body` and docking calls `/<namespace>/sim/sit`. The health rules
 match the resolved name, so they are written `sensor:*/<topic>` to hold in any namespace.
 
-| Node                  | Parameters                                                               | Why                                                                   |
-| --------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------- |
-| `lidar_sector_node`   | `input.type: pointcloud2`                                                | the simulator publishes a PointCloud2, no Livox CustomMsg             |
-| `health_monitor_node` | `sensors.topics`, `degradation.rules`                                    | watch `cloud_registered_body` (5 Hz) and `Odometry` (8 Hz)            |
-| `health_monitor_node` | `clock.enabled: false`                                                   | the simulator runs on this computer's clock                           |
-| `docking_node`        | `goal.distance: 0.75`                                                    | the contacts of the mall_loop dock, 0.75 m in front of its tag        |
-| `docking_node`        | `hooks.*`: `sim/sit`, `sim/charge/start`, `sim/charge/stop`, `sim/stand` | the simulator's dock services (`DOCK_SERVICES` in `core/dock.py`)     |
-| `docking_node`        | `charge.confirm_timeout_sec: 30.0`                                       | the simulated battery reports charging, so the confirmation is tested |
+| Node                    | Parameters                                                                          | Why                                                                         |
+| ----------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `lidar_sector_node`     | `input.type: pointcloud2`                                                           | the simulator publishes a PointCloud2, no Livox CustomMsg                   |
+| `odometry_monitor_node` | `odom_topic: Odometry`, `imu_topic: livox/imu`                                      | the simulator is the estimator (`method` external)                          |
+| `odometry_monitor_node` | `restart.at_origin: true`, `restart.after_gap: false`                               | a scenario's odometry restart starts over at the identity pose, as FAST-LIO |
+| `localization_node`     | `lio_odom_frame: camera_init`, `lio_body_frame: body`, `imu_frame: livox_imu_frame` | the simulated estimator's frames for mode bridge                            |
+| `localization_node`     | `leveling.imu_topic: livox/imu`, `scan_match.cloud_topic: cloud_registered_body`    | the simulated IMU and the deskewed cloud                                    |
+| `grid_mapper_node`      | `cloud_topic: cloud_registered_body`                                                | mapping integrates the simulated deskewed cloud                             |
+| `health_monitor_node`   | `sensors.topics`, `degradation.rules`                                               | watch `cloud_registered_body` (5 Hz) and `Odometry` (8 Hz)                  |
+| `health_monitor_node`   | `clock.enabled: false`                                                              | the simulator runs on this computer's clock                                 |
+| `docking_node`          | `goal.distance: 0.75`                                                               | the contacts of the mall_loop dock, 0.75 m in front of its tag              |
+| `docking_node`          | `hooks.*`: `sim/sit`, `sim/charge/start`, `sim/charge/stop`, `sim/stand`            | the simulator's dock services (`DOCK_SERVICES` in `core/dock.py`)           |
+| `docking_node`          | `charge.confirm_timeout_sec: 30.0`                                                  | the simulated battery reports charging, so the confirmation is tested       |
 
 The Dharma console's menuconfig ([dharma_console](https://github.com/DarmawanRobotics/dharma_console))
 lists these parameters, typed and checked (`console.py`, entry point `dharma.console`).
