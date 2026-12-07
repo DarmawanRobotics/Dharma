@@ -116,7 +116,7 @@ def _robot_setup(context, package: str) -> list:
 def _sim_setup(context, package: str) -> list:
     """Start the simulated robot, then the stack against it."""
     arg = lu.performer(context)
-    options, wired, notes = lu.resolve(arg, package, sim=True)
+    options, wired, notes = lu.resolve(arg, package, sim=True, outputs=sim_outputs)
     rviz = bringup.truthy(arg('rviz'))
     simulator = stack.sim_include(options, arg('world'), arg('scenario'), rviz)
     remaps = stack.sim_remaps(options.stack_ns, sim_outputs(options.robot_params))

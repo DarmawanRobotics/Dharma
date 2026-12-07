@@ -50,7 +50,10 @@ versions follow [SemVer](https://semver.org).
   robot: PointCloud2 input of `lidar_sector_node`, health's sensors and rules, the dock distance
   and hooks of `docking_node`) after the product's `config/stack.yaml` and before its
   `config/sim.yaml`, so a product's `sim.yaml` only holds what it changes; it still wins.
-  `robot()` does not read the file.
+  `robot()` does not read the file. Under `stack_ns`, health's `sensors.topics` entries for the
+  simulator's FAST-LIO outputs (`cloud_registered_body`, `Odometry`, relative in that file) are
+  written absolute, where the simulator publishes them, instead of resolving to
+  `/<stack_ns>/<name>`, which nothing publishes.
 - `robot()` stops when the robot file's LiDAR has a `type` perception does not read; the error
   names the three it reads, `pointcloud2`, `livox_custom` and `laserscan`. Before, another word
   reached perception and perception's own `livox` alias was wired as a PointCloud2 topic.

@@ -209,6 +209,17 @@ def sim_remaps(stack_ns: str, outputs=LIO_OUTPUTS) -> tuple:
     return tuple((t, f'/{t}') for t in topics if t and not t.startswith('/'))
 
 
+def sim_sensor_topics(topics: list, outputs=LIO_OUTPUTS) -> list:
+    """Return health sensors.topics with the simulator's outputs at the root, as under stack_ns."""
+    # sim_remaps puts a relative output at /<name>, and an absolute one is there already.
+    root = {t.lstrip('/'): f'/{t.lstrip("/")}' for t in outputs if t}
+    out = []
+    for entry in topics:
+        topic, colon, rest = entry.partition(':')
+        out.append(f'{root.get(topic, topic)}{colon}{rest}')
+    return out
+
+
 def node_names(o: Options, sim: bool = False) -> list[str]:
     """Return the fully qualified names of every node the bringup starts."""
     names = [n for c in components(o) for n in COMPONENTS[c][2]]

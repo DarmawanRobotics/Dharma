@@ -8,6 +8,7 @@ from launch.actions import GroupAction, IncludeLaunchDescription
 import pytest
 import stub_product
 from test_launch import merged_parameters, robot, sim, text
+from test_namespace import relative_outputs
 import yaml
 
 from dharma_bringup import bringup, launch_utils, params, stack
@@ -98,3 +99,20 @@ def test_a_nested_product_sim_file_wins_over_the_simulated_robots_dotted_names(s
     sim_files(NESTED, 'stack.yaml')
     sim_files({'docking_node': {'ros__parameters': {'goal': {'distance': 0.6}}}})
     assert values(sim(docking='true'), 'docking_node')['goal.distance'] == 0.6
+
+
+@pytest.mark.parametrize('relative', [False, True], ids=['absolute', 'relative'])
+def test_under_stack_ns_health_watches_the_simulators_outputs_where_they_are(
+    sim_files, tmp_path, relative
+):
+    # The simulator publishes its FAST-LIO outputs at the root under stack_ns (remapped when the
+    # robot file leaves them relative): health must not resolve them to /<ns>/<name>.
+    robot_params = relative_outputs(tmp_path) if relative else ''
+    actions = sim(stack_ns='fleet/r1', robot_params=robot_params)
+    topics = values(actions, stack.HEALTH_NODE)['sensors.topics']
+    assert topics[:2] == ['/cloud_registered_body:5.0', '/Odometry:8.0']
+
+
+def test_at_the_root_health_keeps_the_simulated_robots_names(sim_files):
+    topics = values(sim(), stack.HEALTH_NODE)['sensors.topics']
+    assert topics[:2] == ['cloud_registered_body:5.0', 'Odometry:8.0']

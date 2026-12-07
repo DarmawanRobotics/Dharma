@@ -162,6 +162,16 @@ def test_under_stack_ns_the_simulated_outputs_stay_absolute_like_a_real_robot():
     )
 
 
+def test_health_watches_the_simulated_outputs_at_the_root():
+    topics = ['Odometry:8.0', 'lio/cloud:5.0:1', '/livox/lidar:5.0', 'camera:2.0']
+    assert stack.sim_sensor_topics(topics, ('Odometry', '/lio/cloud', 'livox/imu')) == [
+        '/Odometry:8.0',
+        '/lio/cloud:5.0:1',
+        '/livox/lidar:5.0',
+        'camera:2.0',
+    ]
+
+
 def test_under_stack_ns_rviz_reads_the_robot_topics_at_the_root():
     # The layout is relative: its stack topics follow RViz into stack_ns without a remap.
     remaps = dict(stack.sim_remaps('fleet/r1'))
