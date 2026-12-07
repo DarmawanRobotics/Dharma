@@ -91,3 +91,10 @@ NESTED = {'docking_node': {'ros__parameters': {'goal': {'distance': 1.0}}}}
 def test_the_simulated_robots_file_wins_over_the_products_stack_file(sim_files, product_stack):
     sim_files(product_stack, 'stack.yaml')
     assert values(sim(docking='true'), 'docking_node')['goal.distance'] == 0.75
+
+
+def test_a_nested_product_sim_file_wins_over_the_simulated_robots_dotted_names(sim_files):
+    # rcl reads 'goal: {distance}' and 'goal.distance' as one parameter: the last one wins.
+    sim_files(NESTED, 'stack.yaml')
+    sim_files({'docking_node': {'ros__parameters': {'goal': {'distance': 0.6}}}})
+    assert values(sim(docking='true'), 'docking_node')['goal.distance'] == 0.6

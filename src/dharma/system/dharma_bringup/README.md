@@ -136,7 +136,8 @@ are generated from it. The defaults shown are those of `Options`; the product's
 2. Merges the product's `config/stack.yaml` (in `sim` then dharma_sim's `config/stack.yaml`, the
    simulated robot's PointCloud2 input, health sensors and dock, and the product's
    `config/sim.yaml`) and `params_file` into one parameter file (later wins, parameter by
-   parameter; a section keyed `/**/<node>` or `/<node>` counts as `<node>`, and the written file
+   parameter; a dotted name such as `goal.distance` and the same name nested under `goal:` are
+   one parameter, written once, nested; a section keyed `/**/<node>` or `/<node>` counts as `<node>`, and the written file
    keys it `/**/<node>` so that it reaches the node under any namespace. Foxy's rcl skips
    `/**/<node>`: there a node reads it only through the per-node copy of
    `dharma_utils.ros.launch.parameters()` in its package launch. `wait_still` (node

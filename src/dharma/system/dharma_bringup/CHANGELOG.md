@@ -132,6 +132,14 @@ versions follow [SemVer](https://semver.org).
   starts and health does not expect it. A product with a dock sets `docking: true` in its
   `config/bringup.yaml` (or `sim: {docking: true}` for the simulator only).
 
+### Fixed
+
+- Merging the parameter files treats a dotted name (`goal.distance: 0.75`) and the same name
+  nested (`goal: {distance: 0.6}`) as one parameter and writes it once, nested. Before, both
+  reached the written file and rcl read the last one in it, so a product's nested `sim.yaml`
+  override lost to dharma_sim's dotted `goal.distance`, and a list such as health's
+  `sensors.topics` could be extended in the copy that lost.
+
 ### Removed
 
 - The `urdf` parameter of the robot file's `bringup` section, which no launch read: the robot or
