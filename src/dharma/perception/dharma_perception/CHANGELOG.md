@@ -105,17 +105,14 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   need a camera and fiducials not every robot has. Pass `fiducials:=true` where tags are used.
   The robot_bringup `robot.launch.py` composition sets the argument itself, and the hub's tmux
   robot layout (`scripts/tmux/robot.yaml`) passes `fiducials:=true` since hub pull request #19.
-- The sector pipeline filters each cloud, then merges: `core/stage.py` (self filter, blindness,
-  leveling, height band of one cloud) and `core/fusion.py` (the obstacle points of several sets
-  in the newest set's base frame, older ones moved through odom; one memory timeline), with
-  `SectorPipeline.filter` and `SectorPipeline.merge` next to `process`. The memory keeps a point
-  while it is below the lowest beam of every sensor (`ObstacleMemory.hidden` takes several
-  views). One LiDAR gives the same scans as before, held by a golden test: with one cloud per
-  merge, any stamp older than the previous one still clears the obstacle memories. A merge of
-  several sets keeps the memories for a newest stamp up to 1 s older than the previous one
-  (interleaved sensors); a stamp further back clears them. Several sets block every sector,
-  with a reason, when one has no odom pose (its points cannot be moved to the newest pose) or
-  is older than `input.timeout_sec` relative to the newest.
+- The sector pipeline takes one LiDAR cloud per scan (one LiDAR input, owner decision of
+  2026-12-06: merging several LiDARs into one cloud is the robot's job). The per-cloud stage
+  (self filter, blindness, leveling, height band) is `core/stage.py`, with
+  `SectorPipeline.filter` next to `process`, and the memories' clock is `core/timeline.py`. The
+  several-cloud merge of the unreleased stage split (`core/fusion.py`, `SectorPipeline.merge`, a
+  list of views in `ObstacleMemory.hidden`) is removed again before any release: nothing called
+  it. One LiDAR gives the same scans as before, held by a golden test, and any cloud stamped
+  older than the previous one still clears the obstacle memories.
 - Input adapters behind a registry (`dharma_perception.inputs`, entry point group
   `dharma_perception.inputs`): `pointcloud2` and `livox_custom` are built in, and a package adds
   another without a fork. `input.type` names the adapter (`livox` stays the name of
