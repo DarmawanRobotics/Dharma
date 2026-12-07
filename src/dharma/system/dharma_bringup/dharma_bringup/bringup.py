@@ -16,7 +16,9 @@ from dharma_utils.robot import RobotProfile, Sensors, require_measured
 from dharma_utils.robot.sensors import known_names
 from dharma_utils.robot.sensors import read as read_sensors
 
-ODOMETRY_METHODS = ('fast_lio', 'leg_kilo', 'external')  # external: simulator, own estimator
+ODOMETRY_METHODS = ('fast_lio', 'external')  # external: simulator, own estimator
+# method -> why it is gone: the launch names it instead of listing the methods
+DROPPED_METHODS = {'leg_kilo': 'Leg-KILO was dropped: start it yourself and use external'}
 NAMESPACE_RE = re.compile(r'^[A-Za-z][A-Za-z0-9_]*(/[A-Za-z][A-Za-z0-9_]*)*$')
 # robot_driver: '<package>' or '<package>/<file>.launch.(py|xml|yaml)'
 DRIVER_RE = re.compile(
@@ -75,11 +77,15 @@ def resolve_odometry(value: str, described: str | None = None) -> str:
     method = str(value).strip().lower()
     if not method and described is not None:
         method = str(described).strip().lower() or 'external'
+        if method in DROPPED_METHODS:
+            raise BringupError(f'robot.odometry.method {described!r}: {DROPPED_METHODS[method]}')
         if method not in ODOMETRY_METHODS:
             raise BringupError(
                 f'robot.odometry.method {described!r}, use one of {", ".join(ODOMETRY_METHODS)}'
             )
     method = method or ODOMETRY_METHODS[0]
+    if method in DROPPED_METHODS:
+        raise BringupError(f'odometry:={value!r}: {DROPPED_METHODS[method]}')
     if method not in ODOMETRY_METHODS:
         raise BringupError(f'odometry:={value!r}, use one of {", ".join(ODOMETRY_METHODS)}')
     return method

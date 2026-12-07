@@ -50,12 +50,19 @@ def test_odometry():
     assert bringup.resolve_odometry('', 'fast_lio') == 'fast_lio'  # robot.odometry.method
     assert bringup.resolve_odometry('', '') == 'external'  # the robot file starts no estimator
     assert bringup.resolve_odometry('', None) == 'fast_lio'  # no method in the file: as before
-    assert bringup.resolve_odometry(' Leg_Kilo ', '') == 'leg_kilo'  # the argument wins
+    assert bringup.resolve_odometry(' Fast_LIO ', '') == 'fast_lio'  # the argument wins
     with pytest.raises(BringupError, match='odometry:='):
         bringup.resolve_odometry('slam', '')
     with pytest.raises(BringupError, match=r'robot\.odometry\.method'):
         bringup.resolve_odometry('', 'slam')
     assert bringup.described_method(str(CONFIG / 'robot.yaml')) == 'fast_lio'
+
+
+@pytest.mark.parametrize(('value', 'described'), [('leg_kilo', ''), ('', 'leg_kilo')])
+def test_leg_kilo_was_dropped(value, described):
+    # Owner decision 'drop Leg-KILO': the launch names it instead of listing the methods.
+    with pytest.raises(BringupError, match=r'Leg-KILO was dropped: .*external'):
+        bringup.resolve_odometry(value, described)
     assert bringup.described_method(str(DATA / 'ouster1.yaml')) == ''
 
 
@@ -152,8 +159,8 @@ ODOM = 'the robot file says robot.odometry.method "{}", the launch uses odometry
         (
             'airy2',
             'fleet/r1',
-            'leg_kilo',
-            [NS.format('robot', 'fleet/r1'), ODOM.format('fast_lio', 'leg_kilo')],
+            'external',
+            [NS.format('robot', 'fleet/r1'), ODOM.format('fast_lio', 'external')],
         ),
         ('ouster1', 'robot', None, []),  # sim: the simulator is the odometry
     ],
