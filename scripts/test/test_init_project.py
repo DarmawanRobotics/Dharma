@@ -57,6 +57,8 @@ def test_rename_and_removed():
     assert init.removed('docs/paper/dharma.tex', o)
     assert init.removed('docs/guide/Safety.md', o)
     assert init.removed('docs/pdf/dharma_paper.pdf', o)
+    assert init.removed('scripts/docs_fresh.py', o)
+    assert not init.removed('scripts/docs_fresh.py', options(keep_docs=True))
     assert not init.removed('.github/workflows/ci.yml', o)
     assert not init.removed('docs/README.md', o)
     assert not init.removed('docs/paper/dharma.tex', options(keep_docs=True))

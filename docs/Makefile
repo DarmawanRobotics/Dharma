@@ -6,6 +6,7 @@
 #   make paper      build/paper/dharma.pdf
 #   make pdf        manual and paper, copied to pdf/ (the committed PDFs)
 #   make reference  regenerate manual/generated from the packages under SRC (default ../src)
+#   make check      what CI checks: generated tables match the code, no export older than its source
 #   make clean      remove build/ (the exported diagrams are kept: they are committed)
 #
 # The exported diagrams and pdf/ are committed, so LaTeX builds without draw.io. Without draw.io on PATH the
@@ -34,7 +35,7 @@ COMMON := authors.tex macros.tex
 MANUAL_TEX := manual/dharma_manual.tex $(wildcard manual/chapters/*.tex manual/generated/*.tex)
 PAPER_TEX := paper/dharma.tex $(wildcard paper/sections/*.tex) paper/references.bib
 
-.PHONY: all diagrams manual paper pdf reference clean
+.PHONY: all diagrams manual paper pdf reference check clean
 
 all: diagrams manual paper
 
@@ -74,6 +75,10 @@ pdf: manual paper
 SRC ?= ../src
 reference:
 	python3 manual/tools/reference.py --src $(SRC)
+
+check:
+	python3 manual/tools/reference.py --src $(SRC) --check
+	python3 ../scripts/docs_fresh.py
 
 clean:
 	rm -rf build

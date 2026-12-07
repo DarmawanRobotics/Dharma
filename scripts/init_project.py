@@ -33,6 +33,7 @@ DOCS_ONLY = (
     'docs/Makefile',
     'docs/authors.tex',
     'docs/macros.tex',
+    'scripts/docs_fresh.py',
 )
 VERSION = '0.1.0'
 GUIDE = 'https://github.com/DarmawanRobotics/Dharma/blob/main/docs/guide'

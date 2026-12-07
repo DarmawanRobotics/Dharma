@@ -45,6 +45,61 @@ jobs:
           docker compose --profile foxy --profile humble --profile jazzy config -q
           COMPOSE_FILE=compose.yaml:.github/compose.ci.yaml docker compose --profile jazzy config -q
 
+  # The manual's tables, the diagram exports and the PDFs are built on a laptop and committed (the
+  # guide, the READMEs and the documentation site show them). These jobs fail when one is stale.
+  # A product made from the template drops the docs (scripts/init_project.py): the steps skip.
+  docs-check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # docs_fresh.py compares the commits of each export and its sources
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Generated tables match the code (docs/manual/generated)
+        if: hashFiles('docs/manual/tools/reference.py') != ''
+        run: |
+          pip install numpy pyyaml
+          python docs/manual/tools/reference.py --check
+      - name: No diagram export or PDF older than its sources
+        if: hashFiles('scripts/docs_fresh.py') != ''
+        run: python scripts/docs_fresh.py
+
+  docs-pdf:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: LaTeX
+        if: hashFiles('docs/Makefile') != ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends latexmk texlive-latex-recommended \
+            texlive-latex-extra texlive-fonts-recommended texlive-publishers
+      - name: Manual and paper (fails on a LaTeX error or an undefined reference)
+        if: hashFiles('docs/Makefile') != ''
+        run: |
+          make -C docs manual paper > latex.log 2>&1 || {
+            cat latex.log
+            msg=$(tail -c 20000 latex.log | sed -e ':a' -e 'N' -e '$!ba' -e 's/%/%25/g' -e 's/\r/%0D/g' -e 's/\n/%0A/g')
+            echo "::error title=LaTeX failed::$msg"
+            exit 1
+          }
+          cat latex.log
+          if grep -E "(Reference|Citation) .* undefined|undefined references" docs/build/*/*.log; then
+            echo "::error title=LaTeX::undefined references or citations (see the log above)"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('docs/Makefile') != ''
+        with:
+          name: docs-pdf
+          path: |
+            docs/build/manual/dharma_manual.pdf
+            docs/build/paper/dharma.pdf
+          if-no-files-found: error
+          retention-days: 30
+
   experiments:
     runs-on: ubuntu-22.04 # setup-python has no Python 3.8 for 24.04
     steps:

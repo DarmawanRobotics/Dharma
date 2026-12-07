@@ -34,7 +34,7 @@ Start at [guide/README.md](guide/README.md): [Getting Started](guide/Getting-Sta
 
 `manual/dharma_manual.tex` with one file per chapter in `manual/chapters/`. The parameter and
 interface tables in `manual/generated/` come from the code: `make reference` regenerates them
-from `src/dharma` (`manual/tools/reference.py`). Chapter 3 measures a robot's
+from the packages under `src/` (`manual/tools/reference.py`, found by their `package.xml`). Chapter 3 measures a robot's
 braking limits with `scripts/brake_test.py`.
 
 ## Diagrams
@@ -58,11 +58,15 @@ make -C docs diagrams     # diagrams/*.drawio -> diagrams/pdf (cropped) and diag
 make -C docs manual       # build/manual/dharma_manual.pdf
 make -C docs paper        # build/paper/dharma.pdf
 make -C docs pdf          # manual + paper, copied to pdf/ (commit them after a change)
+make -C docs reference    # manual/generated from the code
+make -C docs check        # what CI checks: tables match the code, no export older than its sources
 make -C docs clean        # remove build/ (the exported diagrams are committed and kept)
 ```
 
 Needs a LaTeX installation with latexmk and IEEEtran; draw.io (`drawio`, headless through
-`xvfb-run`) only to re-export the diagrams. Each package documents its own nodes, topics and
+`xvfb-run`) only to re-export the diagrams, or Docker with `DRAWIO_DOCKER=1` (the headless draw.io
+image). CI fails when a committed table, export or PDF is stale and uploads the PDFs it builds
+(see [CONTRIBUTING](../CONTRIBUTING.md#documentation)). Each package documents its own nodes, topics and
 parameters in its README. `scripts/init_project.py` removes the manual, the paper, the diagram
 sources, the PDFs and the guide from a product made from the template and replaces this index
 (`--keep-docs` keeps them).

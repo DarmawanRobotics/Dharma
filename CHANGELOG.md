@@ -7,6 +7,14 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- CI keeps the built docs current. The job `docs-check` fails when the manual's generated tables
+  differ from the code (`docs/manual/tools/reference.py --check`) or when a diagram export or a
+  PDF in `docs/pdf` is older than its sources (`scripts/docs_fresh.py`, by git history: an export
+  must be committed with or after its last source change). The job `docs-pdf` builds the manual
+  and the paper with LaTeX, fails on an error or an undefined reference and uploads them as the
+  artifact `docs-pdf`. Why: the tables, five diagram PDFs, two SVGs and both PDFs were stale.
+- `make -C docs diagrams DRAWIO_DOCKER=1` exports the diagrams with the headless draw.io image
+  instead of an installed draw.io; `make -C docs check` runs the checks of CI.
 - An integration test of the whole stack: `src/robot_bringup/test/ros/test_sim_bringup.py`
   starts `sim.launch.py` headless and checks that every node runs and none exits, that the
   driver's and the estimator's odometry flow, that localization leaves `NONE` and TF has
@@ -31,6 +39,10 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- `docs/manual/tools/reference.py` finds the packages by their `package.xml` under `src/` (the
+  default `--src`) instead of a fixed list of folders from the time of one checkout per
+  repository. The parameter and interface tables, the stale diagram exports and the manual and
+  paper PDFs were rebuilt.
 - The stack is in this repository: the 13 stack repositories (`dharma_utils`, `dharma_interfaces`,
   `dharma_odometry`, `dharma_localization`, `dharma_mapping`, `dharma_perception`,
   `dharma_navigation`, `dharma_health`, `dharma_bringup`, `dharma_console`, `dharma_bridge`,

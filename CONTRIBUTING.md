@@ -56,6 +56,30 @@ colcon build && colcon test && colcon test-result --verbose         # natively
 `ament_python` packages declare `extras_require={'test': ['pytest']}`, otherwise colcon runs no
 tests; check that `colcon test-result` reports your tests, not 0.
 
+## Documentation
+
+The manual's parameter and interface tables (`docs/manual/generated`), the diagram exports
+(`docs/diagrams/pdf`, `docs/diagrams/svg`) and the manual and paper PDFs (`docs/pdf`) are built
+locally and committed: GitHub, the guide and the documentation site show them without a build. CI
+fails when one is stale, so rebuild them in the pull request that changes their sources:
+
+```bash
+make -C docs reference              # tables from the code (a change of a config dataclass or a .msg)
+make -C docs diagrams               # after a .drawio change; DRAWIO_DOCKER=1 without draw.io
+make -C docs pdf                    # manual and paper (LaTeX with latexmk and IEEEtran)
+make -C docs check                  # what CI checks
+```
+
+`reference` runs in the dev container too (`scripts/dev.sh exec make -C docs reference`); it
+finds the packages by their `package.xml` under `src/`. The CI job `docs-check` runs
+`reference.py --check` (the tables must equal what the code generates) and
+`scripts/docs_fresh.py`: the last commit that changed an export must contain the last commit
+that changed any of its sources (a `.drawio` for its exports; the chapters, the generated tables,
+`authors.tex`, `macros.tex`, the bibliography and the diagram PDFs for the two documents). Bytes
+are not compared: draw.io and LaTeX write dates into every PDF. The job `docs-pdf` builds both
+documents with LaTeX, fails on an error or an undefined reference, and uploads them as the
+artifact `docs-pdf`.
+
 ## Commits, branches and pull requests
 
 - [Conventional Commits](https://www.conventionalcommits.org), one short line:
@@ -80,6 +104,7 @@ has one version: a release sets it in every package and is one tag `vx.y.z` of t
 git switch -c release/x.y.z
 scripts/release.py x.y.z --dry-run   # what it would change
 scripts/release.py x.y.z             # --date YYYY-MM-DD, default today
+make -C docs diagrams pdf           # the version is in the repository diagram and the PDFs
 git commit -am "chore(release): x.y.z"
 # pull request into main; once merged, on main:
 git tag vx.y.z && git push origin vx.y.z
