@@ -115,16 +115,31 @@ class ConfigStore:
         return out
 
     def problems(self) -> list[str]:
-        """Return the cross-field problems of every node with a pending edit."""
+        """Return the cross-field problems the pending edits add to a node."""
+        # A problem the saved values already have is not the edit's: a value the launch derives
+        # (perception's input from the robot file) is empty in the files the console reads.
         problems = []
         changed = {c.option.node for c in self.changes()}
         for node in sorted(changed & set(self.registry.nodes)):
-            values = {o.name: self.value(o) for o in self.nodes[node]}
-            for cls, prefix in self.registry.nodes[node].configs:
-                try:
-                    build(cls, values, prefix)
-                except ConfigError as error:
-                    problems += [f'{node}: {p}' for p in error.problems]
+            options = self.nodes[node]
+            after = self._node_problems(node, {o.name: self.value(o) for o in options})
+            before = set(self._node_problems(node, {o.name: self.saved(o) for o in options}))
+            problems += [f'{node}: {p}' for p in after if p not in before]
+        return problems
+
+    def saved(self, option: Option) -> Any:
+        """Return the value in use before the pending edits: site or inherited."""
+        if self.in_site(option):
+            return self.site[option.node][option.name]
+        return self.inherited(option)[0]
+
+    def _node_problems(self, node: str, values: dict) -> list[str]:
+        problems = []
+        for cls, prefix in self.registry.nodes[node].configs:
+            try:
+                build(cls, values, prefix)
+            except ConfigError as error:
+                problems += list(error.problems)
         return problems
 
     def commit(self) -> None:
