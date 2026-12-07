@@ -124,6 +124,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- `testing.Collector` subscribes with `event_callbacks=compat.no_event_handlers()`. With
+  rclpy's default QoS event handlers, a node test that spins a `MultiThreadedExecutor` woke the
+  executor thousands of times a second on Jazzy once a publisher matched (see TF in the README),
+  so the collector itself could starve the node under test.
 - `safety.sector_points` counted a `+inf` range as blocked, against `SectorScan.msg`
   (`ranges >= range_max` is free, only `<= BLOCKED` or NaN is blocked): a producer that writes
   `+inf` for nothing in range (REP-117) stopped the robot. `+inf` is now free; `-inf` and NaN

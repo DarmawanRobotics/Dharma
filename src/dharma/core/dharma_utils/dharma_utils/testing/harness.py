@@ -43,12 +43,16 @@ class Spinner:
 
 
 class Collector:
-    """Keep every message received on a topic."""
+    """Keep every message received on a topic, through a subscription without QoS events."""
 
     def __init__(self, node, msg_type, topic: str, qos=10):
+        from dharma_utils.ros.compat import no_event_handlers  # ROS only where a node exists
+
         self.messages: list = []
         self._lock = threading.Lock()
-        self.subscription = node.create_subscription(msg_type, topic, self._on_msg, qos)
+        self.subscription = node.create_subscription(
+            msg_type, topic, self._on_msg, qos, event_callbacks=no_event_handlers()
+        )
 
     def _on_msg(self, msg):
         with self._lock:
