@@ -9,7 +9,7 @@ Parameter & Default & Unit & Range & Description \\
 \endfoot
 \multicolumn{5}{@{}l}{\textbf{grid\_\allowbreak{}mapper\_\allowbreak{}node}} \\
 \code{sites_dir}$^\dagger$ & \code{~/dharma/map} &  &  & one directory per site \\
-\code{cloud_topic}$^\dagger$ & \code{/cloud_registered_body} &  &  & deskewed scan in a frame fixed to the robot \\
+\code{cloud_topic}$^\dagger$ & \code{""} &  &  & deskewed scan in a frame fixed to the robot; empty: no mapping \\
 \code{rate_hz}$^\dagger$ & 2 & Hz & 0.1..50 & scans integrated \\
 \code{publish_hz}$^\dagger$ & 1 & Hz & 0.1..10 & mapping/grid while mapping \\
 \code{max_cloud_age_sec}$^\dagger$ & 1 & s & 0.1..30 & scans without TF this long: dropped \\

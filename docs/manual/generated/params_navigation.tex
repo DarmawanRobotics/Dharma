@@ -27,9 +27,11 @@ Parameter & Default & Unit & Range & Description \\
 \code{monitor.replan_after_sec} & 3 & s & 0.1..300 & follower BLOCKED this long: plan again \\
 \code{monitor.max_replans} & 5 &  & 0..100 & per goal, then failed \\
 \code{monitor.cancel_after_sec} & 1 & s & 0.1..60 & follower INACTIVE this long: cancelled \\
+\code{blind.turn_margin_m}$^\dagger$ & 0.1 & m & 0..0.5 & swept corners may enter sectors without data this far; driving into them never \\
 \code{use_live_obstacles} & true &  &  & replans see the obstacles of the safety scan \\
 \code{scan_timeout_sec}$^\dagger$ & 1 & s & 0.05..10 & older safety scans are ignored \\
 \code{tf_timeout_sec}$^\dagger$ & 0.5 & s & 0.05..10 & an older robot pose is unknown \\
+\code{pose_wait_sec} & 2 & s & 0..30 & go\_\allowbreak{}to, plan and a replan wait this long for a fresh robot pose before refusing \\
 \code{publish_costmap} & false &  &  & planner/costmap for RViz (debug) \\
 \code{status_hz} & 2 & Hz & 0.1..50 & planner/status while active \\
 \code{service_timeout_sec} & 5 & s & 0.1..60 & calls to the follower \\
@@ -45,15 +47,17 @@ Parameter & Default & Unit & Range & Description \\
 \code{republish_sec} & 2 & s & 0..60 & navigation/path republish for RViz (0: off) \\
 \multicolumn{5}{@{}l}{\textbf{path\_\allowbreak{}follower\_\allowbreak{}node}} \\
 \code{control_rate}$^\dagger$ & 20 & Hz & 1..200 & loop rate \\
-\code{controller} & \code{holonomic} &  &  & path controller (dharma.controllers) \\
-\code{avoidance_mode} & \code{path_shift} &  & path\_\allowbreak{}shift, reactive, off & path\_\allowbreak{}shift: slide sideways (holonomic) \\
+\code{controller} & \code{""} &  &  & path controller (dharma.controllers; empty: holonomic omni, pure\_\allowbreak{}pursuit diff) \\
+\code{avoidance_mode} & \code{""} &  &  & how to pass obstacles (dharma.avoidance\_\allowbreak{}modes: path\_\allowbreak{}shift omni only, reactive, off; empty: path\_\allowbreak{}shift omni, reactive diff) \\
 \code{loop_route} & false &  &  & restart a closed route at its end (patrol) \\
 \code{loop_close_distance} & 1 & m & 0..20 & end this close to the start: a closed route \\
 \code{require_localization} & true &  &  & pause while localization/status is NONE \\
+\code{pose_wait_sec} & 2 & s & 0..30 & navigation/start waits this long for the robot pose before refusing \\
 \code{control_node}$^\dagger$ & \code{control_mux_node} &  &  & control mux whose field the guard must cover (checked once; empty: no check) \\
 \code{low_battery} & 0.2 &  & 0..1 & below: finish the lap, no new one \\
 \code{critical_battery} & 0.1 &  & 0..1 & below: pause (reason battery) \\
 \code{battery_hysteresis} & 0.05 &  & 0..0.5 & recharge above + this \\
+\code{battery_scale} & 1 &  & 0.0001..100 & battery percentage times this is 0..1 (0..100: 0.01) \\
 \code{speed.cruise} & 0.4 & m/\allowbreak{}s & 0.01..5 & cruise speed \\
 \code{speed.min_speed} & 0.1 & m/\allowbreak{}s & 0..5 & floor of the curve limit \\
 \code{speed.approach_speed} & 0.15 & m/\allowbreak{}s & 0.01..5 & speed at stop points and the route end \\
@@ -77,6 +81,7 @@ Parameter & Default & Unit & Range & Description \\
 \code{safety.stall_yaw_deg} & 10 & deg & 0..180 & turned less than this: standing still \\
 \code{safety.off_path_slow} & 0.6 & m & 0.05..10 & further from the route: slow to the floor speed \\
 \code{safety.off_path_stop} & 1.5 & m & 0.1..20 & further from the route: OFF\_\allowbreak{}PATH, stopped \\
+\code{blind.turn_margin_m}$^\dagger$ & 0.1 & m & 0..0.5 & swept corners may enter sectors without data this far; driving into them never \\
 \code{path_shift.max_offset} & 0.8 & m & 0..5 & furthest from the route \\
 \code{path_shift.step} & 0.1 & m & 0.02..1 & candidate offset spacing \\
 \code{path_shift.look_ahead} & 2 & m & 0.1..20 & route ahead of the front edge that must be free \\
@@ -87,6 +92,36 @@ Parameter & Default & Unit & Range & Description \\
 \code{path_shift.switch_margin} & 0.05 & m & 0..1 & extra clearance a new offset needs \\
 \code{path_shift.return_delay_sec} & 0.5 & s & 0..30 & a way back must stay proposed this long \\
 \code{path_shift.stop_margin} & 0.4 & m & 0..5 & stop this far before an obstacle (front edge) \\
+\code{path_shift.patience_sec} & 3 & s & 0..600 & held this long with no clear offset: search \\
+\code{path_shift.search_offset} & 1.5 & m & 0..5 & furthest while searching (<= max\_\allowbreak{}offset: off) \\
+\code{path_shift.emergency_slide} & true &  &  & an emergency holds the forward motion only: the robot still slides out \\
+\code{path_shift.centre_room} & 0.25 & m & 0..2 & a lane with less room beside the body is driven in its middle (<= clearance: off) \\
+\code{path_shift.slide_gain} & 1.5 & 1/\allowbreak{}s & 0.1..10 & slide speed per metre from the offset \\
+\code{path_shift.slide_min_speed} & 0.05 & m/\allowbreak{}s & 0..1 & slowest slide (beats the robot deadband) \\
+\code{path_shift.slide_tolerance} & 0.02 & m & 0..0.5 & this close to the offset needs no slide \\
+\code{detour.enabled} & true &  &  & turn toward a gap and drive through it when stuck \\
+\code{detour.after_sec} & 1.5 & s & 0.5..600 & stuck this long while following: detour \\
+\code{detour.max_angle_deg} & 75 & deg & 5..135 & headings this far off the route direction \\
+\code{detour.length} & 2 & m & 0.3..10 & longest straight run \\
+\code{detour.min_progress} & 0.3 & m & 0..5 & a run must take the robot this far along the route \\
+\code{detour.speed} & 0.25 & m/\allowbreak{}s & 0.05..1 & speed on the run \\
+\code{detour.kp_yaw} & 1.5 & 1/\allowbreak{}s & 0.1..10 & turn rate per rad of error \\
+\code{detour.max_yaw_rate} & 0.6 & rad/\allowbreak{}s & 0.05..5 & fastest turn onto the run heading \\
+\code{detour.held_sec} & 2 & s & 0.1..60 & held this long (guard or emergency): run ends \\
+\code{detour.stuck_speed} & 0.1 & m/\allowbreak{}s & 0..1 & slower on average over after\_\allowbreak{}sec: stuck \\
+\code{detour.stuck_turn_deg} & 15 & deg & 0..180 & turned less than this over after\_\allowbreak{}sec: stuck \\
+\code{detour.angle_step_deg} & 5 & deg & 1..45 & spacing of the candidate run headings \\
+\code{backtrack.enabled} & true &  &  & back up along the driven path when stuck, then try again \\
+\code{backtrack.after_sec} & 30 & s & 5..600 & no progress along the route this long: back up \\
+\code{backtrack.min_progress} & 0.3 & m & 0.05..5 & less progress than this counts as no progress \\
+\code{backtrack.distance} & 1 & m & 0.2..5 & how far back along the driven path \\
+\code{backtrack.speed} & 0.15 & m/\allowbreak{}s & 0.05..0.5 & backing-up speed (360 deg guard, rear sectors) \\
+\code{backtrack.max_attempts} & 3 &  & 1..20 & attempts at one place, then it stays BLOCKED (waits) \\
+\code{backtrack.kp_yaw} & 1.5 & 1/\allowbreak{}s & 0.1..10 & turn rate per rad off the driven heading \\
+\code{backtrack.max_yaw_rate} & 0.5 & rad/\allowbreak{}s & 0.05..5 & fastest turn while backing up \\
+\code{backtrack.look_ahead} & 0.3 & m & 0.05..2 & point followed behind the robot on the way back \\
+\code{backtrack.slow_distance} & 0.3 & m & 0..5 & slower over this last part of the way back \\
+\code{backtrack.rear_hold_sec} & 3 & s & 0.1..60 & held this long by the guard (rear): back-up ends \\
 \code{approach.radius} & 0.5 & m & 0.05..5 & this close (along the route) the approach starts \\
 \code{approach.skip_margin} & 0.5 & m & 0.05..10 & progress this far past a stop: skipped \\
 \code{approach.timeout_sec} & 20 & s & 1..600 & give up converging (paused time not counted) \\
@@ -120,8 +155,8 @@ Parameter & Default & Unit & Range & Description \\
 \code{markers} & true &  &  & publish RViz markers \\
 \multicolumn{5}{@{}l}{\textbf{obstacle\_\allowbreak{}avoidance\_\allowbreak{}node}} \\
 \code{policy} & \code{vfh} &  &  & avoidance policy (dharma.avoidance) \\
-\code{shared.safe_distance} & 1.5 & m & 0.1..20 & obstacles closer than this shape the command (beyond the guard stopping reach) \\
-\code{shared.emergency_distance} & 0.75 & m & 0..10 & obstacle in the cone closer than this: stop \\
+\code{shared.safe_distance} & 1.5 & m & 0.1..20 & obstacles closer than this to base\_\allowbreak{}link shape the command (past the emergency reach) \\
+\code{shared.emergency_distance} & 0.35 & m & 0..10 & obstacle in the cone closer than this to the leading footprint edge: stop \\
 \code{shared.emergency_cone_deg} & 60 & deg & 1..360 & frontal cone of the emergency stop \\
 \code{shared.max_heading_offset_deg} & 60 & deg & 0..180 & largest turn of the direction of travel \\
 \code{shared.smoothing} & 0.8 &  & 0..0.99 & 0..1 filter on steering and speeding up (never on braking) \\

@@ -37,6 +37,7 @@
 \code{field} & \code{uint8} &  \\
 \code{clearance} & \code{float32} & m, free distance along the commanded motion (inf: clear) \\
 \code{speed_scale} & \code{float32} & 0..1, applied to the commanded speed \\
+\code{docking_source} & \code{string} & the docking source while docking drives in MODE\_\allowbreak{}AUTO ('': none) \\
 \bottomrule
 \end{tabularx}
 \end{small}
@@ -48,13 +49,13 @@
 \code{IDLE} = 0 & \code{uint8} &  \\
 \code{SEARCHING} = 1 & \code{uint8} & waiting for the dock tag to come into view \\
 \code{CENTERING} = 2 & \code{uint8} & turning / sliding until the tag is centred on the approach line \\
-\code{APPROACHING} = 3 & \code{uint8} & walking toward the dock, kept centred, until the goal distance \\
-\code{SETTLING} = 4 & \code{uint8} & standing still, then checking the final pose against the tag \\
+\code{APPROACHING} = 3 & \code{uint8} & moving toward the dock, kept centred, until the goal distance \\
+\code{SETTLING} = 4 & \code{uint8} & holding still, then checking the final pose against the tag \\
 \code{BACKING_OFF} = 5 & \code{uint8} & moving away from the dock before another attempt \\
-\code{SITTING} = 6 & \code{uint8} & the sit hooks run \\
-\code{CHARGING} = 7 & \code{uint8} & the charge hooks run, then waiting for the battery to charge \\
-\code{DOCKED} = 8 & \code{uint8} & sitting on the dock, charging \\
-\code{UNDOCKING} = 9 & \code{uint8} & stop-charge and stand hooks, then backing away from the dock \\
+\code{ENGAGING} = 6 & \code{uint8} & the engage hooks run (the robot couples with the dock) \\
+\code{CHARGING} = 7 & \code{uint8} & the start-charge hooks run, then, only when a charge confirmation \\
+\code{DOCKED} = 8 & \code{uint8} & on the dock \\
+\code{UNDOCKING} = 9 & \code{uint8} & stop-charge and release hooks, then backing away from the dock \\
 \code{FAILED} = 10 & \code{uint8} &  \\
 \multicolumn{3}{@{}l}{\emph{fields}} \\
 \code{header} & \code{std_msgs/Header} &  \\
@@ -62,7 +63,7 @@
 \code{pause_reasons} & \code{string[]} & disarmed (the control mux has not armed navigation yet) \\
 \code{tag_visible} & \code{bool} & a fresh detection of the dock tag \\
 \code{tag_age} & \code{float32} & s since the last detection (inf: never) \\
-\code{remaining} & \code{float32} & m still to walk toward the dock (goal frame) \\
+\code{remaining} & \code{float32} & m still to move toward the dock (goal frame) \\
 \code{lateral} & \code{float32} & m, robot beside the approach line (+left of the line) \\
 \code{yaw_error} & \code{float32} & rad, robot heading minus the goal heading \\
 \code{attempt} & \code{uint32} & 1 for the first approach, +1 for every retry \\
@@ -130,7 +131,7 @@
 \toprule
 \multicolumn{3}{@{}l}{\emph{constants}} \\
 \code{INACTIVE} = 0 & \code{uint8} &  \\
-\code{JOINING} = 1 & \code{uint8} & walking to the path \\
+\code{JOINING} = 1 & \code{uint8} & moving to the path \\
 \code{FOLLOWING} = 2 & \code{uint8} &  \\
 \code{APPROACHING} = 3 & \code{uint8} & final x, y, yaw approach to a stop point or the goal \\
 \code{DWELLING} = 4 & \code{uint8} & waiting at a stop point \\
@@ -142,7 +143,7 @@
 \multicolumn{3}{@{}l}{\emph{fields}} \\
 \code{header} & \code{std_msgs/Header} &  \\
 \code{state} & \code{uint8} &  \\
-\code{pause_reasons} & \code{string[]} & operator, estop, remote, localization, battery \\
+\code{pause_reasons} & \code{string[]} & operator, estop, remote, localization, battery, disarmed \\
 \code{index} & \code{uint32} & current waypoint \\
 \code{count} & \code{uint32} & waypoints in the path \\
 \code{remaining} & \code{float32} & m along the path \\
@@ -225,6 +226,32 @@
 \bottomrule
 \end{tabularx}
 \end{small}
+\subsection*{\texorpdfstring{\code{SiteTag}}{SiteTag} (msg)}
+\begin{small}
+\begin{tabularx}{\textwidth}{@{}p{0.25\textwidth}p{0.25\textwidth}X@{}}
+\toprule
+\multicolumn{3}{@{}l}{\emph{constants}} \\
+\code{ROLE_DOCK} = "dock" & \code{string} &  \\
+\multicolumn{3}{@{}l}{\emph{fields}} \\
+\code{frame} & \code{string} & TF frame of the tag, the key in the tags file \\
+\code{id} & \code{int32} & marker id within the family (-1: not declared) \\
+\code{family} & \code{string} & neutral family name, e.g. tag36h11, aruco\_\allowbreak{}4x4\_\allowbreak{}50 (empty: not declared) \\
+\code{size} & \code{float32} & m, edge of the black square (0: not declared) \\
+\code{role} & \code{string} & empty: none, or ROLE\_\allowbreak{}DOCK \\
+\bottomrule
+\end{tabularx}
+\end{small}
+\subsection*{\texorpdfstring{\code{SiteTags}}{SiteTags} (msg)}
+\begin{small}
+\begin{tabularx}{\textwidth}{@{}p{0.25\textwidth}p{0.25\textwidth}X@{}}
+\toprule
+\multicolumn{3}{@{}l}{\emph{fields}} \\
+\code{header} & \code{std_msgs/Header} &  \\
+\code{site} & \code{string} & the active site (empty: none loaded) \\
+\code{tags} & \code{SiteTag[]} & every declared tag, surveyed or not \\
+\bottomrule
+\end{tabularx}
+\end{small}
 \subsection*{\texorpdfstring{\code{StopPointEvent}}{StopPointEvent} (msg)}
 \begin{small}
 \begin{tabularx}{\textwidth}{@{}p{0.25\textwidth}p{0.25\textwidth}X@{}}
@@ -243,6 +270,21 @@
 \code{yaw} & \code{float64} & rad \\
 \code{dwell_sec} & \code{float32} &  \\
 \code{message} & \code{string} &  \\
+\bottomrule
+\end{tabularx}
+\end{small}
+\subsection*{\texorpdfstring{\code{TripStatus}}{TripStatus} (msg)}
+\begin{small}
+\begin{tabularx}{\textwidth}{@{}p{0.25\textwidth}p{0.25\textwidth}X@{}}
+\toprule
+\multicolumn{3}{@{}l}{\emph{fields}} \\
+\code{header} & \code{std_msgs/Header} &  \\
+\code{since} & \code{builtin_interfaces/Time} & when it was last reset \\
+\code{distance} & \code{float64} & m travelled \\
+\code{moving_sec} & \code{float64} & s spent moving \\
+\code{speed} & \code{float32} & m/s now (over the last second) \\
+\code{average} & \code{float32} & m/s while moving \\
+\code{max_speed} & \code{float32} & m/s, the highest speed since the reset \\
 \bottomrule
 \end{tabularx}
 \end{small}

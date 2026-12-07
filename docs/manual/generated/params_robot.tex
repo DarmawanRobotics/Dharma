@@ -8,21 +8,39 @@ Parameter & Default & Unit & Range & Description \\
 \bottomrule
 \endfoot
 \multicolumn{5}{@{}l}{\textbf{every node}} \\
-\code{robot.name} & \code{robot} &  &  & robot model, for logs \\
-\code{robot.kinematics} & \code{omni} &  & omni, diff & omni: vx, vy, wz; diff: vx, wz \\
-\code{robot.base_height} & 0.35 & m & 0.01..3 & base\_\allowbreak{}link above the floor when standing \\
-\code{robot.footprint.front} & 0.4 & m & 0.01..5 & base\_\allowbreak{}link to the front edge \\
-\code{robot.footprint.rear} & 0.4 & m & 0.01..5 & base\_\allowbreak{}link to the rear edge \\
-\code{robot.footprint.half_width} & 0.28 & m & 0.01..5 & half of the body width \\
-\code{robot.limits.max_vx} & 0.8 & m/\allowbreak{}s & 0..10 & forward / backward speed \\
-\code{robot.limits.max_vy} & 0.4 & m/\allowbreak{}s & 0..10 & sideways speed (omni only) \\
-\code{robot.limits.max_wz} & 1 & rad/\allowbreak{}s & 0..10 & yaw rate \\
-\code{robot.limits.max_accel} & 0.5 & m/\allowbreak{}s$^{2}$ & 0.01..20 & linear acceleration \\
-\code{robot.limits.max_decel} & 0.6 & m/\allowbreak{}s$^{2}$ & 0.05..20 & braking deceleration \\
-\code{robot.limits.max_yaw_accel} & 1.5 & rad/\allowbreak{}s$^{2}$ & 0.05..50 & yaw braking \\
-\code{robot.limits.reaction_time} & 0.25 & s & 0..2 & command to braking delay (sensing + transport) \\
-\code{robot.frames.map} & \code{map} &  &  & global, fixed frame \\
-\code{robot.frames.odom} & \code{odom} &  &  & continuous odometry frame \\
-\code{robot.frames.base} & \code{base_link} &  &  & robot body frame \\
+\code{robot.name}$^\dagger$ & \code{robot} &  &  & robot model, for logs \\
+\code{robot.kinematics}$^\dagger$ & \code{omni} &  & omni, diff & omni: vx, vy, wz; diff: vx, wz \\
+\code{robot.base_height}$^\dagger$ & 0.35 & m & 0.01..3 & base\_\allowbreak{}link above the floor when standing \\
+\code{robot.footprint.front}$^\dagger$ & 0.4 & m & 0.01..5 & base\_\allowbreak{}link to the front edge \\
+\code{robot.footprint.rear}$^\dagger$ & 0.4 & m & 0.01..5 & base\_\allowbreak{}link to the rear edge \\
+\code{robot.footprint.half_width}$^\dagger$ & 0.28 & m & 0.01..5 & half of the body width \\
+\code{robot.limits.max_vx}$^\dagger$ & 0.8 & m/\allowbreak{}s & 0..10 & forward / backward speed \\
+\code{robot.limits.max_vy}$^\dagger$ & 0.4 & m/\allowbreak{}s & 0..10 & sideways speed (omni only) \\
+\code{robot.limits.max_wz}$^\dagger$ & 1 & rad/\allowbreak{}s & 0..10 & yaw rate \\
+\code{robot.limits.max_accel}$^\dagger$ & 0.5 & m/\allowbreak{}s$^{2}$ & 0.01..20 & linear acceleration \\
+\code{robot.limits.max_decel}$^\dagger$ & 0.6 & m/\allowbreak{}s$^{2}$ & 0.05..20 & braking deceleration \\
+\code{robot.limits.max_yaw_accel}$^\dagger$ & 1.5 & rad/\allowbreak{}s$^{2}$ & 0.05..50 & yaw braking \\
+\code{robot.limits.reaction_time}$^\dagger$ & 0.25 & s & 0..2 & command to braking delay (sensing + transport) \\
+\code{robot.frames.map}$^\dagger$ & \code{map} &  &  & global, fixed frame \\
+\code{robot.frames.odom}$^\dagger$ & \code{odom} &  &  & continuous odometry frame \\
+\code{robot.frames.base}$^\dagger$ & \code{base_link} &  &  & robot body frame \\
+\code{robot.sensors.lidars}$^\dagger$ & [] &  &  & LiDAR names; the first is the default one \\
+\code{robot.sensors.imus}$^\dagger$ & [] &  &  & IMU names \\
+\code{robot.odometry.method}$^\dagger$ & \code{""} &  &  & estimator preset the bringup starts; empty: none \\
+\code{robot.odometry.params_file}$^\dagger$ & \code{""} &  &  & estimator file, '<package>/<path>' or absolute; empty: preset \\
+\code{robot.odometry.lidars}$^\dagger$ & [] &  &  & LiDAR names the estimator reads; first is primary \\
+\code{robot.odometry.imu}$^\dagger$ & \code{""} &  &  & IMU name the estimator reads; empty: no IMU \\
+\code{robot.odometry.mode}$^\dagger$ & \code{bridge} &  & bridge, tf, topic & how odometry reaches localization \\
+\code{robot.odometry.topic}$^\dagger$ & \code{""} &  &  & nav\_\allowbreak{}msgs/Odometry of the source; empty: the driver's \\
+\code{robot.odometry.rate_hz}$^\dagger$ & 0 & Hz & 0..1000 & nominal rate; 0: not watched \\
+\code{robot.odometry.world_frame}$^\dagger$ & \code{""} &  &  & bridge: the estimator's own world frame \\
+\code{robot.odometry.body_frame}$^\dagger$ & \code{""} &  &  & bridge: the estimator's own body frame \\
+\code{robot.odometry.urdf_frame}$^\dagger$ & \code{""} &  &  & URDF frame equal to the estimator body; empty: frame of imu \\
+\code{robot.odometry.cloud_topic}$^\dagger$ & \code{""} &  &  & PointCloud2 for mapping and scan matching; empty: first lidar \\
+\code{robot.driver.namespace}$^\dagger$ & \code{robot} &  &  & namespace of the driver topics; may be empty \\
+\code{robot.driver.cmd_vel_topic}$^\dagger$ & \code{cmd_vel} &  &  & velocity command; relative: under the namespace \\
+\code{robot.driver.odom_topic}$^\dagger$ & \code{odom} &  &  & driver odometry; empty: none \\
+\code{robot.driver.battery_topic}$^\dagger$ & \code{battery} &  &  & sensor\_\allowbreak{}msgs/BatteryState; empty: none \\
+\code{robot.driver.cmd_vel_type}$^\dagger$ & \code{twist} &  & twist, twist\_\allowbreak{}stamped & message type of commands \\
 \end{longtable}
 \end{small}

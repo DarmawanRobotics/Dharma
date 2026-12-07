@@ -12,7 +12,7 @@ Parameter & Default & Unit & Range & Description \\
 \code{startup_grace_sec} & 30 & s & 0..600 & missing nodes and inputs only warn this long \\
 \code{diagnostics_prefix} & \code{health} &  &  & "<prefix>: <check>" in rqt\_\allowbreak{}robot\_\allowbreak{}monitor \\
 \code{extra_checks}$^\dagger$ & [] &  &  & registered checks to add (entry points dharma\_\allowbreak{}health.checks) \\
-\code{sensors.topics}$^\dagger$ & [\code{/livox/lidar:5.0}, \code{/Odometry:8.0}] &  &  & "topic:min\_\allowbreak{}hz[:max\_\allowbreak{}age\_\allowbreak{}sec]" (max\_\allowbreak{}age\_\allowbreak{}sec 0: no stamp check) \\
+\code{sensors.topics}$^\dagger$ & [] &  &  & "topic:min\_\allowbreak{}hz[:max\_\allowbreak{}age\_\allowbreak{}sec]" (max\_\allowbreak{}age\_\allowbreak{}sec 0: no stamp check) \\
 \code{sensors.rate_tolerance} & 0.8 &  & 0..1 & a rate below this share of min\_\allowbreak{}hz is an issue \\
 \code{sensors.window_sec}$^\dagger$ & 5 & s & 0.5..60 & rate window \\
 \code{sensors.max_age_sec} & 0.5 & s & 0..60 & stamp age limit of entries without one; 0: off \\
@@ -33,8 +33,12 @@ Parameter & Default & Unit & Range & Description \\
 \code{state.safety_scan_topic}$^\dagger$ & \code{perception/safety_scan} &  &  & SectorScan (360) \\
 \code{state.timeout_sec} & 3 & s & 0.1..600 & a status older than this is stale \\
 \code{state.scan_timeout_sec} & 1 & s & 0.05..60 & a safety scan older than this is stale \\
+\code{odometry.enabled}$^\dagger$ & true &  &  & watch the odometry topic \\
+\code{odometry.topic}$^\dagger$ & \code{""} &  &  & nav\_\allowbreak{}msgs/Odometry; empty: robot.odometry.topic, else robot.driver \\
+\code{odometry.stale_warn_sec} & 0.5 & s & 0.01..60 & silent longer than this: warning \\
+\code{odometry.stale_error_sec} & 2 & s & 0.01..600 & silent longer than this: error, the robot holds \\
 \code{tf.enabled}$^\dagger$ & true &  &  & listen to TF \\
-\code{tf.edges} & [] &  &  & "parent->child" dynamic edges that must exist (every dynamic edge is watched) \\
+\code{tf.edges} & [] &  &  & "parent->child" dynamic edges that must stay published (others may end) \\
 \code{tf.max_age_sec} & 0.5 & s & 0.01..60 & newest transform age \\
 \code{tf.max_future_sec} & 0.1 & s & 0..60 & stamps further ahead of the clock: clock offset \\
 \code{tf.window_sec} & 5 & s & 1..60 & age history per edge \\
@@ -44,7 +48,8 @@ Parameter & Default & Unit & Range & Description \\
 \code{clock.period_sec} & 10 & s & 1..3600 & run it this often \\
 \code{clock.timeout_sec} & 1 & s & 0.1..10 & command timeout \\
 \code{clock.max_offset_sec} & 0.05 & s & 0..60 & |offset| limit \\
-\code{degradation.rules} & [\code{sensor:/livox/lidar=0.5}, \code{sensor:/Odometry=0.5}, \code{tf:*=0.5}] &  &  & "<issue name pattern>=<scale>" for warnings (fnmatch); the lowest match wins \\
+\code{driver.enabled}$^\dagger$ & false &  &  & check the robot.driver topics \\
+\code{degradation.rules} & [\code{tf:*=0.5}] &  &  & "<issue name pattern>=<scale>" for warnings (fnmatch); the lowest match wins \\
 \code{degradation.warn_scale} & 1 &  & 0..1 & scale of warnings without a rule \\
 \end{longtable}
 \end{small}

@@ -8,23 +8,25 @@ Parameter & Default & Unit & Range & Description \\
 \bottomrule
 \endfoot
 \multicolumn{5}{@{}l}{\textbf{odometry\_\allowbreak{}gate (wait\_\allowbreak{}still)}} \\
-\code{imu_topic}$^\dagger$ & \code{/livox/imu} &  &  & IMU topic (sensor\_\allowbreak{}msgs/Imu) \\
+\code{imu_topic}$^\dagger$ & \code{""} &  &  & IMU topic (sensor\_\allowbreak{}msgs/Imu); empty: start at once, with a warning \\
 \code{still_sec} & 2 & s & 0.2..60 & this long without motion before the start \\
 \code{max_gyro_rad_s} & 0.03 & rad/\allowbreak{}s & 0..10 & largest angular rate in the window \\
 \code{max_acc_rel_std} & 0.01 &  & 0..1 & std of |acc| / mean |acc| (unit-free: m/s\textasciicircum{}2 or g) \\
-\code{max_tilt_deg} & 3 & deg & 0..90 & gravity against the IMU z axis; 0: off \\
+\code{max_tilt_deg} & 3 & deg & 0..90 & gravity against the body z axis; 0: off \\
 \code{min_samples} & 20 &  & 2..10000 & IMU samples needed in the window \\
 \code{timeout_sec} & 60 & s & 0..3600 & start anyway (with an error); 0: wait forever \\
 \multicolumn{5}{@{}l}{\textbf{odometry\_\allowbreak{}monitor\_\allowbreak{}node}} \\
-\code{odom_topic}$^\dagger$ & \code{/Odometry} &  &  & estimator odometry (nav\_\allowbreak{}msgs/Odometry) \\
+\code{odom_topic}$^\dagger$ & \code{""} &  &  & estimator odometry (nav\_\allowbreak{}msgs/Odometry); empty: LOST \\
 \code{leg_odom_topic}$^\dagger$ & \code{""} &  &  & robot leg / wheel odometry for the speed test; empty: off \\
-\code{imu_topic}$^\dagger$ & \code{/livox/imu} &  &  & IMU with the axes of the odometry body; empty: no tilt \\
+\code{imu_topic}$^\dagger$ & \code{""} &  &  & IMU for the tilt, rotated into the body axes; empty: no tilt \\
 \code{status_period_sec}$^\dagger$ & 0.2 & s & 0.01..10 & odometry/status period \\
 \code{stale_sec} & 0.5 & s & 0.05..60 & no odometry this long: LOST \\
 \code{hold_sec} & 5 & s & 0..600 & a jump or restart stays LOST this long \\
 \code{max_z_drift_m} & 0.5 & m & 0..100 & |z| above this is DEGRADED (flat floor); 0: off \\
-\code{restart.gap_sec} & 2 & s & 0.1..60 & a message gap this long followed by the origin \\
-\code{restart.origin_radius_m} & 0.05 & m & 0..1 & a fresh estimator starts this close to the origin \\
+\code{restart.at_origin} & false &  &  & a pose back at the origin after a gap or a jump is a restart (FAST-LIO) \\
+\code{restart.after_gap} & false &  &  & any pose after a gap of gap\_\allowbreak{}sec is a restart, wherever it is \\
+\code{restart.gap_sec} & 2 & s & 0.1..60 & a message gap this long counts as a gap \\
+\code{restart.origin_radius_m} & 0.05 & m & 0..1 & a pose this close to the origin is at the origin \\
 \code{restart.origin_yaw_deg} & 1 & deg & 0..180 & and with this little yaw \\
 \code{jump.speed_factor} & 3 &  & 1..100 & a step faster than this times the robot speed limit \\
 \code{jump.min_step_m} & 0.3 & m & 0..100 & and longer than this is a jump \\
@@ -39,5 +41,14 @@ Parameter & Default & Unit & Range & Description \\
 \code{tilt.max_gyro_rad_s} & 0.03 & rad/\allowbreak{}s & 0..10 & still: rate \\
 \code{tilt.max_acc_rel_std} & 0.01 &  & 0..1 & still: std of |acc| / mean \\
 \code{tilt.min_samples} & 20 &  & 2..10000 & IMU samples needed in the window \\
+\code{trip.enabled}$^\dagger$ & true &  &  & odometry/trip and odometry/trip\_\allowbreak{}reset \\
+\code{trip.file}$^\dagger$ & \code{~/.dharma/trip.json} &  &  & totals kept across restarts; empty: not kept \\
+\code{trip.step_m} & 0.05 & m & 0.001..1 & distance grows in steps of this (pose noise: 0) \\
+\code{trip.window_sec} & 1 & s & 0.1..10 & the current speed over this window \\
+\code{trip.moving_mps} & 0.05 & m/\allowbreak{}s & 0..1 & slower counts as standing (moving time, speed 0) \\
+\code{trip.gap_sec} & 1 & s & 0.1..60 & a longer pose gap counts nothing across it \\
+\code{trip.max_mps} & 3 & m/\allowbreak{}s & 0.1..50 & a faster step is a jump, not travelled \\
+\code{trip.period_sec}$^\dagger$ & 0.5 & s & 0.05..10 & odometry/trip period \\
+\code{trip.save_sec}$^\dagger$ & 10 & s & 1..3600 & totals written at most this often \\
 \end{longtable}
 \end{small}

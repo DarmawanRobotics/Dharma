@@ -10,9 +10,9 @@ Parameter & Default & Unit & Range & Description \\
 \multicolumn{5}{@{}l}{\textbf{localization\_\allowbreak{}node}} \\
 \code{sites_dir}$^\dagger$ & \code{~/dharma/map} &  &  & load\_\allowbreak{}tags paths must be inside \\
 \code{tags_file}$^\dagger$ & \code{""} &  &  & tags file at start (empty: none until load\_\allowbreak{}tags) \\
-\code{lio_odom_frame}$^\dagger$ & \code{camera_init} &  &  & LIO world frame \\
-\code{lio_body_frame}$^\dagger$ & \code{body} &  &  & LIO body frame (the IMU) \\
-\code{imu_frame}$^\dagger$ & \code{livox_imu_frame} &  &  & URDF frame of the LIO body \\
+\code{lio_odom_frame}$^\dagger$ & \code{""} &  &  & LIO world frame (mode bridge: required) \\
+\code{lio_body_frame}$^\dagger$ & \code{""} &  &  & LIO body frame (mode bridge: required) \\
+\code{imu_frame}$^\dagger$ & \code{""} &  &  & URDF frame of the LIO body (bridge: required) \\
 \code{publish_hz}$^\dagger$ & 20 & Hz & 1..200 & map->odom on /tf \\
 \code{pose_hz}$^\dagger$ & 10 & Hz & 0..100 & localization/pose; 0: off \\
 \code{assume_start_origin}$^\dagger$ & false &  &  & the odom origin is the map origin at start (no tag needed) \\
@@ -26,8 +26,6 @@ Parameter & Default & Unit & Range & Description \\
 \code{estimator.min_sigma_yaw_deg} & 0.25 & deg & 0..10 & heading floor after a correction \\
 \code{estimator.motion_step_m} & 0.05 & m & 0.001..1 & odometry motion counted in steps (jitter-free) \\
 \code{estimator.motion_step_deg} & 2 & deg & 0.01..45 & odometry rotation counted in steps \\
-\code{tag.camera_frame}$^\dagger$ & \code{camera_color_optical_frame} &  &  & frame the detector puts the tags under \\
-\code{tag.frames} & [\code{base_map}, \code{charging_dock}] &  &  & tag TF frames to record (the detector tag frames) \\
 \code{tag.max_age_sec} & 0.5 & s & 0.01..10 & older detections ignored \\
 \code{tag.max_distance_m} & 4 & m & 0.1..50 & farther tags ignored \\
 \code{tag.max_view_angle_deg} & 60 & deg & 1..89 & tags seen more obliquely are ignored \\
@@ -41,9 +39,8 @@ Parameter & Default & Unit & Range & Description \\
 \code{tag.record_min_samples} & 5 &  & 1..1000 & detections needed per tag \\
 \code{tag.record_max_std_m} & 0.05 & m & 0.001..1 & noisier recordings are refused \\
 \code{tag.record_max_std_deg} & 3 & deg & 0.01..45 & noisier recordings are refused (heading) \\
-\code{tag.marker_size} & 0.15 & m & 0.01..2 & tag plate in RViz \\
-\code{scan_match.enabled}$^\dagger$ & false &  &  & match the registered cloud against /map \\
-\code{scan_match.cloud_topic}$^\dagger$ & \code{/cloud_registered_body} &  &  & deskewed cloud in the LIO body frame \\
+\code{scan_match.enabled}$^\dagger$ & false &  &  & match the registered cloud against the map \\
+\code{scan_match.cloud_topic}$^\dagger$ & \code{""} &  &  & deskewed cloud in the LIO body frame (empty: no scan matching) \\
 \code{scan_match.rate_hz} & 1 & Hz & 0.05..10 & matches per second, at most \\
 \code{scan_match.min_height_m} & 0.1 & m & -1..5 & band above the floor \\
 \code{scan_match.max_height_m} & 1.5 & m & 0..10 & band above the floor \\
@@ -54,7 +51,7 @@ Parameter & Default & Unit & Range & Description \\
 \code{scan_match.covariance_scale} & 4 &  & 1..1000 & inflates the match covariance (correlated points) \\
 \code{scan_match.occupied_threshold} & 65 &  & 1..100 & occupancy value of an obstacle \\
 \code{leveling.enabled}$^\dagger$ & true &  &  & level odom with the IMU (off: odom = base) \\
-\code{leveling.imu_topic}$^\dagger$ & \code{/livox/imu} &  &  & IMU in the LIO body frame axes \\
+\code{leveling.imu_topic}$^\dagger$ & \code{""} &  &  & IMU, turned into imu\_\allowbreak{}frame by TF; empty: no level \\
 \code{leveling.window_sec} & 1 & s & 0.1..10 & still window \\
 \code{leveling.max_rate_deg_s} & 3 & deg/\allowbreak{}s & 0.1..90 & still: gyro rate below this \\
 \code{leveling.max_accel_spread} & 0.03 &  & 0.001..0.5 & still: accelerometer std / mean norm below this \\
