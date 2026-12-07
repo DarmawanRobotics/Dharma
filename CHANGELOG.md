@@ -306,6 +306,12 @@ versions follow [SemVer](https://semver.org).
   the `legkilo` rosdep key, and the guide, the diagrams, the site, the manual and the paper's
   methods name FAST-LIO and an external estimator only. A robot that runs Leg-KILO starts it
   itself and uses `odometry:=external`.
+- The `urdf` field of the robot file's `bringup` section, which no launch read: the robot model
+  (URDF, `robot_description`, the sensor mounts) is the robot's or vendor's job, as the stack only
+  receives LiDAR data (owner decision 'One LiDAR input'). `docs/guide/Robot-Profile.md` says so
+  under Frames and lists `launch` and `run` as the only `bringup` fields. dharma_bringup drops
+  the field from its check of the robot file, so a `bringup.urdf` stops the launch, naming it
+  (dharma_bringup #15).
 - `experiments/e2e/sim_params.yaml`: it pinned the route loader to `/tmp/dharma_sim/sites`, which
   `sim.launch.py` already passes to localization, mapping, navigation and the simulator as one
   `sites_dir` (dharma_bringup #7). `e2e/run.sh` starts the launch without it and takes the
