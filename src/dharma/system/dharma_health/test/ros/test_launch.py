@@ -119,9 +119,9 @@ def test_a_namespaced_node_reads_the_defaults(
     ctx = context(use_sim_time='true')
     ctx.launch_configurations['ros_namespace'] = namespace  # what PushRosNamespace sets
     params = launch_module.parameters(ctx)
-    names = ('sensors.topics', 'use_sim_time')
+    names = ('degradation.rules', 'use_sim_time')
     assert effective(params, 'health_monitor_node', names, tmp_path, namespace) == {
-        'sensors.topics': ['/livox/lidar:5.0', '/Odometry:8.0'],
+        'degradation.rules': ['tf:*=0.5'],
         'use_sim_time': True,
     }
 
