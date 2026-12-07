@@ -4,13 +4,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from _changelog import newest
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
 def node_key_entry() -> str:
     """Return the [Unreleased] entry that names the key of the merged node sections."""
     text = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
-    unreleased = text.split('## [Unreleased]', 1)[1].split('\n## [', 1)[0]
+    unreleased = newest(text)
     entries = [' '.join(e.split()) for e in unreleased.split('\n- ')]
     matches = [e for e in entries if 'the merged file keys it `/**/<node>`' in e]
     assert len(matches) == 1, 'one entry names the key of the merged node sections'

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from _changelog import newest
+
 ROOT = Path(__file__).resolve().parents[2]
 GUIDE = ROOT / 'docs' / 'guide'
 
@@ -41,7 +43,7 @@ def test_the_manual_names_no_default_dock_frame():
 
 def test_the_changelog_records_the_dock_role_docs():
     text = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
-    unreleased = flat(text.split('## [Unreleased]', 1)[1].split('\n## [', 1)[0])
+    unreleased = flat(newest(text))
     assert 'dharma_navigation #22' in unreleased
 
 

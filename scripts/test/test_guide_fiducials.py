@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from _changelog import newest
+
 ROOT = Path(__file__).resolve().parents[2]
 GUIDE = ROOT / 'docs' / 'guide'
 
@@ -16,7 +18,7 @@ def flat(text: str) -> str:
 def unreleased() -> str:
     """Return the [Unreleased] part of the hub CHANGELOG."""
     text = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
-    return text.split('## [Unreleased]', 1)[1].split('\n## [', 1)[0]
+    return newest(text)
 
 
 def migration_section() -> str:
