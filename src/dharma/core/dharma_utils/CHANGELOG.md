@@ -5,6 +5,13 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- `robot.odometry.watch` (bool, default `true`): `false` declares that the robot runs with its
+  odometry unwatched, an explicit opt-out the bringup and health read (dharma_bringup lets
+  `robot.launch.py` start without the odometry topic, rate and frames; dharma_health reports
+  `odometry:unwatched`).
+
 ### Removed
 
 - **BREAKING** `io.TAG_FAMILIES` and `io.TAG_ROLES` are private now. No package read them: the

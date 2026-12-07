@@ -124,6 +124,6 @@ def test_known_names_hold_the_profile_and_the_listed_sections():
 
 def test_every_description_entry_is_read_only():
     new = [e for e in entries(RobotProfile, 'robot.') if e.name.split('.')[1] in NEW_SECTIONS]
-    assert len(new) == 18
+    assert len(new) == 19
     assert all(e.spec.live is False for e in new)
     assert all(e.spec.live is False for e in entries(Lidar) + entries(Imu))

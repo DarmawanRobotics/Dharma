@@ -128,6 +128,9 @@ class OdometrySource:
     mode: str = fixed('bridge', choices=ODOMETRY_MODES, doc='how odometry reaches localization')
     topic: str = fixed('', doc="nav_msgs/Odometry of the source; empty: the driver's")
     rate_hz: float = fixed(0.0, min=0.0, max=1000.0, unit='Hz', doc='nominal rate; 0: not watched')
+    watch: bool = fixed(
+        True, doc='false: run unwatched, robot.launch.py takes topic, rate, frames empty'
+    )
     world_frame: str = fixed('', doc="bridge: the estimator's own world frame")
     body_frame: str = fixed('', doc="bridge: the estimator's own body frame")
     urdf_frame: str = fixed('', doc='URDF frame equal to the estimator body; empty: frame of imu')
