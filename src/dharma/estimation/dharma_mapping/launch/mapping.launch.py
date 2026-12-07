@@ -21,7 +21,9 @@ OVERRIDES = {
 }
 
 
-def compose(default: str, files: list[str], values: dict[str, str], node: str) -> list:
+def compose(
+    default: str, files: list[str], values: dict[str, str], node: str, namespace: str | None = None
+) -> list:
     """Return [package defaults, robot_params?, params_file?, non-empty overrides of node]."""
     overrides = {
         name: values.get(argument, '')
@@ -31,7 +33,10 @@ def compose(default: str, files: list[str], values: dict[str, str], node: str) -
     if str(overrides.get('start_mapping', '')).strip():
         overrides['start_mapping'] = dl.boolean(overrides['start_mapping'], 'start_mapping')
     sim_time = values.get('use_sim_time', '')
-    return dl.parameters(node, default, files, overrides, use_sim_time=sim_time)
+    # a namespace ('' is the root) puts the launch arguments under the node's full name
+    return dl.parameters(
+        node, default, files, overrides, use_sim_time=sim_time, namespace=namespace
+    )
 
 
 def _nodes(context):
@@ -41,13 +46,14 @@ def _nodes(context):
     names = (*OVERRIDES, 'use_sim_time')
     values = {n: LaunchConfiguration(n).perform(context) for n in names}
     log = ['--log-level', LaunchConfiguration('log_level').perform(context)]
+    namespace = dl.node_namespace(context)
     return [
         dl.node(
             package=PACKAGE,
             executable=node,
             name=node,
             output='screen',
-            parameters=compose(default, files, values, node),
+            parameters=compose(default, files, values, node, namespace),
             ros_arguments=log,
             respawn=True,
             respawn_delay=2.0,

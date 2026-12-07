@@ -82,7 +82,9 @@ Used: `localization/status`, `localization/load_tags` (a path inside `sites_dir`
 `localization/start`, `localization/reset`, `localization/assume_origin`. Internal:
 `grid_mapper/start|stop|save|load` (site names only). Parameters:
 [config/mapping_params.yaml](config/mapping_params.yaml) and the descriptors
-(`ros2 param describe`); robot geometry and frames from the shared `robot.*` profile.
+(`ros2 param describe`); robot geometry and frames from the shared `robot.*` profile. Each
+section of that file is keyed `/**/<node_name>` (for example `/**/grid_mapper_node`), so it
+applies to the node under any namespace.
 Names are relative: under a namespace the map is `<namespace>/map` (RViz, which listens on
 `/map`, needs a remap).
 
@@ -125,9 +127,15 @@ Arguments: `params_file`, `robot_params`, `use_sim_time`, `log_level`, `sites_di
 `start_mapping`. Empty arguments never override a value from a params file. `use_sim_time` and
 `start_mapping` take `true`, `1`, `yes`, `on` or `false`, `0`, `no`, `off`; any other word fails
 the launch, and so does a `params_file` or `robot_params` that does not exist. The nodes respawn
-after a crash (Humble and Jazzy; Foxy's launch cannot). On Foxy, entries under a node's name
-win over `/**` entries whatever the file order: to change a value of `config/mapping_params.yaml`
-in `params_file`, write it under the node's name.
+after a crash (Humble and Jazzy; Foxy's launch cannot). The nodes take the namespace pushed
+around the launch (`PushRosNamespace`). Foxy matches only `/**` and a node's full name, so there
+the launch hands each node its own copy, keyed `/**`, of every parameter file with a `/**`
+section (`config/mapping_params.yaml` among them), with the values Humble and Jazzy would give
+it; a launch argument still wins over it. To change a value of a node section in `params_file`, write it under
+`/**/<node_name>` (`/**/site_manager_node`) or under the node's full name
+(`/robot1/site_manager_node`); on Foxy a full-name section wins over every `/**/<node_name>`
+section whatever the file order. A plain `<node_name>` section matches only a node at the root:
+under a namespace it is silently ignored.
 
 ## Build
 
