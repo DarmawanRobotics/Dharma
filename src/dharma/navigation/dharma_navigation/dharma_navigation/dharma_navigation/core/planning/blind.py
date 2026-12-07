@@ -33,15 +33,19 @@ def start_poses(start: Pose2D, waypoints, length: float) -> list[Pose2D]:
     return poses
 
 
+def leads_into(footprint: Footprint, local: np.ndarray, heading) -> bool:
+    """Return True when the body covers an unseen point (body frame) on its leading side."""
+    leading = local @ np.asarray(heading, dtype=float) > 1e-9
+    return bool(np.any(footprint.contains(local) & leading))
+
+
 def covers(footprint: Footprint, local: np.ndarray, heading, turn_margin: float) -> bool:
     """Return True when the body covers an unseen point (body frame) it may not enter."""
     # a point on the side the body translates toward (heading, zero for a turn in place) may not
     # enter it at all; elsewhere a turn may swing the body up to turn_margin (m) into it
-    inside = footprint.contains(local)
-    if not np.any(inside):
-        return False
-    leading = local @ np.asarray(heading, dtype=float) > 1e-9
-    return bool(np.any(inside & leading) or np.any(footprint.contains(local, -turn_margin)))
+    if leads_into(footprint, local, heading):
+        return True
+    return bool(np.any(footprint.contains(local, -turn_margin)))
 
 
 def starts_unseen(

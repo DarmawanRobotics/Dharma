@@ -11,7 +11,8 @@ from dharma_navigation.core.config.blind import TURN_MARGIN_M
 from dharma_navigation.core.config.follower import SafetyConfig
 from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.core.follower.state import ScanInput
-from dharma_navigation.core.planning.blind import covers
+from dharma_navigation.core.planning.blind import covers, leads_into
+from dharma_navigation.core.scan import UNSEEN_GAP, UNSEEN_STEP
 from dharma_navigation.core.separation import separation_speed
 from dharma_navigation.core.sweep import swept_clearance
 from dharma_utils.math import Pose2D
@@ -20,6 +21,7 @@ from dharma_utils.safety import rotation_room, stopping_distance, stopping_yaw_r
 
 STALL_SPEED = 0.03
 ARC_STEPS = 24  # poses checked along the braking arc
+LEAD_M = UNSEEN_GAP + UNSEEN_STEP  # the leading side is checked at least this far (m)
 
 
 @dataclass(frozen=True)
@@ -72,21 +74,27 @@ class MotionGuard:
 
     def sweeps(self, command: Command, points: np.ndarray) -> bool:
         """Return True when the body, braking from command on its arc, enters an unseen point."""
-        lim = self.robot.limits
+        lim, fp = self.robot.limits, self.robot.footprint
         speed, turn = math.hypot(command.vx, command.vy), abs(command.wz)
         if len(points) == 0 or (speed <= 1e-6 and turn <= 1e-6):
             return False
+        heading = (command.vx, command.vy) if speed > 1e-6 else (0.0, 0.0)
+
+        def arc(cmd: Command, duration: float):
+            dt = duration / ARC_STEPS
+            step, pose = Pose2D(cmd.vx * dt, cmd.vy * dt, cmd.wz * dt), Pose2D(0, 0, 0)
+            for _ in range(ARC_STEPS):
+                pose = pose @ step
+                yield pose.inverse().apply(points)
+
         # braking keeps the curvature: the slower of the two stops sets the extent of the arc
         horizon = lim.reaction_time + max(speed / lim.max_decel, turn / lim.max_yaw_accel) / 2.0
-        dt = horizon / ARC_STEPS
-        step, pose = Pose2D(command.vx * dt, command.vy * dt, command.wz * dt), Pose2D(0, 0, 0)
-        heading = (command.vx, command.vy) if speed > 1e-6 else (0.0, 0.0)
-        for _ in range(ARC_STEPS):
-            pose = pose @ step
-            local = pose.inverse().apply(points)
-            if covers(self.robot.footprint, local, heading, self.turn_margin):
-                return True
-        return False
+        if any(covers(fp, local, heading, self.turn_margin) for local in arc(command, horizon)):
+            return True
+        # the unseen points start a gap beyond the body: the leading side is checked over at
+        # least that gap, or a command braking within it would creep into them without end
+        lead = LEAD_M / speed if speed > 1e-6 else 0.0
+        return lead > horizon and any(leads_into(fp, p, heading) for p in arc(command, lead))
 
     def limit(
         self, command: Command, points: np.ndarray, blocked: bool, unseen: np.ndarray | None = None
@@ -96,8 +104,9 @@ class MotionGuard:
             return Guarded(Command(), 0.0, True)
         guarded = self._limit(command, points)
         if unseen is not None and self.sweeps(guarded.command, unseen):
-            # the whole command stops: a slower one would still creep into the unseen direction
-            stalled = math.hypot(command.vx, command.vy) > STALL_SPEED
+            # the whole command stops: a slower one would still creep into the unseen direction;
+            # a refused turn stalls too, so the follower goes BLOCKED and replans
+            stalled = math.hypot(command.vx, command.vy) > STALL_SPEED or abs(command.wz) > 1e-6
             return Guarded(Command(), 0.0, stalled)
         return guarded
 
