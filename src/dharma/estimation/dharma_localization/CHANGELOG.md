@@ -17,6 +17,13 @@ follow [SemVer](https://semver.org).
   `scan_match.cloud_topic` turns scan matching off with an error instead of failing at start. A
   robot started without the bringup sets these values itself.
 
+### Fixed
+
+- `localization/status` no longer goes back to an older state. The 1 Hz status timer read the
+  state under the lock but published after releasing it, so a status read just before an odometry
+  restart or a reset could be published after the newer `NONE` and stay latched until the next
+  tick. The status is now read and published under the same lock.
+
 ## [0.3.0] - 2026-12-07
 
 Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.

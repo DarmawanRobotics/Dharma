@@ -199,9 +199,9 @@ class LocalizationNode(DharmaNode):
     def publish_status(self):
         """Publish localization/status (latched; also once a second); stale odometry shows."""
         problem = self.odometry.problem()
-        with self.lock:
+        with self.lock:  # publish inside: an older state never lands after a newer one
             status = self.localizer.status(self.now(), problem)
-        self.status_pub.publish(status_msg(status, self.get_clock().now().to_msg(), self.map))
+            self.status_pub.publish(status_msg(status, self.get_clock().now().to_msg(), self.map))
 
     def publish_pose(self):
         """Publish map->base with its covariance while localized."""
