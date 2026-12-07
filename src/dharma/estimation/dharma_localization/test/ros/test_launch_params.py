@@ -23,7 +23,8 @@ ARGS = {
     'tags_file': '',
     'sites_dir': '',
 }
-NAMES = ('sites_dir', 'tags_file', 'use_sim_time', 'imu_frame')
+NAMES = ('sites_dir', 'tags_file', 'use_sim_time', 'imu_frame', 'tag.auto_localize')
+MARK = 'tag.auto_localize'  # set by the defaults file alone, so it shows that the file arrived
 FOXY_REWRITE = pytest.mark.parametrize('wildcard', [True, False], ids=['distro', 'foxy-rewrite'])
 
 
@@ -123,7 +124,7 @@ def test_the_defaults_file_reaches_a_node_under_a_pushed_namespace(launch, monke
     """H10: the '/**/localization_node' section reaches /robot1/localization_node, Foxy too."""
     rewrite_unless(monkeypatch, launch, wildcard)
     values = effective(launch, namespace='/robot1', pushed='robot1')
-    assert values.get('imu_frame') == 'livox_imu_frame'
+    assert values.get(MARK) is True
     assert_foxy_copy(launch, wildcard)
 
 
@@ -132,7 +133,7 @@ def test_set_arguments_win_over_the_defaults_under_a_namespace(launch, monkeypat
     """The launch arguments still beat the defaults once the section is renamed for Foxy."""
     rewrite_unless(monkeypatch, launch, wildcard)
     values = effective(launch, namespace='/robot1', pushed='robot1', tags_file='/srv/a.json')
-    assert values['tags_file'] == '/srv/a.json' and values['imu_frame'] == 'livox_imu_frame'
+    assert values['tags_file'] == '/srv/a.json' and values[MARK] is True
     assert_foxy_copy(launch, wildcard, tags_file='/srv/a.json')
 
 
@@ -144,9 +145,9 @@ def test_a_product_file_beats_the_defaults_under_a_namespace(
     """A params_file keyed '/**' or '/**/localization_node' wins over the defaults, Foxy too."""
     rewrite_unless(monkeypatch, launch, wildcard)
     product = tmp_path / 'product.yaml'
-    product.write_text(f'{key}:\n  ros__parameters:\n    imu_frame: imu_link\n')
+    product.write_text(f'{key}:\n  ros__parameters:\n    tag:\n      auto_localize: false\n')
     values = effective(launch, namespace='/robot1', pushed='robot1', params_file=str(product))
-    assert values['imu_frame'] == 'imu_link'
+    assert values[MARK] is False
     assert_foxy_copy(launch, wildcard, params_file=str(product))
 
 
