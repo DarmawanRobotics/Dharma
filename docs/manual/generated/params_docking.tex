@@ -10,7 +10,6 @@ Parameter & Default & Unit & Range & Description \\
 \multicolumn{5}{@{}l}{\textbf{docking\_\allowbreak{}node}} \\
 \code{control_rate}$^\dagger$ & 20 & Hz & 1..200 & loop rate \\
 \code{control_node}$^\dagger$ & \code{control_mux_node} &  &  & mux whose field is checked against the goal ("": no) \\
-\code{tag.frame}$^\dagger$ & \code{charging_dock} &  &  & TF frame of the dock tag \\
 \code{tag.normal_axis} & \code{z} &  & x, y, z & tag axis along the plate normal (its sign is found) \\
 \code{tag.timeout_sec} & 0.5 & s & 0.05..5 & an older detection is not in view \\
 \code{tag.max_range} & 4 & m & 0.2..20 & further detections ignored \\
@@ -51,15 +50,15 @@ Parameter & Default & Unit & Range & Description \\
 \code{supervision.stall_timeout_sec} & 8 & s & 0.5..120 & commanded but not moving this long: held \\
 \code{supervision.stall_distance} & 0.02 & m & 0..1 & moved less than this: not moving \\
 \code{supervision.stall_yaw_deg} & 2 & deg & 0..90 & turned less than this: not moving \\
-\code{hooks.sit}$^\dagger$ & [] &  &  & called once docked (e.g. /robot/sit) \\
-\code{hooks.charge}$^\dagger$ & [] &  &  & called after sitting (e.g. /robot/charge/start) \\
-\code{hooks.stop_charge}$^\dagger$ & [] &  &  & called first when undocking (e.g. /robot/charge/stop) \\
-\code{hooks.stand}$^\dagger$ & [] &  &  & called before backing off the dock (e.g. /robot/stand) \\
+\code{hooks.engage}$^\dagger$ & [] &  &  & called once on the dock, to couple with it (e.g. robot/sit) \\
+\code{hooks.start_charge}$^\dagger$ & [] &  &  & called after engaging (e.g. robot/charge/start) \\
+\code{hooks.stop_charge}$^\dagger$ & [] &  &  & called first when undocking (e.g. robot/charge/stop) \\
+\code{hooks.release}$^\dagger$ & [] &  &  & called before backing off the dock (e.g. robot/stand) \\
 \code{hooks.navigation_stop}$^\dagger$ & \code{navigation/stop} &  &  & stops the path follower when docking starts ("": no) \\
 \code{hooks.timeout_sec}$^\dagger$ & 15 & s & 0.1..600 & each hook call times out \\
-\code{hooks.sit_settle_sec} & 1.5 & s & 0..60 & wait after sitting before the charge hooks \\
-\code{hooks.stand_settle_sec} & 1.5 & s & 0..60 & wait after standing before backing off \\
-\code{charge.confirm_timeout_sec} & 30 & s & 0..600 & wait for the battery to charge (0: do not) \\
+\code{hooks.engage_settle_sec} & 1.5 & s & 0..60 & wait after engaging before the charge hooks \\
+\code{hooks.release_settle_sec} & 1.5 & s & 0..60 & wait after releasing before backing off \\
+\code{charge.confirm_timeout_sec} & 0 & s & 0..600 & wait for the battery to charge (0: do not) \\
 \code{charge.battery_timeout_sec} & 5 & s & 0.1..120 & an older battery state counts as unknown \\
 \code{undock.distance} & 0.5 & m & 0..5 & move this far away from the dock (0: stay) \\
 \code{undock.speed} & 0.1 & m/\allowbreak{}s & 0.01..1 & undocking speed \\

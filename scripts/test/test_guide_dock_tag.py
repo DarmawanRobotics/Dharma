@@ -43,3 +43,10 @@ def test_the_changelog_records_the_dock_role_docs():
     text = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
     unreleased = flat(text.split('## [Unreleased]', 1)[1].split('\n## [', 1)[0])
     assert 'dharma_navigation #22' in unreleased
+
+
+def test_the_manual_docking_table_has_no_tag_frame():
+    # dharma_navigation #22 removed tag.frame; navigation.tex inputs this generated table.
+    text = (ROOT / 'docs' / 'manual' / 'generated' / 'params_docking.tex').read_text()
+    assert '\\code{tag.frame}' not in text
+    assert '\\code{tag.normal_axis}' in text
