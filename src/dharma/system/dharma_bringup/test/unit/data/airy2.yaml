@@ -40,11 +40,3 @@
         params_file: my_robot_bringup/config/fast_lio_airy.yaml
         lidars: [merged]
         imu: front
-bringup:
-  ros__parameters:
-    launch:
-      - "my_base_driver/bringup.launch.py namespace:={namespace}"
-    run:
-      - "rslidar_sdk rslidar_sdk_node -r __node:=front_lidar_driver -p config_path:={config}/airy_front.yaml"
-      - "rslidar_sdk rslidar_sdk_node -r __node:=rear_lidar_driver -p config_path:={config}/airy_rear.yaml"
-      - "my_robot_bringup merge_clouds --ros-args -p output:=/rslidar/points_merged"

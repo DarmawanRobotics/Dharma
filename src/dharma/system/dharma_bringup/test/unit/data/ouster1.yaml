@@ -1,4 +1,4 @@
-# One Ouster, another LiDAR-inertial odometry started by the product (example; vendor values
+# One Ouster, another LiDAR-inertial odometry started outside the stack (example; vendor values
 # unverified).
 /**:
   ros__parameters:
@@ -47,9 +47,3 @@
         body_frame: lio_body
         urdf_frame: os_imu
         cloud_topic: /lio/cloud_body
-bringup:
-  ros__parameters:
-    launch:
-      - "my_base_driver/bringup.launch.py namespace:={namespace}"
-      - "ouster_ros/driver.launch.py sensor_hostname:=os-1.local viz:=false"
-      - "my_lio/lio.launch.py"

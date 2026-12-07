@@ -27,11 +27,15 @@ DRIVER_RE = re.compile(
 DEFAULT_DRIVER_LAUNCH = 'bringup.launch.py'
 ROBOT_PREFIX = 'robot.'
 BRINGUP_SECTION = 'bringup'  # launch-only facts of the robot file (no node reads it)
-# The bringup section's parameters: launch files and executables to start.
-BRINGUP_KEYS = {'launch': list, 'run': list}
-# key -> why it is gone: a set one stops the launch, naming it
+# The bringup section has no parameters left. key -> why it is gone: one stops the launch.
+VENDOR = (
+    'the vendor starts its packages (driver, LiDAR driver, robot model) itself, outside the '
+    'stack, which only reads their topics (robot_driver:= still starts a driver launch)'
+)
 DROPPED_BRINGUP_KEYS = {
     'urdf': 'the robot or its vendor publishes the robot model (robot_description, TF)',
+    'launch': VENDOR,
+    'run': VENDOR,
 }
 TRUE_WORDS = ('1', 'true', 'yes', 'on')
 FALSE_WORDS = ('0', 'false', 'no', 'off')
@@ -191,29 +195,16 @@ def robot_description(path: str) -> tuple[RobotProfile, Sensors]:
 
 
 def check_bringup_section(path: str, data: dict) -> None:
-    """Raise BringupError for a parameter of the 'bringup' section that is unknown or mistyped."""
+    """Raise BringupError for any parameter of the 'bringup' section: none is left."""
     section = data.get(BRINGUP_SECTION, {}).get('ros__parameters', {})
-    for key, value in section.items():
-        kind = BRINGUP_KEYS.get(key)
+    for key in section:
         name = f'{BRINGUP_SECTION}.{key}'
         if key in DROPPED_BRINGUP_KEYS:
             why = DROPPED_BRINGUP_KEYS[key]
             raise BringupError(f'{path}: {name} was dropped: {why}; remove it')
-        if kind is None:
-            raise BringupError(
-                f'{path}: unknown parameter {name}, use {", ".join(BRINGUP_KEYS)} (typo?)'
-            )
-        if not isinstance(value, kind) or (
-            kind is list and not all(isinstance(item, str) for item in value)
-        ):
-            wanted = 'a string' if kind is str else 'a list of strings'
-            raise BringupError(f'{path}: {name} must be {wanted}, not {value!r}')
-
-
-def unused_bringup(data: dict) -> list[str]:
-    """Return the set parameters of the robot file's 'bringup' section (no launch reads them)."""
-    section = data.get(BRINGUP_SECTION, {}).get('ros__parameters', {})
-    return sorted(k for k, v in section.items() if (any(v) if isinstance(v, list) else v))
+        raise BringupError(
+            f'{path}: unknown parameter {name}: the "{BRINGUP_SECTION}" section takes none'
+        )
 
 
 def description_conflicts(profile: RobotProfile, robot_ns: str, odometry: str | None) -> list[str]:

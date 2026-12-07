@@ -28,9 +28,14 @@ versions follow [SemVer](https://semver.org).
   dharma_navigation's launch, which starts `docking_node` only when it is `true`; health expects
   `/docking_node` only then. A word other than `true`, `false`, `yes`, `no`, `on`, `off`, `1` or
   `0` is an error, not silently `false`.
+- A robot file whose LiDAR is a 2D `laserscan` gives `lidar_sector_node` `front.k: 1` and
+  `safety.k: 1` (one point per ray), so perception starts on it without a stack file override.
 
 ### Changed
 
+- `robot()` stops when the robot file's LiDAR has a `type` perception does not read; the error
+  names the three it reads, `pointcloud2`, `livox_custom` and `laserscan`. Before, another word
+  reached perception and perception's own `livox` alias was wired as a PointCloud2 topic.
 - Every launch argument default is defined once, as a field default of the typed
   `stack.Options` (through `dharma_utils.config.param`); the declared launch arguments and their
   descriptions are generated from it, and an empty `robot_ns`, `odometry`, `log_level` or
@@ -79,10 +84,9 @@ versions follow [SemVer](https://semver.org).
   LiDAR topic: merge several on the robot side), a section of an unlisted sensor, an unknown sensor
   field, a LiDAR without `topic` or `frame`, `robot.odometry.lidars` or `imu` naming an unlisted
   sensor, a section besides `/**` and `bringup` in the robot file (node overrides go into the stack
-  file), and in `bringup` a parameter other than `launch` and `run` (lists of strings). The start
-  line names the LiDAR and the described odometry method; the launch warns when
-  `robot.driver.namespace` or `robot.odometry.method` differ from what it uses, and for every set
-  parameter of the `bringup` section, which no launch reads yet.
+  file), and on any parameter in `bringup` (see Removed). The start line names the LiDAR and the
+  described odometry method; the launch warns when `robot.driver.namespace` or
+  `robot.odometry.method` differ from what it uses.
 - **Breaking:** the driver's namespace and topics come from `robot.driver` of the robot file.
   `robot_ns` (`ROBOT_NS`) defaults to empty, which means `robot.driver.namespace`; a set value
   replaces it, also in the robot file the nodes and the simulator get, and the launch warns that
@@ -118,6 +122,12 @@ versions follow [SemVer](https://semver.org).
   its vendor publishes the robot model (`robot_description`, TF), as the stack only receives
   LiDAR data (owner decision 'One LiDAR input'). A `bringup.urdf`, even an empty one, now stops
   the launch, naming it and saying it was dropped; remove it from the robot file.
+- **Breaking:** the `launch` and `run` lists of the robot file's `bringup` section, which no
+  launch read (owner decision 'Vendor packages'): the vendor's packages (driver, LiDAR driver,
+  robot model) live in their own workspace and are started outside the stack, which only reads
+  their topics. A `bringup.launch` or `bringup.run`, even an empty list, now stops the launch,
+  naming it and saying that the vendor starts its packages itself; remove it from the robot file.
+  The launch no longer warns about them. The `robot_driver` argument still starts a driver launch.
 - `Include.remappings`: no component used it, and a remapping set by the composition would hide a
   topic name from the README of the package that owns it. A package launch gets its arguments only.
 - `stack.ROUTE_NODE` and `bringup.with_sites_dir()`: navigation takes `sites_dir` as an argument.

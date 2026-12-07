@@ -123,15 +123,15 @@ are generated from it. The defaults shown are those of `Options`; the product's
 
 1. Validates every argument and the robot file: the profile (`dharma_utils.robot.RobotProfile`)
    with the driver, the sensors and the odometry source (unknown names and out-of-range values stop
-   the launch with the reason). The robot file holds `/**` and an optional `bringup` section
-   (`launch`, `run`: not used yet, the launch warns when they are set; a `urdf` stops the launch:
-   the robot or its vendor publishes the robot model); it describes exactly one LiDAR, since the
-   stack reads one LiDAR topic (merge several on the robot side). A field that must be measured on
-   the robot (`base_height`, the footprint and the limits, `dharma_utils.robot.MEASURED`) and is
-   missing from the robot file stops the launch too; the error names every missing one. `sim`
-   without `robot_params` reads dharma_sim's simulated robot, which sets them all, so the simulator
-   runs before the product's robot is measured. A product package that is not built stops the
-   launch with the command that builds it.
+   the launch with the reason). The robot file holds `/**` and an optional `bringup` section that
+   takes no parameter: the former `urdf`, `launch` and `run` stop the launch, naming the field,
+   since the vendor starts its packages (driver, LiDAR driver, robot model) itself, outside the
+   stack. It describes exactly one LiDAR, since the stack reads one LiDAR topic (merge several on
+   the robot side). A field that must be measured on the robot (`base_height`, the footprint and
+   the limits, `dharma_utils.robot.MEASURED`) and is missing from the robot file stops the launch
+   too; the error names every missing one. `sim` without `robot_params` reads dharma_sim's
+   simulated robot, which sets them all, so the simulator runs before the product's robot is
+   measured. A product package that is not built stops the launch with the command that builds it.
 2. Merges the product's `config/stack.yaml` (+ `config/sim.yaml`) and `params_file` into one
    parameter file (later wins, parameter by parameter; a section keyed `/**/<node>` or `/<node>`
    counts as `<node>`, and the written file keys it `/**/<node>` so that it reaches the node
@@ -169,7 +169,8 @@ are generated from it. The defaults shown are those of `Options`; the product's
    file without `degradation.rules` keeps the package's rules without its sensor rules. The launch
    stops when the description does not fit the preset (another number of `odometry.lidars`, no IMU
    for a preset that needs one, a LiDAR `type` other than the preset's while `odometry.params_file`
-   is empty), when the robot file lists no LiDAR, and for an estimator without a preset unless the
+   is empty), when the robot file lists no LiDAR or one of a `type` perception does not read
+   (`pointcloud2`, `livox_custom`, `laserscan`), and for an estimator without a preset unless the
    robot file writes `robot.odometry.topic` (and for `mode: bridge` `world_frame` and
    `body_frame`).
 
@@ -185,6 +186,10 @@ are generated from it. The defaults shown are those of `Options`; the product's
    | `odometry.params_file` (`<package>/<path>` or absolute) | the preset's file argument (`fast_lio_params_file`)                                                                     |
    | `cloud_topic`, else the LiDAR when `pointcloud2`        | `grid_mapper_node.cloud_topic`, `localization_node` `scan_match.cloud_topic`                                            |
    | the LiDAR                                               | `lidar_sector_node` `input.type`, `input.livox_topic` / `input.pointcloud_topic`, `input.frame`, `memory.lower_fov_deg` |
+   | a LiDAR of `type: laserscan`                            | `lidar_sector_node` `front.k: 1`, `safety.k: 1` (one point per ray)                                                     |
+
+The stack starts no vendor package besides the optional `robot_driver`: the vendor's driver, LiDAR
+driver and robot model run from their own workspace and the stack reads their topics.
 
 A robot driver package provides `launch/bringup.launch.py` (or the file named) accepting
 `namespace` (always passed, also when it is empty); it publishes the topics of `robot.driver`,
