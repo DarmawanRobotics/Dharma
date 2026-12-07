@@ -59,6 +59,31 @@ def test_odometry():
     assert bringup.described_method(str(DATA / 'ouster1.yaml')) == ''
 
 
+def test_odometry_takes_any_registered_method(monkeypatch):
+    """The methods are dharma_odometry's registry: a package that registers one adds it here."""
+    from dharma_odometry import methods as registry
+
+    registered = registry.discover()
+    assert {'external', 'fast_lio'} <= set(bringup.odometry_methods())
+    with pytest.raises(BringupError, match=r'registered methods: .*external.*fast_lio'):
+        bringup.resolve_odometry('kiss_icp', '')
+    plugin = registry.Method('kiss_icp', '', 'kiss_icp_methods', '/share')
+    monkeypatch.setattr(registry, 'discover', lambda: {**registered, 'kiss_icp': plugin})
+    assert bringup.resolve_odometry('KISS_ICP', '') == 'kiss_icp'
+    assert bringup.resolve_odometry('', 'kiss_icp') == 'kiss_icp'
+
+
+def test_a_broken_method_registry_stops_the_launch(monkeypatch):
+    from dharma_odometry import methods as registry
+
+    def broken():
+        raise registry.MethodError('odometry method x (/x.yaml): unknown keys y')
+
+    monkeypatch.setattr(registry, 'discover', broken)
+    with pytest.raises(registry.MethodError, match='unknown keys y'):
+        bringup.resolve_odometry('fast_lio', '')
+
+
 @pytest.mark.parametrize(('value', 'described'), [('leg_kilo', ''), ('', 'leg_kilo')])
 def test_leg_kilo_was_dropped(value, described):
     # Owner decision 'drop Leg-KILO': the launch names it instead of listing the methods.

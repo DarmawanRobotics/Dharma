@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from dharma_odometry import methods as odometry_methods
 from dharma_utils.config import param
 
 HEALTH_NODE = 'health_monitor_node'
@@ -50,7 +51,7 @@ class Options:
     )
     robot_driver: str = param('', doc='<package>[/<file>.launch.py]; empty: started elsewhere')
     odometry: str = param(
-        '', doc='fast_lio | external; empty: robot.odometry.method of the robot file'
+        '', doc='registered method (fast_lio, external, ...); empty: robot.odometry.method'
     )
     site: str = param('', doc='site to load (or to map); empty: from the files or the last one')
     sites_dir: str = param('', doc='sites directory; empty: from the parameter files')
@@ -101,12 +102,17 @@ COMPONENTS = {
     'control': ('dharma_control', 'control.launch.py', ('control_mux_node',)),
     'health': ('dharma_health', 'health.launch.py', (HEALTH_NODE,)),
 }
-ESTIMATOR_NODES = {'fast_lio': ('fastlio_mapping_node',)}
 SIM = ('dharma_sim', 'sim.launch.py', ('sim_robot_node',))
 # The robot's topics in dharma_rviz's (relative) layout: under stack_ns, RViz reads them at the
 # root, where they are without stack_ns; its stack topics follow RViz into stack_ns
 RVIZ_ROBOT_TOPICS = ('robot_description', 'camera/camera/color/image_raw')
 PARAMETER_ONLY = ('odometry_gate',)  # reads the files, then exits (wait_still)
+
+
+def estimator_nodes() -> dict:
+    """Return method -> the estimator nodes it starts, from dharma_odometry's method registry."""
+    found = odometry_methods.discover().items()
+    return {name: (m.estimator.node,) for name, m in found if m.estimator is not None}
 
 
 def non_empty(arguments: dict) -> dict:
@@ -223,7 +229,7 @@ def node_names(o: Options, sim: bool = False) -> list[str]:
     """Return the fully qualified names of every node the bringup starts."""
     names = [n for c in components(o) for n in COMPONENTS[c][2]]
     names = [n for n in names if o.docking or n != DOCKING_NODE]
-    names += ESTIMATOR_NODES.get(o.odometry, ())
+    names += estimator_nodes().get(o.odometry, ())
     if o.fiducials:
         names += FIDUCIAL_NODES[o.fiducials_detector]
     if sim:
@@ -235,6 +241,6 @@ def node_names(o: Options, sim: bool = False) -> list[str]:
 def known_sections() -> list[str]:
     """Return every node name a parameter file of the bringup may configure."""
     names = [n for c in COMPONENTS.values() for n in c[2]]
-    names += [n for nodes in ESTIMATOR_NODES.values() for n in nodes]
+    names += [n for nodes in estimator_nodes().values() for n in nodes]
     names += [n for nodes in FIDUCIAL_NODES.values() for n in nodes]
     return sorted({*names, *SIM[2], *PARAMETER_ONLY})

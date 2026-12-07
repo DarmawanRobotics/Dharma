@@ -25,6 +25,7 @@ from wiring_helpers import (
 import yaml
 
 from dharma_bringup import bringup, launch_utils, params, stack
+from dharma_odometry import methods as registry
 from dharma_utils.ros import launch as dl
 from dharma_utils.ros.launch import WILDCARD_SECTIONS
 
@@ -113,10 +114,22 @@ def test_health_defaults_under_any_node_key(key):
     assert merged_parameters(robot())[stack.HEALTH_NODE] == before
 
 
+def my_lio(**values) -> registry.Method:
+    """Return a sample method without a preset (no real estimator)."""
+    spec = registry.Estimator('my_lio', 'my_lio_node', 'my_lio_node', '/share/my_lio.yaml')
+    return registry.Method('my_lio', '', 'my_lio', '/share', estimator=spec, **values)
+
+
+def register(monkeypatch, method: registry.Method) -> None:
+    """Add a method to dharma_odometry's registry, as a package's descriptor would."""
+    registered = registry.discover()
+    monkeypatch.setattr(registry, 'discover', lambda: {**registered, method.name: method})
+
+
 @pytest.fixture
 def no_preset_method(monkeypatch) -> str:
     """Return an estimator method dharma_odometry has no preset for (a sample, not a real one)."""
-    monkeypatch.setattr(bringup, 'ODOMETRY_METHODS', (*bringup.ODOMETRY_METHODS, 'my_lio'))
+    register(monkeypatch, my_lio())
     return 'my_lio'
 
 
@@ -164,9 +177,22 @@ def test_unwatched_odometry_is_named(template):
 def test_an_estimator_without_a_preset_needs_its_outputs_in_the_robot_file(
     template, no_preset_method
 ):
-    gap = r'presets/my_lio\.yaml.*robot\.odometry\.topic, world_frame, body_frame'
+    gap = r'odometry my_lio: .*no preset.*robot\.odometry\.topic, world_frame, body_frame'
     with pytest.raises(bringup.BringupError, match=gap):
         robot(robot_params=template, odometry=no_preset_method)
+
+
+def test_a_registered_method_without_a_preset_writes_what_it_publishes(template, monkeypatch):
+    """A method descriptor's publishes stand in for the preset's robot.odometry outputs."""
+    outputs = {'topic': '/my_lio/odom', 'world_frame': 'my_init', 'body_frame': 'my_body'}
+    register(monkeypatch, my_lio(publishes=outputs))
+    actions = robot(robot_params=template, odometry='my_lio')
+    arguments = include_arguments(actions, 'dharma_odometry')
+    assert arguments['method'] == 'my_lio'
+    described = bringup.load_params(arguments['robot_params'])['/**']['ros__parameters']
+    odometry = described['robot']['odometry']
+    assert {k: odometry[k] for k in outputs} == outputs
+    assert '/my_lio_node' in health(actions)['nodes']['expected']
 
 
 def test_a_robot_without_a_lidar_stops_the_robot_launch(tmp_path):

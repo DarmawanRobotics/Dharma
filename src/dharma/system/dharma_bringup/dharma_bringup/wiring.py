@@ -57,6 +57,13 @@ def robot_with_preset(robot: dict, preset: dict) -> dict:
     return merge(shared, {k: v for k, v in robot.items() if k == WILDCARD})
 
 
+def under_robot(preset: dict | None, publishes: dict) -> dict | None:
+    """Return what goes under the robot file: the preset, else what the method publishes."""
+    if preset is not None or not publishes:
+        return preset
+    return {WILDCARD: {'ros__parameters': {'robot': {'odometry': dict(publishes)}}}}
+
+
 def preset_nodes(preset: dict) -> dict:
     """Return the preset's node sections (below the stack file)."""
     return node_sections({k: v for k, v in preset.items() if k not in (PRESET_SECTION, WILDCARD)})
