@@ -154,7 +154,11 @@ are generated from it. The defaults shown are those of `Options`; the product's
    (`PushRosNamespace` inside the include's scope): node names and relative topics move under it,
    the merged file's `/**/<node>` sections still reach the nodes, health expects
    `/<stack_ns>/<node>`, and on Foxy each package hands its nodes their sections under the full
-   name (`dharma_utils.ros.launch.node_namespace()`). The robot driver is not pushed.
+   name (`dharma_utils.ros.launch.node_namespace()`). The robot driver is not pushed, and the
+   odometry gate (`wait_still`, the estimator's launch prefix) stays at the root: on Foxy its
+   section keeps the root name `/odometry_gate`. The namespace separates node names and relative
+   topics only: `/tf`, the frames and absolute sensor and estimator topics stay shared, so two
+   robots on one network still need separate `ROS_DOMAIN_ID`s.
 5. Takes the driver's namespace and topics from `robot.driver` of the robot file: relative topics
    sit under the namespace (`robot_ns`, when set, replaces it, also in the robot file the nodes
    and the simulator read), absolute ones stay as written. The control mux gets the command topic

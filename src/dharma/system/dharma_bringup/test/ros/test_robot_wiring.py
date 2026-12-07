@@ -242,14 +242,16 @@ def test_the_odometry_gate_reads_the_robot_files_imu_as_wait_still_starts_it(tem
         rclpy.shutdown(context=context)
 
 
+@pytest.mark.parametrize('stack_ns', ['', 'fleet/r1'])
 @pytest.mark.parametrize('wildcards', [True, False])
 def test_the_gate_section_gets_its_root_name_from_dharma_utils_on_foxy(
-    template, monkeypatch, wildcards
+    template, monkeypatch, wildcards, stack_ns
 ):
     # The merged file reaches wait_still unchanged: on Foxy, dl.defaults_file names the gate's
     # section for the root; every other node gets its per-node copy from dl.parameters.
+    # wait_still is the estimator's launch prefix: the stack namespace never reaches it.
     monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', wildcards)
-    written = written_parameters(robot(robot_params=template))
+    written = written_parameters(robot(robot_params=template, stack_ns=stack_ns))
     full = [k for k in written if not k.startswith('/**')]
     assert full == ([] if wildcards else ['/odometry_gate']), list(written)
     gate = written['/**/odometry_gate']

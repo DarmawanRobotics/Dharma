@@ -29,10 +29,13 @@ versions follow [SemVer](https://semver.org).
   `/docking_node` only then. A word other than `true`, `false`, `yes`, `no`, `on`, `off`, `1` or
   `0` is an error, not silently `false`.
 - The launch argument `stack_ns` (default empty: the root) puts every stack node and the simulator
-  under one namespace, so two robots can share a network: each package launch and dharma_sim's
-  runs after `PushRosNamespace`, health expects the nodes under it, and on Foxy `wait_still`'s
-  section is named for the gate in that namespace. The robot driver keeps its own namespace
-  (`robot_ns`). A value that is not a ROS namespace stops the launch.
+  under one namespace: each package launch and dharma_sim's runs after `PushRosNamespace`, and
+  health expects the nodes under it. The robot driver keeps its own namespace (`robot_ns`), and
+  the odometry gate (`wait_still`, the estimator's launch prefix) stays at the root, so on Foxy
+  its section keeps its root name. A value that is not a ROS namespace stops the launch. The
+  namespace separates node names and relative topics only: `/tf`, `/tf_static`, the frames and
+  absolute sensor and estimator topics (`/Odometry`, `/cloud_registered_body`) stay shared, so
+  two robots on one network still need separate `ROS_DOMAIN_ID`s.
 
 ### Changed
 

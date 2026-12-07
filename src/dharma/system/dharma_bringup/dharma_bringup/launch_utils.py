@@ -84,13 +84,12 @@ def default_robot_params(package: str, sim: bool) -> str:
     return share(package, 'config', 'robot.yaml')
 
 
-def root_sections(data: dict, namespace: str = '', nodes=stack.PARAMETER_ONLY) -> dict:
-    """Return data plus the full names dl.defaults_file gives the sections of nodes (Foxy)."""
-    # wait_still reads the merged file without a per-node copy and runs in the stack namespace
+def root_sections(data: dict, nodes=stack.PARAMETER_ONLY) -> dict:
+    """Return data plus the root names dl.defaults_file gives the sections of nodes (Foxy)."""
+    # wait_still reads the merged file without a per-node copy and runs at the root: it is the
+    # estimator's launch prefix, so stack_ns (PushRosNamespace) never reaches it
     own = {k: v for k, v in data.items() if k != params.WILDCARD and params.node_name(k) in nodes}
-    if not own:
-        return data
-    named = bringup.load_params(dl.defaults_file(bringup.write_params(own), namespace))
+    named = bringup.load_params(dl.defaults_file(bringup.write_params(own))) if own else {}
     return {**data, **named}
 
 
@@ -123,8 +122,7 @@ def resolve(arg, package: str, sim: bool = False):
         names = stack.node_names(options, sim=sim)
         data = bringup.with_expected_nodes(data, stack.HEALTH_NODE, names)
         data = with_health(data, written, wired, wired_params)
-    data = root_sections(params.wildcard_sections(data), options.stack_ns)
-    written_file = bringup.write_params(data)
+    written_file = bringup.write_params(root_sections(params.wildcard_sections(data)))
     options = replace(options, params_file=written_file)
     used = ', '.join(f for f in files if f)
     odometry = None if sim else options.odometry  # sim: the simulator is the odometry
