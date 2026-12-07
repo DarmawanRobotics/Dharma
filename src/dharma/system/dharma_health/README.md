@@ -110,13 +110,15 @@ The control mux scales every command by `speed_scale` with `use_health_limit: tr
 lowest matching `degradation.rules` entry (`<issue name pattern>=<scale>`, fnmatch on the item
 name) or `degradation.warn_scale` (1). The defaults halve the speed while a TF edge is late. No
 sensor is watched by default. The Dharma bringup (dharma_bringup) derives `sensors.topics` and
-the `sensor:<topic>` rules of the LiDAR and the odometry from the robot description; a launch
-without that bringup must set them itself. When no watched topic would
-lower the speed while late (no topic at all, or only topics without a `sensor:<topic>` rule below 1,
-such as the battery the bringup always adds), the node logs a warning at start-up and reports
-`sensor:none` as a warning. That warning never lowers the speed: no `degradation.rules` entry
-(not even `sensor:*` or `*`) and no `warn_scale` applies to it. A launch without the Dharma
-bringup sets them itself, for example:
+the `sensor:<topic>=0.5` rules from the robot description: every LiDAR at half its `rate_hz`,
+and the odometry at 0.8 of its `rate_hz` (not watched while `robot.odometry.rate_hz` is 0). It
+also watches the driver battery (`<battery_topic>:0.5:0`, no rule) unless the robot has none.
+The template's `config/stack.yaml` lists none of these. When no watched topic would lower the
+speed while late (no topic at all, or only topics without a `sensor:<topic>` rule below 1, such
+as the driver battery), the node logs a warning at start-up and reports `sensor:none` as a
+warning. That warning never lowers the speed: no `degradation.rules` entry (not even `sensor:*`
+or `*`) and no `warn_scale` applies to it. A launch without the Dharma bringup sets the lists
+itself, for example:
 
 ```yaml
 sensors:
