@@ -59,13 +59,17 @@ and fail with a message after a timeout instead of leaving buttons disabled.
 ## Usage
 
 [rviz/robot.rviz](rviz/robot.rviz) loads one of each panel with the map, planner path and costmap,
-the navigation, route, avoidance, perception and tag markers. The panels use relative names;
-remap the robot's own topics to its namespace:
+the navigation, route, avoidance, perception and tag markers. The panels and the layout's
+displays and tools (2D Pose Estimate on `initialpose`, 2D Goal Pose on `goal_pose`) use relative
+names, so RViz follows the namespace it runs in: `map` is `/map` in the root namespace and
+`/r1/map` with `-r __ns:=/r1`. Remap the robot's own topics (driver, robot model) to the robot's
+namespace:
 
 ```bash
 rviz2 -d $(ros2 pkg prefix dharma_rviz)/share/dharma_rviz/rviz/robot.rviz \
   --ros-args -r battery:=/robot/battery -r cmd_vel:=/robot/cmd_vel \
-  -r motor_temperature:=/robot/motor_temperature
+  -r motor_temperature:=/robot/motor_temperature \
+  -r robot_description:=/robot/robot_description
 ```
 
 ## Build

@@ -27,6 +27,14 @@ follow [SemVer](https://semver.org).
 
 ### Fixed
 
+- Layout: every topic of `rviz/robot.rviz` is relative (`map`, `planner/costmap`,
+  `navigation/path`, the markers, `initialpose`, `goal_pose`, ...), like the panels' names. In the
+  root namespace nothing changes; under a namespace RViz now shows that namespace's map and
+  paths, the 2D Pose Estimate reaches localization and the 2D Goal Pose reaches the Go To box
+  (before, the layout stayed on the absolute `/map`, `/initialpose` and `/goal_pose`). The robot
+  model display reads `robot_description` instead of the fixed `/robot/robot_description`:
+  remap it when the robot publishes its model elsewhere
+  (`-r robot_description:=/robot/robot_description`).
 - Mission: the Go To box refuses a 2D Goal Pose in any frame other than the planner's map frame
   (the `planner/status` header frame, `map` until the first status; empty counts as the map
   frame, a leading `/` is ignored) instead of sending its x, y and yaw to `planner/go_to`, which
