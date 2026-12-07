@@ -18,6 +18,13 @@ from dharma_utils.math import (
     quat_from_rpy,
 )
 
+# The dock station's Trigger services per docking hook group, relative: /<namespace>/sim/...
+DOCK_SERVICES = {
+    'engage': 'sim/sit',
+    'start_charge': 'sim/charge/start',
+    'stop_charge': 'sim/charge/stop',
+    'release': 'sim/stand',
+}
 OCCLUSION_SLACK = 0.05  # m, a wall hit this much before the tag still shows the tag (its wall)
 # the optical frame of a camera looking along x: z ahead, x right, y down (REP-103)
 OPTICAL = make_transform(quat=quat_from_rpy(-math.pi / 2.0, 0.0, -math.pi / 2.0))

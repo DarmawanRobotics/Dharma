@@ -26,6 +26,7 @@ from std_srvs.srv import Trigger
 import yaml
 
 from dharma_interfaces.msg import LocalizationStatus
+from dharma_sim.core.dock import DOCK_SERVICES
 from dharma_sim.sim_robot_node import SimRobotNode
 from dharma_utils.config import entries
 from dharma_utils.math import Pose2D
@@ -225,19 +226,19 @@ def test_dock_services_and_the_dock_tag_on_tf(tmp_path):
         assert wait_for(lambda: tf.lookup('base_link', 'charging_dock') is not None, 5.0)
         seen = tf.lookup('base_link', 'charging_dock').matrix
         assert seen[0, 3] == pytest.approx(1.5 - 0.0, abs=0.02)  # 1.5 m ahead
-        call = lambda name: rig.spinner.call(  # noqa: E731
-            rig.probe.create_client(Trigger, f'sim/{name}'), Trigger.Request()
+        call = lambda hook: rig.spinner.call(  # noqa: E731  the services the hooks name
+            rig.probe.create_client(Trigger, DOCK_SERVICES[hook]), Trigger.Request()
         )
-        assert not call('charge/start').success  # standing
-        assert call('sit').success and station.sitting
-        assert not call('charge/start').success  # not on the contacts
+        assert not call('start_charge').success  # standing
+        assert call('engage').success and station.sitting
+        assert not call('start_charge').success  # not on the contacts
         rig.place(station.contact)
-        assert call('charge/start').success
+        assert call('start_charge').success
         charging = BatteryState.POWER_SUPPLY_STATUS_CHARGING
         last = lambda: rig.battery.last  # noqa: E731
         assert wait_for(lambda: last() is not None and last().power_supply_status == charging, 3.0)
-        assert not call('stand').success  # charging
-        assert call('charge/stop').success and call('stand').success and not station.sitting
+        assert not call('release').success  # charging
+        assert call('stop_charge').success and call('release').success and not station.sitting
     finally:
         rig.close()
 
