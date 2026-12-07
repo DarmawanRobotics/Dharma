@@ -83,11 +83,10 @@
       sharpening: 0.25
       debug: false
     pose_estimation_method: pnp
-    # Tags published as TF frames; the site's tags.json and localization use these frames.
-    tag:
-      ids: [2, 4]
-      frames: [base_map, charging_dock]
-      sizes: [0.15, 0.15]
+    # No tag table here: a site's tags (id, family, size, frame) live in its tags.json only,
+    # and the default detector (aruco_detector_node) reads them from site/tags. apriltag_ros
+    # reads its table only at start: a product that still uses it sets tag.ids, tag.frames and
+    # tag.sizes in its own parameter file, equal to the site's tags.json.
 
 # fiducials_detector:=aruco (default): the markers the active site declares on site/tags (id,
 # family, size per TF frame in its tags.json), AprilTag or ArUco, on the throttled camera,

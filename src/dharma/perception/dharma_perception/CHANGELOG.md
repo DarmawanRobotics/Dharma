@@ -22,6 +22,15 @@ follow [SemVer](https://semver.org).
   the product's files only, and a dharma_bringup product has no `input.*` there (bringup sets
   them at launch). Until dharma_console merges the bringup-derived values before that check,
   every such edit reports `lidar_sector_node: input.type is not set`. Follow-up: dharma_console.
+- BREAKING CHANGE: the defaults declare no site tags. The `apriltag` (apriltag_ros) section of
+  `config/perception_params.yaml` no longer sets `tag.ids: [2, 4]`,
+  `tag.frames: [base_map, charging_dock]` and `tag.sizes`: those were one site's tags, and a
+  mismatch with another site's `tags.json` was a silent "no tag". A site's tags live in its
+  `tags.json` only; the default detector, `aruco_detector_node`, reads them from `site/tags`.
+  Migration: with the default `fiducials_detector:=aruco` nothing changes. A product that still
+  runs `fiducials_detector:=apriltag` sets `tag.ids`, `tag.frames` and `tag.sizes` of the
+  `apriltag` node in its own parameter file, equal to its site's `tags.json`; without them
+  apriltag_ros publishes no site frames.
 
 ## [0.3.0] - 2026-12-07
 
