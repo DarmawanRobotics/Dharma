@@ -360,3 +360,33 @@ def test_a_nested_section_the_profile_would_hide_stops_the_launch(
         configured(monkeypatch, **given)
     robot.write_text(yaml.safe_dump(dict(reversed(sections.items())), sort_keys=False))
     configured(monkeypatch, **given)  # seen after '/**': applied after it, so it wins
+
+
+@pytest.mark.parametrize('hider', ['/*/sim_robot_node', '/**/*', '/r1/sim_robot_node'])
+@pytest.mark.parametrize('section', ['/**', '/**/sim_robot_node'])
+def test_a_wildcard_section_of_the_profile_hides_a_later_override(
+    monkeypatch, tmp_path, hider, section
+):
+    """Not only '/**': any section that matches the node and is applied later hides a key."""
+    robot, extra = tmp_path / 'robot.yaml', tmp_path / 'extra.yaml'
+    sections = {'/**': {'ros__parameters': {'robot': {'base_height': 0.4}}}}
+    sections[hider] = {'ros__parameters': {'robot': {'driver': {'namespace': 'a'}}}}
+    robot.write_text(yaml.safe_dump(sections, sort_keys=False))
+    own = {'seed': 7, 'robot': {'driver': {'namespace': 'b'}}}
+    extra.write_text(yaml.safe_dump({section: {'ros__parameters': own}}))
+    given = {'robot_params': str(robot), 'params_file': str(extra), 'ros_namespace': 'r1'}
+    pattern = rf"robot\.driver\.namespace under '{re.escape(section)}'.*'{re.escape(hider)}'"
+    with pytest.raises(ValueError, match=pattern) as refused:
+        configured(monkeypatch, **given)
+    assert 'seed' not in str(refused.value) and str(robot) in str(refused.value)
+    extra.write_text(yaml.safe_dump({hider: {'ros__parameters': own}}))
+    configured(monkeypatch, **given)  # laid over the same section: it wins
+
+
+def test_a_later_specific_section_of_the_same_file_still_wins(monkeypatch, tmp_path):
+    """Within one file a node section after '/**' overrides it: nothing is refused."""
+    robot = tmp_path / 'robot.yaml'
+    sections = {'/**': {'ros__parameters': {'robot': {'base_height': 0.4}}}}
+    sections['/*/sim_robot_node'] = {'ros__parameters': {'robot': {'base_height': 0.5}}}
+    robot.write_text(yaml.safe_dump(sections, sort_keys=False))
+    configured(monkeypatch, robot_params=str(robot), ros_namespace='r1')

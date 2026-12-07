@@ -55,6 +55,16 @@ follow [SemVer](https://semver.org).
   `config/robot.yaml`: a product whose robot file names another odometry topic, cloud topic, IMU
   topic or IMU frame sets them in its `sim.yaml`.
 
+### Fixed
+
+- `sim.launch.py` also refuses a `params_file` or robot file key that a section other than `/**`
+  would hide: any section that matches the node (`/*/sim_robot_node`, `/**/*`, the full name)
+  and that rcl applies after the section holding the key, when an earlier file sets the key
+  there. Before, only a `/**` section counted, so a robot file with a `/*/sim_robot_node`
+  section silently beat a later file's `/**` or `/**/sim_robot_node` override. The error names
+  the hiding section and the file that sets it. A node section a file writes after its own `/**`
+  still overrides it.
+
 ## [0.3.0] - 2026-12-07
 
 Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.

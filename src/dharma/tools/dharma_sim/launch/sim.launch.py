@@ -74,28 +74,45 @@ def _keys(section) -> set[str]:
 
 
 def check_node_sections(paths, namespace: str = '') -> None:
-    """Raise when a node section's key would lose to a '/**' value of this or an earlier file."""
+    """Raise when a key of a node section would lose to a section rcl applies after it."""
     # rcl applies the sections in the order their names first appear; config/sim.yaml's
-    # '/**/<node>' comes first, so a '/**' value hides the same key in it (H10, S1)
+    # '/**/<node>' comes first, so a '/**' value hides the same key in it (H10, S1). Any section
+    # that matches the node ('*' one name, '**' any) hides an earlier one: a later file's key
+    # must not lose to a section an earlier file names after it.
     node = dl.full_name(NODE, namespace).strip('/').split('/')
-    ours = lambda name: name != '/**' and matches(name.strip('/').split('/'), node)  # noqa: E731
-    order, under_all = [f'/**/{NODE}'], set()
+    ours = lambda name: matches(name.strip('/').split('/'), node)  # noqa: E731
+    order, given = [f'/**/{NODE}'], {}  # given: section -> key -> the file that set it
     for file in (os.path.expanduser(p.strip()) for p in paths):
         if not os.path.isfile(file):
             continue  # an empty one is not set; dl.parameters refuses a missing one
         with open(file) as f:
-            data = node_sections(yaml.safe_load(f))
+            data = {k: v for k, v in node_sections(yaml.safe_load(f)).items() if ours(k)}
         order += [name for name in data if name not in order]
-        under_all |= _keys(data.get('/**'))
-        before = order[: order.index('/**')] if '/**' in order else []
-        for name in (n for n in before if n in data and ours(n)):
-            hidden = sorted(under_all & _keys(data[name]))
-            if hidden:
-                raise ValueError(
-                    f"{file}: {', '.join(hidden)} under '{name}' would lose to the '/**' value"
-                    " of this or an earlier file; put them in the robot file's '/**' section"
-                    " or under '/**' in a later file"
-                )
+        for name, section in data.items():
+            given.setdefault(name, {}).update(dict.fromkeys(_keys(section), file))
+        for name in sorted(data, key=order.index):
+            _refuse_hidden(file, name, _keys(data[name]), order, given)
+
+
+def _refuse_hidden(file: str, name: str, keys: set, order: list, given: dict) -> None:
+    """Raise when a key of file's section name is set again under a section applied later."""
+    for later in order[order.index(name) + 1 :]:
+        hidden = sorted(
+            key
+            for key, source in given.get(later, {}).items()
+            if key in keys and (source != file or (later == '/**' and name != '/**'))
+        )
+        if not hidden:
+            continue
+        where = (
+            "put them in the robot file's '/**' section or under '/**' in a later file"
+            if later == '/**'
+            else f"set them under '{later}' there, or under a section no earlier file names"
+        )
+        raise ValueError(
+            f"{file}: {', '.join(hidden)} under '{name}' would lose to the '{later}' value"
+            f' of {given[later][hidden[0]]}; {where}'
+        )
 
 
 def launch_setup(context):

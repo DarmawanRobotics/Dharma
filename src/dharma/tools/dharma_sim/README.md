@@ -264,7 +264,10 @@ section: the full name (`/r1/sim_robot_node`), a wildcard name (`/*/sim_robot_no
 `*` is one name, `**` any number) or the same name written as nested keys. So the launch reads the files first and stops with a `ValueError` that names the file,
 the keys and the section, and says to put them in the robot file's `/**` section or under `/**`
 in a later file, instead of running on the profile's values; a key no `/**` section sets
-(`seed` above) still works there. Foxy's rclpy matches only `/**` and
+(`seed` above) still works there. The hiding section need not be `/**`: any section that matches
+the node and that rcl applies later hides the key too, for example a `/*/sim_robot_node` or
+`/r1/sim_robot_node` section of the robot file under a later file's `/**` or
+`/**/sim_robot_node`; the launch names that section and stops the same way. Foxy's rclpy matches only `/**` and
 the exact full name, and applies the full name over `/**` whatever the file order. So on Foxy the
 launch hands the node its own copy of each parameter file with a `/**` or `/**/` section, the
 values resolved as above and put under `/**` (`dharma_utils.ros.launch.parameters`), so the
