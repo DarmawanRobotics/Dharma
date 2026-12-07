@@ -91,3 +91,14 @@ def test_slow_reversing_into_the_silent_side_is_refused_too(speed, margin):
     """Its braking distance is shorter than the gap to the unseen points; it is refused anyway."""
     assert auto(Command(-speed, 0.0, 0.0), REAR_SILENT, margin).command == ZERO
     assert auto(Command(-speed, 0.0, 0.1), REAR_SILENT, margin).command == ZERO
+
+
+def test_a_fully_blind_scan_a_little_short_of_a_full_circle_still_stops_auto():
+    """A scan short by less than a sector counts as a full circle; all NaN it is fully blind."""
+    inc = WIDTH * (1.0 - 0.5 / N)
+    monitor = ScanMonitor('base_link', CFG)
+    assert monitor.update(ScanData('base_link', 0.0, -math.pi, inc, 10.0, [np.nan] * N), 0.0) == ''
+    blind = monitor.view(0.0, 0.0)
+    assert blind.state is ScanState.BLIND
+    for cmd in (Command(0.0, 0.0, 0.5), Command(0.0, 0.0, 0.2), Command(0.05, 0.0, 0.0)):
+        assert auto(cmd, blind).command == ZERO

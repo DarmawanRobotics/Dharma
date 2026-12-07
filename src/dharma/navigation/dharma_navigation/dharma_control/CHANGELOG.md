@@ -53,6 +53,8 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   shorter than the gap to the unseen points plus one step has its translation also checked
   straight over that distance, so a slow reverse does not creep into a silent rear. A stale
   or fully blind scan still stops AUTO, the field still reports BLIND, and REMOTE is unchanged.
+  A scan counts as fully blind when every one of its sectors is without data, also when it is
+  short of a full circle by less than one sector (which the mux accepts as a full circle).
 - **Breaking:** `control_mux_node` refuses to start on a robot nobody measured (S1). It
   declares the robot profile with `declare_robot(measured=True)` (dharma_utils): when the robot
   parameters leave out `robot.base_height`, `robot.footprint.*` or `robot.limits.*` (the

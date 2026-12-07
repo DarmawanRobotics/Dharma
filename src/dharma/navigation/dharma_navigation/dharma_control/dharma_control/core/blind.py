@@ -22,7 +22,11 @@ LEAD_M = GAP_M + STEP_M  # a slow translation is checked straight at least this 
 def sees_nothing(view: ScanView) -> bool:
     """Return True when no sector of a blind view is known to have data."""
     angles = view.blocked_angles
-    return angles.size == 0 or angles.size * view.sector_width >= 2.0 * math.pi - 1e-6
+    if angles.size == 0:
+        return True
+    if view.sectors:  # a scan short of a full circle by less than a sector counts as full
+        return angles.size >= view.sectors
+    return angles.size * view.sector_width >= 2.0 * math.pi - 1e-6
 
 
 def body_edge(footprint: Footprint, angles: np.ndarray) -> np.ndarray:
