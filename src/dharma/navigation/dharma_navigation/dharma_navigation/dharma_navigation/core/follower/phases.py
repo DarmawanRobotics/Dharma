@@ -79,7 +79,7 @@ class Phases:
     def _approaching(self, inputs: Inputs, pose: Pose2D):
         self.timer += inputs.dt
         target = self.tracker.route.pose(self.target)
-        step = self._approach_step(inputs, pose, target)
+        step = self.approach.step(pose, target)
         timeout = self.timer > self.config.approach.timeout_sec
         if step.done or timeout:
             note = '' if step.done else f'approach timeout, {step.position_error:.2f} m off'
@@ -98,15 +98,6 @@ class Phases:
         )
         return step.command, message
 
-    def _approach_step(self, inputs: Inputs, pose: Pose2D, target: Pose2D):
-        # with directions the scan has no data for, an omni robot keeps its heading until it is
-        # in position: turning while it translates can swing the side that leads the
-        # translation into them (a blind rear, a goal facing across the last leg), and the
-        # guard refuses that, while the turn in place stays within blind.turn_margin_m
-        scan = inputs.scan
-        blind = scan is not None and scan.unseen is not None and len(scan.unseen) > 0
-        return self.approach.step(pose, target, turn_last=blind)
-
     def _joining(self, inputs: Inputs, pose: Pose2D):
         if self.backtrack.active:
             return self._backtracking(inputs, pose)
@@ -117,7 +108,7 @@ class Phases:
             return rejoining
         self.timer += inputs.dt
         target = self.tracker.route.pose(self.target)
-        step = self._approach_step(inputs, pose, target)
+        step = self.approach.step(pose, target)
         on_route = (
             step.position_error < self.config.join.on_route and abs(step.yaw_error) < JOIN_YAW
         )

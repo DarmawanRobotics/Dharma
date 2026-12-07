@@ -35,8 +35,8 @@ class FinalApproach:
         """Forget the convergence state before a new target."""
         self.position_reached = False
 
-    def step(self, pose: Pose2D, target: Pose2D, turn_last: bool = False) -> ApproachStep:
-        """Return the command toward target (turn_last: omni turns only once in position)."""
+    def step(self, pose: Pose2D, target: Pose2D) -> ApproachStep:
+        """Return the command toward target."""
         cfg = self.config
         local = pose.between(target)
         ex, ey = local.x, local.y
@@ -49,7 +49,7 @@ class FinalApproach:
         if self.position_reached and abs(yaw_error) < math.radians(cfg.yaw_tolerance_deg):
             return ApproachStep(Command(), distance, yaw_error, True)
         if self.can_strafe:
-            command = self._omni(ex, ey, distance, yaw_error, turn_last)
+            command = self._omni(ex, ey, distance, yaw_error)
         else:
             command = self._diff(ex, ey, distance, yaw_error)
         return ApproachStep(command, distance, yaw_error, False)
@@ -58,12 +58,11 @@ class FinalApproach:
         cfg = self.config
         return min(cfg.max_speed, max(cfg.min_speed, cfg.kp_xy * distance))
 
-    def _omni(self, ex, ey, distance, yaw_error, turn_last=False) -> Command:
+    def _omni(self, ex, ey, distance, yaw_error) -> Command:
         if self.position_reached or distance < 1e-9:
             return Command(0.0, 0.0, self.yaw_rate(yaw_error))
         speed = self._speed(distance)
-        wz = 0.0 if turn_last else self.yaw_rate(yaw_error)
-        return Command(speed * ex / distance, speed * ey / distance, wz)
+        return Command(speed * ex / distance, speed * ey / distance, self.yaw_rate(yaw_error))
 
     def _diff(self, ex, ey, distance, yaw_error) -> Command:
         if self.position_reached:
