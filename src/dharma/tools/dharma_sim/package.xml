@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>dharma_sim</name>
-  <version>0.2.0</version>
+  <version>0.3.0</version>
   <description>Dharma simulator: a kinematic robot with a ray-cast Mid-360, drifting LiDAR-inertial odometry, latency and dropouts from seeded scenarios, worlds and site fixtures for end-to-end tests.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
