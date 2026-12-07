@@ -75,21 +75,20 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   whole command is checked against them, so a forward arc keeps its turn; a command whose arc
   enters one stops as a whole. The control mux still stops AUTO on such a scan (field `BLIND`);
   that is a change of its own.
-- AUTO turning with a blind rear (owner decision 2026-12-07, option A): a turn may swing the
-  body into a sector without data by at most `blind.turn_margin_m` (new, 0.10 m, on
-  `path_follower_node` and `planner_node`); beyond it the motion is refused. The side of the
-  body that leads the translation never enters one, so with a blind rear a robot still refuses
-  to back up but now turns in place, and a holonomic robot turns round the corner of a route
-  instead of stopping there `BLOCKED`. `0.0` keeps the strict rule. A command whose braking
-  distance is shorter than the gap to the unseen points plus one step (8 cm) has its
-  translation also checked straight over those 8 cm, so a slow reverse (0.09 m/s or less) no
-  longer creeps into a blind rear. A turn refused for such a sector stalls the follower, which
-  goes `BLOCKED` and replans instead of holding without a word. While the scan has such
-  sectors, an omni robot's final approach and its walk onto the route keep the heading until
-  the robot is in position, then turn in place: turning on the way swung the side that leads
-  the translation into the blind rear, so a goal facing across the last leg ended `BLOCKED`
-  13 to 20 cm short of it. The follower's check of the control mux also compares
-  `blind.turn_margin_m` and logs an error when its own is wider than the mux's.
+- AUTO turning with a blind rear (owner decision 2026-12-07, option A): a turn may swing the body
+  into a sector without data by at most `blind.turn_margin_m` (new, 0.10 m, on `path_follower_node`
+  and `planner_node`); beyond it the motion is refused. The side of the body that leads the
+  translation never enters one, so with a blind rear a robot still refuses to back up but now turns
+  in place. It does not make every route drivable: on an L route whose goal faces across the last
+  leg (test `test_with_a_blind_rear_the_l_route_ends_blocked_short_of_the_goal`), an omni robot
+  with a blind rear quarter gets round the corner but stops `BLOCKED` 13 to 21 cm short of the goal
+  with a heading error of about 44 deg, since turning toward the goal while it moves would take the
+  side that leads into the blind rear. `0.0` keeps the strict rule, which stops it at the corner. A
+  command whose braking distance is shorter than the gap to the unseen points plus one step (8 cm)
+  has its translation also checked straight over those 8 cm, so a slow reverse (0.09 m/s or less)
+  no longer creeps into a blind rear. A turn refused for such a sector stalls the follower, which
+  goes `BLOCKED` and replans instead of holding without a word. The follower's check of the control
+  mux also compares `blind.turn_margin_m` and logs an error when its own is wider than the mux's.
 - **Breaking:** `path_follower_node` and `docking_node` refuse to start on a robot nobody
   measured (S1). They declare the robot profile with `declare_robot(measured=True)`
   (dharma_utils): when the robot parameters leave out `robot.base_height`,
