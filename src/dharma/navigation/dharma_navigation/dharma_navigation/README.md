@@ -500,7 +500,7 @@ ros2 service call /planner/go_to dharma_interfaces/srv/GoTo "{x: 8.0, y: 4.0, ya
 
 Arguments: `params_file`, `robot_params`, `use_sim_time`, `log_level`, `battery_topic`,
 `odom_topic`, `sites_dir` (the routes directory of `path_loader_node`; empty: its default),
-`docking` (default true; `docking:=false` starts no `docking_node`, for a robot without a dock).
+`docking` (default false: no `docking_node`; `docking:=true` starts it, for a robot with a dock).
 Parameters are passed as `[package defaults, robot_params, params_file]` (empty arguments are
 skipped), then the set launch arguments (`use_sim_time`, `sites_dir`), which win on every
 distro. `use_sim_time` takes true / 1 / yes / on or false / 0 / no / off; another word, or a

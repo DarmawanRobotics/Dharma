@@ -55,7 +55,7 @@ def _nodes(context):
 
 
 def generate_launch_description():
-    """Launch the planner, route loader, path follower, obstacle avoidance and docking."""
+    """Launch the planner, route loader, path follower, obstacle avoidance; docking on request."""
     return LaunchDescription(
         [
             DeclareLaunchArgument('params_file', default_value='', description='overrides'),
@@ -65,7 +65,7 @@ def generate_launch_description():
             DeclareLaunchArgument('use_sim_time', default_value='', description='true | false'),
             DeclareLaunchArgument('log_level', default_value='info'),
             DeclareLaunchArgument(
-                'docking', default_value='true', description='start docking_node: true | false'
+                'docking', default_value='false', description='start docking_node: true | false'
             ),
             DeclareLaunchArgument(
                 'sites_dir', default_value='', description='routes directory; empty: the default'
