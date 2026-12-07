@@ -105,19 +105,25 @@ throttled camera and detects the markers the active site declares: it subscribes
 \topic{site/tags} (latched, published by \pkg{dharma_mapping} from the site's \code{tags.json}),
 and every tag with an \code{id}, a \code{family} and a \code{size} becomes a marker. The
 families are the AprilTag ones (\code{tag16h5}, \code{tag25h9}, \code{tag36h10},
-\code{tag36h11}) and the ArUco ones (\code{aruco_4x4_50} to \code{aruco_7x7_1000}); one site may
-mix them. A tag without id, family or size is skipped with a warning, and until the first
-message the node detects nothing. Detection uses OpenCV's \code{cv2.aruco} (the APIs of OpenCV
+\code{tag36h11}) and the ArUco ones (\code{aruco_4x4_50} to \code{aruco_7x7_1000},
+\code{aruco_original} and \code{aruco_mip_36h12} where the installed OpenCV has them); one site
+may mix them. A tag without id, family or size, of another family, or with an id declared twice
+is skipped with a warning, and until the first message the node detects nothing. Detection uses OpenCV's \code{cv2.aruco} (the APIs of OpenCV
 4.2 on Foxy and of 4.7 and later); each pose comes from the four corners with \code{solvePnP}
 (IPPE\_SQUARE, edge length \code{size}) and is broadcast as $\T{camera}{tag}$ under the image's
-frame at the image stamp. OpenCV's marker frame ($x$ right, $y$ up, $z$ toward the viewer) is
-turned by $\pi$ about $z$ into the convention of \code{apriltag_ros} and of the site tag files
-($z$ toward the viewer, $x$ to its left, $y$ down),
+frame at the image stamp. OpenCV's AprilTag dictionaries hold the printed tags turned by $\pi$,
+so the same turn about $z$ gives an AprilTag the frame \code{apriltag_ros} gives it
+(\code{pose_estimation_method: pnp}; $x$ to the right of the printed tag, $y$ up, $z$ out of it
+toward the viewer), and an ArUco marker the turned OpenCV frame ($z$ toward the viewer, $x$ to
+the left of the printed marker, $y$ down),
 \begin{equation}
   \T{camera}{tag} = \T{camera}{marker}\,\operatorname{diag}(-1, -1, 1, 1),
 \end{equation}
 so localization and docking take either detector and maps recorded with \code{apriltag_ros} stay
-valid. Poses beyond \param{max_distance} are dropped. Images are read as mono8, rgb8, bgr8,
+valid. Poses beyond \param{max_distance} are dropped. The package defaults hold no tag table:
+\code{apriltag_ros} reads its table only at start, so with \code{fiducials_detector:=apriltag}
+it publishes no site frames until the product's parameter file sets the \code{apriltag} node's
+\param{tag.ids}, \param{tag.frames} and \param{tag.sizes}, equal to the site's \code{tags.json}. Images are read as mono8, rgb8, bgr8,
 rgba8 or bgra8 straight from \code{sensor_msgs/Image} (row padding handled, no
 \code{cv_bridge}). Docking uses the frame of the active site's tag with the \code{role}
 \code{dock} (Section~\ref{sec:docking}). A 15~cm marker at 1.2~m gives the plate normal to a few degrees in
@@ -130,7 +136,8 @@ the synthetic-image test; docking smooths it over detections.
   \toprule
   Node & Role \\
   \midrule
-  \code{lidar_sector_node} & Livox \code{CustomMsg} (raw bytes, default) or PointCloud2 in;
+  \code{lidar_sector_node} & one LiDAR in (\param{input.type}: PointCloud2, Livox
+    \code{CustomMsg} as raw bytes, or LaserScan; set by the bringup from the robot file);
     \topic{perception/sector_scan}, \topic{perception/safety_scan}, \topic{perception/obstacles}
     out \\
   \code{apriltag_throttle} & camera image and info in, image at \code{rate_hz} out \\

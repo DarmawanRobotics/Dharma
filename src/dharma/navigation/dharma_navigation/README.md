@@ -391,11 +391,11 @@ they make the multi-threaded executor busy-wake and delay TF, timers and service
 **360° configuration** (avoidance around the robot, also while backing up after an inspection):
 
 ```yaml
-lidar_sector_node:
+/**/lidar_sector_node:
   ros__parameters:
     front.fov_deg: 360.0 # perception/sector_scan over the full circle
     front.num_sectors: 72 # 5 deg sectors
-obstacle_avoidance_node:
+/**/obstacle_avoidance_node:
   ros__parameters:
     shared.window_deg: 180.0 # evaluate +-90 deg around the direction of travel
 ```

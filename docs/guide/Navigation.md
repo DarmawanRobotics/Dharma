@@ -97,7 +97,8 @@ direction by the 360° safety scan with the footprint and the braking model.
 declares not exactly one dock tag. The tag detector publishes the dock tag as a TF frame: by
 default dharma_perception's `aruco_detector_node`, which sees the dock tag only when the site's
 `tags.json` declares it with an `id`, a `family` and a `size`, or `apriltag_ros` with
-`fiducials_detector:=apriltag` (tag 4, 36h11; see [Localization](Localization.md)). Drive to a
+`fiducials_detector:=apriltag` (its `tag.ids`, `tag.frames` and `tag.sizes` set to the site's
+`tags.json`; see [Localization](Localization.md)). Drive to a
 pose in front of the dock first (`planner/go_to`, the tag in view), then:
 
 ```bash

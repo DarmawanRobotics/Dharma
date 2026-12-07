@@ -120,6 +120,16 @@ versions follow [SemVer](https://semver.org).
   stood for is tested in the packages; the removed `tag.frame` of `docking_node` is checked in
   the new `scripts/test/test_docking_tag.py`.
 
+### Fixed
+
+- Parameter examples in the manual, the guide (Health) and the dharma_navigation README key their
+  node sections `/**/<node>`, as the stack's files do, so they reach the node under any namespace.
+- Manual and guide match the fiducial code: the ArUco detector's tag frames (an AprilTag gets the
+  frame apriltag_ros gives it), its full family list, and that `fiducials_detector:=apriltag`
+  publishes no site frames until the product sets the `apriltag` node's `tag.ids`, `tag.frames`
+  and `tag.sizes` (the guide said it needs no declaration, and named tag 4). The perception node
+  table names the one LiDAR input of any `input.type` instead of Livox by default.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added

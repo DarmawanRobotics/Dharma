@@ -44,8 +44,11 @@ with a camera and tags sets it to `true`. The bringup's detector (`fiducials_det
 dharma_perception's `aruco_detector_node` on the throttled camera: it detects only the tags the
 active site declares on `site/tags`, that is every tag of the site's `tags.json` with an `id`, a
 `family` (AprilTag or ArUco) and a `size` in metres. `fiducials_detector:=apriltag` starts
-`apriltag_ros` instead, which needs no declaration. Both publish the same tag convention (z
-toward the viewer, x to its left, y down), so a site's tags file works with either.
+`apriltag_ros` instead, which reads its tag table only at start: it publishes no site frames
+until the product's parameter file sets the `apriltag` node's `tag.ids`, `tag.frames` and
+`tag.sizes`, equal to the site's `tags.json` (the package defaults hold none). Both publish the
+same tag frames (an AprilTag gets the frame apriltag_ros gives it), so a site's tags file works
+with either.
 
 ```bash
 ros2 service call /localization/load_tags dharma_interfaces/srv/LoadFile "{path: lobby/tags.json, create: true}"

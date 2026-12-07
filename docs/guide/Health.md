@@ -81,7 +81,7 @@ lowest matching `degradation.rules` entry or `degradation.warn_scale` (1). The d
 speed while the LiDAR or the estimator is slow or late, or a TF edge is late:
 
 ```yaml
-health_monitor_node:
+/**/health_monitor_node:
   ros__parameters:
     degradation:
       rules: ["sensor:/livox/lidar=0.5", "sensor:/Odometry=0.5", "tf:*=0.5"]
@@ -97,7 +97,7 @@ The bringup adds the described sensors; the product sets what else to watch, e.g
 file:
 
 ```yaml
-health_monitor_node:
+/**/health_monitor_node:
   ros__parameters:
     sensors:
       topics: ["/camera/color/camera_info:10.0:0.3"]

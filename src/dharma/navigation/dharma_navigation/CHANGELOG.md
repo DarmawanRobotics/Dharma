@@ -72,6 +72,8 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
 
 ### Fixed
 
+- README: the 360° configuration example keys its sections `/**/lidar_sector_node` and
+  `/**/obstacle_avoidance_node`, so it reaches the nodes under any namespace.
 - `test_estop_fails_docking_and_zero_is_published` waits for the zero command instead of reading
   it once the status says FAILED: the two go out on different topics, so under load the status
   could arrive first.
