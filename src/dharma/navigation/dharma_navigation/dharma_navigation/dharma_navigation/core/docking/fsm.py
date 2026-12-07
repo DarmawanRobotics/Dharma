@@ -36,6 +36,7 @@ class Docking(HookPhases):
         self.can_strafe, self.limits = can_strafe, limits
         self.state, self.message = D.IDLE, 'idle'
         self.attempt, self.ticket, self.on_dock = 0, 0, False
+        self.frame = ''  # TF frame of the dock tag, captured when docking is accepted
         self.clock, self.lost = Stopwatch(), Stopwatch()
         self.last_now: float | None = None
         self.anchor: Pose2D | None = None  # where backing off / undocking started
@@ -64,13 +65,13 @@ class Docking(HookPhases):
 
     # ------------------------------------------------------------------ requests
 
-    def dock(self) -> tuple[bool, str]:
-        """Start docking from where the robot is (the dock tag should be in view)."""
+    def dock(self, frame: str) -> tuple[bool, str]:
+        """Start docking onto the tag frame from where the robot is (it should be in view)."""
         if self.state in BUSY:
             return False, f'busy ({self.state.name}): cancel first'
         if self.on_dock or self.state is D.DOCKED:
             return False, 'on the dock: undock first'
-        self.attempt = 1
+        self.attempt, self.frame = 1, frame
         self._begin_attempt('docking: looking for the dock tag')
         return True, 'docking started'
 
@@ -166,7 +167,7 @@ class Docking(HookPhases):
         if self.estimate.goal is not None and self.lost.elapsed == 0.0:
             self._go(D.CENTERING, 'centring on the dock tag')
         elif self.clock.elapsed > self.config.supervision.search_timeout_sec:
-            self._attempt_failed(f'dock tag {self.config.tag.frame} not in view')
+            self._attempt_failed(f'dock tag {self.frame} not in view')
         return Command()
 
     def _centering(self, inputs: DockInputs, pose: Pose2D, dt: float) -> Command:
@@ -258,7 +259,7 @@ class Docking(HookPhases):
     def _tag_lost(self) -> bool:
         if self.lost.elapsed <= self.config.supervision.lost_timeout_sec:
             return False
-        self._attempt_failed(f'dock tag {self.config.tag.frame} lost')
+        self._attempt_failed(f'dock tag {self.frame} lost')
         return True
 
     def _timed_out(self, limit: float, what: str) -> bool:

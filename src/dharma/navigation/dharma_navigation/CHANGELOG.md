@@ -30,7 +30,7 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   person, stood BLOCKED with a gap they pass facing it.
 - Docking and charging: `docking_node` (`docking/dock`, `docking/undock`, `docking/cancel`,
   `docking/status` `DockingStatus`, `docking/goal`). It finds the dock through the dock tag on
-  TF (`tag.frame`, any detector: apriltag_ros, ArUco), centres on the tag's approach line, walks
+  TF (the site's tag with the role dock, see Changed; any detector: apriltag_ros, ArUco), centres on the tag's approach line, walks
   to `goal.distance` in front of it (forward or backing in), checks the pose, calls the robot's
   `hooks.engage` and `hooks.start_charge` Trigger services and, when asked, waits for the
   battery to report charging; undocking calls `hooks.stop_charge`, `hooks.release` and backs
@@ -54,6 +54,13 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Changed
 
+- **Breaking:** the dock tag is the tag that the active site declares with the role `dock`
+  (site design A9): `docking_node` reads it from `site/tags` (`SiteTags`, latched, from the
+  site manager) and the parameter `tag.frame` is gone. `docking/dock` is refused, with a
+  message that names the site, until `site/tags` has arrived, when no site is loaded, and when
+  the site declares no dock tag or more than one. The frame is captured when `docking/dock` is
+  accepted, so a site switch during an attempt does not change it. Migration: give the dock
+  tag `"role": "dock"` in each site's `tags.json` and delete `tag.frame` from the overrides.
 - **Breaking:** `navigation.launch.py` starts `docking_node` only with `docking:=true`; the
   default is false (site design A8: docking is off unless the product turns it on). The
   composition (dharma_bringup) passes the argument explicitly, so a product that docks turns
