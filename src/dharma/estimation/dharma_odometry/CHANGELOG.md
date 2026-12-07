@@ -20,6 +20,11 @@ follow [SemVer](https://semver.org).
   `needs_imu: true` the launch passes `--require-imu` to `wait_still`, which then exits with 2
   instead of starting the estimator unchecked when `imu_topic` is empty; `wait_still:=false`
   starts it unchecked on purpose.
+- `method:=leg_kilo` has no preset (Leg-KILO is to be dropped), so it loses what the defaults
+  gave it: on its own the monitor reports `LOST` until `odom_topic` is set, `wait_still` starts it
+  without the stillness check until `imu_topic` is set, and a restart at the identity pose is no
+  longer seen until `restart.at_origin` is `true`. Set the three in `params_file` (Leg-KILO
+  publishes `/Odometry` and reads the IMU named in its own config).
 
 Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 

@@ -194,7 +194,7 @@ lists these parameters, typed and checked (`console.py`, entry point `dharma.con
 ```bash
 ros2 launch dharma_odometry odometry.launch.py                   # external: monitor only
 ros2 launch dharma_odometry odometry.launch.py method:=fast_lio  # FAST-LIO2
-ros2 launch dharma_odometry odometry.launch.py method:=leg_kilo save_map:=true
+ros2 launch dharma_odometry odometry.launch.py method:=leg_kilo params_file:=my_leg_kilo_params.yaml  # see Leg-KILO
 ros2 topic echo /odometry/status
 ```
 
@@ -242,6 +242,13 @@ It runs in LIO mode with `init_type: 2` (GravityAlignment: the start rotation al
 acceleration with gravity, so `camera_init` has z up; `1` is Identity). KILO mode adds leg
 kinematics, but it needs per-foot contact forces that most robot drivers do not publish. While
 mapping (`save_map:=true`) its backend runs: submaps, loop closure, recording.
+
+Leg-KILO has no preset, and the defaults name no topic, so `method:=leg_kilo` on its own leaves
+the monitor `LOST`. Pass a `params_file` that sets what a preset would: `odom_topic: /Odometry`
+and `restart.at_origin: true` for `odometry_monitor_node` (it publishes `/Odometry` and starts
+over at the identity pose), and `imu_topic` for `odometry_gate` and the monitor (the IMU of
+`config/leg_kilo.yaml`), or `wait_still` starts it at once without the stillness check its LIO
+initialisation needs.
 
 ## Build
 

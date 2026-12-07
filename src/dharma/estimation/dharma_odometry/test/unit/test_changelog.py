@@ -47,3 +47,28 @@ def test_the_defaults_the_changelog_names_are_the_readme_defaults():
 def test_the_changelog_does_not_call_the_preset_unread():
     assert 'presets' in (ROOT / 'launch' / 'odometry.launch.py').read_text()
     assert 'nothing reads it' not in ' '.join(unreleased().split())
+
+
+def methods_without_preset() -> set:
+    text = (ROOT / 'launch' / 'odometry.launch.py').read_text()
+    methods = ast.literal_eval(re.search(r'(?m)^METHODS = (\(.*?\))', text).group(1))
+    presets = ROOT / 'config' / 'presets'
+    return {m for m in methods if m != 'external' and not (presets / f'{m}.yaml').is_file()}
+
+
+def test_the_breaking_entry_names_every_estimator_left_without_a_preset():
+    """An estimator without a preset loses the old defaults: the Breaking entry says so."""
+    breaking = unreleased().split('### Breaking', 1)[1].split('\n### ', 1)[0]
+    missing = {m for m in methods_without_preset() if f'method:={m}' not in breaking}
+    assert not missing, f'the Breaking entry does not name {missing}'
+
+
+def test_the_readme_says_what_an_estimator_without_a_preset_must_set():
+    """The README section of such an estimator names the values the preset would give."""
+    readme = (ROOT / 'README.md').read_text()
+    for method in methods_without_preset():
+        marker = f'`method:={method}`'
+        assert marker in readme, f'the README never names {marker}'
+        section = readme.split(marker, 1)[1].split('\n## ', 1)[0]
+        for name in ('odom_topic', 'imu_topic', 'restart.at_origin'):
+            assert f'`{name}' in section, (method, name)
