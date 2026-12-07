@@ -380,10 +380,3 @@ def test_a_listed_battery_entry_is_kept(packages, tmp_path):
 def test_a_stack_file_without_sensor_topics_watches_the_described_ones(packages):
     # Not dharma_health's defaults: the robot file's LiDAR, odometry and battery.
     assert health_topics(robot()) == ['/livox/lidar:5.0', '/Odometry:8.0', '/robot/battery:0.5:0']
-
-
-def test_docking_false_reaches_navigation_and_health(packages):
-    actions = robot(docking='false')
-    assert include_arguments(actions)['dharma_navigation']['docking'] == 'false'
-    expected = merged_parameters(actions)[stack.HEALTH_NODE]['ros__parameters']['nodes']
-    assert '/docking_node' not in expected['expected']

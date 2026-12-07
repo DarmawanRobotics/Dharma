@@ -24,7 +24,7 @@ versions follow [SemVer](https://semver.org).
   `config/bringup.yaml`, `Options`. In `sim()` the simulator defaults of `site`, `sites_dir` and
   `fiducials` win over the top-level keys; only the `sim:` block changes them.
 
-- `Options.docking` and the launch argument `docking` (default `true`, as today): passed to
+- `Options.docking` and the launch argument `docking` (default `false`, see Changed): passed to
   dharma_navigation's launch, which starts `docking_node` only when it is `true`; health expects
   `/docking_node` only then. A word other than `true`, `false`, `yes`, `no`, `on`, `off`, `1` or
   `0` is an error, not silently `false`.
@@ -106,6 +106,11 @@ versions follow [SemVer](https://semver.org).
   rules. The launch stops when the description does not fit the preset, when the robot file lists
   no LiDAR, and for an estimator without a preset whose outputs the robot file does not write.
   `dharma_health`'s defaults are read under any of their node keys. `sim()` derives nothing.
+
+- **Breaking:** docking is off unless the product turns it on: `Options.docking` and the launch
+  argument `docking` default to `false`, so navigation gets `docking:=false`, no `docking_node`
+  starts and health does not expect it. A product with a dock sets `docking: true` in its
+  `config/bringup.yaml` (or `sim: {docking: true}` for the simulator only).
 
 ### Removed
 

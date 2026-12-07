@@ -15,7 +15,8 @@ def options(**arguments):
 
 
 def test_docking_takes_the_words_of_a_flag():
-    assert options().docking is True
+    assert options().docking is False
+    assert options(docking='on').docking is True
     assert options(docking='off').docking is False
 
 
