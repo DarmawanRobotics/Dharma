@@ -190,7 +190,8 @@ Rules the bringup checks at launch (each stops the launch and names the paramete
   vendor's job.
 - The robot file holds the `/**` section and, for launch-only facts, a `bringup` section; node
   overrides go into the stack file.
-- The `bringup` section holds `urdf` (a string), `launch` and `run` (lists of strings) only.
+- The `bringup` section holds `launch` and `run` (lists of strings) only; a `urdf` field stops
+  the launch, which says it was dropped (dharma_bringup #15, see Frames).
 
 `robot.launch.py` derives package parameters from the description and writes them into the
 merged parameter file, below `config/stack.yaml` and `params_file` (a file that sets one of them
@@ -253,3 +254,9 @@ does not merge: with `multi_topic:=0` it puts every sensor's scans and IMU on th
 (`camera_init`, `body`) and the sensor frames are written in `robot.odometry` and
 `robot.sensors` (see above); until the bringup passes them on, localization and perception read
 their own parameters. The sensor mounts come from the robot's URDF.
+
+The robot model (the URDF, `robot_description` and the static transforms of the sensor mounts)
+is the robot's or vendor's job: the driver or a vendor launch publishes it, and the robot file
+names no URDF file. A `urdf` field in the `bringup` section was planned and is dropped by the
+owner's decision that the stack only receives LiDAR data; `odometry.urdf_frame` still names a
+frame of that model.
