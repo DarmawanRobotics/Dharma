@@ -1,4 +1,5 @@
-# Sensor driver and LiDAR-inertial odometry: vcs import src < external.repos
+# Sensor driver and LiDAR-inertial odometry, opt-in: vcs import src < external.repos
+# (scripts/setup.sh install external).
 # Livox-SDK2 (needed by livox_ros_driver2) is installed by scripts/setup.sh install livox.
 repositories:
   external/livox_ros_driver2:

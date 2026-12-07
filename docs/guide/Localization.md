@@ -39,7 +39,8 @@ again.
 
 A site's map frame is the frame its tags were recorded in: a tag in view puts the robot back on
 that map wherever it starts. Any detector works that puts the tag frames under the camera optical
-frame on TF. The bringup's default (`fiducials:=true`, `fiducials_detector:=aruco`) is
+frame on TF. The template turns them off (`fiducials: false` in `config/bringup.yaml`): a robot
+with a camera and tags sets it to `true`. The bringup's detector (`fiducials_detector:=aruco`) is
 dharma_perception's `aruco_detector_node` on the throttled camera: it detects only the tags the
 active site declares on `site/tags`, that is every tag of the site's `tags.json` with an `id`, a
 `family` (AprilTag or ArUco) and a `size` in metres. `fiducials_detector:=apriltag` starts

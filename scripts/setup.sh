@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 # Check or install what the stack needs on a robot computer, a dev machine or in the dev image.
-# The workspace bootstrap (repos, rosdep, build) lives here; the components of the computer
+# The workspace bootstrap (repos, external, rosdep, build) lives here; the components of the computer
 # (ros, tools, livox, service, timesync, ptp) come from scripts/provision.sh.
 #
 #   scripts/setup.sh                       # same as: check
 #   scripts/setup.sh check [component ...] # status of every (or these) component(s)
 #   scripts/setup.sh install               # install the default components that are missing
-#   scripts/setup.sh install livox build   # only these
+#   scripts/setup.sh install livox external build # only these (a Livox LiDAR, FAST-LIO)
 #   scripts/setup.sh install all           # every component, service included
 #
-# Components: ros tools repos livox rosdep build service timesync ptp
-#   repos    the stack (dharma.repos) and the external packages (external.repos) under src/
+# Components: ros tools repos livox external rosdep build service timesync ptp
+#   repos    the stack (dharma.repos) under src/
+#   external the vendor packages of external.repos (livox_ros_driver2, FAST_LIO) under src/;
+#            not in the default install: livox_ros_driver2 needs the livox component first
 #   rosdep   the system dependencies of every package under src/
 #   build    colcon build of the workspace; the stamp holds the commit of every checkout, so
 #            check asks for a rebuild after the hub or any repository moved
@@ -26,26 +28,34 @@ BUILD_WORKERS="${BUILD_WORKERS:-}"
 BUILD_JOBS="${BUILD_JOBS:-}"
 BUILD_STAMP="$ROOT/install/.build_commit"
 
-ALL=(ros tools repos livox rosdep build service timesync ptp)
-DEFAULT_INSTALL=(tools repos livox rosdep build)
+ALL=(ros tools repos livox external rosdep build service timesync ptp)
+DEFAULT_INSTALL=(tools repos rosdep build)
 SCRIPT=setup.sh
 
 repo_paths() { # the checkout paths of a .repos file
     sed -nE 's/^  ([A-Za-z0-9_./-]+):[[:space:]]*$/\1/p' "$1"
 }
-check_repos() {
+checked_out() { # every checkout of a .repos file under src/, else the missing ones
     local missing=() checkout
-    for checkout in $(repo_paths "$ROOT/dharma.repos") $(repo_paths "$ROOT/external.repos"); do
+    for checkout in $(repo_paths "$1"); do
         [[ -d "$ROOT/src/$checkout/.git" ]] || missing+=("$checkout")
     done
-    [[ ${#missing[@]} -eq 0 ]] && echo "src/: every repository of dharma.repos, external.repos" \
-        && return 0
+    [[ ${#missing[@]} -eq 0 ]] && echo "src/: every repository of $(basename "$1")" && return 0
     echo "not checked out: ${missing[*]}"
     return 1
+}
+check_repos() {
+    checked_out "$ROOT/dharma.repos"
 }
 install_repos() {
     command -v vcs > /dev/null || apt_install python3-vcstool
     vcs import --recursive --skip-existing "$ROOT/src" < "$ROOT/dharma.repos"
+}
+check_external() {
+    checked_out "$ROOT/external.repos"
+}
+install_external() {
+    command -v vcs > /dev/null || apt_install python3-vcstool
     vcs import --recursive --skip-existing "$ROOT/src" < "$ROOT/external.repos"
 }
 

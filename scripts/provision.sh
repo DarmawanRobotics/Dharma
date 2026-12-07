@@ -6,13 +6,13 @@
 #   scripts/provision.sh                       # same as: check
 #   scripts/provision.sh check [component ...] # status of every (or these) component(s)
 #   scripts/provision.sh install               # install the default components that are missing
-#   scripts/provision.sh install livox         # only these
+#   scripts/provision.sh install livox         # only these (Livox-SDK2: a Livox LiDAR only)
 #   scripts/provision.sh install all           # every component, service included
 #
 # Components: ros tools livox service timesync ptp
 #   ros      ROS 2 $ROS_DISTRO from packages.ros.org (ros-base)
 #   tools    colcon, rosdep, vcstool, git, cmake, tmux, the Python packages of the stack
-#   livox    Livox-SDK2 (for livox_ros_driver2)
+#   livox    Livox-SDK2 (for livox_ros_driver2); not in the default install: a Livox LiDAR only
 #   service  a systemd unit running `ros2 launch robot_bringup robot.launch.py` at boot
 #   timesync chrony: the system clock follows TIME_SERVERS and serves the robot's computers in
 #            TIME_ALLOW (scripts/timesync.sh)
@@ -49,7 +49,7 @@ SERVICE_FILE="/etc/systemd/system/$SERVICE_NAME.service"
 ENV_FILE="/etc/$SERVICE_NAME/robot.env"
 
 ALL=(ros tools livox service timesync ptp)
-DEFAULT_INSTALL=(tools livox)
+DEFAULT_INSTALL=(tools)
 SCRIPT=provision.sh
 
 SUDO=$([[ "$(id -u)" -eq 0 ]] && echo "" || echo "sudo")

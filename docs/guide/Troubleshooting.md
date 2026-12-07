@@ -79,10 +79,10 @@ The manual's health chapter has the latency budget in detail.
 
 ## Build and launch
 
-| Symptom                               | Check                                                                                                 |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `colcon test-result` reports 0 tests  | the package needs `extras_require={'test': ['pytest']}`                                               |
-| a node refuses to start               | the log names the parameter and why (range, cross-field check, unknown controller or policy)          |
-| the launch stops on the robot profile | unknown names or out-of-range values in `robot.yaml`                                                  |
-| `ros2 param set` rejected             | out of range, or read-only at runtime (safety values): change the file and restart                    |
-| `livox_ros_driver2` missing           | perception publishes BLOCKED scans; build the external repos (`scripts/setup.sh install livox repos`) |
+| Symptom                               | Check                                                                                                          |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `colcon test-result` reports 0 tests  | the package needs `extras_require={'test': ['pytest']}`                                                        |
+| a node refuses to start               | the log names the parameter and why (range, cross-field check, unknown controller or policy)                   |
+| the launch stops on the robot profile | unknown names or out-of-range values in `robot.yaml`                                                           |
+| `ros2 param set` rejected             | out of range, or read-only at runtime (safety values): change the file and restart                             |
+| `livox_ros_driver2` missing           | perception publishes BLOCKED scans; build the external repos (`scripts/setup.sh install livox external build`) |
