@@ -251,7 +251,8 @@ def check_sim_docking(bringup_file: Path, files: list[str]) -> None:
     """Fail when the simulator docks without a charging confirmation (files merged in order)."""
     if not sim_docking(bringup_file):
         return  # a product may leave docking off on the simulator
-    params = bringup.merge_files(files)[stack.DOCKING_NODE]['ros__parameters']
+    section = bringup.merge_files(files)[stack.DOCKING_NODE]['ros__parameters']
+    params = bringup.flatten(section)  # 'a.b' and 'a: {b}' are one parameter to rcl
     assert params['charge.confirm_timeout_sec'] > 0  # the simulated battery reports charging
 
 
