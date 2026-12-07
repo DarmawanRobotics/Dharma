@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>dharma_navigation</name>
-  <version>0.2.0</version>
+  <version>0.3.0</version>
   <description>Dharma navigation: A* planner on the site map with an oriented footprint check and replanning, route loader, path follower (six controllers, path shift, stop points, pause reasons, safety supervisor) and reactive obstacle avoidance.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
