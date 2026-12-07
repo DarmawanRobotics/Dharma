@@ -146,9 +146,3 @@ def test_ctrl_c_during_the_run_still_sends_zero_writes_the_run_and_shuts_down(wo
         brake.drive(args(tmp_path))
     assert moving(w) and w.sent[-1][1] == 0.0
     assert w.shut and (tmp_path / 'run.csv').exists()
-
-
-def test_the_guide_says_when_drive_refuses_or_aborts():
-    text = ' '.join((ROOT / 'docs/guide/Robot-Profile.md').read_text(encoding='utf-8').split())
-    for fact in ('no Odometry', f'{brake.ODOM_WAIT_SEC:g} s', 'stale', 'Ctrl-C'):
-        assert fact in text, fact

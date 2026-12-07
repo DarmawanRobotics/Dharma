@@ -5,8 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 import re
 
-from _changelog import newest
-
 ROOT = Path(__file__).resolve().parents[2]
 NAME = re.compile(r'leg[ _-]?kilo', re.IGNORECASE)
 # What the hub ships or documents today; the changelog, the built PDF and the paper's related
@@ -36,9 +34,3 @@ def test_nothing_shipped_names_leg_kilo():
         if NAME.search(p.read_text(encoding='utf-8', errors='ignore'))
     ]
     assert named == []
-
-
-def test_the_changelog_says_leg_kilo_is_gone_from_the_hub():
-    text = ' '.join((ROOT / 'CHANGELOG.md').read_text(encoding='utf-8').split())
-    unreleased = newest(text, ' ## [')
-    assert 'The hub no longer names Leg-KILO' in unreleased

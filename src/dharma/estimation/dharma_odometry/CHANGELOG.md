@@ -40,6 +40,11 @@ follow [SemVer](https://semver.org).
 
 ### Changed
 
+- The tests check behaviour, not prose: `test/unit/test_changelog.py` is now
+  `test/unit/test_shipped.py` without its CHANGELOG checks, and `test/unit/test_docs.py`, which
+  read the README, is gone. The defaults it stood for (`method` `external`, an empty
+  `odom_topic`) are checked in `test/ros/test_launch.py`, which now also checks that the launch
+  reads the method's preset.
 - `odometry.launch.py` starts the estimator its method's descriptor names instead of branching on
   `fast_lio`. `fast_lio` and `external` start the same nodes with the same parameters and
   defaults (`external` stays the default, `$ODOMETRY` still sets it), the preset comes from the

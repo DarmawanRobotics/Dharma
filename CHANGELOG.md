@@ -71,6 +71,15 @@ versions follow [SemVer](https://semver.org).
   component `livox`, and the packages of `external.repos` (livox_ros_driver2, FAST_LIO) the new
   opt-in component `external` of `scripts/setup.sh`; `repos` imports `dharma.repos` only. A robot
   with a Livox LiDAR or FAST-LIO runs `scripts/setup.sh install livox external build`.
+- The tests check behaviour in the code and config, not the wording of a CHANGELOG, a README, a
+  guide or the manual. Why: CI broke at the 0.3.0 release because tests read an empty
+  `[Unreleased]`. Removed: `scripts/test/_changelog.py` and its test `test_changelog_newest.py`,
+  `test_changelog_node_sections.py`, `test_guide_dock_tag.py`, `test_guide_fiducials.py`,
+  `test_guide_safety.py`, `test_guide_simulation.py` and `test_remote_avoidance_docs.py`, and the
+  doc checks of `test_robot_profile_guide.py` (now `test_robot_file.py`), `test_no_leg_kilo.py`,
+  `test_brake_drive.py`, `test_brake_test.py` and `test_ci_dev_image.py`. The behaviour they
+  stood for is tested in the packages; the removed `tag.frame` of `docking_node` is checked in
+  the new `scripts/test/test_docking_tag.py`.
 
 ## [0.3.0] - 2026-12-07
 

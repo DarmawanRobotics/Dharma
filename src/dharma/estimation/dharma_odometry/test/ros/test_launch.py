@@ -223,6 +223,13 @@ def test_fast_lio_preset_is_installed():
     assert (Path(get_package_share_directory('dharma_odometry')) / PRESET).is_file()
 
 
+def test_the_estimator_preset_follows_the_defaults(launch_module):
+    """The launch reads the method's preset: it comes right after the package defaults."""
+    files = launch_module.parameter_files(args(method='fast_lio'))
+    assert files[0] == str(ROOT / 'config' / 'odometry_params.yaml')
+    assert len(files) == 2 and Path(files[1]).parts[-3:] == PRESET.parts
+
+
 def test_fast_lio_preset_names_only_known_parameters(launch_module):
     """The preset names FAST-LIO's facts with keys the bringup, the profile and the nodes know."""
     from dharma_odometry.core.config import MonitorConfig

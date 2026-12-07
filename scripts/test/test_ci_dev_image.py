@@ -174,11 +174,3 @@ def test_the_container_starts_without_the_desktop():
     assert str(job()['env']['VNC']) == '0'
     base = yaml.safe_load((ROOT / 'compose.yaml').read_text(encoding='utf-8'))
     assert base['services']['dev-jazzy']['environment']['VNC'] == '${VNC:-1}'
-
-
-@pytest.mark.parametrize('doc', ['README.md', 'docs/guide/New-Product-from-Template.md'])
-def test_the_docs_say_what_dev_image_costs_and_that_its_tests_do_not_block(doc):
-    """A product inherits dev-image: its first run builds the image and the whole stack."""
-    text = ' '.join((ROOT / doc).read_text(encoding='utf-8').split())
-    for fact in ('`dev-image`', 'minutes', 'non-blocking'):
-        assert fact in text, fact

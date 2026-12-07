@@ -163,21 +163,6 @@ def test_the_demo_run_of_the_simulator_body_has_the_values_it_was_given(tmp_path
     assert b.distance == pytest.approx(b.model_distance, abs=0.02)
 
 
-@pytest.mark.parametrize(
-    'page',
-    [
-        'README.md',
-        'docs/README.md',
-        'docs/guide/Robot-Profile.md',
-        'docs/manual/chapters/configuration.tex',
-    ],
-)
-def test_the_documentation_names_the_tool_where_it_is(page):
-    text = (ROOT / page).read_text(encoding='utf-8')
-    assert 'scripts/brake_test.py' in text
-    assert 'manual/tools/brake_test.py' not in text
-
-
 def test_the_ci_job_that_runs_this_file_installs_numpy():
     workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8'))
     runs = [step.get('run', '') for step in workflow['jobs']['scripts']['steps']]
