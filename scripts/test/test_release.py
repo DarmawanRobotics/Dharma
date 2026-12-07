@@ -66,7 +66,7 @@ def test_the_hub_has_every_version_where_the_release_looks():
     for name, _ in release.DOC_PATTERNS:
         assert name in changed, f'{name}: the release no longer finds the version there'
     assert 'src/dharma/core/dharma_utils/dharma_utils/__init__.py' in changed
-    assert 'src/dharma/navigation/dharma_navigation/dharma_control/setup.py' in changed
+    assert 'src/dharma/navigation/dharma_control/setup.py' in changed
     assert not any(path.startswith('src/robot_bringup') for path in changed)
 
 

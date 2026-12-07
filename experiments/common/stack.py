@@ -12,8 +12,8 @@ PACKAGES = (
     'dharma_sim',
     'dharma_perception',
     'dharma_localization',
-    'dharma_navigation/dharma_navigation',
-    'dharma_navigation/dharma_control',
+    'dharma_navigation',
+    'dharma_control',
 )
 
 

@@ -3,6 +3,9 @@
 All notable changes to dharma_navigation. Format: [Keep a Changelog](https://keepachangelog.com), versions
 follow [SemVer](https://semver.org).
 
+Up to 0.3.0 this was the changelog of the repository that held dharma_navigation and
+dharma_control, so entries before 0.4.0 cover dharma_control too.
+
 ## [Unreleased]
 
 ### Added

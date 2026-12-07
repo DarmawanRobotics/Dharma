@@ -3,9 +3,9 @@
 
 # scripts/changed_packages.py [--root DIR] [path ...]   (no path: one path per line on stdin)
 # A path belongs to the package whose folder (the one with package.xml) holds it, the nearest
-# one for nested packages. A change of a file that every package reads (ruff.toml: the style
-# tests check against it) touches every package. Other paths (docs, scripts, the hub
-# CHANGELOG) touch none. Python 3.8, no ROS.
+# one when a package folder holds another. A change of a file that every package reads
+# (ruff.toml: the style tests check against it) touches every package. Other paths (docs,
+# scripts, the hub CHANGELOG) touch none. Python 3.8, no ROS.
 
 from __future__ import annotations
 

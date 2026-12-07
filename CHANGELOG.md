@@ -40,6 +40,12 @@ versions follow [SemVer](https://semver.org).
   release was 14 version bumps and 14 tags. Now one pull request, one CI and one tag. The old
   repositories are archived (read-only). Their tags are kept as `dharma_<repo>/vX.Y.Z`; the
   branches that never reached main as `archive/dharma_<repo>/<branch>`.
+- One folder per package: `src/dharma/navigation/dharma_navigation/` held the old repository
+  with two packages, so the module path was `navigation/dharma_navigation/dharma_navigation/`
+  `dharma_navigation/`. `dharma_navigation` and `dharma_control` are now
+  `src/dharma/navigation/dharma_navigation` and `src/dharma/navigation/dharma_control`, each with
+  its own README, CHANGELOG and LICENSE like every other package; the repository README is folded
+  into the `dharma_navigation` README and the repository CHANGELOG is the `dharma_navigation` one.
 - One lint configuration and one CI at the root; `tooling/`, `scripts/sync_tooling.sh` and the
   per-package copies are gone. CI builds and tests every package on Foxy, Humble and Jazzy and
   clones nothing, so the `DHARMA_TOKEN` secret and its job are gone.

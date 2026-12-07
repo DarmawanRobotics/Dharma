@@ -1,4 +1,23 @@
+<div align="center">
+
 # dharma_control
+
+**The control mux: the only publisher of the robot's `cmd_vel`, with AUTO and REMOTE sources, a
+speed envelope, a protective field on the 360° safety scan and a latched e-stop.**
+
+[![CI](https://github.com/DarmawanRobotics/Dharma/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/Dharma/actions/workflows/ci.yml)
+[![ROS 2](https://img.shields.io/badge/ROS%202-Foxy%20%7C%20Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
+[![Ubuntu](https://img.shields.io/badge/Ubuntu-20.04%20%7C%2022.04%20%7C%2024.04-E95420?logo=ubuntu&logoColor=white)](https://ubuntu.com/server)
+![Python](https://img.shields.io/badge/Python-3.8%20%7C%203.10%20%7C%203.12-3776AB?logo=python&logoColor=white)
+[![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+
+[Pipeline](#pipeline) · [Topics and services](#topics-and-services) · [Parameters](#parameters) ·
+[Launch](#launch) · [Build](#build)
+
+</div>
+
+---
 
 The control mux: the **only** node that publishes the robot's `cmd_vel`. It arbitrates
 navigation (AUTO) and one operator source (REMOTE), keeps every command inside the robot's speed
@@ -155,7 +174,7 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
 ## Parameters
 
 All read-only at runtime; defaults and docs in [config/control_params.yaml](config/control_params.yaml).
-The Dharma console's menuconfig ([dharma_console](../../../system/dharma_console))
+The Dharma console's menuconfig ([dharma_console](../../system/dharma_console))
 lists them too (`console.py`, entry point `dharma.console`).
 
 | Parameter                                                                            | Default                 |                                                                                                                                         |
@@ -230,3 +249,37 @@ A set `use_sim_time` wins over every file. On Foxy, one file must not name the m
 ```bash
 colcon test --packages-select dharma_control && colcon test-result --verbose
 ```
+
+## Build
+
+Needs [`dharma_utils`](../../core/dharma_utils) and
+[`dharma_interfaces`](../../core/dharma_interfaces), in the same workspace.
+
+```bash
+cd Dharma                          # the hub workspace: the stack is in src/dharma
+rosdep install --from-paths src --ignore-src -y
+colcon build --packages-up-to dharma_control
+colcon test --packages-select dharma_control && colcon test-result --verbose
+```
+
+## Dharma
+
+Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one folder per part in the hub:
+[utils](../../core/dharma_utils) ·
+[interfaces](../../core/dharma_interfaces) ·
+[odometry](../../estimation/dharma_odometry) ·
+[localization](../../estimation/dharma_localization) ·
+[perception](../../perception/dharma_perception) ·
+[mapping](../../estimation/dharma_mapping) ·
+[navigation](../dharma_navigation) ·
+**control** ·
+[health](../../system/dharma_health) ·
+[console](../../system/dharma_console) ·
+[rviz](../../tools/dharma_rviz) ·
+[sim](../../tools/dharma_sim).
+
+A robot product carries a Dharma release in its `src/dharma` (`scripts/update_stack.sh <tag>`)
+and passes its robot values in its own parameter files, on top of the package defaults in
+`config/`. Releases follow SemVer, see [CHANGELOG.md](CHANGELOG.md).
+
+dharma_control is released under the [Apache License 2.0](LICENSE).

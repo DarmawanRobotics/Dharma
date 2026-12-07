@@ -29,7 +29,7 @@ def _changelog_sections(text: str) -> list[tuple[str, set[str]]]:
 
 
 def test_released_versions_repeat_no_unreleased_entry():
-    text = (ROOT.parent / 'CHANGELOG.md').read_text()
+    text = (ROOT / 'CHANGELOG.md').read_text()
     sections = _changelog_sections(text)
     unreleased = next(bullets for heading, bullets in sections if 'Unreleased' in heading)
     copies = [

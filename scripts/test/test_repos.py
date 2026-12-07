@@ -10,7 +10,7 @@ LAYERS = {
     'core': {'dharma_interfaces', 'dharma_utils'},
     'estimation': {'dharma_localization', 'dharma_mapping', 'dharma_odometry'},
     'perception': {'dharma_perception'},
-    'navigation': {'dharma_navigation'},
+    'navigation': {'dharma_navigation', 'dharma_control'},
     'system': {'dharma_bridge', 'dharma_bringup', 'dharma_console', 'dharma_health'},
     'tools': {'dharma_rviz', 'dharma_sim'},
 }
@@ -21,11 +21,18 @@ def test_every_folder_is_in_its_layer():
     assert found == LAYERS
 
 
-def test_every_folder_holds_a_package_or_its_packages():
+def test_every_folder_is_one_package_of_that_name():
     for layer, names in LAYERS.items():
         for name in names:
-            folder = STACK / layer / name
-            assert list(folder.glob('package.xml')) or list(folder.glob('*/package.xml')), folder
+            manifest = STACK / layer / name / 'package.xml'
+            assert f'<name>{name}</name>' in manifest.read_text(), manifest
+
+
+def test_every_package_has_its_own_readme_changelog_and_license():
+    missing = [str(STACK / layer / name / file) for layer in LAYERS for name in LAYERS[layer]
+               for file in ('README.md', 'CHANGELOG.md', 'LICENSE')
+               if not (STACK / layer / name / file).is_file()]  # fmt: skip
+    assert missing == []
 
 
 def test_no_stack_package_carries_its_own_tooling():

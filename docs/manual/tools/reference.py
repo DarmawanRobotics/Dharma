@@ -22,8 +22,8 @@ ROOTS = [
     'dharma_localization',
     'dharma_perception',
     'dharma_mapping',
-    'dharma_navigation/dharma_navigation',
-    'dharma_navigation/dharma_control',
+    'dharma_navigation',
+    'dharma_control',
     'dharma_health',
     'dharma_sim',
 ]

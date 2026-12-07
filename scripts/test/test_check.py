@@ -31,11 +31,10 @@ def package(root: Path, folder: str, name: str) -> None:
 
 @pytest.fixture
 def tree(tmp_path):
-    """A hub with a plain, a nested, a renamed, an ignored and a third-party package."""
-    nav = 'src/dharma/navigation/dharma_navigation'
+    """A hub with a plain, two grouped, a renamed, an ignored and a third-party package."""
     package(tmp_path, 'src/dharma/core/dharma_utils', 'dharma_utils')
-    package(tmp_path, f'{nav}/dharma_navigation', 'dharma_navigation')
-    package(tmp_path, f'{nav}/dharma_control', 'dharma_control')
+    package(tmp_path, 'src/drivers/arm_driver', 'arm_driver')  # a folder that holds two
+    package(tmp_path, 'src/drivers/base_driver', 'base_driver')
     package(tmp_path, 'src/my_bringup', 'robot_bringup')  # the folder is not the name
     package(tmp_path, 'src/ignored', 'ignored')
     (tmp_path / 'src/ignored/COLCON_IGNORE').write_text('')
@@ -50,7 +49,7 @@ def touched(tree: Path, *paths: str) -> list:
 
 def test_finds_every_package_under_src(tree):
     assert sorted(cp.find_packages(tree).values()) == [
-        'dharma_control', 'dharma_navigation', 'dharma_utils', 'fast_lio', 'robot_bringup',
+        'arm_driver', 'base_driver', 'dharma_utils', 'fast_lio', 'robot_bringup',
     ]  # fmt: skip
 
 
@@ -60,12 +59,11 @@ def test_a_file_belongs_to_its_package(tree):
     assert touched(tree, 'src/my_bringup/config/robot.yaml') == ['robot_bringup']
 
 
-def test_nested_packages_are_told_apart(tree):
-    nav = 'src/dharma/navigation/dharma_navigation'
-    assert touched(tree, f'{nav}/dharma_control/dharma_control/mux.py') == ['dharma_control']
-    assert touched(tree, f'{nav}/dharma_navigation/test/test_style.py') == ['dharma_navigation']
-    # the folder that holds both is no package: its CHANGELOG builds nothing
-    assert touched(tree, f'{nav}/CHANGELOG.md') == []
+def test_grouped_packages_are_told_apart(tree):
+    assert touched(tree, 'src/drivers/arm_driver/arm_driver/node.py') == ['arm_driver']
+    assert touched(tree, 'src/drivers/base_driver/test/test_style.py') == ['base_driver']
+    # the folder that holds both is no package: its README builds nothing
+    assert touched(tree, 'src/drivers/README.md') == []
 
 
 def test_paths_outside_packages_touch_none(tree):
@@ -75,7 +73,7 @@ def test_paths_outside_packages_touch_none(tree):
 
 def test_ruff_config_touches_every_package_but_third_party(tree):
     assert touched(tree, 'ruff.toml') == [
-        'dharma_control', 'dharma_navigation', 'dharma_utils', 'robot_bringup',
+        'arm_driver', 'base_driver', 'dharma_utils', 'robot_bringup',
     ]  # fmt: skip
 
 
@@ -85,7 +83,7 @@ def test_deleted_paths_still_count(tree):
 
 def test_the_hub_maps_its_own_layout():
     packages = cp.find_packages(ROOT)
-    assert packages['src/dharma/navigation/dharma_navigation/dharma_control'] == 'dharma_control'
+    assert packages['src/dharma/navigation/dharma_control'] == 'dharma_control'
     assert packages['src/robot_bringup'] == 'robot_bringup'
     assert sum(folder.startswith('src/dharma/') for folder in packages) == 14
 
