@@ -155,7 +155,8 @@ class PlannerNode(DharmaNode):
                 self.costmap_pub.publish(conv.costmap_msg(costmap, self.robot.frames.map, stamp))
         checker = FootprintChecker(costmap, footprint, cfg.costmap.margin)
         plan = Planner(costmap, checker, cfg.search).plan(pose, goal)
-        check = (footprint, pose, plan.waypoints, unseen, self.start_length())
+        margin = cfg.blind.turn_margin_m
+        check = (footprint, pose, plan.waypoints, unseen, self.start_length(), margin)
         if plan.ok and unseen is not None and starts_unseen(*check):
             return Plan(False, 'the path starts toward sectors without data (blind)')
         return plan

@@ -9,6 +9,7 @@ import pytest
 from rig import ROBOT, Rig, S, darken, is_zero, sector_scan
 from sim import noisy_route, route_of, straight_route
 
+from dharma_navigation.core.config.blind import BlindConfig
 from dharma_navigation.core.config.follower import FollowerConfig, SafetyConfig
 from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.core.follower.guard import MotionGuard
@@ -17,6 +18,7 @@ from dharma_navigation.core.scan import SectorScanData
 
 REAR = (135.0, 225.0)  # a 270 deg scanner sees everything but the rear quarter
 GUARD = MotionGuard(ROBOT, SafetyConfig())
+STRICT = MotionGuard(ROBOT, SafetyConfig(), 0.0)  # no turn may swing the body into a blind sector
 
 
 def scan_input(unseen, sectors: int = 72) -> ScanInput:
@@ -63,7 +65,8 @@ def test_a_forward_arc_away_from_a_blind_rear_keeps_its_turn():
 def test_a_blind_rear_never_leaves_a_route_with_a_corner(controller):
     """The turn the route needs is never dropped while the robot drives on off the route."""
     route = route_of(noisy_route([(0, 0), (3, 0), (3, 3)], noise=0.0))
-    rig = Rig(route, FollowerConfig(require_localization=False), controller=controller)
+    config = FollowerConfig(require_localization=False, blind=BlindConfig(turn_margin_m=0.0))
+    rig = Rig(route, config, controller=controller)
     rig.sectors, rig.unseen = 72, REAR
     assert rig.follower.start(rig.pose)[0]
     worst = 0.0
@@ -111,8 +114,8 @@ def test_turning_toward_a_blind_sector_is_refused():
     """Front-left blind beyond the corner: turning left sweeps the corner into it, right not."""
     corner = math.degrees(math.atan2(ROBOT.footprint.half_width, ROBOT.footprint.front))
     unseen = (corner + 3.0, corner + 40.0)
-    assert guarded(Command(0.0, 0.0, 0.5), unseen).wz == 0.0
-    assert guarded(Command(0.0, 0.0, -0.5), unseen).wz == pytest.approx(-0.5)
+    assert guarded(Command(0.0, 0.0, 0.5), unseen, STRICT).wz == 0.0
+    assert guarded(Command(0.0, 0.0, -0.5), unseen, STRICT).wz == pytest.approx(-0.5)
 
 
 def test_an_arc_into_a_blind_sector_is_refused():
@@ -121,5 +124,5 @@ def test_an_arc_into_a_blind_sector_is_refused():
     arc = Command(-0.6, 0.0, -0.6)
     scan = scan_input(unseen)
     assert GUARD.limit(arc, scan.guard_points, False).command == arc
-    assert is_zero(guarded(arc, unseen))
-    assert guarded(Command(-0.6), unseen) == Command(-0.6)  # straight back passes it
+    assert is_zero(guarded(arc, unseen, STRICT))
+    assert guarded(Command(-0.6), unseen, STRICT) == Command(-0.6)  # straight back passes it

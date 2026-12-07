@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from dharma_navigation.core.config.blind import BlindConfig
 from dharma_navigation.core.config.loader import ProcessingConfig
 from dharma_navigation.core.config.shift import BacktrackConfig, DetourConfig, PathShiftConfig
 from dharma_utils.config import nested, param
@@ -257,6 +258,7 @@ class FollowerConfig:
     )
     speed: SpeedConfig = nested(SpeedConfig)
     safety: SafetyConfig = nested(SafetyConfig)
+    blind: BlindConfig = nested(BlindConfig)
     path_shift: PathShiftConfig = nested(PathShiftConfig)
     detour: DetourConfig = nested(DetourConfig)
     backtrack: BacktrackConfig = nested(BacktrackConfig)

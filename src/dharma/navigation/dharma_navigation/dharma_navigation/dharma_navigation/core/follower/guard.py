@@ -7,9 +7,11 @@ import math
 
 import numpy as np
 
+from dharma_navigation.core.config.blind import TURN_MARGIN_M
 from dharma_navigation.core.config.follower import SafetyConfig
 from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.core.follower.state import ScanInput
+from dharma_navigation.core.planning.blind import covers
 from dharma_navigation.core.separation import separation_speed
 from dharma_navigation.core.sweep import swept_clearance
 from dharma_utils.math import Pose2D
@@ -32,9 +34,10 @@ class Guarded:
 class MotionGuard:
     """Limit commands by the safety scan."""
 
-    def __init__(self, robot: RobotProfile, config: SafetyConfig):
+    def __init__(self, robot: RobotProfile, config: SafetyConfig, turn_margin=TURN_MARGIN_M):
         self.robot = robot
         self.config = config
+        self.turn_margin = turn_margin  # m a turn may swing the body into unseen directions
         self.lateral_margin = config.lateral_margin
 
     def allowed_speed(self, clearance: float, margin: float | None = None) -> float:
@@ -68,7 +71,7 @@ class MotionGuard:
         )
 
     def sweeps(self, command: Command, points: np.ndarray) -> bool:
-        """Return True when the body, braking from command on its arc, covers a point."""
+        """Return True when the body, braking from command on its arc, enters an unseen point."""
         lim = self.robot.limits
         speed, turn = math.hypot(command.vx, command.vy), abs(command.wz)
         if len(points) == 0 or (speed <= 1e-6 and turn <= 1e-6):
@@ -77,9 +80,11 @@ class MotionGuard:
         horizon = lim.reaction_time + max(speed / lim.max_decel, turn / lim.max_yaw_accel) / 2.0
         dt = horizon / ARC_STEPS
         step, pose = Pose2D(command.vx * dt, command.vy * dt, command.wz * dt), Pose2D(0, 0, 0)
+        heading = (command.vx, command.vy) if speed > 1e-6 else (0.0, 0.0)
         for _ in range(ARC_STEPS):
             pose = pose @ step
-            if np.any(self.robot.footprint.contains(pose.inverse().apply(points))):
+            local = pose.inverse().apply(points)
+            if covers(self.robot.footprint, local, heading, self.turn_margin):
                 return True
         return False
 

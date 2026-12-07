@@ -45,7 +45,7 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps):
         self.pauses = PauseReasons()
         self.supervisor = Supervisor(config)
         self.shaper = CommandShaper(robot, config.speed.smoothing)
-        self.guard = MotionGuard(robot, config.safety)
+        self.guard = MotionGuard(robot, config.safety, config.blind.turn_margin_m)
         self.approach = FinalApproach(config.approach, robot.can_strafe)
         self.inspection = Inspection()
         self.tracker: Tracker | None = None

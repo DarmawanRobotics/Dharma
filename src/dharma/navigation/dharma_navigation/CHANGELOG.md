@@ -75,6 +75,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
   whole command is checked against them, so a forward arc keeps its turn; a command whose arc
   enters one stops as a whole. The control mux still stops AUTO on such a scan (field `BLIND`);
   that is a change of its own.
+- AUTO turning with a blind rear (owner decision 2026-12-07, option A): a turn may swing the
+  body into a sector without data by at most `blind.turn_margin_m` (new, 0.10 m, on
+  `path_follower_node` and `planner_node`); beyond it the motion is refused. The side of the
+  body that leads the translation never enters one, so with a blind rear a robot still refuses
+  to back up but now turns in place, and a holonomic robot turns round the corner of a route
+  instead of stopping there `BLOCKED`. `0.0` keeps the strict rule.
 - **Breaking:** `path_follower_node` and `docking_node` refuse to start on a robot nobody
   measured (S1). They declare the robot profile with `declare_robot(measured=True)`
   (dharma_utils): when the robot parameters leave out `robot.base_height`,

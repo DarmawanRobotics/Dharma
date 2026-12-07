@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from dharma_navigation.core.config.blind import BlindConfig
 from dharma_utils.config import nested, param
 
 
@@ -77,6 +78,7 @@ class PlannerConfig:
     costmap: CostmapConfig = nested(CostmapConfig)
     search: SearchConfig = nested(SearchConfig)
     monitor: MonitorConfig = nested(MonitorConfig)
+    blind: BlindConfig = nested(BlindConfig)
     use_live_obstacles: bool = param(True, doc='replans see the obstacles of the safety scan')
     scan_timeout_sec: float = param(
         1.0, min=0.05, max=10.0, unit='s', live=False, doc='older safety scans are ignored'

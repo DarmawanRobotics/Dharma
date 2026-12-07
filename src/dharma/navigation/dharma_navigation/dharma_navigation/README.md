@@ -82,8 +82,10 @@ or `AvoidancePolicy` (with a `Config` dataclass) and register it under the entry
    without data in every sector, is never read as clear (the goal fails). With only some
    sectors without data (a 270° scanner, one of two lidars silent) the replan goes on, but a
    path whose first stopping distance at full speed (`robot.limits`) would take the body,
-   turns included, into a direction without data is refused (the goal fails). A replan waits up to `pose_wait_sec` for a fresh robot
-   pose, as `go_to` does. Every failure after `set_path` stops the follower.
+   turns included, into a direction without data is refused (the goal fails), by the rule of
+   the follower: a turn may swing the body up to `blind.turn_margin_m` into one. A replan waits
+   up to `pose_wait_sec` for a fresh robot pose, as `go_to` does. Every failure after
+   `set_path` stops the follower.
 5. `planner/cancel` has its own callback group and is never blocked by a plan in progress; a
    cancel flag is checked between planning, `set_path` and `start`. `planner/plan` previews a
    plan without moving. The robot pose is used only when TF is younger than `tf_timeout_sec`;
@@ -226,10 +228,13 @@ follower starts over on a new route from where the robot is.
   them stops: a robot whose rear is not seen drives forward and refuses to back up. They do not
   limit the speed or the turn on their own: only the braking arc of the whole command (driving
   and turning together) counts, and a command whose arc would take the body into one stops as a
-  whole, since a slower one would still creep into it. A forward arc keeps its turn while the
-  rear corners stay clear of a blind rear; turning in place swings the corners of a rectangular
-  body into it, so such a robot does not turn in place there. With no sector with data the scan
-  is blind.
+  whole, since a slower one would still creep into it. The side of the body that leads the
+  translation (the rear when reversing, the left side when moving left) never enters such a
+  direction; elsewhere a turn may swing the body, its corners above all, up to
+  `blind.turn_margin_m` (0.10 m, per robot) into it. So with a blind rear a robot drives
+  forward, turns in place and keeps the turn of a forward arc, but refuses to back up, even by
+  less than the margin. With `blind.turn_margin_m: 0.0` no turn may swing the body into it, and
+  a rectangular robot does not turn in place there. With no sector with data the scan is blind.
 - **Command shaper**: robot envelope (x and y scaled together, `vy = 0` for diff robots),
   smoothing of yaw rate and sideways speed, slew limits from `robot.limits`, non-finite -> 0.
 
@@ -449,7 +454,7 @@ unit and range of every parameter. Values are validated at start and on every `r
 (out of range, inconsistent or unknown controller / policy names are rejected with a reason);
 safety values (`safety.stop_margin`, `safety.yaw_margin_deg`, `safety.lateral_margin`,
 `safety.human_speed`, `safety.pass_margin`, the TF / scan / avoidance timeouts, the hook service names,
-`control_rate`, `control_node`) are read-only at runtime.
+`blind.turn_margin_m`, `control_rate`, `control_node`) are read-only at runtime.
 
 The same parameters, typed and checked, are in the Dharma console's menuconfig
 ([dharma_console](https://github.com/DarmawanRobotics/dharma_console)): `console.py` lists the
@@ -490,6 +495,7 @@ nodes with the configurations they declare (entry point `dharma.console`).
 | `loop_route`, `low_battery`, `critical_battery`                              | false, 0.2, 0.1    |                                                                                                         |
 | `battery_scale`                                                              | 1.0                | `battery` percentage times this is 0..1 (0..100: 0.01)                                                  |
 | `pose_wait_sec`                                                              | 2                  | s, `navigation/start` waits for the robot pose                                                          |
+| `blind.turn_margin_m`                                                        | 0.10               | m a turn may swing the body into a direction without data (per robot, same on `planner_node`)           |
 
 | `planner_node`                                                                 | Default       |     |
 | ------------------------------------------------------------------------------ | ------------- | --- |
@@ -497,6 +503,7 @@ nodes with the configurations they declare (entry point `dharma.console`).
 | `search.goal_tolerance`, `search.start_escape`                                 | 0.5, 1.0      | m   |
 | `monitor.arrival_tolerance`, `monitor.replan_after_sec`, `monitor.max_replans` | 0.35, 3.0, 5  |     |
 | `use_live_obstacles`, `tf_timeout_sec`, `pose_wait_sec`                        | true, 0.5, 2  |     |
+| `blind.turn_margin_m`                                                          | 0.10          | m   |
 
 `path_loader_node`: `sites_dir` (`dharma_utils.io.SITES_DIR`, `~/dharma/map`), `route`,
 `remember_file`, `process`, `processing.*`. `obstacle_avoidance_node`: `policy` (`vfh`), `shared.safe_distance`,
