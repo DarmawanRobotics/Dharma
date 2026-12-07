@@ -17,6 +17,9 @@ follow [SemVer](https://semver.org).
 
 ### Changed
 
+- README: Build describes the code layout (pure `core/`, thin `DharmaNode` wrappers), moved from
+  the removed `docs/README.md`.
+- The short `docs/README.md` is removed: it repeated this README, whose header no longer links it.
 - Breaking: nothing is watched by default. `sensors.topics` is empty and `degradation.rules` is
   only `tf:*=0.5`, in the dataclasses and in `config/health_params.yaml`: the defaults named a
   Livox topic and the FAST-LIO odometry topic, which most robots do not have. The Dharma bringup

@@ -39,6 +39,11 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- The nine package `docs/README.md` files (dharma_localization, dharma_mapping, dharma_odometry,
+  dharma_navigation, dharma_perception, dharma_bridge, dharma_health, dharma_rviz, dharma_sim) are
+  removed. They repeated the package README; what only they said (the code layout, where
+  parameters are documented) is now in the package README, and the README headers no longer link
+  them.
 - `make -C docs reference` (`docs/manual/tools/reference.py`) finds the packages by their
   `package.xml` under `src/` (the default; `SRC` or `--src` names another folder) instead of a
   fixed list of folders in separate checkouts next to the hub, which the stack no longer has. The

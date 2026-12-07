@@ -7,6 +7,9 @@ follow [SemVer](https://semver.org).
 
 ### Changed
 
+- README: the Parameters section names `core/config.py` as the reference of every parameter (from
+  the removed `docs/README.md`).
+- The short `docs/README.md` is removed: it repeated this README, whose header no longer links it.
 - **Breaking:** no estimator frames, IMU topic or cloud topic in the defaults. `lio_odom_frame`,
   `lio_body_frame`, `imu_frame`, `leveling.imu_topic` and `scan_match.cloud_topic` default to
   `""` (they were `camera_init`, `body`, `livox_imu_frame`, `livox/imu` and

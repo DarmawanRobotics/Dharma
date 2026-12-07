@@ -20,6 +20,7 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
 
 ### Changed
 
+- The short `docs/README.md` is removed: it repeated this README, whose header no longer links it.
 - The swept footprint and the ISO/TS 15066 separation terms come from `dharma_utils.safety`:
   the copies `core/sweep.py` and `core/separation.py`, kept byte-identical with dharma_control,
   are removed, so the follower guard and the control mux field share one implementation. No

@@ -13,7 +13,7 @@ reactive avoidance and docking.**
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-[Nodes](#nodes) · [Launch](#launch) · [Build](#build) · [Docs](docs/README.md)
+[Nodes](#nodes) · [Launch](#launch) · [Build](#build)
 
 </div>
 

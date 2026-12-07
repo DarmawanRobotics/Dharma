@@ -14,7 +14,7 @@ no longer be trusted.**
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 [Nodes](#nodes) · [Monitor](#monitor) · [Parameters](#parameters) · [Launch](#launch) ·
-[Methods](#methods) · [Build](#build) · [Docs](docs/README.md)
+[Methods](#methods) · [Build](#build)
 
 </div>
 
@@ -308,6 +308,10 @@ rosdep install --from-paths src --ignore-src -y
 colcon build --packages-up-to dharma_odometry
 colcon test --packages-select dharma_odometry
 ```
+
+Code: `dharma_odometry/core/` is pure Python (stillness, restart detection, speed residual,
+monitor), the nodes are thin `DharmaNode` wrappers; `dharma_odometry/methods.py` reads and
+checks the method descriptors.
 
 ## Dharma
 

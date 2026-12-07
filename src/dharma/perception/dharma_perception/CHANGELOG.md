@@ -7,6 +7,7 @@ follow [SemVer](https://semver.org).
 
 ### Changed
 
+- The short `docs/README.md` is removed: it repeated this README, whose header no longer links it.
 - BREAKING CHANGE: the input defaults name no sensor. `input.type`, `input.livox_topic`,
   `input.pointcloud_topic` and `input.frame` were `livox`, `livox/lidar`,
   `/cloud_registered_body` and `livox_frame` in the code and in `config/perception_params.yaml`;

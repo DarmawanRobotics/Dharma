@@ -12,6 +12,7 @@ follow [SemVer](https://semver.org).
 
 ### Changed
 
+- The short `docs/README.md` is removed: it repeated this README, whose header no longer links it.
 - The simulated sensor's and estimator's names are no longer code defaults (A2): `lio_topic`,
   `lio_cloud_topic`, `lio_odom_frame`, `lio_body_frame`, `imu_topic`, `lidar.frame` and
   `lidar.imu_frame` default to empty, and only `config/sim.yaml` names them. A launched simulator

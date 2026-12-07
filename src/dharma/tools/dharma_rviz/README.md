@@ -13,7 +13,7 @@ live parameter tuning and fiducial tags.**
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-[Panels](#panels) · [Usage](#usage) · [Build](#build) · [Docs](docs/README.md)
+[Panels](#panels) · [Usage](#usage) · [Build](#build)
 
 </div>
 
@@ -83,6 +83,9 @@ rosdep install --from-paths src --ignore-src -y
 colcon build --packages-up-to dharma_rviz
 colcon test --packages-select dharma_rviz && colcon test-result --verbose
 ```
+
+Layout: `src/common` pure helpers (gtested without Qt), `src/ros_panel.cpp` the base panel,
+`src/mission` the Mission sections, `src/tuning` the editors, loader and YAML export.
 
 The tests are gtests: pure helpers (`src/common`), the panels in-process with an offscreen Qt
 and a fake server node, and every panel loaded through pluginlib. The package builds on Foxy,

@@ -12,7 +12,7 @@ with its map, the fiducials that anchor it and its routes) and route teaching.**
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-[Sites](#sites) · [Nodes](#nodes) · [Mapping](#mapping) · [Launch](#launch) · [Build](#build) · [Docs](docs/README.md)
+[Sites](#sites) · [Nodes](#nodes) · [Mapping](#mapping) · [Launch](#launch) · [Build](#build)
 
 </div>
 

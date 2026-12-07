@@ -7,6 +7,7 @@ follow [SemVer](https://semver.org).
 
 ### Changed
 
+- The short `docs/README.md` is removed: it repeated this README, whose header no longer links it.
 - **Breaking:** `grid_mapper_node.cloud_topic` has no default (it was `/cloud_registered_body`,
   a FAST-LIO topic). The product names its deskewed scan; while the parameter is empty, blank or
   not a valid topic name, `grid_mapper/start` fails with a message that names it, and the node

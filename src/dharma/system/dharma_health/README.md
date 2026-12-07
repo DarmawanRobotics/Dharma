@@ -14,7 +14,7 @@ odometry, localization, control and safety-scan states, expected nodes and the c
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 [Node](#node) · [Checks](#checks) · [Speed scale](#speed-scale) · [Parameters](#parameters) ·
-[Launch](#launch) · [Build](#build) · [Docs](docs/README.md)
+[Launch](#launch) · [Build](#build)
 
 </div>
 
@@ -218,6 +218,9 @@ rosdep install --from-paths src --ignore-src -y
 colcon build --packages-up-to dharma_health
 colcon test --packages-select dharma_health
 ```
+
+Code: `dharma_health/core/` is pure Python (one `Check` per family in `core/checks/`, the report
+in `core/report.py`), the node is a thin `DharmaNode` wrapper.
 
 ## Dharma
 

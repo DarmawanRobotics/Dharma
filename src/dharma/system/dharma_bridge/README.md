@@ -14,7 +14,7 @@ DharmaController app, as one remote source of the control mux.**
 
 [Node](#node) · [Session](#session) · [Driving](#driving) · [Navigation](#navigation) ·
 [Routes](#routes) · [Localization](#localization) · [E-stop](#e-stop) · [Security](#security) ·
-[Parameters](#parameters) · [Launch](#launch) · [Build](#build) · [Docs](docs/README.md)
+[Parameters](#parameters) · [Launch](#launch) · [Build](#build)
 
 </div>
 
@@ -297,6 +297,9 @@ rosdep install --from-paths src --ignore-src -y
 colcon build --packages-up-to dharma_bridge
 colcon test --packages-select dharma_bridge
 ```
+
+Code: `dharma_bridge/core/` is pure Python (the protocol codec, the session and the policies),
+the node is a thin `DharmaNode` wrapper.
 
 ## Dharma
 

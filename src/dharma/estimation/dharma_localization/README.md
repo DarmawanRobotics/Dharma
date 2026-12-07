@@ -12,7 +12,7 @@ matching correct the LiDAR-inertial odometry, through a gate that grows with the
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-[Node](#node) · [Estimator](#estimator) · [Launch](#launch) · [Build](#build) · [Docs](docs/README.md)
+[Node](#node) · [Estimator](#estimator) · [Launch](#launch) · [Build](#build)
 
 </div>
 
@@ -146,6 +146,8 @@ Two more things need care in a namespace:
 
 Frames and `base_height` come from the shared `robot.*` parameters of the product. Every
 parameter has a description, a unit and a range: `ros2 param describe /localization_node <name>`.
+The defaults are in `config/`; the code (`dharma_localization/core/config.py`) documents every
+parameter.
 
 | Parameter                                                | Default                                      |                                                         |
 | -------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------- |

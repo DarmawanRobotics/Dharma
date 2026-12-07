@@ -5,6 +5,12 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- README: Build describes the code layout (pure `core/`, thin `DharmaNode` wrappers), moved from
+  the removed `docs/README.md`.
+- The short `docs/README.md` is removed: it repeated this README, whose header no longer links it.
+
 ## [0.3.0] - 2026-12-07
 
 ### Fixed
