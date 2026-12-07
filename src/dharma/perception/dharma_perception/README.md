@@ -20,17 +20,21 @@ scan for the protective field, and the camera throttled for the fiducial detecto
 
 ## Nodes
 
-| Node                                        | Subscribes                                                                                                                                                    | Publishes                                                                                                                            |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `lidar_sector_node`                         | `livox/lidar` (Livox CustomMsg, raw bytes, default) or `input.pointcloud_topic` (PointCloud2, or LaserScan with `laserscan`); TF sensor -> base, odom -> base | `perception/sector_scan` (front, avoidance), `perception/safety_scan` (360°, protective field), `perception/obstacles` (markers)     |
-| `apriltag_throttle` (`image_throttle_node`) | `in/image`, `in/camera_info`                                                                                                                                  | `out/image` at `rate_hz`, every `out/camera_info`                                                                                    |
-| `apriltag` (`apriltag_ros`)                 | the throttled camera (`fiducials_detector:=apriltag`)                                                                                                         | tag TF frames for dharma_localization                                                                                                |
-| `aruco_detector_node`                       | the throttled camera (default `fiducials_detector:=aruco`), `site/tags`                                                                                       | the markers declared on `site/tags` as TF frames under the camera frame, same tag convention as apriltag_ros (docking, localization) |
+| Node                                        | Subscribes                                                                                                                                                 | Publishes                                                                                                                            |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `lidar_sector_node`                         | `input.livox_topic` (Livox CustomMsg, raw bytes) or `input.pointcloud_topic` (PointCloud2, or LaserScan with `laserscan`); TF sensor -> base, odom -> base | `perception/sector_scan` (front, avoidance), `perception/safety_scan` (360°, protective field), `perception/obstacles` (markers)     |
+| `apriltag_throttle` (`image_throttle_node`) | `in/image`, `in/camera_info`                                                                                                                               | `out/image` at `rate_hz`, every `out/camera_info`                                                                                    |
+| `apriltag` (`apriltag_ros`)                 | the throttled camera (`fiducials_detector:=apriltag`)                                                                                                      | tag TF frames for dharma_localization                                                                                                |
+| `aruco_detector_node`                       | the throttled camera (default `fiducials_detector:=aruco`), `site/tags`                                                                                    | the markers declared on `site/tags` as TF frames under the camera frame, same tag convention as apriltag_ros (docking, localization) |
 
 `lidar_sector_node` takes exactly one LiDAR input topic, of type `pointcloud2`, `livox_custom`
 or `laserscan` (`input.type`). Merging several LiDARs into one cloud in one frame, and
 publishing the robot model (URDF and the sensor mount TF), is the robot's or the vendor's job:
-the stack only receives the LiDAR data.
+the stack only receives the LiDAR data. The package defaults name no sensor: `input.type`, its
+topic (`input.livox_topic` for `livox_custom`, `input.pointcloud_topic` for the others) and
+`input.frame` are empty, and dharma_bringup sets them from the robot file. Without `input.type`
+or its topic the node refuses to start and names the missing value (`input.type is not set`);
+a cloud whose header has no frame while `input.frame` is empty blocks every sector.
 
 With `depth.enabled`, `lidar_sector_node` also subscribes a depth camera's PointCloud2
 (`depth.topic`, see [Depth camera](#depth-camera)). Both scans are
@@ -211,8 +215,9 @@ parameters found in the files.
 
 | Parameter                                                                 | Default                                       |                                                                                                                      |
 | ------------------------------------------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `input.type`                                                              | `livox`                                       | adapter ([Pipeline](#pipeline)): `livox` / `livox_custom` on `input.livox_topic`, others on `input.pointcloud_topic` |
-| `input.frame`                                                             | `livox_frame`                                 | sensor frame when the header has none                                                                                |
+| `input.type`                                                              | empty (required)                              | adapter ([Pipeline](#pipeline)): `livox` / `livox_custom` on `input.livox_topic`, others on `input.pointcloud_topic` |
+| `input.livox_topic` / `input.pointcloud_topic`                            | empty (the one `input.type` reads: required)  | the LiDAR topic                                                                                                      |
+| `input.frame`                                                             | empty                                         | sensor frame when the header has none                                                                                |
 | `input.timeout_sec`                                                       | `0.5`                                         | no usable cloud this long: BLOCKED                                                                                   |
 | `front.num_sectors` / `fov_deg` / `range_max` / `k`                       | `32` / `180` / `8.0` / `2`                    | avoidance scan, centred ahead; `fov_deg: 360` with `num_sectors: 72` for 360 deg avoidance (reversing)               |
 | `safety.enabled` / `num_sectors` / `range_max` / `k`                      | `true` / `72` / `4.0` / `2`                   | protective field scan; `laserscan`: `k: 1` in both scans                                                             |

@@ -206,12 +206,14 @@ def test_a_laserscan_input_needs_k_1_for_one_ray_obstacles():
     """k 2 loses a leg one ray hits, so laserscan refuses k > 1; with k 1 the leg is kept."""
     from dharma_utils.config import ConfigError, build
 
+    scan = {'input.type': 'laserscan', 'input.pointcloud_topic': 'scan'}
     for key in ('front.k', 'safety.k'):
         one = {'front.k': 1, 'safety.k': 1, key: 2}
         with pytest.raises(ConfigError, match=key.replace('.', r'\.')):
-            build(PerceptionConfig, {'input.type': 'laserscan', **one})
-    config = build(PerceptionConfig, {'input.type': 'laserscan', 'front.k': 1, 'safety.k': 1})
-    assert build(PerceptionConfig, {'input.type': 'pointcloud2'}).safety.k == 2
+            build(PerceptionConfig, {**scan, **one})
+    config = build(PerceptionConfig, {**scan, 'front.k': 1, 'safety.k': 1})
+    cloud = {'input.type': 'pointcloud2', 'input.pointcloud_topic': 'points'}
+    assert build(PerceptionConfig, cloud).safety.k == 2
     a = angles(360.0)
     r = np.where(np.arange(len(a)) == 360, 1.5, 8.0)  # one ray at 0 deg hits a leg 1.5 m ahead
     xyz = np.column_stack((r * np.cos(a), r * np.sin(a), np.zeros(len(a))))

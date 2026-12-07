@@ -110,8 +110,9 @@ def test_nested_validation_runs_through_build():
     from dharma_perception.core.config import PerceptionConfig
     from dharma_utils.config import ConfigError, build
 
+    lidar = {'input.type': 'pointcloud2', 'input.pointcloud_topic': 'points'}
     with pytest.raises(ConfigError, match=r'filter\.height_min'):
-        build(PerceptionConfig, {'filter.height_min': 2.0, 'filter.height_max': 1.0})
+        build(PerceptionConfig, {**lidar, 'filter.height_min': 2.0, 'filter.height_max': 1.0})
     with pytest.raises(ConfigError, match=r'safety\.range_min'):
-        build(PerceptionConfig, {'safety.range_min': 5.0})
-    assert build(PerceptionConfig).safety.num_sectors == 72
+        build(PerceptionConfig, {**lidar, 'safety.range_min': 5.0})
+    assert build(PerceptionConfig, lidar).safety.num_sectors == 72

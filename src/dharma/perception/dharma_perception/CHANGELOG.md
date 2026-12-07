@@ -5,6 +5,24 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- BREAKING CHANGE: the input defaults name no sensor. `input.type`, `input.livox_topic`,
+  `input.pointcloud_topic` and `input.frame` were `livox`, `livox/lidar`,
+  `/cloud_registered_body` and `livox_frame` in the code and in `config/perception_params.yaml`;
+  they are empty now, because one robot's LiDAR is not a default for every robot. Without
+  `input.type`, or without the topic its adapter reads, `lidar_sector_node` refuses to start
+  with a named error: `input.type is not set`, `input.livox_topic is not set` or
+  `input.pointcloud_topic is not set`. A cloud whose header has no frame while `input.frame` is
+  empty blocks every sector (`no sensor frame`) instead of assuming `livox_frame`. Migration:
+  under dharma_bringup nothing changes, it sets these values from the robot file's LiDAR. A
+  launch without dharma_bringup sets them in its parameter file; the old behaviour is
+  `input.type: livox_custom`, `input.livox_topic: livox/lidar`, `input.frame: livox_frame`.
+  Known break: dharma_console checks a pending `lidar_sector_node` edit against the values in
+  the product's files only, and a dharma_bringup product has no `input.*` there (bringup sets
+  them at launch). Until dharma_console merges the bringup-derived values before that check,
+  every such edit reports `lidar_sector_node: input.type is not set`. Follow-up: dharma_console.
+
 ## [0.3.0] - 2026-12-07
 
 Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
