@@ -11,8 +11,8 @@ follow [SemVer](https://semver.org).
   a FAST-LIO topic). The product names its deskewed scan; while the parameter is empty, blank or
   not a valid topic name, `grid_mapper/start` fails with a message that names it, and the node
   logs the same error at start, instead of mapping from a topic the robot may not have.
-  dharma_bringup sets the parameter from the robot description, and dharma_sim sets it for the
-  simulator.
+  dharma_bringup sets the parameter from the robot description on a real robot; the simulator
+  needs it set in dharma_sim's `config/stack.yaml`, because the sim launch skips that wiring.
 
 ## [0.3.0] - 2026-12-07
 
