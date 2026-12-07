@@ -94,10 +94,10 @@ def test_include_has_package_file_and_arguments_only():
 
 
 def test_mapping_site_and_odometry():
-    o = options(odometry='leg_kilo', site='lobby', sites_dir='/s', start_mapping=True)
+    o = options(odometry='fast_lio', site='lobby', sites_dir='/s', start_mapping=True)
     includes = by_package(stack.compose(o))
     odometry = includes['dharma_odometry'].arguments
-    assert (odometry['method'], odometry['save_map']) == ('leg_kilo', 'true')
+    assert (odometry['method'], odometry['save_map']) == ('fast_lio', 'true')
     assert odometry['site_config'] == '/p.yaml'  # FAST-LIO overrides from the stack file
     mapping = includes['dharma_mapping'].arguments
     assert (mapping['sites_dir'], mapping['site'], mapping['start_mapping']) == (

@@ -243,10 +243,10 @@ def test_unknown_key_stops_the_launch(product_file):
 
 
 def test_set_environment_wins_over_the_file(product_file, monkeypatch):
-    product_file({'robot_ns': 'acme', 'odometry': 'leg_kilo'})
+    product_file({'robot_ns': 'acme', 'odometry': 'external'})
     monkeypatch.setenv('ROBOT_NS', 'r2')
     robot_args = declared(product_launch.robot(PRODUCT))
-    assert (robot_args['robot_ns'], robot_args['odometry']) == ('r2', 'leg_kilo')
+    assert (robot_args['robot_ns'], robot_args['odometry']) == ('r2', 'external')
     assert declared(product_launch.sim(PRODUCT))['robot_ns'] == 'acme'
 
 

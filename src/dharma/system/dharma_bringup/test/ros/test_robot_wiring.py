@@ -113,7 +113,14 @@ def test_health_defaults_under_any_node_key(key):
     assert merged_parameters(robot())[stack.HEALTH_NODE] == before
 
 
-def test_the_robot_file_picks_the_estimator():
+@pytest.fixture
+def no_preset_method(monkeypatch) -> str:
+    """Return an estimator method dharma_odometry has no preset for (a sample, not a real one)."""
+    monkeypatch.setattr(bringup, 'ODOMETRY_METHODS', (*bringup.ODOMETRY_METHODS, 'my_lio'))
+    return 'my_lio'
+
+
+def test_the_robot_file_picks_the_estimator(no_preset_method):
     ouster = str(DATA / 'ouster1.yaml')  # method "": none started
     actions = robot(robot_params=ouster)
     assert include_arguments(actions, 'dharma_odometry')['method'] == 'external'
@@ -122,10 +129,10 @@ def test_the_robot_file_picks_the_estimator():
     assert include_arguments(robot(), 'dharma_odometry')['method'] == 'fast_lio'
     chosen = robot(robot_params=ouster, odometry='external')
     assert include_arguments(chosen, 'dharma_odometry')['method'] == 'external'
-    chosen = robot(robot_params=ouster, odometry='leg_kilo')  # no preset: the file's outputs
-    assert include_arguments(chosen, 'dharma_odometry')['method'] == 'leg_kilo'
+    chosen = robot(robot_params=ouster, odometry=no_preset_method)  # the file's outputs
+    assert include_arguments(chosen, 'dharma_odometry')['method'] == no_preset_method
     lines = notes(chosen)
-    assert any('robot.odometry.method ""' in n and 'odometry:=leg_kilo' in n for n in lines)
+    assert any('robot.odometry.method ""' in n and 'odometry:=my_lio' in n for n in lines)
 
 
 def test_a_file_that_sets_a_derived_key_wins_with_a_warning(tmp_path):
@@ -154,10 +161,12 @@ def test_unwatched_odometry_is_named(template):
     assert any(n.startswith('WARNING') and 'robot.odometry.rate_hz' in n for n in lines), lines
 
 
-def test_an_estimator_without_a_preset_needs_its_outputs_in_the_robot_file(template):
-    gap = r'presets/leg_kilo\.yaml.*robot\.odometry\.topic, world_frame, body_frame'
+def test_an_estimator_without_a_preset_needs_its_outputs_in_the_robot_file(
+    template, no_preset_method
+):
+    gap = r'presets/my_lio\.yaml.*robot\.odometry\.topic, world_frame, body_frame'
     with pytest.raises(bringup.BringupError, match=gap):
-        robot(robot_params=template, odometry='leg_kilo')
+        robot(robot_params=template, odometry=no_preset_method)
 
 
 def test_a_robot_without_a_lidar_stops_the_robot_launch(tmp_path):

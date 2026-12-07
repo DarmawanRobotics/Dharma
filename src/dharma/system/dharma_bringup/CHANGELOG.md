@@ -87,13 +87,13 @@ versions follow [SemVer](https://semver.org).
   `robot.odometry` of `dharma_utils.robot`), and `bringup.robot_description(path)` returns the
   profile and the sensors (`robot_profile(path)` still returns the profile). The launch stops,
   naming the parameter, on: more than one LiDAR in `robot.sensors.lidars` (the stack reads one
-  LiDAR topic: merge several on the robot side), a section of an unlisted sensor, an unknown
-  sensor field, a LiDAR without `topic` or `frame`, `robot.odometry.lidars` or `imu` naming an
-  unlisted sensor, a section besides `/**` and `bringup` in the robot file (node overrides go into
-  the stack file), and in `bringup` a parameter other than `urdf` (a string), `launch` and `run`
-  (lists of strings). The start line names the LiDAR and the described odometry method; the launch
-  warns when `robot.driver.namespace` or `robot.odometry.method` differ from what it uses, and for
-  every set parameter of the `bringup` section, which no launch reads yet.
+  LiDAR topic: merge several on the robot side), a section of an unlisted sensor, an unknown sensor
+  field, a LiDAR without `topic` or `frame`, `robot.odometry.lidars` or `imu` naming an unlisted
+  sensor, a section besides `/**` and `bringup` in the robot file (node overrides go into the stack
+  file), and in `bringup` a parameter other than `launch` and `run` (lists of strings). The start
+  line names the LiDAR and the described odometry method; the launch warns when
+  `robot.driver.namespace` or `robot.odometry.method` differ from what it uses, and for every set
+  parameter of the `bringup` section, which no launch reads yet.
 - **Breaking:** the driver's namespace and topics come from `robot.driver` of the robot file.
   `robot_ns` (`ROBOT_NS`) defaults to empty, which means `robot.driver.namespace`; a set value
   replaces it, also in the robot file the nodes and the simulator get, and the launch warns that
@@ -125,6 +125,14 @@ versions follow [SemVer](https://semver.org).
 
 ### Removed
 
+- The `urdf` parameter of the robot file's `bringup` section, which no launch read: the robot or
+  its vendor publishes the robot model (`robot_description`, TF), as the stack only receives
+  LiDAR data (owner decision 'One LiDAR input'). A `bringup.urdf`, even an empty one, now stops
+  the launch, naming it and saying it was dropped; remove it from the robot file.
 - `Include.remappings`: no component used it, and a remapping set by the composition would hide a
   topic name from the README of the package that owns it. A package launch gets its arguments only.
 - `stack.ROUTE_NODE` and `bringup.with_sites_dir()`: navigation takes `sites_dir` as an argument.
+- **Breaking:** the odometry method `leg_kilo` (owner decision 'drop Leg-KILO'; dharma_odometry
+  drops its launch too). `odometry:=leg_kilo` or `robot.odometry.method: leg_kilo` stops the launch
+  with `Leg-KILO was dropped: start it yourself and use external`; the methods are `fast_lio` and
+  `external`.
