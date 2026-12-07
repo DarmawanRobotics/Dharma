@@ -5,6 +5,12 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Fixed
+
+- Saving reports only the cross-field problems an edit adds. A problem the saved values already
+  have, such as a value the launch derives and the files leave empty (perception's input from the
+  robot file), no longer blocks every edit of that node.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added

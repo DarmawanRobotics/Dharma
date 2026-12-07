@@ -227,6 +227,14 @@ def test_cross_field_problems_block_saving(tmp_path):
     assert s.store.problems() == ['demo_node: path_shift.centre_room below clearance']
 
 
+def test_a_problem_the_saved_values_already_have_does_not_block_other_edits(tmp_path):
+    s = session(tmp_path)
+    assert s.store.set(option(s, 'demo_node:path_shift.centre_room'), 0.01) is None
+    s.store.commit()  # saved with the problem, as a derived value left empty would be
+    assert s.store.set(option(s, 'demo_node:count'), 7) is None
+    assert s.store.problems() == []
+
+
 def test_parse_value_by_kind(tmp_path):
     s = session(tmp_path)
     names, rate = option(s, 'demo_node:names'), option(s, 'demo_node:rate_hz')
