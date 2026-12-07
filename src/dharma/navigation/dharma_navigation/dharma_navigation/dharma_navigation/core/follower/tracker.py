@@ -1,4 +1,4 @@
-"""Tracking one route: progress, speed profile, path shift and the path controller."""
+"""Tracking one route: progress, speed profile, path shift, avoidance mode and controller."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import math
 import numpy as np
 
 from dharma_navigation.core.avoidance.base import AvoidanceOut
+from dharma_navigation.core.avoidance_modes import AVOIDANCE_MODES
 from dharma_navigation.core.config.follower import FollowerConfig, RegulatorConfig
 from dharma_navigation.core.controllers.base import Bias, Command, PathController, TrackRequest
 from dharma_navigation.core.follower.corner import CornerTurn
@@ -85,11 +86,12 @@ class Tracker:
         self.shift = PathShift(route, robot, config.path_shift)
         self.regulator = SpeedRegulator(config.regulator)
         self.corner = CornerTurn(config.approach)  # used with directions without data only
+        self.mode = AVOIDANCE_MODES.create(config.avoidance_mode, robot)
 
     @property
     def shifting(self) -> bool:
         """True when obstacles are passed by sliding sideways."""
-        return self.config.avoidance_mode == 'path_shift' and self.controller.strafes
+        return self.mode.shifts(self.controller)
 
     @property
     def offset(self) -> float:
@@ -102,6 +104,7 @@ class Tracker:
         self.shift.reset()
         self.regulator.reset()
         self.corner.reset()
+        self.mode.reset()
         self.controller.reset()
 
     def advance(self, pose: Pose2D, dt: float) -> float:
@@ -144,16 +147,10 @@ class Tracker:
                 s, lateral, points, scan.blocked, now, dt, hold_route, forward, held
             )
             speed = min(speed, shift.speed_limit)
-        bias, scale, push = Bias(), 1.0, 0.0
-        if self.config.avoidance_mode == 'reactive' and avoidance is not None:
-            bias = Bias(avoidance.heading_offset, avoidance.yaw_rate_bias)
-            scale, push = avoidance.velocity_scale, avoidance.lateral_bias
         if shift is not None and shift.slide:
             return self._slide(pose, s, dt, shift, scan)
-        request = TrackRequest(self.route, s, pose, speed, dt, self.offset, bias, scan.points)
-        command = self.controller.update(request).scaled(scale)
-        if self.robot.can_strafe and push:
-            command = Command(command.vx, command.vy + push, command.wz)
+        request = TrackRequest(self.route, s, pose, speed, dt, self.offset, Bias(), scan.points)
+        command = self.mode.command(self.controller, request, avoidance)
         if self.config.regulator.enabled and not self.controller.strafes:
             command = command.scaled(self.regulator.scale(command.wz, dt))
         if not math.isfinite(speed):

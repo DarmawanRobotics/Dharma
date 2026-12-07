@@ -9,8 +9,6 @@ from dharma_navigation.core.config.loader import ProcessingConfig
 from dharma_navigation.core.config.shift import BacktrackConfig, DetourConfig, PathShiftConfig
 from dharma_utils.config import nested, param
 
-AVOIDANCE_MODES = ('path_shift', 'reactive', 'off')
-
 
 @dataclass(frozen=True)
 class SpeedConfig:
@@ -230,8 +228,8 @@ class FollowerConfig:
     )
     avoidance_mode: str = param(
         '',
-        choices=('', *AVOIDANCE_MODES),
-        doc='path_shift: slide sideways (omni only); empty: path_shift omni, reactive diff',
+        doc='how to pass obstacles (dharma.avoidance_modes: path_shift omni only, reactive, off;'
+        ' empty: path_shift omni, reactive diff)',
     )
     loop_route: bool = param(False, doc='restart a closed route at its end (patrol)')
     loop_close_distance: float = param(
@@ -272,11 +270,15 @@ class FollowerConfig:
 
     def validate(self) -> list[str]:
         """Return cross-field problems (nested sections validate themselves)."""
+        from dharma_navigation.core.avoidance_modes import AVOIDANCE_MODES
         from dharma_navigation.core.controllers import CONTROLLERS
 
         problems = []
         if self.controller and self.controller not in CONTROLLERS:
             problems.append(f'controller: unknown {self.controller!r}, use {CONTROLLERS.names()}')
+        mode = self.avoidance_mode
+        if mode and mode not in AVOIDANCE_MODES:
+            problems.append(f'avoidance_mode: unknown {mode!r}, use {AVOIDANCE_MODES.names()}')
         if self.critical_battery > self.low_battery:
             problems.append('critical_battery must not exceed low_battery')
         return problems

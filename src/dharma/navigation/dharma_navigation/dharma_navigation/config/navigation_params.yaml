@@ -33,7 +33,8 @@
     # "": from robot.kinematics (omni: holonomic, diff: pure_pursuit)
     controller: ""
     # path_shift: slide sideways around obstacles (omni only), reactive: obstacle_avoidance_node,
-    # off; "": from robot.kinematics (omni: path_shift, diff: reactive)
+    # off, or a dharma.avoidance_modes plugin; "": from robot.kinematics (omni: path_shift,
+    # diff: reactive)
     avoidance_mode: ""
     loop_route: false # true: patrol a closed route
     speed.cruise: 0.4 # m/s, never above robot.limits.max_vx
