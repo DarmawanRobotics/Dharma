@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import importlib.util
 from pathlib import Path
 
+from launch import LaunchContext
 import pytest
 import rclpy
 from wiring_helpers import (
@@ -17,6 +19,7 @@ from wiring_helpers import (
     robot,
     serve,
     sim,
+    text,
     written_parameters,
 )
 import yaml
@@ -65,13 +68,12 @@ def test_robot_launch_wires_the_estimator_preset(template):
     )
     # The preset's node sections ('<node>' or '/**/<node>') merge into one section per node.
     assert data['odometry_monitor_node']['ros__parameters']['restart']['at_origin'] is True
-    # Written as '/**/<node>', so a node under a pushed namespace reads its section too; Foxy's
-    # rcl skips '/**/<node>', so there wait_still's section also has its root name.
+    # Written as '/**/<node>', so a node under a pushed namespace reads its section too (on Foxy
+    # through the per-node copies of each package launch).
     written = list(written_parameters(actions))
     wild = [k for k in written if k == '/**' or k.startswith('/**/')]
     assert len(wild) == len(set(map(params.node_name, wild))), written
-    full = [] if WILDCARD_SECTIONS else ['/odometry_gate']
-    assert [k for k in written if k not in wild] == full, written
+    assert [k for k in written if k not in wild] == [], written
     assert not [n for n in notes(actions) if 'no node is called' in n], notes(actions)
     arguments = include_arguments(actions, 'dharma_odometry')
     described = bringup.load_params(arguments['robot_params'])['/**']['ros__parameters']
@@ -208,24 +210,45 @@ def test_the_merged_file_reaches_a_node_in_a_namespace(template):
         rclpy.shutdown(context=context)
 
 
-def gate_files(arguments: dict) -> list:
-    """Return the files wait_still reads, as dharma_odometry's launch hands them to it."""
-    defaults = Path(real_share('dharma_odometry'), 'config', 'odometry_params.yaml')
-    names = ('robot_params', 'params_file', 'site_config')
-    return [dl.defaults_file(str(defaults)), *(arguments[n] for n in names if arguments.get(n))]
+def odometry_launch():
+    """Return dharma_odometry's installed launch file as a module."""
+    path = Path(real_share('dharma_odometry'), 'launch', 'odometry.launch.py')
+    spec = importlib.util.spec_from_file_location('installed_odometry_launch', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
-def test_the_odometry_gate_reads_the_robot_files_imu_as_wait_still_starts_it(template):
-    # wait_still runs at the root on every distro and takes the files without a per-node copy.
-    # The IMU topic is one no package default uses, so the gate can only read it from the file.
+def gate_files(actions, monkeypatch, stack_ns: str = '') -> list:
+    """Return the files dharma_odometry's launch hands wait_still for the bringup's include."""
+    module = odometry_launch()
+    handed = []
+    monkeypatch.setattr(module, 'gate_prefix', lambda arg, files: handed.extend(files))
+    declared = module.generate_launch_description().get_launch_arguments()
+    ctx = LaunchContext()
+    ctx.launch_configurations.update({a.name: text(a.default_value) for a in declared})
+    ctx.launch_configurations.update(include_arguments(actions, 'dharma_odometry'))
+    ctx.launch_configurations['ros_namespace'] = f'/{stack_ns}' if stack_ns else ''
+    module.launch_setup(ctx)
+    assert handed, 'dharma_odometry started no gate'
+    return handed
+
+
+def with_test_imu(template: str) -> str:
+    """Return the robot file with an IMU topic no package default uses (template rewritten)."""
     data = bringup.load_params(template)
     data['/**']['ros__parameters']['robot']['sensors']['imu']['main']['topic'] = '/test/imu'
-    arguments = include_arguments(
-        robot(robot_params=write(Path(template), data)), 'dharma_odometry'
-    )
-    assert arguments['params_file'] == arguments['site_config']
-    files = gate_files(arguments)
-    assert '/test/imu' not in Path(files[0]).read_text()
+    return write(Path(template), data)
+
+
+@pytest.mark.parametrize('stack_ns', ['', 'fleet/r1'])
+def test_the_odometry_gate_reads_the_robot_files_imu_from_dharma_odometrys_launch(
+    template, monkeypatch, stack_ns
+):
+    # wait_still runs at the root on every distro, also under stack_ns: the files are the ones
+    # dharma_odometry's installed launch hands it (per-node copies on Foxy).
+    actions = robot(robot_params=with_test_imu(template), stack_ns=stack_ns)
+    files = gate_files(actions, monkeypatch, stack_ns)
     context = rclpy.Context()
     rclpy.init(
         args=['--ros-args', *(a for f in files for a in ('--params-file', f))], context=context
@@ -243,17 +266,20 @@ def test_the_odometry_gate_reads_the_robot_files_imu_as_wait_still_starts_it(tem
 
 
 @pytest.mark.parametrize('stack_ns', ['', 'fleet/r1'])
-@pytest.mark.parametrize('wildcards', [True, False])
-def test_the_gate_section_gets_its_root_name_from_dharma_utils_on_foxy(
-    template, monkeypatch, wildcards, stack_ns
+def test_on_foxy_dharma_odometry_hands_the_gate_sections_of_the_root(
+    template, monkeypatch, stack_ns
 ):
-    # The merged file reaches wait_still unchanged: on Foxy, dl.defaults_file names the gate's
-    # section for the root; every other node gets its per-node copy from dl.parameters.
-    # wait_still is the estimator's launch prefix: the stack namespace never reaches it.
-    monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', wildcards)
-    written = written_parameters(robot(robot_params=template, stack_ns=stack_ns))
-    full = [k for k in written if not k.startswith('/**')]
-    assert full == ([] if wildcards else ['/odometry_gate']), list(written)
-    gate = written['/**/odometry_gate']
-    assert gate['ros__parameters']['imu_topic'] == '/livox/imu'
-    assert all(written[k] == gate for k in full)
+    # Foxy's rcl skips '/**/<node>' and matches '/**' or the full name only: dharma_odometry's
+    # launch hands the gate per-node copies for /odometry_gate. The merged file keeps the
+    # wildcard keys only, so nothing in it names the gate for a namespace it does not run in.
+    monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
+    actions = robot(robot_params=with_test_imu(template), stack_ns=stack_ns)
+    written = written_parameters(actions)
+    assert [k for k in written if not k.startswith('/**')] == [], list(written)
+    imu_topic = None
+    for path in gate_files(actions, monkeypatch, stack_ns):
+        data = bringup.load_params(path)
+        assert not [k for k in data if k.startswith('/**/')], (path, list(data))
+        for key in (k for k in data if k in ('/**', '/odometry_gate')):  # as Foxy's rcl reads
+            imu_topic = data[key]['ros__parameters'].get('imu_topic', imu_topic)
+    assert imu_topic == '/test/imu'
