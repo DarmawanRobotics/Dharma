@@ -117,8 +117,8 @@ def test_perception_fiducials():
 
 
 def test_default_fiducial_nodes():
-    """The stack's own detector runs unless a product picks apriltag_ros."""
-    o = options()
+    """With fiducials on, the stack's own detector runs unless a product picks apriltag_ros."""
+    o = options(fiducials=True)
     perception = by_package(stack.compose(o))['dharma_perception'].arguments
     assert perception['fiducials_detector'] == 'aruco'
     names = stack.node_names(o)
@@ -127,7 +127,7 @@ def test_default_fiducial_nodes():
 
 
 def test_perception_apriltag_ros_detector():
-    o = options(fiducials_detector='apriltag')
+    o = options(fiducials=True, fiducials_detector='apriltag')
     perception = by_package(stack.compose(o))['dharma_perception'].arguments
     assert perception['fiducials_detector'] == 'apriltag'
     names = stack.node_names(o)
@@ -179,7 +179,7 @@ def test_under_stack_ns_rviz_reads_the_robot_topics_at_the_root():
 
 
 def test_node_names():
-    names = stack.node_names(options(odometry='fast_lio'))
+    names = stack.node_names(options(odometry='fast_lio', fiducials=True))
     assert '/health_monitor_node' in names
     assert '/fastlio_mapping_node' in names
     assert {'/aruco_detector_node', '/apriltag_throttle'} <= set(names)

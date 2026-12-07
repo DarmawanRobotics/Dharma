@@ -58,6 +58,7 @@ table below):
 robot_ns: acme
 odometry: fast_lio
 docking: true # the robot has a dock: off unless the product turns it on
+fiducials: true # the robot reads tags: off unless the product turns it on
 sim:
   site: mall_loop
   rviz: true
@@ -108,7 +109,7 @@ ros2 launch my_robot_bringup sim.launch.py rviz:=true scenario:=person_crossing
 | `odometry`                     | (`ODOMETRY`)                                                         | `fast_lio` or `external` (`robot` only); empty: `robot.odometry.method` of the robot file                                                   |
 | `site` / `sites_dir`           | (`SITE`, `SITES_DIR`); `sim`: `mall_loop` / dharma_sim's `SITES_DIR` | empty: from the parameter files (or the last site); `sites_dir` reaches localization, mapping, navigation and the simulator as one argument |
 | `start_mapping`                | `false`                                                              | map `site` from the start when it is new (odometry keeps its map)                                                                           |
-| `fiducials`                    | `true` (`sim`: `false`)                                              | camera throttle + tag detector                                                                                                              |
+| `fiducials`                    | `false`                                                              | camera throttle + tag detector; a product with tags turns it on in `config/bringup.yaml`, health then expects the detector                  |
 | `fiducials_detector`           | `aruco`                                                              | `aruco`: dharma_perception `aruco_detector_node`, markers from `site/tags`; `apriltag`: apriltag_ros                                        |
 | `camera_image` / `camera_info` |                                                                      | empty: the perception defaults                                                                                                              |
 | `health`                       | `true`                                                               | start the health monitor                                                                                                                    |
