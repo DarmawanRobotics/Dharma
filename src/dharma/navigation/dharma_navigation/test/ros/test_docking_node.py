@@ -165,6 +165,10 @@ def test_dock_is_refused_until_the_site_declares_one_dock_tag(ros):
         world.node.destroy_node()
 
 
+def is_zero(cmd) -> bool:
+    return cmd is not None and cmd.linear.x == cmd.linear.y == cmd.angular.z == 0.0
+
+
 def test_estop_fails_docking_and_zero_is_published(ros):
     docking, world, status, spinner = start_rig('dock_world_b')
     try:
@@ -178,8 +182,8 @@ def test_estop_fails_docking_and_zero_is_published(ros):
         control.publish(ControlStatus(estop=True, armed=False))
         assert wait_for(lambda: status.last.state == S.FAILED, 3.0)
         assert 'e-stop' in status.last.message
-        last = cmds.last
-        assert last.linear.x == last.linear.y == last.angular.z == 0.0
+        # the status and the zero go out on two topics: either may arrive first
+        assert wait_for(lambda: is_zero(cmds.last), 2.0), cmds.last
         assert call(spinner, node, Trigger, 'docking/cancel').success
         assert wait_for(lambda: status.last.state == S.IDLE, 2.0)
     finally:

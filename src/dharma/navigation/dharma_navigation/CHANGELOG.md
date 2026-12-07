@@ -69,6 +69,12 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
   rad/s) gave the published command a leading side the guard never checked, which the control mux
   refuses when that side faces a sector without data.
 
+### Fixed
+
+- `test_estop_fails_docking_and_zero_is_published` waits for the zero command instead of reading
+  it once the status says FAILED: the two go out on different topics, so under load the status
+  could arrive first.
+
 ## [0.3.0] - 2026-12-07
 
 Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
