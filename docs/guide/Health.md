@@ -35,7 +35,7 @@ ros2 run rqt_robot_monitor rqt_robot_monitor
   varying ages mean load, a stamp that stops advancing a stopped publisher. See
   [Troubleshooting](Troubleshooting.md).
 - **Clock.** `clock:ntp` runs with `clock.enabled: true`, which the template's
-  `config/stack.yaml` sets on the robot (`sim.yaml` turns it off). It needs chrony:
+  `config/stack.yaml` sets on the robot (dharma_sim's `config/stack.yaml` turns it off). It needs chrony:
   `scripts/setup.sh install timesync` (and `ptp` for the LiDAR), see
   [Time synchronisation](Troubleshooting.md#time-synchronisation).
 - **Thermal zones** are read only when their type matches `system.thermal_zones` (CPU, GPU,
@@ -50,7 +50,7 @@ ros2 run rqt_robot_monitor rqt_robot_monitor
   `/livox/lidar:5.0` and `/Odometry:8.0`. An entry of your stack file or `params_file` for the same
   topic (or rule pattern) wins; a file without `sensors.topics` watches only the described sensors,
   one without `degradation.rules` keeps `dharma_health`'s rules except its sensor rules.
-  `sim.launch.py` keeps the lists of `config/sim.yaml`.
+  `sim.launch.py` keeps the lists of dharma_sim's `config/stack.yaml`.
 - **Battery.** The bringup adds the driver's battery (`robot.driver.battery_topic`) to
   `sensors.topics`, `<topic>:0.5:0` (`/robot/battery` by default; none when the topic is empty):
   a driver that never publishes it, or below 0.4 Hz, is a warning `sensor:<topic>` at full speed

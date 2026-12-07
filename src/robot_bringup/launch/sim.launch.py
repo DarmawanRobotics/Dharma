@@ -4,7 +4,7 @@
 # ros2 launch robot_bringup sim.launch.py scenario:=person_crossing
 # ros2 topic pub --once /sim/obstacles geometry_msgs/msg/PoseArray \
 #     "{poses: [{position: {x: 2.0, y: -3.0}}]}"
-# config/sim.yaml adapts the stack to the simulator (PointCloud2 input, no camera).
+# dharma_sim's config/stack.yaml adapts the stack to the simulator; config/sim.yaml overrides it.
 
 from __future__ import annotations
 

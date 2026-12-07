@@ -112,9 +112,10 @@ ros2 launch my_robot_bringup robot.launch.py odometry:=external                 
 ## 5. Per-node values
 
 `config/stack.yaml` holds only what differs from the package defaults for this robot (e.g. the
-camera topics, the health topics and nodes, the field margins). `config/sim.yaml` adds what
-differs on the simulator. `test/ros/test_composition.py` fails on an entry that equals its package
-default (for `sim.yaml`: the value after `stack.yaml`); an entry kept on purpose goes in its
+camera topics, the health topics and nodes, the field margins). `sim.launch.py` adds the
+simulated robot's parameters from dharma_sim's `config/stack.yaml`, and `config/sim.yaml` (empty
+in the template) what this product changes on the simulator. `test/ros/test_composition.py` fails
+on an entry that equals its package default (for `sim.yaml`: the value after dharma_sim's file); an entry kept on purpose goes in its
 `RESTATED_ON_PURPOSE` with the reason. Check everything on the simulator first:
 
 ```bash
@@ -184,7 +185,7 @@ A product made from the template before the composition moved to
    `/etc/<service>/robot.env` (`scripts/setup.sh check service` names them), so the service starts
    with the launch defaults. If the maps live in `~/sites`, keep `SITES_DIR` there on purpose or
    move them to `~/dharma/map`.
-10. If the robot docks, rename the docking hooks in `config/stack.yaml` (and `config/sim.yaml`):
+10. If the robot docks, rename the docking hooks in `config/stack.yaml` (and `config/sim.yaml`, if it has them):
     `hooks.sit`, `hooks.charge` and `hooks.stand` become `hooks.engage`, `hooks.start_charge` and
     `hooks.release`, `hooks.sit_settle_sec` and `hooks.stand_settle_sec` become
     `hooks.engage_settle_sec` and `hooks.release_settle_sec`; `docking_node` refuses to start

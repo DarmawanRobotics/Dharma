@@ -221,7 +221,7 @@ products) sets it up on the robot computer:
 \texttt{scripts/timesync.sh check} reports the offset to the time source (at most
 \code{TIME_MAX_OFFSET}, 50~ms) and whether the PTP master runs; in a container both are the host's
 job. The template's \code{config/stack.yaml} turns on the \code{clock:ntp} check on the robot
-(\code{sim.yaml} keeps it off), and a LiDAR still on its own clock shows as a sensor stamp in the
+(\pkg{dharma_sim}'s \code{config/stack.yaml} keeps it off), and a LiDAR still on its own clock shows as a sensor stamp in the
 future or a steady TF delay (above). A product that sends events to a server measures the
 remaining offset to the server's clock the NTP way, $\theta = \tfrac{1}{2}\big((t_1 - t_0) + (t_2 -
 t_3)\big)$ with round trip $\delta = (t_3 - t_0) - (t_2 - t_1)$, keeping the sample with the

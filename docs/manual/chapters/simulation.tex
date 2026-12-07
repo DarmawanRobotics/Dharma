@@ -108,8 +108,9 @@ recorded data or the robot.
 With the localization bridge (\frm{odom}$\to$\frm{camera_init}, \frm{body}$\to$\frm{base_link})
 this gives \frm{odom}$\to$\frm{base_link}. Perception publishes \code{BLOCKED} scans unless it
 gets that chain; the mux forwards nothing without a fresh, stamped, 360° safety scan in
-\frm{base_link}. The simulator publishes no \topic{/livox/lidar} (the raw driver topic): the hub's
-\code{robot_bringup/config/sim.yaml} points health at \topic{/cloud_registered_body} instead.
+\frm{base_link}. The simulator publishes no \topic{/livox/lidar} (the raw driver topic): \pkg{dharma_sim}'s
+\code{config/stack.yaml}, which \code{sim.launch.py} merges under the product's
+\code{config/sim.yaml}, points health at \topic{cloud_registered_body} instead.
 
 \section{Scenarios and site fixture}
 

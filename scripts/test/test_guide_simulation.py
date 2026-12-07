@@ -10,8 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 FILES = (
     ROOT / 'docs' / 'guide' / 'Simulation.md',
     ROOT / 'docs' / 'guide' / 'Getting-Started.md',
-    ROOT / 'src' / 'robot_bringup' / 'config' / 'sim.yaml',
-)
+)  # the template's config/sim.yaml is empty: dharma_sim's config/stack.yaml configures the stack
 # The bringup no longer asks dharma_sim for the true pose; mall_loop has a tag at the start.
 WRONG = (
     'initial_pose_hz: 1.0` under',

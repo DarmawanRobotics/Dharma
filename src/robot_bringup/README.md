@@ -12,7 +12,7 @@ launch argument and what the launch does.
 | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
 | `config/robot.yaml`            | the robot profile, `/**: ros__parameters: robot: {...}` (kinematics, footprint, limits, frames; driver, sensors, odometry) |
 | `config/stack.yaml`            | per-node overrides for this robot (only what differs from the package defaults)                                            |
-| `config/sim.yaml`              | on top of `stack.yaml` in `sim.launch.py` (PointCloud2 input, sim topics, no true initial pose)                            |
+| `config/sim.yaml`              | in `sim.launch.py`, on top of dharma_sim's `config/stack.yaml` (empty: the template changes nothing)                       |
 | `config/bringup.yaml`          | this product's defaults of the launch arguments, for example `fiducials_detector`                                          |
 | `launch/robot.launch.py`       | `dharma_bringup.launch.robot('robot_bringup')`: the robot driver (optional) and the stack                                  |
 | `launch/sim.launch.py`         | `dharma_bringup.launch.sim('robot_bringup')`: dharma_sim and the stack (odometry external)                                 |
@@ -55,8 +55,12 @@ the arguments of `dharma_bringup`, every node the composition starts or configur
 its package (`dharma.console` entry points), the shipped files configure only known nodes and set
 nothing that equals the package default (except `RESTATED_ON_PURPOSE`), and `robot.launch.py`
 takes `config/robot.yaml` or names every measured field it does not set: the template's file
-stops the launch, a product's measured file passes. `test/test_style.py` checks the package
-conventions.
+stops the launch, a product's measured file passes. No shipped file sets `tag.frame`, `tag.frames`
+or `ids`: a site's `tags.json` names the tags. The simulator checks read the files that
+`dharma_bringup` merges for `sim.launch.py` (the product's `config/stack.yaml`, then
+dharma_sim's `config/stack.yaml`, then `config/sim.yaml`); without dharma_sim, or with a dharma_sim
+that ships no `config/stack.yaml`, they are skipped and the robot checks still run.
+`test/test_style.py` checks the package conventions.
 
 ```bash
 colcon build --packages-up-to robot_bringup && colcon test --packages-select robot_bringup
