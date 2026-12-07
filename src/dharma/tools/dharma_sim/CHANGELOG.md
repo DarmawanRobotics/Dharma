@@ -9,6 +9,13 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Added
 
+- `config/stack.yaml` (`dharma_sim.utils.files.STACK_FILE`): the stack's parameters for the
+  simulated robot, so the simulator's facts live in its own package and a product's `sim.yaml`
+  can stay empty. It sets the PointCloud2 input of `lidar_sector_node`, the health monitor's
+  watched topics and rules and its clock check off, and the dock station of `docking_node`
+  (distance, the `sim/*` hooks, the charge confirmation). Each section is keyed `/**/<node>`.
+  The values are the ones the template product's `sim.yaml` carried; nothing reads the file
+  until the bringup passes it.
 - `config/robot.yaml`: the simulated robot's profile, with every measured field written out
   (`base_height`, `footprint.*`, `limits.*`, the values of the template robot). The launch
   passes it when `robot_params:=` is empty, so the simulator alone and the stack nodes started
