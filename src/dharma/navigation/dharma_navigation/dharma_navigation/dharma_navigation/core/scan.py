@@ -1,4 +1,4 @@
-"""Sector scans without ROS; a NaN, non-finite or BLOCKED range is an obstacle at the robot."""
+"""Sector scans without ROS; a NaN or BLOCKED range has no data, +inf or >= range_max is free."""
 
 from __future__ import annotations
 
@@ -67,9 +67,9 @@ class SectorScanData:
         return len(self.ranges) > 0 and all(map(math.isfinite, values)) and values[1] != 0.0
 
     def blocked(self) -> np.ndarray:
-        """Return the mask of the sectors without data (NaN, non-finite or BLOCKED)."""
+        """Return the mask of the sectors without data (NaN or BLOCKED, -inf too; +inf is free)."""
         with np.errstate(invalid='ignore'):  # NaN is blocked (numpy 1.14 warns)
-            return ~np.isfinite(self.ranges) | (self.ranges <= BLOCKED_RANGE)
+            return np.isnan(self.ranges) | (self.ranges <= BLOCKED_RANGE)
 
     def unseen_angles(self) -> np.ndarray:
         """Return ray angles (rad) through every blocked sector and every uncovered direction."""

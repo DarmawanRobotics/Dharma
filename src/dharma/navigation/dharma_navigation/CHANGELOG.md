@@ -182,6 +182,11 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- A sector of the safety scan at +inf is free, as `SectorScan.msg` and the control mux
+  (dharma_utils `sector_points`) say, not a sector without data. Before, the follower, the
+  planner and avoidance counted it as blind: a producer that writes +inf for nothing in range
+  made those directions unseen, and a scan of +inf only stopped AUTO with `SCAN_BLIND` while the
+  mux let the same commands through. NaN, 0 or less and -inf still have no data.
 - The navigation nodes run under a namespace: `config/navigation_params.yaml` keys its node
   sections `/**/<node>` (`/**/planner_node`, `/**/path_loader_node`, `/**/path_follower_node`,
   `/**/obstacle_avoidance_node`, `/**/docking_node`), and `navigation.launch.py` passes the

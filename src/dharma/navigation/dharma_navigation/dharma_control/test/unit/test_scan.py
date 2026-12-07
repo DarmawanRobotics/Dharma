@@ -105,7 +105,7 @@ def test_header_age_grows_while_waiting():
     assert monitor.view(100.1, 100.0 + CFG.scan_max_age_sec + 0.01).state is ScanState.STALE
 
 
-@pytest.mark.parametrize('blocked', [0.0, -1.0, float('nan'), float('inf')])
+@pytest.mark.parametrize('blocked', [0.0, -1.0, float('nan'), float('-inf')])
 def test_blocked_or_unknown_sectors_are_blind(blocked):
     """Finding #7: NaN / 0 sectors are not free space."""
     ranges = np.full(N, 4.0)
@@ -114,6 +114,17 @@ def test_blocked_or_unknown_sectors_are_blind(blocked):
     view = fresh(ScanMonitor('base_link', CFG), scan(ranges))
     assert view.state is ScanState.BLIND and view.blocked == 1
     assert len(view.points) == 1  # the seen obstacle is kept
+
+
+@pytest.mark.parametrize('free', [float('inf'), 8.0])
+def test_an_infinite_or_out_of_range_sector_is_free(free):
+    """SectorScan.msg: +inf or >= range_max means nothing in range, not a blind sector."""
+    ranges = np.full(N, 4.0)
+    ranges[5] = free
+    ranges[40] = 2.0
+    view = fresh(ScanMonitor('base_link', CFG), scan(ranges))
+    assert view.state is ScanState.OK and view.blocked == 0
+    assert len(view.points) == 1  # only the obstacle at 2 m; the free sector adds none
 
 
 def test_all_sectors_zero_is_blind_not_clear():
