@@ -300,6 +300,12 @@ versions follow [SemVer](https://semver.org).
 
 ### Removed
 
+- Leg-KILO, which dharma_odometry drops as an odometry method (dharma_odometry #26, owner
+  decision 'drop Leg-KILO'). The hub no longer names Leg-KILO: the commented-out `legkilo` entry
+  of `external.repos` is gone, the dev image (`docker/Dockerfile`) and the hub CI no longer skip
+  the `legkilo` rosdep key, and the guide, the diagrams, the site, the manual and the paper's
+  methods name FAST-LIO and an external estimator only. A robot that runs Leg-KILO starts it
+  itself and uses `odometry:=external`.
 - The `urdf` field of the robot file's `bringup` section, which no launch read: the robot model
   (URDF, `robot_description`, the sensor mounts) is the robot's or vendor's job, as the stack only
   receives LiDAR data (owner decision 'One LiDAR input'). `docs/guide/Robot-Profile.md` says so

@@ -37,7 +37,7 @@
         <mxCell id="v11" value="&lt;b&gt;Estimation and local perception&lt;/b&gt;" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#1a1a1a;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;align=center;verticalAlign=top;spacing=4;spacingTop=2;" vertex="1" parent="1">
           <mxGeometry x="130" y="288" width="420" height="74" as="geometry"/>
         </mxCell>
-        <mxCell id="v12" value="&lt;b&gt;dharma_odometry&lt;/b&gt;&lt;br&gt;FAST-LIO2 / Leg-KILO, start gate, monitor" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#1a1a1a;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;align=center;verticalAlign=middle;spacing=4;fillColor=#ffffff;" vertex="1" parent="1">
+        <mxCell id="v12" value="&lt;b&gt;dharma_odometry&lt;/b&gt;&lt;br&gt;FAST-LIO2, start gate, monitor" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#1a1a1a;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;align=center;verticalAlign=middle;spacing=4;fillColor=#ffffff;" vertex="1" parent="1">
           <mxGeometry x="136" y="312" width="201.0" height="44" as="geometry"/>
         </mxCell>
         <mxCell id="v13" value="&lt;b&gt;dharma_perception&lt;/b&gt;&lt;br&gt;levelled band, sector and safety scans" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#1a1a1a;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;align=center;verticalAlign=middle;spacing=4;fillColor=#ffffff;" vertex="1" parent="1">

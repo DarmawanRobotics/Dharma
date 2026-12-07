@@ -10,8 +10,3 @@ repositories:
     type: git
     url: https://github.com/DarmawanRobotics/FAST_LIO.git
     version: 7a70125dfa5235982b66d6a3837cc03d65f92ffb
-  # Leg-KILO (odometry method leg_kilo), the DarmawanRobotics fork with ROS 2 support:
-  # external/legkilo:
-  #   type: git
-  #   url: https://github.com/DarmawanRobotics/legkilo.git
-  #   version: main

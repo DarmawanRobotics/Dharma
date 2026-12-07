@@ -26,7 +26,7 @@ features:
   - icon: 🧭
     title: Odometry and localization
     details: >-
-      FAST-LIO or Leg-KILO behind a still-start gate, and a fiducial-anchored EKF over
+      FAST-LIO (or an external estimator) behind a still-start gate, and a fiducial-anchored EKF over
       map → odom that rejects corrections that disagree.
     link: /subsystems/localization
     linkText: Localization

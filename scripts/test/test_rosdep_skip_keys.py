@@ -14,7 +14,7 @@ FILES = [
     'tooling/ci-package.yml',
     'scripts/setup.sh',
 ]
-VENDOR = {'livox_ros_driver2', 'fast_lio', 'legkilo'}  # source packages, not always checked out
+VENDOR = {'livox_ros_driver2', 'fast_lio'}  # source packages, not always checked out
 # A package repository's CI checks out only its deps.repos: dharma_odometry declares fast_lio.
 PACKAGE_CI = {'fast_lio'}
 # An install command, not a comment that names loguru (apt install, apt_install, pip install).
