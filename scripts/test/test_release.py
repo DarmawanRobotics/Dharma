@@ -114,8 +114,9 @@ def test_release_changelog_without_older_release():
 
 
 def test_empty_unreleased_needs_allow_empty(hub, capsys):
+    # its own CHANGELOG, whatever the real one holds: an empty [Unreleased], one older release
     path = hub / 'src/dharma/tools/dharma_rviz/CHANGELOG.md'
-    path.write_text(path.read_text().replace('- a change\n', '', 1))
+    path.write_text('# Changelog\n\n## [Unreleased]\n\n## [0.1.0] - 2030-01-01\n\n- first\n')
     new = bump(current(hub))
     code, _, err = run(hub, capsys, new)
     assert code == 1

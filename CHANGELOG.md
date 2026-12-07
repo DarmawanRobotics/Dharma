@@ -141,6 +141,9 @@ versions follow [SemVer](https://semver.org).
   without git, a walk that skips `.wt`, `build*`, `install*` and `log*`). Before, a hub with
   worktrees under `.wt/` or `build-<distro>`/`install-<distro>` folders made them copy the
   build output and find the worktrees' READMEs. A test checks that such folders change nothing.
+- `test_release.py`'s `test_empty_unreleased_needs_allow_empty` writes its own dharma_rviz
+  CHANGELOG with an empty `[Unreleased]` instead of relying on the real one having no entry, so
+  a dharma_rviz change no longer breaks it.
 
 ## [0.3.0] - 2026-12-07
 
