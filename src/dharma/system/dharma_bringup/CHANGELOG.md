@@ -5,6 +5,21 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- `sim()` asks dharma_sim which odometry, cloud and IMU topics the simulator publishes:
+  `launch.sim_outputs(robot_params, stack_params)` builds the simulator's configuration from the
+  files its node gets (dharma_sim's `config/sim.yaml`, the robot file, the merged stack file) and
+  calls `dharma_sim.core.interfaces.interfaces()`. The robot file's `robot.odometry` still wins;
+  a product `sim.yaml` that renames a simulator output is now followed by the remaps and health.
+  The bringup no longer names an estimator output itself (CLEANUP A2).
+
+### Removed
+
+- `stack.LIO_OUTPUTS` (the FAST-LIO names `Odometry` and `cloud_registered_body`), and with it the
+  default `outputs` of `stack.sim_remaps()` (now empty) and `stack.sim_sensor_topics()` (now
+  required). Pass the topics `launch.sim_outputs()` returns.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added

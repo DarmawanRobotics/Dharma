@@ -86,7 +86,8 @@ def default_robot_params(package: str, sim: bool) -> str:
 
 def resolve(arg, package: str, sim: bool = False, outputs=None):
     """Validate the arguments and merge the product's files; return (Options, Wired, notes)."""
-    # outputs(robot_params): the simulator's FAST-LIO topics, which stay at the root (sim only)
+    # outputs(robot_params, params): the simulator's odometry, cloud and IMU topics, which stay
+    # at the root (sim only; launch.sim_outputs)
     robot_params = bringup.existing_file('robot_params', arg('robot_params'))
     robot_params = robot_params or default_robot_params(package, sim)
     profile, sensors = bringup.robot_description(robot_params)
@@ -117,7 +118,7 @@ def resolve(arg, package: str, sim: bool = False, outputs=None):
         data = with_health(data, written, wired, wired_params)
         topics = bringup.sensor_topics(data, stack.HEALTH_NODE)
         if outputs is not None and options.stack_ns and topics:
-            topics = stack.sim_sensor_topics(topics, outputs(options.robot_params))
+            topics = stack.sim_sensor_topics(topics, outputs(options.robot_params, written))
             data = bringup.merge(
                 data, {stack.HEALTH_NODE: {'ros__parameters': {'sensors': {'topics': topics}}}}
             )
