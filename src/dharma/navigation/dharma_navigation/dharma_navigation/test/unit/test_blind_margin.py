@@ -255,3 +255,26 @@ def test_the_control_check_asks_the_mux_for_its_turn_margin():
     check.on_answer(Future())
     assert 'blind.turn_margin_m' in FIELD_PARAMETERS
     assert seen == [(0.1, 0.5, 0.15, 0.05)]
+
+
+def test_with_a_blind_rear_an_omni_robot_walks_onto_the_route_before_it_turns():
+    """Beside the route and facing it across, it keeps its heading until in position."""
+    route = route_of(straight_route(0.0, 4.0))
+    config = FollowerConfig(require_localization=False)
+    rig = Rig(route, config, pose=Pose2D(1.0, 0.8, -math.pi / 2.0))
+    rig.sectors, rig.unseen = 72, REAR
+    assert rig.follower.start(rig.pose)[0]
+    assert rig.follower.phase is S.JOINING
+    tolerance = config.approach.position_tolerance
+    turned_on_the_way = []
+    for _ in range(int(20.0 / rig.dt)):
+        target = route.pose(rig.follower.target)
+        off = math.hypot(target.x - rig.pose.x, target.y - rig.pose.y)
+        decision = rig.tick()
+        joining = decision.report.state is S.JOINING
+        if joining and off > tolerance and decision.command.wz != 0.0:
+            turned_on_the_way.append((round(off, 3), decision.command.wz))
+        if not joining:
+            break
+    assert rig.state is S.FOLLOWING, rig.decisions[-1].report.message
+    assert not turned_on_the_way
