@@ -107,7 +107,8 @@ def test_every_derived_key_exists_in_its_package(tmp_path):
     fast_lio = bringup.load_params(str(Path(share) / 'config' / 'fast_lio.yaml'))
     section = next(v for k, v in fast_lio.items() if k.split('/')[-1] == 'fastlio_mapping_node')
     known['fastlio_mapping_node'] = set(bringup.flatten(section['ros__parameters']))
-    for result in (out, ouster):
+    scan = derive(tmp_path, ouster_with(type='laserscan', topic='/scan'))
+    for result in (out, ouster, scan):
         for name in result.params:
             assert name in known, name
             assert set(node(result, name)) <= known[name], name
@@ -252,3 +253,28 @@ def test_wildcard_node_sections_count_as_the_node(tmp_path):
     second.write_text(yaml.safe_dump({'/grid_mapper_node': {'ros__parameters': {'b': 2}}}))
     merged = bringup.merge_files([str(first), str(second)])
     assert merged == {'grid_mapper_node': {'ros__parameters': {'a': 1, 'b': 2}}}
+
+
+def ouster_with(**lidar) -> dict:
+    """Return the Ouster robot file (external estimator) with its LiDAR changed."""
+    data = bringup.load_params(str(DATA / 'ouster1.yaml'))
+    robot = data['/**']['ros__parameters']['robot']
+    robot['sensors']['lidar'][robot['sensors']['lidars'][0]].update(lidar)
+    return data
+
+
+def test_a_laserscan_reaches_perception_with_one_point_per_ray(tmp_path):
+    out = derive(tmp_path, ouster_with(type='laserscan', topic='/scan'))
+    perception = node(out, 'lidar_sector_node')
+    assert perception['input.type'] == 'laserscan'
+    assert perception['input.pointcloud_topic'] == '/scan'  # the laserscan adapter reads it
+    assert (perception['front.k'], perception['safety.k']) == (1, 1)  # perception refuses k 2
+    assert 'front.k' not in node(derive(tmp_path, ouster_with()), 'lidar_sector_node')
+
+
+def test_a_lidar_type_perception_cannot_read_stops_the_launch(tmp_path):
+    for kind in ('velodyne', 'livox'):  # livox: perception's alias, wired as a PointCloud2
+        with pytest.raises(BringupError, match=r'type is .*pointcloud2, livox_custom, laserscan'):
+            wiring.check(*described(tmp_path, ouster_with(type=kind), None))
+    for kind in ('pointcloud2', 'livox_custom', 'laserscan'):
+        wiring.check(*described(tmp_path, ouster_with(type=kind), None))
