@@ -82,8 +82,22 @@ colcon build --packages-up-to dharma_interfaces
 
 ## Dharma
 
-Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack, see
-[DarmawanRobotics/Dharma](https://github.com/DarmawanRobotics/Dharma) for the architecture,
-the workspace template and the documentation.
+Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one folder per part in the hub:
+[utils](../dharma_utils) ·
+**interfaces** ·
+[odometry](../../estimation/dharma_odometry) ·
+[localization](../../estimation/dharma_localization) ·
+[perception](../../perception/dharma_perception) ·
+[mapping](../../estimation/dharma_mapping) ·
+[navigation](../../navigation/dharma_navigation) ·
+[control](../../navigation/dharma_control) ·
+[health](../../system/dharma_health) ·
+[console](../../system/dharma_console) ·
+[rviz](../../tools/dharma_rviz) ·
+[sim](../../tools/dharma_sim).
+
+A robot product carries a Dharma release in its `src/dharma` (`scripts/update_stack.sh <tag>`);
+every part speaks these messages and services. Releases follow SemVer, see
+[CHANGELOG.md](CHANGELOG.md).
 
 dharma_interfaces is released under the [Apache License 2.0](LICENSE).

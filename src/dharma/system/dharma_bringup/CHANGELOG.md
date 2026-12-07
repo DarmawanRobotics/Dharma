@@ -7,6 +7,7 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- README: the Dharma section lists every part of the stack, as the other packages' READMEs do.
 - **BREAKING** `robot()` stops with a `BringupError` naming the fields while a method without a
   preset (`external` included) leaves no odometry topic (`robot.odometry.topic` empty and no
   driver `odom_topic`, its fallback), `rate_hz` at 0 or, for `mode: bridge`, `world_frame` or

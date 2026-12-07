@@ -98,8 +98,8 @@ the sources include `<cstdint>` themselves, and the gtest library ament builds f
 ## Dharma
 
 Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one folder per part in the hub:
-[interfaces](../../core/dharma_interfaces) ·
 [utils](../../core/dharma_utils) ·
+[interfaces](../../core/dharma_interfaces) ·
 [odometry](../../estimation/dharma_odometry) ·
 [localization](../../estimation/dharma_localization) ·
 [perception](../../perception/dharma_perception) ·

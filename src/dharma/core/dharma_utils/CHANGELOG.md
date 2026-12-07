@@ -12,6 +12,10 @@ versions follow [SemVer](https://semver.org).
   `robot.launch.py` start without the odometry rate, frames and topic; dharma_health reports
   `odometry:unwatched` while it then watches no odometry).
 
+### Changed
+
+- README: the Dharma section lists every part of the stack, as the other packages' READMEs do.
+
 ### Removed
 
 - **BREAKING** `io.TAG_FAMILIES` and `io.TAG_ROLES` are private now. No package read them: the

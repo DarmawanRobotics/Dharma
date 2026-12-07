@@ -259,7 +259,23 @@ colcon test --packages-select dharma_bringup
 
 ## Dharma
 
-Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one folder per part in the hub.
-Releases follow SemVer, see [CHANGELOG.md](CHANGELOG.md).
+Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one folder per part in the hub:
+[utils](../../core/dharma_utils) ·
+[interfaces](../../core/dharma_interfaces) ·
+[odometry](../../estimation/dharma_odometry) ·
+[localization](../../estimation/dharma_localization) ·
+[perception](../../perception/dharma_perception) ·
+[mapping](../../estimation/dharma_mapping) ·
+[navigation](../../navigation/dharma_navigation) ·
+[control](../../navigation/dharma_control) ·
+[health](../dharma_health) ·
+[console](../dharma_console) ·
+**bringup** ·
+[rviz](../../tools/dharma_rviz) ·
+[sim](../../tools/dharma_sim).
+
+A robot product carries a Dharma release in its `src/dharma` (`scripts/update_stack.sh <tag>`)
+and passes its robot and site values in its own parameter files, on top of the package defaults
+in `config/`. Releases follow SemVer, see [CHANGELOG.md](CHANGELOG.md).
 
 dharma_bringup is released under the [Apache License 2.0](LICENSE).

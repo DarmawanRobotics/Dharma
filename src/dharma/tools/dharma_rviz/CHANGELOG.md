@@ -7,6 +7,7 @@ follow [SemVer](https://semver.org).
 
 ### Changed
 
+- README: the Dharma section lists the parts in the order of the other packages.
 - README: Build describes the source layout (`src/common`, `src/ros_panel.cpp`, `src/mission`,
   `src/tuning`), moved from the removed `docs/README.md`.
 - The short `docs/README.md` is removed: it repeated this README, whose header no longer links it.
