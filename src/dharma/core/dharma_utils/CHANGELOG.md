@@ -124,6 +124,10 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- `safety.sector_points` counted a `+inf` range as blocked, against `SectorScan.msg`
+  (`ranges >= range_max` is free, only `<= BLOCKED` or NaN is blocked): a producer that writes
+  `+inf` for nothing in range (REP-117) stopped the robot. `+inf` is now free; `-inf` and NaN
+  stay blocked.
 - `TfCache.fresh` accepted a transform of any negative age: with `use_sim_time` before `/clock`
   arrived (now is 0), or with a sensor clock ahead of the node, a stale or future transform
   passed as fresh. A transform stamped more than `FUTURE_TOLERANCE` (0.5 s) in the future is
