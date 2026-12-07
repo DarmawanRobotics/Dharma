@@ -5,6 +5,15 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- An integration test of the whole stack: `src/robot_bringup/test/ros/test_sim_bringup.py`
+  starts `sim.launch.py` headless and checks that every node runs and none exits, that the
+  driver's and the estimator's odometry flow, that localization leaves `NONE` and TF has
+  map -> odom -> base_link, that `perception/sector_scan` sees the simulated LiDAR, that
+  `health/status` is not `ERROR`, and that `control_mux_node` publishes on the driver's cmd_vel.
+  Every package was tested alone; a break between packages now fails CI too.
+
 ### Changed
 
 - The stack is in this repository: the 13 stack repositories (dharma*utils, dharma_interfaces,
