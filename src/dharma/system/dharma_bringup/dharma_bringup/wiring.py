@@ -12,6 +12,8 @@ PRESET_SECTION = 'preset'  # read by the bringup only
 HEALTH_LIDAR_SHARE = 0.5  # a LiDAR below half its rate is a health warning
 HEALTH_ODOMETRY_SHARE = 0.8
 DEGRADED_SCALE = 0.5  # speed scale while a watched input is degraded
+# The input types of dharma_perception's lidar_sector_node: the one LiDAR the stack reads.
+LIDAR_TYPES = ('pointcloud2', 'livox_custom', 'laserscan')
 
 
 @dataclass(frozen=True)
@@ -66,6 +68,12 @@ def check(profile: RobotProfile, sensors: Sensors, preset: Preset | None) -> Non
         check_preset(profile, sensors, preset)
     if not sensors.lidars:  # more than one: robot_description stops the launch first
         raise BringupError('robot.sensors.lidars lists no LiDAR: perception reads one LiDAR topic')
+    name, lidar = sensors.lidars[0]
+    if lidar.type not in LIDAR_TYPES:
+        raise BringupError(
+            f'robot.sensors.lidar.{name}.type is {lidar.type!r}: perception reads '
+            f'{", ".join(LIDAR_TYPES)}'
+        )
 
 
 def check_preset(profile: RobotProfile, sensors: Sensors, preset: Preset) -> None:
@@ -102,6 +110,9 @@ def derive(profile: RobotProfile, sensors: Sensors, preset: Preset | None) -> Wi
     put('lidar_sector_node', f'input.{topic_name}', lidar.topic)
     put('lidar_sector_node', 'input.frame', lidar.frame)
     put('lidar_sector_node', 'memory.lower_fov_deg', lidar.lowest_beam_deg)
+    if lidar.type == 'laserscan':  # one point per ray: perception refuses k 2
+        put('lidar_sector_node', 'front.k', 1)
+        put('lidar_sector_node', 'safety.k', 1)
     odometry = profile.odometry
     bridge = odometry.mode == 'bridge' and odometry.world_frame and odometry.body_frame
     edges = [f'{odometry.world_frame}->{odometry.body_frame}'] if bridge else []

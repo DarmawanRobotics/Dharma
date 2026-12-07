@@ -28,9 +28,14 @@ versions follow [SemVer](https://semver.org).
   dharma_navigation's launch, which starts `docking_node` only when it is `true`; health expects
   `/docking_node` only then. A word other than `true`, `false`, `yes`, `no`, `on`, `off`, `1` or
   `0` is an error, not silently `false`.
+- A robot file whose LiDAR is a 2D `laserscan` gives `lidar_sector_node` `front.k: 1` and
+  `safety.k: 1` (one point per ray), so perception starts on it without a stack file override.
 
 ### Changed
 
+- `robot()` stops when the robot file's LiDAR has a `type` perception does not read; the error
+  names the three it reads, `pointcloud2`, `livox_custom` and `laserscan`. Before, another word
+  reached perception and perception's own `livox` alias was wired as a PointCloud2 topic.
 - Every launch argument default is defined once, as a field default of the typed
   `stack.Options` (through `dharma_utils.config.param`); the declared launch arguments and their
   descriptions are generated from it, and an empty `robot_ns`, `odometry`, `log_level` or

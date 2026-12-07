@@ -168,7 +168,8 @@ are generated from it. The defaults shown are those of `Options`; the product's
    stack file without `degradation.rules` keeps the package's rules without its sensor rules. The
    launch stops when the description does not fit the preset (another number of
    `odometry.lidars`, no IMU for a preset that needs one, a LiDAR `type` other than the preset's
-   while `odometry.params_file` is empty), when the robot file lists no LiDAR, and for an
+   while `odometry.params_file` is empty), when the robot file lists no LiDAR or one of a `type`
+   perception does not read (`pointcloud2`, `livox_custom`, `laserscan`), and for an
    estimator without a preset unless the robot file writes `robot.odometry.topic` (and for
    `mode: bridge` `world_frame` and `body_frame`).
 
@@ -184,6 +185,7 @@ are generated from it. The defaults shown are those of `Options`; the product's
    | `odometry.params_file` (`<package>/<path>` or absolute) | the preset's file argument (`fast_lio_params_file`)                                                                     |
    | `cloud_topic`, else the LiDAR when `pointcloud2`        | `grid_mapper_node.cloud_topic`, `localization_node` `scan_match.cloud_topic`                                            |
    | the LiDAR                                               | `lidar_sector_node` `input.type`, `input.livox_topic` / `input.pointcloud_topic`, `input.frame`, `memory.lower_fov_deg` |
+   | a LiDAR of `type: laserscan`                            | `lidar_sector_node` `front.k: 1`, `safety.k: 1` (one point per ray)                                                     |
 
 A robot driver package provides `launch/bringup.launch.py` (or the file named) accepting
 `namespace` (always passed, also when it is empty); it publishes the topics of `robot.driver`,
