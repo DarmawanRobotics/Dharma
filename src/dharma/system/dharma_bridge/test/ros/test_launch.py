@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+from launch import LaunchContext
 from launch_ros.actions import Node, PushRosNamespace
 import pytest
 import rclpy
@@ -14,7 +15,6 @@ from dharma_bridge.core.config import BridgeConfig
 from dharma_utils.config import build, entries
 from dharma_utils.ros import compat
 import dharma_utils.ros.launch as dl
-from launch import LaunchContext
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULTS = {'params_file': '', 'robot_params': '', 'use_sim_time': '', 'log_level': 'info'}

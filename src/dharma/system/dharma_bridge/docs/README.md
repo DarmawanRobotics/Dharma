@@ -7,4 +7,5 @@ the DharmaController app, one remote source of the control mux.
 - Code: `dharma_bridge/core/` is pure Python (the protocol codec, the session and the policies),
   the node is a thin `DharmaNode` wrapper.
 - Runs on ROS 2 Foxy, Humble and Jazzy (CI builds and tests all three).
-- Versions follow SemVer; products pin a release tag in their `.repos` file.
+- Versions follow SemVer; products carry a release in `src/dharma`
+  (`scripts/update_stack.sh <tag>`).

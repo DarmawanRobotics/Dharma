@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 
 from ament_index_python.packages import PackageNotFoundError, get_package_share_directory
+from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -24,7 +25,6 @@ from dharma_sim.utils.files import (
 )
 from dharma_utils.io import SiteLayout, read_route
 import dharma_utils.ros.launch as dl
-from launch import LaunchDescription
 
 PACKAGE = 'dharma_sim'
 

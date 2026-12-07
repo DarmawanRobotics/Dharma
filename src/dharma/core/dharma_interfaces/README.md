@@ -5,7 +5,7 @@
 **Messages and services of the Dharma stack: typed status of every subsystem, sector scans,
 paths and stop points, sites and mapping.**
 
-[![CI](https://github.com/DarmawanRobotics/dharma_interfaces/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/dharma_interfaces/actions/workflows/ci.yml)
+[![CI](https://github.com/DarmawanRobotics/Dharma/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/Dharma/actions/workflows/ci.yml)
 [![ROS 2](https://img.shields.io/badge/ROS%202-Foxy%20%7C%20Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
 [![Ubuntu](https://img.shields.io/badge/Ubuntu-20.04%20%7C%2022.04%20%7C%2024.04-E95420?logo=ubuntu&logoColor=white)](https://ubuntu.com/server)
 ![rosidl](https://img.shields.io/badge/rosidl-msg%20%C2%B7%20srv-22314E)
@@ -75,10 +75,9 @@ ros2 interface show dharma_interfaces/msg/ControlStatus
 ## Build
 
 ```bash
-mkdir -p ~/ws/src && cd ~/ws/src
-git clone git@github.com:DarmawanRobotics/dharma_interfaces.git
-cd ~/ws && rosdep install --from-paths src --ignore-src -y
-colcon build
+cd Dharma                          # the hub workspace: the stack is in src/dharma
+rosdep install --from-paths src --ignore-src -y
+colcon build --packages-up-to dharma_interfaces
 ```
 
 ## Dharma

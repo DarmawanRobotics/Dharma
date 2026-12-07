@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+from launch import LaunchContext
 from launch.substitutions import TextSubstitution
 from launch.utilities import perform_substitutions
 from launch_ros.actions import Node, PushRosNamespace
@@ -14,7 +15,6 @@ import yaml
 
 from dharma_utils.ros import compat
 import dharma_utils.ros.launch as dl
-from launch import LaunchContext
 
 ROOT = Path(__file__).resolve().parents[2]
 LAUNCH_FILE = ROOT / 'launch' / 'perception.launch.py'

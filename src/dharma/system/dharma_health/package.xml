@@ -6,7 +6,7 @@
   <description>Dharma health monitor: sensor rates and stamp ages, TF edge ages, stack states, expected nodes and the computer as a typed HealthStatus with a speed scale, and diagnostics.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
-  <url type="repository">https://github.com/DarmawanRobotics/dharma_health</url>
+  <url type="repository">https://github.com/DarmawanRobotics/Dharma</url>
 
   <exec_depend>dharma_utils</exec_depend>
   <exec_depend>dharma_interfaces</exec_depend>

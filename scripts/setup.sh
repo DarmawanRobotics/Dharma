@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Check or install what the stack needs on a robot computer, a dev machine or in the dev image.
-# The workspace bootstrap (repos, external, rosdep, build) lives here; the components of the computer
+# The workspace bootstrap (external, rosdep, build) lives here; the components of the computer
 # (ros, tools, livox, service, timesync, ptp) come from scripts/provision.sh.
 #
 #   scripts/setup.sh                       # same as: check
@@ -9,8 +9,8 @@
 #   scripts/setup.sh install livox external build # only these (a Livox LiDAR, FAST-LIO)
 #   scripts/setup.sh install all           # every component, service included
 #
-# Components: ros tools repos livox external rosdep build service timesync ptp
-#   repos    the stack (dharma.repos) under src/
+# Components: ros tools livox external rosdep build service timesync ptp (the stack is in
+# src/dharma of this repository)
 #   external the vendor packages of external.repos (livox_ros_driver2, FAST_LIO) under src/;
 #            not in the default install: livox_ros_driver2 needs the livox component first
 #   rosdep   the system dependencies of every package under src/
@@ -28,8 +28,8 @@ BUILD_WORKERS="${BUILD_WORKERS:-}"
 BUILD_JOBS="${BUILD_JOBS:-}"
 BUILD_STAMP="$ROOT/install/.build_commit"
 
-ALL=(ros tools repos livox external rosdep build service timesync ptp)
-DEFAULT_INSTALL=(tools repos rosdep build)
+ALL=(ros tools livox external rosdep build service timesync ptp)
+DEFAULT_INSTALL=(tools rosdep build)
 SCRIPT=setup.sh
 
 repo_paths() { # the checkout paths of a .repos file
@@ -43,13 +43,6 @@ checked_out() { # every checkout of a .repos file under src/, else the missing o
     [[ ${#missing[@]} -eq 0 ]] && echo "src/: every repository of $(basename "$1")" && return 0
     echo "not checked out: ${missing[*]}"
     return 1
-}
-check_repos() {
-    checked_out "$ROOT/dharma.repos"
-}
-install_repos() {
-    command -v vcs > /dev/null || apt_install python3-vcstool
-    vcs import --recursive --skip-existing "$ROOT/src" < "$ROOT/dharma.repos"
 }
 check_external() {
     checked_out "$ROOT/external.repos"
@@ -83,11 +76,11 @@ install_rosdep() {
     rosdep install --from-paths "$ROOT/src" --ignore-src -r -y --rosdistro "$ROS_DISTRO" "${skip[@]}"
 }
 
-# The commit of the hub and of every checkout of dharma.repos and external.repos, one per line.
+# The commit of the hub (the stack included) and of every checkout of external.repos, one per line.
 checkout_commits() {
     local checkout
     echo "hub $(git -C "$ROOT" rev-parse HEAD 2> /dev/null || echo none)"
-    for checkout in $(repo_paths "$ROOT/dharma.repos") $(repo_paths "$ROOT/external.repos"); do
+    for checkout in $(repo_paths "$ROOT/external.repos"); do
         if [[ -d "$ROOT/src/$checkout/.git" ]]; then
             echo "src/$checkout $(git -C "$ROOT/src/$checkout" rev-parse HEAD 2> /dev/null || echo none)"
         else

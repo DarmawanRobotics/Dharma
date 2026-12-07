@@ -4,14 +4,15 @@ Run the whole stack on the simulator in a few minutes, then on a robot.
 
 ## 1. Get the workspace
 
-The [Dharma hub](https://github.com/DarmawanRobotics/Dharma) is the workspace: `dharma.repos`
-lists every stack repository, `external.repos` the Livox driver and FAST-LIO.
+The [Dharma hub](https://github.com/DarmawanRobotics/Dharma) is the workspace: the stack is in
+`src/dharma`, `external.repos` lists the Livox driver and FAST-LIO (opt-in,
+`scripts/dev.sh import`).
 
 **Dev container** (Linux or macOS, no local ROS needed):
 
 ```bash
 git clone https://github.com/DarmawanRobotics/Dharma.git && cd Dharma
-scripts/dev.sh up        # imports the stack into src/, builds the image, starts the container
+scripts/dev.sh up        # builds the image, starts the container
 scripts/dev.sh build     # colcon build (Humble; --distro foxy or --distro jazzy)
 scripts/dev.sh test      # colcon test + test-result
 scripts/dev.sh shell     # a shell with ROS and the workspace sourced
@@ -27,11 +28,13 @@ pick the distro: `.devcontainer/` has one folder each (`foxy/`, `humble/`, `jazz
 1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or OrbStack, or
    colima with `--vm-type vz --mount-type virtiofs`) and give it **at least 8 GB of memory**
    and 4+ CPUs (_Settings > Resources_): FAST-LIO and PCL need it to compile.
-2. Give git access to the private repositories: `gh auth login` (or an SSH key on GitHub).
+2. If the Dharma repository is private to you, give git access: `gh auth login` (or an SSH key
+   on GitHub).
 3. `scripts/dev.sh doctor` checks Docker, compose, memory, the architecture and GitHub access.
 4. `scripts/dev.sh up`, `build`, `test`, `shell` as above. The images build natively for
-   arm64 (the ROS images are multi-arch): no Rosetta / qemu emulation. vcstool is optional,
-   `dev.sh` imports with plain git without it, and it runs on the bash 3.2 of macOS.
+   arm64 (the ROS images are multi-arch): no Rosetta / qemu emulation. vcstool is optional
+   (`dev.sh import` of external.repos uses plain git without it), and `dev.sh` runs on the
+   bash 3.2 of macOS.
 5. The desktop: `scripts/dev.sh vnc` opens Screen Sharing (password `dharma`), or use
    noVNC in a browser at http://localhost:6080/vnc.html. RViz renders in software.
 
@@ -43,7 +46,7 @@ in Docker volumes, so colcon never builds on the slower shared file system. Low 
 
 ```bash
 scripts/setup.sh check      # what is installed, what is missing
-scripts/setup.sh install    # tools, repos, rosdep, build
+scripts/setup.sh install    # tools, rosdep, build
 scripts/setup.sh install livox external build  # opt-in: a Livox LiDAR, FAST-LIO (external.repos)
 source install/setup.bash
 ```

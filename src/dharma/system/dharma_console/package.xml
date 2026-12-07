@@ -6,7 +6,7 @@
   <description>Dharma console: menuconfig for the site and env files (typed node parameters in layers) and a live terminal monitor of the stack and the computer, with a report file.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
-  <url type="repository">https://github.com/DarmawanRobotics/dharma_console</url>
+  <url type="repository">https://github.com/DarmawanRobotics/Dharma</url>
 
   <exec_depend>dharma_utils</exec_depend>
   <exec_depend>dharma_interfaces</exec_depend>

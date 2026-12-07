@@ -40,15 +40,16 @@ PYTHONPATH=$PWD python -m pytest -q test/unit    # fast, from a package director
 
 - Conventional Commits, one short line: `fix(mux): rotation inside the field`.
 - One topic per pull request into `main`; CI must be green on Foxy, Humble and Jazzy.
-- A change across several repositories uses the **same branch name** in each: CI builds the
-  dependencies from that branch when it exists.
+- A change across several packages is one branch and one pull request: CI builds and tests every
+  package together.
 - Safety-relevant changes (speeds, limits, e-stop, avoidance, the mux, the robot profile) need a
   test that drives the logic, a note on how it was tried on the robot and a CHANGELOG entry.
 
 ## Releases
 
-SemVer with a Keep a Changelog `CHANGELOG.md` in every repository; the stack moves together
-(0.1 -> 0.2 was a breaking release of every package). Products pin the release tags.
+SemVer with a Keep a Changelog `CHANGELOG.md` in the root and in every package; the stack moves
+together (0.1 -> 0.2 was a breaking release of every package). A release is one tag of the hub;
+products move their `src/dharma` to it with `scripts/update_stack.sh <tag>`.
 
 ## Documentation
 

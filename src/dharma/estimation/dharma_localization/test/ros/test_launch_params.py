@@ -5,13 +5,13 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+from launch import LaunchContext
 from launch.substitutions import TextSubstitution
 import pytest
 import rclpy
 import yaml
 
 from dharma_utils.ros import compat
-from launch import LaunchContext
 
 ROOT = Path(__file__).resolve().parents[2]
 LAUNCH_FILE = ROOT / 'launch' / 'localization.launch.py'

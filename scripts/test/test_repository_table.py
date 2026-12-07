@@ -5,8 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 import re
 
-import yaml
-
 ROOT = Path(__file__).resolve().parents[2]
 GUIDE = ROOT / 'docs' / 'guide' / 'README.md'
 ROW = re.compile(r'^\| \[(\w+)\]\(https://github\.com/DarmawanRobotics/\1\)', re.MULTILINE)
@@ -30,10 +28,9 @@ def test_the_manual_has_no_repository_table():
     assert [p for p in tex if TEX_ROW.search(p.read_text(encoding='utf-8'))] == []
 
 
-def test_the_guide_lists_every_repository():
-    repos = yaml.safe_load((ROOT / 'dharma.repos').read_text(encoding='utf-8'))['repositories']
-    names = {path.split('/')[-1] for path in repos} | {'Dharma'}
-    assert set(ROW.findall(GUIDE.read_text(encoding='utf-8'))) == names
+def test_the_guide_lists_the_hub_only():
+    """The stack repositories were merged into the hub; dharma_robots holds the robot files."""
+    assert set(ROW.findall(GUIDE.read_text(encoding='utf-8'))) <= {'Dharma', 'dharma_robots'}
 
 
 def test_readme_links_to_the_table():

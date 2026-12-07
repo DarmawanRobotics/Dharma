@@ -3,7 +3,7 @@
 #
 #   scripts/dev.sh [--distro foxy|humble|jazzy] <command> [args]
 #
-#   up             import the stack if missing, build the image if needed, start the container
+#   up             build the image if needed, start the container
 #   shell          interactive shell inside (ROS and the workspace sourced)
 #   build [args]   colcon build inside (args go to colcon, e.g. --packages-up-to robot_bringup)
 #   test [args]    colcon test + colcon test-result inside: the stack and the bringup, not the
@@ -11,8 +11,9 @@
 #   vnc            print the VNC / noVNC addresses (opens Screen Sharing on macOS)
 #   down           stop and remove the container (build/install/log volumes are kept)
 #   clean          down, then delete this distro's build/install/log volumes
-#   import [--update]  vcs import dharma.repos and external.repos into src/ (--update: move
-#                  existing checkouts to the listed versions too); plain git without vcstool
+#   import [--update]  vcs import external.repos (the opt-in vendor packages) into src/external
+#                  (--update: move existing checkouts to the listed versions too); plain git
+#                  without vcstool. The stack itself is in src/dharma of this repository.
 #   doctor         check Docker, compose, CPU / memory, the architecture and GitHub access
 #
 # Env: DHARMA_DISTRO (default distro, humble), VNC_PASSWORD (dharma), VNC=0 (no desktop),
@@ -95,7 +96,7 @@ git_import() {
 import_repos() {
     local flags=(--recursive --skip-existing) update=0 file
     if [[ "${1:-}" == "--update" ]]; then flags=(--recursive) update=1; fi
-    for file in dharma.repos external.repos; do
+    for file in external.repos; do
         if command -v vcs > /dev/null; then
             vcs import "${flags[@]}" src < "$file"
         else
@@ -127,13 +128,6 @@ doctor() {
         echo "     or build with fewer jobs: scripts/dev.sh build --parallel-workers 1"
     fi
     if command -v vcs > /dev/null; then echo "ok   vcs (vcstool)"; else echo "ok   git import (no vcstool)"; fi
-    if git ls-remote -q "$(repos_entries dharma.repos | awk 'NR == 1 { print $2 }')" > /dev/null 2>&1; then
-        echo "ok   GitHub access to the dharma repositories"
-    else
-        echo "FAIL no access to the private dharma repositories: gh auth login (or an SSH key)"
-        failed=1
-    fi
-    if [[ -d src/dharma ]]; then echo "ok   stack imported in src/dharma"; else echo "WARN stack not imported yet (up does it)"; fi
     return "$failed"
 }
 
@@ -143,9 +137,6 @@ project_name() {
 
 case "${1:-}" in
     up)
-        if [[ ! -d src/dharma ]]; then
-            import_repos || echo "warning: the stack is not imported (scripts/dev.sh import)" >&2
-        fi
         compose up -d --build "$SERVICE"
         echo "$SERVICE up: VNC localhost:$VNC_PORT, noVNC http://localhost:$NOVNC_PORT/vnc.html"
         echo "password: ${VNC_PASSWORD:-dharma}"

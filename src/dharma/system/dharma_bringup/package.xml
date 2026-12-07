@@ -6,7 +6,7 @@
   <description>The composition of the Dharma stack: one launch for every product.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
-  <url type="repository">https://github.com/DarmawanRobotics/dharma_bringup</url>
+  <url type="repository">https://github.com/DarmawanRobotics/Dharma</url>
 
   <exec_depend>dharma_utils</exec_depend>
   <exec_depend>launch</exec_depend>

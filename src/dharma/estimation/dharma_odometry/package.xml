@@ -6,7 +6,7 @@
   <description>Dharma odometry: LiDAR-inertial odometry (FAST-LIO2 or external) held until the IMU is still, and the odometry monitor.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
-  <url type="repository">https://github.com/DarmawanRobotics/dharma_odometry</url>
+  <url type="repository">https://github.com/DarmawanRobotics/Dharma</url>
 
   <exec_depend>dharma_utils</exec_depend>
   <exec_depend>dharma_interfaces</exec_depend>

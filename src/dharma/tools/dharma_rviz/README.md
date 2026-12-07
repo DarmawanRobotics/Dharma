@@ -5,7 +5,7 @@
 **RViz panels to operate and tune a Dharma robot: mission, safety (e-stop and mode), status,
 live parameter tuning and fiducial tags.**
 
-[![CI](https://github.com/DarmawanRobotics/dharma_rviz/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/dharma_rviz/actions/workflows/ci.yml)
+[![CI](https://github.com/DarmawanRobotics/Dharma/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/Dharma/actions/workflows/ci.yml)
 [![ROS 2](https://img.shields.io/badge/ROS%202-Foxy%20%7C%20Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
 [![Ubuntu](https://img.shields.io/badge/Ubuntu-20.04%20%7C%2022.04%20%7C%2024.04-E95420?logo=ubuntu&logoColor=white)](https://ubuntu.com/server)
 ![C++](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white)
@@ -74,15 +74,14 @@ rviz2 -d $(ros2 pkg prefix dharma_rviz)/share/dharma_rviz/rviz/robot.rviz \
 
 ## Build
 
-Needs [`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces), pulled in by
-`deps.repos`.
+Needs [`dharma_interfaces`](../../core/dharma_interfaces), in the same
+workspace.
 
 ```bash
-mkdir -p ~/ws/src && cd ~/ws/src
-git clone git@github.com:DarmawanRobotics/dharma_rviz.git
-vcs import . < dharma_rviz/deps.repos              # dharma_interfaces
-cd ~/ws && rosdep install --from-paths src --ignore-src -y
-colcon build && colcon test && colcon test-result --verbose
+cd Dharma                          # the hub workspace: the stack is in src/dharma
+rosdep install --from-paths src --ignore-src -y
+colcon build --packages-up-to dharma_rviz
+colcon test --packages-select dharma_rviz && colcon test-result --verbose
 ```
 
 The tests are gtests: pure helpers (`src/common`), the panels in-process with an offscreen Qt
@@ -95,21 +94,21 @@ the sources include `<cstdint>` themselves, and the gtest library ament builds f
 
 ## Dharma
 
-Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one repository per part:
-[interfaces](https://github.com/DarmawanRobotics/dharma_interfaces) ·
-[utils](https://github.com/DarmawanRobotics/dharma_utils) ·
-[odometry](https://github.com/DarmawanRobotics/dharma_odometry) ·
-[localization](https://github.com/DarmawanRobotics/dharma_localization) ·
-[perception](https://github.com/DarmawanRobotics/dharma_perception) ·
-[mapping](https://github.com/DarmawanRobotics/dharma_mapping) ·
-[navigation](https://github.com/DarmawanRobotics/dharma_navigation) ·
-[health](https://github.com/DarmawanRobotics/dharma_health) ·
-[console](https://github.com/DarmawanRobotics/dharma_console) ·
+Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one folder per part in the hub:
+[interfaces](../../core/dharma_interfaces) ·
+[utils](../../core/dharma_utils) ·
+[odometry](../../estimation/dharma_odometry) ·
+[localization](../../estimation/dharma_localization) ·
+[perception](../../perception/dharma_perception) ·
+[mapping](../../estimation/dharma_mapping) ·
+[navigation](../../navigation/dharma_navigation) ·
+[health](../../system/dharma_health) ·
+[console](../../system/dharma_console) ·
 **rviz** ·
-[sim](https://github.com/DarmawanRobotics/dharma_sim).
+[sim](../dharma_sim).
 
-A robot product pins released versions in its `.repos` file (vcstool) and passes its robot and
-site values in its own parameter files, on top of the package defaults in `config/`. Releases
-follow SemVer, see [CHANGELOG.md](CHANGELOG.md).
+A robot product carries a Dharma release in its `src/dharma` (`scripts/update_stack.sh <tag>`)
+and passes its robot and site values in its own parameter files, on top of the package defaults
+in `config/`. Releases follow SemVer, see [CHANGELOG.md](CHANGELOG.md).
 
 dharma_rviz is released under the [Apache License 2.0](LICENSE).

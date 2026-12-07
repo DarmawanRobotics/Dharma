@@ -1,7 +1,7 @@
 # Contributing
 
-The conventions of every Dharma repository (the stack packages and the products made from this
-template). The design behind them is in the [manual](docs/README.md).
+The conventions of this repository (the stack packages in `src/dharma`, the bringup) and of the
+products made from this template. The design behind them is in the [manual](docs/README.md).
 
 ## Code
 
@@ -44,21 +44,25 @@ tests; check that `colcon test-result` reports your tests, not 0.
   `feat(bringup)!: ...` for a breaking change.
 - Branches `fix/<topic>`, `feat/<topic>`, `refactor/<topic>`, `docs/<topic>`, `ci/<topic>`; one
   topic per pull request into `main`. CI must be green on Foxy, Humble and Jazzy.
-- A change across several repositories uses the **same branch name** in each: CI builds the
-  dependencies from that branch when it exists, so the pieces are tested together.
+- A change across several packages is one branch and one pull request: CI builds and tests every
+  package together.
 - Safety-relevant changes (speeds, limits, e-stop, avoidance, the control mux, the robot
   profile) need a test that drives the logic, a note on how it was tried on the robot (slow,
   open area, someone at the e-stop) and a CHANGELOG entry.
 
 ## Releases
 
-Every repository follows [SemVer](https://semver.org) with a [Keep a
-Changelog](https://keepachangelog.com) `CHANGELOG.md`. A release bumps `package.xml` (and
-`setup.py`), moves `[Unreleased]` to `## [x.y.z] - date` and is tagged `vx.y.z` on `main`. The
-stack moves together: products pin the released tags in their `dharma.repos`.
+Dharma follows [SemVer](https://semver.org) with a [Keep a
+Changelog](https://keepachangelog.com) `CHANGELOG.md` in the root and in every package. A release
+bumps `package.xml` (and `setup.py`) of the packages that changed, moves `[Unreleased]` to
+`## [x.y.z] - date` and is one tag `vx.y.z` of this repository on `main`. A product moves its copy
+of the stack to a release with `scripts/update_stack.sh vx.y.z`.
+
+The stack packages were separate repositories before; those are archived. Their old tags are kept
+here as `dharma_<repo>/vx.y.z`, their unmerged branches as `archive/dharma_<repo>/<branch>`.
 
 ## Maintainers: tooling
 
-`tooling/` holds the canonical lint configuration and the per-repository CI (`ci-package.yml`).
-After changing it, `scripts/sync_tooling.sh` copies it into every `dharma_*` checkout under
-`src/` (`--check` lists what differs); commit the result in each repository.
+One lint configuration (`.pre-commit-config.yaml`, `ruff.toml`, `.prettierrc.yaml`,
+`.clang-format`, `.editorconfig`) and one CI (`.github/workflows/ci.yml`) in the root cover every
+package; packages carry no copies.

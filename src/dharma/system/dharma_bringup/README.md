@@ -4,7 +4,7 @@
 
 **The composition of the Dharma stack: one launch for every product.**
 
-[![CI](https://github.com/DarmawanRobotics/dharma_bringup/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/dharma_bringup/actions/workflows/ci.yml)
+[![CI](https://github.com/DarmawanRobotics/Dharma/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/Dharma/actions/workflows/ci.yml)
 [![ROS 2](https://img.shields.io/badge/ROS%202-Foxy%20%7C%20Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
 ![Python](https://img.shields.io/badge/Python-3.8%20%7C%203.10%20%7C%203.12-3776AB?logo=python&logoColor=white)
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
@@ -240,22 +240,21 @@ assert testing.restated(bringup.load_params(stack_yaml), defaults, ALLOWED) == [
 
 ## Build
 
-Builds with [`dharma_utils`](https://github.com/DarmawanRobotics/dharma_utils) and
-[`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces). The stack packages
-it starts are run dependencies. `deps.repos` pulls in all of them, so that `rosdep install` resolves
+Builds with [`dharma_utils`](../../core/dharma_utils) and
+[`dharma_interfaces`](../../core/dharma_interfaces). The stack packages
+it starts are run dependencies. All of them are in `src/dharma`, so `rosdep install` resolves
 every key of `package.xml`.
 
 ```bash
-mkdir -p ~/ws/src && cd ~/ws/src
-git clone git@github.com:DarmawanRobotics/dharma_bringup.git
-vcs import . < dharma_bringup/deps.repos          # dharma_utils, dharma_interfaces, the stack
-cd ~/ws && rosdep install --from-paths src --ignore-src -y
-colcon build && colcon test
+cd Dharma                          # the hub workspace: the stack is in src/dharma
+rosdep install --from-paths src --ignore-src -y
+colcon build --packages-up-to dharma_bringup
+colcon test --packages-select dharma_bringup
 ```
 
 ## Dharma
 
-Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one repository per part. Releases
-follow SemVer, see [CHANGELOG.md](CHANGELOG.md).
+Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one folder per part in the hub.
+Releases follow SemVer, see [CHANGELOG.md](CHANGELOG.md).
 
 dharma_bringup is released under the [Apache License 2.0](LICENSE).

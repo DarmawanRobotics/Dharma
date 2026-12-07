@@ -5,11 +5,11 @@ from __future__ import annotations
 import os
 
 from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 
 import dharma_utils.ros.launch as dl
-from launch import LaunchDescription
 
 PACKAGE = 'dharma_localization'
 NODE = 'localization_node'

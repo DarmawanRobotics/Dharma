@@ -12,4 +12,5 @@ path and costmap and the markers of navigation, routes, avoidance, perception an
   in `include/dharma_rviz/compat.hpp` (one `DHARMA_RVIZ_LEGACY_RCLCPP` switch): on Foxy the
   parameter descriptors come from the node's `describe_parameters` service directly, and a
   timed-out call is ignored when its answer arrives late instead of being dropped from the client.
-- Versions follow SemVer; products pin a release tag in their `.repos` file.
+- Versions follow SemVer; products carry a release in `src/dharma`
+  (`scripts/update_stack.sh <tag>`).

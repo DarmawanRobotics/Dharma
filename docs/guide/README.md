@@ -26,26 +26,29 @@ inspection robot) is a repository made from the [template](New-Product-from-Temp
 
 ## Repositories
 
-One repository per part, all at version 0.3.0, listed in `dharma.repos` of the hub. The import
-puts each one in the folder of its layer, `src/dharma/<layer>/<repository>`:
+One repository holds the hub, the template and the stack, all at version 0.3.0. Each stack
+package is in the folder of its layer under `src/dharma`:
 
-| Repository                                                                     |                                                                                                                    | Layer        |
-| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ | ------------ |
-| [Dharma](https://github.com/DarmawanRobotics/Dharma)                           | hub and template: `dharma.repos`, dev container, scripts, `robot_bringup`, the docs                                |              |
-| [dharma_utils](https://github.com/DarmawanRobotics/dharma_utils)               | math, typed configuration, the robot profile, the braking model, file IO, grids, `DharmaNode`, test helpers        | `core`       |
-| [dharma_interfaces](https://github.com/DarmawanRobotics/dharma_interfaces)     | typed status messages, sector scans, waypoints and the services of the stack                                       | `core`       |
-| [dharma_odometry](https://github.com/DarmawanRobotics/dharma_odometry)         | FAST-LIO (or an external estimator) behind a still-start gate, and the odometry monitor                            | `estimation` |
-| [dharma_localization](https://github.com/DarmawanRobotics/dharma_localization) | gravity-aligned odometry bridge, fiducial-anchored SE(2) EKF over `map -> odom`, scan matching                     | `estimation` |
-| [dharma_perception](https://github.com/DarmawanRobotics/dharma_perception)     | LiDAR to front (avoidance) and 360° (safety) sector scans, fail-safe when blind; AprilTag throttle, ArUco detector | `perception` |
-| [dharma_mapping](https://github.com/DarmawanRobotics/dharma_mapping)           | occupancy grids per site, crash-safe maps, sites (map, fiducials, routes), route recorder                          | `estimation` |
-| [dharma_navigation](https://github.com/DarmawanRobotics/dharma_navigation)     | planner, route loader, path follower, obstacle avoidance, docking and charging; **dharma_control**: the safety mux | `navigation` |
-| [dharma_bringup](https://github.com/DarmawanRobotics/dharma_bringup)           | the composition of the stack: one launch for every product, from its configuration and two thin launch files       | `system`     |
-| [dharma_health](https://github.com/DarmawanRobotics/dharma_health)             | sensor rates and stamp ages, TF ages, stack states and the computer as one `HealthStatus`                          | `system`     |
-| [dharma_console](https://github.com/DarmawanRobotics/dharma_console)           | menuconfig for a product's site and env files, and a live terminal monitor with a report file                      | `system`     |
-| [dharma_rviz](https://github.com/DarmawanRobotics/dharma_rviz)                 | RViz panels and the robot layout                                                                                   | `tools`      |
-| [dharma_sim](https://github.com/DarmawanRobotics/dharma_sim)                   | software-in-the-loop robot: kinematic body, ray-cast Mid-360, drifting odometry, scenarios                         | `tools`      |
+| Package                                                                              |                                                                                                                    | Folder                                           |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
+| [Dharma](https://github.com/DarmawanRobotics/Dharma)                                 | hub and template: dev container, scripts, `robot_bringup`, the docs, `external.repos`                              | the root                                         |
+| [dharma_utils](../../src/dharma/core/dharma_utils)                                   | math, typed configuration, the robot profile, the braking model, file IO, grids, `DharmaNode`, test helpers        | `core/dharma_utils`                              |
+| [dharma_interfaces](../../src/dharma/core/dharma_interfaces)                         | typed status messages, sector scans, waypoints and the services of the stack                                       | `core/dharma_interfaces`                         |
+| [dharma_odometry](../../src/dharma/estimation/dharma_odometry)                       | FAST-LIO (or an external estimator) behind a still-start gate, and the odometry monitor                            | `estimation/dharma_odometry`                     |
+| [dharma_localization](../../src/dharma/estimation/dharma_localization)               | gravity-aligned odometry bridge, fiducial-anchored SE(2) EKF over `map -> odom`, scan matching                     | `estimation/dharma_localization`                 |
+| [dharma_mapping](../../src/dharma/estimation/dharma_mapping)                         | occupancy grids per site, crash-safe maps, sites (map, fiducials, routes), route recorder                          | `estimation/dharma_mapping`                      |
+| [dharma_perception](../../src/dharma/perception/dharma_perception)                   | LiDAR to front (avoidance) and 360° (safety) sector scans, fail-safe when blind; AprilTag throttle, ArUco detector | `perception/dharma_perception`                   |
+| [dharma_navigation](../../src/dharma/navigation/dharma_navigation/dharma_navigation) | planner, route loader, path follower, obstacle avoidance, docking and charging                                     | `navigation/dharma_navigation/dharma_navigation` |
+| [dharma_control](../../src/dharma/navigation/dharma_navigation/dharma_control)       | the safety mux: the only `cmd_vel`, e-stop, protective field, speed scale                                          | `navigation/dharma_navigation/dharma_control`    |
+| [dharma_bringup](../../src/dharma/system/dharma_bringup)                             | the composition of the stack: one launch for every product, from its configuration and two thin launch files       | `system/dharma_bringup`                          |
+| [dharma_health](../../src/dharma/system/dharma_health)                               | sensor rates and stamp ages, TF ages, stack states and the computer as one `HealthStatus`                          | `system/dharma_health`                           |
+| [dharma_console](../../src/dharma/system/dharma_console)                             | menuconfig for a product's site and env files, and a live terminal monitor with a report file                      | `system/dharma_console`                          |
+| [dharma_bridge](../../src/dharma/system/dharma_bridge)                               | the robot side of the handheld teleop protocol: sealed UDP sessions with the DharmaController app                  | `system/dharma_bridge`                           |
+| [dharma_rviz](../../src/dharma/tools/dharma_rviz)                                    | RViz panels and the robot layout                                                                                   | `tools/dharma_rviz`                              |
+| [dharma_sim](../../src/dharma/tools/dharma_sim)                                      | software-in-the-loop robot: kinematic body, ray-cast Mid-360, drifting odometry, scenarios                         | `tools/dharma_sim`                               |
 
-`external.repos` of the hub adds the Livox driver and FAST-LIO.
+The packages were separate repositories until 0.3.0; those are archived and their history is in
+this one. `external.repos` adds the Livox driver and FAST-LIO (opt-in).
 
 ## Documents
 

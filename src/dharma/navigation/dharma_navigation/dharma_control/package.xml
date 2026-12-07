@@ -6,7 +6,7 @@
   <description>Dharma control mux: the only cmd_vel publisher. AUTO / REMOTE arbitration with watchdogs, speed envelope, protective field (translation and rotation) on the 360 deg safety scan, latched e-stop with hardware input and re-arm.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
-  <url type="repository">https://github.com/DarmawanRobotics/dharma_navigation</url>
+  <url type="repository">https://github.com/DarmawanRobotics/Dharma</url>
 
   <exec_depend>rclpy</exec_depend>
   <exec_depend>rcl_interfaces</exec_depend>

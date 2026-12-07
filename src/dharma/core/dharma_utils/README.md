@@ -5,7 +5,7 @@
 **The shared toolbox of the Dharma stack: math, typed configuration, the robot profile, one
 safety model, logging, TF and node helpers.**
 
-[![CI](https://github.com/DarmawanRobotics/dharma_utils/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/dharma_utils/actions/workflows/ci.yml)
+[![CI](https://github.com/DarmawanRobotics/Dharma/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/Dharma/actions/workflows/ci.yml)
 [![ROS 2](https://img.shields.io/badge/ROS%202-Foxy%20%7C%20Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
 ![Python](https://img.shields.io/badge/Python-3.8%20%7C%203.10%20%7C%203.12-3776AB?logo=python&logoColor=white)
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
@@ -341,12 +341,12 @@ and a full name that would appear twice raises `ValueError`.
 ## Build
 
 ```bash
-mkdir -p ~/ws/src && cd ~/ws/src
-git clone git@github.com:DarmawanRobotics/dharma_utils.git
-cd ~/ws && rosdep install --from-paths src --ignore-src -y
+cd Dharma                          # the hub workspace: the stack is in src/dharma
+rosdep install --from-paths src --ignore-src -y
 sudo apt install python3-loguru      # optional: colored console and compressed log rotation
                                      # (Foxy / Ubuntu 20.04: pip3 install loguru)
-colcon build && colcon test
+colcon build --packages-up-to dharma_utils
+colcon test --packages-select dharma_utils
 ```
 
 loguru is the one module rosdep cannot install: it has no rosdep key on Ubuntu 20.04, 22.04 or

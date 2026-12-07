@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
+from launch import LaunchContext
 from launch.substitutions import TextSubstitution
 from launch_ros.actions import Node
 import pytest
@@ -14,7 +15,6 @@ import yaml
 
 from dharma_utils.ros import compat
 import dharma_utils.ros.launch as dl
-from launch import LaunchContext
 
 ROOT = Path(__file__).resolve().parents[2]
 LAUNCH_FILE = ROOT / 'launch' / 'odometry.launch.py'

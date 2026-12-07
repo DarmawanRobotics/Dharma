@@ -6,7 +6,7 @@
 drifting LiDAR-inertial odometry, latency and dropouts from seeded scenarios, and a ready
 site for end-to-end tests. No Gazebo, no GPU.**
 
-[![CI](https://github.com/DarmawanRobotics/dharma_sim/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/dharma_sim/actions/workflows/ci.yml)
+[![CI](https://github.com/DarmawanRobotics/Dharma/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/Dharma/actions/workflows/ci.yml)
 [![ROS 2](https://img.shields.io/badge/ROS%202-Foxy%20%7C%20Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
 [![Ubuntu](https://img.shields.io/badge/Ubuntu-20.04%20%7C%2022.04%20%7C%2024.04-E95420?logo=ubuntu&logoColor=white)](https://ubuntu.com/server)
 ![Python](https://img.shields.io/badge/Python-3.8%20%7C%203.10%20%7C%203.12-3776AB?logo=python&logoColor=white)
@@ -51,7 +51,7 @@ launch's order, so another package (dharma_bringup) reads the names the simulato
 it the same files and namespace as the launch. The code names no sensor or estimator: a node
 started without that file and without a description of these names refuses to start and lists the
 empty parameters. The robot description (`robot.*`, see
-[dharma_utils](https://github.com/DarmawanRobotics/dharma_utils)) replaces them where it sets a
+[dharma_utils](../../core/dharma_utils)) replaces them where it sets a
 value:
 
 | Described                                                      | Replaces                                                                             |
@@ -191,7 +191,7 @@ written `sensor:*/<topic>` to hold in any namespace.
 | `docking_node`          | `hooks.*`: `sim/sit`, `sim/charge/start`, `sim/charge/stop`, `sim/stand`            | the simulator's dock services (`DOCK_SERVICES` in `core/dock.py`)           |
 | `docking_node`          | `charge.confirm_timeout_sec: 30.0`                                                  | the simulated battery reports charging, so the confirmation is tested       |
 
-The Dharma console's menuconfig ([dharma_console](https://github.com/DarmawanRobotics/dharma_console))
+The Dharma console's menuconfig ([dharma_console](../../system/dharma_console))
 lists these parameters, typed and checked (`console.py`, entry point `dharma.console`).
 
 | Parameter                                            | Default                      |                                                    |
@@ -229,16 +229,16 @@ ros2 launch dharma_sim sim.launch.py scenario:=person_crossing rviz:=true
 ros2 topic pub --once /sim/obstacles geometry_msgs/msg/PoseArray "{poses: [{position: {x: 2.0, y: -3.0}}]}"
 ```
 
-| Argument                     | Default                 |                                                                                                      |
-| ---------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------- |
-| `params_file`                |                         | parameters on top of the package defaults; a set file must exist                                     |
-| `robot_params`               |                         | the product's robot profile; must exist if set; empty: `config/robot.yaml` (the simulated robot)     |
-| `use_sim_time` / `log_level` | / `info`                | empty never overrides a params file; true/1/yes/on or false/0/no/off, else an error                  |
-| `world` / `scenario`         |                         | file or name (empty: from the params files)                                                          |
-| `robot_ns`                   |                         | driver namespace (empty: from the params files)                                                      |
-| `site`                       |                         | draw this site (map, tags, the world's route); with a map there, only its tag declarations           |
-| `sites_dir`                  | `/tmp/dharma_sim/sites` | where `site` is drawn (`dharma_sim.utils.files.SITES_DIR`)                                           |
-| `rviz`                       | `false`                 | RViz with the [dharma_rviz](https://github.com/DarmawanRobotics/dharma_rviz) layout (a boolean word) |
+| Argument                     | Default                 |                                                                                                  |
+| ---------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------ |
+| `params_file`                |                         | parameters on top of the package defaults; a set file must exist                                 |
+| `robot_params`               |                         | the product's robot profile; must exist if set; empty: `config/robot.yaml` (the simulated robot) |
+| `use_sim_time` / `log_level` | / `info`                | empty never overrides a params file; true/1/yes/on or false/0/no/off, else an error              |
+| `world` / `scenario`         |                         | file or name (empty: from the params files)                                                      |
+| `robot_ns`                   |                         | driver namespace (empty: from the params files)                                                  |
+| `site`                       |                         | draw this site (map, tags, the world's route); with a map there, only its tag declarations       |
+| `sites_dir`                  | `/tmp/dharma_sim/sites` | where `site` is drawn (`dharma_sim.utils.files.SITES_DIR`)                                       |
+| `rviz`                       | `false`                 | RViz with the [dharma_rviz](../dharma_rviz) layout (a boolean word)                              |
 
 [config/routes/mall_loop.csv](config/routes/mall_loop.csv) is a taught loop of the mall world
 with one stop point; `site:=` copies it into the site's `routes/`.
@@ -280,15 +280,14 @@ Foxy copies use the real full name: on Foxy a parameter file that names the node
 
 ## Build
 
-Needs [`dharma_utils`](https://github.com/DarmawanRobotics/dharma_utils) and
-[`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces) (`deps.repos`).
+Needs [`dharma_utils`](../../core/dharma_utils) and
+[`dharma_interfaces`](../../core/dharma_interfaces), in the same workspace.
 
 ```bash
-mkdir -p ~/ws/src && cd ~/ws/src
-git clone git@github.com:DarmawanRobotics/dharma_sim.git
-vcs import . < dharma_sim/deps.repos
-cd ~/ws && rosdep install --from-paths src --ignore-src -y
-colcon build && colcon test && colcon test-result --verbose
+cd Dharma                          # the hub workspace: the stack is in src/dharma
+rosdep install --from-paths src --ignore-src -y
+colcon build --packages-up-to dharma_sim
+colcon test --packages-select dharma_sim && colcon test-result --verbose
 ```
 
 Tests: `test/unit` (core, no ROS), `test/ros` (in-process node and launch tests),
@@ -296,21 +295,22 @@ Tests: `test/unit` (core, no ROS), `test/ros` (in-process node and launch tests)
 
 ## Dharma
 
-Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one repository per part:
-[utils](https://github.com/DarmawanRobotics/dharma_utils) ·
-[interfaces](https://github.com/DarmawanRobotics/dharma_interfaces) ·
-[odometry](https://github.com/DarmawanRobotics/dharma_odometry) ·
-[localization](https://github.com/DarmawanRobotics/dharma_localization) ·
-[perception](https://github.com/DarmawanRobotics/dharma_perception) ·
-[mapping](https://github.com/DarmawanRobotics/dharma_mapping) ·
-[navigation](https://github.com/DarmawanRobotics/dharma_navigation) ·
-[health](https://github.com/DarmawanRobotics/dharma_health) ·
-[console](https://github.com/DarmawanRobotics/dharma_console) ·
-[rviz](https://github.com/DarmawanRobotics/dharma_rviz) ·
+Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one folder per part in the hub:
+[utils](../../core/dharma_utils) ·
+[interfaces](../../core/dharma_interfaces) ·
+[odometry](../../estimation/dharma_odometry) ·
+[localization](../../estimation/dharma_localization) ·
+[perception](../../perception/dharma_perception) ·
+[mapping](../../estimation/dharma_mapping) ·
+[navigation](../../navigation/dharma_navigation) ·
+[health](../../system/dharma_health) ·
+[console](../../system/dharma_console) ·
+[rviz](../dharma_rviz) ·
 **sim**.
 
-A robot product pins released versions in its `.repos` file (vcstool) and passes its robot and
-site values in its own parameter files, on top of the package defaults in `config/`. Releases
+A robot product carries a Dharma release in its `src/dharma` (`scripts/update_stack.sh <tag>`)
+and passes its robot and site values in its own parameter files, on top of the package defaults
+in `config/`. Releases
 follow SemVer, see [CHANGELOG.md](CHANGELOG.md).
 
 dharma_sim is released under the [Apache License 2.0](LICENSE).

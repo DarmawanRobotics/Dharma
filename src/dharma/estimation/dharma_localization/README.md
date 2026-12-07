@@ -5,7 +5,7 @@
 **`map → odom` from an EKF: fiducials in view, operator pose estimates and optional scan
 matching correct the LiDAR-inertial odometry, through a gate that grows with the uncertainty.**
 
-[![CI](https://github.com/DarmawanRobotics/dharma_localization/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/dharma_localization/actions/workflows/ci.yml)
+[![CI](https://github.com/DarmawanRobotics/Dharma/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/Dharma/actions/workflows/ci.yml)
 [![ROS 2](https://img.shields.io/badge/ROS%202-Foxy%20%7C%20Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
 [![Ubuntu](https://img.shields.io/badge/Ubuntu-20.04%20%7C%2022.04%20%7C%2024.04-E95420?logo=ubuntu&logoColor=white)](https://ubuntu.com/server)
 ![Python](https://img.shields.io/badge/Python-3.8%20%7C%203.10%20%7C%203.12-3776AB?logo=python&logoColor=white)
@@ -195,7 +195,7 @@ kidnapping, a wrong 2D Pose Estimate) therefore still relocalizes through `local
 A correction is published as the previous `map → odom` 1 ms before the new one, so tf2 never
 interpolates a ramp across it: lookups before the correction see the old value, after it the new.
 
-The Dharma console's menuconfig ([dharma_console](https://github.com/DarmawanRobotics/dharma_console))
+The Dharma console's menuconfig ([dharma_console](../../system/dharma_console))
 lists these parameters, typed and checked (`console.py`, entry point `dharma.console`).
 
 ## Launch
@@ -218,38 +218,37 @@ cannot respawn).
 
 ## Build
 
-Needs [`dharma_utils`](https://github.com/DarmawanRobotics/dharma_utils) and
-[`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces), pulled in by
-`deps.repos`. Runs on ROS 2 Foxy (Python 3.8), Humble and Jazzy; on Foxy (Ubuntu 20.04) install
+Needs [`dharma_utils`](../../core/dharma_utils) and
+[`dharma_interfaces`](../../core/dharma_interfaces), in the same
+workspace. Runs on ROS 2 Foxy (Python 3.8), Humble and Jazzy; on Foxy (Ubuntu 20.04) install
 loguru with `pip3 install loguru`.
 
 ```bash
-mkdir -p ~/ws/src && cd ~/ws/src
-git clone git@github.com:DarmawanRobotics/dharma_localization.git
-vcs import . < dharma_localization/deps.repos
-cd ~/ws && rosdep install --from-paths src --ignore-src -y
-colcon build && colcon test
+cd Dharma                          # the hub workspace: the stack is in src/dharma
+rosdep install --from-paths src --ignore-src -y
+colcon build --packages-up-to dharma_localization
+colcon test --packages-select dharma_localization
 ```
 
 `test/unit` runs without ROS: `PYTHONPATH=$PWD python -m pytest test/unit`.
 
 ## Dharma
 
-Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one repository per part:
-[utils](https://github.com/DarmawanRobotics/dharma_utils) ·
-[interfaces](https://github.com/DarmawanRobotics/dharma_interfaces) ·
-[odometry](https://github.com/DarmawanRobotics/dharma_odometry) ·
+Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one folder per part in the hub:
+[utils](../../core/dharma_utils) ·
+[interfaces](../../core/dharma_interfaces) ·
+[odometry](../dharma_odometry) ·
 **localization** ·
-[perception](https://github.com/DarmawanRobotics/dharma_perception) ·
-[mapping](https://github.com/DarmawanRobotics/dharma_mapping) ·
-[navigation](https://github.com/DarmawanRobotics/dharma_navigation) ·
-[health](https://github.com/DarmawanRobotics/dharma_health) ·
-[console](https://github.com/DarmawanRobotics/dharma_console) ·
-[rviz](https://github.com/DarmawanRobotics/dharma_rviz) ·
-[sim](https://github.com/DarmawanRobotics/dharma_sim).
+[perception](../../perception/dharma_perception) ·
+[mapping](../dharma_mapping) ·
+[navigation](../../navigation/dharma_navigation) ·
+[health](../../system/dharma_health) ·
+[console](../../system/dharma_console) ·
+[rviz](../../tools/dharma_rviz) ·
+[sim](../../tools/dharma_sim).
 
-A robot product pins released versions in its `.repos` file (vcstool) and passes its robot and
-site values in its own parameter files, on top of the package defaults in `config/`. Releases
-follow SemVer, see [CHANGELOG.md](CHANGELOG.md).
+A robot product carries a Dharma release in its `src/dharma` (`scripts/update_stack.sh <tag>`)
+and passes its robot and site values in its own parameter files, on top of the package defaults
+in `config/`. Releases follow SemVer, see [CHANGELOG.md](CHANGELOG.md).
 
 dharma_localization is released under the [Apache License 2.0](LICENSE).

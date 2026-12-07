@@ -7,4 +7,5 @@
   obstacles, motion distortion): [README](../README.md).
 - Defaults live in `config/`; the robot profile comes from the product.
 - Runs on ROS 2 Foxy, Humble and Jazzy (CI builds and tests all three).
-- Versions follow SemVer; products pin a release tag in their `.repos` file.
+- Versions follow SemVer; products carry a release in `src/dharma`
+  (`scripts/update_stack.sh <tag>`).

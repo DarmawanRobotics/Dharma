@@ -6,7 +6,7 @@
   <description>Dharma simulator: a kinematic robot with a ray-cast Mid-360, drifting LiDAR-inertial odometry, latency and dropouts from seeded scenarios, worlds and site fixtures for end-to-end tests.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
-  <url type="repository">https://github.com/DarmawanRobotics/dharma_sim</url>
+  <url type="repository">https://github.com/DarmawanRobotics/Dharma</url>
 
   <exec_depend>dharma_utils</exec_depend>
   <exec_depend>dharma_interfaces</exec_depend>

@@ -479,7 +479,7 @@ safety values (`safety.stop_margin`, `safety.yaw_margin_deg`, `safety.lateral_ma
 `blind.turn_margin_m`, `control_rate`, `control_node`) are read-only at runtime.
 
 The same parameters, typed and checked, are in the Dharma console's menuconfig
-([dharma_console](https://github.com/DarmawanRobotics/dharma_console)): `console.py` lists the
+([dharma_console](../../../system/dharma_console)): `console.py` lists the
 nodes with the configurations they declare (entry point `dharma.console`).
 
 | `path_follower_node`                                                         | Default            |                                                                                                         |

@@ -64,8 +64,8 @@ perception and the jump limits of odometry and mapping all derive from it. See
 
 ![Repositories](../diagrams/svg/repos.svg)
 
-`dharma_utils` and `dharma_interfaces` are at the bottom; every package depends on them and on
-nothing above its layer. Each repository has the same CI (lint, then build and test on Foxy,
-Humble and Jazzy, with the Dharma dependencies on the same branch when it exists):
+The stack is in the hub, one folder per package under `src/dharma/<layer>`. `dharma_utils` and
+`dharma_interfaces` are at the bottom; every package depends on them and on nothing above its
+layer. One CI covers every package (lint, then build and test on Foxy, Humble and Jazzy):
 
 ![CI](../diagrams/svg/ci.svg)

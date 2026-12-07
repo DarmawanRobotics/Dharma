@@ -29,10 +29,11 @@ repository made from this template: its bringup package, its robot profile and i
 
 ## Repositories
 
-One repository per part, listed in [dharma.repos](dharma.repos) and checked out into
-`src/dharma/<layer>/<repository>`; [external.repos](external.repos) adds the Livox driver and
-FAST-LIO. What each repository holds is in the
-[guide's repository table](docs/guide/README.md#repositories).
+The stack lives in this repository, one folder per part under
+`src/dharma/<layer>/<package>`; [external.repos](external.repos) adds the Livox driver and
+FAST-LIO (opt-in, `scripts/dev.sh import`). What each package holds is in the
+[guide's package table](docs/guide/README.md#repositories). Each part was once its own
+repository; those are archived, their history is in this one.
 
 ## Architecture
 
@@ -74,7 +75,7 @@ git add -A && git commit -m "chore: init from the Dharma template"
 
 ```bash
 scripts/dev.sh doctor              # Docker, memory, architecture, GitHub access (macOS: start here)
-scripts/dev.sh up                  # imports the stack into src/, builds the image, starts it
+scripts/dev.sh up                  # builds the image, starts it
 scripts/dev.sh build               # colcon build (humble; --distro foxy|jazzy for the others)
 scripts/dev.sh test
 scripts/dev.sh shell               # then: ros2 launch robot_bringup sim.launch.py rviz:=true
@@ -85,14 +86,15 @@ Foxy, Humble and Jazzy run side by side (`--distro foxy`: ports 5903 / 6082, `--
 5902 / 6081), each with its own build, install and log volumes. VS Code: _Reopen in Container_
 and pick the distro (`.devcontainer/foxy/`, `humble/`, `jazzy/`). **macOS** (Apple Silicon or Intel): Docker Desktop,
 OrbStack or colima with at least 8 GB of memory; the images build natively for arm64, vcstool
-is optional and `dev.sh` runs on the bash 3.2 of macOS; see
+is optional (only `scripts/dev.sh import` of external.repos uses it) and `dev.sh` runs on the
+bash 3.2 of macOS; see
 [Getting Started](docs/guide/Getting-Started.md#1-get-the-workspace).
 
 **Natively** (Ubuntu 20.04 + Foxy, 22.04 + Humble or 24.04 + Jazzy, also the robot computer):
 
 ```bash
 scripts/setup.sh check                        # what is there, what is missing
-scripts/setup.sh install                      # tools, repos, rosdep, build
+scripts/setup.sh install                      # tools, rosdep, build
 scripts/setup.sh install livox external build # opt-in: Livox-SDK2, external.repos (FAST-LIO)
 scripts/setup.sh install timesync ptp         # robot computer: one clock (chrony, LiDAR PTP)
 ros2 launch robot_bringup sim.launch.py       # the whole stack on the simulator
@@ -113,7 +115,7 @@ ros2 launch robot_bringup sim.launch.py       # the whole stack on the simulator
 | `launch/sim.launch.py`   | the same stack on dharma_sim (odometry external)                                                                     |
 
 Both launch files are thin: they call `robot()` and `sim()` of
-[dharma_bringup](https://github.com/DarmawanRobotics/dharma_bringup), which holds the
+[dharma_bringup](src/dharma/system/dharma_bringup), which holds the
 composition. Details in the [package README](src/robot_bringup/README.md).
 
 ## Scripts
@@ -121,24 +123,23 @@ composition. Details in the [package README](src/robot_bringup/README.md).
 | Script                    |                                                                                                                                                                                       |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `scripts/dev.sh`          | dev container: `up`, `shell`, `build`, `test`, `vnc`, `down`, `clean`, `import`, `doctor`; `--distro foxy\|humble\|jazzy`                                                             |
-| `scripts/setup.sh`        | robot / dev machine: `check [component]`, `install ros tools repos livox external rosdep build service` (`livox`, `external` opt-in); the build stamp holds every checkout's commit   |
+| `scripts/setup.sh`        | robot / dev machine: `check [component]`, `install ros tools livox external rosdep build service` (`livox`, `external` opt-in); the build stamp holds every checkout's commit         |
 | `scripts/provision.sh`    | the computer only (no workspace): `check`, `install ros tools livox service timesync ptp`; `setup.sh` uses it, the dev image runs it                                                  |
 | `scripts/brake_test.py`   | commissioning: measure the braking limits of the robot profile (`drive` on the robot, `analyze`, `demo`), see [Robot Profile](docs/guide/Robot-Profile.md#measure-the-braking-limits) |
 | `scripts/init_project.py` | turn the template into a product                                                                                                                                                      |
-| `scripts/sync_tooling.sh` | maintainers: copy `tooling/` (lint configuration, per-repository CI) into every `dharma_*` checkout                                                                                   |
+| `scripts/update_stack.sh` | a product: replace `src/dharma` with the `src/dharma` of a Dharma release tag (staged, then commit)                                                                                   |
 
 ## CI
 
 [ci.yml](.github/workflows/ci.yml) runs on every pull request and on `main`:
 
-| Job            |                                                                                                                                                                                                         |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lint`         | the pre-commit hooks on every file                                                                                                                                                                      |
-| `scripts`      | shell syntax, the tests in `scripts/test`, the compose file                                                                                                                                             |
-| `DHARMA_TOKEN` | stops the run with the reason when the secret below is missing                                                                                                                                          |
-| `experiments`  | the experiment smoke tests on the stack of `dharma.repos`                                                                                                                                               |
-| `build-test`   | on Foxy, Humble and Jazzy: the stack of `dharma.repos` built, the tests of the bringup run                                                                                                              |
-| `dev-image`    | the Jazzy dev image built from `docker/Dockerfile`, then `scripts/dev.sh import`, `up`, `build` and `test` in it: `dharma.repos` and `external.repos` built, the tests of the stack and the bringup run |
+| Job           |                                                                                                                                                                                                    |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lint`        | the pre-commit hooks on every file                                                                                                                                                                 |
+| `scripts`     | shell syntax, the tests in `scripts/test`, the compose file                                                                                                                                        |
+| `experiments` | the experiment smoke tests on the stack in `src/dharma`                                                                                                                                            |
+| `build-test`  | on Foxy, Humble and Jazzy: every package built and tested (the stack and the bringup)                                                                                                              |
+| `dev-image`   | the Jazzy dev image built from `docker/Dockerfile`, then `scripts/dev.sh import`, `up`, `build` and `test` in it: the stack and `external.repos` built, the tests of the stack and the bringup run |
 
 `dev-image` is the dev container of the [quick start](#quick-start) on a clean checkout: a
 Dockerfile that does not build or third-party code that does not compile (FAST_LIO) turns it red.
@@ -146,15 +147,10 @@ Its test step is non-blocking: some timed ROS tests of the stack still fail unde
 CI runner, so a failing stack test shows as a failed step with an annotation in a green job. Only
 Jazzy is built there. A run takes about 11 to 15 minutes; the image layers are kept in the GitHub
 Actions cache ([compose.ci.yaml](.github/compose.ci.yaml)), so a run rebuilds only the layers
-that changed. A push to `main` builds the pins of `dharma.repos`. On a pull request, a stack
-branch with the name of the pull request branch replaces a branch version, never a tag or a
-commit.
+that changed.
 
-The stack repositories are private. CI clones them with the repository secret `DHARMA_TOKEN`: a
-fine-grained personal access token with the organization as resource owner and _Contents:
-Read-only_ on the stack repositories. A product made from the template sets its own secret before
-its first push:
-[Give CI access to the stack](docs/guide/New-Product-from-Template.md#2-give-ci-access-to-the-stack).
+The stack is in this repository, so CI needs no secret: a product made from the template runs the
+same CI on its own copy of `src/dharma`.
 
 ## Docs
 

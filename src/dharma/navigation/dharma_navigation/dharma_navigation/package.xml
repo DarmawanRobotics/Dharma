@@ -6,7 +6,7 @@
   <description>Dharma navigation: A* planner on the site map with an oriented footprint check and replanning, route loader, path follower (six controllers, path shift, stop points, pause reasons, safety supervisor) and reactive obstacle avoidance.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
-  <url type="repository">https://github.com/DarmawanRobotics/dharma_navigation</url>
+  <url type="repository">https://github.com/DarmawanRobotics/Dharma</url>
 
   <exec_depend>rclpy</exec_depend>
   <exec_depend>rcl_interfaces</exec_depend>

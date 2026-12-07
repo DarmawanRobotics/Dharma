@@ -11,4 +11,5 @@ and no estimator: the robot file and the estimator preset (`config/presets/`) se
 - Code: `dharma_odometry/core/` is pure Python (stillness, restart detection, speed residual,
   monitor), the nodes are thin `DharmaNode` wrappers.
 - Runs on ROS 2 Foxy, Humble and Jazzy (CI builds and tests all three).
-- Versions follow SemVer; products pin a release tag in their `.repos` file.
+- Versions follow SemVer; products carry a release in `src/dharma`
+  (`scripts/update_stack.sh <tag>`).

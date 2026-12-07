@@ -247,12 +247,13 @@ colcon test-result --verbose
 \begin{figure}[h]
   \centering
   \includegraphics[width=\textwidth]{ci}
-  \caption{CI of every Dharma repository: lint, then build and test on Foxy, Humble and Jazzy with the
-    Dharma dependencies on the same branch when it exists.}
+  \caption{CI of the Dharma hub: lint, then build and test of every package on Foxy, Humble and
+    Jazzy.}
   \label{fig:ci}
 \end{figure}
 
-Every repository carries the same \code{.github/workflows/ci.yml} (Fig.~\ref{fig:ci}):
+The stack lives in the hub under \code{src/dharma}, so one \code{.github/workflows/ci.yml} covers
+every package (Fig.~\ref{fig:ci}); a product made from the template runs the same file:
 \begin{enumerate}
   \item \textbf{lint} on Ubuntu 24.04: \texttt{pre-commit run --all-files}; the end of the log is
     reported as an error annotation on failure.
@@ -260,14 +261,12 @@ Every repository carries the same \code{.github/workflows/ci.yml} (Fig.~\ref{fig
     \code{ros:<distro>-ros-base} (Python 3.8 with numpy 1.17, Python 3.10 with numpy 1.21, and
     Python 3.12 with numpy 1.26); the frozen Foxy image first gets the current ROS apt key:
     \begin{enumerate}
-      \item check out the repository into \code{src/<repo>};
-      \item \texttt{vcs import} the Dharma dependencies from \code{deps.repos} (at \code{main});
-      \item \textbf{same-branch matching}: every dependency that has the branch under test on
-        its origin is checked out at that branch, so a change spanning several repositories is
-        built and tested together before it is merged;
-      \item \texttt{rosdep install} (skipping \code{fast_lio}, which \code{dharma_odometry}
-        declares and which is built from source on robots; \code{loguru} from pip on Foxy);
-      \item \texttt{colcon build}, then \texttt{colcon test} of the repository's packages and
+      \item check out the hub: the stack in \code{src/dharma}, the bringup in \code{src}; a
+        change spanning several packages is one pull request, built and tested together before
+        it is merged;
+      \item \texttt{rosdep install} (skipping \code{fast_lio} and \code{livox_ros_driver2},
+        which are built from source on robots; \code{loguru} from pip on Foxy);
+      \item \texttt{colcon build}, then \texttt{colcon test} of every package and
         \texttt{colcon test-result}.
     \end{enumerate}
 \end{enumerate}
@@ -282,7 +281,11 @@ Discovery is limited to localhost in CI (\code{ROS_LOCALHOST_ONLY}, \code{ROS_AU
   \item \code{CHANGELOG.md} in Keep a Changelog format (Added, Changed, Fixed, Removed);
     \code{package.xml} carries the version.
   \item Conventional commits, one short line each (\texttt{fix(mux): rotation inside the field}).
-  \item Products pin released versions in their \code{.repos} file (vcstool).
+  \item A release is one tag \code{vx.y.z} of the hub. Products carry a copy of the stack in
+    \code{src/dharma} and move it to a release with \code{scripts/update_stack.sh <tag>}.
+  \item The stack packages were separate repositories until 0.3.0; those are archived. Their tags
+    are kept in the hub as \code{dharma_<repo>/vx.y.z}, their unmerged branches as
+    \code{archive/dharma_<repo>/<branch>}.
 \end{itemize}
 
 \section{The template repository}
@@ -291,8 +294,9 @@ Discovery is limited to localhost in CI (\code{ROS_LOCALHOST_ONLY}, \code{ROS_AU
 The \code{Dharma} repository is the hub of the stack and a GitHub template a robot product starts
 from. It holds:
 \begin{description}
-  \item[\code{dharma.repos}, \code{external.repos}] every Dharma repository at \code{main}; the
-    Livox driver (\code{livox_ros_driver2}) and FAST-LIO.
+  \item[\code{src/dharma}] the stack, one folder per package under \code{src/dharma/<layer>}.
+  \item[\code{external.repos}] the Livox driver (\code{livox_ros_driver2}) and FAST-LIO, opt-in
+    (\texttt{scripts/dev.sh import}, \texttt{scripts/setup.sh install external}).
   \item[\code{docker/}, \code{compose.yaml}, \code{.devcontainer/}] a development image for
     Foxy, Humble and Jazzy (\texttt{ARG ROS\_DISTRO}, \code{ros:<distro>-ros-base}) with an XFCE
     desktop over VNC and noVNC; one compose service per distribution (profiles \code{foxy},
@@ -302,20 +306,20 @@ from. It holds:
   \item[\code{scripts/dev.sh}] \texttt{[--distro foxy|humble|jazzy] up | shell | build | test |
     vnc | down | clean | import | doctor} (default distribution from \code{DHARMA_DISTRO}, else
     Humble). \texttt{doctor} checks Docker, compose v2, the engine architecture, CPUs and memory
-    (8~GiB or more), vcstool and access to the private repositories. \texttt{import} uses
-    vcstool, or plain git without it. The script runs on the bash 3.2 of macOS (no empty
+    (8~GiB or more), vcstool and access to GitHub. \texttt{import} fetches \code{external.repos}
+    with vcstool, or plain git without it. The script runs on the bash 3.2 of macOS (no empty
     \texttt{"\$\{array[@]\}"} under \texttt{set -u}, no bash 4 features). On Linux the container
     user gets the caller's uid and gid; on macOS it stays 1000 (Docker Desktop maps the ownership
     of the bind mount) and the image reuses a gid it already has (macOS gid 20 is
     \code{dialout} in Ubuntu). On Apple Silicon the images build natively for arm64 (the ROS
     images are multi-arch).
   \item[\code{scripts/setup.sh}] \texttt{check} or \texttt{install <components>} on a robot
-    computer or a development machine: \code{ros}, \code{tools}, \code{repos}, \code{livox},
+    computer or a development machine: \code{ros}, \code{tools}, \code{livox}, \code{external},
     \code{rosdep}, \code{build}, \code{service} (a systemd unit running the bringup at boot),
     \code{timesync} and \code{ptp} (one clock for every stamp, \code{scripts/timesync.sh},
     Section~\ref{sec:timesync}); Ubuntu 20.04 with Foxy, 22.04 with Humble or 24.04 with Jazzy.
-  \item[\code{scripts/sync_tooling.sh}, \code{tooling/}] the canonical tooling files and their
-    copy into every checkout (maintainers).
+  \item[\code{scripts/update_stack.sh}] in a product: replaces \code{src/dharma} with the
+    \code{src/dharma} of a Dharma release tag (staged, then committed).
   \item[\code{src/robot_bringup}] the placeholder product package: \code{config/robot.yaml} (the
     robot profile), \code{config/stack.yaml} (per-node overrides), \code{config/sim.yaml} (the
     product's changes on the simulator, over \pkg{dharma_sim}'s \code{config/stack.yaml}), \code{launch/robot.launch.py} (an optional robot driver and the
@@ -350,9 +354,10 @@ scripts/init_project.py --name MyRobot --package my_robot_bringup --robot-ns my_
 scripts/init_project.py --name MyRobot --package my_robot_bringup --robot-ns my_robot
 \end{lstlisting}
 renames \code{robot_bringup} everywhere, sets the robot namespace and the container names, removes
-what only the hub needs (\code{tooling/}, the tooling sync, the script itself, the manual, the
-paper, the diagram sources, the PDFs and the guide unless \code{--keep-docs}), resets the version
-to 0.1.0 and rewrites \code{README.md} and \code{CHANGELOG.md}. The guide page \emph{New product
+what only the hub needs (the script itself and its tests, the manual, the paper, the diagram
+sources, the PDFs and the guide unless \code{--keep-docs}), resets the version to 0.1.0 and
+rewrites \code{README.md} and \code{CHANGELOG.md}; \code{src/dharma} stays as it is. The guide
+page \emph{New product
 from the template} (\code{docs/guide}) walks through the remaining steps (robot profile, driver, limits, first map).
 
 \section{Building this documentation}

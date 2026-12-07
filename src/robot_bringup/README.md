@@ -3,7 +3,7 @@
 The bringup of a robot on the Dharma stack: its robot profile, the per-node overrides of the
 package defaults, and two thin launch files. The composition of the stack (which package launch
 files start, with which arguments, the checks at launch) is in
-[dharma_bringup](https://github.com/DarmawanRobotics/dharma_bringup); its README lists every
+[dharma_bringup](../dharma/system/dharma_bringup); its README lists every
 launch argument and what the launch does.
 
 ## Files

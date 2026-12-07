@@ -57,7 +57,7 @@ def share(package: str, *path: str) -> str:
     except PackageNotFoundError as error:
         raise bringup.BringupError(
             f'package {package!r} is not built in this workspace '
-            '(vcs import --recursive src < dharma.repos, then colcon build)'
+            '(colcon build from the Dharma workspace root)'
         ) from error
     return os.path.join(root, *path)
 

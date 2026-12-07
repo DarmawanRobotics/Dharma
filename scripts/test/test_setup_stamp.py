@@ -11,7 +11,6 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ('setup.sh', 'provision.sh')
-STACK = 'src/dharma/core/dharma_a'
 EXTERNAL = 'src/external/vendor_b'
 COLCON = '#!/usr/bin/env bash\nmkdir -p install/pkg && touch install/setup.bash\n'
 
@@ -29,16 +28,15 @@ def commit(repo: Path, text: str) -> None:
 
 @pytest.fixture
 def hub(tmp_path):
-    """A hub with one stack and one external checkout, all committed, a fake colcon and ROS."""
+    """A hub (the stack in it) with one external checkout, all committed, a fake colcon, ROS."""
     hub = tmp_path / 'hub'
     (hub / 'scripts').mkdir(parents=True)
     for name in SCRIPTS:
         if (ROOT / 'scripts' / name).is_file():
             shutil.copy(ROOT / 'scripts' / name, hub / 'scripts' / name)
     entry = 'repositories:\n  {}:\n    type: git\n    url: x\n    version: main\n'
-    (hub / 'dharma.repos').write_text(entry.format(STACK[len('src/') :]))
     (hub / 'external.repos').write_text(entry.format(EXTERNAL[len('src/') :]))
-    for repo in (hub, hub / STACK, hub / EXTERNAL):
+    for repo in (hub, hub / EXTERNAL):
         repo.mkdir(parents=True, exist_ok=True)
         git(repo, 'init', '-q')
         commit(repo, 'first')
@@ -79,7 +77,7 @@ def test_build_is_ok_right_after_the_build(hub):
     assert ' ok ' in build_line(hub)
 
 
-@pytest.mark.parametrize('moved', [STACK, EXTERNAL, '.'])
+@pytest.mark.parametrize('moved', [EXTERNAL, '.'])  # '.': the hub, the stack included
 def test_check_asks_for_a_rebuild_after_any_checkout_moves(hub, moved):
     run_setup(hub, 'install', 'build')
     commit(hub / moved, 'second')

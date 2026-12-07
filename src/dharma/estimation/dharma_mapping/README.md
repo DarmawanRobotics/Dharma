@@ -5,7 +5,7 @@
 **Occupancy maps recorded from LiDAR-inertial odometry, sites (one directory per mapped place
 with its map, the fiducials that anchor it and its routes) and route teaching.**
 
-[![CI](https://github.com/DarmawanRobotics/dharma_mapping/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/dharma_mapping/actions/workflows/ci.yml)
+[![CI](https://github.com/DarmawanRobotics/Dharma/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/Dharma/actions/workflows/ci.yml)
 [![ROS 2](https://img.shields.io/badge/ROS%202-Foxy%20%7C%20Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
 [![Ubuntu](https://img.shields.io/badge/Ubuntu-20.04%20%7C%2022.04%20%7C%2024.04-E95420?logo=ubuntu&logoColor=white)](https://ubuntu.com/server)
 ![Python](https://img.shields.io/badge/Python-3.8%20%7C%203.10%20%7C%203.12-3776AB?logo=python&logoColor=white)
@@ -108,7 +108,7 @@ Names are relative: under a namespace the map is `<namespace>/map` (RViz, which 
   under small pose errors, but its ambiguity gate separates a corridor from a room only by a
   factor of two. There is no loop closure: a pose graph over scan matches is future work.
 
-The Dharma console's menuconfig ([dharma_console](https://github.com/DarmawanRobotics/dharma_console))
+The Dharma console's menuconfig ([dharma_console](../../system/dharma_console))
 lists these parameters, typed and checked (`console.py`, entry point `dharma.console`).
 
 ## Launch
@@ -139,34 +139,33 @@ under a namespace it is silently ignored.
 
 ## Build
 
-Needs [`dharma_utils`](https://github.com/DarmawanRobotics/dharma_utils) and
-[`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces), pulled in by `deps.repos`.
+Needs [`dharma_utils`](../../core/dharma_utils) and
+[`dharma_interfaces`](../../core/dharma_interfaces), in the same workspace.
 
 ```bash
-mkdir -p ~/ws/src && cd ~/ws/src
-git clone git@github.com:DarmawanRobotics/dharma_mapping.git
-vcs import . < dharma_mapping/deps.repos
-cd ~/ws && rosdep install --from-paths src --ignore-src -y
-colcon build && colcon test && colcon test-result --verbose
+cd Dharma                          # the hub workspace: the stack is in src/dharma
+rosdep install --from-paths src --ignore-src -y
+colcon build --packages-up-to dharma_mapping
+colcon test --packages-select dharma_mapping && colcon test-result --verbose
 ```
 
 ## Dharma
 
-Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one repository per part:
-[utils](https://github.com/DarmawanRobotics/dharma_utils) ·
-[interfaces](https://github.com/DarmawanRobotics/dharma_interfaces) ·
-[odometry](https://github.com/DarmawanRobotics/dharma_odometry) ·
-[localization](https://github.com/DarmawanRobotics/dharma_localization) ·
-[perception](https://github.com/DarmawanRobotics/dharma_perception) ·
+Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one folder per part in the hub:
+[utils](../../core/dharma_utils) ·
+[interfaces](../../core/dharma_interfaces) ·
+[odometry](../dharma_odometry) ·
+[localization](../dharma_localization) ·
+[perception](../../perception/dharma_perception) ·
 **mapping** ·
-[navigation](https://github.com/DarmawanRobotics/dharma_navigation) ·
-[health](https://github.com/DarmawanRobotics/dharma_health) ·
-[console](https://github.com/DarmawanRobotics/dharma_console) ·
-[rviz](https://github.com/DarmawanRobotics/dharma_rviz) ·
-[sim](https://github.com/DarmawanRobotics/dharma_sim).
+[navigation](../../navigation/dharma_navigation) ·
+[health](../../system/dharma_health) ·
+[console](../../system/dharma_console) ·
+[rviz](../../tools/dharma_rviz) ·
+[sim](../../tools/dharma_sim).
 
-A robot product pins released versions in its `.repos` file (vcstool) and passes its robot and
-site values in its own parameter files, on top of the package defaults in `config/`. Releases
-follow SemVer, see [CHANGELOG.md](CHANGELOG.md).
+A robot product carries a Dharma release in its `src/dharma` (`scripts/update_stack.sh <tag>`)
+and passes its robot and site values in its own parameter files, on top of the package defaults
+in `config/`. Releases follow SemVer, see [CHANGELOG.md](CHANGELOG.md).
 
 dharma_mapping is released under the [Apache License 2.0](LICENSE).

@@ -3,7 +3,7 @@
 A robot product (a tour guide, an inspection robot, ...) is its own repository made from the
 [Dharma hub](https://github.com/DarmawanRobotics/Dharma), which is a GitHub template. The product
 holds its bringup package, its robot profile, its driver integration and its own features;
-Dharma stays unchanged underneath.
+Dharma stays unchanged underneath, as a copy of a Dharma release in `src/dharma`.
 
 ## 1. Create the repository
 
@@ -18,68 +18,28 @@ git add -A && git commit -m "chore: init from the Dharma template"
 ```
 
 `init_project.py` renames the `robot_bringup` placeholder everywhere, sets the robot namespace and
-the container names, removes what only the hub needs (`tooling/`, the tooling sync, the script
-itself; the manual, paper, diagrams, PDFs and guide unless `--keep-docs`), resets the version to 0.1.0
-and rewrites `README.md` and `CHANGELOG.md`. A long package name can push a comment or a docstring
-over the line limit: `pre-commit` then names the line (ruff `E501`), shorten it by hand.
+the container names, removes what only the hub needs (the script itself and the script tests;
+the manual, paper, diagrams, PDFs and guide unless `--keep-docs`), resets the version to 0.1.0
+and rewrites `README.md` and `CHANGELOG.md`. It leaves `src/dharma` as it is. A long package name
+can push a comment or a docstring over the line limit: `pre-commit` then names the line (ruff
+`E501`), shorten it by hand.
 
-## 2. Give CI access to the stack
+## 2. The stack in the product
 
-The stack repositories are private. The product's CI (`.github/workflows/ci.yml`) clones them with
-a token that it reads from the repository secret `DHARMA_TOKEN`. Add the secret before you push
-the commit of step 1, so that its CI run is green.
+`src/dharma` is a copy of the stack of the Dharma release the template was made from. The product
+builds it with its own packages; its CI clones nothing and needs no secret. Do not edit it in
+place: a fix goes into Dharma, and the product takes the next release. To move to another release:
 
-1. Create a **fine-grained personal access token**: your GitHub _Settings → Developer settings →
-   Personal access tokens → Fine-grained tokens → Generate new token_.
+```bash
+scripts/update_stack.sh v0.4.0                 # the hub's src/dharma at that tag, staged
+git diff --staged --stat && git commit -m "chore: Dharma v0.4.0"
+```
 
-   | Field             | Value                                                                                            |
-   | ----------------- | ------------------------------------------------------------------------------------------------ |
-   | Resource owner    | the organization that owns the stack repositories (`DarmawanRobotics`), not your own account     |
-   | Repository access | _Only select repositories_: every repository of `dharma.repos`                                   |
-   | Permissions       | _Repository permissions → Contents: Read-only_ (GitHub adds _Metadata: Read-only_); nothing else |
-   | Expiration        | a date you put in a calendar: CI fails from that day on                                          |
-
-   An organization can ask for approval of fine-grained tokens: an owner then approves the token
-   under the organization's _Settings → Personal access tokens → Pending requests_. Until then it
-   reads no private repository.
-
-   A token made with _Only select repositories_ reads only the repositories chosen then. When
-   `dharma.repos` gains a repository (`dharma_bringup` in the `system` layer, for example), add it
-   to the token's repository access, or the clone of that repository fails in CI.
-
-2. Store the token as the repository secret `DHARMA_TOKEN` of the product: _Settings → Secrets and
-   variables → Actions → New repository secret_, or from a terminal:
-
-   ```bash
-   gh secret set DHARMA_TOKEN -R <owner>/<MyRobot>      # asks for the token
-   ```
-
-3. `git push`. The token is used only to clone; nothing in CI writes with it.
-
-A stack repository needs the same secret when its CI clones other stack repositories, which is
-every repository with a `deps.repos` file (all but `dharma_utils` and `dharma_interfaces`).
-
-What a missing or wrong token looks like:
-
-- **No secret**: the job `DHARMA_TOKEN` fails in a few seconds with the annotation
-  `DHARMA_TOKEN is not set`, and the jobs that need the stack (`experiments`, `build-test`,
-  `dev-image`) are skipped. GitHub may already have run CI once when it created the repository
-  from the template: that run had no secret and ends this way. A pull request from a fork or from
-  Dependabot never receives the secret either.
-- **A token GitHub does not accept** (mistyped, expired, revoked): the step that clones the stack
-  fails with
-
-  ```
-  remote: Invalid username or token. Password authentication is not supported for Git operations.
-  fatal: Authentication failed for 'https://github.com/DarmawanRobotics/dharma_utils.git/'
-  ```
-
-- **A token without access to one repository** (not selected under _Repository access_, another
-  resource owner, or not approved yet): the same step fails with `remote: Repository not found.`
-  for that repository.
+`scripts/update_stack.sh <tag> <hub-url>` takes the stack from another hub, a fork for example.
+The script stops when `src/dharma` has uncommitted changes.
 
 The product keeps the job `dev-image` of the hub. Its first run builds the Jazzy dev image, the
-pins of `dharma.repos` and `external.repos` (FAST_LIO included) and the bringup, then runs the
+stack, `external.repos` (FAST_LIO included) and the bringup, then runs the
 tests of the stack and the bringup: about 11 to 15 minutes, less later when the image layers come
 from the GitHub Actions cache. Its test step is non-blocking: a timed ROS test of the stack that
 fails under the load of the runner shows as a failed step with an annotation, and the job stays
@@ -141,13 +101,13 @@ ros2 launch my_robot_bringup sim.launch.py rviz:=true
 3. Map the first site, record its tags, teach a route ([Mapping and Sites](Mapping-and-Sites.md)).
 4. `ros2 launch my_robot_bringup robot.launch.py site:=<site>`; for boot,
    `scripts/setup.sh install service` installs a systemd unit running the bringup.
-5. Pin the Dharma release tags in `dharma.repos` once the robot works.
+5. Move `src/dharma` to a new Dharma release with `scripts/update_stack.sh <tag>`, then check it
+   on the simulator before the robot.
 
 ## 7. Documentation site
 
 `docs/site` builds the product's Markdown into a site on GitHub Pages
-([docs/site/README.md](../site/README.md)): list the pro
-uct's pages in `site.config.mjs`, write
+([docs/site/README.md](../site/README.md)): list the product's pages in `site.config.mjs`, write
 its home page (`index.md`) and logo (`public/`), and turn Pages on once (Settings → Pages →
 Source: GitHub Actions).
 
@@ -162,12 +122,14 @@ chapter).
 ## 9. Products made before dharma_bringup
 
 A product made from the template before the composition moved to
-[dharma_bringup](https://github.com/DarmawanRobotics/dharma_bringup) carries its own copy in
+dharma_bringup carries its own copy in
 `<package>/stack.py`, `bringup.py` and `launch_utils.py`. To move it onto `dharma_bringup`:
 
-1. Add `dharma/system/dharma_bringup` to `dharma.repos` (as in the hub's file), add the repository
-   to the access of the `DHARMA_TOKEN` token ([step 2](#2-give-ci-access-to-the-stack)), then
-   `vcs import --recursive src < dharma.repos`.
+1. Get `dharma_bringup` into the workspace. A product that still imports the stack with a
+   `dharma.repos` file: delete that file and the stack checkouts under `src/dharma`, remove
+   `src/dharma` from `.gitignore`, copy `scripts/update_stack.sh` from the hub, then run
+   `scripts/update_stack.sh <tag>` and commit ([step 2](#2-the-stack-in-the-product)). Take the
+   hub's `.github/workflows/ci.yml` too: it clones nothing, so the `DHARMA_TOKEN` secret can go.
 2. In the bringup's `package.xml`, replace the `exec_depend` entries with
    `<exec_depend>dharma_bringup</exec_depend>` (it declares the stack packages it starts).
 3. Replace `launch/robot.launch.py` and `launch/sim.launch.py` with the thin ones of the template,

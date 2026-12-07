@@ -5,7 +5,7 @@
 **What the robot sees around it: LiDAR obstacle sectors for avoidance, a fail-safe 360° safety
 scan for the protective field, and the camera throttled for the fiducial detector.**
 
-[![CI](https://github.com/DarmawanRobotics/dharma_perception/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/dharma_perception/actions/workflows/ci.yml)
+[![CI](https://github.com/DarmawanRobotics/Dharma/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/Dharma/actions/workflows/ci.yml)
 [![ROS 2](https://img.shields.io/badge/ROS%202-Foxy%20%7C%20Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
 [![Ubuntu](https://img.shields.io/badge/Ubuntu-20.04%20%7C%2022.04%20%7C%2024.04-E95420?logo=ubuntu&logoColor=white)](https://ubuntu.com/server)
 ![Python](https://img.shields.io/badge/Python-3.8%20%7C%203.10%20%7C%203.12-3776AB?logo=python&logoColor=white)
@@ -209,7 +209,7 @@ For a RealSense D400: `enable_depth`, `pointcloud.enable` with `pointcloud.strea
 robot comes from the shared `robot.*` profile (`frames`, `footprint`, `base_height`, `limits`).
 Defaults: [config/perception_params.yaml](config/perception_params.yaml).
 
-The Dharma console's menuconfig ([dharma_console](https://github.com/DarmawanRobotics/dharma_console))
+The Dharma console's menuconfig ([dharma_console](../../system/dharma_console))
 lists every node as launched (`console.py`, entry point `dharma.console`), `apriltag` with the
 parameters found in the files.
 
@@ -316,19 +316,18 @@ launch stops with an error.
 
 ## Build
 
-Needs [`dharma_utils`](https://github.com/DarmawanRobotics/dharma_utils) and
-[`dharma_interfaces`](https://github.com/DarmawanRobotics/dharma_interfaces) (`deps.repos`);
+Needs [`dharma_utils`](../../core/dharma_utils) and
+[`dharma_interfaces`](../../core/dharma_interfaces) (same workspace);
 `livox_ros_driver2` at runtime for the Livox input, and `apriltag_ros` only with
 `fiducials_detector:=apriltag`. Runs on ROS 2
 Foxy (Python 3.8), Humble and Jazzy; on Foxy (Ubuntu 20.04) install loguru with `pip3 install
 loguru`.
 
 ```bash
-mkdir -p ~/ws/src && cd ~/ws/src
-git clone git@github.com:DarmawanRobotics/dharma_perception.git
-vcs import . < dharma_perception/deps.repos
-cd ~/ws && rosdep install --from-paths src --ignore-src -y --skip-keys livox_ros_driver2
-colcon build && colcon test && colcon test-result --verbose
+cd Dharma                          # the hub workspace: the stack is in src/dharma
+rosdep install --from-paths src --ignore-src -y --skip-keys livox_ros_driver2
+colcon build --packages-up-to dharma_perception
+colcon test --packages-select dharma_perception && colcon test-result --verbose
 ```
 
 Tests: `test/unit` (core, no ROS), `test/ros` (in-process node tests and the input adapters; the
@@ -337,21 +336,21 @@ without `livox_ros_driver2`), `test/test_style.py`. Lint: `pre-commit run --all-
 
 ## Dharma
 
-Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one repository per part:
-[utils](https://github.com/DarmawanRobotics/dharma_utils) ·
-[interfaces](https://github.com/DarmawanRobotics/dharma_interfaces) ·
-[odometry](https://github.com/DarmawanRobotics/dharma_odometry) ·
-[localization](https://github.com/DarmawanRobotics/dharma_localization) ·
+Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one folder per part in the hub:
+[utils](../../core/dharma_utils) ·
+[interfaces](../../core/dharma_interfaces) ·
+[odometry](../../estimation/dharma_odometry) ·
+[localization](../../estimation/dharma_localization) ·
 **perception** ·
-[mapping](https://github.com/DarmawanRobotics/dharma_mapping) ·
-[navigation](https://github.com/DarmawanRobotics/dharma_navigation) ·
-[health](https://github.com/DarmawanRobotics/dharma_health) ·
-[console](https://github.com/DarmawanRobotics/dharma_console) ·
-[rviz](https://github.com/DarmawanRobotics/dharma_rviz) ·
-[sim](https://github.com/DarmawanRobotics/dharma_sim).
+[mapping](../../estimation/dharma_mapping) ·
+[navigation](../../navigation/dharma_navigation) ·
+[health](../../system/dharma_health) ·
+[console](../../system/dharma_console) ·
+[rviz](../../tools/dharma_rviz) ·
+[sim](../../tools/dharma_sim).
 
-A robot product pins released versions in its `.repos` file (vcstool) and passes its robot and
-site values in its own parameter files, on top of the package defaults in `config/`. Releases
-follow SemVer, see [CHANGELOG.md](CHANGELOG.md).
+A robot product carries a Dharma release in its `src/dharma` (`scripts/update_stack.sh <tag>`)
+and passes its robot and site values in its own parameter files, on top of the package defaults
+in `config/`. Releases follow SemVer, see [CHANGELOG.md](CHANGELOG.md).
 
 dharma_perception is released under the [Apache License 2.0](LICENSE).

@@ -6,7 +6,7 @@
   <description>Dharma perception: LiDAR obstacle sectors (front scan for avoidance, 360-degree safety scan) and the camera throttle for the fiducial detector.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
-  <url type="repository">https://github.com/DarmawanRobotics/dharma_perception</url>
+  <url type="repository">https://github.com/DarmawanRobotics/Dharma</url>
 
   <exec_depend>dharma_utils</exec_depend>
   <exec_depend>dharma_interfaces</exec_depend>

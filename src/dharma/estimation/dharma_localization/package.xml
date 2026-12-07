@@ -6,7 +6,7 @@
   <description>Dharma localization: the REP-105 bridge of the LiDAR-inertial odometry (gravity-aligned odom) and map to odom from an EKF fed by fiducials, pose estimates and optional scan matching.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
-  <url type="repository">https://github.com/DarmawanRobotics/dharma_localization</url>
+  <url type="repository">https://github.com/DarmawanRobotics/Dharma</url>
 
   <exec_depend>dharma_utils</exec_depend>
   <exec_depend>dharma_interfaces</exec_depend>

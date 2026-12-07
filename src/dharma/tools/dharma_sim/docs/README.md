@@ -8,6 +8,7 @@ draws a site from a world.
 - Defaults live in `config/`. Products start it next to their bringup (odometry external) and
   keep their end-to-end tests.
 - Runs on ROS 2 Foxy, Humble and Jazzy (CI builds and tests all three).
-- Versions follow SemVer; products pin a release tag in their `.repos` file.
+- Versions follow SemVer; products carry a release in `src/dharma`
+  (`scripts/update_stack.sh <tag>`).
 
 Longer guides (architecture, tuning, troubleshooting) will be added here.
