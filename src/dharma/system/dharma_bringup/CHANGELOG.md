@@ -5,6 +5,8 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
 ### Added
 
 - The package: an empty ament_python package with the shared tooling of the stack.
