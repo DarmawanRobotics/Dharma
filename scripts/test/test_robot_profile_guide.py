@@ -102,15 +102,14 @@ def test_the_robot_file_has_no_urdf_field():
     # job, so the bringup section has no urdf field (sensors.md H5 dropped).
     rules = ' '.join(section(GUIDE, 'Sensors, odometry and driver').split())
     assert 'holds `launch` and `run` (lists of strings) only' in rules
-    # dharma_bringup still accepts the field (BRINGUP_KEYS): the guide must not claim a check
-    # the launch does not do.
-    assert '`urdf` field (a string) is still accepted, unused, and the launch warns' in rules
-    assert 'until dharma_bringup drops it' in rules
+    # Once dharma_bringup drops urdf from BRINGUP_KEYS, the field stops the launch like any other.
+    assert 'a `urdf` field stops the launch like any other parameter' in rules
+    assert 'still accepted' not in rules
     frames = ' '.join(section(GUIDE, 'Frames').split())
     assert "the robot's or vendor's job" in frames
     assert 'names no URDF file' in frames
     assert 'urdf' not in ROBOT.read_text(encoding='utf-8').lower()
     changelog = ' '.join((ROOT / 'CHANGELOG.md').read_text(encoding='utf-8').split())
     assert 'other than `urdf` (a string), `launch` and `run`' in changelog
-    assert 'drops the field in dharma_bringup' not in changelog
-    assert 'dharma_bringup still accepts it, unused, and warns when it is set' in changelog
+    assert 'still accepts it' not in changelog
+    assert 'a `bringup.urdf` stops the launch, naming it' in changelog
