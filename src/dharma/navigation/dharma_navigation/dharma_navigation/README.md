@@ -235,13 +235,12 @@ follower starts over on a new route from where the robot is.
   direction; elsewhere a turn may swing the body, its corners above all, up to
   `blind.turn_margin_m` (0.10 m, per robot) into it. So with a blind rear a robot drives
   forward, turns in place and keeps the turn of a forward arc, but refuses to back up, even by
-  less than the margin and at any speed: the leading side is checked over at least the gap
-  between the body and the unseen points plus one step (8 cm), not only over the braking
-  distance. A holonomic robot does not strafe toward a blind sector that reaches along its side.
-  A refused turn stalls the follower like a refused translation, so it goes `BLOCKED` and
-  replans instead of holding. With `blind.turn_margin_m: 0.0` no turn may swing the body into
-  it, and a rectangular robot does not turn in place there. With no sector with data the scan
-  is blind.
+  less than the margin and at any speed: when the braking distance is shorter than the gap
+  between the body and the unseen points plus one step (8 cm), the translation is also checked
+  straight over those 8 cm. A refused turn stalls the follower like a refused translation, so
+  it goes `BLOCKED` and replans instead of holding. With `blind.turn_margin_m: 0.0` no turn may
+  swing the body into it, and a rectangular robot does not turn in place there. With no sector
+  with data the scan is blind.
 - **Command shaper**: robot envelope (x and y scaled together, `vy = 0` for diff robots),
   smoothing of yaw rate and sideways speed, slew limits from `robot.limits`, non-finite -> 0.
 
