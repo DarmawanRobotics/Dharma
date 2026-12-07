@@ -3,8 +3,14 @@
 # it starts with the simulator, after the product's stack.yaml and before its sim.yaml; it does
 # not derive these values from the robot file under the simulator, so this file sets every
 # estimator name the package defaults leave empty. dharma_sim publishes the registered cloud as
-# PointCloud2, Odometry and the IMU, no Livox CustomMsg. Every name is relative, as the
-# simulator's: in a namespace the nodes resolve it to /<namespace>/<name>.
+# PointCloud2, Odometry and the IMU, no Livox CustomMsg.
+# The estimator names are those of dharma_sim's own robot file (config/robot.yaml). A product
+# whose robot file names other ones (robot.odometry.topic, .cloud_topic, its IMU's topic and
+# frame) sets them in the product's sim.yaml: odometry_monitor_node odom_topic and imu_topic,
+# localization_node imu_frame, leveling.imu_topic and scan_match.cloud_topic, grid_mapper_node
+# cloud_topic. The estimator topics are absolute: dharma_bringup puts the simulator's outputs at
+# the root, under stack_ns too (remapped), so the stack nodes read them there. The health
+# monitor's topics stay relative; the bringup moves them to the root itself.
 /**/lidar_sector_node: # any namespace
   ros__parameters:
     input:
@@ -12,8 +18,8 @@
 
 /**/odometry_monitor_node: # the simulator is the estimator (method external)
   ros__parameters:
-    odom_topic: Odometry
-    imu_topic: livox/imu # the simulated Mid-360 IMU, the axes of the Odometry body
+    odom_topic: /Odometry
+    imu_topic: /livox/imu # the simulated Mid-360 IMU, the axes of the Odometry body
     restart:
       at_origin: true # a scenario's odometry restart starts over at the identity pose
       after_gap: false
@@ -25,13 +31,13 @@
     lio_body_frame: body
     imu_frame: livox_imu_frame
     leveling:
-      imu_topic: livox/imu
+      imu_topic: /livox/imu
     scan_match:
-      cloud_topic: cloud_registered_body
+      cloud_topic: /cloud_registered_body
 
 /**/grid_mapper_node:
   ros__parameters:
-    cloud_topic: cloud_registered_body # deskewed, in the body frame
+    cloud_topic: /cloud_registered_body # deskewed, in the body frame
 
 /**/health_monitor_node:
   ros__parameters:
