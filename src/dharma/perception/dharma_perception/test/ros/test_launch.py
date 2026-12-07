@@ -182,6 +182,14 @@ def test_every_node_section_of_the_defaults_matches_any_namespace():
     assert set(data) == {'/**', *(f'/**/{n}' for n in (*NODES, 'aruco_detector_node'))}
 
 
+def test_the_defaults_declare_no_site_tags():
+    """Tag ids, frames and sizes come from the site's tags file only, not from the defaults."""
+    data = yaml.safe_load((ROOT / 'config' / 'perception_params.yaml').read_text())
+    assert 'tag' not in data['/**/apriltag']['ros__parameters']
+    values = yaml.safe_dump(data)
+    assert 'base_map' not in values and 'charging_dock' not in values
+
+
 @pytest.mark.parametrize('namespace', ['', 'robot1', '/robot1/arm'])
 @pytest.mark.parametrize('foxy', [False, True], ids=['distro', 'foxy-copies'])
 def test_a_namespaced_node_reads_the_defaults(launch, monkeypatch, namespace, foxy):

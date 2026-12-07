@@ -258,6 +258,11 @@ with apriltag_ros stay valid. An ArUco marker gets the same turn from OpenCV's m
 toward the viewer, x to the left of the printed marker, y down). Poses beyond `max_distance` are
 dropped.
 
+The package defaults hold no tag ids, frames or sizes: a site's tags live in its `tags.json`
+only. `fiducials_detector:=apriltag` (apriltag_ros, which reads its table only at start)
+therefore publishes no site frames until the product's parameter file sets the `apriltag`
+node's `tag.ids`, `tag.frames` and `tag.sizes`, equal to the site's `tags.json`.
+
 | Parameter      | Default |                                        |
 | -------------- | ------- | -------------------------------------- |
 | `max_distance` | `6.0`   | m, poses further than this are dropped |
