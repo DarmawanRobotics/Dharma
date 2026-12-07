@@ -11,9 +11,14 @@ from dharma_control.core.command import Command
 from dharma_control.core.config import FieldConfig
 from dharma_control.core.field import FieldState, ProtectiveField
 from dharma_control.core.scan import ScanState, ScanView
-from dharma_control.core.sweep import box_distance, entry_distances, swept_clearance
+from dharma_utils import safety
 from dharma_utils.robot import Footprint, RobotProfile
-from dharma_utils.safety import translation_clearance
+from dharma_utils.safety import (
+    box_distance,
+    entry_distances,
+    swept_clearance,
+    translation_clearance,
+)
 
 ROBOT = RobotProfile()
 FP = ROBOT.footprint
@@ -103,3 +108,12 @@ def test_field_state_for_a_clear_diagonal():
     cmd = Command(0.3 * u[0], 0.3 * u[1], 0.0)
     result = field.limit(cmd, ScanView(ScanState.OK, point[None]), remote=False)
     assert result.state is FieldState.CLEAR
+
+
+def test_field_and_blind_check_use_the_dharma_utils_sweep():
+    """T5: the field shares the follower guard's sweep, the one in dharma_utils.safety."""
+    from dharma_control.core import blind, field
+
+    assert field.swept_clearance is safety.swept_clearance
+    assert field.separation_speed is safety.separation_speed
+    assert blind.swept_clearance is safety.swept_clearance

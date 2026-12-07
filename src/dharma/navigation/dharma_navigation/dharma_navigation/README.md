@@ -42,19 +42,17 @@ control/status, localization/status, battery ─┘
 The nodes are thin: parameters, topics, services, conversions. Everything else is pure Python in
 `core/` (no ROS imports, unit-tested without ROS):
 
-| Module               | What                                                                                                                                  |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `core/config/`       | one configuration dataclass per node (`dharma_utils.config.param`: ranges, units, docs, read-only safety values)                      |
-| `core/planning/`     | costmap (radii from the footprint), oriented footprint check, A\*, line of sight, `Planner`, goal session                             |
-| `core/path/`         | `Route`, processing (dedupe, resample, smooth, anchors), progress (windowed, monotonic), speed profile                                |
-| `core/controllers/`  | `PathController` + registry `dharma.controllers`: holonomic, pure_pursuit, pid, lqr, stanley, mppi                                    |
-| `core/avoidance/`    | `AvoidancePolicy` + registry `dharma.avoidance`: braitenberg, vfh, potential_field, follow_gap; smoothing                             |
-| `core/shift/`        | path shift: Frenet corridor test (corner-aware), reachable offset choice, committed offset, slide, speed limit                        |
-| `core/follower/`     | `Follower.tick(inputs) -> Decision`: states, transitions, tracker, supervisor (measured stall), guard, shaper, stops, back-up, rejoin |
-| `core/docking/`      | `Docking.tick(inputs) -> DockDecision`: tag geometry and dock estimate, centring / approach law (omni, diff), hook phases, retries    |
-| `core/separation.py` | ISO/TS 15066 protective distance and speed with an assumed human speed                                                                |
-| `core/sweep.py`      | free distance of the footprint swept along a straight motion (the point model of the mux field, same file in dharma_control)          |
-| `utils/`             | ROS side: conversions, markers, asynchronous service calls, follower hooks and outputs, the mux field check                           |
+| Module              | What                                                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `core/config/`      | one configuration dataclass per node (`dharma_utils.config.param`: ranges, units, docs, read-only safety values)                      |
+| `core/planning/`    | costmap (radii from the footprint), oriented footprint check, A\*, line of sight, `Planner`, goal session                             |
+| `core/path/`        | `Route`, processing (dedupe, resample, smooth, anchors), progress (windowed, monotonic), speed profile                                |
+| `core/controllers/` | `PathController` + registry `dharma.controllers`: holonomic, pure_pursuit, pid, lqr, stanley, mppi                                    |
+| `core/avoidance/`   | `AvoidancePolicy` + registry `dharma.avoidance`: braitenberg, vfh, potential_field, follow_gap; smoothing                             |
+| `core/shift/`       | path shift: Frenet corridor test (corner-aware), reachable offset choice, committed offset, slide, speed limit                        |
+| `core/follower/`    | `Follower.tick(inputs) -> Decision`: states, transitions, tracker, supervisor (measured stall), guard, shaper, stops, back-up, rejoin |
+| `core/docking/`     | `Docking.tick(inputs) -> DockDecision`: tag geometry and dock estimate, centring / approach law (omni, diff), hook phases, retries    |
+| `utils/`            | ROS side: conversions, markers, asynchronous service calls, follower hooks and outputs, the mux field check                           |
 
 A product adds a controller or an avoidance policy without forking: subclass `PathController`
 or `AvoidancePolicy` (with a `Config` dataclass) and register it under the entry point group
@@ -210,7 +208,7 @@ follower starts over on a new route from where the robot is.
   way clears.
 - **Motion guard**: every command (following, joining, backing up, final approach) is limited
   along its direction by the 360° safety scan with the footprint and the braking model; turning
-  too. It uses the point model of the control mux field (`core/sweep.py`, the same file in
+  too. It uses the point model of the control mux field (`dharma_utils.safety`, the same code in
   dharma_control): the sector centres; the footprint at its own orientation swept along the
   commanded translation, widened across it by `safety.lateral_margin` once (no bounding box
   rotated to the motion, so a diagonal course passes where the body passes); a point already

@@ -8,9 +8,9 @@ import math
 import numpy as np
 
 from dharma_navigation.core.config.docking import GoalConfig
-from dharma_navigation.core.separation import protective_distance
 from dharma_utils.math import Pose2D, wrap_angle
 from dharma_utils.robot import RobotProfile
+from dharma_utils.safety import protective_distance
 
 AXES = {'x': 0, 'y': 1, 'z': 2}
 MIN_HORIZONTAL = 0.5  # |normal| in the floor plane below this: the tag is not on a wall

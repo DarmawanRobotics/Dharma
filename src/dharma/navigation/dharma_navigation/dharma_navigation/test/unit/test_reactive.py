@@ -14,9 +14,9 @@ from dharma_navigation.core.config.avoidance import AvoidanceConfig
 from dharma_navigation.core.config.follower import FollowerConfig, SafetyConfig
 from dharma_navigation.core.config.shift import DetourConfig
 from dharma_navigation.core.controllers import CONTROLLERS, Bias, ControllerLimits, TrackRequest
-from dharma_navigation.core.separation import protective_distance
 from dharma_utils.math import Pose2D
 from dharma_utils.robot import RobotProfile
+from dharma_utils.safety import protective_distance
 
 REACTIVE = FollowerConfig(require_localization=False, avoidance_mode='reactive')
 

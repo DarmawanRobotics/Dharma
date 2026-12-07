@@ -10,9 +10,8 @@ import numpy as np
 from dharma_navigation.core.config.shift import PathShiftConfig
 from dharma_navigation.core.path.route import Route
 from dharma_navigation.core.shift.corridor import Corridor
-from dharma_navigation.core.sweep import ALLOWANCE_M
 from dharma_utils.robot import RobotProfile
-from dharma_utils.safety import stopping_speed
+from dharma_utils.safety import ALLOWANCE_M, stopping_speed
 
 
 @dataclass(frozen=True)

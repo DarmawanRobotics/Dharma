@@ -10,9 +10,8 @@ import numpy as np
 from dharma_control.core.arc import arc_poses
 from dharma_control.core.command import Command
 from dharma_control.core.scan import ScanView
-from dharma_control.core.sweep import swept_clearance
 from dharma_utils.robot import Footprint, Limits
-from dharma_utils.safety import ALLOWANCE_M
+from dharma_utils.safety import ALLOWANCE_M, swept_clearance
 
 EPS = 1e-6
 GAP_M = ALLOWANCE_M + 0.01  # unseen points start this far beyond the body (as the follower's)

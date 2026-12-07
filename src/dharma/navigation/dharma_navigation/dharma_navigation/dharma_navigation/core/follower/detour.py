@@ -12,10 +12,9 @@ from dharma_navigation.core.config.shift import DetourConfig
 from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.core.follower.guard import MotionGuard
 from dharma_navigation.core.follower.state import Inputs
-from dharma_navigation.core.separation import protective_distance
 from dharma_navigation.core.shift.corridor import Corridor
 from dharma_utils.math import Pose2D, angle_diff
-from dharma_utils.safety import rotation_room
+from dharma_utils.safety import protective_distance, rotation_room
 
 TIE_M = 0.05  # runs this close in progress: the smaller turn wins
 NO_TURN = math.radians(2.0)  # a smaller turn needs no rotation room

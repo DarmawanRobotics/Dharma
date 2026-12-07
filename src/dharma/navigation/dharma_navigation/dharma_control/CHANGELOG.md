@@ -7,6 +7,10 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- The swept footprint and the ISO/TS 15066 separation terms come from `dharma_utils.safety`:
+  the copies `core/sweep.py` and `core/separation.py`, kept byte-identical with
+  dharma_navigation, are removed, so the field and the follower guard share one
+  implementation. No behaviour change.
 - AUTO with partial coverage (owner decisions "AUTO with partial coverage" and "AUTO turning
   with a blind rear", option A): a scan with some sectors without data no longer stops AUTO
   outright. The field limits the command by the seen sectors as usual and stops it as a whole

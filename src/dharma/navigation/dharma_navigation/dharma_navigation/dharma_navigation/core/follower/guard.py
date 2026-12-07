@@ -13,10 +13,14 @@ from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.core.follower.state import ScanInput
 from dharma_navigation.core.planning.blind import arc_pose, covers, leads_into
 from dharma_navigation.core.scan import UNSEEN_GAP, UNSEEN_STEP
-from dharma_navigation.core.separation import separation_speed
-from dharma_navigation.core.sweep import swept_clearance
 from dharma_utils.robot import RobotProfile
-from dharma_utils.safety import rotation_room, stopping_distance, stopping_yaw_rate
+from dharma_utils.safety import (
+    rotation_room,
+    separation_speed,
+    stopping_distance,
+    stopping_yaw_rate,
+    swept_clearance,
+)
 
 STALL_SPEED = 0.03
 ARC_STEPS = 24  # poses checked along the braking arc
