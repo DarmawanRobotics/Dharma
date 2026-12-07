@@ -20,6 +20,12 @@ versions follow [SemVer](https://semver.org).
   opt-in component `external` of `scripts/setup.sh`; `repos` imports `dharma.repos` only. A robot
   with a Livox LiDAR or FAST-LIO runs `scripts/setup.sh install livox external build`.
 
+- `scripts/init_project.py` keeps a list of the product's files (`PRODUCT`) instead of deleting
+  a list of the hub's, so a product no longer receives `experiments/`, `docs/site/` and
+  `.github/workflows/docs.yml`, whose jobs failed or built pages it no longer had. A file git does
+  not track is never removed. The CI step of the experiments runs only where `experiments/test`
+  exists. The template repository with the product files only (CLEANUP T1) is still to create.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added

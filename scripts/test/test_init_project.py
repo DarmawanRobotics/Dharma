@@ -60,7 +60,24 @@ def test_rename_and_removed():
     assert not init.removed('.github/workflows/ci.yml', o)
     assert not init.removed('docs/README.md', o)
     assert not init.removed('docs/paper/dharma.tex', options(keep_docs=True))
-    assert not init.removed('toolingx/file', o)
+    # the research artefact and the documentation site stay in the hub (T1)
+    assert init.removed('experiments/run_all.py', o)
+    assert init.removed('experiments/test/test_e1.py', o)
+    assert init.removed('docs/site/package.json', o)
+    assert init.removed('.github/workflows/docs.yml', o)
+    assert init.removed('scripts/test/test_repos.py', o)
+    assert init.removed('scripts/sync_tooling.sh', o)
+
+
+def test_the_product_is_a_list_of_its_files_not_a_list_of_deletions():
+    assert not hasattr(init, 'HUB_ONLY') and not hasattr(init, 'DOCS_ONLY')
+    o = options()
+    kept = ['src/robot_bringup/config/robot.yaml', 'scripts/setup.sh', 'docker/Dockerfile']
+    kept += ['compose.yaml', '.github/workflows/ci.yml', 'LICENSE', 'dharma.repos']
+    for rel in kept:
+        assert not init.removed(rel, o), rel
+    assert init.removed('toolingx/file', o)  # not a product file
+    assert init.removed('scripts/setup.sh.orig', o)
 
 
 def test_edits():
@@ -172,6 +189,36 @@ def test_the_names_of_the_guide_keep_the_line_limit(copy):
         if len(line) > limit and 'noqa' not in line
     ]
     assert too_long == []
+
+
+def test_the_product_leaves_out_the_hub_jobs_and_keeps_its_own(copy):
+    init.main(['--name', 'MyRobot', '--package', 'mr_bringup', '--root', str(copy)])
+    assert not (copy / 'experiments').exists()
+    assert not (copy / 'docs' / 'site').exists()
+    assert not (copy / '.github' / 'workflows' / 'docs.yml').exists()
+    for rel in ('.pre-commit-config.yaml', 'docker/Dockerfile', '.github/workflows/ci.yml'):
+        assert (copy / rel).is_file(), rel
+    ci = yaml.safe_load((copy / '.github' / 'workflows' / 'ci.yml').read_text())
+    for job in ci['jobs'].values():  # a product has no experiments/: those steps skip
+        for step in job.get('steps', []):
+            if 'experiments/' in step.get('run', ''):
+                assert '[ -d experiments/test ]' in step['run'], step
+
+
+def test_files_git_does_not_track_stay(copy):
+    import subprocess
+
+    def git(*args):
+        subprocess.run(['git', '-C', str(copy), *args], check=True, capture_output=True)
+
+    git('init', '-q')
+    git('add', '-A')
+    (copy / 'NOTES.md').write_text('local notes\n')  # not tracked: never removed
+    (copy / 'experiments' / 'local.py').write_text('x = 1\n')
+    init.main(['--name', 'MyRobot', '--package', 'mr_bringup', '--root', str(copy)])
+    assert (copy / 'NOTES.md').is_file()
+    assert (copy / 'experiments' / 'local.py').is_file()
+    assert not (copy / 'experiments' / 'run_all.py').exists()  # tracked: removed
 
 
 def test_keep_docs(copy):

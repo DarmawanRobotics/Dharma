@@ -3,8 +3,9 @@
 
 # scripts/init_project.py --name MyRobot --package my_robot_bringup --robot-ns my_robot [--dry-run]
 # Renames the robot_bringup package everywhere, sets the robot namespace and the container
-# names, removes what only the hub needs (and the docs unless --keep-docs), resets the version
-# to 0.1.0 and rewrites README.md and CHANGELOG.md. Commit the result.
+# names, keeps only the product's files (PRODUCT, and the docs with --keep-docs), resets the
+# version to 0.1.0 and rewrites README.md and CHANGELOG.md. Commit the result. A file git does
+# not track stays.
 
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
 
 PLACEHOLDER = 'robot_bringup'
@@ -23,17 +25,18 @@ PACKAGE_RE = re.compile(r'^[a-z][a-z0-9]*(_[a-z0-9]+)*$')
 NAMESPACE_RE = re.compile(r'^[A-Za-z][A-Za-z0-9_]*$')
 SKIP_DIRS = {'.git', 'build', 'install', 'log', '__pycache__', '.pytest_cache', '.ruff_cache'}
 SKIP_PATHS = ('src/dharma', 'src/external')  # stack checkouts (vcs import)
-HUB_ONLY = ('tooling', 'scripts/sync_tooling.sh', 'scripts/init_project.py', 'scripts/test')
-DOCS_ONLY = (
-    'docs/manual',
-    'docs/paper',
-    'docs/diagrams',
-    'docs/guide',
-    'docs/pdf',
-    'docs/Makefile',
-    'docs/authors.tex',
-    'docs/macros.tex',
-)
+# The product's files: what a template repository holds. The rest is the hub's (the stack's
+# tooling, the documentation, the paper and its experiments, the documentation site).
+PRODUCT = (
+    '.clang-format', '.devcontainer', '.dockerignore', '.editorconfig', '.gitignore',
+    '.github/compose.ci.yaml', '.github/pull_request_template.md', '.github/workflows/ci.yml',
+    '.pre-commit-config.yaml', '.prettierrc.yaml', 'ruff.toml', 'compose.yaml', 'docker',
+    'CHANGELOG.md', 'CONTRIBUTING.md', 'LICENSE', 'README.md', 'docs/README.md',
+    'dharma.repos', 'external.repos', f'src/{PLACEHOLDER}',
+    'scripts/brake_test.py', 'scripts/dev.sh', 'scripts/provision.sh', 'scripts/setup.sh',
+    'scripts/timesync.sh',
+)  # fmt: skip
+DOCS = 'docs'  # --keep-docs: the Dharma documentation sources too
 VERSION = '0.1.0'
 GUIDE = 'https://github.com/DarmawanRobotics/Dharma/blob/main/docs/guide'
 
@@ -89,9 +92,19 @@ def rename_path(rel: str, package: str) -> str:
 
 
 def removed(rel: str, o: Options) -> bool:
-    """Return True for hub-only files (and the Dharma documentation sources)."""
-    prefixes = HUB_ONLY + (() if o.keep_docs else DOCS_ONLY)
-    return any(rel == p or rel.startswith(p + '/') for p in prefixes)
+    """Return True for a file that is not the product's (the docs stay with keep_docs)."""
+    kept = PRODUCT + ((DOCS,) if o.keep_docs else ())
+    return not any(rel == p or rel.startswith(p + '/') for p in kept)
+
+
+def tracked(root: Path) -> set[str] | None:
+    """Return the files git tracks under root; None when root is not a git checkout."""
+    if not (root / '.git').exists():
+        return None
+    out = subprocess.run(
+        ['git', '-C', str(root), 'ls-files', '-z'], capture_output=True, check=True
+    ).stdout
+    return set(out.decode().split('\0')) - {''}
 
 
 # (path, pattern, replacement) edits applied after the package rename; {ns} {slug} {name}
@@ -199,8 +212,11 @@ def plan(root: Path, o: Options) -> tuple[list, list]:
     if not (root / 'src' / PLACEHOLDER).is_dir():
         raise InitError(f'{root}: no src/{PLACEHOLDER} (already initialised?)')
     removals, changes = [], []
+    known = tracked(root)  # a file git does not track is local: it stays
     for rel in files(root):
         if removed(rel, o):
+            if known is not None and rel not in known:
+                continue
             removals.append(rel)
             continue
         try:

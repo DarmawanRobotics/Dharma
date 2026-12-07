@@ -88,7 +88,7 @@ jobs:
             fi
           done < repos.txt
       - name: Experiment smoke tests (one seed, pure cores, no ROS)
-        run: python -m pytest -q experiments/test
+        run: if [ -d experiments/test ]; then python -m pytest -q experiments/test; fi
 
   build-test:
     needs: token
