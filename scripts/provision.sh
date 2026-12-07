@@ -19,7 +19,7 @@
 #   ptp      the LiDAR (LIDAR_IP or PTP_IFACE) stamps with this computer's clock over PTP
 # Env: ROS_DISTRO (the one in /opt/ros, else the one of the Ubuntu release: 20.04 foxy,
 #      22.04 humble, 24.04 jazzy), ROS_SETUP (/opt/ros/$ROS_DISTRO/setup.bash, the file
-#      sourced before rosdep and colcon), LIVOX_SDK_REF (master), SERVICE_NAME (robot_bringup),
+#      sourced before rosdep and colcon), LIVOX_SDK_REF (a pinned commit), SERVICE_NAME (robot_bringup),
 #      FORCE=1 (reinstall anyway), TIME_SERVERS, TIME_ALLOW, LIDAR_IP, PTP_IFACE,
 #      PTP_TIMESTAMPING (see scripts/timesync.sh)
 # scripts/setup.sh sources this file for its components and helpers.
@@ -42,7 +42,7 @@ default_distro() {
 ROS_DISTRO="${ROS_DISTRO:-$(default_distro)}"
 ROS_SETUP="${ROS_SETUP:-/opt/ros/$ROS_DISTRO/setup.bash}"
 LIVOX_SDK_REPO="${LIVOX_SDK_REPO:-https://github.com/Livox-SDK/Livox-SDK2.git}"
-LIVOX_SDK_REF="${LIVOX_SDK_REF:-master}"
+LIVOX_SDK_REF="${LIVOX_SDK_REF:-c0796f04c143143899c87a773d9f6b7136453c0b}" # master, 2026-12-07
 BRINGUP_PACKAGE=robot_bringup
 SERVICE_NAME="${SERVICE_NAME:-$BRINGUP_PACKAGE}"
 SERVICE_FILE="/etc/systemd/system/$SERVICE_NAME.service"
@@ -123,7 +123,10 @@ check_livox() {
 install_livox() {
     local tmp
     tmp=$(mktemp -d)
-    git clone --depth 1 --branch "$LIVOX_SDK_REF" "$LIVOX_SDK_REPO" "$tmp"
+    # a commit, a tag or a branch
+    git -C "$tmp" init -q
+    git -C "$tmp" fetch -q --depth 1 "$LIVOX_SDK_REPO" "$LIVOX_SDK_REF"
+    git -C "$tmp" checkout -q FETCH_HEAD
     # GCC 13 (Ubuntu 24.04) no longer includes <cstdint> transitively; the SDK relies on it
     cmake -S "$tmp" -B "$tmp/build" -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_CXX_FLAGS="-include cstdint"

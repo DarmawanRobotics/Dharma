@@ -26,7 +26,7 @@ inspection robot) is a repository made from the [template](New-Product-from-Temp
 
 ## Repositories
 
-One repository per part, all at version 0.2.0, listed in `dharma.repos` of the hub. The import
+One repository per part, all at version 0.3.0, listed in `dharma.repos` of the hub. The import
 puts each one in the folder of its layer, `src/dharma/<layer>/<repository>`:
 
 | Repository                                                                     |                                                                                                                    | Layer        |
