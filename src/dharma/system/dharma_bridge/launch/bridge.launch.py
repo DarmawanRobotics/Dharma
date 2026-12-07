@@ -21,7 +21,15 @@ def parameters(context) -> list:
     """Return [defaults, robot_params?, params_file?, overrides]; a missing set file fails."""
     files = [LaunchConfiguration(n).perform(context) for n in ('robot_params', 'params_file')]
     use_sim_time = LaunchConfiguration('use_sim_time').perform(context)
-    return dl.parameters(NODE, config_file('bridge_params.yaml'), files, use_sim_time=use_sim_time)
+    # '/**/bridge_node' reaches the node in any namespace; Foxy matches only '/**' and the full
+    # name, so there each file becomes a copy for this node in the namespace PushRosNamespace set
+    return dl.parameters(
+        NODE,
+        config_file('bridge_params.yaml'),
+        files,
+        use_sim_time=use_sim_time,
+        namespace=dl.node_namespace(context),
+    )
 
 
 def launch_setup(context):

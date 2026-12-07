@@ -5,6 +5,20 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Fixed
+
+- The bridge runs under a namespace: `config/bridge_params.yaml` keys its node section
+  `/**/bridge_node`, after an empty `/**` section that comes first on purpose, and
+  `bridge.launch.py` passes the namespace `PushRosNamespace` set to
+  `dharma_utils.ros.launch.parameters`, so a node launched as `/<namespace>/bridge_node` reads
+  the defaults (the key and password files) on Foxy, Humble and Jazzy (on Foxy through a copy of
+  each file for the node). Before, a node in a namespace got none of them and refused to start.
+  The set launch arguments now go under the node's full name (`/bridge_node`). An override
+  belongs under the node's full name (`/robot1/bridge_node`; the bare name at the root), which
+  beats `/**/bridge_node` and `/**` in any file. Tools that read the defaults by section name
+  must use the `/**/bridge_node` key. On Foxy, a file that names the node both as
+  `/**/bridge_node` and by its full name in the namespace stops the launch.
+
 ## [0.2.0] - 2026-12-06
 
 First release.
