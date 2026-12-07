@@ -357,7 +357,9 @@ def test_a_registered_method_starts_its_estimator(launch_module, monkeypatch, tm
     }
     monkeypatch.setattr(launch_module, 'methods', lambda: found)
     estimator, _ = launch_module.launch_setup(context(method='my_lio'))
-    assert (estimator.node_package, estimator.node_executable) == ('my_lio', 'my_lio_node')
+    # Foxy's Node has no node_package property: read its private attribute there
+    package = getattr(estimator, 'node_package', None) or estimator._Node__package
+    assert (package, estimator._Node__node_executable) == ('my_lio', 'my_lio_node')
     rules = [tuple(s.text for part in rule for s in part) for rule in estimator._Node__remappings]
     assert rules == [('points', '/lidar/points')]
     assert launch_module.parameter_files(args(method='my_lio'))[1:] == []  # no preset
