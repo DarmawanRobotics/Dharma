@@ -105,6 +105,19 @@ def test_sector_points_include_blocked_and_edges():
     assert data.cleaned().tolist()[:4] == [1.0, 5.0, 0.0, 0.0]
 
 
+@pytest.mark.parametrize('blocked', [math.nan, -math.inf, 0.0])
+def test_sectors_without_data_clean_to_zero(blocked):
+    data = SectorScanData.of(-math.pi, 2 * math.pi / 8, 5.0, [blocked] + [5.0] * 7)
+    assert data.cleaned()[0] == 0.0
+
+
+def test_an_infinite_sector_is_free_not_an_obstacle():
+    """SectorScan.msg: +inf means nothing in range; avoidance must not see it at the robot."""
+    data = SectorScanData.of(-math.pi, 2 * math.pi / 8, 5.0, [math.inf] + [5.0] * 7)
+    assert not data.points().any_blocked
+    assert data.cleaned()[0] == 5.0
+
+
 def test_body_extent():
     fp = Footprint(front=0.4, rear=0.3, half_width=0.25)
     ext = body_extent(fp, np.array([0.0, math.pi / 2, math.pi]))

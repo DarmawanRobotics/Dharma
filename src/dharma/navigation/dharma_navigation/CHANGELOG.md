@@ -161,6 +161,12 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 
 ### Fixed
 
+- Reactive avoidance (`obstacle_avoidance_node`) takes a safety scan sector at +inf as free
+  (`range_max`), as `SectorScan.msg` and the control mux (dharma_utils `sector_points`) say.
+  Before, it put such a sector at the robot: with a producer that writes +inf for nothing in
+  range, open space in the emergency cone read as an emergency and the robot stopped. NaN, 0 or less and -inf still have no data.
+  The dharma_control scan test expected +inf to be blind and failed on every distro since
+  dharma_utils #26; it now checks -inf as blind and +inf or `range_max` as free.
 - The navigation nodes run under a namespace: `config/navigation_params.yaml` keys its node
   sections `/**/<node>` (`/**/planner_node`, `/**/path_loader_node`, `/**/path_follower_node`,
   `/**/obstacle_avoidance_node`, `/**/docking_node`), and `navigation.launch.py` passes the
