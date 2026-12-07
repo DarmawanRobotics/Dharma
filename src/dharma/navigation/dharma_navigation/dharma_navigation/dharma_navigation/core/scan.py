@@ -101,7 +101,7 @@ class SectorScanData:
         return SectorView(self.points().points, self.points(edges=False).points, unseen, True)
 
     def cleaned(self) -> np.ndarray:
-        """Return the ranges with blocked or unknown sectors at 0 and the rest <= range_max."""
+        """Return the ranges with sectors without data at 0, the rest (+inf too) <= range_max."""
         r = self.ranges
         return np.where(self.blocked(), 0.0, np.minimum(np.nan_to_num(r), self.range_max))
 

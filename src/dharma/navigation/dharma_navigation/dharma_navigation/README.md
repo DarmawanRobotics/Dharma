@@ -298,8 +298,9 @@ they make the multi-threaded executor busy-wake and delay TF, timers and service
   direction of travel are evaluated, with angles relative to it; the emergency cone is centred
   on it. The direction is forward, or backward while navigation reverses
   (`control/nav_cmd_vel` with `vx < 0`), which needs a 360° scan. Obstacles behind never steer
-  the robot. Blocked or NaN sectors are obstacles at the robot (+inf, as `range_max`, is free); no sector around the direction
-  of travel is an emergency.
+  the robot. Blocked or NaN sectors (0 or less, -inf too) are obstacles at the robot; a sector
+  at +inf has nothing in range and counts as `range_max`. No sector around the direction of
+  travel is an emergency.
 - **Body width.** `vfh` and `follow_gap` choose a heading that is a collision-free straight
   course: an obstacle sector at range `d` blocks every heading within
   `asin((w + shared.body_margin) / d)` of it, where `w` is the half width of the swept path
