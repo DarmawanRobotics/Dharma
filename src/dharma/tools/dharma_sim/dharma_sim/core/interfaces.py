@@ -5,12 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from dharma_sim.core.config import SimConfig
+from dharma_utils.config import ConfigError
 from dharma_utils.robot import RobotProfile
 from dharma_utils.robot.sensors import Imu, Sensors, imu_prefix
-
-# Deprecated: read lio_topic and lio_cloud_topic of dharma_sim.utils.files.sim_config()
-LIO_ODOMETRY_TOPIC = SimConfig().lio_topic
-LIO_CLOUD_TOPIC = SimConfig().lio_cloud_topic
 
 
 @dataclass(frozen=True)
@@ -79,12 +76,26 @@ def interfaces(
             f'/{ns}/{n}' if ns else n for n in ('cmd_vel', 'odom', 'battery')
         )
         cmd_vel_type = 'twist'
+    names = {
+        'lio_topic': odometry.topic or cfg.lio_topic,
+        'lio_cloud_topic': odometry.cloud_topic or cfg.lio_cloud_topic,
+        'lio_odom_frame': world_frame,
+        'lio_body_frame': body_frame,
+        'imu_topic': imu.topic if imu else cfg.imu_topic,
+        'lidar.frame': cfg.lidar.frame,
+        'lidar.imu_frame': imu_frame_name,
+    }
+    missing = [name for name, value in names.items() if not value]
+    if missing:  # named in config/sim.yaml or the robot description, never in the code (A2)
+        raise ConfigError(
+            [f'{name} is empty: set it (config/sim.yaml) or describe it' for name in missing]
+        )
     return Interfaces(
-        lio_topic=odometry.topic or cfg.lio_topic,
-        cloud_topic=odometry.cloud_topic or cfg.lio_cloud_topic,
+        lio_topic=names['lio_topic'],
+        cloud_topic=names['lio_cloud_topic'],
         world_frame=world_frame,
         body_frame=body_frame,
-        imu_topic=imu.topic if imu else cfg.imu_topic,
+        imu_topic=names['imu_topic'],
         imu_frame=imu_frame_name,
         cmd_vel=cmd_vel,
         odom=odom,

@@ -5,7 +5,20 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Removed
+
+- The deprecated constants `LIO_ODOMETRY_TOPIC` and `LIO_CLOUD_TOPIC` of `core/interfaces.py`:
+  read `lio_topic` and `lio_cloud_topic` of `dharma_sim.utils.files.sim_config()`.
+
 ### Changed
+
+- The simulated sensor's and estimator's names are no longer code defaults (A2): `lio_topic`,
+  `lio_cloud_topic`, `lio_odom_frame`, `lio_body_frame`, `imu_topic`, `lidar.frame` and
+  `lidar.imu_frame` default to empty, and only `config/sim.yaml` names them. A launched simulator
+  publishes on the same topics and frames. A node started without that file and without a robot
+  description of these names now refuses to start and lists the empty parameters, instead of
+  naming a Livox and FAST-LIO the robot may not have. `SimConfig()` no longer carries the
+  simulator's names: read them from `sim_config()`.
 
 - The simulated sensor's and estimator's names are written in `config/sim.yaml`, which the launch
   always passes: `lio_topic`, `lio_cloud_topic`, `lio_odom_frame`, `lio_body_frame`,
