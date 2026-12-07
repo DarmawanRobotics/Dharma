@@ -14,9 +14,9 @@ versions follow [SemVer](https://semver.org).
   more than one stops the launch and says to merge the clouds into one topic on the robot side
   (driver or vendor). `robot.launch.py` derives the sensor, estimator and frame parameters and the
   driver topics from it (see Changed). The launch warns where it does not follow the file: a set
-  `robot_ns` other than `robot.driver.namespace`, a set `odometry` argument other than
-  `robot.odometry.method` (empty equals `external`; not compared in the simulator), and every set
-  parameter of the `bringup` section (drivers and launch files written there are not started yet).
+  `robot_ns` other than `robot.driver.namespace` and a set `odometry` argument other than
+  `robot.odometry.method` (empty equals `external`; not compared in the simulator). The robot file
+  names no packages to start (see Changed, 'Vendor packages').
   The guide's Robot Profile page documents the format; three example robots sit in the bringup's
   test data. The command type `cmd_vel_type` draws no warning: the mux publishes `Twist` or
   `TwistStamped` as the file says.
@@ -95,8 +95,9 @@ versions follow [SemVer](https://semver.org).
   driver, LiDAR driver, URDF/TF) live in their own workspace and are started outside the Dharma
   stack, which only consumes their topics. `docs/guide/Robot-Profile.md` has a Vendor packages
   section and no longer lists `launch` and `run` as fields of the robot file's `bringup` section:
-  `bringup.launch` and `bringup.run` are dropped. `docs/guide/New-Product-from-Template.md` says
-  that `robot_driver` stays empty when the driver is started elsewhere.
+  `bringup.launch` and `bringup.run` are dropped: a set one stops the launch, naming it
+  (dharma_bringup #14). `docs/guide/New-Product-from-Template.md` says that `robot_driver` stays
+  empty when the driver is started elsewhere.
 - **Breaking:** the docs follow dharma_navigation #22: the dock is the active site's tag with
   `"role": "dock"` in its `tags.json`, and `tag.frame` is gone. `docs/guide/Navigation.md` and
   the manual's docking and perception chapters say that `docking/dock` is refused while the site
@@ -218,8 +219,9 @@ versions follow [SemVer](https://semver.org).
   and stops the launch, naming the parameter, on a section of an unlisted sensor, an unknown
   sensor field, a LiDAR without `topic` or `frame`, `odometry.lidars` or `odometry.imu` naming an
   unlisted sensor, a section besides `/**` and `bringup` (node overrides belong in the stack
-  file), and in `bringup` a parameter other than `urdf` (a string), `launch` and `run` (lists of
-  strings). A robot file that launched before with node sections in it no longer does.
+  file), and any parameter in `bringup` (dharma_bringup #14 and #15 dropped `launch`, `run` and
+  `urdf`, the last ones it took). A robot file that launched before with node sections in it no
+  longer does.
 - `docs/guide/Safety.md` follows dharma_control (dharma_navigation #18): in REMOTE a sector
   without fresh data counts as blocked, so with one of several LiDARs dead the robot creeps only
   toward the sectors it sees, and a stale or fully blind scan allows turning in place only.
@@ -315,7 +317,7 @@ versions follow [SemVer](https://semver.org).
 - The `urdf` field of the robot file's `bringup` section, which no launch read: the robot model
   (URDF, `robot_description`, the sensor mounts) is the robot's or vendor's job, as the stack only
   receives LiDAR data (owner decision 'One LiDAR input'). `docs/guide/Robot-Profile.md` says so
-  under Frames and lists `launch` and `run` as the only `bringup` fields. dharma_bringup drops
+  under Frames. dharma_bringup drops
   the field from its check of the robot file, so a `bringup.urdf` stops the launch, naming it
   (dharma_bringup #15).
 - `experiments/e2e/sim_params.yaml`: it pinned the route loader to `/tmp/dharma_sim/sites`, which

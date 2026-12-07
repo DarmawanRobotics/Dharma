@@ -188,11 +188,11 @@ Rules the bringup checks at launch (each stops the launch and names the paramete
   launch, and on `robot.launch.py` none stops it too (perception has no input without it).
   Merging several LiDARs into one topic (and publishing the robot model) is the robot's or
   vendor's job.
-- The robot file holds the `/**` section and, for launch-only facts, a `bringup` section; node
-  overrides go into the stack file.
-- The `bringup` section starts nothing: its `launch` and `run` lists are dropped (see
-  [Vendor packages](#vendor-packages)); a `urdf` field stops the launch, which says it was
-  dropped (dharma_bringup #15, see Frames).
+- The robot file holds the `/**` section only; node overrides go into the stack file.
+- The `bringup` section takes no parameter: its `launch` and `run` lists are dropped (see
+  [Vendor packages](#vendor-packages), dharma_bringup #14), and a `urdf` field stops the launch,
+  which says it was dropped (dharma_bringup #15, see Frames). Any other parameter there stops the
+  launch too.
 
 `robot.launch.py` derives package parameters from the description and writes them into the
 merged parameter file, below `config/stack.yaml` and `params_file` (a file that sets one of them
@@ -236,10 +236,9 @@ none. Relative topics move with a replaced namespace, and every node and the sim
 robot file with that namespace, so nodes that read `robot.driver` (health's driver check) agree.
 An empty `cmd_vel_topic` stops the launch. An empty `odom_topic` or `battery_topic` means none:
 navigation subscribes the hidden topic `/_none/odom` or `/_none/battery`, which nothing
-publishes, and health watches no battery. The launch warns at start where it does not follow the file: when `robot_ns` differs from `driver.namespace`, when a set
-`odometry` argument differs from `odometry.method` (empty equals `external`), and for every set
-parameter of the `bringup` section, which no launch reads: the packages written there are not
-started (see [Vendor packages](#vendor-packages)).
+publishes, and health watches no battery. The launch warns at start where it does not follow
+the file: when `robot_ns` differs from `driver.namespace`, and when a set `odometry` argument
+differs from `odometry.method` (empty equals `external`).
 `cmd_vel_type` draws no warning: the control mux publishes `cmd_vel` as `Twist` or
 `TwistStamped`, as the file says.
 
@@ -256,7 +255,8 @@ their own workspace and are started outside the Dharma stack, for example by the
 launch or boot service. The stack only consumes their topics, as the robot file names them under
 `robot.driver` and `robot.sensors`. The robot file therefore lists no packages to start:
 `bringup.launch` and `bringup.run` are dropped (owner decision 'Vendor packages', 2026-12-07).
-Until dharma_bringup removes them, the launch warns when one is set and starts nothing from it.
+The bringup no longer reads them: a set one stops the launch, naming it (dharma_bringup #14),
+even an empty list. Remove them from the robot file.
 
 The optional `robot_driver` argument of `robot.launch.py` (`ROBOT_DRIVER`) stays for now: it
 names a driver launch the bringup starts with the driver namespace; empty (the default) means the
