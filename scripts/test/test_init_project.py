@@ -84,9 +84,16 @@ def test_edits():
 
 @pytest.fixture
 def copy(tmp_path):
-    """A copy of this repository (no git, no build output)."""
+    """A copy of this repository (no git, no build output, no stack checkouts)."""
     target = tmp_path / 'repo'
-    ignore = shutil.ignore_patterns('.git', 'build', 'install', 'log', '__pycache__', '.*_cache')
+    patterns = shutil.ignore_patterns('.git', 'build', 'install', 'log', '__pycache__', '.*_cache')
+
+    def ignore(directory, names):
+        # src/dharma and src/external are other repositories (vcs import): init leaves them.
+        rel = Path(directory).relative_to(ROOT)
+        stack = {n for n in names if (rel / n).as_posix() in init.SKIP_PATHS}
+        return patterns(directory, names) | stack
+
     shutil.copytree(ROOT, target, ignore=ignore, symlinks=True)
     for path in ('docs/paper', 'docs/manual'):
         (target / path).mkdir(parents=True, exist_ok=True)
