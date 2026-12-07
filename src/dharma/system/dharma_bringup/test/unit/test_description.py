@@ -50,12 +50,19 @@ def test_odometry():
     assert bringup.resolve_odometry('', 'fast_lio') == 'fast_lio'  # robot.odometry.method
     assert bringup.resolve_odometry('', '') == 'external'  # the robot file starts no estimator
     assert bringup.resolve_odometry('', None) == 'fast_lio'  # no method in the file: as before
-    assert bringup.resolve_odometry(' Leg_Kilo ', '') == 'leg_kilo'  # the argument wins
+    assert bringup.resolve_odometry(' Fast_LIO ', '') == 'fast_lio'  # the argument wins
     with pytest.raises(BringupError, match='odometry:='):
         bringup.resolve_odometry('slam', '')
     with pytest.raises(BringupError, match=r'robot\.odometry\.method'):
         bringup.resolve_odometry('', 'slam')
     assert bringup.described_method(str(CONFIG / 'robot.yaml')) == 'fast_lio'
+
+
+@pytest.mark.parametrize(('value', 'described'), [('leg_kilo', ''), ('', 'leg_kilo')])
+def test_leg_kilo_was_dropped(value, described):
+    # Owner decision 'drop Leg-KILO': the launch names it instead of listing the methods.
+    with pytest.raises(BringupError, match=r'Leg-KILO was dropped: .*external'):
+        bringup.resolve_odometry(value, described)
     assert bringup.described_method(str(DATA / 'ouster1.yaml')) == ''
 
 
@@ -95,7 +102,7 @@ def test_a_robot_file_describes_one_lidar(tmp_path):
 
 
 def test_robot_file_holds_only_the_shared_and_bringup_sections(tmp_path):
-    path = robot_file(tmp_path, one_lidar(), bringup={'ros__parameters': {'urdf': ''}})
+    path = robot_file(tmp_path, one_lidar(), bringup={'ros__parameters': {'launch': ['']}})
     assert bringup.robot_description(path)[1].lidar('main').frame == 'lidar'
     planner = {'ros__parameters': {'x': 1}}
     with pytest.raises(BringupError, match='planner_node'):
@@ -103,12 +110,12 @@ def test_robot_file_holds_only_the_shared_and_bringup_sections(tmp_path):
 
 
 def test_unused_bringup_names_the_set_keys_of_the_section():
-    section = {'urdf': 'u', 'launch': ['a/b.launch.py'], 'run': ['']}
+    section = {'launch': ['a/b.launch.py'], 'run': ['']}
     data = {'/**': {'ros__parameters': {}}, 'bringup': {'ros__parameters': section}}
-    assert bringup.unused_bringup(data) == ['launch', 'urdf']  # run [""]: none
+    assert bringup.unused_bringup(data) == ['launch']  # run [""]: none
     assert bringup.unused_bringup({'/**': {'ros__parameters': {}}}) == []
     airy2 = bringup.load_params(str(DATA / 'airy2.yaml'))
-    assert bringup.unused_bringup(airy2) == ['launch', 'run', 'urdf']
+    assert bringup.unused_bringup(airy2) == ['launch', 'run']
 
 
 @pytest.mark.parametrize(
@@ -118,16 +125,23 @@ def test_unused_bringup_names_the_set_keys_of_the_section():
         ({'run': {'lidar': 'x'}}, r'bringup\.run'),
         ({'launch': 'a/b.launch.py'}, r'bringup\.launch'),
         ({'launch': ['a', 3]}, r'bringup\.launch'),
-        ({'urdf': ['a.urdf']}, r'bringup\.urdf'),
     ],
 )
 def test_robot_file_bringup_section_is_checked(tmp_path, section, named):
     path = robot_file(tmp_path, one_lidar(), bringup={'ros__parameters': section})
     with pytest.raises(BringupError, match=named):
         bringup.robot_description(path)
-    empties = {'urdf': '', 'launch': [''], 'run': ['']}  # the template's empty values pass
+    empties = {'launch': [''], 'run': ['']}  # the template's empty values pass
     path = robot_file(tmp_path, one_lidar(), bringup={'ros__parameters': empties})
     assert bringup.robot_description(path)[1].lidar('main').frame == 'lidar'
+
+
+@pytest.mark.parametrize('value', ['my_robot_description/urdf/my_robot.urdf', ''])
+def test_a_urdf_in_the_bringup_section_stops_the_launch(tmp_path, value):
+    # Owner decision 'One LiDAR input': the robot or its vendor publishes the robot model.
+    path = robot_file(tmp_path, one_lidar(), bringup={'ros__parameters': {'urdf': value}})
+    with pytest.raises(BringupError, match=r'bringup\.urdf was dropped: .*robot model.*remove'):
+        bringup.robot_description(path)
 
 
 NS = 'the robot file says robot.driver.namespace "{}", the launch uses robot_ns:={}'
@@ -145,8 +159,8 @@ ODOM = 'the robot file says robot.odometry.method "{}", the launch uses odometry
         (
             'airy2',
             'fleet/r1',
-            'leg_kilo',
-            [NS.format('robot', 'fleet/r1'), ODOM.format('fast_lio', 'leg_kilo')],
+            'external',
+            [NS.format('robot', 'fleet/r1'), ODOM.format('fast_lio', 'external')],
         ),
         ('ouster1', 'robot', None, []),  # sim: the simulator is the odometry
     ],

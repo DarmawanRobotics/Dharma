@@ -47,7 +47,7 @@ class Options:
     )
     robot_driver: str = param('', doc='<package>[/<file>.launch.py]; empty: started elsewhere')
     odometry: str = param(
-        '', doc='fast_lio | leg_kilo | external; empty: robot.odometry.method of the robot file'
+        '', doc='fast_lio | external; empty: robot.odometry.method of the robot file'
     )
     site: str = param('', doc='site to load (or to map); empty: from the files or the last one')
     sites_dir: str = param('', doc='sites directory; empty: from the parameter files')
@@ -98,7 +98,7 @@ COMPONENTS = {
     'control': ('dharma_control', 'control.launch.py', ('control_mux_node',)),
     'health': ('dharma_health', 'health.launch.py', (HEALTH_NODE,)),
 }
-ESTIMATOR_NODES = {'fast_lio': ('fastlio_mapping_node',)}  # leg_kilo names its own node
+ESTIMATOR_NODES = {'fast_lio': ('fastlio_mapping_node',)}
 SIM = ('dharma_sim', 'sim.launch.py', ('sim_robot_node',))
 PARAMETER_ONLY = ('odometry_gate',)  # reads the files, then exits (wait_still)
 

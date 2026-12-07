@@ -104,7 +104,7 @@ ros2 launch my_robot_bringup sim.launch.py rviz:=true scenario:=person_crossing
 | `use_sim_time` / `log_level`   | / `info`                                                             |                                                                                                                                             |
 | `robot_ns`                     | (`ROBOT_NS`)                                                         | driver namespace; empty: `robot.driver.namespace` of the robot file. Set, it replaces that namespace (relative driver topics move with it)  |
 | `robot_driver`                 | (`ROBOT_DRIVER`)                                                     | `<package>[/<file>.launch.py]` (default file `bringup.launch.py`), started with `namespace:=<driver namespace>`; empty: started elsewhere   |
-| `odometry`                     | (`ODOMETRY`)                                                         | `fast_lio`, `leg_kilo` or `external` (`robot` only); empty: `robot.odometry.method` of the robot file                                       |
+| `odometry`                     | (`ODOMETRY`)                                                         | `fast_lio` or `external` (`robot` only); empty: `robot.odometry.method` of the robot file                                                   |
 | `site` / `sites_dir`           | (`SITE`, `SITES_DIR`); `sim`: `mall_loop` / dharma_sim's `SITES_DIR` | empty: from the parameter files (or the last site); `sites_dir` reaches localization, mapping, navigation and the simulator as one argument |
 | `start_mapping`                | `false`                                                              | map `site` from the start when it is new (odometry keeps its map)                                                                           |
 | `fiducials`                    | `true` (`sim`: `false`)                                              | camera throttle + tag detector                                                                                                              |
@@ -122,15 +122,16 @@ are generated from it. The defaults shown are those of `Options`; the product's
 ## What the launch does
 
 1. Validates every argument and the robot file: the profile (`dharma_utils.robot.RobotProfile`)
-   with the driver, the sensors and the odometry source (unknown names and out-of-range values
-   stop the launch with the reason). The robot file holds `/**` and an optional `bringup` section
-   (`urdf`, `launch`, `run`: not used yet, the launch warns when they are set); it describes
-   exactly one LiDAR, since the stack reads one LiDAR topic (merge several on the robot side). A field that must be measured
-   on the robot (`base_height`, the footprint and the limits, `dharma_utils.robot.MEASURED`) and
-   is missing from the robot file stops the launch too; the error names every missing one. `sim`
-   without `robot_params` reads dharma_sim's simulated robot, which sets them all, so the
-   simulator runs before the product's robot is measured. A product package that is not built
-   stops the launch with the command that builds it.
+   with the driver, the sensors and the odometry source (unknown names and out-of-range values stop
+   the launch with the reason). The robot file holds `/**` and an optional `bringup` section
+   (`launch`, `run`: not used yet, the launch warns when they are set; a `urdf` stops the launch:
+   the robot or its vendor publishes the robot model); it describes exactly one LiDAR, since the
+   stack reads one LiDAR topic (merge several on the robot side). A field that must be measured on
+   the robot (`base_height`, the footprint and the limits, `dharma_utils.robot.MEASURED`) and is
+   missing from the robot file stops the launch too; the error names every missing one. `sim`
+   without `robot_params` reads dharma_sim's simulated robot, which sets them all, so the simulator
+   runs before the product's robot is measured. A product package that is not built stops the
+   launch with the command that builds it.
 2. Merges the product's `config/stack.yaml` (+ `config/sim.yaml`) and `params_file` into one
    parameter file (later wins, parameter by parameter; a section keyed `/**/<node>` or `/<node>`
    counts as `<node>`, and the written file keys it `/**/<node>` so that it reaches the node
@@ -158,20 +159,20 @@ are generated from it. The defaults shown are those of `Options`; the product's
    publishes, and health watches no battery.
 
 5. Derives the package parameters from the robot file (`robot` only; `sim` keeps the product's
-   `config/sim.yaml`). It loads the preset of the estimator that `robot.odometry.method` names
-   (or the `odometry` argument), `dharma_odometry/config/presets/<method>.yaml`, puts its `/**`
-   values under the robot file (the robot file wins) and passes that file as `robot_params`, so
-   every node reads what the estimator publishes. The derived parameters sit below the stack file
-   and `params_file`, the preset's node sections below those: a file that sets a derived parameter
-   wins, and the launch warns with its name. Health's `sensors.topics` and `degradation.rules`
-   are united with the product's lists by topic or rule pattern (the product's entry wins); a
-   stack file without `degradation.rules` keeps the package's rules without its sensor rules. The
-   launch stops when the description does not fit the preset (another number of
-   `odometry.lidars`, no IMU for a preset that needs one, a LiDAR `type` other than the preset's
-   while `odometry.params_file` is empty), when the robot file lists no LiDAR or one of a `type`
-   perception does not read (`pointcloud2`, `livox_custom`, `laserscan`), and for an
-   estimator without a preset unless the robot file writes `robot.odometry.topic` (and for
-   `mode: bridge` `world_frame` and `body_frame`).
+   `config/sim.yaml`). It loads the preset of the estimator that `robot.odometry.method` names (or
+   the `odometry` argument), `dharma_odometry/config/presets/<method>.yaml`, puts its `/**` values
+   under the robot file (the robot file wins) and passes that file as `robot_params`, so every node
+   reads what the estimator publishes. The derived parameters sit below the stack file and
+   `params_file`, the preset's node sections below those: a file that sets a derived parameter
+   wins, and the launch warns with its name. Health's `sensors.topics` and `degradation.rules` are
+   united with the product's lists by topic or rule pattern (the product's entry wins); a stack
+   file without `degradation.rules` keeps the package's rules without its sensor rules. The launch
+   stops when the description does not fit the preset (another number of `odometry.lidars`, no IMU
+   for a preset that needs one, a LiDAR `type` other than the preset's while `odometry.params_file`
+   is empty), when the robot file lists no LiDAR or one of a `type` perception does not read
+   (`pointcloud2`, `livox_custom`, `laserscan`), and for an estimator without a preset unless the
+   robot file writes `robot.odometry.topic` (and for `mode: bridge` `world_frame` and
+   `body_frame`).
 
    | From the robot file                                     | To                                                                                                                      |
    | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
