@@ -76,6 +76,7 @@ class Tracker:
         robot: RobotProfile,
         config: FollowerConfig,
         controller: PathController,
+        mode_config=None,
     ):
         self.route = route
         self.robot = robot
@@ -86,7 +87,7 @@ class Tracker:
         self.shift = PathShift(route, robot, config.path_shift)
         self.regulator = SpeedRegulator(config.regulator)
         self.corner = CornerTurn(config.approach)  # used with directions without data only
-        self.mode = AVOIDANCE_MODES.create(config.avoidance_mode, robot)
+        self.mode = AVOIDANCE_MODES.create(config.avoidance_mode, robot, mode_config)
 
     @property
     def shifting(self) -> bool:

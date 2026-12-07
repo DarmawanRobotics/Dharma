@@ -9,7 +9,9 @@ import pytest
 
 from dharma_navigation.core.avoidance import POLICIES, AvoidanceOut, AvoidanceShared
 from dharma_navigation.core.avoidance.smoothing import AsymmetricSmoother
+from dharma_navigation.core.config.avoidance import AvoidanceConfig
 from dharma_navigation.core.scan import SectorScanData, body_extent
+from dharma_utils.config import ConfigError, build, entries
 from dharma_utils.robot import Footprint, Limits, RobotProfile
 
 N, ANGLE_MIN = 32, -math.pi / 2
@@ -180,3 +182,11 @@ def test_vfh_inflation_grows_as_the_obstacle_comes_closer():
     far = abs(make('vfh', shared, ROBOT).update(person_scan(2.0, 0.0)).heading_offset)
     near = abs(make('vfh', shared, ROBOT).update(person_scan(1.0, 0.0)).heading_offset)
     assert near > far > 0.0
+
+
+def test_the_policy_offers_the_registered_names():
+    (policy,) = [e for e in entries(AvoidanceConfig) if e.name == 'policy']
+    assert policy.spec.choices == tuple(POLICIES.names())
+    assert policy.spec.describe().endswith(f'({" | ".join(POLICIES.names())})')
+    with pytest.raises(ConfigError, match="policy: 'nope' is not one of"):
+        build(AvoidanceConfig, {'policy': 'nope'})

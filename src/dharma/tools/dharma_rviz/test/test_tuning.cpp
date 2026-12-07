@@ -231,6 +231,41 @@ TEST_F(TuningTest, SelectorSwitchReportsDiscardedEdits)
   EXPECT_DOUBLE_EQ(target_->get_parameter("gain").as_double(), 0.1);
 }
 
+// path_follower_node: one combo box per selector, each showing its selected section only.
+TEST_F(TuningTest, EverySelectorHasItsComboBox)
+{
+  target_ = std::make_shared<rclcpp::Node>("tuning_target_selectors");
+  rcl_interfaces::msg::ParameterDescriptor controllers;
+  controllers.description = "path controller (\"\" | a | b)";
+  target_->declare_parameter("controller", std::string("a"), controllers);
+  rcl_interfaces::msg::ParameterDescriptor modes;
+  modes.description = "how to pass obstacles (\"\" | gap | off)";
+  target_->declare_parameter("avoidance_mode", std::string("off"), modes);
+  target_->declare_parameter("a.gain", 0.1);
+  target_->declare_parameter("b.gain", 0.2);
+  target_->declare_parameter("gap.clearance", 0.4);
+  executor_->add_node(target_);
+  panel_ = std::make_unique<TuningPanel>();
+  panel_->onInitialize();
+  load(panel_.get(), "/tuning_target_selectors");
+  ASSERT_TRUE(waitFor([this]() { return hasGroup(panel_.get(), "a"); }));
+  EXPECT_FALSE(hasGroup(panel_.get(), "b"));
+  EXPECT_FALSE(hasGroup(panel_.get(), "gap"));
+  QComboBox * mode = nullptr;
+  for (auto * box : panel_->findChildren<QComboBox *>()) {
+    mode = !box->isHidden() && box->findText("gap") >= 0 ? box : mode;
+  }
+  ASSERT_NE(mode, nullptr);
+  EXPECT_EQ(mode->currentText(), "off");
+  ASSERT_GE(mode->findText(""), 0);  // "" in the description: the empty string
+  Q_EMIT mode->activated(mode->findText(""));
+  EXPECT_TRUE(
+    waitFor([this]() { return target_->get_parameter("avoidance_mode").as_string().empty(); }));
+  // empty: the node picks the mode itself, so every mode section is shown
+  EXPECT_TRUE(waitFor([this]() { return hasGroup(panel_.get(), "gap"); }));
+  EXPECT_FALSE(hasGroup(panel_.get(), "b"));
+}
+
 // The client is ready only when describe_parameters answers too. It checks the change only on
 // Foxy, where describe is a separate client; since Galactic service_is_ready() includes describe.
 TEST_F(PanelTest, ParametersClientWaitsForDescribe)

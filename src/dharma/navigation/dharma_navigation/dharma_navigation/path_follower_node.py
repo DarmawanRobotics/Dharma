@@ -19,8 +19,7 @@ from dharma_interfaces.msg import (
 )
 from dharma_interfaces.srv import SetPath
 from dharma_navigation.core.config.follower import FollowerConfig
-from dharma_navigation.core.controllers import CONTROLLERS, Command
-from dharma_navigation.core.follower.fsm import Follower
+from dharma_navigation.core.controllers import Command
 from dharma_navigation.core.follower.state import Inputs, PoseInput, ScanInput
 from dharma_navigation.core.path.processing import process
 from dharma_navigation.core.path.route import Route
@@ -42,13 +41,9 @@ class PathFollowerNode(DharmaNode):
         super().__init__('path_follower_node', **kwargs)
         self.config = self.declare_config(FollowerConfig)
         self.robot = self.declare_robot(measured=True)
-        self.controller_configs = {
-            name: self.declare_config(CONTROLLERS.get(name).Config, f'{name}.')
-            for name in CONTROLLERS.names()
-        }
         self.lock = threading.RLock()
-        self.kinematics = Kinematics(self)
-        self.follower = Follower(self.config.value, self.robot.value, self.make_controller())
+        self.kinematics = Kinematics(self)  # declares <controller>.* and <avoidance mode>.*
+        self.follower = self.kinematics.follower()
         self.scan, self.avoidance, self.twist = None, None, None
         self.waypoints_stamp, self.last_tick = None, None
         self.battery_warned = False
@@ -60,8 +55,10 @@ class PathFollowerNode(DharmaNode):
         self.subscriptions_and_services()
         self.config.on_change(self.on_config)
         self.robot.on_change(lambda old, new: self.locked(self.on_robot)())
-        for name, cfg in self.controller_configs.items():
+        for name, cfg in self.kinematics.controllers.items():
             cfg.on_change(lambda old, new, name=name: self.locked(self.on_controller_config)(name))
+        for name, cfg in self.kinematics.modes.items():
+            cfg.on_change(lambda old, new, name=name: self.locked(self.on_mode_config)(name, new))
         self.add_shutdown_hook(self.on_shutdown)
         period = 1.0 / self.config.control_rate
         self.every(period, self.locked(self.on_tick), group=self.state_group, on_error=self.fail)
@@ -261,12 +258,16 @@ class PathFollowerNode(DharmaNode):
         if name == self.follower.controller_name:
             self.follower.set_controller(name, self.make_controller(name))
 
+    def on_mode_config(self, name: str, config):
+        """Give the follower the new parameters of an avoidance mode."""
+        self.follower.set_mode_config(name, config)
+
     def on_robot(self):
         """Stop and rebuild the follower on the same route for a new robot profile."""
         route = self.follower.tracker.route if self.follower.tracker else None
         self.zero()
         self.follower.stop('robot profile changed')
-        self.follower = Follower(self.config.value, self.robot.value, self.make_controller())
+        self.follower = self.kinematics.follower()
         if route is not None:
             self.follower.set_route(route)
         self.log.warning('robot profile changed: navigation stopped')

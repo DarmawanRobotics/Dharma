@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, is_dataclass
 
-from dharma_navigation.core.avoidance.base import AvoidanceShared
+from dharma_navigation.core.avoidance.base import POLICIES, AvoidanceShared
 from dharma_navigation.core.avoidance.braitenberg import BraitenbergConfig
 from dharma_navigation.core.avoidance.follow_gap import FollowGapConfig
 from dharma_navigation.core.avoidance.potential_field import PotentialFieldConfig
@@ -16,22 +16,13 @@ from dharma_utils.config import nested, param
 class AvoidanceConfig:
     """obstacle_avoidance_node parameters: the policy, shared distances, per-policy sections."""
 
-    policy: str = param('vfh', doc='avoidance policy (dharma.avoidance)')
+    policy: str = param('vfh', choices=POLICIES.names, doc='avoidance policy (dharma.avoidance)')
     shared: AvoidanceShared = nested(AvoidanceShared)
     braitenberg: BraitenbergConfig = nested(BraitenbergConfig)
     vfh: VfhConfig = nested(VfhConfig)
     potential_field: PotentialFieldConfig = nested(PotentialFieldConfig)
     follow_gap: FollowGapConfig = nested(FollowGapConfig)
     markers: bool = param(True, doc='publish RViz markers')
-
-    def validate(self) -> list[str]:
-        """Return cross-field problems (the policy must be registered)."""
-        from dharma_navigation.core.avoidance import POLICIES
-
-        problems = []
-        if self.policy not in POLICIES:
-            problems.append(f'policy: unknown {self.policy!r}, use {POLICIES.names()}')
-        return problems
 
     def policy_config(self):
         """Return the section of the selected built-in policy (None for a plugin)."""

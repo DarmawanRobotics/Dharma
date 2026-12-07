@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from dharma_navigation.core.avoidance_modes import AVOIDANCE_MODES
 from dharma_navigation.core.config.blind import BlindConfig
 from dharma_navigation.core.config.loader import ProcessingConfig
 from dharma_navigation.core.config.shift import BacktrackConfig, DetourConfig, PathShiftConfig
+from dharma_navigation.core.controllers import CONTROLLERS
 from dharma_utils.config import nested, param
 
 
@@ -224,11 +226,14 @@ class FollowerConfig:
 
     control_rate: float = param(20.0, min=1.0, max=200.0, unit='Hz', live=False, doc='loop rate')
     controller: str = param(
-        '', doc='path controller (dharma.controllers; empty: holonomic omni, pure_pursuit diff)'
+        '',
+        choices=lambda: ('', *CONTROLLERS.names()),  # empty: from robot.kinematics
+        doc='path controller (dharma.controllers; empty: holonomic omni, pure_pursuit diff)',
     )
     avoidance_mode: str = param(
         '',
-        doc='how to pass obstacles (dharma.avoidance_modes: path_shift omni only, reactive, off;'
+        choices=lambda: ('', *AVOIDANCE_MODES.names()),
+        doc='how to pass obstacles (dharma.avoidance_modes, path_shift omni only;'
         ' empty: path_shift omni, reactive diff)',
     )
     loop_route: bool = param(False, doc='restart a closed route at its end (patrol)')
@@ -270,15 +275,7 @@ class FollowerConfig:
 
     def validate(self) -> list[str]:
         """Return cross-field problems (nested sections validate themselves)."""
-        from dharma_navigation.core.avoidance_modes import AVOIDANCE_MODES
-        from dharma_navigation.core.controllers import CONTROLLERS
-
         problems = []
-        if self.controller and self.controller not in CONTROLLERS:
-            problems.append(f'controller: unknown {self.controller!r}, use {CONTROLLERS.names()}')
-        mode = self.avoidance_mode
-        if mode and mode not in AVOIDANCE_MODES:
-            problems.append(f'avoidance_mode: unknown {mode!r}, use {AVOIDANCE_MODES.names()}')
         if self.critical_battery > self.low_battery:
             problems.append('critical_battery must not exceed low_battery')
         return problems

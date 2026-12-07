@@ -19,11 +19,19 @@ const std::vector<std::string> & selectorNames();
 std::vector<std::string> selectorChoices(
   const std::string & selector, const std::vector<std::string> & described_choices);
 
-/// Groups to show, in order: general, the selected implementation, then the rest; the other
-/// implementations' groups only when show_all is set.
+/// One selector of a node: its current value and the implementations it chooses from.
+struct Selection
+{
+  std::string selected;
+  std::vector<std::string> choices;
+};
+
+/// Groups to show, in order: general, each selected implementation, then the rest. The groups of
+/// the other implementations only when show_all is set, or when their selector is empty (the
+/// node picks one itself, so none of them is hidden).
 std::vector<std::string> visibleGroups(
-  const std::vector<std::string> & names, const std::string & selected,
-  const std::vector<std::string> & choices, bool show_all);
+  const std::vector<std::string> & names, const std::vector<Selection> & selections,
+  bool show_all);
 
 /// True for parameters the tuning panel never shows (use_sim_time, qos_overrides.*).
 bool hiddenParameter(const std::string & name);

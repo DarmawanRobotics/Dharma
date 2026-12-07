@@ -9,6 +9,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QFormLayout>
 #include <QLabel>
 #include <QPushButton>
 #include <QScrollArea>
@@ -43,7 +44,6 @@ private Q_SLOTS:
   void onLoad();
   void onApply();
   void onSaveYaml();
-  void onSelectorActivated(int index);
   void onEdited(const QString & name);
 
 private:
@@ -51,14 +51,17 @@ private:
   void render();
   /// Send parameters; on success store them and optionally rebuild the form.
   void send(const std::vector<rclcpp::Parameter> & params, bool rerender);
-  /// The parameter that selects an implementation ("" if none).
-  std::string selector() const;
+  /// The parameters of the node that select an implementation (controller, policy, ...).
+  std::vector<std::string> selectors() const;
+  /// Remove the selector combo boxes.
+  void clearSelectors();
+  /// Send the choice of a selector's combo box; the form is rebuilt on success.
+  void onSelectorActivated(const std::string & name, QComboBox * combo, int index);
 
   QComboBox * node_combo_;
   QPushButton * refresh_button_;
   QPushButton * load_button_;
-  QLabel * selector_label_;
-  QComboBox * selector_combo_;
+  QFormLayout * selector_rows_;
   QCheckBox * live_check_;
   QCheckBox * show_all_check_;
   QScrollArea * scroll_;

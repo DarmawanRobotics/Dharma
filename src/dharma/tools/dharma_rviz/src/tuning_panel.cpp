@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QFileDialog>
+#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QSaveFile>
 #include <QVBoxLayout>
@@ -28,12 +29,7 @@ TuningPanel::TuningPanel(QWidget * parent) : RosPanel("tuning", 380, parent)
   node_row->addWidget(refresh_button_);
   node_row->addWidget(load_button_);
 
-  selector_label_ = new QLabel("implementation");
-  selector_combo_ = new QComboBox;
-  selector_combo_->setEnabled(false);
-  auto * selector_row = new QHBoxLayout;
-  selector_row->addWidget(selector_label_);
-  selector_row->addWidget(selector_combo_, 1);
+  selector_rows_ = new QFormLayout;  // one combo box per implementation selector of the node
 
   live_check_ = new QCheckBox("Apply on change");
   live_check_->setChecked(false);  // edits are sent with Apply unless asked for
@@ -55,7 +51,7 @@ TuningPanel::TuningPanel(QWidget * parent) : RosPanel("tuning", 380, parent)
 
   auto * layout = new QVBoxLayout;
   layout->addLayout(node_row);
-  layout->addLayout(selector_row);
+  layout->addLayout(selector_rows_);
   layout->addLayout(option_row);
   layout->addWidget(scroll_, 1);
   layout->addLayout(action_row);
@@ -71,9 +67,6 @@ TuningPanel::TuningPanel(QWidget * parent) : RosPanel("tuning", 380, parent)
   connect(load_button_, &QPushButton::clicked, this, &TuningPanel::onLoad);
   connect(apply_button_, &QPushButton::clicked, this, &TuningPanel::onApply);
   connect(save_button_, &QPushButton::clicked, this, &TuningPanel::onSaveYaml);
-  connect(
-    selector_combo_, QOverload<int>::of(&QComboBox::activated), this,
-    &TuningPanel::onSelectorActivated);
   connect(show_all_check_, &QCheckBox::toggled, this, [this](bool) { render(); });
 }
 
@@ -114,8 +107,7 @@ void TuningPanel::onLoad()
   dirty_.clear();
   form_ = nullptr;
   scroll_->setWidget(new QWidget);  // deletes the previous form
-  selector_combo_->clear();
-  selector_combo_->setEnabled(false);
+  clearSelectors();
   client_ = std::make_shared<compat::ParametersClient>(node_, target_);
   setStatus(status_label_, "loading " + target_ + "...", Tone::Pending);
   loader_->load(
@@ -128,38 +120,58 @@ void TuningPanel::onLoad()
     });
 }
 
-std::string TuningPanel::selector() const
+std::vector<std::string> TuningPanel::selectors() const
 {
+  std::vector<std::string> found;
   for (const auto & name : selectorNames()) {
     const auto it = params_.find(name);
     if (
       it != params_.end() &&
       it->second.value.get_type() == rclcpp::ParameterType::PARAMETER_STRING) {
-      return name;
+      found.push_back(name);
     }
   }
-  return "";
+  return found;
+}
+
+void TuningPanel::clearSelectors()
+{
+  // deleteLater: the combo box whose choice was sent may still be in its activated signal
+  while (selector_rows_->rowCount() > 0) {
+    const auto row = selector_rows_->takeRow(0);
+    for (QLayoutItem * item : {row.labelItem, row.fieldItem}) {
+      if (item && item->widget()) {
+        item->widget()->hide();
+        item->widget()->deleteLater();
+      }
+      delete item;
+    }
+  }
 }
 
 void TuningPanel::render()
 {
-  const std::string name = selector();
-  selector_combo_->clear();
-  selector_combo_->setEnabled(false);
-  selector_label_->setText(name.empty() ? "implementation" : QString::fromStdString(name));
-  if (!name.empty()) {
+  const auto names = selectors();
+  clearSelectors();
+  for (const auto & name : names) {
     const ParamInfo & info = params_.at(name);
+    auto * combo = new QComboBox;
     for (const auto & choice : selectorChoices(name, parseChoices(info.descriptor.description))) {
-      selector_combo_->addItem(QString::fromStdString(choice));
+      combo->addItem(QString::fromStdString(choice));
     }
     const QString current = QString::fromStdString(info.value.as_string());
-    if (selector_combo_->findText(current) < 0) {
-      selector_combo_->addItem(current);
+    if (combo->findText(current) < 0) {
+      combo->addItem(current);
     }
-    selector_combo_->setCurrentText(current);
-    selector_combo_->setEnabled(!info.descriptor.read_only);
+    combo->setCurrentText(current);
+    combo->setEnabled(!info.descriptor.read_only);
+    combo->setToolTip(describe(info));
+    connect(combo, QOverload<int>::of(&QComboBox::activated), this, [this, name, combo](int index) {
+      onSelectorActivated(name, combo, index);
+    });
+    selector_rows_->addRow(QString::fromStdString(name), combo);
   }
-  form_ = new ParamForm(params_, name, show_all_check_->isChecked());
+  form_ = new ParamForm(params_, names, show_all_check_->isChecked());
   connect(form_, &ParamForm::edited, this, &TuningPanel::onEdited);
   scroll_->setWidget(form_);  // deletes the previous form
   dirty_.clear();             // the new form shows the stored values
@@ -194,13 +206,12 @@ void TuningPanel::onApply()
   send(changes, false);
 }
 
-void TuningPanel::onSelectorActivated(int index)
+void TuningPanel::onSelectorActivated(const std::string & name, QComboBox * combo, int index)
 {
-  const std::string name = selector();
-  if (!client_ || name.empty() || index < 0) {
+  if (!client_ || index < 0) {
     return;
   }
-  send({rclcpp::Parameter(name, selector_combo_->itemText(index).toStdString())}, true);
+  send({rclcpp::Parameter(name, combo->itemText(index).toStdString())}, true);
 }
 
 void TuningPanel::send(const std::vector<rclcpp::Parameter> & params, bool rerender)

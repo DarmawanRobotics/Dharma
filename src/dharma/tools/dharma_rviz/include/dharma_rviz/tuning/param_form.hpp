@@ -3,6 +3,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <QString>
 #include <QWidget>
@@ -14,16 +15,17 @@ namespace dharma_rviz
 {
 
 /// The editors of one node's parameters, grouped by prefix (general, the selected
-/// implementation, the other sections); emits edited(name) on user edits.
+/// implementations, the other sections); emits edited(name) on user edits.
 class ParamForm : public QWidget
 {
   Q_OBJECT
 
 public:
-  /// Build editors for params; groups of unselected implementations only when show_all.
+  /// Build editors for params but the selectors (the panel shows those); groups of unselected
+  /// implementations only when show_all.
   ParamForm(
-    const std::map<std::string, ParamInfo> & params, const std::string & selector, bool show_all,
-    QWidget * parent = nullptr);
+    const std::map<std::string, ParamInfo> & params, const std::vector<std::string> & selectors,
+    bool show_all, QWidget * parent = nullptr);
 
   /// The value shown for name (empty with a reason in error when the text does not parse).
   std::optional<rclcpp::Parameter> value(const std::string & name, std::string & error) const;

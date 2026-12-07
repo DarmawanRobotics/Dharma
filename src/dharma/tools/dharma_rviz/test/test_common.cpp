@@ -217,6 +217,10 @@ TEST(Yaml, ChoicesFromDescriptions)
     parseChoices("how to pass obstacles (path_shift | heading)"),
     (std::vector<std::string>{"path_shift", "heading"}));
   EXPECT_TRUE(parseChoices("path controller (dharma.controllers)").empty());
+  EXPECT_EQ(
+    parseChoices("path controller (dharma.controllers) (\"\" | pid | lqr)"),
+    (std::vector<std::string>{"", "pid", "lqr"}));
+  EXPECT_TRUE(parseChoices("broken ( | pid)").empty());
   EXPECT_TRUE(parseChoices("speed [m/s]").empty());
   EXPECT_TRUE(parseChoices("").empty());
 }
@@ -264,12 +268,33 @@ TEST(Params, VisibleGroupsHideOtherImplementations)
                                           "pid.kp",     "holonomic.gain", "mppi.samples"};
   const auto choices = selectorChoices("controller", {});
   EXPECT_EQ(
-    visibleGroups(names, "pid", choices, false),
+    visibleGroups(names, {{"pid", choices}}, false),
     (std::vector<std::string>{"general", "pid", "speed"}));
   EXPECT_EQ(
-    visibleGroups(names, "pid", choices, true),
+    visibleGroups(names, {{"pid", choices}}, true),
     (std::vector<std::string>{"general", "pid", "holonomic", "mppi", "speed"}));
-  EXPECT_EQ(visibleGroups({"a", "b.c"}, "", {}, false), (std::vector<std::string>{"general", "b"}));
+  EXPECT_EQ(visibleGroups({"a", "b.c"}, {}, false), (std::vector<std::string>{"general", "b"}));
+  // empty: the node picks the implementation itself, so none of them is hidden
+  EXPECT_EQ(
+    visibleGroups(names, {{"", choices}}, false),
+    (std::vector<std::string>{"general", "holonomic", "mppi", "pid", "speed"}));
+}
+
+// path_follower_node has two selectors: each shows its own selected section.
+TEST(Params, VisibleGroupsOfTwoSelectors)
+{
+  const std::vector<std::string> names = {
+    "controller", "avoidance_mode", "pid.kp", "mppi.samples", "gap.clearance", "path_shift.gap"};
+  const std::vector<std::string> modes = {"", "gap", "off", "path_shift", "reactive"};
+  const auto controllers = selectorChoices("controller", {});
+  EXPECT_EQ(
+    visibleGroups(names, {{"pid", controllers}, {"gap", modes}}, false),
+    (std::vector<std::string>{"general", "pid", "gap"}));
+  EXPECT_EQ(
+    visibleGroups(names, {{"mppi", controllers}, {"", modes}}, false),
+    (std::vector<std::string>{"general", "mppi", "gap", "path_shift"}));
+  EXPECT_EQ(
+    selectorNames(), (std::vector<std::string>{"controller", "avoidance_mode", "policy"}));
 }
 
 }  // namespace dharma_rviz

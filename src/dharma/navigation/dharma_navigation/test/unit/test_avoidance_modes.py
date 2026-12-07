@@ -2,23 +2,26 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 import pytest
 from rig import ROBOT, Rig
 from sim import route_of, straight_route
 
+from dharma_navigation.console import nodes
 from dharma_navigation.core.avoidance.base import AvoidanceOut
 from dharma_navigation.core.avoidance_modes import (
     AVOIDANCE_MODES,
     AvoidanceMode,
+    NoConfig,
     OffMode,
     PathShiftMode,
     ReactiveMode,
 )
 from dharma_navigation.core.config.follower import FollowerConfig
 from dharma_navigation.core.config.kinematics import for_robot
-from dharma_utils.config import ConfigError, build
+from dharma_navigation.core.controllers import CONTROLLERS
+from dharma_utils.config import ConfigError, build, entries, param
 from dharma_utils.plugins import entry_points
 
 DIFF = replace(ROBOT, kinematics='diff', limits=replace(ROBOT.limits, max_vy=0.0))
@@ -43,6 +46,24 @@ class SideMode(AvoidanceMode):
     needs_strafe = True
 
 
+@dataclass(frozen=True)
+class TunedConfig:
+    """Parameters of TunedMode."""
+
+    scale: float = param(0.5, min=0.0, max=1.0, doc='fraction of the controller speed')
+
+
+class TunedMode(AvoidanceMode):
+    """A third-party mode with parameters (tuned.*): the controller's speed times scale."""
+
+    Config = TunedConfig
+    needs_avoidance = False
+
+    def command(self, controller, request, avoidance):
+        """Return the controller's command scaled by the configured fraction."""
+        return controller.update(request).scaled(self.config.scale)
+
+
 class NotAMode:
     """Not an AvoidanceMode."""
 
@@ -55,6 +76,7 @@ def plugged(tmp_path, monkeypatch):
     (dist / 'METADATA').write_text('Metadata-Version: 2.1\nName: dharma-mode-plugin\nVersion: 1\n')
     (dist / 'entry_points.txt').write_text(
         f'[dharma.avoidance_modes]\ncreep = {__name__}:CreepMode\nside = {__name__}:SideMode\n'
+        f'tuned = {__name__}:TunedMode\n'
     )
     monkeypatch.syspath_prepend(str(tmp_path))
     # discover again, and forget the plugin after the test
@@ -90,8 +112,8 @@ def test_what_each_builtin_needs():
 def test_an_unknown_mode_is_refused_with_the_registered_ones():
     with pytest.raises(ConfigError) as error:
         build(FollowerConfig, {'avoidance_mode': 'nope'})
-    assert "avoidance_mode: unknown 'nope'" in str(error.value)
-    assert str(BUILTIN) in str(error.value)
+    assert "avoidance_mode: 'nope' is not one of" in str(error.value)
+    assert str(['', *BUILTIN]) in str(error.value)
     for name in ['', *BUILTIN]:
         assert build(FollowerConfig, {'avoidance_mode': name}).avoidance_mode == name
 
@@ -122,13 +144,13 @@ def test_reactive_applies_the_avoidance_output():
 
 
 def test_a_third_party_mode_is_loaded_from_its_entry_point(plugged):
-    assert plugged.names() == sorted([*BUILTIN, 'creep', 'side'])
+    assert plugged.names() == sorted([*BUILTIN, 'creep', 'side', 'tuned'])
     assert plugged.get('creep') is CreepMode
     assert build(FollowerConfig, {'avoidance_mode': 'creep'}).avoidance_mode == 'creep'
     with pytest.raises(ConfigError) as error:
         for_robot(FollowerConfig(avoidance_mode='side'), DIFF)
     assert 'avoidance_mode: side slides sideways' in str(error.value)
-    assert 'use creep or off' in str(error.value)
+    assert 'use creep or off or reactive or tuned' in str(error.value)
 
 
 def test_the_follower_drives_with_a_third_party_mode(plugged):
@@ -149,3 +171,46 @@ def test_a_registered_class_must_be_a_mode():
     with pytest.raises(TypeError):
         AVOIDANCE_MODES.register('bad')(NotAMode)
     assert 'bad' not in AVOIDANCE_MODES
+
+
+def test_the_builtins_have_no_parameters():
+    for name in BUILTIN:
+        assert AVOIDANCE_MODES.get(name).Config is NoConfig
+        assert entries(AVOIDANCE_MODES.get(name).Config) == []
+    assert OffMode(ROBOT).config == NoConfig()
+
+
+def test_controller_and_avoidance_mode_offer_the_registered_names(plugged):
+    specs = {e.name: e.spec for e in entries(FollowerConfig)}
+    assert specs['controller'].choices == ('', *CONTROLLERS.names())
+    assert specs['avoidance_mode'].choices == ('', *sorted([*BUILTIN, 'creep', 'side', 'tuned']))
+    assert (
+        specs['avoidance_mode']
+        .describe()
+        .endswith('("" | creep | off | path_shift | reactive | side | tuned)')
+    )
+
+
+def test_the_follower_passes_the_selected_mode_its_parameters(plugged):
+    config = FollowerConfig(require_localization=False, avoidance_mode='tuned')
+    route = route_of(straight_route(0.0, 8.0))
+    assert Rig(route, config).follower.tracker.mode.config == TunedConfig()
+    rig = Rig(route, config, modes={'tuned': TunedConfig(scale=0.25)})
+    assert rig.follower.tracker.mode.config.scale == 0.25
+    rig.avoidance, rig.avoidance_age = None, float('inf')  # not needed by this mode
+    assert rig.follower.start(rig.pose)[0]
+    rig.run(1.0)
+    s = rig.follower.tracker.progress.s
+    rig.follower.set_mode_config('tuned', TunedConfig(scale=0.75))
+    assert rig.follower.tracker.mode.config.scale == 0.75
+    assert rig.follower.tracker.progress.s == s
+    tracker = rig.follower.tracker
+    rig.follower.set_mode_config('creep', NoConfig())  # not the selected mode: nothing restarts
+    assert rig.follower.tracker is tracker
+
+
+def test_the_console_lists_each_mode_section_but_not_the_followers_own(plugged):
+    follower = next(n for n in nodes()['nodes'] if n['node'] == 'path_follower_node')
+    prefixes = {prefix: cls for cls, prefix in follower['configs']}
+    assert prefixes['tuned.'] is TunedConfig
+    assert 'path_shift.' not in prefixes  # FollowerConfig.path_shift, declared once

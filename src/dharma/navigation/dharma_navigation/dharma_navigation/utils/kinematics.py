@@ -1,4 +1,4 @@
-"""The follower's configuration resolved for robot.kinematics, and its path controllers."""
+"""The follower's configuration resolved for robot.kinematics, its controllers and modes."""
 
 from __future__ import annotations
 
@@ -6,9 +6,12 @@ from dataclasses import replace
 
 from rcl_interfaces.msg import SetParametersResult
 
+from dharma_navigation.core.avoidance_modes import AVOIDANCE_MODES
 from dharma_navigation.core.config.follower import FollowerConfig
 from dharma_navigation.core.config.kinematics import for_robot
+from dharma_navigation.core.config.plugins import plugin_sections
 from dharma_navigation.core.controllers import CONTROLLERS, ControllerLimits
+from dharma_navigation.core.follower.fsm import Follower
 from dharma_utils.config import ConfigError
 
 CHECKED = ('controller', 'avoidance_mode')
@@ -19,7 +22,14 @@ class Kinematics:
 
     def __init__(self, node):
         self.node = node
+        self.controllers = self.declare(CONTROLLERS)  # name -> live <name>.* parameters
+        self.modes = self.declare(AVOIDANCE_MODES)
         node.add_on_set_parameters_callback(self.check)  # runs before the config is applied
+
+    def declare(self, registry) -> dict:
+        """Declare the <name>.* parameters of every plugin of registry; return them by name."""
+        sections = plugin_sections(registry, FollowerConfig)
+        return {name: self.node.declare_config(cls, f'{name}.') for name, cls in sections}
 
     def config(self, raw: FollowerConfig | None = None) -> FollowerConfig:
         """Return the configuration with the controller and avoidance mode for this robot."""
@@ -33,7 +43,13 @@ class Kinematics:
         period = 1.0 / node.config.control_rate
         lim = ControllerLimits(limits.max_vx, limits.max_vy if strafe else 0.0, limits.max_wz,
                                period)  # fmt: skip
-        return CONTROLLERS.create(name, node.controller_configs[name].value, lim)
+        return CONTROLLERS.create(name, self.controllers[name].value, lim)
+
+    def follower(self) -> Follower:
+        """Build the follower: its controller, the parameters of every avoidance mode."""
+        modes = {name: cfg.value for name, cfg in self.modes.items()}
+        node = self.node
+        return Follower(node.config.value, node.robot.value, self.controller(), modes)
 
     def check(self, params) -> SetParametersResult:
         """Refuse a controller or avoidance mode the robot's kinematics cannot use."""

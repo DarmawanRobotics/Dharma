@@ -21,8 +21,8 @@ std::string labelOf(const std::string & name)
 
 const std::vector<std::string> & selectorNames()
 {
-  // path_follower_node: controller, obstacle_avoidance_node: policy.
-  static const std::vector<std::string> names = {"controller", "policy"};
+  // path_follower_node: controller, avoidance_mode; obstacle_avoidance_node: policy.
+  static const std::vector<std::string> names = {"controller", "avoidance_mode", "policy"};
   return names;
 }
 
@@ -41,27 +41,34 @@ std::vector<std::string> selectorChoices(
 }
 
 std::vector<std::string> visibleGroups(
-  const std::vector<std::string> & names, const std::string & selected,
-  const std::vector<std::string> & choices, bool show_all)
+  const std::vector<std::string> & names, const std::vector<Selection> & selections,
+  bool show_all)
 {
   std::set<std::string> groups;
   for (const auto & name : names) {
     groups.insert(groupOf(name));
   }
-  const std::set<std::string> alternatives(choices.begin(), choices.end());
+  std::set<std::string> hidden;
   std::vector<std::string> order;
   if (groups.count("general")) {
     order.push_back("general");
   }
-  if (!selected.empty() && selected != "general" && groups.count(selected)) {
-    order.push_back(selected);
+  for (const auto & selection : selections) {
+    const std::string & selected = selection.selected;
+    if (!selected.empty() && selected != "general" && groups.count(selected)) {
+      if (std::find(order.begin(), order.end(), selected) == order.end()) {
+        order.push_back(selected);
+      }
+    }
+    if (!show_all && !selected.empty()) {
+      hidden.insert(selection.choices.begin(), selection.choices.end());
+    }
   }
   for (const auto & group : groups) {
     const bool listed = std::find(order.begin(), order.end(), group) != order.end();
-    if (listed || (alternatives.count(group) && !show_all)) {
-      continue;
+    if (!listed && !hidden.count(group)) {
+      order.push_back(group);
     }
-    order.push_back(group);
   }
   return order;
 }

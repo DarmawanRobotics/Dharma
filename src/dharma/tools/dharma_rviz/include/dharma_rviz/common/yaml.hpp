@@ -18,7 +18,8 @@ std::string yamlString(const std::string & value);
 /// A YAML flow sequence of already serialised items: "[a, b]".
 std::string yamlList(const std::vector<std::string> & items);
 
-/// Choices listed at the end of a parameter description, "doc (a | b | c)" -> {a, b, c}.
+/// Choices listed at the end of a parameter description, "doc (a | b | c)" -> {a, b, c};
+/// a choice written "" is the empty string.
 std::vector<std::string> parseChoices(const std::string & description);
 
 /// Lines of a list editor, trimmed; empty lines are dropped.

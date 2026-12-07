@@ -87,8 +87,10 @@ or `AvoidancePolicy` (with a `Config` dataclass) and register it under the entry
 `<name>.*` on the follower.
 
 The `avoidance_mode` of the follower is a plugin too: subclass `AvoidanceMode`
-(`core/avoidance_modes/base.py`) and register it under `dharma.avoidance_modes`; the name is
-then a valid `avoidance_mode`. The tracker calls every mode through the same interface:
+(`core/avoidance_modes/base.py`, with a `Config` dataclass if it has parameters) and register it
+under `dharma.avoidance_modes`; the name is then a valid `avoidance_mode`, and its parameters
+appear as `<name>.*` on the follower (`self.config` in the mode). The tracker calls every mode
+through the same interface:
 
 - `command(controller, request, avoidance) -> Command`: the command for this tick. The default
   is the controller's; `reactive` bends it by `navigation/avoidance`. `request` is the

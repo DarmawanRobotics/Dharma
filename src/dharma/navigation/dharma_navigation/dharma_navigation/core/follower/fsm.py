@@ -15,6 +15,7 @@ from dharma_navigation.core.follower.guard import MotionGuard
 from dharma_navigation.core.follower.pause import PauseReasons
 from dharma_navigation.core.follower.phases import Phases
 from dharma_navigation.core.follower.reverse import Reverse, ReverseSteps
+from dharma_navigation.core.follower.settings import Settings
 from dharma_navigation.core.follower.state import (
     DONE,
     Decision,
@@ -35,13 +36,20 @@ from dharma_utils.robot import RobotProfile
 S = FollowerState
 
 
-class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps):
+class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, Settings):
     """Follow a route: join it, follow it, stop at its stop points, reach its end."""
 
-    def __init__(self, config: FollowerConfig, robot: RobotProfile, controller: PathController):
+    def __init__(
+        self,
+        config: FollowerConfig,
+        robot: RobotProfile,
+        controller: PathController,
+        mode_configs: dict | None = None,
+    ):
         config = for_robot(config, robot)  # empty controller / avoidance_mode: from kinematics
         self.config, self.robot = config, robot
         self.controller, self.controller_name = controller, config.controller
+        self.mode_configs = dict(mode_configs or {})  # mode name -> its Config (default: none)
         self.pauses = PauseReasons()
         self.supervisor = Supervisor(config)
         self.shaper = CommandShaper(robot, config.speed.smoothing)
@@ -67,7 +75,7 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps):
     def set_route(self, route: Route, pose: Pose2D | None = None) -> tuple[bool, str]:
         """Take a new route; a running follower starts over on it from where the robot is."""
         was_active = self.active
-        self.tracker = Tracker(route, self.robot, self.config, self.controller)
+        self.tracker = self._tracker(route)
         self.stops = StopPoints(route, self.config.approach)
         self.lap = 0
         self.inspection.cancel()
@@ -78,24 +86,6 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps):
         if not ok:
             self.stop(message)
         return ok, message
-
-    def set_controller(self, name: str, controller: PathController):
-        """Switch the path controller, keeping the progress."""
-        self.controller, self.controller_name = controller, name
-        if self.tracker is not None:
-            self.tracker.controller = controller
-        controller.reset()
-
-    def configure(self, config: FollowerConfig):
-        """Apply new parameters, keeping the route and the progress."""
-        config = self.config = for_robot(config, self.robot)
-        self.supervisor.configure(config)
-        self.approach = FinalApproach(config.approach, self.robot.can_strafe)
-        if self.tracker is not None:
-            s = self.tracker.progress.s
-            self.tracker = Tracker(self.tracker.route, self.robot, config, self.controller)
-            self.tracker.progress.reset(s)
-            self.stops.config = config.approach
 
     def start(self, pose: Pose2D | None, resume: bool = True) -> tuple[bool, str]:
         """Start on the route from where the robot is (resume: keep a nearby progress)."""

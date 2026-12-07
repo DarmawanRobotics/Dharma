@@ -5,6 +5,17 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- Tuning: one combo box per implementation selector of the node, `controller` and
+  `avoidance_mode` on path_follower_node, `policy` on obstacle_avoidance_node. Each shows the
+  section of its selected implementation; the others' sections appear with "Show all groups". An
+  empty selector (the node picks the implementation from `robot.kinematics`) hides none of its
+  sections, as the panel cannot tell which one runs. Before, only the first selector found had a
+  combo box, and an empty `controller` hid every controller section.
+- A choice written `""` in a parameter description, `("" | a | b)`, is the empty string, so the
+  default of `controller` and `avoidance_mode` can be selected again.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added

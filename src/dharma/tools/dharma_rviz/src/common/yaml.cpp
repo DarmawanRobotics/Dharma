@@ -93,7 +93,7 @@ std::vector<std::string> parseChoices(const std::string & description)
     if (choice.empty()) {
       return {};
     }
-    choices.push_back(choice);
+    choices.push_back(choice == "\"\"" ? std::string() : choice);  // "": the empty string
     start = end + 1;
   }
   return choices;

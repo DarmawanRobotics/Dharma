@@ -1,5 +1,6 @@
 #include "dharma_rviz/tuning/param_form.hpp"
 
+#include <algorithm>
 #include <vector>
 
 #include <QFormLayout>
@@ -14,28 +15,30 @@ namespace dharma_rviz
 {
 
 ParamForm::ParamForm(
-  const std::map<std::string, ParamInfo> & params, const std::string & selector, bool show_all,
-  QWidget * parent)
+  const std::map<std::string, ParamInfo> & params, const std::vector<std::string> & selectors,
+  bool show_all, QWidget * parent)
 : QWidget(parent), params_(params), guard_(new WheelGuard(this))
 {
-  std::string selected;
-  std::vector<std::string> choices;
-  const auto it = params_.find(selector);
-  if (it != params_.end()) {
-    selected = it->second.value.as_string();
-    choices = selectorChoices(selector, parseChoices(it->second.descriptor.description));
+  std::vector<Selection> selections;
+  for (const auto & selector : selectors) {
+    const auto it = params_.find(selector);
+    if (it != params_.end()) {
+      const auto & description = it->second.descriptor.description;
+      selections.push_back(
+        {it->second.value.as_string(), selectorChoices(selector, parseChoices(description))});
+    }
   }
   std::vector<std::string> names;
   for (const auto & [name, info] : params_) {
     (void)info;
-    if (name != selector) {
+    if (std::find(selectors.begin(), selectors.end(), name) == selectors.end()) {
       names.push_back(name);
     }
   }
 
   auto * layout = new QVBoxLayout(this);
   layout->setContentsMargins(0, 0, 0, 0);
-  for (const auto & group : visibleGroups(names, selected, choices, show_all)) {
+  for (const auto & group : visibleGroups(names, selections, show_all)) {
     auto * form = new QFormLayout;
     for (const auto & name : names) {
       if (groupOf(name) != group) {

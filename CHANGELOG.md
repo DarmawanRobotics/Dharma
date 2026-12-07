@@ -7,6 +7,11 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- Navigation: avoidance modes take parameters (`<mode>.*` on path_follower_node, from the mode's
+  `Config` dataclass, as controllers and policies do), so a mode such as a local planner can be
+  configured. `controller`, `avoidance_mode` and `policy` offer the registered names, plugins
+  included, as choices: the RViz tuning panel and the console show a list, with one selector per
+  parameter. dharma_utils `param(choices=...)` takes a function for that.
 - CI keeps the built docs current. The job `docs-check` fails when the manual's generated tables
   differ from the code (`docs/manual/tools/reference.py --check`) or when a diagram export or a
   PDF in `docs/pdf` is older than its sources (`scripts/docs_fresh.py`, by git history: an export

@@ -236,7 +236,6 @@ def test_config_ranges_and_cross_checks():
     """F11: inconsistent numbers are rejected by the config validators."""
     assert SpeedConfig(cruise=0.2, min_speed=0.3).validate()
     assert SafetyConfig(tf_compensate_sec=1.0, tf_timeout_sec=0.5).validate()
-    assert FollowerConfig(controller='nope').validate()
     assert not FollowerConfig().validate()
 
 

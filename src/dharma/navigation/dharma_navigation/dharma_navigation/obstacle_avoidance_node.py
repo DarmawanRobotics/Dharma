@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import fields, replace
+from dataclasses import replace
 
 from geometry_msgs.msg import Twist
 from rcl_interfaces.msg import SetParametersResult
@@ -12,6 +12,7 @@ from dharma_interfaces.msg import AvoidanceCommand, SectorScan
 from dharma_navigation.core.avoidance import POLICIES
 from dharma_navigation.core.avoidance.base import reach_problems, travel_direction
 from dharma_navigation.core.config.avoidance import AvoidanceConfig
+from dharma_navigation.core.config.plugins import plugin_sections
 from dharma_navigation.utils.conversions import avoidance_msg, scan_data
 from dharma_navigation.utils.markers import avoidance_markers
 from dharma_navigation.utils.startup import run_or_exit
@@ -30,12 +31,8 @@ class ObstacleAvoidanceNode(DharmaNode):
         super().__init__('obstacle_avoidance_node', **kwargs)
         self.config = self.declare_config(AvoidanceConfig)
         self.robot = self.declare_robot()  # the body width of the heading choice
-        builtin = {f.name for f in fields(AvoidanceConfig)}
-        self.plugin_configs = {
-            name: self.declare_config(POLICIES.get(name).Config, f'{name}.')
-            for name in POLICIES.names()
-            if name not in builtin
-        }
+        sections = plugin_sections(POLICIES, AvoidanceConfig)  # the plugins' <name>.*
+        self.plugin_configs = {n: self.declare_config(c, f'{n}.') for n, c in sections}
         self.policy = self.build()
         self.add_on_set_parameters_callback(self.check_reach)  # before the config is applied
         self.config.on_change(lambda old, new: self.rebuild())

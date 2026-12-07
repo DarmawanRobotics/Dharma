@@ -27,7 +27,9 @@ S = FollowerState
 class Rig:
     """Drive a Follower: obstacles are map-frame points seen by a perfect 360 deg scan."""
 
-    def __init__(self, route, config=None, robot=ROBOT, pose=None, controller='holonomic'):
+    def __init__(
+        self, route, config=None, robot=ROBOT, pose=None, controller='holonomic', modes=None
+    ):
         self.config = config or FollowerConfig(require_localization=False)
         self.robot = robot
         limits = robot.limits
@@ -37,6 +39,7 @@ class Rig:
             CONTROLLERS.create(
                 controller, None, ControllerLimits(limits.max_vx, limits.max_vy, limits.max_wz)
             ),
+            modes,
         )
         self.follower.set_route(route)
         self.pose = pose or Pose2D(

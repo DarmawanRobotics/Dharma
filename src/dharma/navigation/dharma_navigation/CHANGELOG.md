@@ -17,6 +17,20 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
   method (a local planner, for example) is a new plugin. An unknown mode is refused at
   configuration time with the registered ones in the message; a mode that needs sideways motion
   is refused on a diff robot, as `path_shift` is.
+- Avoidance modes take parameters, like controllers and policies: a mode declares a `Config`
+  dataclass, path_follower_node declares it as `<mode>.*`, the console lists the section, and the
+  follower hands the selected mode its values (`self.config`). A change of `<mode>.*` restarts
+  the active mode on the same route and progress. A mode name that is a section of the follower
+  already (`path_shift`) keeps the follower's own parameters. The built-in modes have none
+  (`NoConfig`): their parameters and behaviour are unchanged. Why: a mode such as a local planner
+  needs its own settings. The `<name>.*` sections of controllers, modes and policies come from
+  one helper, `core/config/plugins.py`, for the nodes and the console.
+- `controller` and `avoidance_mode` (path_follower_node) and `policy` (obstacle_avoidance_node)
+  offer the registered names, plugins included, as their choices: the parameter description ends
+  in `("" | holonomic | lqr | ...)`, so the RViz tuning panel and the console show a list instead
+  of free text. `""` stays the default of `controller` and `avoidance_mode` (chosen from
+  `robot.kinematics`). An unknown name is refused by the choices check
+  (`'x' is not one of [...]`), which replaces the `validate()` check and its message.
 
 ### Changed
 
