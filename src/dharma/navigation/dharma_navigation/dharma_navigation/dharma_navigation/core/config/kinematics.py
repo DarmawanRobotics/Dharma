@@ -20,10 +20,14 @@ def for_robot(config: FollowerConfig, robot: RobotProfile) -> FollowerConfig:
         controller=config.controller or controller,
         avoidance_mode=config.avoidance_mode or mode,
     )
-    if config.avoidance_mode == 'path_shift' and not robot.can_strafe:
+    from dharma_navigation.core.avoidance_modes import AVOIDANCE_MODES
+
+    name = config.avoidance_mode  # an unknown name: FollowerConfig.validate refuses it
+    if name in AVOIDANCE_MODES and AVOIDANCE_MODES.get(name).needs_strafe and not robot.can_strafe:
+        usable = [n for n in AVOIDANCE_MODES.names() if not AVOIDANCE_MODES.get(n).needs_strafe]
         problem = (
-            f'avoidance_mode: path_shift slides sideways, {robot.kinematics} kinematics cannot;'
-            ' use reactive or off, or leave it empty for the default'
+            f'avoidance_mode: {name} slides sideways, {robot.kinematics} kinematics cannot;'
+            f' use {" or ".join(usable)}, or leave it empty for the default'
         )
         raise ConfigError([problem])
     return config

@@ -17,7 +17,8 @@ bases are not supported: the final approach, docking, detours and backing up tur
 With `controller` and `avoidance_mode` left empty (the default) the follower takes
 `holonomic` and `path_shift` on an omni robot, `pure_pursuit` and `reactive` on a diff robot.
 `path_shift` slides sideways and is refused on a diff robot, at start and on
-`ros2 param set`.
+`ros2 param set`. An unknown `avoidance_mode` is refused the same way, with the registered
+modes in the message.
 
 ## Nodes
 
@@ -42,22 +43,41 @@ control/status, localization/status, battery ─┘
 The nodes are thin: parameters, topics, services, conversions. Everything else is pure Python in
 `core/` (no ROS imports, unit-tested without ROS):
 
-| Module              | What                                                                                                                                  |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `core/config/`      | one configuration dataclass per node (`dharma_utils.config.param`: ranges, units, docs, read-only safety values)                      |
-| `core/planning/`    | costmap (radii from the footprint), oriented footprint check, A\*, line of sight, `Planner`, goal session                             |
-| `core/path/`        | `Route`, processing (dedupe, resample, smooth, anchors), progress (windowed, monotonic), speed profile                                |
-| `core/controllers/` | `PathController` + registry `dharma.controllers`: holonomic, pure_pursuit, pid, lqr, stanley, mppi                                    |
-| `core/avoidance/`   | `AvoidancePolicy` + registry `dharma.avoidance`: braitenberg, vfh, potential_field, follow_gap; smoothing                             |
-| `core/shift/`       | path shift: Frenet corridor test (corner-aware), reachable offset choice, committed offset, slide, speed limit                        |
-| `core/follower/`    | `Follower.tick(inputs) -> Decision`: states, transitions, tracker, supervisor (measured stall), guard, shaper, stops, back-up, rejoin |
-| `core/docking/`     | `Docking.tick(inputs) -> DockDecision`: tag geometry and dock estimate, centring / approach law (omni, diff), hook phases, retries    |
-| `utils/`            | ROS side: conversions, markers, asynchronous service calls, follower hooks and outputs, the mux field check                           |
+| Module                  | What                                                                                                                                  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `core/config/`          | one configuration dataclass per node (`dharma_utils.config.param`: ranges, units, docs, read-only safety values)                      |
+| `core/planning/`        | costmap (radii from the footprint), oriented footprint check, A\*, line of sight, `Planner`, goal session                             |
+| `core/path/`            | `Route`, processing (dedupe, resample, smooth, anchors), progress (windowed, monotonic), speed profile                                |
+| `core/controllers/`     | `PathController` + registry `dharma.controllers`: holonomic, pure_pursuit, pid, lqr, stanley, mppi                                    |
+| `core/avoidance/`       | `AvoidancePolicy` + registry `dharma.avoidance`: braitenberg, vfh, potential_field, follow_gap; smoothing                             |
+| `core/avoidance_modes/` | `AvoidanceMode` + registry `dharma.avoidance_modes`: path_shift, reactive, off (how the tracker passes obstacles)                     |
+| `core/shift/`           | path shift: Frenet corridor test (corner-aware), reachable offset choice, committed offset, slide, speed limit                        |
+| `core/follower/`        | `Follower.tick(inputs) -> Decision`: states, transitions, tracker, supervisor (measured stall), guard, shaper, stops, back-up, rejoin |
+| `core/docking/`         | `Docking.tick(inputs) -> DockDecision`: tag geometry and dock estimate, centring / approach law (omni, diff), hook phases, retries    |
+| `utils/`                | ROS side: conversions, markers, asynchronous service calls, follower hooks and outputs, the mux field check                           |
 
 A product adds a controller or an avoidance policy without forking: subclass `PathController`
 or `AvoidancePolicy` (with a `Config` dataclass) and register it under the entry point group
 `dharma.controllers` / `dharma.avoidance` in its `setup.py`; its parameters appear as
 `<name>.*` on the follower.
+
+The `avoidance_mode` of the follower is a plugin too: subclass `AvoidanceMode`
+(`core/avoidance_modes/base.py`) and register it under `dharma.avoidance_modes`; the name is
+then a valid `avoidance_mode`. The tracker calls every mode through the same interface:
+
+- `command(controller, request, avoidance) -> Command`: the command for this tick. The default
+  is the controller's; `reactive` bends it by `navigation/avoidance`. `request` is the
+  `TrackRequest` (route, progress, pose, speed, offset, `obstacles`: scan points in the map
+  frame), so a local planner can replace the controller here.
+- `shifts(controller) -> bool`: True when obstacles are passed by path shift (`path_shift`
+  with a strafing controller); default False.
+- `reset()`: a new route or a restart.
+- `needs_strafe` (class attribute): refused on a robot that cannot move sideways.
+- `needs_avoidance` (class attribute, default True): the follower holds the robot while
+  `navigation/avoidance` is missing or stale (`off`: False).
+
+A mode is built per route with the robot profile (`Mode(robot)`); it has no parameters of
+its own on the follower.
 
 ## Planner
 
@@ -485,7 +505,7 @@ nodes with the configurations they declare (entry point `dharma.console`).
 | `path_follower_node`                                                         | Default            |                                                                                                         |
 | ---------------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------- |
 | `controller`                                                                 | `""`               | any registered controller; its parameters: `<name>.*`; empty: `holonomic` (omni), `pure_pursuit` (diff) |
-| `avoidance_mode`                                                             | `""`               | `path_shift` (omni only), `reactive`, `off`; empty: `path_shift` (omni), `reactive` (diff)              |
+| `avoidance_mode`                                                             | `""`               | `path_shift` (omni only), `reactive`, `off`, a plugin; empty: by kinematics (see above)                 |
 | `speed.cruise`, `speed.approach_speed`, `speed.min_speed`                    | 0.4, 0.15, 0.1     | m/s, never above `robot.limits`                                                                         |
 | `speed.accel`, `speed.decel`, `speed.lateral_accel`                          | 0.3, 0.3, 0.3      | m/s², capped by `robot.limits`                                                                          |
 | `safety.tf_timeout_sec`, `safety.tf_compensate_sec`                          | 0.5, 0.1           | s                                                                                                       |

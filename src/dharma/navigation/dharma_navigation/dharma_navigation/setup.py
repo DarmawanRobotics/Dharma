@@ -48,6 +48,11 @@ setup(
             'dharma_navigation.core.avoidance.potential_field:PotentialFieldAvoidance',
             'follow_gap = dharma_navigation.core.avoidance.follow_gap:FollowGapAvoidance',
         ],
+        'dharma.avoidance_modes': [
+            'path_shift = dharma_navigation.core.avoidance_modes.path_shift:PathShiftMode',
+            'reactive = dharma_navigation.core.avoidance_modes.reactive:ReactiveMode',
+            'off = dharma_navigation.core.avoidance_modes.off:OffMode',
+        ],
         'dharma.console': ['dharma_navigation = dharma_navigation.console:nodes'],
     },
 )
