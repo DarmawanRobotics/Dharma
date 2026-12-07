@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import os
-import re
 import shlex
-import tempfile
 
 from ament_index_python.packages import get_package_prefix, get_package_share_directory
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
@@ -15,7 +13,8 @@ import dharma_utils.ros.launch as dl
 from launch import LaunchDescription
 
 PACKAGE = 'dharma_odometry'
-METHODS = ('fast_lio', 'leg_kilo', 'external')  # external: simulator or another estimator
+METHODS = ('fast_lio', 'external')  # external: simulator or another estimator
+DROPPED = {'leg_kilo': 'Leg-KILO was dropped: start it yourself and use method:=external'}
 RESPAWN_DELAY_SEC = 3.0
 MONITOR = 'odometry_monitor_node'
 FAST_LIO = 'fastlio_mapping_node'
@@ -57,20 +56,6 @@ def gate_prefix(arg, files: list[str]) -> str | None:
     return f'{shlex.quote(gate)} {params} --'
 
 
-def leg_kilo_config(path: str, backend: bool) -> str:
-    """Copy the Leg-KILO yaml with backend_enable set (it takes no parameter overrides)."""
-    with open(path) as f:
-        text = f.read()
-    line = f'backend_enable: {"true" if backend else "false"}'
-    text, n = re.subn(r'(?m)^backend_enable:.*$', line, text)
-    if n == 0:
-        text += f'\n{line}\n'
-    fd, out = tempfile.mkstemp(prefix='dharma_leg_kilo_', suffix='.yaml')
-    with os.fdopen(fd, 'w') as f:
-        f.write(text)
-    return out
-
-
 def estimator(arg, method: str, files: list[str], common: dict, namespace: str) -> list:
     """Return the estimator node of the method (none for external)."""
     # the gate runs at the root namespace: the node's namespace goes to the node only; on Foxy
@@ -96,19 +81,6 @@ def estimator(arg, method: str, files: list[str], common: dict, namespace: str) 
                 **common,
             )
         ]
-    if method == 'leg_kilo':
-        viewer = 'true' if flag(arg, 'leg_kilo_viewer') else 'false'
-        path = existing('leg_kilo_config_file', arg('leg_kilo_config_file'))
-        config = leg_kilo_config((path or [config_file('leg_kilo.yaml')])[0], backend=save_map)
-        return [
-            dl.node(
-                package='legkilo',
-                executable='legkilo_node',
-                arguments=['--config_file', config, f'--viewer={viewer}'],
-                prefix=prefix,
-                **common,
-            )
-        ]
     return []  # external: /Odometry and camera_init -> body come from elsewhere
 
 
@@ -119,6 +91,8 @@ def launch_setup(context):
         return LaunchConfiguration(name).perform(context)
 
     method = arg('method').strip()
+    if method in DROPPED:
+        raise ValueError(f'method:={method}: {DROPPED[method]}')
     if method not in METHODS:
         raise ValueError(f'method:={method!r}, choose one of {METHODS}')
     files = parameter_files(arg)
@@ -156,7 +130,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 'method',
                 default_value=os.environ.get('ODOMETRY', 'fast_lio'),
-                description='fast_lio | leg_kilo | external (default: $ODOMETRY or fast_lio)',
+                description='fast_lio | external (default: $ODOMETRY or fast_lio)',
             ),
             DeclareLaunchArgument(
                 'params_file', default_value='', description='parameters on top of the defaults'
@@ -174,7 +148,7 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 'save_map',
                 default_value='false',
-                description='teach: keep the map (FAST-LIO PCD / Leg-KILO backend); RAM grows',
+                description='teach: keep the FAST-LIO map (PCD); RAM grows',
             ),
             DeclareLaunchArgument(
                 'wait_still',
@@ -191,14 +165,6 @@ def generate_launch_description():
             ),
             DeclareLaunchArgument(
                 'fast_lio_params_file', default_value='', description='empty: config/fast_lio.yaml'
-            ),
-            DeclareLaunchArgument(
-                'leg_kilo_config_file', default_value='', description='empty: config/leg_kilo.yaml'
-            ),
-            DeclareLaunchArgument(
-                'leg_kilo_viewer',
-                default_value='false',
-                description='open the Leg-KILO Iridescence viewer (needs a display)',
             ),
             OpaqueFunction(function=launch_setup),
         ]

@@ -9,5 +9,5 @@
 /**/odometry_monitor_node:
   ros__parameters:
     odom_topic: /Odometry
-    imu_topic: /livox/imu # axes of the /Odometry body (FAST-LIO, Leg-KILO); "": no tilt check
+    imu_topic: /livox/imu # axes of the /Odometry body (FAST-LIO); "": no tilt check
     leg_odom_topic: "" # the robot's leg / wheel odometry for the speed test; "": off

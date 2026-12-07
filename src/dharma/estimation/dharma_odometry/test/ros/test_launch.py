@@ -32,8 +32,6 @@ DEFAULTS = {
     'respawn': 'true',
     'leg_odom_topic': '',
     'fast_lio_params_file': '',
-    'leg_kilo_config_file': '',
-    'leg_kilo_viewer': 'false',
 }
 
 
@@ -73,7 +71,8 @@ def test_show_args_smoke():
     assert result.returncode == 0, result.stderr
     for name in DEFAULTS:
         assert f"'{name}'" in result.stdout
-    for removed in ('localization', 'record', 'sites_dir', 'tags_config_file'):
+    removed_args = ('localization', 'record', 'sites_dir', 'tags_config_file')
+    for removed in (*removed_args, 'leg_kilo_config_file', 'leg_kilo_viewer'):
         assert f"'{removed}'" not in result.stdout
 
 
@@ -87,6 +86,13 @@ def test_unknown_method_fails(launch_module):
         launch_module.launch_setup(context(method='lio_sam'))
 
 
+def test_leg_kilo_is_no_longer_a_method(launch_module):
+    """Leg-KILO was dropped: the launch says so and points to method:=external."""
+    assert 'leg_kilo' not in launch_module.METHODS
+    with pytest.raises(ValueError, match=r'leg_kilo.*method:=external'):
+        launch_module.launch_setup(context(method='leg_kilo'))
+
+
 def test_missing_site_config_fails_the_launch(launch_module):
     """#17: a mistyped site_config was silently ignored."""
     with pytest.raises(FileNotFoundError, match='/no/such/site'):
@@ -97,14 +103,11 @@ def test_missing_site_config_fails_the_launch(launch_module):
         launch_module.launch_setup(context(method='fast_lio', fast_lio_params_file='/no/f.yaml'))
 
 
-@pytest.mark.parametrize(
-    'name', ['use_sim_time', 'save_map', 'wait_still', 'respawn', 'leg_kilo_viewer']
-)
+@pytest.mark.parametrize('name', ['use_sim_time', 'save_map', 'wait_still', 'respawn'])
 def test_a_word_that_is_not_a_boolean_fails(launch_module, name):
     """T6: 'ture' or 'enabled' was read as false; now it stops the launch with the name."""
-    method = 'leg_kilo' if name == 'leg_kilo_viewer' else 'fast_lio'
     with pytest.raises(ValueError, match=name):
-        launch_module.launch_setup(context(method=method, **{name: 'ture'}))
+        launch_module.launch_setup(context(method='fast_lio', **{name: 'ture'}))
 
 
 def test_parameter_files_in_order(launch_module, tmp_path):
@@ -153,16 +156,6 @@ def test_gate_prefix_carries_every_file(launch_module):
 def test_fast_lio_gets_the_estimator_and_the_monitor(launch_module):
     actions = launch_module.launch_setup(context(method='fast_lio'))
     assert len(actions) == 2
-
-
-def test_leg_kilo_config_sets_backend(launch_module):
-    out = Path(launch_module.leg_kilo_config(str(ROOT / 'config' / 'leg_kilo.yaml'), True))
-    try:
-        config = yaml.safe_load(out.read_text())
-        assert config['backend_enable'] is True
-        assert config['init_type'] == 2  # O1: gravity-aligned start
-    finally:
-        out.unlink()
 
 
 def test_fast_lio_does_not_estimate_the_factory_extrinsic():

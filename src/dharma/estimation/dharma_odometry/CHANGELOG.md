@@ -26,13 +26,24 @@ Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
 - Launch reads its booleans and assembles its parameters with `dharma_utils.ros.launch`
   (`boolean`, `sim_time`, `parameter_files`, `parameters`) instead of its own `truthy`. Two
   behaviour changes come with it: a word that is not a boolean (`use_sim_time`, `save_map`,
-  `wait_still`, `respawn`, `leg_kilo_viewer`; `ture`, `enabled`) fails the launch with the
+  `wait_still`, `respawn`; `ture`, `enabled`) fails the launch with the
   argument's name, where it was read as false before; a set parameter file that does not exist
   (`robot_params`, `params_file`, `site_config`) still fails the launch, and the message now
   names the file instead of the argument.
 - Launch uses `dharma_utils.ros.launch.node`: `--log-level` on every distro, respawn where supported.
 - Tests use `dharma_utils.ros.compat.init` / `try_shutdown` and `dharma_utils.math.default_rng`.
 - CI: Foxy in the build and test matrix.
+
+### Removed
+
+- BREAKING CHANGE: the Leg-KILO estimator (owner decision, 2026-12-06: it ran only as a plain
+  LIO and was commented out of the stack's `external.repos`). `method:=leg_kilo` now fails the
+  launch with a message that names `method:=external`; the launch arguments
+  `leg_kilo_config_file` and `leg_kilo_viewer` and `config/leg_kilo.yaml` are gone, and CI no
+  longer skips the `legkilo` rosdep key. Migration: switch to `method:=fast_lio`, or start
+  Leg-KILO (or any other estimator) from your own launch file and pass `method:=external`, so
+  this launch runs only the monitor on its `/Odometry`; the `wait_still` gate then does not hold
+  that estimator.
 
 ### Added
 
