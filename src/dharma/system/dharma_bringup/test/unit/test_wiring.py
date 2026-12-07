@@ -278,3 +278,15 @@ def test_a_lidar_type_perception_cannot_read_stops_the_launch(tmp_path):
             wiring.check(*described(tmp_path, ouster_with(type=kind), None))
     for kind in ('pointcloud2', 'livox_custom', 'laserscan'):
         wiring.check(*described(tmp_path, ouster_with(type=kind), None))
+
+
+def test_what_a_method_publishes_goes_under_the_robot_file():
+    published = wiring.under_robot(None, {'topic': '/lio/odom', 'world_frame': 'lio_init'})
+    assert wiring.under_robot(None, {}) is None
+    assert wiring.under_robot({'preset': {}}, {'topic': '/x'}) == {'preset': {}}
+    robot = {'/**': {'ros__parameters': {'robot': {'odometry': {'topic': '/mine'}}}}}
+    merged = wiring.robot_with_preset(robot, published)
+    assert merged['/**']['ros__parameters']['robot']['odometry'] == {
+        'topic': '/mine',  # the robot file wins
+        'world_frame': 'lio_init',
+    }

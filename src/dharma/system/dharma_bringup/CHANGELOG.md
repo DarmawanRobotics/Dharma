@@ -7,6 +7,17 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- The odometry methods are dharma_odometry's method registry (`dharma_odometry.methods`) instead
+  of a fixed list: `odometry:=` and `robot.odometry.method` accept any registered method, and an
+  unknown one fails with the registered names. The preset comes from the method's descriptor
+  (`fast_lio`: the same `config/presets/fast_lio.yaml`); a method without a preset puts its
+  descriptor's `publishes` under the robot file (the robot file wins). The health monitor's
+  expected nodes and the known parameter file sections take the estimator node from the
+  descriptor. `bringup.ODOMETRY_METHODS` and `stack.ESTIMATOR_NODES` are replaced by
+  `bringup.odometry_methods()` and `stack.estimator_nodes()`; `launch_utils.PRESETS` is gone.
+  `fast_lio`, `external` and the defaults behave as before. Needs dharma_odometry with
+  `dharma_odometry.methods`.
+
 - **BREAKING:** `fiducials` defaults to `false` (was `true`): the stack starts no camera throttle
   and no tag detector, and health no longer expects them, unless the product turns them on
   (CLEANUP A3). Migration: a product that reads tags adds `fiducials: true` to its

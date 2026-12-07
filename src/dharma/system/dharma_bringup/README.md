@@ -106,7 +106,7 @@ ros2 launch my_robot_bringup sim.launch.py rviz:=true scenario:=person_crossing
 | `robot_ns`                     | (`ROBOT_NS`)                                                         | driver namespace; empty: `robot.driver.namespace` of the robot file. Set, it replaces that namespace (relative driver topics move with it)  |
 | `stack_ns`                     | (`STACK_NS`)                                                         | namespace of every stack node and the simulator, `/<stack_ns>/<node>`; empty: the root. The driver keeps `robot_ns`                         |
 | `robot_driver`                 | (`ROBOT_DRIVER`)                                                     | `<package>[/<file>.launch.py]` (default file `bringup.launch.py`), started with `namespace:=<driver namespace>`; empty: started elsewhere   |
-| `odometry`                     | (`ODOMETRY`)                                                         | `fast_lio` or `external` (`robot` only); empty: `robot.odometry.method` of the robot file                                                   |
+| `odometry`                     | (`ODOMETRY`)                                                         | a method of dharma_odometry's registry (`fast_lio`, `external`, ...; `robot` only); empty: `robot.odometry.method` of the robot file        |
 | `site` / `sites_dir`           | (`SITE`, `SITES_DIR`); `sim`: `mall_loop` / dharma_sim's `SITES_DIR` | empty: from the parameter files (or the last site); `sites_dir` reaches localization, mapping, navigation and the simulator as one argument |
 | `start_mapping`                | `false`                                                              | map `site` from the start when it is new (odometry keeps its map)                                                                           |
 | `fiducials`                    | `false`                                                              | camera throttle + tag detector; a product with tags turns it on in `config/bringup.yaml`, health then expects the detector                  |
@@ -183,9 +183,10 @@ are generated from it. The defaults shown are those of `Options`; the product's
 
 6. Derives the package parameters from the robot file (`robot` only; `sim` keeps dharma_sim's
    `config/stack.yaml` and the product's `config/sim.yaml`). It loads the preset of the estimator
-   that `robot.odometry.method` names (or the `odometry` argument),
-   `dharma_odometry/config/presets/<method>.yaml`, puts its `/**` values under the robot file (the
-   robot file wins) and passes that file as `robot_params`, so every node reads what the estimator
+   that `robot.odometry.method` names (or the `odometry` argument), the file the method's
+   descriptor names (dharma_odometry's method registry; FAST-LIO:
+   `dharma_odometry/config/presets/fast_lio.yaml`), puts its `/**` values under the robot file (the
+   robot file wins; a method without a preset puts its descriptor's `publishes` there instead) and passes that file as `robot_params`, so every node reads what the estimator
    publishes. The derived parameters sit below the stack file and
    `params_file`, the preset's node sections below those: a file that sets a derived parameter
    wins, and the launch warns with its name. Health's `sensors.topics` and `degradation.rules` are
@@ -194,8 +195,8 @@ are generated from it. The defaults shown are those of `Options`; the product's
    stops when the description does not fit the preset (another number of `odometry.lidars`, no IMU
    for a preset that needs one, a LiDAR `type` other than the preset's while `odometry.params_file`
    is empty), when the robot file lists no LiDAR or one of a `type` perception does not read
-   (`pointcloud2`, `livox_custom`, `laserscan`), and for an estimator without a preset unless the
-   robot file writes `robot.odometry.topic` (and for `mode: bridge` `world_frame` and
+   (`pointcloud2`, `livox_custom`, `laserscan`), and for an estimator without a preset or
+   `publishes` unless the robot file writes `robot.odometry.topic` (and for `mode: bridge` `world_frame` and
    `body_frame`).
 
    | From the robot file                                     | To                                                                                                                      |

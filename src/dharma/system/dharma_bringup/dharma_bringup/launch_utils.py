@@ -24,7 +24,6 @@ from dharma_bringup import bringup, driver, params, stack, wiring
 from dharma_utils.config import entries
 from dharma_utils.ros.launch import group
 
-PRESETS = ('dharma_odometry', 'config', 'presets')  # <method>.yaml: an estimator preset
 # argument -> the environment variable robot() takes its default from
 ENVIRONMENT = {
     'robot_ns': 'ROBOT_NS',
@@ -185,16 +184,17 @@ def with_health(data: dict, written: dict, wired: stack.Wired, out) -> dict:
 def wire(options: stack.Options, wired: stack.Wired):
     """Return (options, wired, Wiring, preset node sections) of the robot file and its preset."""
     # The estimator's preset sits under the robot file, which is written once more with it, so
-    # every node reads what the estimator publishes from robot.odometry.
+    # every node reads what the estimator publishes from robot.odometry (the method's descriptor).
     robot = bringup.load_params(options.robot_params)
-    path = share(*PRESETS, f'{options.odometry}.yaml')
-    preset = bringup.load_params(path) if os.path.isfile(path) else None
+    method = bringup.odometry_methods().get(options.odometry)
+    preset = method_preset(method)
+    under = wiring.under_robot(preset, method.publishes if method and not method.preset else {})
     robot_params = options.robot_params
-    if preset is not None:
-        robot_params = bringup.write_params(wiring.robot_with_preset(robot, preset))
+    if under is not None:
+        robot_params = bringup.write_params(wiring.robot_with_preset(robot, under))
     profile, sensors = bringup.robot_description(robot_params)
-    if preset is None and options.odometry != 'external':
-        no_preset(profile.odometry, options.odometry, path)
+    if preset is None and (method is None or method.estimator is not None):
+        no_preset(profile.odometry, options.odometry)
     spec = wiring.read_preset(preset) if preset is not None else None
     wiring.check(profile, sensors, spec)
     out = wiring.derive(profile, sensors, spec)
@@ -206,15 +206,23 @@ def wire(options: stack.Options, wired: stack.Wired):
     return options, wired, out, wiring.preset_nodes(preset) if preset else {}
 
 
-def no_preset(odometry, method: str, path: str) -> None:
+def method_preset(method) -> dict | None:
+    """Return the preset a method descriptor names (None: it names none, or the share lacks it)."""
+    if method is None or not method.preset:
+        return None
+    path = share(method.package, *method.preset.split('/'))
+    return bringup.load_params(path) if os.path.isfile(path) else None
+
+
+def no_preset(odometry, method: str) -> None:
     """Raise BringupError unless the robot file writes what an estimator without a preset does."""
     # Without them health watches no odometry and localization gets no estimator frames.
     names = ('topic', 'world_frame', 'body_frame') if odometry.mode == 'bridge' else ('topic',)
     missing = [n for n in names if not getattr(odometry, n)]
     if missing:
         raise bringup.BringupError(
-            f'odometry {method}: {path} does not exist, so set robot.odometry.'
-            f'{", ".join(missing)} in the robot file'
+            f'odometry {method}: its method names no preset and publishes nothing, so set '
+            f'robot.odometry.{", ".join(missing)} in the robot file'
         )
 
 

@@ -18,6 +18,7 @@ import dharma_utils.ros.launch as dl
 
 ROOT = Path(__file__).resolve().parents[2]
 LAUNCH_FILE = ROOT / 'launch' / 'odometry.launch.py'
+FAST_LIO = 'fastlio_mapping_node'
 DEFAULTS = {
     'method': 'external',
     'params_file': '',
@@ -102,7 +103,7 @@ def test_unknown_method_fails(launch_module):
 
 def test_leg_kilo_is_no_longer_a_method(launch_module):
     """Leg-KILO was dropped: the launch says so and points to method:=external."""
-    assert 'leg_kilo' not in launch_module.METHODS
+    assert 'leg_kilo' not in launch_module.methods()
     with pytest.raises(ValueError, match=r'leg_kilo.*method:=external'):
         launch_module.launch_setup(context(method='leg_kilo'))
 
@@ -232,7 +233,7 @@ def test_fast_lio_preset_names_only_known_parameters(launch_module):
     assert set(preset) <= {'preset', '/**', f'/**/{monitor_name}'}
     facts = preset['preset']['ros__parameters']
     assert set(facts) == PRESET_KEYS
-    assert facts['node'] == launch_module.FAST_LIO
+    assert facts['node'] == FAST_LIO
     assert facts['params_argument'] in DEFAULTS
     fast_lio = yaml.safe_load((ROOT / 'config' / 'fast_lio.yaml').read_text())
     common = fast_lio[f'/**/{facts["node"]}']['ros__parameters']['common']
@@ -326,3 +327,46 @@ def test_gate_of_an_imu_estimator_refuses_an_empty_imu_topic(launch_module):
     files = ['/a/odometry_params.yaml']
     assert launch_module.gate_prefix(args(method='fast_lio'), files).endswith(' --require-imu --')
     assert '--require-imu' not in launch_module.gate_prefix(args(method='external'), files)
+
+
+def test_an_unknown_method_names_the_registered_ones(launch_module):
+    with pytest.raises(ValueError, match=r"method:='lio_sam'.*registered: external, fast_lio"):
+        launch_module.launch_setup(context(method='lio_sam'))
+
+
+def test_a_registered_method_starts_its_estimator(launch_module, monkeypatch, tmp_path):
+    """A package adds a method with a descriptor: the launch starts it without a code change."""
+    from dharma_odometry import methods as registry
+
+    (tmp_path / 'config').mkdir()
+    (tmp_path / 'config' / 'my_lio.yaml').write_text('/**:\n  ros__parameters: {}\n')
+    descriptor = {
+        'estimator': {
+            'package': 'my_lio',
+            'executable': 'my_lio_node',
+            'node': 'my_lio_node',
+            'params_file': 'config/my_lio.yaml',
+            'remappings': {'points': '/lidar/points'},
+        },
+        'publishes': {'topic': '/my_lio/odometry'},
+    }
+    (tmp_path / 'my_lio.yaml').write_text(yaml.safe_dump(descriptor))
+    found = {
+        **launch_module.methods(),
+        **registry.load([('my_lio', str(tmp_path), 'my_lio.yaml')]),
+    }
+    monkeypatch.setattr(launch_module, 'methods', lambda: found)
+    estimator, _ = launch_module.launch_setup(context(method='my_lio'))
+    assert (estimator.node_package, estimator.node_executable) == ('my_lio', 'my_lio_node')
+    rules = [tuple(s.text for part in rule for s in part) for rule in estimator._Node__remappings]
+    assert rules == [('points', '/lidar/points')]
+    assert launch_module.parameter_files(args(method='my_lio'))[1:] == []  # no preset
+
+
+def test_the_params_file_arguments_come_from_the_descriptors(launch_module, monkeypatch):
+    monkeypatch.delenv('ODOMETRY', raising=False)
+    entities = launch_module.generate_launch_description().entities
+    names = [getattr(a, 'name', None) for a in entities]
+    assert names.count('fast_lio_params_file') == 1
+    (method,) = [a for a in entities if getattr(a, 'name', None) == 'method']
+    assert 'external | fast_lio' in method.description

@@ -4,6 +4,8 @@ import ast
 from pathlib import Path
 import re
 
+from dharma_odometry import methods as registry
+
 ROOT = Path(__file__).resolve().parents[2]
 NEEDS = re.compile(r'Needs\s+dharma_utils\s+with\s+[^.]*?`ros\.launch\.(\w+)`')
 
@@ -58,31 +60,35 @@ def test_the_defaults_the_changelog_names_are_the_readme_defaults():
 
 
 def test_the_changelog_does_not_call_the_preset_unread():
-    assert 'presets' in (ROOT / 'launch' / 'odometry.launch.py').read_text()
+    assert 'preset_path()' in (ROOT / 'launch' / 'odometry.launch.py').read_text()
     assert 'nothing reads it' not in ' '.join(unreleased().split())
 
 
-def launch_methods() -> tuple:
-    text = (ROOT / 'launch' / 'odometry.launch.py').read_text()
-    return ast.literal_eval(re.search(r'(?m)^METHODS = (\(.*?\))', text).group(1))
+def shipped_methods() -> dict:
+    """Return the methods this package registers, read from the source tree."""
+    entry = (ROOT / 'resource' / 'methods' / 'dharma_odometry').read_text()
+    lines = registry.resource_lines(entry)
+    return registry.load([('dharma_odometry', str(ROOT), line) for line in lines])
 
 
-def methods_without_preset(methods) -> set:
-    presets = ROOT / 'config' / 'presets'
-    return {m for m in methods if m != 'external' and not (presets / f'{m}.yaml').is_file()}
+def methods_without_preset(methods: dict) -> set:
+    return {m.name for m in methods.values() if m.estimator is not None and not m.preset}
 
 
 def test_every_estimator_the_launch_offers_has_a_preset():
     """Without a preset an estimator starts with empty topics: each one ships its preset."""
-    assert launch_methods(), 'the launch offers no estimator'
-    assert methods_without_preset(launch_methods()) == set()
+    methods = shipped_methods()
+    assert [m for m in methods.values() if m.estimator], 'the package ships no estimator'
+    assert methods_without_preset(methods) == set()
 
 
 def test_an_estimator_without_a_preset_is_caught():
-    """The guard above can fail: a method with no config/presets/<method>.yaml is reported."""
-    assert methods_without_preset(('fast_lio', 'external', 'no_such_estimator')) == {
-        'no_such_estimator'
-    }
+    """The guard above can fail: a method that starts a node but has no preset is reported."""
+    methods = shipped_methods()
+    bare = registry.Method(
+        'no_such_estimator', '', '', '', estimator=methods['fast_lio'].estimator
+    )
+    assert methods_without_preset({**methods, bare.name: bare}) == {'no_such_estimator'}
 
 
 LEG_KILO = re.compile(r'leg[-_ ]?kilo', re.IGNORECASE)

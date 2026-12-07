@@ -26,6 +26,27 @@ follow [SemVer](https://semver.org).
   starts it unchecked on purpose. On Foxy the gate gets a `/**` copy of the preset like the other
   parameter files.
 
+### Added
+
+- Odometry methods are declared, not coded in `odometry.launch.py`: one YAML descriptor per method
+  (`config/methods/<name>.yaml`: the estimator's package, executable, node name, parameter file,
+  the launch argument that replaces it, the parameter `save_map` sets, remappings, its preset and
+  the `robot.odometry` values it publishes) and the registry `dharma_odometry.methods`
+  (`discover`, `load`, `lookup`). Another package adds a method with an ament resource index
+  entry of type `dharma_odometry_methods` whose lines name its descriptor files or directories;
+  this package registers `config/methods/` that way. A descriptor with an unknown key, a missing
+  file, a name registered twice or a `publishes` value that differs from its preset fails with
+  the file named. No estimator becomes a dependency.
+
+### Changed
+
+- `odometry.launch.py` starts the estimator its method's descriptor names instead of branching on
+  `fast_lio`. `fast_lio` and `external` start the same nodes with the same parameters and
+  defaults (`external` stays the default, `$ODOMETRY` still sets it), the preset comes from the
+  descriptor, and `fast_lio_params_file` is now declared from the descriptor's
+  `params_argument`. An unknown method fails with the list of registered methods; the module
+  constants `METHODS` and `FAST_LIO` are gone (`methods()` returns the registry).
+
 ## [0.3.0] - 2026-12-07
 
 Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.

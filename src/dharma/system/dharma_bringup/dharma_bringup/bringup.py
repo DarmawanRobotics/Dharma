@@ -10,13 +10,14 @@ import yaml
 
 from dharma_bringup.params import WILDCARD, flatten, merge, node_name, node_sections
 from dharma_bringup.stack import Options
+from dharma_odometry import methods as odometry_registry
 from dharma_utils.config import ConfigError, build, entries
 from dharma_utils.io import valid_name
 from dharma_utils.robot import RobotProfile, Sensors, require_measured
 from dharma_utils.robot.sensors import known_names
 from dharma_utils.robot.sensors import read as read_sensors
 
-ODOMETRY_METHODS = ('fast_lio', 'external')  # external: simulator, own estimator
+LEGACY_METHOD = 'fast_lio'  # a robot file written before robot.odometry.method existed
 # method -> why it is gone: the launch names it instead of listing the methods
 DROPPED_METHODS = {'leg_kilo': 'Leg-KILO was dropped: start it yourself and use external'}
 NAMESPACE_RE = re.compile(r'^[A-Za-z][A-Za-z0-9_]*(/[A-Za-z][A-Za-z0-9_]*)*$')
@@ -83,23 +84,29 @@ def resolve_stack_ns(value: str) -> str:
     return ns
 
 
+def odometry_methods() -> dict:
+    """Return the registered odometry methods (name -> dharma_odometry.methods.Method)."""
+    return odometry_registry.discover()  # a broken descriptor raises MethodError, naming it
+
+
+def _check_method(method: str, methods: dict, what: str) -> None:
+    """Raise BringupError for a dropped or unregistered method (what: where it was written)."""
+    if method in DROPPED_METHODS and method not in methods:
+        raise BringupError(f'{what}: {DROPPED_METHODS[method]}')
+    if method not in methods:
+        raise BringupError(f'{what}, use one of the registered methods: {", ".join(methods)}')
+
+
 def resolve_odometry(value: str, described: str | None = None) -> str:
     """Return the odometry method: the argument, else robot.odometry.method ('': external)."""
     # described None: the robot file sets no method (written before it could), fast_lio as before
+    methods = odometry_methods()
     method = str(value).strip().lower()
     if not method and described is not None:
         method = str(described).strip().lower() or 'external'
-        if method in DROPPED_METHODS:
-            raise BringupError(f'robot.odometry.method {described!r}: {DROPPED_METHODS[method]}')
-        if method not in ODOMETRY_METHODS:
-            raise BringupError(
-                f'robot.odometry.method {described!r}, use one of {", ".join(ODOMETRY_METHODS)}'
-            )
-    method = method or ODOMETRY_METHODS[0]
-    if method in DROPPED_METHODS:
-        raise BringupError(f'odometry:={value!r}: {DROPPED_METHODS[method]}')
-    if method not in ODOMETRY_METHODS:
-        raise BringupError(f'odometry:={value!r}, use one of {", ".join(ODOMETRY_METHODS)}')
+        _check_method(method, methods, f'robot.odometry.method {described!r}')
+    method = method or LEGACY_METHOD
+    _check_method(method, methods, f'odometry:={value!r}')
     return method
 
 
