@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+import pytest
+
 from dharma_sim.core.config import SimConfig
 from dharma_sim.core.interfaces import interfaces
+from dharma_utils.config import ConfigError
 from dharma_utils.robot import RobotProfile
 from dharma_utils.robot.profile import Driver, OdometrySource, SensorNames
 from dharma_utils.robot.sensors import Imu, Sensors
@@ -145,3 +148,34 @@ def test_estimator_outputs_follow_the_sim_parameters(robot, sim_config):
     config = replace(sim_config, lio_topic='lio/odom', lio_cloud_topic='lio/cloud')
     got = interfaces(config, robot, Sensors(), driver_given=False)
     assert (got.lio_topic, got.cloud_topic) == ('lio/odom', 'lio/cloud')
+
+
+NAMES = ('lio_topic', 'lio_cloud_topic', 'lio_odom_frame', 'lio_body_frame', 'imu_topic')
+
+
+def test_the_code_names_no_sensor_or_estimator():
+    """A2: no Livox or FAST-LIO name is a code default; config/sim.yaml names them."""
+    config = SimConfig()
+    assert [getattr(config, name) for name in NAMES] == [''] * len(NAMES)
+    assert (config.lidar.frame, config.lidar.imu_frame) == ('', '')
+
+
+def test_a_name_neither_described_nor_set_is_refused(robot):
+    """Without config/sim.yaml and without a description the node says what it misses."""
+    with pytest.raises(ConfigError) as error:
+        interfaces(SimConfig(), robot, Sensors(), driver_given=False)
+    for name in (*NAMES, 'lidar.frame', 'lidar.imu_frame'):
+        assert name in str(error.value), name
+
+
+def test_described_names_need_no_sim_value(robot):
+    """Every estimator name described: only the LiDAR frame comes from the simulator."""
+    profile, sensors = described(
+        robot, topic='/lio/odom', cloud_topic='/lio/cloud', world_frame='w', body_frame='b'
+    )
+    empty = SimConfig(lio_topic='', lio_cloud_topic='', lio_odom_frame='', lio_body_frame='')
+    lidar = replace(empty.lidar, frame='lidar_link', imu_frame='')
+    config = replace(empty, imu_topic='', lidar=lidar)
+    got = interfaces(config, profile, sensors, driver_given=False)
+    assert (got.imu_topic, got.imu_frame) == ('/airy/imu', 'airy_imu_frame')
+    assert (got.lio_topic, got.world_frame) == ('/lio/odom', 'w')

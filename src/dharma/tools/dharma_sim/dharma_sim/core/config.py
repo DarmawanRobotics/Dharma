@@ -9,13 +9,11 @@ from dharma_utils.config import nested, param
 
 @dataclass(frozen=True)
 class LidarConfig:
-    """The simulated LiDAR and its mount (URDF base_link -> frame -> IMU)."""
+    """The simulated LiDAR and its mount (URDF base_link -> frame -> IMU); names in sim.yaml."""
 
     rate_hz: float = param(10.0, min=0.5, max=50.0, unit='Hz', live=False, doc='scans per second')
-    frame: str = param('livox_frame', live=False, doc='URDF frame of the LiDAR')
-    imu_frame: str = param(
-        'livox_imu_frame', live=False, doc='URDF frame of the built-in IMU, unless described'
-    )
+    frame: str = param('', live=False, doc='URDF frame of the LiDAR (config/sim.yaml)')
+    imu_frame: str = param('', live=False, doc='URDF frame of the built-in IMU, unless described')
     mount_xyz: tuple[float, ...] = param(
         (0.13011, -0.02329, 0.17598), unit='m', live=False, doc='lidar.frame in base_link'
     )
@@ -147,7 +145,7 @@ class SimConfig:
     odom_rate_hz: float = param(20.0, min=1.0, max=500.0, unit='Hz', live=False, doc='lio_topic')
     imu_rate_hz: float = param(50.0, min=0.0, max=500.0, unit='Hz', live=False, doc='0: off')
     imu_topic: str = param(
-        'livox/imu', live=False, doc='IMU (sensor_msgs/Imu, in g), unless robot.* describes one'
+        '', live=False, doc='IMU (sensor_msgs/Imu, in g), unless robot.* describes one'
     )
     max_dt: float = param(
         0.1, min=0.001, max=1.0, unit='s', live=False, doc='longest physics step (stalls)'
@@ -173,18 +171,18 @@ class SimConfig:
         doc='true pose on initialpose while localization is NONE (hides its faults); 0: off',
     )
     lio_topic: str = param(
-        'Odometry', live=False, doc='LIO odometry topic, unless robot.odometry.topic is set'
+        '', live=False, doc='LIO odometry topic, unless robot.odometry.topic is set'
     )
     lio_cloud_topic: str = param(
-        'cloud_registered_body',
+        '',
         live=False,
         doc='deskewed cloud in the body frame, unless robot.odometry.cloud_topic',
     )
     lio_odom_frame: str = param(
-        'camera_init', live=False, doc='LIO world frame, unless robot.odometry.world_frame is set'
+        '', live=False, doc='LIO world frame, unless robot.odometry.world_frame is set'
     )
     lio_body_frame: str = param(
-        'body', live=False, doc='LIO body frame (the IMU), unless robot.odometry.body_frame is set'
+        '', live=False, doc='LIO body frame (the IMU), unless robot.odometry.body_frame is set'
     )
     lidar: LidarConfig = nested(LidarConfig)
     odometry: OdometryNoiseConfig = nested(OdometryNoiseConfig)
