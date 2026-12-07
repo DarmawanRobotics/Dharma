@@ -226,8 +226,9 @@ follower starts over on a new route from where the robot is.
   wider, since the mux would then stop turns the follower plans (a mux without that parameter
   is not checked for it).
 - **Sectors without data** (blocked: NaN, 0 or less, -inf; or a scan that does not cover the full
-  circle) count as obstacles from the body edge outward in their direction, so in AUTO only the
-  motion toward them stops: a robot whose rear is not seen drives forward and refuses to back up.
+  circle) count as obstacles from the body edge outward in their direction (for the guard, detours
+  and backing up, not for path shift), so in AUTO only the motion toward them stops: a robot whose
+  rear is not seen drives forward and refuses to back up.
   They do not limit the speed or the turn on their own: only the braking arc of the whole command
   (driving and turning together) counts, and a command whose arc would take the body into one stops
   as a whole, since a slower one would still creep into it. The side of the body that leads the
@@ -241,9 +242,16 @@ follower starts over on a new route from where the robot is.
   instead of holding. While the scan has such sectors, an omni robot's final approach and its walk
   onto the route keep the heading until the robot is in position and turn in place there: turning
   while it moves can take the side that leads into one (a goal that faces across the last leg, with
-  a blind rear), which the guard refuses. With `blind.turn_margin_m: 0.0` no turn may swing the
-  body into it, and a rectangular robot does not turn in place there. With no sector with data the
-  scan is blind.
+  a blind rear), which the guard refuses. A holonomic follower on an omni robot also turns only in
+  place at every corner of the route (owner decision 2026-12-07, option b): within the controller's
+  lookahead of a corner (the route turning more than 10° from the heading) it drives on with the
+  heading it has to where its heading line meets the next leg, turns in place onto that leg, and
+  drives on without strafing until it is that lookahead past the corner, so the front leads every
+  move and the control mux lets the route finish. Path shift stays on the route meanwhile, and it
+  takes only the seen sectors for obstacles: the unseen points move with the robot and made it
+  shift, or stop it, beside the route for nothing; the guard still keeps the body out of them.
+  With `blind.turn_margin_m: 0.0` no turn may swing the body into it, and a rectangular robot does
+  not turn in place there. With no sector with data the scan is blind.
 - **Command shaper**: robot envelope (x and y scaled together, `vy = 0` for diff robots),
   smoothing of yaw rate and sideways speed (a smoothed sideways speed below 1 mm/s is 0 when the
   target has none), slew limits from `robot.limits`, non-finite -> 0.

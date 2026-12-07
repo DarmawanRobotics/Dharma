@@ -1,0 +1,59 @@
+"""AUTO corners with blind sectors (option b): an omni robot turns only in place at corners."""
+
+from __future__ import annotations
+
+import math
+
+from rig import Rig, S
+from sim import noisy_route, route_of
+from test_blind_margin import REAR, round_the_corner
+
+from dharma_navigation.core.config.blind import BlindConfig
+from dharma_navigation.core.config.follower import FollowerConfig
+from dharma_utils.math import Pose2D
+
+L_ROUTE = [(0, 0), (3, 0), (3, 3)]
+
+
+def translations(rig: Rig) -> list[tuple[float, float]]:
+    """Return (direction in the body frame, turn) in rad of every tick that translated."""
+    out = []
+    for before, _, after in rig.trace:
+        local = before.inverse() @ after
+        if math.hypot(local.x, local.y) > 1e-4:
+            out.append((math.atan2(local.y, local.x), local.yaw))
+    return out
+
+
+def test_with_a_blind_rear_a_holonomic_robot_turns_only_in_place_at_the_corner():
+    """It drives the first leg to the corner facing along it, turns there, then drives on."""
+    rig = round_the_corner(BlindConfig().turn_margin_m)
+    assert rig.state is S.GOAL_REACHED, rig.decisions[-1].report.message
+    moves = translations(rig)
+    sideways = max(abs(direction) for direction, _ in moves)
+    assert sideways < math.radians(15.0), math.degrees(sideways)  # the front leads every move
+    turned = sum(abs(turn) for _, turn in moves)
+    assert turned < math.radians(10.0), math.degrees(turned)  # the quarter turn is made in place
+
+
+def test_with_a_full_scan_a_holonomic_robot_still_turns_while_it_drives_round_the_corner():
+    rig = round_the_corner(BlindConfig().turn_margin_m, unseen=None)
+    assert rig.state is S.GOAL_REACHED, rig.decisions[-1].report.message
+    assert sum(abs(turn) for _, turn in translations(rig)) > math.radians(45.0)
+
+
+def test_path_shift_takes_no_direction_without_data_for_an_obstacle():
+    """At the corner of the L route the blind rear neither narrows the lane nor slows the robot."""
+    route = route_of(noisy_route(L_ROUTE, noise=0.0))
+    config = FollowerConfig(require_localization=False)
+    rig = Rig(route, config, controller='holonomic', pose=Pose2D(3.0, 0.02, math.pi / 2.0))
+    assert rig.follower.start(rig.pose)[0]
+    tracker = rig.follower.tracker
+    rig.sectors = 72
+    full = tracker.step(rig.pose, rig.scan(), None, 0.0, rig.dt, False, False)
+    tracker.shift.reset()
+    rig.unseen = REAR
+    blind = tracker.step(rig.pose, rig.scan(), None, 0.0, rig.dt, False, False)
+    assert full.speed > 0.0
+    assert blind.speed == full.speed
+    assert blind.shift.target == full.shift.target
