@@ -82,3 +82,31 @@ def test_both_stop_on_a_fully_blind_scan_a_little_short_of_a_full_circle():
         if (follower.vx, follower.vy, follower.wz) != (0.0, 0.0, 0.0):
             moved.append(('follower', vx, vy, wz))
     assert not moved
+
+
+@pytest.mark.parametrize('blind', [None, (135.0, 225.0)])
+def test_both_take_an_infinite_range_as_free(blind):
+    """SectorScan.msg: +inf is nothing in range; the mux and the follower both take it as free."""
+    data = sector_scan(np.zeros((0, 2)), 72)
+    data = SectorScanData.of(data.angle_min, data.angle_increment, 8.0, np.full(72, math.inf))
+    if blind is not None:
+        data = darken(data, *blind)
+    monitor = ScanMonitor('base_link', FieldConfig())
+    scan = ScanData('base_link', 0.0, data.angle_min, data.angle_increment, 8.0, data.ranges)
+    assert monitor.update(scan, 0.0) == ''
+    field = ProtectiveField(ROBOT, FieldConfig(), 0.10)
+    guard = MotionGuard(ROBOT, SafetyConfig(), 0.10)
+    view = data.view(ROBOT.footprint, guard.reach())
+    follower_scan = ScanInput.of(view, not view.seen, 0.0)
+    differ = []
+    for vx, vy, wz in itertools.product(SPEEDS, SPEEDS, TURNS):
+        mux = field.limit(MuxCommand(vx, vy, wz), monitor.view(0.0, 0.0), remote=False).command
+        follower = guard.scan_limit(Command(vx, vy, wz), follower_scan).command
+        mux_moves = (mux.vx, mux.vy, mux.wz) != (0.0, 0.0, 0.0)
+        follower_moves = (follower.vx, follower.vy, follower.wz) != (0.0, 0.0, 0.0)
+        still = (vx, vy, wz) == (0.0, 0.0, 0.0)
+        if blind is None and not still and not (mux_moves and follower_moves):
+            differ.append((vx, vy, wz, mux_moves, follower_moves))
+        if blind is not None and follower_moves and not mux_moves:
+            differ.append((vx, vy, wz, mux_moves, follower_moves))
+    assert not differ
