@@ -19,6 +19,9 @@
     costmap.inflation_radius: 0.8 # m, paths keep away from walls up to here
     monitor.replan_after_sec: 3.0 # s of follower BLOCKED before planning around it
     monitor.max_replans: 5
+    # m a turn may swing the body into sectors of the safety scan without data; keep it equal
+    # to the follower's value (a replan refuses a path the follower would refuse)
+    blind.turn_margin_m: 0.10
 
 /**/path_loader_node:
   ros__parameters:
@@ -40,6 +43,9 @@
     # field.human_speed (ISO/TS 15066 separation; 1.6 m/s where people may hurry).
     safety.lateral_margin: 0.10 # m
     safety.human_speed: 0.5 # m/s
+    # AUTO with sectors without data (a 270 deg scanner, a silent lidar): a turn may swing the
+    # body this far into them (per robot); translating into them is always refused.
+    blind.turn_margin_m: 0.10 # m
     # Back up after a stop point's inspection (0: off), guarded by the 360 deg safety scan.
     inspection.reverse_distance_m: 0.0 # m
     inspection.reverse_speed: 0.1 # m/s

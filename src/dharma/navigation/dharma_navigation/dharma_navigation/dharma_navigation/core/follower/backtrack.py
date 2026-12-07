@@ -235,7 +235,7 @@ class BacktrackSteps:
         bt.seconds += inputs.dt
         bt.done, off = bt.way.project(pose, bt.done)
         command = bt.way.command(pose, bt.done, cfg, self.robot.can_strafe)
-        rear = self.guard.limit(command, inputs.scan.guard_points, inputs.scan.blocked)
+        rear = self.guard.scan_limit(command, inputs.scan)
         bt.held = bt.held + inputs.dt if rear.stalled else 0.0
         timeout = TIMEOUT_FACTOR * bt.way.length / cfg.speed + TIMEOUT_EXTRA_SEC
         note = ''

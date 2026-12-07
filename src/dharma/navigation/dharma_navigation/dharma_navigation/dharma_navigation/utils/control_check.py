@@ -5,7 +5,12 @@ from __future__ import annotations
 from rcl_interfaces.msg import ParameterType
 from rcl_interfaces.srv import GetParameters
 
-FIELD_PARAMETERS = ('field.lateral_margin', 'field.human_speed', 'field.margin')
+FIELD_PARAMETERS = (
+    'field.lateral_margin',
+    'field.human_speed',
+    'field.margin',
+    'blind.turn_margin_m',
+)
 POLL_SEC = 5.0
 
 
@@ -48,7 +53,8 @@ class ControlFieldCheck:
         if values[0] is None:
             return
         self.timer.cancel()
-        problems = self.check(values[0], values[1] or 0.0, values[2] or 0.0)
+        # an unset turn margin (a mux without the AUTO blind rule) is passed on as None
+        problems = self.check(values[0], values[1] or 0.0, values[2] or 0.0, values[3])
         for problem in problems:
             self.node.log.error(self.problem, detail=problem)
         if not problems:

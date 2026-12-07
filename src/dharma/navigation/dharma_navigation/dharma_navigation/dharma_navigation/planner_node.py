@@ -12,6 +12,7 @@ from dharma_interfaces.msg import NavigationStatus, PlannerStatus, SectorScan
 from dharma_interfaces.srv import GoTo, PlanPath, SetPath
 from dharma_navigation.core.config.planner import PlannerConfig
 from dharma_navigation.core.follower.state import FollowerState
+from dharma_navigation.core.planning.blind import starts_unseen
 from dharma_navigation.core.planning.costmap import build_costmap
 from dharma_navigation.core.planning.footprint import FootprintChecker
 from dharma_navigation.core.planning.planner import Plan, Planner
@@ -23,6 +24,7 @@ from dharma_navigation.utils.startup import run_or_exit
 from dharma_utils.math import Pose2D
 from dharma_utils.ros import LATCHED, SENSOR, DharmaNode, compat
 from dharma_utils.ros.time import monotonic
+from dharma_utils.safety import stopping_distance
 
 
 class PlannerNode(DharmaNode):
@@ -86,10 +88,17 @@ class PlannerNode(DharmaNode):
             self.nav = None
 
     def on_scan(self, msg: SectorScan):
-        """Keep the safety scan obstacles; blocked sectors make it blind (never clear)."""
-        sectors = conv.scan_data(msg).points()
-        blind = sectors.any_blocked or msg.header.frame_id not in ('', self.robot.frames.base)
-        self.scan = (sectors.points, blind, monotonic())
+        """Keep the safety scan obstacles and where it has no data; none with data is blind."""
+        reach = self.start_length() + self.robot.footprint.circumscribed_radius
+        view = conv.scan_data(msg).view(self.robot.footprint, reach)
+        blind = not view.seen or msg.header.frame_id not in ('', self.robot.frames.base)
+        self.scan = (view.points, view.unseen, blind, monotonic())
+
+    def start_length(self) -> float:
+        """Return the stopping distance at full speed: the start of a path that must be seen."""
+        lim = self.robot.limits
+        speed = math.hypot(lim.max_vx, lim.max_vy)
+        return stopping_distance(speed, lim.max_decel, lim.reaction_time)
 
     def on_config(self, old, new):
         """Rebuild the costmap with the new parameters."""
@@ -107,15 +116,15 @@ class PlannerNode(DharmaNode):
         return None if result is None else result.pose2d
 
     def live_obstacles(self, pose: Pose2D):
-        """Return (obstacle points in the map, error): fresh safety scan obstacles or a problem."""
+        """Return (obstacles in the map, unseen points (robot frame), error) or a problem."""
         if not self.config.use_live_obstacles:
-            return None, ''
-        if self.scan is None or monotonic() - self.scan[2] > self.config.scan_timeout_sec:
-            return None, 'no fresh safety scan to replan with'
-        points, blind, _ = self.scan
+            return None, None, ''
+        if self.scan is None or monotonic() - self.scan[3] > self.config.scan_timeout_sec:
+            return None, None, 'no fresh safety scan to replan with'
+        points, unseen, blind, _ = self.scan
         if blind:
-            return None, 'the safety scan is blind (blocked sectors)'
-        return pose.apply(points), ''
+            return None, None, 'the safety scan is blind (no sector has data)'
+        return pose.apply(points), unseen, ''
 
     def plan(self, goal: Pose2D, live: bool, wait: bool = False, give_up=None) -> Plan:
         """Plan from the robot to goal (wait: up to pose_wait_sec for the robot pose)."""
@@ -132,7 +141,7 @@ class PlannerNode(DharmaNode):
             )
         if self.grid is None:
             return Plan(False, 'no map: load a site with a map first')
-        extra, error = self.live_obstacles(pose) if live else (None, '')
+        extra, unseen, error = self.live_obstacles(pose) if live else (None, None, '')
         if error:
             return Plan(False, error)
         cfg, footprint = self.config.value, self.robot.footprint
@@ -145,7 +154,12 @@ class PlannerNode(DharmaNode):
                 stamp = self.get_clock().now().to_msg()
                 self.costmap_pub.publish(conv.costmap_msg(costmap, self.robot.frames.map, stamp))
         checker = FootprintChecker(costmap, footprint, cfg.costmap.margin)
-        return Planner(costmap, checker, cfg.search).plan(pose, goal)
+        plan = Planner(costmap, checker, cfg.search).plan(pose, goal)
+        margin = cfg.blind.turn_margin_m
+        check = (footprint, pose, plan.waypoints, unseen, self.start_length(), margin)
+        if plan.ok and unseen is not None and starts_unseen(*check):
+            return Plan(False, 'the path starts toward sectors without data (blind)')
+        return plan
 
     def send(self, plan: Plan) -> tuple[bool, str]:
         """Load the plan into the follower and start it; checks the cancel flag in between."""

@@ -14,6 +14,11 @@ S = FollowerState
 JOIN_YAW = math.radians(20.0)
 
 
+def blind_scan(scan) -> bool:
+    """Return True when the safety scan has directions without data."""
+    return scan is not None and scan.unseen is not None and len(scan.unseen) > 0
+
+
 class Phases:
     """Phase steps of Follower; each returns (target command or None, message)."""
 
@@ -37,13 +42,15 @@ class Phases:
         if tracker.progress.remaining <= near and math.hypot(*(end - (pose.x, pose.y))) <= near:
             return self._route_end()
         window = near + self.robot.footprint.front + self.config.path_shift.look_ahead
-        hold = self.stops.ahead(s) <= window
+        corner = self._near_corner(inputs, pose, s)
+        hold = self.stops.ahead(s) <= window or corner
         detour = self._detour_step(inputs, pose, s, lateral, hold)
         if detour is not None:
             return detour
         forward, last = not self.forward_held, self.shaper.last  # emergency: slide only
+        scan = inputs.scan  # near a corner path shift takes only the seen sectors for obstacles
         out = tracker.step(
-            pose, inputs.scan, inputs.avoidance, inputs.now, inputs.dt, slow, hold, forward, last
+            pose, scan, inputs.avoidance, inputs.now, inputs.dt, slow, hold, forward, last, corner
         )
         self.debug.update(out.debug, offset=tracker.offset)
         search = ' searching' if tracker.shifting and tracker.shift.searching else ''
@@ -52,7 +59,32 @@ class Phases:
             f'lap {self.lap} | {self.controller_name} | {offset}speed {out.speed:.2f} m/s'
             f' | next stop {self.stops.next}'
         )
-        return out.command, message
+        return self._corner_step(inputs, pose, s, out), message
+
+    def _turns_at_corners(self, inputs: Inputs) -> bool:
+        # with directions the scan has no data for, an omni robot that strafes stops at every
+        # corner and turns in place there, so the side that leads its translation never enters
+        # one (owner decision 2026-12-07, option b); path shift keeps it on the route meanwhile
+        strafes = self.robot.can_strafe and self.tracker.controller.strafes
+        return strafes and blind_scan(inputs.scan)
+
+    def _corner_reach(self) -> float:
+        cfg = self.tracker.controller.config
+        return max(getattr(cfg, 'lookahead', 0.6), getattr(cfg, 'heading_lookahead', 0.6)) + 0.1
+
+    def _near_corner(self, inputs: Inputs, pose: Pose2D, s: float) -> bool:
+        if not self._turns_at_corners(inputs):
+            self.tracker.corner.reset()
+            return False
+        return self.tracker.corner.near(self.tracker.route, s, pose.yaw, self._corner_reach())
+
+    def _corner_step(self, inputs: Inputs, pose: Pose2D, s: float, out) -> Command:
+        if not self._turns_at_corners(inputs):
+            return out.command
+        route, reach = self.tracker.route, self._corner_reach()
+        # no faster than the tracker allowed: reactive avoidance scales only out.command
+        speed = min(out.speed, math.hypot(out.command.vx, out.command.vy))
+        return self.tracker.corner.step(route, s, pose, out.command, speed, reach)
 
     def _slides_on_emergency(self) -> bool:
         """Return True when an emergency holds only the forward motion (path shift slides)."""
@@ -64,9 +96,7 @@ class Phases:
         """Stop the forward motion at once, keep the sideways slide and the turn, guarded again."""
         self.shaper.hold_forward()
         scan = inputs.scan
-        return self.guard.limit(
-            Command(0.0, command.vy, command.wz), scan.guard_points, scan.blocked
-        )
+        return self.guard.scan_limit(Command(0.0, command.vy, command.wz), scan)
 
     def _route_end(self):
         route = self.tracker.route
@@ -81,7 +111,7 @@ class Phases:
     def _approaching(self, inputs: Inputs, pose: Pose2D):
         self.timer += inputs.dt
         target = self.tracker.route.pose(self.target)
-        step = self.approach.step(pose, target)
+        step = self._approach_step(inputs, pose, target)
         timeout = self.timer > self.config.approach.timeout_sec
         if step.done or timeout:
             note = '' if step.done else f'approach timeout, {step.position_error:.2f} m off'
@@ -100,6 +130,13 @@ class Phases:
         )
         return step.command, message
 
+    def _approach_step(self, inputs: Inputs, pose: Pose2D, target: Pose2D):
+        # with directions the scan has no data for, an omni robot keeps its heading until it is
+        # in position: turning while it translates can swing the side that leads the
+        # translation into them (a blind rear, a goal facing across the last leg), and the
+        # guard refuses that, while the turn in place stays within blind.turn_margin_m
+        return self.approach.step(pose, target, turn_last=blind_scan(inputs.scan))
+
     def _joining(self, inputs: Inputs, pose: Pose2D):
         if self.backtrack.active:
             return self._backtracking(inputs, pose)
@@ -110,7 +147,7 @@ class Phases:
             return rejoining
         self.timer += inputs.dt
         target = self.tracker.route.pose(self.target)
-        step = self.approach.step(pose, target)
+        step = self._approach_step(inputs, pose, target)
         on_route = (
             step.position_error < self.config.join.on_route and abs(step.yaw_error) < JOIN_YAW
         )

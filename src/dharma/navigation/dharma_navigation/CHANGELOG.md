@@ -5,6 +5,45 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- AUTO with partial coverage (owner decision 2026-12-06, option A): a sector of the safety scan
+  without data stops the follower only when the motion would take the body into it, over the
+  braking distance and with the arc when turning, instead of stopping every motion. Such sectors
+  count as obstacles from the body edge outward for the motion guard, detours, backing up and path
+  shift (path shift leaves them out only near a corner, see below). A robot with a front-only scanner drives forward and refuses to back up; a scan
+  without data in every sector, or a stale one, still stops it. Directions a scan does not cover
+  count as without data. A replan with such sectors goes on unless the path starts into one.
+  Before, any blocked sector held the follower (`SCAN_BLIND`) and failed every replan. Only the
+  braking arc of the whole command is checked against them, so a forward arc keeps its turn; a
+  command whose arc enters one stops as a whole. The control mux still stops AUTO on such a scan
+  (field `BLIND`); that is a change of its own.
+- AUTO turning and corners with sectors without data (owner decisions 2026-12-07, "AUTO turning
+  with a blind rear" option A and "AUTO corners with blind sectors" option b): a turn may swing the
+  body into a sector without data by at most `blind.turn_margin_m` (new, 0.10 m, read-only, on
+  `path_follower_node` and `planner_node`); beyond it the motion is refused, and `0.0` keeps the
+  strict rule. The side of the body that leads the translation never enters one, at any speed: a
+  command whose braking distance is shorter than the gap to the unseen points plus one step (8 cm)
+  has its translation also checked straight over those 8 cm. So with a blind rear a robot refuses
+  to back up but turns in place. While the scan has such sectors, an omni robot's final approach
+  and its walk onto the route keep the heading until the robot is in position and then turn in
+  place, and a holonomic follower on an omni robot stops at every corner of the route and turns in
+  place there: within the controller's lookahead of a corner it drives straight on to the line of
+  the next leg, turns onto it, and drives on without strafing until it is that lookahead past the
+  corner. Meanwhile path shift is held on the route and takes only the seen sectors for obstacles
+  (the unseen points beside the body narrowed the lane at the corner and stopped the robot or
+  shifted it off the route for nothing); elsewhere it still counts them, so it commits to no
+  offset the guard refuses. No detour starts within that reach of a corner (before it, at it and
+  past it, and along the whole of a curve tighter than about 4 m radius): an obstacle there is
+  waited out until the follower goes `BLOCKED` and replans. The drive to the corner is no faster than
+  the translation the follower would command there, so reactive avoidance without a gap
+  (`velocity_scale` 0) still stops it. So the front leads every move. With a full
+  scan none of this changes. A turn refused for such a sector stalls the follower, which goes
+  `BLOCKED` and replans instead of holding without a word. The follower's check of the control mux
+  also compares `blind.turn_margin_m` and logs an error when its own is wider than the mux's. This
+  is the follower alone: the control mux still stops AUTO on such a scan (see above), so on a
+  robot the route is driven only with the matching change of dharma_control.
+
 ## [0.3.0] - 2026-12-07
 
 Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.

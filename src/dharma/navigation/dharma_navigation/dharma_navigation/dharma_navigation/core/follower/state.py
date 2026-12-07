@@ -9,6 +9,7 @@ import numpy as np
 
 from dharma_navigation.core.avoidance.base import AvoidanceOut
 from dharma_navigation.core.controllers.base import Command
+from dharma_navigation.core.scan import SectorView
 from dharma_utils.math import Pose2D
 
 
@@ -82,17 +83,37 @@ class StopEvent:
 
 @dataclass(frozen=True)
 class ScanInput:
-    """The 360 deg safety scan: obstacle points (robot frame), blocked sectors, age (s)."""
+    """The 360 deg safety scan: obstacle points (robot frame), no data at all, age (s)."""
 
     points: np.ndarray
     blocked: bool
     age: float
     centres: np.ndarray | None = None
+    unseen: np.ndarray | None = None  # points where the scan has no data (in points too)
+
+    @staticmethod
+    def of(view: SectorView, blocked: bool, age: float) -> ScanInput:
+        """Build from a sector view: every direction without data counts as an obstacle."""
+        unseen = view.unseen
+        points, centres = np.vstack((view.points, unseen)), np.vstack((view.centres, unseen))
+        return ScanInput(points, blocked, age, centres, unseen)
 
     @property
     def guard_points(self) -> np.ndarray:
         """Points the motion guard checks (the sector centres when known)."""
         return self.points if self.centres is None else self.centres
+
+    @property
+    def seen_obstacles(self) -> np.ndarray:
+        """The obstacle points without those of the directions without data (they come last)."""
+        points = self.points
+        return points if self.unseen is None else points[: len(points) - len(self.unseen)]
+
+    @property
+    def seen_points(self) -> np.ndarray:
+        """The guard points without those of the directions without data (they come last)."""
+        points = self.guard_points
+        return points if self.unseen is None else points[: len(points) - len(self.unseen)]
 
 
 @dataclass(frozen=True)

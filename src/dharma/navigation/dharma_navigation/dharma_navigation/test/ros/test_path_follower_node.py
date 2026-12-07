@@ -89,6 +89,25 @@ def test_follow_pause_estop_resume_and_shutdown(ros):
         world.node.destroy_node()
 
 
+def test_a_blind_rear_lets_auto_drive_forward(ros):
+    """A 270 deg scanner: the rear without data does not lie ahead, so the follower drives."""
+    follower, world, cmds, status, spinner = start_rig('follower_world_e')
+    try:
+        world.unseen = (135.0, 225.0)
+        node = world.node
+        assert call(spinner, node, SetPath, 'navigation/set_path', waypoints=line()).success
+        assert wait_for(lambda: follower.pose_input() is not None, 5.0)
+        assert call(spinner, node, Trigger, 'navigation/start').success
+        assert wait_for(lambda: moving(cmds), 5.0), status.last
+        assert status.last.state == S.FOLLOWING
+        world.unseen = (-45.0, 45.0)
+        assert wait_for(lambda: zero(cmds), 3.0), status.last
+    finally:
+        spinner.stop()
+        follower.destroy_node()
+        world.node.destroy_node()
+
+
 def test_invalid_parameters_are_rejected(ros):
     """F11: out-of-range or inconsistent values are refused, the old value is kept."""
     follower, world, _, _, spinner = start_rig('follower_world_b')

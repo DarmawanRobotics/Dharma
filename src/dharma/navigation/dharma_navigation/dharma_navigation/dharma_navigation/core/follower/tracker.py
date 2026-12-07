@@ -10,6 +10,7 @@ import numpy as np
 from dharma_navigation.core.avoidance.base import AvoidanceOut
 from dharma_navigation.core.config.follower import FollowerConfig, RegulatorConfig
 from dharma_navigation.core.controllers.base import Bias, Command, PathController, TrackRequest
+from dharma_navigation.core.follower.corner import CornerTurn
 from dharma_navigation.core.follower.state import ScanInput
 from dharma_navigation.core.path.profile import ProfileLimits, speed_at, speed_profile
 from dharma_navigation.core.path.progress import RouteProgress
@@ -83,6 +84,7 @@ class Tracker:
         self.profile = speed_profile(route, profile_limits(config, robot))
         self.shift = PathShift(route, robot, config.path_shift)
         self.regulator = SpeedRegulator(config.regulator)
+        self.corner = CornerTurn(config.approach)  # used with directions without data only
 
     @property
     def shifting(self) -> bool:
@@ -99,6 +101,7 @@ class Tracker:
         self.progress.reset(s)
         self.shift.reset()
         self.regulator.reset()
+        self.corner.reset()
         self.controller.reset()
 
     def advance(self, pose: Pose2D, dt: float) -> float:
@@ -122,6 +125,7 @@ class Tracker:
         hold_route: bool,
         forward: bool = True,
         last: Command | None = None,
+        seen_only: bool = False,
     ) -> TrackOut:
         """Return the target command; hold_route keeps the robot on the route (near stops)."""
         s = self.progress.s
@@ -130,7 +134,10 @@ class Tracker:
             speed = min(speed, self.config.speed.min_speed)
         shift = None
         if self.shifting:
-            points = pose.apply(scan.points) if len(scan.points) else np.zeros((0, 2))
+            # at a corner held on the route (seen_only) the unseen points beside the body would
+            # narrow the lane for nothing; elsewhere they keep it from offsets the guard refuses
+            seen = scan.seen_obstacles if seen_only else scan.points
+            points = pose.apply(seen) if len(seen) else np.zeros((0, 2))
             lateral = self.lateral(pose)
             held = last is not None and self.along(pose, last) < HOLD_SPEED
             shift = self.shift.update(
