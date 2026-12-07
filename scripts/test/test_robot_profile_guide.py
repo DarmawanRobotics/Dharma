@@ -112,7 +112,7 @@ def test_the_robot_file_has_no_urdf_field():
     assert 'names no URDF file' in frames
     assert 'urdf' not in ROBOT.read_text(encoding='utf-8').lower()
     changelog = ' '.join((ROOT / 'CHANGELOG.md').read_text(encoding='utf-8').split())
-    assert 'other than `urdf` (a string), `launch` and `run`' in changelog
+    assert 'other than `urdf` (a string), `launch` and `run`' not in changelog
     assert 'still accepts it' not in changelog
     assert 'so a `bringup.urdf` stops the launch, naming it (dharma_bringup #15)' in changelog
 
@@ -133,3 +133,19 @@ def test_the_guide_says_vendor_packages_start_outside_the_stack():
     driver = ' '.join(section(template, '4. Connect the driver').split())
     assert 'their own workspace' in driver
     assert 'Robot-Profile.md#vendor-packages' in driver
+
+
+def test_the_docs_say_dharma_bringup_14_stops_on_the_vendor_lists():
+    # dharma_bringup #14: a set bringup.launch or bringup.run stops the launch, naming it, and
+    # the bringup section takes no parameter at all (#15 dropped urdf).
+    vendor = ' '.join(section(GUIDE, 'Vendor packages').split())
+    assert 'Until dharma_bringup removes them' not in vendor
+    assert 'a set one stops the launch, naming it (dharma_bringup #14)' in vendor
+    rules = ' '.join(section(GUIDE, 'Sensors, odometry and driver').split())
+    assert 'for launch-only facts, a `bringup` section' not in rules
+    assert 'which no launch reads' not in rules
+    assert 'The `bringup` section takes no parameter' in rules
+    changelog = ' '.join((ROOT / 'CHANGELOG.md').read_text(encoding='utf-8').split())
+    assert 'are not started yet' not in changelog
+    assert 'lists `launch` and `run` as the only `bringup` fields' not in changelog
+    assert 'any parameter in `bringup` (dharma_bringup #14 and #15 dropped' in changelog
