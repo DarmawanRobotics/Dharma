@@ -30,8 +30,7 @@ struct Selection
 /// the other implementations only when show_all is set, or when their selector is empty (the
 /// node picks one itself, so none of them is hidden).
 std::vector<std::string> visibleGroups(
-  const std::vector<std::string> & names, const std::vector<Selection> & selections,
-  bool show_all);
+  const std::vector<std::string> & names, const std::vector<Selection> & selections, bool show_all);
 
 /// True for parameters the tuning panel never shows (use_sim_time, qos_overrides.*).
 bool hiddenParameter(const std::string & name);

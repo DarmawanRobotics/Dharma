@@ -41,8 +41,7 @@ std::vector<std::string> selectorChoices(
 }
 
 std::vector<std::string> visibleGroups(
-  const std::vector<std::string> & names, const std::vector<Selection> & selections,
-  bool show_all)
+  const std::vector<std::string> & names, const std::vector<Selection> & selections, bool show_all)
 {
   std::set<std::string> groups;
   for (const auto & name : names) {

@@ -283,8 +283,8 @@ TEST(Params, VisibleGroupsHideOtherImplementations)
 // path_follower_node has two selectors: each shows its own selected section.
 TEST(Params, VisibleGroupsOfTwoSelectors)
 {
-  const std::vector<std::string> names = {
-    "controller", "avoidance_mode", "pid.kp", "mppi.samples", "gap.clearance", "path_shift.gap"};
+  const std::vector<std::string> names = {"controller",   "avoidance_mode", "pid.kp",
+                                          "mppi.samples", "gap.clearance",  "path_shift.gap"};
   const std::vector<std::string> modes = {"", "gap", "off", "path_shift", "reactive"};
   const auto controllers = selectorChoices("controller", {});
   EXPECT_EQ(
@@ -293,8 +293,7 @@ TEST(Params, VisibleGroupsOfTwoSelectors)
   EXPECT_EQ(
     visibleGroups(names, {{"mppi", controllers}, {"", modes}}, false),
     (std::vector<std::string>{"general", "mppi", "gap", "path_shift"}));
-  EXPECT_EQ(
-    selectorNames(), (std::vector<std::string>{"controller", "avoidance_mode", "policy"}));
+  EXPECT_EQ(selectorNames(), (std::vector<std::string>{"controller", "avoidance_mode", "policy"}));
 }
 
 }  // namespace dharma_rviz
