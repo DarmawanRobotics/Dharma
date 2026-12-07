@@ -134,6 +134,14 @@ versions follow [SemVer](https://semver.org).
   and `tag.sizes` (the guide said it needs no declaration, and named tag 4). The perception node
   table names the one LiDAR input of any `input.type` instead of Livox by default.
 
+### Fixed
+
+- `scripts/test` no longer depends on what lies untracked in the checkout: `test_init_project.py`
+  copies and `test_repository_table.py` reads the files git tracks (`scripts/test/tracked.py`;
+  without git, a walk that skips `.wt`, `build*`, `install*` and `log*`). Before, a hub with
+  worktrees under `.wt/` or `build-<distro>`/`install-<distro>` folders made them copy the
+  build output and find the worktrees' READMEs. A test checks that such folders change nothing.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added

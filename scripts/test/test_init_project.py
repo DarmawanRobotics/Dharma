@@ -10,6 +10,7 @@ import shutil
 import sys
 
 import pytest
+from tracked import repo_files
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -85,23 +86,45 @@ def test_edits():
     assert '[Unreleased]' in init.edit('CHANGELOG.md', '', o)
 
 
+def copy_repository(root: Path, target: Path) -> Path:
+    """Copy the files git tracks at root, the stack and the vendor checkouts left out."""
+    # src/dharma (the stack) and src/external (vendor checkouts): init leaves them as they are.
+    # Worktrees (.wt/) and build output are not tracked, so they are never copied.
+    for source in repo_files(root):
+        rel = source.relative_to(root)
+        if any(rel.as_posix().startswith(f'{path}/') for path in init.SKIP_PATHS):
+            continue
+        (target / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target / rel, follow_symlinks=False)
+    return target
+
+
 @pytest.fixture
 def copy(tmp_path):
     """A copy of this repository (no git, no build output, no stack checkouts)."""
-    target = tmp_path / 'repo'
-    patterns = shutil.ignore_patterns('.git', 'build', 'install', 'log', '__pycache__', '.*_cache')
-
-    def ignore(directory, names):
-        # src/dharma (the stack) and src/external (vendor checkouts): init leaves them as they are.
-        rel = Path(directory).relative_to(ROOT)
-        stack = {n for n in names if (rel / n).as_posix() in init.SKIP_PATHS}
-        return patterns(directory, names) | stack
-
-    shutil.copytree(ROOT, target, ignore=ignore, symlinks=True)
+    target = copy_repository(ROOT, tmp_path / 'repo')
     for path in ('docs/paper', 'docs/manual'):
         (target / path).mkdir(parents=True, exist_ok=True)
         (target / path / 'x.tex').write_text('dharma\n')
     return target
+
+
+def test_the_copy_leaves_worktrees_and_build_output_out(tmp_path):
+    """A hub with worktrees under .wt/ and build-*/install-* folders copies the same files."""
+    import subprocess
+
+    hub = tmp_path / 'hub'
+    (hub / 'scripts').mkdir(parents=True)
+    (hub / 'scripts' / 'a.py').write_text('a = 1\n')
+    subprocess.run(['git', '-C', str(hub), 'init', '-q'], check=True)
+    subprocess.run(['git', '-C', str(hub), 'add', '.'], check=True)
+    before = sorted(p.relative_to(tmp_path / 'one') for p in
+                    copy_repository(hub, tmp_path / 'one').rglob('*'))  # fmt: skip
+    for folder in ('.wt/sys/scripts', '.wt/sys/install-jazzy/lib', 'build-foxy/x', 'install/x'):
+        (hub / folder).mkdir(parents=True)
+        (hub / folder / 'b.py').write_text('b = 1\n')
+    after = copy_repository(hub, tmp_path / 'two')
+    assert sorted(p.relative_to(after) for p in after.rglob('*')) == before
 
 
 def all_text(root: Path) -> str:
