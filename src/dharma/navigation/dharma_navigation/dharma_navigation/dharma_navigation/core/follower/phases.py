@@ -14,6 +14,11 @@ S = FollowerState
 JOIN_YAW = math.radians(20.0)
 
 
+def blind_scan(scan) -> bool:
+    """Return True when the safety scan has directions without data."""
+    return scan is not None and scan.unseen is not None and len(scan.unseen) > 0
+
+
 class Phases:
     """Phase steps of Follower; each returns (target command or None, message)."""
 
@@ -37,7 +42,7 @@ class Phases:
         if tracker.progress.remaining <= near and math.hypot(*(end - (pose.x, pose.y))) <= near:
             return self._route_end()
         window = near + self.robot.footprint.front + self.config.path_shift.look_ahead
-        hold = self.stops.ahead(s) <= window
+        hold = self.stops.ahead(s) <= window or self._near_corner(inputs, pose, s)
         detour = self._detour_step(inputs, pose, s, lateral, hold)
         if detour is not None:
             return detour
@@ -52,7 +57,30 @@ class Phases:
             f'lap {self.lap} | {self.controller_name} | {offset}speed {out.speed:.2f} m/s'
             f' | next stop {self.stops.next}'
         )
-        return out.command, message
+        return self._corner_step(inputs, pose, s, out), message
+
+    def _turns_at_corners(self, inputs: Inputs) -> bool:
+        # with directions the scan has no data for, an omni robot that strafes stops at every
+        # corner and turns in place there, so the side that leads its translation never enters
+        # one (owner decision 2026-12-07, option b); path shift keeps it on the route meanwhile
+        strafes = self.robot.can_strafe and self.tracker.controller.strafes
+        return strafes and blind_scan(inputs.scan)
+
+    def _corner_reach(self) -> float:
+        cfg = self.tracker.controller.config
+        return max(getattr(cfg, 'lookahead', 0.6), getattr(cfg, 'heading_lookahead', 0.6)) + 0.1
+
+    def _near_corner(self, inputs: Inputs, pose: Pose2D, s: float) -> bool:
+        if not self._turns_at_corners(inputs):
+            self.tracker.corner.reset()
+            return False
+        return self.tracker.corner.near(self.tracker.route, s, pose.yaw, self._corner_reach())
+
+    def _corner_step(self, inputs: Inputs, pose: Pose2D, s: float, out) -> Command:
+        if not self._turns_at_corners(inputs):
+            return out.command
+        route, reach = self.tracker.route, self._corner_reach()
+        return self.tracker.corner.step(route, s, pose, out.command, out.speed, reach)
 
     def _slides_on_emergency(self) -> bool:
         """Return True when an emergency holds only the forward motion (path shift slides)."""
@@ -103,9 +131,7 @@ class Phases:
         # in position: turning while it translates can swing the side that leads the
         # translation into them (a blind rear, a goal facing across the last leg), and the
         # guard refuses that, while the turn in place stays within blind.turn_margin_m
-        scan = inputs.scan
-        blind = scan is not None and scan.unseen is not None and len(scan.unseen) > 0
-        return self.approach.step(pose, target, turn_last=blind)
+        return self.approach.step(pose, target, turn_last=blind_scan(inputs.scan))
 
     def _joining(self, inputs: Inputs, pose: Pose2D):
         if self.backtrack.active:

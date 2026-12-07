@@ -104,6 +104,12 @@ class ScanInput:
         return self.points if self.centres is None else self.centres
 
     @property
+    def seen_obstacles(self) -> np.ndarray:
+        """The obstacle points without those of the directions without data (they come last)."""
+        points = self.points
+        return points if self.unseen is None else points[: len(points) - len(self.unseen)]
+
+    @property
     def seen_points(self) -> np.ndarray:
         """The guard points without those of the directions without data (they come last)."""
         points = self.guard_points
