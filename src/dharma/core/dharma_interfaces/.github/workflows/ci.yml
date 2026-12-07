@@ -106,7 +106,7 @@ jobs:
           apt-get update
           rosdep update --rosdistro "$ROS_DISTRO" --include-eol-distros
           rosdep install --from-paths src --ignore-src -y --rosdistro "$ROS_DISTRO" \
-            --skip-keys "livox_ros_driver2 fast_lio legkilo" > rosdep.log 2>&1 || {
+            --skip-keys "fast_lio" > rosdep.log 2>&1 || {
             cat rosdep.log
             report "rosdep failed ($ROS_DISTRO)" rosdep.log
             exit 1
