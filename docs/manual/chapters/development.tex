@@ -337,7 +337,7 @@ merged file and only the arguments that are set. It remaps the mux's \topic{cmd_
 (\code{<package>[/<file>.launch.py]}, started with \code{namespace:=<robot_ns>}),
 \code{odometry} (\code{fast_lio}, \code{leg_kilo} or \code{external}), \code{site},
 \code{sites_dir}, \code{start_mapping}, \code{fiducials}, \code{fiducials_detector}
-(\code{apriltag} or \code{aruco}), \code{camera_image},
+(\code{aruco}, the default, or \code{apriltag}), \code{camera_image},
 \code{camera_info}, \code{health}, and for the simulator \code{world}, \code{scenario},
 \code{rviz}. A robot driver package provides \code{launch/bringup.launch.py} accepting
 \code{namespace}; it publishes \topic{/<ns>/odom}, \topic{/<ns>/battery}, the LiDAR and IMU and

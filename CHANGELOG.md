@@ -176,11 +176,10 @@ versions follow [SemVer](https://semver.org).
   node, so it is neither reported as a typo nor escapes that warning; the merged file keys it
   `/**/<node>`, so the section reaches its node whatever namespace a product pushes. On Foxy,
   whose rcl skips `/**/<node>`, the per-node copies of `dharma_utils` deliver it to the nodes
-  started through `dharma_utils.ros.launch.parameters()`; `wait_still` (node `odometry_gate`) gets
-  its section under `/odometry_gate`, as `dharma_utils.ros.launch.defaults_file()` names it. A
-  process that reads the file outside `parameters()`, other than `wait_still`, is not covered on
-  Foxy (dharma_bringup #12). For `mode: bridge` health also watches the estimator's TF edge
-  `<world_frame>-><body_frame>` (`tf.edges`, united with the edges of the files).
+  started through `dharma_utils.ros.launch.parameters()`, the odometry gate `wait_still` among
+  them (dharma_odometry #25). A process that reads the file outside `parameters()` is not
+  covered on Foxy (dharma_bringup #12). For `mode: bridge` health also watches the estimator's
+  TF edge `<world_frame>-><body_frame>` (`tf.edges`, united with the edges of the files).
   `dharma_health`'s own defaults are read whether its file keys them `health_monitor_node` or
   `/**/health_monitor_node`, so the package's re-key does not stop the launch.
 - **Breaking:** `robot.launch.py` stops, naming the parameter, when the robot file does not fit

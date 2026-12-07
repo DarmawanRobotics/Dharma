@@ -64,3 +64,11 @@ def test_the_manual_describes_the_aruco_markers_from_the_site_tags():
     assert '\\topic{site/tags}' in text
     for removed in ('\\param{ids}', '\\param{dictionary}', '\\param{sizes}'):
         assert removed not in text, removed
+
+
+def test_the_manual_lists_aruco_first_as_the_default_detector():
+    assert '(\\code{aruco}, the default, or \\code{apriltag})' in chapter('development.tex')
+    interfaces = chapter('interfaces.tex')
+    assert '& ArUco detector (\\code{apriltag_ros} with \\code{fiducials_detector:=apriltag})' in (
+        interfaces
+    )
