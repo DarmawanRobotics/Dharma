@@ -31,6 +31,7 @@ def _nodes(context):
     }
     overrides = {'path_loader_node': {'sites_dir': arg('sites_dir')}}
     docking = dl.boolean(arg('docking'), 'docking')
+    namespace = dl.node_namespace(context)  # the one PushRosNamespace set, '' at the root
     nodes = [
         dl.node(
             package='dharma_navigation',
@@ -39,10 +40,16 @@ def _nodes(context):
             output='screen',
             respawn=True,
             respawn_delay=1.0,
-            # [defaults, robot_params, params_file, set arguments]; the arguments also go under
-            # the node's name: on Foxy only that beats the defaults file's section
+            # [defaults, robot_params, params_file, set arguments]; '/**/<node>' sections reach
+            # the node in any namespace; Foxy matches only '/**' and the full name, so there each
+            # file becomes a copy for this node; the arguments also go under the full name
             parameters=dl.parameters(
-                name, defaults, files, overrides.get(name), use_sim_time=arg('use_sim_time')
+                name,
+                defaults,
+                files,
+                overrides.get(name),
+                use_sim_time=arg('use_sim_time'),
+                namespace=namespace,
             ),
             remappings=remaps.get(name, []),
             ros_arguments=['--log-level', arg('log_level') or 'info'],

@@ -2,7 +2,16 @@
 # Every parameter has a description and range (ros2 param describe <node> <name>).
 # Footprint, kinematics, limits (max_vx, max_vy, max_wz, max_accel, max_decel, max_yaw_accel,
 # reaction_time) and frames (map, base) come from the product's robot params file (robot.*).
-planner_node:
+# '/**/<node>' reaches the node under any namespace (on Foxy the launch file hands each node a
+# copy that Foxy matches).
+
+# Empty on purpose, and first: rcl applies the sections of all files in the order their names
+# first appear, so a '/**/<node>' entry of any file wins over '/**' (the robot profile), and the
+# node's full name (/planner_node), which comes later, over both: write overrides there.
+/**:
+  ros__parameters: {}
+
+/**/planner_node:
   ros__parameters:
     # Lethal = inscribed radius + costmap.margin; closer than the circumscribed radius the
     # oriented footprint is checked along the path at the heading the follower will use.
@@ -11,11 +20,11 @@ planner_node:
     monitor.replan_after_sec: 3.0 # s of follower BLOCKED before planning around it
     monitor.max_replans: 5
 
-path_loader_node:
+/**/path_loader_node:
   ros__parameters:
     route: "" # route CSV loaded at start ("" : the remembered one)
 
-path_follower_node:
+/**/path_follower_node:
   ros__parameters:
     # holonomic (omni / legged: x, y, yaw) | pure_pursuit | pid | lqr | stanley | mppi
     # "": from robot.kinematics (omni: holonomic, diff: pure_pursuit)
@@ -38,7 +47,7 @@ path_follower_node:
     # (the robot moves only when all succeeded), on stop and at every stop point, e.g.
     # hooks.inspection: [camera/snapshot]
 
-obstacle_avoidance_node:
+/**/obstacle_avoidance_node:
   ros__parameters:
     policy: vfh # braitenberg | vfh | potential_field | follow_gap
     # safe_distance must reach beyond where the follower guard stops for an obstacle (front +
@@ -54,7 +63,7 @@ obstacle_avoidance_node:
     # backward while reversing on a 360 deg scan: lidar_sector_node front.fov_deg: 360.0).
     shared.window_deg: 180.0
 
-docking_node:
+/**/docking_node:
   ros__parameters:
     # The dock tag as a TF frame from the fiducial detector (apriltag_ros publishes
     # charging_dock for tag 4 in dharma_perception; an ArUco detector works the same way).
