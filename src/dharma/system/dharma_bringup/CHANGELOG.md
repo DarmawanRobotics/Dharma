@@ -32,7 +32,10 @@ versions follow [SemVer](https://semver.org).
   under one namespace: each package launch and dharma_sim's runs after `PushRosNamespace`, and
   health expects the nodes under it. The robot driver keeps its own namespace (`robot_ns`), and
   the odometry gate (`wait_still`, the estimator's launch prefix) stays at the root, so on Foxy
-  its section keeps its root name. A value that is not a ROS namespace stops the launch. The
+  its section keeps its root name. In `sim` the simulator's FAST-LIO outputs stay absolute
+  (`/Odometry`, `/cloud_registered_body`, as real FAST-LIO publishes them, where mapping and
+  health read them), and RViz's stack topics (`/map`, `/initialpose`, `/goal_pose`, ...) are
+  remapped into the namespace. A value that is not a ROS namespace stops the launch. The
   namespace separates node names and relative topics only: `/tf`, `/tf_static`, the frames and
   absolute sensor and estimator topics (`/Odometry`, `/cloud_registered_body`) stay shared, so
   two robots on one network still need separate `ROS_DOMAIN_ID`s.

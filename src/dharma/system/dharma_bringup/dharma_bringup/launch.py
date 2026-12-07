@@ -104,6 +104,12 @@ def _sim_setup(context, package: str) -> list:
     arg = lu.performer(context)
     options, wired, notes = lu.resolve(arg, package, sim=True)
     rviz = bringup.truthy(arg('rviz'))
+    lio = bringup.robot_description(options.robot_params)[0].odometry  # the simulated FAST-LIO
+    outputs = (lio.topic or stack.LIO_OUTPUTS[0], lio.cloud_topic or stack.LIO_OUTPUTS[1])
     simulator = stack.sim_include(options, arg('world'), arg('scenario'), rviz)
-    includes = [simulator, *stack.compose(options, wired)]
-    return [*notes, *(lu.include_action(i, options.stack_ns) for i in includes)]
+    remaps = stack.sim_remaps(options.stack_ns, outputs)
+    return [
+        *notes,
+        lu.include_action(simulator, options.stack_ns, remaps),
+        *(lu.include_action(i, options.stack_ns) for i in stack.compose(options, wired)),
+    ]

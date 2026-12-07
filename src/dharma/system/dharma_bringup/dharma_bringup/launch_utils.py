@@ -18,7 +18,7 @@ from launch.launch_description_sources import (
     PythonLaunchDescriptionSource,
 )
 from launch.substitutions import LaunchConfiguration
-from launch_ros.actions import PushRosNamespace
+from launch_ros.actions import PushRosNamespace, SetRemap
 
 from dharma_bringup import bringup, driver, params, stack, wiring
 from dharma_utils.config import entries
@@ -261,14 +261,15 @@ def isolated(actions: list) -> GroupAction:
     return group([*hidden, *actions], scoped=True, forwarding=False)
 
 
-def include_action(include: stack.Include, namespace: str = '') -> GroupAction:
-    """Return a package launch in its own scope, under namespace ('': the root)."""
+def include_action(include: stack.Include, namespace: str = '', remaps=()) -> GroupAction:
+    """Return a package launch in its own scope, under namespace ('': the root), with remaps."""
     # Only its explicit arguments reach it; its nodes find the namespace in ros_namespace
     # (dl.node_namespace), which the scope drops again after the include.
     path = share(include.package, 'launch', include.launch_file)
     source = PythonLaunchDescriptionSource(path)
     launch = IncludeLaunchDescription(source, launch_arguments=include.arguments.items())
-    return isolated([PushRosNamespace(namespace), launch] if namespace else [launch])
+    pushed = [PushRosNamespace(namespace)] if namespace else []
+    return isolated([*pushed, *(SetRemap(a, b) for a, b in remaps), launch])
 
 
 def driver_action(options: stack.Options) -> GroupAction | None:

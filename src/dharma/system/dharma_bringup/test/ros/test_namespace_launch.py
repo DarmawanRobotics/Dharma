@@ -211,3 +211,13 @@ def test_health_expects_the_namespaced_nodes(stack_under_ns):
     health = f'/{NS}/{stack.HEALTH_NODE}'
     listed = get(probe, health, ['nodes.expected'])['nodes.expected']
     assert set(listed) == names, f'{sorted(set(listed) ^ names)}; see {log}'
+
+
+def test_the_simulated_lio_outputs_reach_the_stack(stack_under_ns):
+    # The consumers read FAST-LIO's absolute names (mapping, health's sensors.topics)
+    probe, process, root = stack_under_ns
+    wait_for(probe, expected(), process)
+    for topic in ('/Odometry', '/cloud_registered_body'):
+        assert probe.count_publishers(topic) >= 1, f'nobody publishes {topic}; see {root}'
+        assert probe.count_subscribers(topic) >= 1, f'nobody reads {topic}; see {root}'
+        assert probe.count_publishers(f'/{NS}{topic}') == 0, f'/{NS}{topic}'

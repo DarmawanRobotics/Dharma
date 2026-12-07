@@ -156,7 +156,11 @@ are generated from it. The defaults shown are those of `Options`; the product's
    `/<stack_ns>/<node>`, and on Foxy each package hands its nodes their sections under the full
    name (`dharma_utils.ros.launch.node_namespace()`). The robot driver is not pushed, and the
    odometry gate (`wait_still`, the estimator's launch prefix) stays at the root: on Foxy its
-   section keeps the root name `/odometry_gate`. The namespace separates node names and relative
+   section keeps the root name `/odometry_gate`. In `sim` the simulator's FAST-LIO outputs are
+   remapped to their absolute names (`/Odometry`, `/cloud_registered_body`, as real FAST-LIO
+   publishes them), and the stack topics of dharma_rviz's layout (`/map`, `/planner/costmap`,
+   `/initialpose`, `/goal_pose`, ...; `stack.RVIZ_TOPICS`) into `/<stack_ns>`, so RViz shows the
+   namespaced stack and its tools reach it. The namespace separates node names and relative
    topics only: `/tf`, the frames and absolute sensor and estimator topics stay shared, so two
    robots on one network still need separate `ROS_DOMAIN_ID`s.
 5. Takes the driver's namespace and topics from `robot.driver` of the robot file: relative topics

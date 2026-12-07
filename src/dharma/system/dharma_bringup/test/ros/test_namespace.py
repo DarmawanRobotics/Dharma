@@ -3,17 +3,24 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 
+from ament_index_python.packages import PackageNotFoundError, get_package_share_directory
 from launch import LaunchContext
 from launch.actions import GroupAction, IncludeLaunchDescription
-from stub_product import STUB
+import pytest
+from stub_product import PRODUCT_ROOT, STUB
 from test_launch import merged_parameters, notes, robot, sim
+import yaml
 
 from dharma_bringup import stack
 
+# Absolute topics of dharma_rviz's layout that belong to the robot, not to the stack
+RVIZ_ROBOT_TOPICS = {'/robot/robot_description', '/camera/camera/color/image_raw'}
 
-def pushed(actions) -> dict:
-    """Return package -> the namespace its include runs in ('' when none is pushed)."""
+
+def pushed(actions, key: str = 'ros_namespace', default='') -> dict:
+    """Return package -> the launch configuration key in its include (default: its namespace)."""
     out = {}
     for group in (a for a in actions if isinstance(a, GroupAction)):
         ctx = LaunchContext()
@@ -22,10 +29,10 @@ def pushed(actions) -> dict:
                 source = sub.launch_description_source
                 source.get_launch_description(LaunchContext())
                 out[Path(source.location).parent.parent.name] = ctx.launch_configurations.get(
-                    'ros_namespace', ''
+                    key, default
                 )
                 break
-            if 'Namespace' in type(sub).__name__ or 'LaunchConfiguration' in type(sub).__name__:
+            if any(w in type(sub).__name__ for w in ('Namespace', 'LaunchConfiguration', 'Remap')):
                 sub.execute(ctx)
     return out
 
@@ -60,3 +67,40 @@ def test_health_expects_the_nodes_under_stack_ns(packages):
 def test_the_start_line_names_the_stack_namespace(packages):
     assert 'stack /fleet/r1,' in notes(sim(stack_ns='fleet/r1'))[0]
     assert 'stack /,' in notes(robot())[0]
+
+
+def relative_lio(tmp_path) -> str:
+    """Return the stub robot file with the simulated FAST-LIO on its relative default names."""
+    data = yaml.safe_load((PRODUCT_ROOT / 'config' / 'robot.yaml').read_text())
+    odometry = data['/**']['ros__parameters']['robot']['odometry']
+    odometry['topic'], odometry['cloud_topic'] = '', ''
+    path = tmp_path / 'relative_lio.yaml'
+    path.write_text(yaml.safe_dump(data))
+    return str(path)
+
+
+def test_only_the_simulator_runs_with_remaps_under_stack_ns(packages, tmp_path):
+    actions = sim(stack_ns='fleet/r1', robot_params=relative_lio(tmp_path))
+    remaps = pushed(actions, 'ros_remaps', [])
+    rules = dict(remaps.pop('dharma_sim'))
+    assert rules['Odometry'] == '/Odometry'
+    assert rules['cloud_registered_body'] == '/cloud_registered_body'
+    assert rules['/initialpose'] == '/fleet/r1/initialpose'
+    assert not any(remaps.values()), remaps
+    assert not any(pushed(sim(), 'ros_remaps', []).values())
+
+
+def test_absolute_lio_names_of_the_robot_file_are_not_remapped(packages):
+    rules = dict(pushed(sim(stack_ns='r1'), 'ros_remaps', [])['dharma_sim'])
+    assert '/Odometry' not in rules and 'Odometry' not in rules  # the stub's: /Odometry
+    assert rules['/map'] == '/r1/map'
+
+
+def test_every_stack_topic_of_the_rviz_layout_is_remapped():
+    try:
+        share = get_package_share_directory('dharma_rviz')
+    except PackageNotFoundError:
+        pytest.skip('dharma_rviz is not installed')
+    text = (Path(share) / 'rviz' / 'robot.rviz').read_text()
+    topics = set(re.findall(r'^\s*Value: (/[\w/]+)$', text, re.M))
+    assert topics - RVIZ_ROBOT_TOPICS == set(stack.RVIZ_TOPICS)

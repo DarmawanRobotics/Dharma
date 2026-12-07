@@ -145,6 +145,31 @@ def test_sim_include():
     assert 'world' not in sim.arguments
 
 
+def test_the_simulator_has_no_remaps_at_the_root():
+    assert stack.sim_remaps('') == ()
+
+
+def test_under_stack_ns_the_simulated_lio_outputs_stay_absolute_like_fast_lio():
+    # The stack's consumers (mapping, health, the odometry monitor) read /Odometry and
+    # /cloud_registered_body, which real FAST-LIO publishes whatever the namespace.
+    remaps = dict(stack.sim_remaps('fleet/r1', ('Odometry', '/lio/cloud')))
+    assert remaps['Odometry'] == '/Odometry'
+    assert '/lio/cloud' not in remaps  # already absolute
+    assert stack.sim_remaps('r1')[:2] == (
+        ('Odometry', '/Odometry'),
+        ('cloud_registered_body', '/cloud_registered_body'),
+    )
+
+
+def test_under_stack_ns_rviz_sees_and_reaches_the_namespaced_stack():
+    remaps = dict(stack.sim_remaps('fleet/r1'))
+    assert remaps['/map'] == '/fleet/r1/map'
+    assert remaps['/initialpose'] == '/fleet/r1/initialpose'
+    assert remaps['/goal_pose'] == '/fleet/r1/goal_pose'
+    assert set(stack.RVIZ_TOPICS) <= set(remaps)
+    assert all(t.startswith('/') for t in stack.RVIZ_TOPICS)
+
+
 def test_node_names():
     names = stack.node_names(options(odometry='fast_lio'))
     assert '/health_monitor_node' in names
