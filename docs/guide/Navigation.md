@@ -87,12 +87,15 @@ direction by the 360° safety scan with the footprint and the braking model.
 
 `docking_node` docks onto a charger marked by a fiducial tag. It runs with the bringup's
 `docking:=true`; the template turns it on for the simulator in `config/bringup.yaml`
-(`sim: {docking: true}`). The tag detector publishes the dock tag as a TF frame (`tag.frame`,
-default `charging_dock`): by default dharma_perception's `aruco_detector_node`, which sees the
-dock tag only when the site's `tags.json` declares it with an `id`, a `family` and a `size`, or
-`apriltag_ros` with `fiducials_detector:=apriltag` (tag 4, 36h11; see
-[Localization](Localization.md)). Drive to
-a pose in front of the dock first (`planner/go_to`, the tag in view), then:
+(`sim: {docking: true}`). The dock is the active site's tag with `"role": "dock"` in its
+`tags.json` ([Mapping and Sites](Mapping-and-Sites.md)): `docking_node` reads the site's tags on
+`site/tags` and docks onto that tag's TF frame, so a site switch changes the dock with the site.
+`docking/dock` is refused, naming the site, until `site/tags` has arrived and when the site
+declares not exactly one dock tag. The tag detector publishes the dock tag as a TF frame: by
+default dharma_perception's `aruco_detector_node`, which sees the dock tag only when the site's
+`tags.json` declares it with an `id`, a `family` and a `size`, or `apriltag_ros` with
+`fiducials_detector:=apriltag` (tag 4, 36h11; see [Localization](Localization.md)). Drive to a
+pose in front of the dock first (`planner/go_to`, the tag in view), then:
 
 ```bash
 ros2 service call /docking/dock std_srvs/srv/Trigger     # stops the follower, then docks

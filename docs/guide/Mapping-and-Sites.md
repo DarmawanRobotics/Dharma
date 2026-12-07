@@ -7,7 +7,7 @@ routes, in one folder under `sites_dir`:
 <sites_dir>/<site>/
 ├── map.yaml, map.pgm           occupancy map (map_server format, with size and CRC)
 ├── map.yaml.bak, map.pgm.bak   the previous map
-├── tags.json                   fiducial poses in the map frame
+├── tags.json                   fiducial tags: id, family, size, role, pose in the map frame
 ├── routes/<date>_<time>.csv    taught routes (x, y, yaw_deg, dwell_sec > 0: stop point)
 └── backup-<time>/              what a mapping reset archived
 ```
@@ -59,6 +59,29 @@ tag and record it:
 
 ```bash
 ros2 service call /localization/record_tags std_srvs/srv/Trigger
+```
+
+The charger's tag carries `"role": "dock"` in `tags.json` (the other tags have no role or `""`);
+docking takes its dock from that tag ([Navigation](Navigation.md)). Give the dock tag of every
+existing site that role by hand, once: a site without exactly one dock tag refuses
+`docking/dock`. Recording keeps the role, as it keeps every key that is not a pose:
+
+```json
+{
+  "charging_dock": {
+    "id": 4,
+    "family": "tag36h11",
+    "size": 0.15,
+    "role": "dock",
+    "x": -9.6,
+    "y": 0.0,
+    "z": 0.4,
+    "qx": 0.0,
+    "qy": 0.0,
+    "qz": 0.0,
+    "qw": 1.0
+  }
+}
 ```
 
 ## Teach a route

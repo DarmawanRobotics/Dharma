@@ -91,6 +91,11 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- **Breaking:** the docs follow dharma_navigation #22: the dock is the active site's tag with
+  `"role": "dock"` in its `tags.json`, and `tag.frame` is gone. `docs/guide/Navigation.md` and
+  the manual's docking and perception chapters say that `docking/dock` is refused while the site
+  declares not exactly one dock tag; `docs/guide/Mapping-and-Sites.md` shows the role in
+  `tags.json` and says to give the dock tag of every existing site that role once.
 - `docs/guide/Robot-Profile.md` says that a node that commands motion (`control_mux_node`,
   `path_follower_node`, `docking_node`) started without the bringup refuses a missing measured
   field too (dharma_navigation #19), instead of claiming that it falls back to a placeholder.
