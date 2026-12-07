@@ -115,12 +115,9 @@ class ConfigStore:
         return out
 
     def problems(self) -> list[str]:
-        """Return the cross-field problems the pending edits add to a node.
-
-        A problem the saved values already have is not the edit's: a value the launch derives
-        (for example perception's input from the robot file) is empty in the files the console
-        reads, and must not block every edit of that node.
-        """
+        """Return the cross-field problems the pending edits add to a node."""
+        # A problem the saved values already have is not the edit's: a value the launch derives
+        # (perception's input from the robot file) is empty in the files the console reads.
         problems = []
         changed = {c.option.node for c in self.changes()}
         for node in sorted(changed & set(self.registry.nodes)):
