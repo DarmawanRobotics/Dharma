@@ -103,6 +103,7 @@ ros2 launch my_robot_bringup sim.launch.py rviz:=true scenario:=person_crossing
 | `params_file`                  |                                                                      | parameters on top of `config/stack.yaml`                                                                                                    |
 | `use_sim_time` / `log_level`   | / `info`                                                             |                                                                                                                                             |
 | `robot_ns`                     | (`ROBOT_NS`)                                                         | driver namespace; empty: `robot.driver.namespace` of the robot file. Set, it replaces that namespace (relative driver topics move with it)  |
+| `stack_ns`                     |                                                                      | namespace of every stack node and the simulator, `/<stack_ns>/<node>`; empty: the root. The driver keeps `robot_ns`                         |
 | `robot_driver`                 | (`ROBOT_DRIVER`)                                                     | `<package>[/<file>.launch.py]` (default file `bringup.launch.py`), started with `namespace:=<driver namespace>`; empty: started elsewhere   |
 | `odometry`                     | (`ODOMETRY`)                                                         | `fast_lio`, `leg_kilo` or `external` (`robot` only); empty: `robot.odometry.method` of the robot file                                       |
 | `site` / `sites_dir`           | (`SITE`, `SITES_DIR`); `sim`: `mall_loop` / dharma_sim's `SITES_DIR` | empty: from the parameter files (or the last site); `sites_dir` reaches localization, mapping, navigation and the simulator as one argument |
@@ -149,7 +150,12 @@ are generated from it. The defaults shown are those of `Options`; the product's
    `robot_params`, the merged `params_file` and only the arguments that are set. Each include runs
    in its own launch scope: no argument of this launch leaks into a package launch (Foxy has no
    `GroupAction(forwarding=False)`: the scope unsets this launch's arguments instead).
-4. Takes the driver's namespace and topics from `robot.driver` of the robot file: relative topics
+4. Runs each package launch (and in `sim` the simulator) under `stack_ns` when it is set
+   (`PushRosNamespace` inside the include's scope): node names and relative topics move under it,
+   the merged file's `/**/<node>` sections still reach the nodes, health expects
+   `/<stack_ns>/<node>`, and on Foxy each package hands its nodes their sections under the full
+   name (`dharma_utils.ros.launch.node_namespace()`). The robot driver is not pushed.
+5. Takes the driver's namespace and topics from `robot.driver` of the robot file: relative topics
    sit under the namespace (`robot_ns`, when set, replaces it, also in the robot file the nodes
    and the simulator read), absolute ones stay as written. The control mux gets the command topic
    (the only publisher; an empty `cmd_vel_topic` stops the launch); navigation reads the battery
@@ -157,7 +163,7 @@ are generated from it. The defaults shown are those of `Options`; the product's
    battery (an empty topic) gives navigation `/_none/odom` or `/_none/battery`, which nothing
    publishes, and health watches no battery.
 
-5. Derives the package parameters from the robot file (`robot` only; `sim` keeps the product's
+6. Derives the package parameters from the robot file (`robot` only; `sim` keeps the product's
    `config/sim.yaml`). It loads the preset of the estimator that `robot.odometry.method` names
    (or the `odometry` argument), `dharma_odometry/config/presets/<method>.yaml`, puts its `/**`
    values under the robot file (the robot file wins) and passes that file as `robot_params`, so

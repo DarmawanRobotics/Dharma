@@ -23,3 +23,13 @@ def test_docking_takes_the_words_of_a_flag():
 def test_an_unknown_docking_word_is_an_error():
     with pytest.raises(bringup.BringupError, match='docking'):
         options(docking='maybe')
+
+
+def test_stack_ns_is_a_namespace_without_slashes():
+    assert options().stack_ns == ''  # the root
+    assert options(stack_ns='/fleet/r1/').stack_ns == 'fleet/r1'
+
+
+def test_an_invalid_stack_ns_is_an_error():
+    with pytest.raises(bringup.BringupError, match=r'stack_ns:=.*not a valid ROS namespace'):
+        options(stack_ns='r 1')

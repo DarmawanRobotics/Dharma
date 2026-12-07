@@ -18,6 +18,7 @@ from launch.launch_description_sources import (
     PythonLaunchDescriptionSource,
 )
 from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import PushRosNamespace
 
 from dharma_bringup import bringup, driver, params, stack, wiring
 from dharma_utils.config import entries
@@ -83,11 +84,13 @@ def default_robot_params(package: str, sim: bool) -> str:
     return share(package, 'config', 'robot.yaml')
 
 
-def root_sections(data: dict, nodes=stack.PARAMETER_ONLY) -> dict:
-    """Return data plus the root names dl.defaults_file gives the sections of nodes (Foxy)."""
-    # wait_still reads the merged file without a per-node copy and runs at the root
+def root_sections(data: dict, namespace: str = '', nodes=stack.PARAMETER_ONLY) -> dict:
+    """Return data plus the full names dl.defaults_file gives the sections of nodes (Foxy)."""
+    # wait_still reads the merged file without a per-node copy and runs in the stack namespace
     own = {k: v for k, v in data.items() if k != params.WILDCARD and params.node_name(k) in nodes}
-    named = bringup.load_params(dl.defaults_file(bringup.write_params(own))) if own else {}
+    if not own:
+        return data
+    named = bringup.load_params(dl.defaults_file(bringup.write_params(own), namespace))
     return {**data, **named}
 
 
@@ -120,7 +123,8 @@ def resolve(arg, package: str, sim: bool = False):
         names = stack.node_names(options, sim=sim)
         data = bringup.with_expected_nodes(data, stack.HEALTH_NODE, names)
         data = with_health(data, written, wired, wired_params)
-    written_file = bringup.write_params(root_sections(params.wildcard_sections(data)))
+    data = root_sections(params.wildcard_sections(data), options.stack_ns)
+    written_file = bringup.write_params(data)
     options = replace(options, params_file=written_file)
     used = ', '.join(f for f in files if f)
     odometry = None if sim else options.odometry  # sim: the simulator is the odometry
@@ -129,6 +133,7 @@ def resolve(arg, package: str, sim: bool = False):
     notes = [
         LogInfo(
             msg=f'{package}: robot {profile.name} ({profile.kinematics}), ns /{options.robot_ns}, '
+            f'stack /{options.stack_ns}, '
             f'lidars {", ".join(name for name, _ in sensors.lidars) or "none"}, '
             f'described odometry {profile.odometry.method or "none"}, '
             f'odometry {options.odometry}, site {options.site or "(from files)"}, '
@@ -233,6 +238,7 @@ def _options(arg, robot_params: str, sim: bool, method: str | None = None) -> st
     return stack.Options(
         robot_params=robot_params,
         params_file='',
+        stack_ns=bringup.resolve_stack_ns(arg('stack_ns')),
         robot_driver='' if sim else arg('robot_driver').strip(),
         odometry='external' if sim else bringup.resolve_odometry(arg('odometry'), method),
         use_sim_time=arg('use_sim_time').strip(),
@@ -257,12 +263,14 @@ def isolated(actions: list) -> GroupAction:
     return group([*hidden, *actions], scoped=True, forwarding=False)
 
 
-def include_action(include: stack.Include) -> GroupAction:
-    """Return a package launch in its own scope: only its explicit arguments reach it."""
+def include_action(include: stack.Include, namespace: str = '') -> GroupAction:
+    """Return a package launch in its own scope, under namespace ('': the root)."""
+    # Only its explicit arguments reach it; its nodes find the namespace in ros_namespace
+    # (dl.node_namespace), which the scope drops again after the include.
     path = share(include.package, 'launch', include.launch_file)
     source = PythonLaunchDescriptionSource(path)
     launch = IncludeLaunchDescription(source, launch_arguments=include.arguments.items())
-    return isolated([launch])
+    return isolated([PushRosNamespace(namespace), launch] if namespace else [launch])
 
 
 def driver_action(options: stack.Options) -> GroupAction | None:

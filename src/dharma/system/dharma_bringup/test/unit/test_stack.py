@@ -189,3 +189,10 @@ def test_docking_is_off_by_default():
     o = options()
     assert by_package(stack.compose(o))['dharma_navigation'].arguments['docking'] == 'false'
     assert '/docking_node' not in stack.node_names(o)
+
+
+def test_node_names_under_the_stack_namespace():
+    names = stack.node_names(options(stack_ns='fleet/r1'), sim=True)
+    assert '/fleet/r1/health_monitor_node' in names
+    assert '/fleet/r1/sim_robot_node' in names  # the simulated robot runs with the stack
+    assert all(n.startswith('/fleet/r1/') for n in names), names

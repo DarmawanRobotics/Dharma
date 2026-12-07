@@ -28,6 +28,11 @@ versions follow [SemVer](https://semver.org).
   dharma_navigation's launch, which starts `docking_node` only when it is `true`; health expects
   `/docking_node` only then. A word other than `true`, `false`, `yes`, `no`, `on`, `off`, `1` or
   `0` is an error, not silently `false`.
+- The launch argument `stack_ns` (default empty: the root) puts every stack node and the simulator
+  under one namespace, so two robots can share a network: each package launch and dharma_sim's
+  runs after `PushRosNamespace`, health expects the nodes under it, and on Foxy `wait_still`'s
+  section is named for the gate in that namespace. The robot driver keeps its own namespace
+  (`robot_ns`). A value that is not a ROS namespace stops the launch.
 
 ### Changed
 

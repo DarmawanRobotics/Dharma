@@ -45,6 +45,9 @@ class Options:
     robot_ns: str = param(
         '', doc='driver namespace; empty: robot.driver.namespace of the robot file'
     )
+    stack_ns: str = param(
+        '', doc='namespace of every stack node and the simulator (not the driver); empty: the root'
+    )
     robot_driver: str = param('', doc='<package>[/<file>.launch.py]; empty: started elsewhere')
     odometry: str = param(
         '', doc='fast_lio | leg_kilo | external; empty: robot.odometry.method of the robot file'
@@ -201,7 +204,8 @@ def node_names(o: Options, sim: bool = False) -> list[str]:
         names += FIDUCIAL_NODES[o.fiducials_detector]
     if sim:
         names += SIM[2]
-    return sorted(f'/{n}' for n in names)
+    ns = f'/{o.stack_ns}' if o.stack_ns else ''
+    return sorted(f'{ns}/{n}' for n in names)
 
 
 def known_sections() -> list[str]:

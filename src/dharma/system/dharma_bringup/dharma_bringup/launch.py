@@ -94,7 +94,9 @@ def _robot_setup(context, package: str) -> list:
     options, wired, notes = lu.resolve(arg, package)
     driver = lu.driver_action(options)
     actions = [*notes] + ([driver] if driver is not None else [])
-    return actions + [lu.include_action(i) for i in stack.compose(options, wired)]
+    return actions + [
+        lu.include_action(i, options.stack_ns) for i in stack.compose(options, wired)
+    ]
 
 
 def _sim_setup(context, package: str) -> list:
@@ -104,4 +106,4 @@ def _sim_setup(context, package: str) -> list:
     rviz = bringup.truthy(arg('rviz'))
     simulator = stack.sim_include(options, arg('world'), arg('scenario'), rviz)
     includes = [simulator, *stack.compose(options, wired)]
-    return [*notes, *(lu.include_action(i) for i in includes)]
+    return [*notes, *(lu.include_action(i, options.stack_ns) for i in includes)]
