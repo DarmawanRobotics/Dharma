@@ -107,10 +107,13 @@ class DockInput:
             elif step.settled:
                 self.fix(facts, odom_base, now, step.first)
             est = node.localizer.estimator
-            if self.carry is not None:  # mode topic: the time of the last odometry message
-                fresh, stamp = None if facts.odometry else odom_base, node.odometry.last
+            if self.carry is not None:  # mode topic: the last odometry message, as it came
+                odometry = node.odometry  # not TF: a lagging buffer may still hold the old frame
+                matrix = None if facts.odometry else odometry.pose
+                fresh = None if matrix is None else Pose2D.from_matrix(matrix)
                 cov = est.base_covariance()
-                waited = self.carry.feed(now, fresh, est.base_pose(), cov, cfg, stamp)
+                waited = self.carry.feed(now, fresh, est.base_pose(), cov, cfg, odometry.last,
+                                         self.word)  # fmt: skip
                 if waited is not None:
                     self.carried(waited, now, True)
             if should_record(facts, self.pile.episode, est.state, cfg) and not self.recorder.busy:
@@ -213,7 +216,8 @@ class DockInput:
         with self.node.lock:
             if self.carry is None or self.node.config.value.dock.carry_max_gap_sec <= 0.0:
                 return False
-            self.carried(self.carry.on_restart(now, self.node.config.value.dock), now)
+            cfg = self.node.config.value.dock
+            self.carried(self.carry.on_restart(now, cfg, self.word), now)
         return True
 
     def carried(self, carry: Carry, now: float, waited: bool = False):

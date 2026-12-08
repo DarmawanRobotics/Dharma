@@ -82,3 +82,76 @@ def test_a_restart_that_cannot_carry_resets_with_the_reason(rig, case):
     assert wait_for(lambda: f'(not carried over: {reason})' in r.message(), 3.0)
     assert r.message().startswith('odometry restarted: localize again')
     assert r.source() == '' and not r.records.find('carried_over')
+
+
+def localized_off_the_pile(rig, word='idle'):
+    """Localized on the pile from its docked pose, then the word changes: the stay ends."""
+    r = rig(pose=DOCKED)
+    assert r.wait_source('dock')
+    r.driver.say(word)
+    assert wait_for(lambda: r.node.dock.pile.episode is None, 3.0)
+    return r
+
+
+def away(r, dx: float):
+    """Shift the odometry dx ahead, then stand still past the speed window of the carry."""
+    r.driver.move(dx)
+    assert wait_for(lambda: r.node.localizer.estimator.odom_base.x > dx, 3.0)
+    time.sleep(1.0)
+
+
+def test_the_restart_before_its_gap_closes_carries_over_that_gap_not_an_older_stall(rig):
+    """odometry/restarted with the first new odometry: a 1.2 s stall of the old one before it."""
+    r = localized_off_the_pile(rig)
+    away(r, 25.0)  # the old odometry far from its origin
+    before = r.base()
+    r.driver.silent = True  # a link stall: the old odometry resumes after it
+    time.sleep(1.2)
+    r.driver.silent = False
+    time.sleep(1.5)
+    r.driver.silent = True  # the driver restarts
+    time.sleep(0.8)
+    r.driver.restart()
+    r.restarts.publish(Empty())  # as the monitor does, at the first new message
+    assert r.wait_source('carried_over')
+    assert wait_for(lambda: resumed(r), 3.0)
+    assert r.base().distance(before) < 0.01, r.base()
+    (warning,) = r.records.find('pose carried over an odometry restart')
+    assert 0.5 <= warning.fields['gap_sec'] <= 1.2
+
+
+@pytest.mark.parametrize('word', ['docking', 'undocking'])
+def test_no_carry_while_the_robots_charge_task_moves_it(rig, word):
+    r = localized_off_the_pile(rig, word)
+    restart_driver(r, 1.0)
+    assert wait_for(lambda: r.records.find(RESTART_ERROR), 3.0)
+    reason = r.records.find(RESTART_ERROR)[0].fields['not_carried']
+    assert reason == f"charge_state {word} at the restart: the robot's charge task moves it"
+    assert wait_for(lambda: r.status.last.state == LocalizationStatus.NONE, 3.0)
+    assert r.source() == '' and not r.records.find('carried_over')
+
+
+def test_a_lagging_tf_buffer_does_not_carry_the_old_odometry(rig):
+    """The carry reads each odometry message, not TF: a buffer behind still holds the old pose."""
+    r = localized_off_the_pile(rig)
+    away(r, 20.0)
+    before, odometry = r.base(), r.node.odometry
+    old, read = odometry.odom_base(), odometry.odom_base
+    lag = {'until': float('inf')}
+
+    def behind(stamp=None):  # the old odometry's last pose until the lag ends
+        if stamp is None and time.monotonic() < lag['until'] and not odometry.problem():
+            return old
+        return read(stamp)
+
+    odometry.odom_base = behind
+    r.driver.silent = True
+    time.sleep(1.0)
+    lag['until'] = time.monotonic() + 0.5
+    r.driver.restart()
+    r.restarts.publish(Empty())
+    assert r.wait_source('carried_over')
+    assert wait_for(lambda: time.monotonic() > lag['until'] and resumed(r), 3.0)
+    est = r.node.localizer.estimator  # it tracks the new odometry again (TF caught up)
+    assert wait_for(lambda: est.odom_base.distance(Pose2D()) < 1e-9, 2.0)
+    assert r.base().distance(before) < 0.01, r.base()

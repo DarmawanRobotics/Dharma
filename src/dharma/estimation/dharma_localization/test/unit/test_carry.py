@@ -7,7 +7,16 @@ import math
 import numpy as np
 import pytest
 
-from dharma_localization.core.carry import Carry, CarryOver, Gap, Sample, judge
+from dharma_localization.core.carry import (
+    AMBIGUOUS,
+    MOVING_WORDS,
+    NO_GAP,
+    Carry,
+    CarryOver,
+    Gap,
+    Sample,
+    judge,
+)
 from dharma_localization.core.config import DockConfig
 from dharma_utils.math import Pose2D
 
@@ -18,11 +27,12 @@ COV = np.diag([0.02**2, 0.03**2, math.radians(1.0) ** 2])
 DT = 0.05
 
 
-def fresh(carry, t0: float, t1: float, odom=ODOM, base=BASE, step=None):
+def fresh(carry, t0: float, t1: float, odom=ODOM, base=BASE, step=None, word=None):
     """Feed fresh ticks every DT from t0 up to t1 (odom moving by step); return the results."""
     out, t = [], t0
     while t < t1 - 1e-9:
-        out.append(carry.feed(t, odom, base, None if base is None else COV, CFG))
+        cov = None if base is None else COV
+        out.append(carry.feed(t, odom, base, cov, CFG, word=word))
         odom, t = odom if step is None else odom @ step, t + DT
     return out
 
@@ -140,3 +150,83 @@ def test_old_gaps_do_not_count():
     assert carry.gaps  # kept for GAP_KEEP_SEC, too old for this restart
     fresh(carry, 8.0, 18.0, odom=Pose2D())
     assert carry.gaps == []
+
+
+FAR = Pose2D(26.0, 0.5, 0.3)  # odom->base of the old odometry, far from its origin
+
+
+def stall_then_restart(carry) -> None:
+    """A 0.7 s link stall of the old odometry, 0.8 s of it again, then the driver goes silent."""
+    fresh(carry, 0.0, 1.0, odom=FAR)
+    stale(carry, 1.0, 1.7)  # closes at 1.7: both ends are the old odometry
+    fresh(carry, 1.7, 2.5, odom=FAR)
+    stale(carry, 2.5, 5.0)  # the driver restarts
+
+
+def test_a_restart_in_its_own_gap_waits_for_it_not_for_an_older_stall():
+    """odometry/restarted comes before the tick that closes the restart's gap: it waits."""
+    carry = CarryOver()
+    stall_then_restart(carry)
+    assert carry.on_restart(5.0, CFG).wait
+    (result,) = fresh(carry, 5.0, 5.05, odom=Pose2D())
+    assert result.carried and result.gap.after == Pose2D()  # the new odometry
+    assert result.gap.before.odom_base == FAR and result.gap.sec == pytest.approx(2.55)
+
+
+def test_the_restart_takes_the_gap_that_just_closed_not_an_older_stall():
+    carry = CarryOver()
+    stall_then_restart(carry)
+    fresh(carry, 5.0, 5.1, odom=Pose2D())  # the tick closed the gap before the restart came
+    result = carry.on_restart(5.1, CFG)
+    assert result.carried and result.gap.after == Pose2D() and result.gap.t == pytest.approx(5.0)
+
+
+def test_a_restart_without_a_gap_just_before_it_resets():
+    """A jump, or a restart long after a stall: the stall's ends are both the old odometry."""
+
+    def stalled(until: float) -> CarryOver:
+        carry = CarryOver()
+        fresh(carry, 0.0, 1.0, odom=FAR)
+        stale(carry, 1.0, 1.7)
+        fresh(carry, 1.7, until, odom=FAR)
+        return carry
+
+    assert stalled(3.0).on_restart(3.0, CFG).refusal == NO_GAP  # closed 1.3 s before
+    assert stalled(2.6).on_restart(2.6, CFG).carried  # 0.9 s before: taken as the restart's
+
+
+def test_two_gaps_around_the_restart_reset():
+    carry = CarryOver()
+    fresh(carry, 0.0, 1.0)
+    stale(carry, 1.0, 1.7)
+    fresh(carry, 1.7, 1.9, odom=Pose2D())
+    stale(carry, 1.9, 2.5)  # silent again before the restart came
+    assert carry.on_restart(2.5, CFG).refusal == AMBIGUOUS
+    fresh(carry, 2.5, 2.6, odom=Pose2D())
+    assert carry.on_restart(2.6, CFG).refusal == AMBIGUOUS  # two closed within a second
+
+
+@pytest.mark.parametrize('word', MOVING_WORDS)
+def test_no_carry_while_the_robots_charge_task_may_move_it(word):
+    """docking, undocking, error: the vendor's program moves the robot while the driver is away."""
+    why = f"charge_state {word} at the restart: the robot's charge task moves it"
+    carry = CarryOver()
+    fresh(carry, 0.0, 1.0, word=word)
+    stale(carry, 1.0, 2.0)
+    fresh(carry, 2.0, 2.1, odom=Pose2D(), word='idle')
+    assert carry.on_restart(2.1, CFG, 'idle').refusal == why  # the word before the gap
+    late = CarryOver()
+    fresh(late, 0.0, 1.0, word='idle')
+    stale(late, 1.0, 2.0)
+    assert late.on_restart(2.0, CFG, word).wait
+    (result,) = fresh(late, 2.0, 2.05, odom=Pose2D(), word=word)
+    assert result.refusal == why  # the word when it is decided
+
+
+@pytest.mark.parametrize('word', [None, 'idle', 'charging', 'line_charging'])
+def test_a_robot_at_rest_or_charging_is_carried(word):
+    carry = CarryOver()
+    fresh(carry, 0.0, 1.0, word=word)
+    stale(carry, 1.0, 2.0)
+    fresh(carry, 2.0, 2.1, odom=Pose2D(), word=word)
+    assert carry.on_restart(2.1, CFG, word).carried

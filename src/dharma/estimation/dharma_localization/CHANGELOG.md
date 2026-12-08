@@ -35,9 +35,12 @@ follow [SemVer](https://semver.org).
   `dock.carry_max_turn_deg_s`), sets `map → odom` from the last `map → base_link` and the first
   odometry after the silence, its covariance grown by `dock.carry_sigma_xy` and
   `dock.carry_sigma_yaw_deg`. Source `carried_over`, a warning and a status message; the next
-  rest on the pile re-anchors it. A restart during the silence resets and carries at the first
-  odometry (within 5 s); any other restart resets as before, its status naming why the pose was
-  not carried over.
+  rest on the pile re-anchors it. The silence is the restart's own: still open (the restart
+  resets and carries at the first odometry, within 5 s) or ended at most 1 s before the restart;
+  an older silence of the old odometry (a link stall), two silences or none (a jump) reset, and
+  so does a restart while `charge_state` is or was `docking`, `undocking` or `error` (the robot's
+  charge task moves it). The carry reads the odometry messages, not TF. Any other restart resets
+  as before, its status naming why the pose was not carried over.
 - `Localizer.localize` takes the status message; `Localizer.origin_at_robot` starts the map at
   the robot and `Localizer.carry_over` keeps it over an odometry restart. `DockSource`
   (`core/sources`) turns the docked pose into a measurement.

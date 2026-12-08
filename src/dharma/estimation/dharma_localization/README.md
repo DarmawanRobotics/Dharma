@@ -159,8 +159,19 @@ silence lasted from 0.5 s to `dock.carry_max_gap_sec` (`0`: off): `map → odom`
 it, its covariance grown by `dock.carry_sigma_xy` and `dock.carry_sigma_yaw_deg`. The source is
 `carried_over`, a warning is logged, the status says
 `pose carried over an odometry restart (gap 3.2 s): dock to re-anchor`, and the next rest on
-the pile re-anchors it. A restart that arrives during the silence resets first and carries the
-pose at the first odometry, within 5 s.
+the pile re-anchors it.
+
+- **The restart's own silence.** `odometry/restarted` comes with the first message of the new
+  odometry, so the silence is the one still open (the node resets, waits for the first odometry,
+  at most 5 s, and carries then) or one that ended at most 1 s before. An older silence (a link
+  stall: both of its ends are the old odometry), a second silence within that second, or none (a
+  jump) resets.
+- **Not while the robot's charge task runs.** Not when the driver's `charge_state` was
+  `docking`, `undocking` or `error` before the silence, or is at the restart: the robot's own
+  program may move it while the driver is away.
+- The poses are those of the odometry messages themselves, not TF's: a TF buffer that lags may
+  still hold the old odometry when the new one has begun.
+
 Otherwise the restart resets as before and the status names the reason, for example
 `odometry restarted: localize again (not carried over: moving 0.62 m/s at the restart)`. A
 restart of Dharma alone keeps nothing: the driver gives no odometry session to match yet.
