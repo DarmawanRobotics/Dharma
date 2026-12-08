@@ -34,7 +34,7 @@ item, OK included, so a diagnostic never disappears when it recovers.
     ``\texttt{<topic> not seen: <relay> not published}'', and a rate too low names the relay it
     was measured on, ``\texttt{<topic> 0.0 Hz on <relay> (min 5.0)}'' (published, but the relay
     repeats none of it: a LiDAR that sends nothing, or clouds perception cannot read). A
-    perception that falls behind then shows as a late LiDAR.
+    perception that falls behind reads only the newest cloud and shows as a slow LiDAR.
   \item[TF] (\code{tf:<parent>-><child>}). The ages of every dynamic edge
     (\code{TfCache.edge_ages}) are kept over \param{tf.window_sec} and classified
     (\code{core/checks/tf.py}): a fresh edge is OK; a stamp more than \param{tf.max_future_sec}

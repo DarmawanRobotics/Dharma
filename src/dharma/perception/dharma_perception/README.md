@@ -46,7 +46,7 @@ dharma_health reads the LiDAR's rate and header stamps there (`sensors.relays`),
 the only one that always takes the whole cloud (2.5 MB at 10 Hz on the S10): grid_mapper_node
 still takes it while mapping, localization_node with `scan_match.enabled`. A message the node
 cannot read gives no preview. Its rate and stamps are those of the clouds the node read: a node
-that falls behind shows as a late LiDAR.
+that falls behind reads only the newest cloud (below) and shows as a slow LiDAR.
 
 With `depth.enabled`, `lidar_sector_node` also subscribes a depth camera's PointCloud2
 (`depth.topic`, see [Depth camera](#depth-camera)). The LiDAR and the depth cloud are read

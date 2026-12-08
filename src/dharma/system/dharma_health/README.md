@@ -74,9 +74,9 @@ dharma_utils).
   `<topic> not seen: <relay> not published`; a rate too low names the relay it was measured on,
   `<topic> 0.0 Hz on <relay> (min 5.0)`: the topic is published, its relay repeats too little of
   it (a LiDAR that sends nothing, or clouds perception cannot read). The rate and stamps are
-  those of the relay: the clouds perception read, so a perception that falls behind shows as a
-  late LiDAR. A relay of a topic that `sensors.topics` does not list is ignored with a warning
-  at start-up; `"<topic>=<topic>"` reads the topic itself.
+  those of the relay: the clouds perception read, so a perception that falls behind (it reads
+  only the newest cloud) shows as a slow LiDAR. A relay of a topic that `sensors.topics` does
+  not list is ignored with a warning at start-up; `"<topic>=<topic>"` reads the topic itself.
 - **TF diagnosis.** Each dynamic edge keeps its ages over `tf.window_sec`. Late but steady ages
   with fresh updates are a clock offset of the source, e.g. a LiDAR on its own clock:
   `camera_init->body 1.8 s old, steady (source clock offset?)`. Ages that vary or grow are
