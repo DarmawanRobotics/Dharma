@@ -77,6 +77,8 @@ class TagInput:
             return
         session = loc.session
         frames = set(loc.tags) | (set(session.frames) if session is not None else set())
+        if not frames:
+            return  # no tag to look for: skip the TF scan of detections
         for seen in self.detections(frames):
             frame = seen.frame
             base_cam = self.base_cam(seen.camera)
