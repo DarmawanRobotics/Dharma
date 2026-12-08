@@ -5,6 +5,16 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- `srv/SetChargingPoint` (x, y, yaw in the map frame -> success, message): the site manager
+  stores the active site's charging point.
+- `SiteStatus`: `has_charging_point`, `charging_x`, `charging_y`, `charging_yaw`.
+- `DockingStatus`: the states `GOING`, `ALIGNING`, `PROGRAM` of docking at a charging point, and
+  `mode` (`tag`, `charging_point`) and `charge_state` (the driver's word: idle, docking,
+  charging, undocking, error). At a charging point with a `charge_state`, `charging` is that
+  word being `charging`; otherwise the battery's charging (or full) status, as before.
+
 ## [0.4.0] - 2026-12-08
 
 ### Changed

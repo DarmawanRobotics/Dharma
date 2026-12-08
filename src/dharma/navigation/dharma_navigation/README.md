@@ -489,6 +489,73 @@ UNDOCKING: hooks.stop_charge ─► hooks.release ─► back away undock.distan
 | `hooks.engage`, `start_charge`, `stop_charge`, `release`              | `[]`            | the robot driver's Trigger services  |
 | `charge.confirm_timeout_sec`, `undock.distance`                       | 0.0, 0.5        | s (0: no check), m                   |
 
+### Charging point
+
+A robot whose own program docks it (the Deep Robotics S10: `/s10/dock` drives it onto its
+charging pile) needs no tag: a point in front of the charger is enough. The app's `mark_dock`
+(dharma_bridge), or `site/set_charging_point` of the site manager, stores the robot's map pose
+as the active site's charging point (`charging_point.json`); `site/status` carries it. `mode`
+chooses: `tag` (the tag docking only), `charging_point` (the point only) or `auto` (default):
+the site's dock tag when it declares one, else its charging point.
+
+```
+GOING ─► ALIGNING ─► PROGRAM ─► DOCKED          (no hooks.start_charge: ALIGNING ─► DOCKED)
+UNDOCKING: hooks.stop_charge ─► the robot reports charge_state idle ─► IDLE
+```
+
+- **Going** uses the normal navigation and its safety: `planner/go_to` when the site has a map
+  (`charging_point.navigation`: `auto` or `planner`), otherwise straight legs through the
+  follower (`navigation/set_path` with source `docking`, at most `direct_max_distance`), the
+  last one straight onto the point along its heading from `staging_distance` behind it. A
+  running planner goal is cancelled first. Navigation must end within `position_tolerance` of
+  the point, within `going_timeout_sec`. The e-stop, REMOTE or a site change stop it (FAILED).
+- **Aligning.** `settle_sec` of silence (longer than the mux's `nav_timeout_sec`, so the mux
+  hands docking the robot), a turn in place on `control/dock_cmd_vel` (`kp_yaw`, `min_yaw_rate`
+  to `max_yaw_rate`, `robot.limits`) until within `yaw_tolerance_deg`, then `settle_sec` of
+  silence again; at most `align_timeout_sec`. While the mux has not armed docking it sends
+  neutral commands (`pause_reasons: [disarmed]`) and the clock stops.
+- **Program.** The `hooks.start_charge` services run (S10: `/s10/dock`); from then on the node
+  sends nothing, not even a zero: the robot's own program moves it. It follows the driver's
+  `charge_state` (`charge.state_topic`, `charge_state` under `robot.driver.namespace`; idle,
+  docking, charging, undocking, error): DOCKED on `charging`, FAILED when it stays `idle` for
+  `program_start_sec`, falls back to `idle`, reports `error` for `error_timeout_sec`, or no
+  charging comes within `program_timeout_sec` (0: docked once the hooks succeed, no limit for a
+  program taken over). A driver that reports `charge_state` decides by it alone: a battery that
+  reports charging or full (contacts touching, a cable) docks nothing, and `charging` in
+  `docking/status` is `charge_state` `charging`; only without a `charge_state` the battery's
+  charging status decides. A failed answer of the hooks (the S10's driver: its robot did not
+  answer in time, "the robot may have started") fails docking unless `charge_state` already
+  left `idle`; a start after it is followed (below).
+- **Undocking** (`docking/undock`): `hooks.stop_charge` (S10: `/s10/undock`), then nothing sent
+  until the robot reports `idle` (`undock_timeout_sec`, FAILED otherwise); `undock_distance`
+  above 0 then backs straight away at `undock.speed` (default 0: Dharma does not move). Never
+  refused for Dharma's e-stop, which does not stop the robot's program (`stop_charge` does;
+  Dharma's own back-off fails on the e-stop). A failed answer of `stop_charge` is followed when
+  `charge_state` already shows the robot leaving (`undocking`, `idle`). Without `stop_charge`
+  hooks and without a `charge_state` (the M20) nothing ends a charge: undocked at once.
+- **Cancel** (`docking/cancel`) stops going and aligning (navigation stopped, one zero). It never
+  interrupts the robot's program: `the robot's charging program runs: dock_stop stops it`.
+- **A program started elsewhere is followed.** A `charge_state` other than `idle` heard first,
+  or a change to one (docking_node restarted on the dock, the driver's dock called directly),
+  is taken over without a call: PROGRAM, DOCKED, UNDOCKING or FAILED.
+- **Refused with one line:** busy (`dock_cancel first`), docked (`dock_stop first`), e-stop,
+  REMOTE, mapping, not localized (`localization/pose` older than `pose_timeout_sec`), no site or
+  no charging point (`mark_dock sets it`), a `charge_state` other than `idle`, a point beyond
+  `direct_max_distance` for straight legs.
+- `docking/status` reports `mode` (`tag` or `charging_point`) and `charge_state`;
+  `docking/goal` is the point in the map frame. Status goes out every tick while docking
+  drives, otherwise on a change and at `status_hz` (2 Hz; at least 0.5 Hz: dharma_bridge drops
+  the app's `docking` after `docking.status_timeout_sec`, 3 s, without one).
+
+| `docking_node`                                                                 | Default         |                                 |
+| ------------------------------------------------------------------------------ | --------------- | ------------------------------- |
+| `mode`                                                                         | `auto`          | `tag`, `charging_point`, `auto` |
+| `charging_point.navigation`, `staging_distance`, `direct_max_distance`         | `auto`, 1.0, 15 | m, m                            |
+| `charging_point.position_tolerance`, `yaw_tolerance_deg`, `settle_sec`         | 0.25, 5, 1.0    | m, deg, s                       |
+| `charging_point.program_start_sec`, `program_timeout_sec`, `error_timeout_sec` | 20, 300, 30     | s                               |
+| `charging_point.undock_timeout_sec`, `undock_distance`                         | 120, 0.0        | s, m                            |
+| `charge.state_topic`                                                           | `charge_state`  | under `robot.driver.namespace`  |
+
 ## Topics and services
 
 | Interface                                                                                                                              | Type                                               |                                                              |
@@ -510,6 +577,8 @@ UNDOCKING: hooks.stop_charge ─► hooks.release ─► back away undock.distan
 | `navigation/markers`, `navigation/route_markers`, `navigation/avoidance_markers`                                                       | `MarkerArray`                                      | RViz                                                         |
 | `docking/dock`, `docking/undock`, `docking/cancel`                                                                                     | `std_srvs/Trigger`                                 | dock and charge, stop charging and leave, stop               |
 | `docking/status`, `docking/goal`                                                                                                       | `DockingStatus` (latched), `PoseStamped`           | state, errors to the dock, attempt, charging; docked pose    |
+| docking at a charging point, in: `site/status`, `localization/pose`, `planner/status`, `<robot.driver.namespace>/charge_state`         | `std_msgs/String` (charge_state)                   | the point, the map pose, the robot's charging program        |
+| docking at a charging point, calls: `planner/go_to`, `planner/cancel`, `navigation/set_path`, `navigation/start`, `navigation/stop`    | `GoTo`, `SetPath`, `std_srvs/Trigger`              | navigation to the point (source `docking`)                   |
 
 Every name above is relative: it resolves under the node's namespace, so two robots with the
 stack in `/robot1` and `/robot2` do not hear each other. Only `/tf` and `/tf_static` stay global.
