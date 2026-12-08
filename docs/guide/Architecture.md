@@ -9,11 +9,11 @@ what reaches the driver.
 
 | Layer                  | Packages                                                              |
 | ---------------------- | --------------------------------------------------------------------- |
-| application            | the product's features (tours, inspection, ...), not part of Dharma   |
+| application            | the robot's own features (tours, inspection, ...), not part of Dharma |
 | navigation             | planner, route loader, path follower, reactive avoidance              |
 | world model            | occupancy grid, sites (map, fiducials, routes)                        |
 | estimation, perception | LiDAR-inertial odometry, localization (EKF), sector scans             |
-| robot                  | the robot driver (a product package) or dharma_sim                    |
+| robot                  | the robot driver (a vendor package) or dharma_sim                     |
 | safety (side)          | control mux: arbitration, envelope, protective field, e-stop; health  |
 | base                   | dharma_utils (profile, config, math, `DharmaNode`), dharma_interfaces |
 
@@ -22,7 +22,7 @@ what reaches the driver.
 ![Data flow](../diagrams/svg/dataflow.svg)
 
 The main topics are listed in [Topics and Services](Topics-and-Services.md). Names are relative;
-the product namespaces the driver (`/<ns>/cmd_vel`, `/<ns>/odom`, `/<ns>/battery`).
+the robot profile namespaces the driver (`/<ns>/cmd_vel`, `/<ns>/odom`, `/<ns>/battery`).
 
 ## Frames
 
@@ -56,7 +56,7 @@ perception and the jump limits of odometry and mapping all derive from it. See
 - Parameters are typed dataclasses: ranges, units and descriptions are declared once, validated
   at start and on every `ros2 param set`; safety values are read-only at runtime.
 - Algorithm families are plugins (`dharma.controllers`, `dharma.avoidance`,
-  `dharma_health.checks`): a product adds one without forking.
+  `dharma_health.checks`): an outside package adds one without forking.
 - Status messages are typed and latched (`OdometryStatus`, `LocalizationStatus`,
   `NavigationStatus`, `ControlStatus`, `HealthStatus`, ...), never JSON strings.
 

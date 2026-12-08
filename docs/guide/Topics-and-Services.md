@@ -1,7 +1,7 @@
 # Topics and Services
 
 All names are relative (the stack can run in a namespace); the robot driver's topics are
-namespaced by the product (`/<ns>/cmd_vel`, `/<ns>/odom`, `/<ns>/battery`). Status topics are
+namespaced by `robot.driver.namespace` (`/<ns>/cmd_vel`, `/<ns>/odom`, `/<ns>/battery`). Status topics are
 latched and typed (enum constants in `dharma_interfaces`). Each package README has the complete
 list; the manual's interfaces chapter lists every field of every message and service.
 

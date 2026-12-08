@@ -9,7 +9,7 @@ See [Safety](Safety.md).
 **Which robots does it support?**
 Any legged or wheeled base with velocity control (`omni`: vx, vy, wz; `diff`: vx, wz), a
 Livox Mid-360 (or any LiDAR as PointCloud2 with another LiDAR-inertial estimator) and an IMU.
-The robot is described by the [robot profile](Robot-Profile.md); the driver is a product package.
+The robot is described by the [robot profile](Robot-Profile.md); the driver is a vendor package.
 
 **Foxy, Humble or Jazzy?**
 All three. Every package is built and tested on each in CI. Foxy (Ubuntu 20.04, Python 3.8)
@@ -27,8 +27,8 @@ On purpose. The operator source must re-arm with neutral commands, and the follo
 `estop` pause until `navigation/resume`.
 
 **Can I use another controller or avoidance algorithm?**
-Yes, without forking: six controllers and four avoidance policies are built in, and a product
-registers its own through the `dharma.controllers` or `dharma.avoidance` entry point groups. See
+Yes, without forking: six controllers and four avoidance policies are built in, and an outside
+package registers its own through the `dharma.controllers` or `dharma.avoidance` entry point groups. See
 [Navigation](Navigation.md) and the manual's development chapter.
 
 **Can I use Nav2 instead?**

@@ -19,8 +19,8 @@ hero:
       text: Architecture
       link: /guide/architecture
     - theme: alt
-      text: New product
-      link: /guide/new-product
+      text: New robot
+      link: /guide/new-robot
 
 features:
   - icon: 🧭

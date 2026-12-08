@@ -31,7 +31,7 @@ rename; a torn pair is refused on load and the `.bak` pair is used).
 ## Map a new site
 
 ```bash
-ros2 launch robot_bringup robot.launch.py site:=lobby start_mapping:=true
+ros2 launch dharma_bringup robot.launch.py config:=<folder> site:=lobby start_mapping:=true
 # or, with the stack running:
 ros2 service call /mapping/start dharma_interfaces/srv/StartMapping "{site: lobby, reset: false}"
 ```

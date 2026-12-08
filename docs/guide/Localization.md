@@ -39,13 +39,13 @@ again.
 
 A site's map frame is the frame its tags were recorded in: a tag in view puts the robot back on
 that map wherever it starts. Any detector works that puts the tag frames under the camera optical
-frame on TF. The template turns them off (`fiducials: false` in `config/bringup.yaml`): a robot
+frame on TF. The example config folder turns them off (`fiducials: false` in `bringup.yaml`): a robot
 with a camera and tags sets it to `true`. The bringup's detector (`fiducials_detector:=aruco`) is
 dharma_perception's `aruco_detector_node` on the throttled camera: it detects only the tags the
 active site declares on `site/tags`, that is every tag of the site's `tags.json` with an `id`, a
 `family` (AprilTag or ArUco) and a `size` in metres. `fiducials_detector:=apriltag` starts
 `apriltag_ros` instead, which reads its tag table only at start: it publishes no site frames
-until the product's parameter file sets the `apriltag` node's `tag.ids`, `tag.frames` and
+until the robot's `stack.yaml` sets the `apriltag` node's `tag.ids`, `tag.frames` and
 `tag.sizes`, equal to the site's `tags.json` (the package defaults hold none). Both publish the
 same tag frames (an AprilTag gets the frame apriltag_ros gives it), so a site's tags file works
 with either.

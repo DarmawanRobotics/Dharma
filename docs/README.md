@@ -6,11 +6,11 @@ The same pages, with search and the PDFs, are the documentation site:
 [darmawanrobotics.github.io/Dharma](https://darmawanrobotics.github.io/Dharma/) (built from
 [site/](site/README.md)).
 
-| Read                                           |                                                                                                                                                                             |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [guide/](guide/README.md)                      | the guide: getting started, architecture, robot profile, topics, safety, localization, mapping, navigation, health, simulation, tuning, a new product, troubleshooting, FAQ |
-| [pdf/dharma_manual.pdf](pdf/dharma_manual.pdf) | the technical manual: architecture, every subsystem with its models and parameters, safety case, interfaces, development, traceability of every fixed defect                |
-| [pdf/dharma_paper.pdf](pdf/dharma_paper.pdf)   | the paper describing Dharma's methods and evaluation (IEEE conference format)                                                                                               |
+| Read                                           |                                                                                                                                                                           |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [guide/](guide/README.md)                      | the guide: getting started, architecture, robot profile, topics, safety, localization, mapping, navigation, health, simulation, tuning, a new robot, troubleshooting, FAQ |
+| [pdf/dharma_manual.pdf](pdf/dharma_manual.pdf) | the technical manual: architecture, every subsystem with its models and parameters, safety case, interfaces, development, traceability of every fixed defect              |
+| [pdf/dharma_paper.pdf](pdf/dharma_paper.pdf)   | the paper describing Dharma's methods and evaluation (IEEE conference format)                                                                                             |
 
 | Sources                |                                                                                 |
 | ---------------------- | ------------------------------------------------------------------------------- |
@@ -26,7 +26,7 @@ Start at [guide/README.md](guide/README.md): [Getting Started](guide/Getting-Sta
 [Localization](guide/Localization.md) · [Mapping and Sites](guide/Mapping-and-Sites.md) ·
 [Navigation](guide/Navigation.md) · [Health](guide/Health.md) ·
 [Simulation](guide/Simulation.md) · [Tuning](guide/Tuning.md) ·
-[New Product from Template](guide/New-Product-from-Template.md) ·
+[New Robot](guide/New-Robot.md) ·
 [Contributing](guide/Contributing.md) · [Troubleshooting](guide/Troubleshooting.md) ·
 [FAQ](guide/FAQ.md).
 
@@ -67,6 +67,4 @@ Needs a LaTeX installation with latexmk and IEEEtran; draw.io (`drawio`, headles
 `xvfb-run`) only to re-export the diagrams, or Docker with `DRAWIO_DOCKER=1` (the headless draw.io
 image). CI fails when a committed table, export or PDF is stale and uploads the PDFs it builds
 (see [CONTRIBUTING](../CONTRIBUTING.md#documentation)). Each package documents its own nodes, topics and
-parameters in its README. `scripts/init_project.py` removes the manual, the paper, the diagram
-sources, the PDFs and the guide from a product made from the template and replaces this index
-(`--keep-docs` keeps them).
+parameters in its README.

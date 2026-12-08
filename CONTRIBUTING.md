@@ -1,23 +1,23 @@
 # Contributing
 
-The conventions of this repository (the stack packages in `src/dharma`, the bringup) and of the
-products made from this template. The design behind them is in the [manual](docs/README.md).
+The conventions of this repository (the stack packages in `src/dharma`, the example robot config
+folder in `robots/example`, the scripts and the docs). The design behind them is in the [manual](docs/README.md).
 
 ## Code
 
-| Rule          |                                                                                                                                                                                                                                    |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Layout        | `<pkg>/core/` pure Python + numpy (no rclpy, messages, tf2, launch), `<pkg>/utils/` ROS-side helpers, thin `*_node.py` nodes; `config/<pkg>.yaml`, `launch/<pkg>.launch.py`, `test/unit`, `test/ros`, `test/test_style.py`         |
-| Size          | modules <= 300 lines, tests <= 400; ruff's complexity limits (12) are on: split, do not `noqa`                                                                                                                                     |
-| Families      | an abstract base in `base.py`, one implementation per file, a `dharma_utils.plugins.Registry` (open to entry points, so a product adds one without forking)                                                                        |
-| Nodes         | subclass `dharma_utils.ros.DharmaNode`, start with `run(MyNode)`; `declare_config` / `declare_robot`, `self.log`, `self.tf`, `every()`                                                                                             |
-| Robot         | nothing robot-specific in code: geometry, limits and frames come from the `robot.*` profile (`dharma_utils.robot.RobotProfile`)                                                                                                    |
-| Parameters    | dataclasses with `param(default, doc=, unit=, min=, max=)`, validated on start and on every `ros2 param set`; safety limits `live=False`; units in names (`_sec`, `_m`), radians inside                                            |
-| Style         | English, one-line docstrings on public API, type hints, frozen dataclasses, `Enum` states, no `print`, no bare `except`, no commented-out code                                                                                     |
-| Compatibility | ROS 2 Foxy, Humble and Jazzy, Python 3.8+ (`from __future__ import annotations`, no 3.9+ runtime features), numpy >= 1.17; distro differences only through `dharma_utils.ros`                                                      |
-| Interfaces    | relative topic names, typed latched status messages, separate `Trigger` services for safety actions (never a SetBool "true = on")                                                                                                  |
-| Launch        | `params_file`, `robot_params`, `use_sim_time`, `log_level`; parameters `[defaults, robot_params?, params_file?, {non-empty overrides}]`; no launch file includes another package's launch file (the product bringup composes them) |
-| Tests         | every fixed defect gets a regression test; ROS tests use unique node names and `rclpy.init()` / `try_shutdown()` per test; never name a module-level helper `setup` / `teardown`                                                   |
+| Rule          |                                                                                                                                                                                                                               |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Layout        | `<pkg>/core/` pure Python + numpy (no rclpy, messages, tf2, launch), `<pkg>/utils/` ROS-side helpers, thin `*_node.py` nodes; `config/<pkg>.yaml`, `launch/<pkg>.launch.py`, `test/unit`, `test/ros`, `test/test_style.py`    |
+| Size          | modules <= 300 lines, tests <= 400; ruff's complexity limits (12) are on: split, do not `noqa`                                                                                                                                |
+| Families      | an abstract base in `base.py`, one implementation per file, a `dharma_utils.plugins.Registry` (open to entry points, so an outside package adds one without forking)                                                          |
+| Nodes         | subclass `dharma_utils.ros.DharmaNode`, start with `run(MyNode)`; `declare_config` / `declare_robot`, `self.log`, `self.tf`, `every()`                                                                                        |
+| Robot         | nothing robot-specific in code: geometry, limits and frames come from the `robot.*` profile (`dharma_utils.robot.RobotProfile`)                                                                                               |
+| Parameters    | dataclasses with `param(default, doc=, unit=, min=, max=)`, validated on start and on every `ros2 param set`; safety limits `live=False`; units in names (`_sec`, `_m`), radians inside                                       |
+| Style         | English, one-line docstrings on public API, type hints, frozen dataclasses, `Enum` states, no `print`, no bare `except`, no commented-out code                                                                                |
+| Compatibility | ROS 2 Foxy, Humble and Jazzy, Python 3.8+ (`from __future__ import annotations`, no 3.9+ runtime features), numpy >= 1.17; distro differences only through `dharma_utils.ros`                                                 |
+| Interfaces    | relative topic names, typed latched status messages, separate `Trigger` services for safety actions (never a SetBool "true = on")                                                                                             |
+| Launch        | `params_file`, `robot_params`, `use_sim_time`, `log_level`; parameters `[defaults, robot_params?, params_file?, {non-empty overrides}]`; no launch file includes another package's launch file (dharma_bringup composes them) |
+| Tests         | every fixed defect gets a regression test; ROS tests use unique node names and `rclpy.init()` / `try_shutdown()` per test; never name a module-level helper `setup` / `teardown`                                              |
 
 Lint and format run through pre-commit, locally and in CI:
 
@@ -117,10 +117,11 @@ CHANGELOG and of every package CHANGELOG to `## [x.y.z] - date` under a new empt
 `## [Unreleased]`. It refuses a version that is not greater than the current one and a
 CHANGELOG with nothing under `[Unreleased]`; `--allow-empty dharma_rviz hub` releases those
 (folder name of the package, `hub` for the root) with a "no change" line. It commits and tags
-nothing; it prints the git commands. The template bringup keeps its own version: it is the
-product's.
+nothing; it prints the git commands.
 
-A product moves its copy of the stack to a release with `scripts/update_stack.sh vx.y.z`.
+A robot moves to a release by checking out its tag in the Dharma workspace and building it again
+([New Robot](docs/guide/New-Robot.md#3-the-dharma-workspace)); its config folder in dharma_robots
+has no version of the stack.
 
 The stack packages were separate repositories before; those are archived. Their old tags are kept
 here as `dharma_<repo>/vx.y.z`, their unmerged branches as `archive/dharma_<repo>/<branch>`.

@@ -80,7 +80,7 @@ Two ways to pass obstacles (`avoidance_mode`):
   `potential_field`, `follow_gap`) bends the command with a heading offset (rad) and a yaw-rate
   bias (rad/s), the same way in every controller; an obstacle inside the emergency cone stops.
 
-`off` passes nothing. The modes are plugins: a product adds its own (a local planner, for
+`off` passes nothing. The modes are plugins: an outside package adds its own (a local planner, for
 example) through the `dharma.avoidance_modes` entry point group, see the package README.
 
 A mode takes its parameters like a controller or a policy: its `Config` dataclass appears on
@@ -94,7 +94,7 @@ direction by the 360° safety scan with the footprint and the braking model.
 ## Docking and charging
 
 `docking_node` docks onto a charger marked by a fiducial tag. It runs with the bringup's
-`docking:=true`; the template turns it on for the simulator in `config/bringup.yaml`
+`docking:=true`; the example config folder turns it on for the simulator in `bringup.yaml`
 (`sim: {docking: true}`). The dock is the active site's tag with `"role": "dock"` in its
 `tags.json` ([Mapping and Sites](Mapping-and-Sites.md)): `docking_node` reads the site's tags on
 `site/tags` and docks onto that tag's TF frame, so a site switch changes the dock with the site.
@@ -151,6 +151,6 @@ distance it needs when it does not.
 ## Controllers
 
 `controller`: `holonomic` (default), `pure_pursuit`, `pid`, `lqr`, `stanley`, `mppi`. Each has
-its parameters under `<name>.*`; the controller can be switched at runtime. A product adds its
-own through the `dharma.controllers` entry point group (the manual's development chapter has a
+its parameters under `<name>.*`; the controller can be switched at runtime. An outside package adds
+its own through the `dharma.controllers` entry point group (the manual's development chapter has a
 complete example package).

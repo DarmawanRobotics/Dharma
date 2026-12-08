@@ -5,12 +5,12 @@ robot driver, the Livox Mid-360 with its IMU and FAST-LIO. It is kinematic (no G
 so the whole stack runs on a laptop and in CI.
 
 ```bash
-ros2 launch robot_bringup sim.launch.py rviz:=true                       # the stack on the simulator
-ros2 launch robot_bringup sim.launch.py scenario:=person_crossing rviz:=true
+ros2 launch dharma_bringup sim.launch.py config:=robots/example rviz:=true   # the stack on the simulator
+ros2 launch dharma_bringup sim.launch.py config:=robots/example scenario:=person_crossing rviz:=true
 ros2 launch dharma_sim sim.launch.py robot_params:=robot.yaml site:=mall_loop   # the simulator alone
 ```
 
-Without `robot_params:=`, `robot_bringup sim.launch.py` drives dharma_sim's simulated robot (its
+Without `robot_params:=`, `dharma_bringup sim.launch.py` drives dharma_sim's simulated robot (its
 `config/robot.yaml`: every measured field set for the simulated body), so the stack runs on the
 simulator before the real robot is measured. With `robot_params:=<your robot.yaml>` the
 simulator and the stack use your robot's body and limits.
@@ -48,9 +48,9 @@ the start pose). A site drawn before the tag was added keeps its old
 `tags.json`: delete the site to redraw it.
 
 There is no `/livox/lidar`: dharma_sim's `config/stack.yaml`, which `sim.launch.py` merges over
-the product's `config/stack.yaml`, switches perception to PointCloud2 input and health to
-`cloud_registered_body`. The bringup's `config/sim.yaml` (empty in the template) comes last: a
-product sets there what it changes on the simulator.
+the robot's `stack.yaml`, switches perception to PointCloud2 input and health to
+`cloud_registered_body`. The config folder's `sim.yaml` (empty in the example) comes last: a
+robot sets there what it changes on the simulator.
 
 ## Scenarios
 

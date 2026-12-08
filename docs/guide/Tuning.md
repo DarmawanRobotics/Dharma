@@ -18,15 +18,15 @@ In RViz (_Panels → Add New Panel → dharma_rviz/TuningPanel_): pick a node, *
 has focus). Ranges come from the node's descriptors, read-only parameters are disabled, and
 `controller`, `avoidance_mode` and `policy` show only the section of the selected
 implementation. **Save YAML** writes every shown value at full precision, ready for the
-product's parameter file.
+robot's `stack.yaml`.
 
 ## Where the values go
 
 Parameters are applied in this order, later wins:
 
 1. the package defaults (`config/<pkg>.yaml`, only what differs from the code);
-2. the robot profile (`robot_params`, e.g. `config/robot.yaml` of the bringup);
-3. the product's stack file (`config/stack.yaml`, per node) and `params_file`;
+2. the robot profile (`robot_params`, `robot.yaml` of the robot's config folder);
+3. the robot's stack file (`stack.yaml` of its config folder, per node) and `params_file`;
 4. non-empty launch arguments (an empty argument never overrides a file).
 
 The bringup reports sections that match no node (typos), and every node reports parameters it

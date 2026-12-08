@@ -21,7 +21,7 @@ export default {
         g('Architecture', 'guide/architecture', 'Architecture'),
         g('Robot-Profile', 'guide/robot-profile', 'Robot Profile'),
         g('Topics-and-Services', 'guide/topics-and-services', 'Topics and Services'),
-        g('New-Product-from-Template', 'guide/new-product', 'New Product from Template'),
+        g('New-Robot', 'guide/new-robot', 'New Robot'),
       ],
     },
     {
@@ -47,7 +47,7 @@ export default {
       text: 'Reference',
       items: [
         { src: 'README.md', dest: 'reference/hub', text: 'The hub repository' },
-        { src: 'src/robot_bringup/README.md', dest: 'reference/robot-bringup', text: 'robot_bringup' },
+        { src: 'src/dharma/system/dharma_bringup/README.md', dest: 'reference/dharma-bringup', text: 'dharma_bringup' },
         { src: 'experiments/README.md', dest: 'reference/experiments', text: 'Experiments' },
         { src: 'docs/README.md', dest: 'reference/documents', text: 'Documents' },
         g('Contributing', 'reference/contributing', 'Contributing'),

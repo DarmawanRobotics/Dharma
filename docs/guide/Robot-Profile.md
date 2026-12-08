@@ -1,8 +1,8 @@
 # Robot Profile
 
 The robot profile is the one description of the robot that every Dharma node reads
-(`dharma_utils.robot.RobotProfile`). A product passes it to every node from one file, usually
-`config/robot.yaml` of its bringup package. The numbers below are an example robot (the
+(`dharma_utils.robot.RobotProfile`). The bringup passes it to every node from one file,
+`robot.yaml` of the robot's config folder ([New Robot](New-Robot.md)). The numbers below are an example robot (the
 simulated robot of dharma_sim), not values to copy:
 
 ```yaml
@@ -47,12 +47,12 @@ must be measured on it:
 | `robot.limits.max_accel`                                                             | what the robot reaches with full payload                                   |
 | `robot.limits.max_decel`, `robot.limits.max_yaw_accel`, `robot.limits.reaction_time` | the brake test ([Measure the braking limits](#measure-the-braking-limits)) |
 
-The template has no value for them: its `config/robot.yaml` lists each one in a comment marked
+The example has no value for them: its `robots/example/robot.yaml` lists each one in a comment marked
 `# measured`, to be measured and written in.
 
 When one of them is missing from the robot file, the bringup does not launch (`robot.launch.py`,
 and `sim.launch.py` with `robot_params:=`): it stops with an error that names every missing field,
-so one launch lists all that is still to measure. The template's robot file
+so one launch lists all that is still to measure. The example's robot file
 alone therefore does not launch. Without `robot_params:=`, `sim.launch.py` uses the
 simulated robot of dharma_sim (its `config/robot.yaml`, every field measured for the simulated
 body), so the simulator runs before the real robot is measured. Started without the bringup (its
@@ -85,10 +85,9 @@ wall in a narrow corridor.
 ## Measure the braking limits
 
 `max_decel`, `max_yaw_accel` and `reaction_time` bound every speed limit in the stack. The
-template has no value for them: measure them on the robot, in the worst case (slippery
+example has no value for them: measure them on the robot, in the worst case (slippery
 floor, full payload, low battery), before it drives on its own. `scripts/brake_test.py` does
-it; a product made from the template has the script too. Run it from the workspace, with ROS
-sourced:
+it. Run it from the Dharma workspace, with ROS sourced:
 
 1. Open, flat area of at least three stopping distances; people kept away; hardware e-stop at
    hand; bringup running. The bringup needs every measured field, so write first, cautious
@@ -123,10 +122,10 @@ check the analysis. The manual (chapter 3) has the full procedure and an example
 ## Sensors, odometry and driver
 
 The same `robot:` block describes the robot's inputs: the driver's namespace and topics, the
-LiDAR and every IMU by name, and where odometry comes from. The template's `config/robot.yaml`
-names no vendor: a `pointcloud2` LiDAR whose `topic` and `frame` the product writes in (empty,
+LiDAR and every IMU by name, and where odometry comes from. The example's `robot.yaml`
+names no vendor: a `pointcloud2` LiDAR whose `topic` and `frame` the robot writes in (empty,
 they stop `robot.launch.py`, naming them), no IMU, and `external` odometry whose
-`rate_hz`, `world_frame`, `body_frame` and `topic` (empty: the driver's `odom_topic`) the product
+`rate_hz`, `world_frame`, `body_frame` and `topic` (empty: the driver's `odom_topic`) the robot
 writes in (empty, they stop `robot.launch.py`, naming them: see
 [Unwatched odometry](#unwatched-odometry)). The example below is a robot with one Livox
 Mid-360 and FAST-LIO, the driver under `/robot`; that robot needs Livox-SDK2 and the packages of
@@ -252,8 +251,8 @@ Both launch files take the driver topics from `robot.driver`: the control mux pu
 `cmd_vel_topic`, navigation reads `battery_topic` and `odom_topic`, the odometry monitor
 `odom_topic`, health watches `battery_topic`, and `robot_driver` is started with
 `namespace:=<driver.namespace>`. The namespace lives in this file only: a set `robot_ns`
-argument, `ROBOT_NS` or a `robot_ns` key in `config/bringup.yaml` replaces `driver.namespace`,
-so the template's `config/bringup.yaml` and its service environment (`scripts/provision.sh`) set
+argument, `ROBOT_NS` or a `robot_ns` key in `bringup.yaml` replaces `driver.namespace`,
+so the example's `bringup.yaml` and the service environment (`scripts/provision.sh`) set
 none. Relative topics move with a replaced namespace, and every node and the simulator get a
 robot file with that namespace, so nodes that read `robot.driver` (health's driver check) agree.
 An empty `cmd_vel_topic` stops the launch. An empty `odom_topic` or `battery_topic` means none:
@@ -265,7 +264,7 @@ differs from `odometry.method` (empty equals `external`).
 `TwistStamped`, as the file says.
 
 Robots with two RoboSense Airy or three Livox Mid-360 (each merged into one topic by a node of
-the robot) or one Ouster are described in `src/robot_bringup/test/unit/data/`. The Livox driver
+the robot) or one Ouster are described in `src/dharma/system/dharma_bringup/test/unit/data/`. The Livox driver
 does not merge: with `multi_topic:=0` it puts every sensor's scans and IMU on the shared
 `livox/lidar` and `livox/imu`, so the example runs it with `multi_topic:=1` (`livox/lidar_<ip>`,
 `livox/imu_<ip>`) and merges the scans on the robot.

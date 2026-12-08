@@ -19,8 +19,8 @@ npm run build     # .vitepress/dist; DOCS_BASE=/<repo>/ for the Pages path
 | `.vitepress/config.mts`      | the VitePress configuration built from `site.config.mjs` (generic)                                   |
 | `.vitepress/theme/style.css` | the shared look: figures, numbered guides, home cards                                                |
 
-`scripts/sync.mjs`, `.vitepress/` and the workflow are the same in every product made from this
-template; a product changes `site.config.mjs`, `index.md` and `public/`. Links between listed
+`scripts/sync.mjs`, `.vitepress/` and the workflow are generic: another repository that copies
+them changes only `site.config.mjs`, `index.md` and `public/`. Links between listed
 pages become site links, links to other files of the repository go to GitHub, and a page edited
 on the site opens its source file.
 

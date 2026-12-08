@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to the Dharma template. Format: [Keep a Changelog](https://keepachangelog.com),
+All notable changes to the Dharma hub. Format: [Keep a Changelog](https://keepachangelog.com),
 versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
@@ -44,6 +44,25 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- **BREAKING** A robot runs the Dharma stack as released, with one config folder of its own; the
+  hub is no longer a GitHub template. The hub did three jobs (the stack, the dev tooling and the
+  template a product started from), and every product copied the composition: its own bringup
+  package, a copy of the stack in `src/dharma` and `scripts/update_stack.sh` to move it. Now a
+  robot builds the hub at a release tag in its own workspace, keeps the vendor's packages
+  (driver, LiDAR driver, URDF) in another, and has one config folder (`robot.yaml`,
+  `bringup.yaml`, `stack.yaml`, `sim.yaml`, `sites/`) in the private repository dharma_robots.
+  `ros2 launch dharma_bringup robot.launch.py config:=<folder>` and `sim.launch.py
+config:=<folder>` take the folder (default `DHARMA_ROBOT_CONFIG`; `scripts/setup.sh install
+service` writes it to `/etc/<service>/robot.env`). `robots/example` is the example folder,
+  `scripts/new_robot.py <name> --namespace <ns>` writes a new one from it and
+  `scripts/check_robot.py <folder>` checks one (exit 0 or 1; the CI of dharma_robots runs it).
+  `src/robot_bringup`, `scripts/init_project.py` and `scripts/update_stack.sh` are removed.
+  Migration: a product made from the template keeps working with its own copy; to move it, put
+  its `config/*.yaml` into a folder of dharma_robots, build Dharma from a release tag, launch
+  `dharma_bringup` with `config:=<folder>`, and drop its bringup package, its `src/dharma` copy
+  and `update_stack.sh`. Docs: [New Robot](docs/guide/New-Robot.md) (was New Product from
+  Template), README, Getting Started, Robot Profile, Simulation, the manual's development chapter.
+
 - `experiments/common/stack.py` finds the packages in `$DHARMA_SRC` and the layer folders of
   `src/dharma` only, no longer in a flat `src/dharma` or next to the hub (the layouts of the
   separate repositories).
@@ -74,7 +93,7 @@ versions follow [SemVer](https://semver.org).
   it watches no odometry (no topic, or a rate of 0). `sim.launch.py` is unchanged: dharma_sim
   supplies the odometry. Migration: write the estimator's rate, frames and (unless it is the
   driver's) topic into `config/robot.yaml`, or set `watch: false`. Docs: Robot Profile
-  (Unwatched odometry), Health, New Product from Template.
+  (Unwatched odometry), Health, New Robot.
 - The stack is in this repository: the 13 stack repositories (`dharma_utils`, `dharma_interfaces`,
   `dharma_odometry`, `dharma_localization`, `dharma_mapping`, `dharma_perception`,
   `dharma_navigation`, `dharma_health`, `dharma_bringup`, `dharma_console`, `dharma_bridge`,

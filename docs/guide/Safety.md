@@ -74,7 +74,7 @@ A scan that says nothing is never read as free:
   scan allows no motion at all, so an operator cannot drive a robot that sees nothing until
   perception sees again;
 - REMOTE obstacle avoidance is a per-robot switch: `field.in_remote` of `control_mux_node`
-  (default true, set in the product's `config/stack.yaml`, changeable while the mux runs). Set
+  (default true, set in the robot's `stack.yaml`, changeable while the mux runs). Set
   it to false only on robots without rear coverage, which could otherwise not back up or turn in
   REMOTE. Off, REMOTE ignores the safety scan (obstacles and sectors without data); the e-stop
   and the speed limits stay, a stale or blind scan still caps the creep speed, and AUTO is

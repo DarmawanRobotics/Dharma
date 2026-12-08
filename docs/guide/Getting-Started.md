@@ -62,7 +62,7 @@ TIME_SERVERS=<server> TIME_ALLOW=<subnet> LIDAR_IP=<ip> scripts/setup.sh install
 ## 2. Run on the simulator
 
 ```bash
-ros2 launch robot_bringup sim.launch.py rviz:=true
+ros2 launch dharma_bringup sim.launch.py config:=robots/example rviz:=true
 ```
 
 This starts [dharma_sim](Simulation.md) (a kinematic robot with a simulated Mid-360 and drifting
@@ -103,11 +103,11 @@ ros2 topic pub --once /sim/obstacles geometry_msgs/msg/PoseArray "{poses: [{posi
 
 ## 3. On a robot
 
-1. Make a product from the template and fill in the robot profile:
-   [New Product from Template](New-Product-from-Template.md), [Robot Profile](Robot-Profile.md).
+1. Make the robot's config folder and fill in the robot profile:
+   [New Robot](New-Robot.md), [Robot Profile](Robot-Profile.md).
 2. Measure the braking limits ([Robot Profile](Robot-Profile.md#measure-the-braking-limits)).
 3. Map the site, record its tags, teach routes: [Mapping and Sites](Mapping-and-Sites.md).
-4. `ros2 launch robot_bringup robot.launch.py site:=<site>`.
+4. `ros2 launch dharma_bringup robot.launch.py config:=<folder> site:=<site>`.
 
 Keep a hardware e-stop at hand: Dharma's safety layer is a software channel, see
 [Safety](Safety.md).

@@ -35,8 +35,8 @@ ros2 run rqt_robot_monitor rqt_robot_monitor
   clock offset of the source (`camera_init->body 1.8 s old, steady (source clock offset?)`),
   varying ages mean load, a stamp that stops advancing a stopped publisher. See
   [Troubleshooting](Troubleshooting.md).
-- **Clock.** `clock:ntp` runs with `clock.enabled: true`, which the template's
-  `config/stack.yaml` sets on the robot (dharma_sim's `config/stack.yaml` turns it off). It needs chrony:
+- **Clock.** `clock:ntp` runs with `clock.enabled: true`, which the example
+  `robots/example/stack.yaml` sets on the robot (dharma_sim's `config/stack.yaml` turns it off). It needs chrony:
   `scripts/setup.sh install timesync` (and `ptp` for the LiDAR), see
   [Time synchronisation](Troubleshooting.md#time-synchronisation).
 - **Thermal zones** are read only when their type matches `system.thermal_zones` (CPU, GPU,
@@ -93,8 +93,8 @@ protective field and the e-stop never depend on it.
 
 ## Configure
 
-The bringup adds the described sensors; the product sets what else to watch, e.g. in its stack
-file:
+The bringup adds the described sensors; the robot sets what else to watch, e.g. in the
+`stack.yaml` of its config folder:
 
 ```yaml
 /**/health_monitor_node:

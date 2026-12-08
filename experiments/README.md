@@ -2,7 +2,7 @@
 
 The experiments behind Section VI of the paper (`docs/paper/sections/evaluation.tex`). E1-E5
 close the loop over the **pure cores** of the stack at the node rates, without ROS; one
-end-to-end check drives the real nodes of `robot_bringup sim.launch.py`.
+end-to-end check drives the real nodes of `dharma_bringup sim.launch.py` (with `robots/example`).
 
 | Experiment           | Script               | Measures                                                                                                                                                    | Seeds x conditions                     | Runtime (2 CPUs) |
 | -------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ---------------- |
@@ -143,7 +143,7 @@ Build the stack in a workspace (see the bringup README), source ROS, then:
 experiments/e2e/run.sh <workspace> [runs]   # launch, drive, stop; one row per run
 ```
 
-Each run starts `ros2 launch robot_bringup sim.launch.py` and `e2e/drive_route.py`. It waits until localization is up from a tag (`patrol_start`, in view of
+Each run starts `ros2 launch dharma_bringup sim.launch.py config:=robots/example` and `e2e/drive_route.py`. It waits until localization is up from a tag (`patrol_start`, in view of
 the start pose; the bringup sends no true pose), places two standing people on the mall
 route (`sim/obstacles`, the simulator's default radius 0.25 m and height 1.7 m), loads the site's
 route (`navigation/load_path`), starts navigation and records the true pose (`sim/ground_truth`),

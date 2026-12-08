@@ -49,7 +49,7 @@ PYTHONPATH=$PWD python -m pytest -q test/unit    # fast, from a package director
 
 SemVer with a Keep a Changelog `CHANGELOG.md` in the root and in every package; the stack moves
 together (0.1 -> 0.2 was a breaking release of every package). A release is one tag of the hub;
-products move their `src/dharma` to it with `scripts/update_stack.sh <tag>`.
+a robot moves to it by building its Dharma workspace at that tag ([New Robot](New-Robot.md)).
 
 ## Documentation
 
