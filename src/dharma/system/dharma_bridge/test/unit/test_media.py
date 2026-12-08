@@ -5,10 +5,12 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import time
 
 import pytest
 
 from dharma_bridge.core.streams import MIN_FPS
+from dharma_bridge.utils import media
 from dharma_bridge.utils.media import NICE, STALL_SEC, STOP_SEC, Feed, JpegFeed, Source, popen
 from dharma_utils.testing import wait_for
 
@@ -21,6 +23,7 @@ URL = f'rtsp://viewer:{TOKEN}@cams:8554/video4'
 UNAUTHORIZED = 'Server returned 401 Unauthorized (authorization failed)'
 # a stand-in for ffmpeg: one JPEG on its output, then nothing until it is stopped
 SCRIPT = f'import sys, time\nsys.stdout.buffer.write({NEW!r})\nsys.stdout.flush()\ntime.sleep(30)'
+STUBBORN = f'import signal\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\n{SCRIPT}'
 
 
 class FakeProcess:
@@ -247,3 +250,24 @@ def test_popen_runs_a_niced_process_that_close_ends(log):
     finally:
         feed.close()
     assert started[0].returncode is not None
+
+
+def test_close_waits_once_for_all_lingering_processes(log, monkeypatch):
+    monkeypatch.setattr(media, 'STOP_SEC', 0.5)
+    started = []
+
+    def spawn(argv):
+        started.append(popen(argv))
+        return started[-1]
+
+    feed = JpegFeed(lambda source: [sys.executable, '-c', STUBBORN], log, spawn=spawn)
+    try:
+        for source in (FRONT, REAR, Source('rear', 'video0', 4.0)):  # each ignores SIGTERM
+            feed.want(source)
+            assert settle(feed, 0.0, lambda: feed.state is Feed.STREAMING)
+    finally:
+        begin = time.monotonic()
+        feed.close()
+        took = time.monotonic() - begin
+    assert [process.returncode for process in started] == [-9, -9, -9]
+    assert took < 2 * media.STOP_SEC  # one wait for the three, not one each

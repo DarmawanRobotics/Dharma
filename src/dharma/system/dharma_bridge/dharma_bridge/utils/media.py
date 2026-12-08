@@ -9,6 +9,7 @@ import math
 import os
 import subprocess
 import threading
+import time
 
 from dharma_bridge.core.video import JpegSplitter, redact
 
@@ -148,16 +149,19 @@ class JpegFeed:
             self._start(now)
 
     def close(self):
-        """Stop ffmpeg and wait for it to end (node shutdown)."""
+        """Stop ffmpeg and wait for its end: STOP_SEC in all, then SIGKILL (node shutdown)."""
         self.wanted = self._source = None
         if self._reader is not None:
             self._stop(self._reader.process, 0.0)
             self._reader = None
+        deadline = time.monotonic() + STOP_SEC  # one deadline for all, not STOP_SEC each
         for process, _ in self._stopping:
-            try:
-                process.wait(STOP_SEC)
-            except subprocess.TimeoutExpired:
-                process.kill()
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.wait(max(0.0, deadline - time.monotonic()))
+        for process, _ in self._stopping:
+            if process.poll() is None:
+                with contextlib.suppress(OSError):
+                    process.kill()
                 process.wait()
         self._stopping = []
 
