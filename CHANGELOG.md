@@ -38,8 +38,9 @@ versions follow [SemVer](https://semver.org).
 - dharma_bridge stands down while the robot's own auto-charge runs: with
   `drive.charge_state_topic` (the driver's `charge_state`; empty by default, other robots
   unchanged) it drops the sticks, pauses navigation once, refuses `nav_start` and `nav_resume`,
-  and reports the field `off` and the task as `charge` while the charge state is not `idle`. The
-  driver contract says what a driver does meanwhile.
+  and reports the field `off` and the task as `charge` while the charge state is not `idle`; the
+  handheld's `estop` then also calls the driver's `emergency_stop`, the one stop that reaches the
+  robot. The driver contract says what a driver does meanwhile.
 
 ### Changed
 

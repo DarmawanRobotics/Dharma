@@ -12,8 +12,10 @@ follow [SemVer](https://semver.org).
   `charge_state`. While it is not `idle` the bridge stands down: sticks are dropped,
   `navigation/pause` is called once when the task begins (with or without a session),
   `nav_start` and `nav_resume` are refused (`the robot's charge task runs (<state>)`), the
-  state's `field` is `off`, and the new state field `charge` names the task. The log says when a
-  task begins and ends.
+  state's `field` is `off`, and the new state field `charge` names the task. `estop` then also
+  calls `<robot.driver.namespace>/emergency_stop` after Dharma's e-stop and answers with its
+  result (the driver forwards nothing during the task, zeros neither). The log says when a task
+  begins and ends.
 - Robot commands: the parameter `commands.robot_commands` (string array, default `[]`) lists the
   robot driver's own `std_srvs/Trigger` services (`stand_up`, `sit_down`, gaits, ...), sent in
   the welcome as `robot_commands`. The new command `robot_command {name}` calls

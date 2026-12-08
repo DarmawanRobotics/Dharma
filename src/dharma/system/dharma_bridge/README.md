@@ -338,13 +338,19 @@ name is under `robot.driver.namespace`) and stands down while it is not `idle` (
   route then waits for `nav_resume`;
 - the state's `field` is `off`: the protective field gates nothing while the robot's own program
   drives, so the dock's walls show no `stop` or `limited` in the app; `charge` names the task;
-- `estop`, `set_mode` and `robot_command` are unchanged (the driver refuses what would break the
-  task; its `emergency_stop` and `undock` pass).
+- `estop` also calls the driver's `emergency_stop` (below); `set_mode` and `robot_command` are
+  unchanged (the driver refuses what would break the task; its `emergency_stop` and `undock`
+  pass).
 
-`estop` stops Dharma's commands, but the robot's own program does not stop on them: the driver
-forwards no `cmd_vel` meanwhile, and the S10's task went on with zeros before that as well. To
-stop the robot during the task use the driver's `emergency_stop` (`robot_command`; it ends the
-task in an error) or the hardware e-stop.
+Dharma's e-stop stops Dharma's commands, but the robot's own program does not stop on them: the
+driver forwards no `cmd_vel` meanwhile, zeros neither. So while `charge_state` is not `idle`,
+`estop` does what the robot command `emergency_stop` does: Dharma's e-stop first, unanswered,
+then `<robot.driver.namespace>/emergency_stop` (a service of every driver, listed in
+`commands.robot_commands` or not), whose answer is the command's. The driver's soft stop stops
+the robot and ends the task in an error (the S10: `Charge` 4, cleared with the vendor remote or
+app). A missing or silent driver makes the answer negative: then only the hardware e-stop stops
+the robot. Until the first `charge_state` that is not `idle` (the robot's next status report
+after `dock`) `estop` is Dharma's alone.
 
 The log says when a task begins and when it ends. Empty (the default) reads nothing and changes
 nothing. The robot folder's `stack.yaml` sets it for a robot whose driver publishes
@@ -365,7 +371,8 @@ the reason `<drive.source>` on `control/estop_request`, and answers "running". W
 The answer is positive only once `control/status.estop` is true, negative
 (`e-stop not confirmed by control/status`) after 1 s. When the session ends first (STOPDT, an
 app restart that replaces it), the e-stop still runs to its end, engage call included; only its
-answer is dropped.
+answer is dropped. While the robot's own charge task runs the driver's `emergency_stop` is
+called too and answers `estop` ([Charging](#charging)).
 
 `estop_release` releases only the bridge's own e-stop: it calls `control/estop/release` only
 when every reason in `control/status.estop_reasons` is `<drive.source>`. Any other reason (the

@@ -6,7 +6,7 @@ from geometry_msgs.msg import Twist
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
 
-from dharma_bridge.core.charge import charge_refusal
+from dharma_bridge.core.charge import charge_refusal, charge_task
 from dharma_bridge.core.commands import Ledger
 from dharma_bridge.core.drive import ZERO, mode_refusal
 from dharma_bridge.core.estop import DONE, ENGAGE, FAILED, EstopJob, release_refusal
@@ -184,6 +184,15 @@ class Commands:
     # estop --------------------------------------------------------------------------------
 
     def _estop(self, command, now: float):
+        if charge_task(self._inputs.charge):
+            # the driver forwards nothing while the robot's own charge task drives, zeros neither:
+            # its emergency_stop is the one stop that reaches the robot (it ends the task)
+            self._node.log.warning(
+                "e-stop during the robot's charge task: the driver's emergency_stop too",
+                charge=self._inputs.charge,
+            )
+            self.robot.emergency_stop(command.id, now)
+            return
         self.zero()
         self._estop_pub.publish(String(data=self.source))
         self._node.log.error('E-STOP requested by the handheld', id=command.id)

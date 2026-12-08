@@ -40,15 +40,23 @@ class RobotCommands:
         """Return True for the listed emergency_stop: accepted while control/status is stale."""
         return DRIVER_ESTOP in self.names and command.args.get('name') == DRIVER_ESTOP
 
+    def emergency_stop(self, cid: int, now: float, data=None):
+        """Request Dharma's e-stop, then call the driver's emergency_stop: it answers cid."""
+        self._commands.estop_alongside(cid, now)  # never instead of Dharma's own e-stop
+        self._call(cid, DRIVER_ESTOP, now, data)
+
     def _run(self, command, now: float):
         name = command.args.get('name')
         refusal = robot_command_refusal(name, self.names)
         if refusal is not None:
             self._commands.finish(command.id, False, refusal)
-            return
-        if name == DRIVER_ESTOP:  # never instead of Dharma's own e-stop: both, Dharma's first
-            self._commands.estop_alongside(command.id, now)
+        elif name == DRIVER_ESTOP:
+            self.emergency_stop(command.id, now, {'name': name})
+        else:
+            self._call(command.id, name, now, {'name': name})
+
+    def _call(self, cid: int, name: str, now: float, data):
         service = self.service(name)
-        self._log.info('robot_command', name=name, service=service, id=command.id)
+        self._log.info('robot_command', name=name, service=service, id=cid)
         step = Step(Trigger, service, Trigger.Request())
-        self._commands.chain(command.id, [step], now, {'name': name}, timeout=self._timeout)
+        self._commands.chain(cid, [step], now, data, timeout=self._timeout)

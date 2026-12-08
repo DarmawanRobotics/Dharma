@@ -104,7 +104,8 @@ braking model. See [Navigation](Navigation.md).
 - **The robot's own auto-charge** (the S10's docking, charging and exit) runs outside this
   pipeline: while `charge_state` is not `idle` the driver forwards no command and dharma_bridge
   stands down ([Driver Contract](Driver-Contract.md#services)), so Dharma's e-stop does not stop
-  the robot then. The driver's `emergency_stop` and the hardware e-stop do; the vendor's task
-  stops for the obstacles it sees by itself. Keep people out of the dock's room.
+  the robot then. The driver's `emergency_stop` and the hardware e-stop do, and the handheld's
+  e-stop calls `emergency_stop` too then (it ends the task); the vendor's task stops for the
+  obstacles it sees by itself. Keep people out of the dock's room.
 
 The manual's safety case lists every hazard, its mitigation and the test that verifies it.

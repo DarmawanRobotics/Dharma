@@ -60,7 +60,8 @@ that says why (no link, no control, wrong state).
 vendor's task drives then, and anything else that moves the robot breaks it: the driver forwards
 no `cmd_vel` (zeros neither), takes no control and refuses the other motion services, while
 `emergency_stop` and `undock` always pass (s10_ros2 also waits a few seconds after `idle`).
-dharma_bridge stands down for that time when its `drive.charge_state_topic` names the topic
+dharma_bridge stands down for that time when its `drive.charge_state_topic` names the topic, and
+the handheld's `estop` then calls `emergency_stop` too
 ([dharma_bridge, Charging](../../src/dharma/system/dharma_bridge/README.md#charging)).
 
 DharmaController calls a driver service through dharma_bridge only, as the command

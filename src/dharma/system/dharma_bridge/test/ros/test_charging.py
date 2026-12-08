@@ -1,4 +1,4 @@
-"""The robot's own charge task: sticks dropped, navigation paused, field off, routes wait."""
+"""The robot's own charge task: sticks dropped, navigation paused, field off, e-stop reaches it."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import pytest
 from rclpy.parameter import Parameter
 from rig import FakeMux, FakeNavigation, Rig
 from std_msgs.msg import String
+from std_srvs.srv import Trigger
 
 from dharma_bridge.core.elements import decode_json
 from dharma_utils.ros import LATCHED
@@ -33,6 +34,22 @@ class Charging:
 
     def say(self, state: str):
         self.pub.publish(String(data=state))
+
+    def driver(self) -> list:
+        """Serve the driver's emergency_stop; return its calls once the bridge sees it."""
+        calls: list = []
+
+        def answer(_request, response):
+            calls.append('emergency_stop')
+            response.success, response.message = True, 'soft emergency stop'
+            return response
+
+        service = f'{self.rig.ns}_dog/emergency_stop'
+        with self.rig.paused():
+            self.rig.helper.create_service(Trigger, service, answer)
+        names = self.rig.node.get_service_names_and_types
+        assert wait_for(lambda: any(n == service for n, _ in names()), 3.0)
+        return calls
 
 
 @pytest.fixture
@@ -108,3 +125,51 @@ def test_without_the_topic_nothing_changes(rig):
     pad, _ = rig.connect()
     state = rig.state(pad, where=lambda s: s['control'] == 'ok')
     assert 'charge' not in state and state['field'] == 'clear'
+
+
+def test_estop_calls_the_driver_emergency_stop_while_the_task_runs(charging):
+    # the driver forwards no cmd_vel then, zeros neither: Dharma's e-stop alone would answer
+    # 'e-stop engaged' while the robot's own program moves it
+    rig = charging.rig
+    mux = FakeMux(rig)
+    stops = charging.driver()
+    pad, _ = rig.connect()
+    charging.say('undocking')
+    rig.state(pad, where=lambda s: s.get('charge') == 'undocking')
+    assert run(rig, pad, 1, 'estop') == (True, 'soft emergency stop')
+    assert stops == ['emergency_stop']
+    assert wait_for(lambda: mux.requests == ['handheld'], 1.0), "no request of Dharma's e-stop"
+    assert rig.state(pad, where=lambda s: s['estop'])['charge'] == 'undocking'
+
+
+def test_estop_leaves_the_driver_alone_without_a_task(charging):
+    rig = charging.rig
+    mux = FakeMux(rig)
+    stops = charging.driver()
+    pad, _ = rig.connect()
+    charging.say('idle')
+    rig.state(pad, where=lambda s: s.get('charge') == 'idle')
+    assert run(rig, pad, 1, 'estop') == (True, 'e-stop engaged')
+    assert stops == [] and mux.requests == ['handheld']
+
+
+def test_estop_without_the_driver_service_is_negative_while_the_task_runs(charging):
+    rig = charging.rig
+    mux = FakeMux(rig)
+    pad, _ = rig.connect()
+    charging.say('charging')
+    rig.state(pad, where=lambda s: s.get('charge') == 'charging')
+    service = f'{rig.ns}_dog/emergency_stop'
+    assert run(rig, pad, 1, 'estop') == (False, f'{service} is not available')
+    assert wait_for(lambda: mux.requests == ['handheld'], 1.0), "Dharma's e-stop all the same"
+
+
+def test_estop_reaches_the_driver_without_control_status(charging):
+    rig = charging.rig
+    stops = charging.driver()
+    pad, _ = rig.connect()
+    charging.say('docking')
+    rig.state(pad, where=lambda s: s.get('charge') == 'docking' and s['control'] == 'unknown')
+    assert run(rig, pad, 1, 'estop') == (True, 'soft emergency stop')
+    assert stops == ['emergency_stop']
+    assert wait_for(lambda: rig.remote_cmd.messages, 1.0), 'no zero command'
