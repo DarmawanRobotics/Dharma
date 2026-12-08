@@ -13,6 +13,12 @@ versions follow [SemVer](https://semver.org).
 - `ros.convert.parameter_number(value)` (a double or integer `ParameterValue` as a float, else
   `None`) and `ros.convert.response_success(response)` (`(success, message)` of a Trigger-like
   answer), for the nodes that read other nodes' parameters and services.
+- `safety.blind`: the unseen-sector check the follower's guard and the mux's field (AUTO)
+  both ran on their own copies: `brakes_into(footprint, limits, cmd, points, turn_margin)`
+  (braking on the arc of cmd takes the body into points without data), `unseen_points`,
+  `arc_poses`, `BlindConfig` (`blind.turn_margin_m`) and `TURN_MARGIN_M`. Same decisions as
+  before on both sides (dharma_navigation's `test_blind_shared.py` compares the follower's former
+  code on a grid of commands).
 - `robot.odometry.watch` (bool, default `true`): `false` declares that the robot runs with its
   odometry unwatched, an explicit opt-out the bringup and health read (dharma_bringup lets
   `robot.launch.py` start without the odometry rate, frames and topic; dharma_health reports

@@ -6,11 +6,12 @@ from dataclasses import dataclass, replace
 import math
 
 from dharma_control.core.command import ZERO, Command, speed_ratio
-from dharma_control.core.config import TURN_MARGIN_M, FieldConfig, MuxConfig
+from dharma_control.core.config import FieldConfig, MuxConfig
 from dharma_control.core.envelope import Envelope, HealthLimit
 from dharma_control.core.field import FieldResult, FieldState, ProtectiveField
 from dharma_control.core.scan import ScanData, ScanMonitor, ScanView
 from dharma_utils.robot import RobotProfile
+from dharma_utils.safety import TURN_MARGIN_M
 
 
 @dataclass(frozen=True)

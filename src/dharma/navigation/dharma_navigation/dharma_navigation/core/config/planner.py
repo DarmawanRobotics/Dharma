@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from dharma_navigation.core.config.blind import BlindConfig
 from dharma_utils.config import nested, param
+from dharma_utils.safety import BlindConfig
 
 
 @dataclass(frozen=True)

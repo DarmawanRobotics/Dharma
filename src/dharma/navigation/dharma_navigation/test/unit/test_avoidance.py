@@ -10,9 +10,10 @@ import pytest
 from dharma_navigation.core.avoidance import POLICIES, AvoidanceOut, AvoidanceShared
 from dharma_navigation.core.avoidance.smoothing import AsymmetricSmoother
 from dharma_navigation.core.config.avoidance import AvoidanceConfig
-from dharma_navigation.core.scan import SectorScanData, body_extent
+from dharma_navigation.core.scan import SectorScanData
 from dharma_utils.config import ConfigError, build, entries
 from dharma_utils.robot import Footprint, Limits, RobotProfile
+from dharma_utils.safety.blind import body_edge as body_extent
 
 N, ANGLE_MIN = 32, -math.pi / 2
 INC = math.pi / N

@@ -5,11 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from dharma_navigation.core.avoidance_modes import AVOIDANCE_MODES
-from dharma_navigation.core.config.blind import BlindConfig
 from dharma_navigation.core.config.loader import ProcessingConfig
 from dharma_navigation.core.config.shift import BacktrackConfig, DetourConfig, PathShiftConfig
 from dharma_navigation.core.controllers import CONTROLLERS
 from dharma_utils.config import nested, param
+from dharma_utils.safety import BlindConfig
 
 
 @dataclass(frozen=True)

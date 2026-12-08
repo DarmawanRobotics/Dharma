@@ -8,21 +8,9 @@ import numpy as np
 
 from dharma_control.core.command import Command
 from dharma_utils.robot import Footprint, Limits
-from dharma_utils.safety import ALLOWANCE_M
+from dharma_utils.safety import ALLOWANCE_M, arc_poses
 
 EPS = 1e-9
-
-
-def arc_poses(cmd: Command, u: np.ndarray) -> np.ndarray:
-    """Return (K, 3) poses (x, y, yaw) reached with the constant twist after each u (s)."""
-    u = np.asarray(u, dtype=float)
-    theta = cmd.wz * u
-    if abs(cmd.wz) <= EPS:
-        return np.column_stack((cmd.vx * u, cmd.vy * u, theta))
-    sin, one_minus_cos = np.sin(theta), 1.0 - np.cos(theta)
-    x = (cmd.vx * sin - cmd.vy * one_minus_cos) / cmd.wz
-    y = (cmd.vx * one_minus_cos + cmd.vy * sin) / cmd.wz
-    return np.column_stack((x, y, theta))
 
 
 def box_distances(

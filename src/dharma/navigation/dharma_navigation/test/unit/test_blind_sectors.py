@@ -9,12 +9,12 @@ import pytest
 from rig import ROBOT, Rig, S, darken, is_zero, sector_scan
 from sim import noisy_route, route_of, straight_route
 
-from dharma_navigation.core.config.blind import BlindConfig
 from dharma_navigation.core.config.follower import FollowerConfig, SafetyConfig
 from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.core.follower.guard import MotionGuard
 from dharma_navigation.core.follower.state import ScanInput
 from dharma_navigation.core.scan import SectorScanData
+from dharma_utils.safety import BlindConfig
 
 REAR = (135.0, 225.0)  # a 270 deg scanner sees everything but the rear quarter
 GUARD = MotionGuard(ROBOT, SafetyConfig())

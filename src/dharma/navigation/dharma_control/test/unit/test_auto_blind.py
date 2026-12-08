@@ -8,10 +8,11 @@ import numpy as np
 import pytest
 
 from dharma_control.core.command import ZERO, Command
-from dharma_control.core.config import BlindConfig, FieldConfig
+from dharma_control.core.config import FieldConfig
 from dharma_control.core.field import FieldState, ProtectiveField
 from dharma_control.core.scan import ScanData, ScanMonitor, ScanState, ScanView
 from dharma_utils.robot import RobotProfile
+from dharma_utils.safety import BlindConfig
 
 ROBOT = RobotProfile()
 CFG = FieldConfig(human_speed=0.0)

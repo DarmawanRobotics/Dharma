@@ -12,7 +12,7 @@ from std_srvs.srv import Trigger
 
 from dharma_control.core.arbiter import DOCK, NAV, Arbiter, ArbiterState, Mode
 from dharma_control.core.command import ZERO, Command
-from dharma_control.core.config import BlindConfig, FieldConfig, MuxConfig
+from dharma_control.core.config import FieldConfig, MuxConfig
 from dharma_control.core.field import FieldState
 from dharma_control.core.gate import Gate
 from dharma_control.utils.avoidance import RemoteAvoidance
@@ -23,6 +23,7 @@ from dharma_control.utils.sources import PERIOD_SEC, SourceWatch
 from dharma_interfaces.msg import ControlStatus, HealthStatus, SectorScan
 from dharma_interfaces.srv import SetMode
 from dharma_utils.ros import COMMAND, EVENTS, SENSOR, DharmaNode, run_or_exit
+from dharma_utils.safety import BlindConfig
 
 INTERNAL_ERROR = 'internal error'
 WATCHDOG_PERIOD_SEC = 0.02

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dharma_control.core.config import BlindConfig, FieldConfig, MuxConfig
+from dharma_control.core.config import FieldConfig, MuxConfig
+from dharma_utils.safety import BlindConfig
 
 
 def nodes() -> dict:

@@ -9,9 +9,9 @@ from sim import noisy_route, route_of
 from test_blind_margin import REAR, round_the_corner
 
 from dharma_navigation.core.avoidance import AvoidanceOut
-from dharma_navigation.core.config.blind import BlindConfig
 from dharma_navigation.core.config.follower import FollowerConfig
 from dharma_utils.math import Pose2D
+from dharma_utils.safety import BlindConfig
 
 L_ROUTE = [(0, 0), (3, 0), (3, 3)]
 

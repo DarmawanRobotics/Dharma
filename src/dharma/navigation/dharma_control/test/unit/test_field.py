@@ -5,13 +5,13 @@ import math
 import numpy as np
 import pytest
 
-from dharma_control.core.arc import ArcCheck, arc_poses
+from dharma_control.core.arc import ArcCheck
 from dharma_control.core.command import ZERO, Command
 from dharma_control.core.config import FieldConfig
 from dharma_control.core.field import FieldState, ProtectiveField
 from dharma_control.core.scan import ScanData, ScanMonitor, ScanState, ScanView
 from dharma_utils.robot import RobotProfile
-from dharma_utils.safety import rotation_room, stopping_distance
+from dharma_utils.safety import arc_poses, rotation_room, stopping_distance
 
 ROBOT = RobotProfile()
 CFG = FieldConfig(human_speed=0.0)  # the braking model alone; the person term: test_separation

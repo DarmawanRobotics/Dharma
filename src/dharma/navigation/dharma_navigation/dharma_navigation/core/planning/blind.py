@@ -6,10 +6,9 @@ import math
 
 import numpy as np
 
-from dharma_navigation.core.config.blind import TURN_MARGIN_M
 from dharma_utils.math import Pose2D, angle_diff
 from dharma_utils.robot import Footprint
-from dharma_utils.safety import swept_clearance
+from dharma_utils.safety import TURN_MARGIN_M
 
 STEP_M = 0.02  # between the poses checked along the path
 STEP_YAW = math.radians(2.0)  # between the poses checked while turning
@@ -32,25 +31,6 @@ def start_poses(start: Pose2D, waypoints, length: float) -> list[Pose2D]:
             break
         prev = Pose2D(float(w.x), float(w.y), float(w.yaw))
     return poses
-
-
-def arc_pose(command, t: float) -> Pose2D:
-    """Return the pose reached after t (s) with the constant twist of command (exact arc)."""
-    # the same arc as dharma_control.core.arc.arc_poses, so the guard and the field agree
-    theta = command.wz * t
-    if abs(command.wz) <= 1e-9:
-        return Pose2D(command.vx * t, command.vy * t, 0.0)
-    sin, one_minus_cos = math.sin(theta), 1.0 - math.cos(theta)
-    x = (command.vx * sin - command.vy * one_minus_cos) / command.wz
-    y = (command.vx * one_minus_cos + command.vy * sin) / command.wz
-    return Pose2D(x, y, theta)
-
-
-def leads_into(footprint: Footprint, command, unseen: np.ndarray, distance: float) -> bool:
-    """Return True when the body, moving straight along command, enters unseen within distance."""
-    speed = command.speed
-    ux, uy = command.vx / speed, command.vy / speed
-    return swept_clearance(footprint, ux, uy, unseen) <= distance
 
 
 def covers(footprint: Footprint, local: np.ndarray, heading, turn_margin: float) -> bool:

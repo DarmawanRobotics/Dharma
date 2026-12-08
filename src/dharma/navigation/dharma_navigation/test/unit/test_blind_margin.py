@@ -9,7 +9,6 @@ import pytest
 from rig import ROBOT, Rig, S, darken, is_zero, sector_scan
 from sim import noisy_route, route_of, straight_route
 
-from dharma_navigation.core.config.blind import BlindConfig
 from dharma_navigation.core.config.follower import ApproachConfig, FollowerConfig, SafetyConfig
 from dharma_navigation.core.config.planner import PlannerConfig
 from dharma_navigation.core.controllers.base import Command
@@ -17,9 +16,10 @@ from dharma_navigation.core.follower.approach import FinalApproach
 from dharma_navigation.core.follower.guard import MotionGuard
 from dharma_navigation.core.follower.state import ScanInput
 from dharma_navigation.core.planning.blind import starts_unseen
-from dharma_navigation.core.scan import UNSEEN_GAP
 from dharma_utils.io import RoutePoint
 from dharma_utils.math import Pose2D
+from dharma_utils.safety import BlindConfig
+from dharma_utils.safety.blind import UNSEEN_GAP_M as UNSEEN_GAP
 
 REAR = (135.0, 225.0)  # a 270 deg scanner sees everything but the rear quarter
 TURN = Command(0.0, 0.0, 1.0)  # its braking arc swings the rear corners about 5 cm into REAR

@@ -14,11 +14,11 @@ from dharma_control.core.command import Command as MuxCommand
 from dharma_control.core.config import FieldConfig
 from dharma_control.core.field import ProtectiveField
 from dharma_control.core.scan import ScanData, ScanMonitor
-from dharma_navigation.core.config.blind import BlindConfig
 from dharma_navigation.core.config.follower import FollowerConfig
 from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.core.follower.command import CommandShaper
 from dharma_utils.math import Pose2D
+from dharma_utils.safety import BlindConfig
 
 REAR = (135.0, 225.0)  # a 270 deg scanner sees everything but the rear quarter
 BLIND = wedge(REAR)  # dense points of REAR from the gap beyond the body outward (robot frame)

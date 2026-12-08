@@ -116,4 +116,4 @@ def test_field_and_blind_check_use_the_dharma_utils_sweep():
 
     assert field.swept_clearance is safety.swept_clearance
     assert field.separation_speed is safety.separation_speed
-    assert blind.swept_clearance is safety.swept_clearance
+    assert blind.brakes_into is safety.brakes_into  # its sweep is safety.swept_clearance

@@ -7,14 +7,13 @@ import math
 
 import numpy as np
 
-from dharma_navigation.core.config.blind import TURN_MARGIN_M
 from dharma_navigation.core.config.follower import SafetyConfig
 from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.core.follower.state import ScanInput
-from dharma_navigation.core.planning.blind import arc_pose, covers, leads_into
-from dharma_navigation.core.scan import UNSEEN_GAP, UNSEEN_STEP
 from dharma_utils.robot import RobotProfile
 from dharma_utils.safety import (
+    TURN_MARGIN_M,
+    brakes_into,
     rotation_room,
     separation_speed,
     stopping_distance,
@@ -23,8 +22,6 @@ from dharma_utils.safety import (
 )
 
 STALL_SPEED = 0.03
-ARC_STEPS = 24  # poses checked along the braking arc
-LEAD_M = UNSEEN_GAP + UNSEEN_STEP  # the leading side is checked at least this far (m)
 
 
 @dataclass(frozen=True)
@@ -77,20 +74,9 @@ class MotionGuard:
 
     def sweeps(self, command: Command, points: np.ndarray) -> bool:
         """Return True when the body, braking from command on its arc, enters an unseen point."""
-        lim, fp = self.robot.limits, self.robot.footprint
-        speed, turn = command.speed, abs(command.wz)
-        if len(points) == 0 or (speed <= 1e-6 and turn <= 1e-6):
-            return False
-        # braking keeps the curvature: the slower of the two stops sets the extent of the arc
-        horizon = lim.reaction_time + max(speed / lim.max_decel, turn / lim.max_yaw_accel) / 2.0
-        heading = (command.vx, command.vy) if speed > 1e-6 else (0.0, 0.0)
-        for t in np.linspace(horizon / ARC_STEPS, horizon, ARC_STEPS):
-            local = arc_pose(command, t).inverse().apply(points)
-            if covers(fp, local, heading, self.turn_margin):
-                return True
-        # the unseen points start a gap beyond the body: a command braking within it would creep
-        # into them without end, so its translation is checked over at least LEAD_M
-        return 0.0 < speed * horizon < LEAD_M and leads_into(fp, command, points, LEAD_M)
+        # the same check as the mux's field in AUTO (dharma_utils.safety), so both agree
+        robot = self.robot
+        return brakes_into(robot.footprint, robot.limits, command, points, self.turn_margin)
 
     def limit(
         self, command: Command, points: np.ndarray, blocked: bool, unseen: np.ndarray | None = None

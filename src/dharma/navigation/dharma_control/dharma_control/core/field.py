@@ -11,10 +11,16 @@ import numpy as np
 from dharma_control.core.arc import ArcCheck
 from dharma_control.core.blind import enters, sees_nothing
 from dharma_control.core.command import ZERO, Command, speed_ratio
-from dharma_control.core.config import TURN_MARGIN_M, FieldConfig
+from dharma_control.core.config import FieldConfig
 from dharma_control.core.scan import ScanState, ScanView
 from dharma_utils.robot import Footprint, RobotProfile
-from dharma_utils.safety import rotation_room, separation_speed, stopping_yaw_rate, swept_clearance
+from dharma_utils.safety import (
+    TURN_MARGIN_M,
+    rotation_room,
+    separation_speed,
+    stopping_yaw_rate,
+    swept_clearance,
+)
 
 EPS = 1e-6
 
