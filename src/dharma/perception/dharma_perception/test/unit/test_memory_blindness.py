@@ -9,7 +9,7 @@ import pytest
 
 from dharma_perception.core.blindness import check_blind
 from dharma_perception.core.memory import NearField, ObstacleMemory
-from dharma_utils.math import Pose2D, make_transform, quat_from_rpy
+from dharma_utils.math import Pose2D, default_rng, make_transform, quat_from_rpy
 
 MOUNT = make_transform((0.13, 0.0, 0.18))  # sensor 0.18 m above base_link, level
 VIEW = NearField.of_mount(MOUNT, 0.35, math.radians(-7.0))
@@ -104,7 +104,7 @@ def test_blind_when_a_region_is_covered():
 @pytest.mark.parametrize('pose', [Pose2D(-1.0, 0.5, 0.8), Pose2D(-123.4, 56.7, -2.1)])
 def test_memory_cells_are_those_of_a_row_unique(pose):
     """The packed cell keys give the cells, heights and order np.unique(axis=0) gave."""
-    rng = np.random.default_rng(7)
+    rng = default_rng(7)
     xy = rng.uniform(-6.0, 6.0, size=(5000, 2))
     height = rng.uniform(0.0, 1.5, size=5000)
     memory = ObstacleMemory(memory_sec=5.0, radius=4.0, resolution=0.05, max_cells=100000)

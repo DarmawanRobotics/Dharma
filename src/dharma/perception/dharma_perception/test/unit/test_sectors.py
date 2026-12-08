@@ -97,7 +97,7 @@ def test_wide_front_fov_keeps_points_beyond_90_deg(fov_deg):
 @pytest.mark.parametrize('k', [1, 2, 3])
 def test_kth_ranges_equal_a_full_sort(k):
     """The sort-free k = 1, 2 path gives what sorting every point by (sector, range) gives."""
-    rng = np.random.default_rng(11)
+    rng = default_rng(11)
     xy = rng.uniform(-12.0, 12.0, size=(20000, 2))
     xy[::5] = np.round(xy[::5], 1)  # ties: the same range twice in a sector
     xy[:40] = [1.0, 1.0]  # one sector holds the same point many times
