@@ -273,6 +273,27 @@ also arms an exit deadline (`run(..., exit_deadline_sec=8.0)`): a node still ali
 a callback, a shutdown hook or a thread the interpreter waits for) prints the stack of every
 thread to stderr and exits with 1, before ros2 launch would SIGKILL it without a trace.
 
+### Executors
+
+`run(make)` spins one node on a `SingleThreadedExecutor`, `run(make, threads=4)` on a
+`MultiThreadedExecutor`. `run(make, events=True)` uses rclpy's `EventsExecutor` where rclpy has
+it (Jazzy, rclpy 7.1.4 and later): it dispatches callbacks from C++ instead of rebuilding a wait
+set in Python at every wake-up, which about halves the CPU of a node that reacts to many small
+messages (on an x86 PC with the inputs of an S10 Pro, the odometry monitor 4.4 instead of 9.1 %
+of a core, health 1.7 instead of 3.4 %). Foxy and Humble fall back to the single-threaded
+executor; a node with `threads > 1` keeps its multi-threaded executor. The node logs
+`spinning on the events executor` at start. The environment variable `DHARMA_EVENTS_EXECUTOR`
+decides for every node of a process tree: `0` (or `false`, `no`, `off`) turns it off for all,
+`1` (`true`, `yes`, `on`) on for every single-threaded node; anything else leaves each node's
+choice.
+
+`odometry_monitor_node`, `health_monitor_node`, `route_recorder_node`, `grid_mapper_node` and
+`obstacle_avoidance_node` ask for it. The control mux, the follower and the bridge do not: rclpy
+marks the executor experimental, and the nodes that drive the robot stay on the executor every
+distro tests. Use `compat.make_executor(threads, events=...)` in tests, and
+`compat.stop_executor(executor, timeout_sec)` to stop any of them (the events executor's
+`shutdown` is a C++ method without a Python signature).
+
 ## Launch files
 
 A package launch file evaluates its arguments in an `OpaqueFunction` and leaves the rest to

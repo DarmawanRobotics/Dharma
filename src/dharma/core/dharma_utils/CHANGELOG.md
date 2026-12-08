@@ -10,6 +10,13 @@ versions follow [SemVer](https://semver.org).
 - `SENSOR_LATEST` in `dharma_utils.ros` (and `ros.qos`): best effort, keep last 1, volatile, for
   an input that is only worth its newest sample. It matches reliable, best-effort and
   transient-local publishers alike.
+- `run(..., events=True)` and `compat.make_executor(threads, events=True)`: rclpy's
+  `EventsExecutor` where rclpy has it (Jazzy, rclpy 7.1.4 and later), the single-threaded
+  executor on Foxy and Humble and a multi-threaded one for `threads > 1`. The environment
+  variable `DHARMA_EVENTS_EXECUTOR` overrides every node of a process (`1` on, `0` off;
+  `compat.events_wanted`), the node logs `spinning on the events executor`, and
+  `compat.is_events_executor` tells it apart. `compat.stop_executor` stops it too (its C++
+  `shutdown` has no signature for `inspect`).
 - `DharmaNode.TF_DYNAMIC` (default `True`): a node that sets it `False` gets a `tf` that listens
   to `/tf_static` only. `TfCache` and `GlobalTfListener` take `dynamic=`.
 
