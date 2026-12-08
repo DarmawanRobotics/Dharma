@@ -108,6 +108,35 @@ follow [SemVer](https://semver.org).
   loader remembers in `commands.loaded_route_file`, as for `delete_route` (a file that cannot be
   read or holds no path names none), else the route the bridge loaded last in this site. It is
   always in the welcome's `commands`, like the other route commands.
+- The ingress thread (`link.ingress_thread`, default true, read at start): the socket is read as
+  datagrams arrive (`poll`, kernel receive times from `SO_TIMESTAMPNS`), no longer every 10 ms.
+  Of each batch the thread handles every `estop` first, then the newest joystick ASDU (the older
+  ones of the batch are dropped), then the test ASDUs, and sends their answers at once.
+  Everything else goes to the executor in arrival order; after a session change or an
+  `estop_release` everything waits its turn, so a release or a session end never undoes a newer
+  STOP. The 10 ms timer keeps the session timeouts, the single zero after the sticks and the
+  running commands, and reads the socket itself with `link.ingress_thread: false` or after the
+  thread failed (logged as an error). One lock guards the session; the clock is read after
+  taking it, so a deadman zero never follows a fresh stick. The bridge logs
+  `ingress n= recv_to_publish_us ... lock_wait_us p99=` every 10 s while datagrams arrive and
+  `estop id= recv_ns= recv_to_request_us= copies=` 1 s after each STOP. `main()` sets the GIL
+  switch interval to 0.5 ms.
+- The STOP hold: after `estop` (or a listed `robot_command` `emergency_stop`) every stick that
+  would be forwarded is published as zero, never dropped, until `control/status` shows the
+  e-stop, the session ends, or `estop_release` answers `e-stop was not engaged`. It has no
+  timeout: a negative answer (`e-stop not confirmed by control/status`) keeps it.
+- `video.ffmpeg_cpus` (integer list, default `[]`, read at start): the CPUs `ffmpeg` runs on,
+  set right after its start next to its nice value; a CPU the computer does not have is logged
+  at start. A bridge pinned to one core no longer shares it with `ffmpeg`.
+
+### Changed
+
+- Every datagram leaves marked DSCP EF (IP TOS `0xB8`, the socket's default) except the camera,
+  lidar and route segments, which are marked best effort (TOS `0x00`) one by one.
+- A session keeps one ChaCha20-Poly1305 per direction instead of making one for every datagram;
+  the bytes are the same (the protocol v2 vectors pass unchanged).
+- The state, the camera frames and the lidar scan are built outside the lock and sent one
+  datagram per hold of it, so a STOP waits for one segment at most, not for a whole JPEG.
 
 ### Changed
 

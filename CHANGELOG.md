@@ -119,6 +119,14 @@ versions follow [SemVer](https://semver.org).
   PointCloud2 as an `array('B')`: the generated setter of Foxy and Humble checks every byte of
   any other value in Python, about ten times the preview's own cost (1.3 ms of a desktop core for
   4000 points, measured with Jazzy's `ROS_PYTHON_CHECK_FIELDS=1`, which runs the same check).
+- dharma_bridge handles the handheld's STOP and sticks as they arrive: an ingress thread reads
+  the socket instead of the 10 ms poll and takes every `estop` first, then the newest stick.
+  After a STOP the sticks go out as zero until `control/status` shows the e-stop, the session
+  ends or `estop_release` finds nothing engaged (no timeout). Datagrams leave marked DSCP EF,
+  camera, lidar and route segments best effort. New `bridge_node` parameters
+  `link.ingress_thread` (true; false reads on the timer as before) and `video.ffmpeg_cpus`
+  (`ffmpeg`'s CPUs, for a bridge pinned to one core). docs/guide/Safety.md describes the
+  handheld's STOP, what confirms it and the hold.
 
 ### Fixed
 

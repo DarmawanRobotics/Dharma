@@ -65,6 +65,37 @@ first message arrived.
    output grow back from the robot's estimated speed at its acceleration after a cut instead of
    at once.
 
+## The handheld's STOP
+
+The DharmaController app's STOP button reaches the robot through
+[dharma_bridge](../../src/dharma/system/dharma_bridge/README.md#e-stop) as the session command
+`estop`, sent several times under one id (at 0, 5 and 10 ms, then again until answered). It is a
+request to channel 2, not a replacement for channel 1: a handheld without a session (told
+`busy`, out of range, the bridge down) cannot stop the robot.
+
+- **Handled first.** The bridge's ingress thread takes the STOP as soon as the datagram arrives,
+  before any stick that came with it. It publishes one zero on
+  `control/remote/handheld/cmd_vel` and the reason `handheld` on `control/estop_request`, and
+  answers "running" at once. The copies of its id are answered, never run again.
+- **Confirmed by the mux only.** The answer turns positive when `control/status` reports the
+  e-stop: the mux's latch now holds the robot. Without that report within 0.2 s the bridge also
+  calls `control/estop/engage`; after 1 s it answers negative
+  (`e-stop not confirmed by control/status`), and the app shows that the STOP is not confirmed.
+  While the robot's own charge task runs, the STOP also calls the driver's `emergency_stop`,
+  whose answer is the STOP's ([Known gaps](#known-gaps)).
+- **The hold.** From the STOP until `control/status` shows the e-stop, every stick the bridge
+  would forward is published as zero (never dropped, so the mux sees a source that is live and
+  still). The hold has no timeout; a negative answer does not end it. It ends when the e-stop is
+  shown (the latch takes over), when the session ends (the bridge publishes one zero), or when
+  `estop_release` answers `e-stop was not engaged`: the STOP never latched and the operator
+  released it on purpose.
+- **Release.** `estop_release` releases only the e-stop the handheld engaged, through
+  `control/estop/release`; every source must re-arm afterwards.
+
+If the bridge's ingress thread fails, the bridge logs it and reads the socket on its 10 ms timer
+as before; the single zero 0.3 s after the last stick never depended on the thread. If the
+bridge stops altogether, the mux zeroes the handheld's source 0.3 s after its last command.
+
 ## Fail-safe sensing
 
 A scan that says nothing is never read as free:
