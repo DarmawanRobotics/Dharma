@@ -22,6 +22,15 @@ versions follow [SemVer](https://semver.org).
   `success` and `message`. A driver `emergency_stop` also requests Dharma's e-stop. The bringup
   and `check_robot.py` accept a `bridge_node` section in `stack.yaml`.
 
+### Changed
+
+- lidar_sector_node keeps up on a slow computer (S10 Pro, RK3588): it takes TF on a thread of its
+  own (every scan was BLOCKED, "no roll/pitch of the base", once /tf fell behind the clouds), the
+  obstacle memory finds its cells by one int64 key and the nearest and second-nearest range of a
+  sector come without a sort: about a quarter less CPU, safety scans 0.2 s old at 10 Hz instead
+  of 0.7 s at 7.5 Hz. `TfCache.edge_ages` parses with libyaml and localization's tag input skips
+  the TF scan when it looks for no tag.
+
 ### Fixed
 
 - The driver contract named the robot commands' list `teleop_udp_node.robot_commands`, a node
