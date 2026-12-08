@@ -28,6 +28,11 @@ versions follow [SemVer](https://semver.org).
 - dharma_bridge `remote_avoidance {on}`: the handheld switches REMOTE obstacle avoidance
   (`field.in_remote` of control_mux_node) for its session; the bridge restores the earlier value
   when the session ends.
+- dharma_bridge sends the robot computer's load in `state.health` (`cpu`, `ram`, `ram_used`,
+  `ram_total`, `temp`, and `gpu` on a Mali devfreq such as the S10 Pro's RK3588), the figures
+  DharmaController reads and so far never got. It reads `/proc` and `/sys` itself every
+  `telemetry.load_period_sec` (1 s; 0: off; set live) while a session is live, about 0.5 ms per
+  read on the RK3588.
 
 ### Changed
 

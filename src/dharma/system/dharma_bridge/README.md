@@ -59,6 +59,7 @@ the lidar scan while the session wants them ([Streams](#streams)).
 | `<lidar.topic>`                                             | `sensor_msgs/PointCloud2`                  | lidar scan, while the session wants it (input)        |
 | TF                                                          | `robot.frames.base` -> the cloud's frame   | the lidar's mount, static (input)                     |
 | `ffmpeg`, a child process                                   | RTSP of `video.host` -> JPEG               | camera frames, while the session wants them           |
+| `/proc/stat`, `/proc/meminfo`, thermal zones, GPU devfreq   | read every `telemetry.load_period_sec`     | the computer's load in `health`, in a session (input) |
 
 State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav_msg`,
 `localization`, `battery`, `cmd`, `health`, `speed`, `trip`, `recording`. Added for a later app:
@@ -80,7 +81,19 @@ State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav
 - `speed` is `{target, min, max}`: the follower's `speed.cruise`, the larger of its
   `speed.min_speed` and `speed.approach_speed`, and `robot.limits.max_vx`. It is read from
   `commands.follower_node` once a second and left out while the follower does not answer.
-- Not reported yet: `mission`, the computer's figures (`health.cpu` and so on).
+- `health` also carries the robot computer's load, under the keys DharmaController's
+  `SystemLoad` reads, each rounded to 0.1: `cpu` (% busy of all cores since the previous read,
+  iowait counted idle), `ram` (% used: `MemTotal` - `MemAvailable` of `/proc/meminfo`),
+  `ram_used` and `ram_total` (GB, counted as GiB like dharma_health), `temp` (the hottest
+  `/sys/class/thermal/thermal_zone*/temp` in °C; below -40 or above 150 is a sensor fault and
+  left out) and `gpu` (% busy: the `NN` of a `/sys/class/devfreq/*gpu*/load` that reads
+  `NN@<freq>Hz`, as the Mali of an RK3588 does). The bridge reads them itself every
+  `telemetry.load_period_sec` (1 s) while a session is live, from files it opens once at start
+  and reads again from their start (about 0.5 ms on the S10 Pro's RK3588). A figure that cannot
+  be read is left out, never sent as NaN: `cpu` until the second read of a session (or after a
+  change of the period), `gpu` without such a GPU, all of them while
+  `telemetry.load_period_sec` is 0. A file that appears after the start is not read.
+- Not reported yet: `mission`.
 
 ## Session
 
@@ -350,7 +363,8 @@ e-stop's job.
 
 Defaults in the dataclasses (`dharma_bridge/core/config.py`);
 [config/bridge_params.yaml](config/bridge_params.yaml) holds only the values that differ (the
-key and password files). Every value is read at start; the node also reads the shared `robot.*`
+key and password files). Every value is read at start except `telemetry.load_period_sec`, which
+`ros2 param set` changes at once (0 stops the reads); the node also reads the shared `robot.*`
 profile (limits, kinematics, frames, `driver.namespace`).
 
 <details>
@@ -377,6 +391,7 @@ profile (limits, kinematics, frames, `driver.namespace`).
 | `drive.preempt_sources`           | `[]`                        | remote sources the handheld may take the robot from               |
 | `telemetry.state_hz`              | `10.0`                      | robot state rate [Hz]                                             |
 | `telemetry.route_max_points`      | `600`                       | route points sent; stop points always kept                        |
+| `telemetry.load_period_sec`       | `1.0`                       | computer's load in `health` read this often [s]; 0: off, >= 0.5   |
 | `commands.sites_dir`              | `~/dharma/map`              | one directory per site (routes)                                   |
 | `commands.follower_node`          | `path_follower_node`        | node whose `speed.cruise` `nav_speed` sets                        |
 | `commands.mux_node`               | `control_mux_node`          | control mux whose `field.in_remote` `remote_avoidance` sets       |
