@@ -56,6 +56,14 @@ that says why (no link, no control, wrong state).
 
 `emergency_stop` is a soft stop through the vendor SDK. It does not replace the hardware e-stop.
 
+With auto-charge, `docking_node` docks at the site's charging point through `dock` and `undock`
+(its `hooks.start_charge` and `hooks.stop_charge` in the robot folder's `stack.yaml`) and follows
+`charge_state`: after `dock` it sends no command until the robot reports `charging`, and after
+`undock` until it reports `idle` again ([Navigation](Navigation.md#docking-at-a-charging-point)).
+`dock` must answer within `hooks.timeout_sec` (accepted or refused, with the reason) and leave
+the motion to the vendor's program; `charge_state` must leave `idle` within
+`charging_point.program_start_sec` (20 s) of an accepted `dock`.
+
 DharmaController calls a driver service through dharma_bridge only, as the command
 `robot_command {name}`, and only for a name in `commands.robot_commands` of `bridge_node`
 (the robot folder's `stack.yaml`, the bridge's `params_file`):

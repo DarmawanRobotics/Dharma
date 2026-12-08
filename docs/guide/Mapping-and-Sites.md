@@ -84,6 +84,22 @@ existing site that role by hand, once: a site without exactly one dock tag refus
 }
 ```
 
+## Mark the charging point
+
+A robot that docks itself (the S10's auto-charge) docks at the site's charging point
+([Navigation](Navigation.md#docking-at-a-charging-point)): the pose in front of the charger
+from which its own program finds the pile. Drive it there, facing the way the program expects,
+with the robot localized, and press **Mark dock** in the app (`mark_dock`), or:
+
+```bash
+ros2 service call /site/set_charging_point dharma_interfaces/srv/SetChargingPoint \
+  "{x: 1.2, y: -0.4, yaw: 1.5708}"                                  # map frame, m and rad
+```
+
+The site manager writes `<site>/charging_point.json` (`x`, `y`, `yaw`, `frame: map`, `marked`)
+and publishes it in `site/status`. Marking again replaces it; a mapping reset archives it with
+the map, because a new map has a new frame.
+
 ## Teach a route
 
 ```bash

@@ -148,6 +148,40 @@ defaults) before them. `goal.distance` must leave that room (default 0.75 m with
 front); `docking_node` reads the mux's field values at start and logs an error with the
 distance it needs when it does not.
 
+### Docking at a charging point
+
+A robot whose own program docks it (the Deep Robotics S10's auto-charge, the driver's `dock`
+service of the [Driver Contract](Driver-Contract.md#services)) needs no tag. Its site holds a
+charging point instead: the pose in front of the charger from which the robot's program finds
+the pile, marked once with the app's **Mark dock** (`mark_dock`, which stores the robot's map
+pose through `site/set_charging_point`; [Mapping and Sites](Mapping-and-Sites.md)). With
+`mode: auto` (default) `docking/dock` uses the site's dock tag when it declares one and the
+charging point otherwise (`mode: charging_point` always, `tag` never):
+
+```
+GOING ─► ALIGNING ─► PROGRAM ─► DOCKED          (no hooks.start_charge: ALIGNING ─► DOCKED)
+UNDOCKING: hooks.stop_charge ─► the robot reports charge_state idle ─► IDLE
+```
+
+1. **Go** to the point with the normal navigation, the protective field and avoidance included:
+   `planner/go_to` when the site has a map, otherwise straight legs through the follower whose
+   last one runs onto the point along its heading (`charging_point.*` in the dharma_navigation
+   README).
+2. **Align**: wait `charging_point.settle_sec`, turn in place until within
+   `charging_point.yaw_tolerance_deg` of the point's heading, wait again.
+3. **Program**: call `hooks.start_charge` (S10: `/s10/dock`), then send **nothing**, not even a
+   zero: the robot's program moves it onto the charger, and docking_node only follows the
+   driver's `charge_state` until it reports `charging` (DOCKED), or fails on a timeout or an
+   `error`. A robot without a charging command (the M20) has no `start_charge` hook and is
+   DOCKED once aligned.
+4. **Undock** (`docking/undock`, the app's **Undock**): call `hooks.stop_charge` (S10:
+   `/s10/undock`), then wait, again without a command, until `charge_state` is `idle`.
+
+`docking/cancel` stops going and aligning; it never interrupts the robot's program (use
+`docking/undock`). A program started outside Dharma, or running when docking_node starts, is
+followed. The app shows docking (Mark dock, Dock, Undock, Cancel, the state) when the bridge
+offers `dock_start`, that is while docking_node runs.
+
 ## Controllers
 
 `controller`: `holonomic` (default), `pure_pursuit`, `pid`, `lqr`, `stanley`, `mppi`. Each has

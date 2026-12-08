@@ -8,7 +8,9 @@ Parameter & Default & Unit & Range & Description \\
 \bottomrule
 \endfoot
 \multicolumn{5}{@{}l}{\textbf{docking\_\allowbreak{}node}} \\
+\code{mode}$^\dagger$ & \code{auto} &  & auto, tag, charging\_\allowbreak{}point & auto: the site's one dock tag, else its charging point; tag; charging\_\allowbreak{}point \\
 \code{control_rate}$^\dagger$ & 20 & Hz & 1..200 & loop rate \\
+\code{status_hz} & 2 & Hz & 0.2..50 & docking/status while docking does not drive (every tick while it does) \\
 \code{control_node}$^\dagger$ & \code{control_mux_node} &  &  & mux whose field is checked against the goal ("": no) \\
 \code{tag.normal_axis} & \code{z} &  & x, y, z & tag axis along the plate normal (its sign is found) \\
 \code{tag.timeout_sec} & 0.5 & s & 0.05..5 & an older detection is not in view \\
@@ -60,8 +62,27 @@ Parameter & Default & Unit & Range & Description \\
 \code{hooks.release_settle_sec} & 1.5 & s & 0..60 & wait after releasing before backing off \\
 \code{charge.confirm_timeout_sec} & 0 & s & 0..600 & wait for the battery to charge (0: do not) \\
 \code{charge.battery_timeout_sec} & 5 & s & 0.1..120 & an older battery state counts as unknown \\
+\code{charge.state_topic}$^\dagger$ & \code{charge_state} &  &  & std\_\allowbreak{}msgs/String charge\_\allowbreak{}state of the driver (Driver Contract): idle, docking, charging, undocking, error; relative: under robot.driver.namespace; "": none \\
 \code{undock.distance} & 0.5 & m & 0..5 & move this far away from the dock (0: stay) \\
 \code{undock.speed} & 0.1 & m/\allowbreak{}s & 0.01..1 & undocking speed \\
 \code{undock.timeout_sec} & 30 & s & 1..600 & give up undocking \\
+\code{charging_point.navigation} & \code{auto} &  & auto, planner, direct & planner: plan on the site map; direct: straight legs through the follower; auto: planner when the site has a map \\
+\code{charging_point.staging_distance} & 1 & m & 0..5 & the last leg runs straight onto the point along its heading from this far behind it; 0: none \\
+\code{charging_point.direct_max_distance} & 15 & m & 0.5..200 & direct: a longer path is refused \\
+\code{charging_point.call_timeout_sec} & 30 & s & 1..300 & planner/go\_\allowbreak{}to, navigation/set\_\allowbreak{}path and navigation/start answer, and navigation starts moving, within this \\
+\code{charging_point.going_timeout_sec} & 600 & s & 10..7200 & going to the point takes at most this \\
+\code{charging_point.position_tolerance} & 0.25 & m & 0.02..2 & navigation must end this close to the point \\
+\code{charging_point.yaw_tolerance_deg} & 5 & deg & 0.5..45 & aligned within this of the point heading \\
+\code{charging_point.settle_sec} & 1 & s & 0.6..10 & silence before and after the turn: longer than control\_\allowbreak{}mux\_\allowbreak{}node nav\_\allowbreak{}timeout\_\allowbreak{}sec so the mux sends its one zero before the start\_\allowbreak{}charge hooks \\
+\code{charging_point.kp_yaw} & 1.5 & 1/\allowbreak{}s & 0..10 & turn rate per rad of error \\
+\code{charging_point.min_yaw_rate} & 0.1 & rad/\allowbreak{}s & 0..3 & floor to beat the robot deadband \\
+\code{charging_point.max_yaw_rate} & 0.4 & rad/\allowbreak{}s & 0.01..3 & turn rate cap \\
+\code{charging_point.align_timeout_sec} & 30 & s & 1..600 & aligning takes at most this \\
+\code{charging_point.pose_timeout_sec} & 1 & s & 0.05..10 & an older localization/pose: not localized \\
+\code{charging_point.program_start_sec} & 20 & s & 1..600 & after the start\_\allowbreak{}charge hooks the robot leaves charge\_\allowbreak{}state idle within this \\
+\code{charging_point.program_timeout_sec} & 300 & s & 0..3600 & the robot reports charging within this; 0: docked when the hooks answer \\
+\code{charging_point.error_timeout_sec} & 30 & s & 0..600 & charge\_\allowbreak{}state error this long: failed \\
+\code{charging_point.undock_timeout_sec} & 120 & s & 1..3600 & after the stop\_\allowbreak{}charge hooks the robot reports idle within this \\
+\code{charging_point.undock_distance} & 0 & m & 0..3 & then back straight away this far at undock.speed; 0: Dharma does not move (the robot's program leaves the dock) \\
 \end{longtable}
 \end{small}
