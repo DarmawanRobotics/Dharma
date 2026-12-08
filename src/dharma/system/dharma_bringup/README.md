@@ -200,9 +200,10 @@ are generated from it. The defaults shown are those of `Options`; the folder's
    robot file wins; a method without a preset puts its descriptor's `publishes` there instead) and passes that file as `robot_params`, so every node reads what the estimator
    publishes. The derived parameters sit below the stack file and
    `params_file`, the preset's node sections below those: a file that sets a derived parameter
-   wins, and the launch warns with its name. Health's `sensors.topics` and `degradation.rules` are
-   united with the folder's lists by topic or rule pattern (the folder's entry wins); a stack
-   file without `degradation.rules` keeps the package's rules without its sensor rules. The launch
+   wins, and the launch warns with its name. Health's `sensors.topics`, `sensors.relays` and
+   `degradation.rules` are united with the folder's lists by topic or rule pattern (the folder's
+   entry wins); a stack file without `degradation.rules` keeps the package's rules without its
+   sensor rules. The launch
    stops when the description does not fit the preset (another number of `odometry.lidars`, no IMU
    for a preset that needs one, a LiDAR `type` other than the preset's while `odometry.params_file`
    is empty), when the robot file lists no LiDAR or one of a `type` perception does not read
@@ -216,7 +217,7 @@ are generated from it. The defaults shown are those of `Options`; the folder's
 
    | From the robot file                                     | To                                                                                                                      |
    | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-   | the LiDAR's `topic`, `rate_hz`, `stamp`                 | health `"<topic>:<rate/2>"` (`:0` for `stamp: arrival`), `sensor:<topic>=0.5`                                           |
+   | the LiDAR's `topic`, `rate_hz`, `stamp`                 | health `"<topic>:<rate/2>"` (`:0` for `stamp: arrival`), `sensor:<topic>=0.5`, `"<topic>=perception/cloud_preview"`     |
    | `odometry.topic` (empty: the driver's), `rate_hz`       | health `"<topic>:<0.8*rate>"` and its rule, `odometry_monitor_node.odom_topic`; rate 0: a WARNING                       |
    | `world_frame`, `body_frame` (`mode: bridge`)            | `localization_node` `lio_odom_frame`, `lio_body_frame`; health `tf.edges` `<world>-><body>`                             |
    | `urdf_frame`, else the IMU's frame                      | `localization_node.imu_frame`                                                                                           |

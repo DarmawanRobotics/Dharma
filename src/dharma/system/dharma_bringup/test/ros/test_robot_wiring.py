@@ -102,6 +102,7 @@ def test_health_follows_the_robot_file():
         'sensor:/lio/odometry=0.5',
     ]
     assert values['tf']['edges'] == ['lio_init->lio_body']
+    assert values['sensors']['relays'] == ['/ouster/points=perception/cloud_preview']
 
 
 @pytest.mark.parametrize('key', ['', '/', '/**/'])

@@ -166,12 +166,14 @@ def with_health(data: dict, written: dict, wired: stack.Wired, out) -> dict:
     if out is not None:
         product = written.get(stack.HEALTH_NODE, {}).get('ros__parameters', {})
         package_values = health.get(stack.HEALTH_NODE, {}).get('ros__parameters', {})
-        defaults, rules = wiring.health_lists(
+        defaults, rules, relays = wiring.health_lists(
             {**product.get('sensors', {}), **product.get('degradation', {})},
             package_values.get('degradation', {}),
             out,
         )
         lists = {'sensors': {'topics': defaults}, 'degradation': {'rules': rules}}
+        if relays:  # an empty list has no parameter type
+            lists['sensors']['relays'] = relays
         edges = product.get('tf', {}).get('edges') or []
         edges = wiring.unite([e for e in edges if e], out.tf_edges, str)
         if edges:  # an empty list has no parameter type

@@ -15,6 +15,9 @@ HEALTH_ODOMETRY_SHARE = 0.8
 DEGRADED_SCALE = 0.5  # speed scale while a watched input is degraded
 # The input types of dharma_perception's lidar_sector_node: the one LiDAR the stack reads.
 LIDAR_TYPES = ('pointcloud2', 'livox_custom', 'laserscan')
+# lidar_sector_node republishes every cloud it reads, thinned, with the cloud's header: health
+# reads the LiDAR's rate and stamps there, so only perception takes the whole cloud.
+LIDAR_RELAY = 'perception/cloud_preview'
 
 
 @dataclass(frozen=True)
@@ -40,6 +43,7 @@ class Wiring:
     odometry_arguments: dict = field(default_factory=dict)
     tf_edges: list = field(default_factory=list)  # health tf.edges: 'parent->child'
     warnings: list = field(default_factory=list)  # what the description leaves unwatched
+    sensor_relays: list = field(default_factory=list)  # health sensors.relays: 'topic=relay'
 
 
 def unwatched_odometry(profile: RobotProfile) -> list[str]:
@@ -146,9 +150,10 @@ def derive(profile: RobotProfile, sensors: Sensors, preset: Preset | None) -> Wi
         params.setdefault(node, {}).setdefault('ros__parameters', {})[name] = value
 
     topics, rules, warnings = _health(profile, sensors)
+    _, lidar = sensors.lidars[0]  # the one LiDAR (check)
+    relays = [f'{lidar.topic}={LIDAR_RELAY}']
     arguments = _odometry(profile, sensors, preset, put)
     _localization(profile, sensors, put)
-    _, lidar = sensors.lidars[0]  # the one LiDAR (check)
     put('lidar_sector_node', 'input.type', lidar.type)
     topic_name = 'livox_topic' if lidar.type == 'livox_custom' else 'pointcloud_topic'
     put('lidar_sector_node', f'input.{topic_name}', lidar.topic)
@@ -160,7 +165,7 @@ def derive(profile: RobotProfile, sensors: Sensors, preset: Preset | None) -> Wi
     odometry = profile.odometry
     bridge = odometry.mode == 'bridge' and odometry.world_frame and odometry.body_frame
     edges = [f'{odometry.world_frame}->{odometry.body_frame}'] if bridge else []
-    return Wiring(nest(params), topics, rules, arguments, edges, warnings)
+    return Wiring(nest(params), topics, rules, arguments, edges, warnings, relays)
 
 
 def _health(profile: RobotProfile, sensors: Sensors) -> tuple[list, list, list]:
@@ -258,8 +263,13 @@ def rule_key(entry: str) -> str:
     return entry.rpartition('=')[0]
 
 
-def health_lists(product: dict, defaults: dict, out: Wiring) -> tuple[list, list]:
-    """Return the health topics and rules: the product's entries, then the derived ones."""
+def relay_key(entry: str) -> str:
+    """Return the watched topic of a health `sensors.relays` entry."""
+    return entry.partition('=')[0].strip()
+
+
+def health_lists(product: dict, defaults: dict, out: Wiring) -> tuple[list, list, list]:
+    """Return the health topics, rules and relays: the product's entries, then the derived."""
     # Unset lists: no topics (the description lists the sensors), and the package's rules
     # without its sensor rules (they name the package's example sensors).
     topics = [t for t in (product.get('topics') or []) if t]
@@ -267,4 +277,9 @@ def health_lists(product: dict, defaults: dict, out: Wiring) -> tuple[list, list
     if rules is None:
         rules = [r for r in defaults.get('rules') or [] if not r.startswith('sensor:')]
     rules = [r for r in rules if r]
-    return unite(topics, out.sensor_topics, topic_key), unite(rules, out.sensor_rules, rule_key)
+    relays = [r for r in (product.get('relays') or []) if r]  # '<topic>=<topic>': the topic
+    return (
+        unite(topics, out.sensor_topics, topic_key),
+        unite(rules, out.sensor_rules, rule_key),
+        unite(relays, out.sensor_relays, relay_key),
+    )
