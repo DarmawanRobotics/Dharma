@@ -308,7 +308,8 @@ when the welcome's `commands` has `dock_start`.
   frame). Refused before any call: no active site (`no active site: load a site first`), not
   localized (`not localized: the charging point is a map pose`), the robot on or at the dock
   while `docking/status` is fresh (its charging program runs, docked, leaving the dock, or a
-  `charge_state` other than `idle`; for example
+  `charge_state` other than `idle`) or while the bridge's own `charge_state`
+  ([Charging](#charging)) names a task (for example
   `the robot is docked: dock_stop first, then mark the point in front of the dock`: the point
   is the pose in front of the dock, not the dock), no map pose younger than
   `docking.pose_max_age_sec` (`no robot pose in the map: <why>`); the site manager's own

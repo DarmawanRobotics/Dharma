@@ -77,7 +77,8 @@ class DockCommands:
         elif loc is None or loc.state == 'none':
             refusal = NOT_LOCALIZED
         else:
-            refusal = mark_refusal(self.view(now))  # not on the dock: in front of it
+            # not on the dock but in front of it: docking/status, else the bridge's charge_state
+            refusal = mark_refusal(self.view(now), self._inputs.charge)
         pose, why = (None, '') if refusal else self._inputs.map_pose(self._cfg.pose_max_age_sec)
         if not refusal and pose is None:
             refusal = f'no robot pose in the map: {why}'

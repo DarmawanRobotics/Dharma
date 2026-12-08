@@ -80,6 +80,30 @@ def test_mark_dock_is_refused_on_or_at_the_dock(name, charge_state, refusal):
     assert mark_refusal(docking_view(name, 'm', False, charge_state)) == refusal
 
 
+LEAVING = 'wait for idle, then mark the point in front of the dock'
+
+
+@pytest.mark.parametrize(
+    ('view', 'charge', 'refusal'),
+    [
+        (None, '', ''),
+        (None, 'idle', ''),
+        (None, 'charging', f'the robot reports charge_state charging: {THEN}'),
+        (None, 'undocking', f'the robot reports charge_state undocking: {LEAVING}'),
+        (docking_view('IDLE', 'm', False, ''), 'docking',
+         f'the robot reports charge_state docking: {THEN}'),
+        (docking_view('IDLE', 'm', False, 'idle'), 'idle', ''),
+        (docking_view('DOCKED', 'm', True, 'charging'), 'charging',
+         f'the robot is docked: {THEN}'),
+    ],
+    ids=['none', 'idle', 'charging', 'undocking', 'docking_node_without_word', 'both_idle',
+         'docked'],
+)  # fmt: skip
+def test_mark_dock_follows_the_bridges_own_charge_state(view, charge, refusal):
+    """drive.charge_state_topic (the stand-down) refuses too, with docking/status or without."""
+    assert mark_refusal(view, charge) == refusal
+
+
 def test_mark_dock_without_a_fresh_docking_status_is_not_refused():
     assert mark_refusal(None) == ''
     view = docking_view('DOCKED', 'docked: charging', True, 'charging')

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from dharma_bridge.core.charge import charge_task
+
 STATES = ('idle', 'going', 'aligning', 'program', 'docked', 'undocking', 'failed')
 WORDS = {  # DockingStatus state name -> the app's word; a tag docking's phases fold in
     'IDLE': 'idle',
@@ -26,7 +28,6 @@ ON_DOCK = {  # the app's word -> why the robot stands on or at the dock, past it
     'docked': 'the robot is docked',
     'undocking': 'the robot leaves the dock',
 }
-IDLE_WORDS = ('', 'idle')  # charge_state unknown or idle
 
 
 @dataclass(frozen=True)
@@ -44,18 +45,20 @@ def docking_view(name: str, message: str, charging: bool, charge_state: str = ''
     return DockingView(WORDS.get(name, 'idle'), message, bool(charging), charge_state)
 
 
-def mark_refusal(view: DockingView | None) -> str:
+def mark_refusal(view: DockingView | None, charge: str = '') -> str:
     """Return why mark_dock is refused while the robot is on or at the dock, or ''."""
     # The charging point is the pose in front of the dock, where the robot's own program takes
     # over: marked on the dock, dock_start would drive Dharma's navigation onto the dock itself.
-    if view is None:
-        return ''
-    why = ON_DOCK.get(view.state, '')
-    if not why and view.charge_state not in IDLE_WORDS:
-        why = f'the robot reports charge_state {view.charge_state}'
+    # charge: the bridge's own charge_state (drive.charge_state_topic; '' not read), for a
+    # docking/status that is stale or has none.
+    state = view.state if view is not None else ''
+    word = view.charge_state if view is not None and charge_task(view.charge_state) else charge
+    why = ON_DOCK.get(state, '')
+    if not why and charge_task(word):
+        why = f'the robot reports charge_state {word}'
     if not why:
         return ''
-    then = 'wait for idle' if view.state == 'undocking' else 'dock_stop first'
+    then = 'wait for idle' if 'undocking' in (state, word) else 'dock_stop first'
     return f'{why}: {then}, then mark the point in front of the dock'
 
 

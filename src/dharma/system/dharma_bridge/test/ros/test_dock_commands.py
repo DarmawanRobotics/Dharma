@@ -8,9 +8,11 @@ from dock_fakes import FakeChargingPoint, FakeDocking
 import pytest
 from rclpy.parameter import Parameter
 from rig import FakeMux, FakeRoutes, Rig
+from std_msgs.msg import String
 
 from dharma_bridge.core.elements import decode_json
 from dharma_interfaces.msg import DockingStatus, LocalizationStatus
+from dharma_utils.ros import LATCHED
 from dharma_utils.testing import wait_for
 
 NAMES = ['mark_dock', 'dock_start', 'dock_stop', 'dock_cancel']
@@ -147,3 +149,36 @@ def test_mark_dock_is_refused_while_the_robot_is_on_or_at_the_dock(
     rig.state(pad, where=lambda s: s.get('docking', {}).get('message') == 'undocked')
     assert run(rig, pad, 2, 'mark_dock')['msg'] == 'charging point set'
     assert len(point.requests) == 1
+
+
+def test_mark_dock_is_refused_while_the_bridges_charge_state_names_a_task(ros, request, tmp_path):
+    """With drive.charge_state_topic, the driver's word refuses even if docking_node has none."""
+    name = f'k{abs(hash(request.node.name)) % 10**8}'
+    params = [
+        Parameter('robot.driver.namespace', value=f'{name}_dog'),
+        Parameter('drive.charge_state_topic', value='charge_state'),
+    ]
+    rig = Rig(name, tmp_path, params)
+    try:
+        with rig.paused():
+            pub = rig.helper.create_publisher(String, f'/{name}_dog/charge_state', LATCHED)
+        FakeMux(rig)
+        FakeDocking(rig)  # IDLE, no charge_state: docking_node reads no driver topic
+        point = FakeChargingPoint(rig)
+        FakeRoutes(rig, tmp_path)
+        pad, _ = rig.connect()
+        rig.localization.publish(
+            LocalizationStatus(state=LocalizationStatus.LOCALIZED, source='tag')
+        )
+        pub.publish(String(data='charging'))
+        rig.state(pad, where=lambda s: s.get('charge') == 'charging' and 'pose' in s
+                  and s['localization'] != 'none')  # fmt: skip
+        refusal = f'the robot reports charge_state charging: {ON_THE_DOCK}'
+        assert run(rig, pad, 1, 'mark_dock') == refused(1, refusal)
+        assert point.requests == []
+        pub.publish(String(data='idle'))
+        rig.state(pad, where=lambda s: s.get('charge') == 'idle')
+        assert run(rig, pad, 2, 'mark_dock')['msg'] == 'charging point set'
+        assert len(point.requests) == 1
+    finally:
+        rig.close()
