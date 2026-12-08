@@ -234,6 +234,11 @@ class Probe:
         from geometry_msgs.msg import Twist
 
         topic = full_name(self.namespace, 'cmd_vel')
+        others = self.node.count_publishers(topic)
+        if others:  # the stack (control_mux_node) or a teleop is commanding: do not interfere
+            return Result(
+                'cmd_timeout', SKIP, f'{others} publisher(s) on {topic}: stop them first'
+            )
         pub = self.node.create_publisher(Twist, topic, 10)
         end = time.monotonic() + timeout
         while pub.get_subscription_count() == 0 and time.monotonic() < end:
