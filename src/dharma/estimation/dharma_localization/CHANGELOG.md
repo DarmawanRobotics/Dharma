@@ -5,6 +5,10 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- The tag input skips the TF scan of the detections when it looks for no tag.
+
 ## [0.4.0] - 2026-12-08
 
 ### Changed
