@@ -1,14 +1,16 @@
-"""The template's robot file leaves the measured fields unset and names each one to measure."""
+"""The example robot file leaves the measured fields unset and names each one to measure."""
 
 from __future__ import annotations
 
 from pathlib import Path
 import re
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-ROBOT = ROOT / 'src' / 'robot_bringup' / 'config' / 'robot.yaml'
+ROBOT = ROOT / 'robots' / 'example' / 'robot.yaml'
+pytestmark = pytest.mark.skipif(not ROBOT.is_file(), reason='no robots/example in this checkout')
 MEASURED = (
     'base_height',
     'footprint.front',
