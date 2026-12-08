@@ -44,6 +44,9 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- `experiments/common/stack.py` finds the packages in `$DHARMA_SRC` and the layer folders of
+  `src/dharma` only, no longer in a flat `src/dharma` or next to the hub (the layouts of the
+  separate repositories).
 - The READMEs of dharma_utils, dharma_interfaces and dharma_bringup list every part of the stack
   in their Dharma section (control included), like the other packages; dharma_rviz lists them in
   the same order.
