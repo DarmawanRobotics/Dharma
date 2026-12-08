@@ -173,9 +173,9 @@ class BridgeNode(DharmaNode):
 
     def _on_ended(self, event: Ended):
         self._commands.drive(self._drive.end())  # one zero; the mux mode stays as it is
-        self._commands.reset()
         self._streams.end()
         self.log.info('session ended', handheld=event.name, reason=event.reason)
+        self._commands.reset()  # restores REMOTE obstacle avoidance when the session changed it
 
     def _on_message(self, event: Message):
         asdu = event.asdu
@@ -221,7 +221,11 @@ class BridgeNode(DharmaNode):
         self._flush()
 
     def destroy_node(self):
-        """Stop ffmpeg, close the socket and destroy the node."""
+        """Restore REMOTE avoidance, stop ffmpeg, close the socket and destroy the node."""
+        try:  # the shutdown hook restored it already unless the node is destroyed without them
+            self._commands.avoidance.restore()
+        except Exception:
+            self.log.exception('remote obstacle avoidance not restored')
         self._streams.close()
         self._udp.close()
         return super().destroy_node()

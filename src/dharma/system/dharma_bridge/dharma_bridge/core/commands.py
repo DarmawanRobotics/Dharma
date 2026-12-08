@@ -97,6 +97,11 @@ def speed_refusal(value, speed) -> str | None:
     return None
 
 
+def remote_avoidance_refusal(on) -> str | None:
+    """Return why remote_avoidance {on} is refused, or None: on must be true or false."""
+    return None if isinstance(on, bool) else 'remote_avoidance needs args.on (true or false)'
+
+
 def robot_command_refusal(name, offered) -> str | None:
     """Return why robot_command {name} is refused, or None: only a name of the robot's list."""
     if not isinstance(name, str) or not name:

@@ -9,6 +9,7 @@ from dharma_bridge.core.commands import (
     Ledger,
     confirmation,
     parse_command,
+    remote_avoidance_refusal,
     robot_command_refusal,
     termination,
 )
@@ -109,3 +110,18 @@ def test_speed_refusal():
 )
 def test_robot_command_refusal(name, refusal):
     assert robot_command_refusal(name, ('stand_up', 'sit_down')) == refusal
+
+
+@pytest.mark.parametrize(
+    ('on', 'refusal'),
+    [
+        (True, None),
+        (False, None),
+        (None, 'remote_avoidance needs args.on (true or false)'),
+        ('false', 'remote_avoidance needs args.on (true or false)'),
+        (0, 'remote_avoidance needs args.on (true or false)'),
+        (1.0, 'remote_avoidance needs args.on (true or false)'),
+    ],
+)
+def test_remote_avoidance_refusal(on, refusal):
+    assert remote_avoidance_refusal(on) == refusal

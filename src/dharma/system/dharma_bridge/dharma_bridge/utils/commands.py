@@ -10,6 +10,7 @@ from dharma_bridge.core.commands import Ledger
 from dharma_bridge.core.drive import ZERO, mode_refusal
 from dharma_bridge.core.estop import DONE, ENGAGE, FAILED, EstopJob, release_refusal
 from dharma_bridge.utils import estimation, navigation
+from dharma_bridge.utils.avoidance import RemoteAvoidance
 from dharma_bridge.utils.clients import Chain, Clients, Step
 from dharma_bridge.utils.robot import ROBOT_COMMAND, RobotCommands
 from dharma_bridge.utils.routes import Routes
@@ -40,6 +41,10 @@ class Commands:
             'set_mode': self._set_mode,
         }
         cmd_cfg = config.commands
+        self.avoidance = RemoteAvoidance(
+            self, self._clients, node.log, cmd_cfg.mux_node, cmd_cfg.call_timeout_sec
+        )
+        self._handlers.update(self.avoidance.handlers())
         self.speed = navigation.SpeedWatch(
             self._clients, cmd_cfg.follower_node, drive.limits[0], cmd_cfg.call_timeout_sec
         )
@@ -62,13 +67,14 @@ class Commands:
         return [name for name in self._handlers if name not in hidden]
 
     def reset(self):
-        """Forget the answers and the running commands; an e-stop runs on, unanswered."""
+        """End the session: forget answers and commands (an e-stop runs on), restore avoidance."""
         self.ledger = Ledger()
         self._jobs = [
             (None, job, self._poll_estop_unanswered)
             for _, job, _ in self._jobs
             if isinstance(job, EstopJob)
         ]
+        self.avoidance.restore()
 
     def zero(self):
         """Publish one zero command for this bridge's source."""
