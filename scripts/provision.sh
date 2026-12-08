@@ -13,15 +13,17 @@
 #   ros      ROS 2 $ROS_DISTRO from packages.ros.org (ros-base)
 #   tools    colcon, rosdep, vcstool, git, cmake, tmux, the Python packages of the stack
 #   livox    Livox-SDK2 (for livox_ros_driver2); not in the default install: a Livox LiDAR only
-#   service  a systemd unit running `ros2 launch robot_bringup robot.launch.py` at boot
+#   service  a systemd unit running `ros2 launch dharma_bringup robot.launch.py config:=<folder>`
+#            at boot, the folder from DHARMA_ROBOT_CONFIG of /etc/$SERVICE_NAME/robot.env
 #   timesync chrony: the system clock follows TIME_SERVERS and serves the robot's computers in
 #            TIME_ALLOW (scripts/timesync.sh)
 #   ptp      the LiDAR (LIDAR_IP or PTP_IFACE) stamps with this computer's clock over PTP
 # Env: ROS_DISTRO (the one in /opt/ros, else the one of the Ubuntu release: 20.04 foxy,
 #      22.04 humble, 24.04 jazzy), ROS_SETUP (/opt/ros/$ROS_DISTRO/setup.bash, the file
-#      sourced before rosdep and colcon), LIVOX_SDK_REF (a pinned commit), SERVICE_NAME (robot_bringup),
+#      sourced before rosdep and colcon), LIVOX_SDK_REF (a pinned commit), SERVICE_NAME (dharma),
 #      FORCE=1 (reinstall anyway), TIME_SERVERS, TIME_ALLOW, LIDAR_IP, PTP_IFACE,
-#      PTP_TIMESTAMPING (see scripts/timesync.sh)
+#      PTP_TIMESTAMPING (see scripts/timesync.sh), DHARMA_ROBOT_CONFIG / VENDOR_SETUP (written
+#      into a new /etc/$SERVICE_NAME/robot.env by install service)
 # scripts/setup.sh sources this file for its components and helpers.
 set -euo pipefail
 
@@ -43,8 +45,7 @@ ROS_DISTRO="${ROS_DISTRO:-$(default_distro)}"
 ROS_SETUP="${ROS_SETUP:-/opt/ros/$ROS_DISTRO/setup.bash}"
 LIVOX_SDK_REPO="${LIVOX_SDK_REPO:-https://github.com/Livox-SDK/Livox-SDK2.git}"
 LIVOX_SDK_REF="${LIVOX_SDK_REF:-c0796f04c143143899c87a773d9f6b7136453c0b}" # master, 2026-12-07
-BRINGUP_PACKAGE=robot_bringup
-SERVICE_NAME="${SERVICE_NAME:-$BRINGUP_PACKAGE}"
+SERVICE_NAME="${SERVICE_NAME:-dharma}"
 SERVICE_FILE="/etc/systemd/system/$SERVICE_NAME.service"
 ENV_FILE="/etc/$SERVICE_NAME/robot.env"
 
@@ -136,17 +137,22 @@ install_livox() {
     rm -rf "$tmp"
 }
 
+# DHARMA_ROBOT_CONFIG: the robot config folder the service launches (robot.yaml, bringup.yaml,
+# stack.yaml, sim.yaml, sites/; scripts/new_robot.py writes one). VENDOR_SETUP: the setup.bash of
+# the workspace with the vendor's packages, sourced before the stack (empty: none). Both are
+# written into a new environment file when set at install (DHARMA_ROBOT_CONFIG=... install service).
 # A set variable wins over the launch default of its argument (robot_ns, robot_driver, odometry,
 # site, sites_dir). The namespace, the odometry and the sites directory are left to the launch
-# (the robot file and config/bringup.yaml of the bringup, then dharma_bringup), so the template
-# only shows them.
+# (the folder's robot.yaml, bringup.yaml and sites/, then dharma_bringup), so the file only
+# shows them.
 LAUNCH_DEFAULTS=(ROBOT_NS ODOMETRY SITES_DIR)
 env_template() {
     printf '%s\n' \
         "# $SERVICE_NAME.service environment (also read by bash): no comments after values" \
         "ROS_DISTRO=$ROS_DISTRO" 'ROS_DOMAIN_ID=0' 'RMW_IMPLEMENTATION=rmw_fastrtps_cpp' \
+        "DHARMA_ROBOT_CONFIG=${DHARMA_ROBOT_CONFIG:-}" "VENDOR_SETUP=${VENDOR_SETUP:-}" \
         'ROBOT_DRIVER=' 'SITE=' \
-        '# Unset: the launch default (config/bringup.yaml). Set one only on purpose, e.g.' \
+        '# Unset: the launch default (the folder). Set one only on purpose, e.g.' \
         '# ROBOT_NS=robot' '# ODOMETRY=fast_lio' '# SITES_DIR=~/dharma/map' \
         'OPENBLAS_NUM_THREADS=1' 'OMP_NUM_THREADS=1'
 }
@@ -159,10 +165,27 @@ env_launch_defaults() { # env_launch_defaults <file>
     done
     return 0
 }
+# The value of one variable of an environment file (the last line that sets it; empty: unset).
+env_value() { # env_value <file> <name>
+    [[ -f "$1" ]] || return 0
+    sed -nE "s/^[[:space:]]*(export[[:space:]]+)?$2=[\"']?([^\"']*)[\"']?[[:space:]]*$/\\2/p" "$1" | tail -n1
+}
+# Why the robot config folder of an environment file cannot be launched; nothing when it can.
+config_problem() { # config_problem <env file>
+    local folder
+    folder=$(env_value "$1" DHARMA_ROBOT_CONFIG) # systemd expands no ~: an absolute path
+    if [[ -z "$folder" ]]; then
+        echo "set DHARMA_ROBOT_CONFIG in $1 (the robot config folder)"
+    elif [[ "$folder" != /* ]]; then
+        echo "DHARMA_ROBOT_CONFIG=$folder in $1: an absolute path (systemd expands no ~)"
+    elif [[ ! -f "$folder/robot.yaml" ]]; then
+        echo "DHARMA_ROBOT_CONFIG=$folder: no robot.yaml (scripts/new_robot.py writes a folder)"
+    fi
+}
 service_unit() {
     cat << EOF
 [Unit]
-Description=Robot stack ($BRINGUP_PACKAGE)
+Description=Dharma robot stack (dharma_bringup robot.launch.py)
 After=network-online.target
 Wants=network-online.target
 StartLimitIntervalSec=0
@@ -174,7 +197,7 @@ WorkingDirectory=$ROOT
 EnvironmentFile=-$ENV_FILE
 Environment=PYTHONUNBUFFERED=1
 Environment=RCUTILS_COLORIZED_OUTPUT=0
-ExecStart=/bin/bash -c 'source /opt/ros/$ROS_DISTRO/setup.bash && source $ROOT/install/setup.bash && exec ros2 launch $BRINGUP_PACKAGE robot.launch.py'
+ExecStart=/bin/bash -c 'source /opt/ros/$ROS_DISTRO/setup.bash && { [ -z "\$\${VENDOR_SETUP:-}" ] || source "\$\$VENDOR_SETUP"; } && source $ROOT/install/setup.bash && exec ros2 launch dharma_bringup robot.launch.py config:="\$\$DHARMA_ROBOT_CONFIG"'
 Restart=always
 RestartSec=5
 # SIGINT to ros2 launch only: it stops every node once; leftovers get SIGKILL after the timeout
@@ -193,7 +216,9 @@ check_service() {
         || { echo "$SERVICE_FILE is outdated (other path or user)"; return 1; }
     systemctl is-enabled "$SERVICE_NAME.service" > /dev/null 2>&1 \
         || { echo "$SERVICE_NAME.service installed but not enabled at boot"; return 1; }
-    local set_here note=""
+    local set_here note="" problem
+    problem=$(config_problem "$ENV_FILE")
+    [[ -z "$problem" ]] || { echo "$problem"; return 1; }
     set_here=$(env_launch_defaults "$ENV_FILE" | xargs)
     # A file from before the launch defaults (e.g. SITES_DIR=$HOME/sites): kept, but named.
     [[ -n "$set_here" ]] && note="; ${YELLOW}warning${RESET}: $ENV_FILE sets $set_here over the launch default (delete the line unless on purpose)"
@@ -202,7 +227,7 @@ check_service() {
 install_service() {
     if [[ ! -f "$ENV_FILE" ]]; then
         env_template | $SUDO install -D -m 640 -g "$(id -gn)" /dev/stdin "$ENV_FILE"
-        log "created $ENV_FILE: set ROBOT_DRIVER and SITE"
+        log "created $ENV_FILE: set DHARMA_ROBOT_CONFIG (the robot config folder), ROBOT_DRIVER and SITE"
     fi
     service_unit | $SUDO tee "$SERVICE_FILE" > /dev/null
     $SUDO systemctl daemon-reload

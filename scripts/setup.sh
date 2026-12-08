@@ -3,6 +3,14 @@
 # The workspace bootstrap (external, rosdep, build) lives here; the components of the computer
 # (ros, tools, livox, service, timesync, ptp) come from scripts/provision.sh.
 #
+# A robot runs the stack as released: its Dharma workspace is a clone of the hub at a release
+# tag, built here; the vendor's packages build in a workspace of their own, and the robot config
+# folder (robots/example; scripts/new_robot.py) lives in the robot config repository:
+#   git clone --branch v0.4.0 https://github.com/DarmawanRobotics/Dharma.git ~/dharma
+#   ~/dharma/scripts/setup.sh install
+#   DHARMA_ROBOT_CONFIG=~/dharma_robots/m20 VENDOR_SETUP=~/vendor_ws/install/setup.bash \
+#       ~/dharma/scripts/setup.sh install service   # both land in /etc/dharma/robot.env
+#
 #   scripts/setup.sh                       # same as: check
 #   scripts/setup.sh check [component ...] # status of every (or these) component(s)
 #   scripts/setup.sh install               # install the default components that are missing
