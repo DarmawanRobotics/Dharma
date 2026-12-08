@@ -262,8 +262,9 @@ loader.
   (`<file> already has that name`), no active site, `no route <file> in <site>`,
   `<new file> already exists` (a file or a folder), and a route in use, as `file` or as the new
   name: the route being recorded (`<file> is being recorded: stop the recording first`), the
-  loaded route (`<file> is the loaded route: load another route first`) and a route that a
-  `load_route` of this bridge is loading (`<file> is being loaded: wait for the load to finish`).
+  loaded route (`<file> is the loaded route: load another route first`), a route that a
+  `load_route` of this bridge is loading (`<file> is being loaded: wait for load_route`) and one
+  whose `load_route` got no answer (`<file> may still be loading: load another route first`).
   A rename that fails answers `<file> could not be renamed`; the reason goes to the log.
 - The loaded route keeps its name whether navigation drives it or not, and no other route takes
   its name: the path loader loads the route of that name again at its next start. No topic
@@ -271,8 +272,11 @@ loader.
   `commands.loaded_route_file` (the path loader's `remember_file`, `~/.dharma/last_route`: the
   bridge must run as the same user); without that file, or when it holds no path, the route the
   bridge loaded last in this site. The path loader names a route there only once it has read and
-  processed it, so from `load_route` until its answer, or `commands.call_timeout_sec` without
-  one, the route counts as being loaded.
+  processed it, so the route of a `load_route` counts as being loaded until the call answers.
+  After a call that got no answer (`navigation/load_path did not answer`, or its session ended
+  first) the path loader may still load and remember the route, so it stays refused until a
+  later `load_route` has loaded a route (the path loader answers its calls in turn). A load that
+  another client started is not known.
 - The route being recorded is the file that the answer of `route/start` names
   (`recording <path>`), so only a recording this bridge started is known; while one runs whose
   answer named no file, every route is refused. No route takes its name either: the recorder

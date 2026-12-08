@@ -48,10 +48,10 @@ follow [SemVer](https://semver.org).
   (`to must be a route name: 1-48 of a-z, 0-9, _ and -, first a-z or 0-9`), the same name, no
   active site, a missing route (`no route <file> in <site>`), a name another file holds
   (`<new file> already exists`), and, as `file` or as the new name, the route this bridge is
-  recording, the loaded route, whether navigation drives it or not, and a route that a
-  `load_route` of this bridge is still loading, until the path loader answers or
-  `commands.call_timeout_sec` has passed
-  (`<file> is being loaded: wait for the load to finish`). The loaded route is the one the path
+  recording, the loaded route, whether navigation drives it or not, a route that a
+  `load_route` of this bridge is still loading (`<file> is being loaded: wait for load_route`)
+  and, after a call that got no answer, until a later `load_route` has loaded a route
+  (`<file> may still be loading: load another route first`). The loaded route is the one the path
   loader remembers in the file that the new parameter `commands.loaded_route_file` names
   (default `~/.dharma/last_route`, the path loader's `remember_file`; a file that cannot be read
   or holds no path names none), else the route the bridge loaded last in this site. It is always

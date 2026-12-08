@@ -17,7 +17,8 @@ from dharma_bridge.utils.routes import Routes
 HEADER = 'x,y,yaw_deg,dwell_sec\n'
 RENAMEAT2 = hasattr(ctypes.CDLL(None), 'renameat2')  # glibc 2.28 and later
 LOADED = 'a.csv is the loaded route: load another route first'
-LOADING = 'a.csv is being loaded: wait for the load to finish'
+LOADING = 'a.csv is being loaded: wait for load_route'
+UNANSWERED = 'a.csv may still be loading: load another route first'
 RECORDING = 'a route is being recorded: stop the recording first'
 NO_NAMES = (None, 3, '', '.csv', 'Gate', 'a b', ' a', '../a', 'a/b', 'a.txt', 'a.csv.csv', '-a')
 NO_NAMES += ('_a', 'a' * 49, 'a\n', 'a\n.csv', '.deleted')
@@ -181,15 +182,20 @@ def test_rename_takes_route_names_only(tmp_path, file, new):
     assert os.listdir(routes) == ['a.csv'] and sorted(os.listdir(tmp_path)) == ['a.csv', 'routes']
 
 
+ANSWER = SimpleNamespace()  # a response of the path loader: the call was answered
+
+
 class Commands:
     def __init__(self):
         self.answers, self.chains = [], []
+        self.sent = True  # False: the service was not available, no call went out
 
     def finish(self, cid, ok, msg, data=None):
         self.answers.append((cid, ok, msg, data))
 
     def chain(self, cid, steps, now, data=None, done=None, timeout=None):
         self.chains.append(done)
+        return SimpleNamespace(sent=self.sent)
 
 
 class Node:
@@ -210,9 +216,7 @@ class Node:
 @pytest.fixture
 def bridge(tmp_path):
     """Routes of the active site yard with a node, commands and a config of fakes."""
-    commands = SimpleNamespace(
-        sites_dir=str(tmp_path), loaded_route_file=str(tmp_path / 'last'), call_timeout_sec=2.0
-    )
+    commands = SimpleNamespace(sites_dir=str(tmp_path), loaded_route_file=str(tmp_path / 'last'))
     config = SimpleNamespace(commands=commands, telemetry=SimpleNamespace(route_max_points=600))
     routes = Routes(Node(), Commands(), None, config)
     routes.site = 'yard'
@@ -224,9 +228,9 @@ def rename(routes: Routes, cid: int, file: str, to: str, now: float = 0.0) -> tu
     return routes._commands.answers[-1]
 
 
-def load(routes: Routes, cid: int, file: str, now: float = 0.0):
-    """Start load_route of file; return its done, which the path loader's answer runs."""
-    routes.handlers()['load_route'](Command(cid, 'load_route', {'file': file}), now)
+def load(routes: Routes, cid: int, file: str):
+    """Start load_route of file; return its done, which the end of the call runs."""
+    routes.handlers()['load_route'](Command(cid, 'load_route', {'file': file}), 0.0)
     return routes._commands.chains[-1]
 
 
@@ -258,7 +262,7 @@ def test_the_route_loaded_in_another_site_is_not_this_one(bridge, tmp_path):
     write(tmp_path / 'lab' / 'routes', 'a.csv')
     bridge.site = 'lab'
     bridge.handlers()['load_route'](Command(5, 'load_route', {'file': 'a.csv'}), 0.0)
-    bridge._commands.chains[-1](True, None)  # no remember file: the bridge's own load_route
+    bridge._commands.chains[-1](True, ANSWER)  # no remember file: the bridge's own load_route
     assert rename(bridge, 6, 'a.csv', 'b') == (6, False, LOADED, None)
     bridge.site = 'yard'
     assert rename(bridge, 7, 'a.csv', 'b')[1:3] == (True, 'renamed a.csv to b.csv')
@@ -291,25 +295,44 @@ def test_a_route_being_loaded_keeps_its_name(bridge, tmp_path):
     loaded_a = load(bridge, 10, 'a.csv')  # the path loader reads and processes a.csv
     assert rename(bridge, 11, 'a.csv', 'b') == (11, False, LOADING, None)
     failed_e = load(bridge, 12, 'e.csv')
-    loading_e = 'e.csv is being loaded: wait for the load to finish'
+    loading_e = 'e.csv is being loaded: wait for load_route'
     assert rename(bridge, 13, 'd.csv', 'e') == (13, False, loading_e, None)  # as the new name
     memory.write_text(f'{os.path.realpath(routes / "a.csv")}\n')  # its answer: a.csv loaded
-    loaded_a(True, None)
+    loaded_a(True, ANSWER)
     assert rename(bridge, 14, 'a.csv', 'b') == (14, False, LOADED, None)
-    failed_e(False, None)  # no e.csv: the path loader refused it
+    failed_e(False, ANSWER)  # no e.csv: the path loader refused it
     assert rename(bridge, 15, 'd.csv', 'e')[1:3] == (True, 'renamed d.csv to e.csv')
-    assert sorted(os.listdir(routes)) == ['a.csv', 'c.csv', 'e.csv'] and bridge.loading == []
+    assert sorted(os.listdir(routes)) == ['a.csv', 'c.csv', 'e.csv']
 
 
-def test_a_load_never_answered_holds_its_route_until_its_deadline(bridge, tmp_path):
+def test_a_load_without_an_answer_holds_its_route_until_a_later_load(bridge, tmp_path):
+    routes = tmp_path / 'yard' / 'routes'
+    for name in ('a.csv', 'c.csv'):
+        write(routes, name)
+    load(bridge, 16, 'a.csv')(False, None)  # did not answer: the path loader may go on with it
+    assert rename(bridge, 17, 'a.csv', 'b') == (17, False, UNANSWERED, None)
+    load(bridge, 18, 'x.csv')(False, ANSWER)  # a refused load tells nothing about a.csv
+    assert rename(bridge, 19, 'a.csv', 'b') == (19, False, UNANSWERED, None)
+    load(bridge, 20, 'c.csv')(True, ANSWER)  # answered in turn: the path loader is past a.csv
+    assert rename(bridge, 21, 'a.csv', 'b')[1:3] == (True, 'renamed a.csv to b.csv')
+
+
+def test_a_load_whose_session_ended_holds_its_route(bridge, tmp_path):
+    routes = tmp_path / 'yard' / 'routes'
+    for name in ('a.csv', 'c.csv'):
+        write(routes, name)
+    load(bridge, 22, 'a.csv')  # the session ends: Commands.reset drops the call
+    bridge.loads.abandon()
+    assert rename(bridge, 23, 'a.csv', 'b') == (23, False, UNANSWERED, None)
+    load(bridge, 24, 'c.csv')(True, ANSWER)
+    assert rename(bridge, 25, 'a.csv', 'b')[1:3] == (True, 'renamed a.csv to b.csv')
+
+
+def test_a_load_that_never_went_out_holds_nothing(bridge, tmp_path):
     write(tmp_path / 'yard' / 'routes', 'a.csv')
-    late = load(bridge, 16, 'a.csv', now=100.0)  # the session ends: done never runs
-    assert rename(bridge, 17, 'a.csv', 'b', now=101.9) == (17, False, LOADING, None)
-    assert rename(bridge, 18, 'a.csv', 'b', now=102.0)[1:3] == (True, 'renamed a.csv to b.csv')
-    load(bridge, 19, 'c.csv', now=103.0)
-    assert [entry[1] for entry in bridge.loading] == ['c.csv']  # no expired entry kept
-    late(False, None)  # an answer after its entry expired removes no other entry
-    assert [entry[1] for entry in bridge.loading] == ['c.csv']
+    bridge._commands.sent = False  # navigation/load_path is not available
+    load(bridge, 26, 'a.csv')(False, None)
+    assert rename(bridge, 27, 'a.csv', 'b')[1:3] == (True, 'renamed a.csv to b.csv')
 
 
 @pytest.mark.parametrize('text', [b'\x00', b'/sites/yard/routes/a\x00.csv\n'])
@@ -318,9 +341,9 @@ def test_a_nul_in_the_remember_file_is_no_route_known(bridge, tmp_path, text):
     for name in ('a.csv', 'c.csv'):
         write(routes, name)
     (tmp_path / 'last').write_bytes(text)  # realpath raised: every rename was an internal error
-    load(bridge, 20, 'a.csv')(True, None)  # the bridge's own load_route names the loaded route
-    assert rename(bridge, 21, 'a.csv', 'b') == (21, False, LOADED, None)
-    assert rename(bridge, 22, 'c.csv', 'd')[1:3] == (True, 'renamed c.csv to d.csv')
+    load(bridge, 28, 'a.csv')(True, ANSWER)  # the bridge's own load_route names the loaded route
+    assert rename(bridge, 29, 'a.csv', 'b') == (29, False, LOADED, None)
+    assert rename(bridge, 30, 'c.csv', 'd')[1:3] == (True, 'renamed c.csv to d.csv')
 
 
 def test_a_file_name_with_a_line_break_is_no_route(bridge, tmp_path):
@@ -328,5 +351,5 @@ def test_a_file_name_with_a_line_break_is_no_route(bridge, tmp_path):
     write(routes, 'a\n.csv')
     assert list_routes(str(routes)) == []
     refusal = 'file must be a route name like 20261015_093012.csv'
-    assert rename(bridge, 23, 'a\n.csv', 'c') == (23, False, refusal, None)  # one line
+    assert rename(bridge, 31, 'a\n.csv', 'c') == (31, False, refusal, None)  # one line
     assert os.listdir(routes) == ['a\n.csv']

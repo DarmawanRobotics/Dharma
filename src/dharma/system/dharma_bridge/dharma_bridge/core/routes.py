@@ -14,6 +14,7 @@ from dharma_utils.io import RouteError, expand, fsync_dir, read_route, valid_nam
 
 __all__ = [
     'NAME_RULE',
+    'LoadCalls',
     'RouteError',
     'RouteTooLargeError',
     'file_refusal',
@@ -161,3 +162,43 @@ def renameat2_no_replace(source: str, target: str):
     if call(AT_FDCWD, os.fsencode(source), AT_FDCWD, os.fsencode(target), RENAME_NOREPLACE):
         code = ctypes.get_errno()
         raise OSError(code, os.strerror(code), source, None, target)
+
+
+class LoadCalls:
+    """The bridge's load_route calls that the path loader may still be working on."""
+
+    def __init__(self):
+        self._count = 0
+        self._running: dict[int, str] = {}  # call number -> real path of its route, until it ends
+        self._unanswered: dict[int, str] = {}  # the same, of the calls that ended unanswered
+
+    def begin(self, path: str) -> int:
+        """Note a call that loads the route at path; return its number for end() or forget()."""
+        self._count += 1
+        self._running[self._count] = path
+        return self._count
+
+    def forget(self, call: int):
+        """Drop a call that never went out: no path loader got it."""
+        self._running.pop(call, None)
+
+    def end(self, call: int, ok: bool, answered: bool):
+        """Note the end of a call; one that loaded its route ends the unanswered ones before it."""
+        path = self._running.pop(call, None)
+        if path is not None and not answered:  # the path loader may still load and remember it
+            self._unanswered[call] = path
+        elif ok:  # the path loader answers in turn: it is past every call sent before this one
+            self._unanswered = {n: p for n, p in self._unanswered.items() if n > call}
+
+    def abandon(self):
+        """End every running call unanswered: the session that awaited the answers has ended."""
+        self._unanswered.update(self._running)
+        self._running.clear()
+
+    def refusal(self, path: str, file: str) -> str | None:
+        """Return why the route at path (file) may not change while it may load, or None."""
+        if path in self._running.values():
+            return f'{file} is being loaded: wait for load_route'
+        if path in self._unanswered.values():
+            return f'{file} may still be loading: load another route first'
+        return None

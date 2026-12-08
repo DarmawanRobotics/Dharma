@@ -10,6 +10,7 @@ from std_srvs.srv import Trigger
 
 from dharma_bridge.core.routes import (
     NAME_RULE,
+    LoadCalls,
     RouteError,
     RouteTooLargeError,
     file_refusal,
@@ -46,13 +47,12 @@ class Routes:
         self._node, self._commands, self._link = node, commands, link
         self._sites_dir = config.commands.sites_dir
         self._loaded_route_file = config.commands.loaded_route_file
-        self._call_timeout = config.commands.call_timeout_sec
         self._max_points = config.telemetry.route_max_points
         self.site = ''
         self.recording = False  # the recorder has no status topic: tracked here
         self.recorded: str | None = None  # the file of that recording, from route/start's answer
         self.loaded = ('', '')  # (site, file) of the bridge's last load_route
-        self.loading: list = []  # (site, file, deadline) of each load_route not answered yet
+        self.loads = LoadCalls()  # its load_route calls that the path loader may still work on
         self.points: list | None = None  # the loaded route, (x, y, dwell)
         self._frames = FrameCounter()
         guard = node.guarded
@@ -160,23 +160,22 @@ class Routes:
     def _load(self, command, now: float):
         file = command.args.get('file')
         refusal = file_refusal(file)
-        if refusal is not None or self._routes_dir() is None:
+        directory = self._routes_dir()
+        if refusal is not None or directory is None:
             self._commands.finish(command.id, False, refusal or NO_SITE)
             return
-        site, timeout = self.site, self._call_timeout
-        # in use until done, or the call's deadline: a session that ends never calls done
-        loading = (site, file, now + timeout)
-        self.loading = [entry for entry in self.loading if now < entry[2]] + [loading]
+        site = self.site
+        call = self.loads.begin(os.path.realpath(os.path.join(directory, file)))
 
-        def done(ok: bool, _response):
-            if loading in self.loading:
-                self.loading.remove(loading)
+        def done(ok: bool, response):
+            self.loads.end(call, ok, answered=response is not None)
             if ok:
                 self.loaded = (site, file)
 
         request = LoadPath.Request(path=site_path(site, file))
         step = Step(LoadPath, 'navigation/load_path', request)
-        self._commands.chain(command.id, [step], now, {'file': file}, done=done, timeout=timeout)
+        if not self._commands.chain(command.id, [step], now, {'file': file}, done=done).sent:
+            self.loads.forget(call)  # navigation/load_path is not available
 
     def _get(self, command, now: float):
         if not self.send_route(Cause.REQUEST):
@@ -191,7 +190,7 @@ class Routes:
             refusal = f'{file} already has that name'
         directory = self._routes_dir()
         if refusal is None and directory is not None:
-            refusal = self._rename_refusal(directory, file, new, now)
+            refusal = self._rename_refusal(directory, file, new)
         if refusal is not None or directory is None:
             self._commands.finish(command.id, False, refusal or NO_SITE)
             return
@@ -210,28 +209,27 @@ class Routes:
         self._node.log.info('route renamed', site=self.site, file=file, to=new)
         self._commands.finish(command.id, True, f'renamed {file} to {new}', {'file': new})
 
-    def _rename_refusal(self, directory: str, file: str, new: str, now: float) -> str | None:
+    def _rename_refusal(self, directory: str, file: str, new: str) -> str | None:
         """Return why file may not get the name new now, or None; the rename checks it again."""
-        in_use = self._in_use(directory, file, now)
+        in_use = self._in_use(directory, file)
         if in_use is not None:
             return in_use
         if not os.path.isfile(os.path.join(directory, file)):
             return f'no route {file} in {self.site}'
         if os.path.lexists(os.path.join(directory, new)):
             return f'{new} already exists'
-        return self._in_use(directory, new, now)
+        return self._in_use(directory, new)
 
-    def _in_use(self, directory: str, file: str, now: float) -> str | None:
+    def _in_use(self, directory: str, file: str) -> str | None:
         """Return why the route file may not change now (recorded, loaded, loading), or None."""
         if self.recording and self.recorded is None:
             return 'a route is being recorded: stop the recording first'
         if self.recording and file == self.recorded:
             return f'{file} is being recorded: stop the recording first'
-        if os.path.realpath(os.path.join(directory, file)) == self._loaded_path(directory):
+        path = os.path.realpath(os.path.join(directory, file))
+        if path == self._loaded_path(directory):
             return f'{file} is the loaded route: load another route first'
-        if any(s == self.site and f == file and now < d for s, f, d in self.loading):
-            return f'{file} is being loaded: wait for the load to finish'
-        return None
+        return self.loads.refusal(path, file)  # the path loader remembers it only once loaded
 
     def _loaded_path(self, directory: str) -> str | None:
         """Return the real path of the loaded route, or None when the bridge cannot tell."""
