@@ -139,7 +139,7 @@ class CommandConfig:
         max=85.0,
         unit='s',
         live=False,
-        doc='the same for record_tags, which answers after its recording',
+        doc='the same for record_tags, load_site and mapping_start, which answer late',
     )
     robot_commands: tuple[str, ...] = param(
         (),

@@ -18,6 +18,7 @@ from dharma_bridge.utils.docking import NAMES as DOCK_COMMANDS
 from dharma_bridge.utils.docking import DockCommands
 from dharma_bridge.utils.robot import RobotCommands
 from dharma_bridge.utils.routes import Routes
+from dharma_bridge.utils.sites import Sites
 from dharma_interfaces.srv import SetMode
 from dharma_utils.ros import COMMAND, EVENTS
 
@@ -57,6 +58,8 @@ class Commands:
         self.routes = Routes(node, self, link, config)
         self._handlers.update(self.routes.handlers())
         self._handlers.update(estimation.handlers(self, cmd_cfg.long_call_timeout_sec))
+        self.sites = Sites(node, self, inputs, config)
+        self._handlers.update(self.sites.handlers(self._handlers))
         self.robot = RobotCommands(
             self,
             node.log,

@@ -262,6 +262,7 @@ class BridgeNode(DharmaNode):
             self._seq,
             self._cfg.drive.source,
             speed=commands.speed.speed,
+            site=commands.sites.view(),
             recording=commands.routes.recording,
             load=self._load.latest,
             docking=commands.docking.view(time.monotonic()),
