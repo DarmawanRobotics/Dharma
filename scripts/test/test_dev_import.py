@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
+from git_rig import commit, git, init_repo, tools_without
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'dev.sh'
@@ -18,36 +19,19 @@ REPOS = """repositories:
 """
 
 
-def git(cwd: Path, *args: str) -> str:
-    identity = ['-c', 'user.name=test', '-c', 'user.email=test@example.com']
-    return subprocess.run(
-        ['git', *identity, *args], cwd=cwd, capture_output=True, text=True, check=True
-    ).stdout.strip()
-
-
 @pytest.fixture
 def rig(tmp_path):
     """A hub with scripts/dev.sh, an upstream of two commits and a PATH without vcs."""
     upstream = tmp_path / 'upstream'
     upstream.mkdir()
-    git(upstream, 'init', '-q')
-    git(upstream, 'symbolic-ref', 'HEAD', 'refs/heads/main')  # Focal git: no init -b
-    commits = []
-    for text in ('one', 'two'):
-        (upstream / 'file').write_text(text)
-        git(upstream, 'add', 'file')
-        git(upstream, 'commit', '-q', '-m', text)
-        commits.append(git(upstream, 'rev-parse', 'HEAD'))
+    init_repo(upstream)
+    commits = [commit(upstream, text) for text in ('one', 'two')]
     git(upstream, 'tag', 'v1', commits[0])
     hub = tmp_path / 'hub'
     (hub / 'scripts').mkdir(parents=True)
     shutil.copy(SCRIPT, hub / 'scripts' / 'dev.sh')
     tools = tmp_path / 'bin'
-    tools.mkdir()
-    for directory in os.environ['PATH'].split(os.pathsep):
-        for tool in Path(directory).glob('*') if Path(directory).is_dir() else ():
-            if tool.name != 'vcs' and not os.path.lexists(tools / tool.name):
-                (tools / tool.name).symlink_to(tool)
+    tools_without(tools, 'vcs')
     return hub, upstream, commits, str(tools)
 
 

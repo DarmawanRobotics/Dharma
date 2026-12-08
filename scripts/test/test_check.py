@@ -10,6 +10,7 @@ import stat
 import subprocess
 import sys
 
+from git_rig import git, init_repo
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -103,10 +104,6 @@ def stub(bin_dir: Path, name: str) -> None:
     path.chmod(path.stat().st_mode | stat.S_IEXEC)
 
 
-def git(repo: Path, *args: str) -> None:
-    subprocess.run(['git', '-C', str(repo), *args], check=True, capture_output=True)
-
-
 @pytest.fixture
 def repo(tree):
     """The tree as a git repository on main, then a branch; pre-commit and docker are stubs."""
@@ -114,10 +111,9 @@ def repo(tree):
     for script in ('check.sh', 'dev.sh', 'changed_packages.py'):
         shutil.copy(ROOT / 'scripts' / script, tree / 'scripts' / script)
     (tree / '.gitignore').write_text('/bin/\n/build/\n*.log\n')
-    git(tree, 'init', '-q')
-    git(tree, 'symbolic-ref', 'HEAD', 'refs/heads/main')  # git 2.25 (Focal) has no init -b
+    init_repo(tree)
     git(tree, 'add', '-A')
-    git(tree, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'base')
+    git(tree, 'commit', '-q', '-m', 'base')
     git(tree, 'checkout', '-q', '-b', 'topic')
     (tree / 'bin').mkdir()
     stub(tree / 'bin', 'pre-commit')

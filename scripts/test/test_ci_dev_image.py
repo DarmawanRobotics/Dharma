@@ -8,6 +8,7 @@ import shutil
 import stat
 import subprocess
 
+from git_rig import commit, git, init_repo, tools_without
 import pytest
 import yaml
 
@@ -28,27 +29,12 @@ def job() -> dict:
     return workflow['jobs']['dev-image']
 
 
-def git(cwd: Path, *args: str) -> str:
-    identity = ['-c', 'user.name=test', '-c', 'user.email=test@example.com']
-    return subprocess.run(
-        ['git', *identity, *args], cwd=cwd, capture_output=True, text=True, check=True
-    ).stdout.strip()
-
-
-def commit(repo: Path, text: str) -> str:
-    (repo / 'file').write_text(text)
-    git(repo, 'add', 'file')
-    git(repo, 'commit', '-q', '-m', text)
-    return git(repo, 'rev-parse', 'HEAD')
-
-
 @pytest.fixture
 def rig(tmp_path):
     """A hub with the real dev.sh, the stack in src/dharma, an upstream for external.repos."""
     commits = {}
     (tmp_path / 'third').mkdir()
-    git(tmp_path / 'third', 'init', '-q')
-    git(tmp_path / 'third', 'symbolic-ref', 'HEAD', 'refs/heads/main')  # Focal git: no init -b
+    init_repo(tmp_path / 'third')
     commits['third'] = commit(tmp_path / 'third', 'main')
     hub = tmp_path / 'hub'
     for path in ('scripts', '.github', 'src/robot_bringup', 'src/dharma/core/dharma_pkg'):
@@ -63,10 +49,7 @@ def rig(tmp_path):
     tools.mkdir()
     (tools / 'docker').write_text(DOCKER)
     (tools / 'docker').chmod((tools / 'docker').stat().st_mode | stat.S_IEXEC)
-    for directory in os.environ['PATH'].split(os.pathsep):
-        for tool in Path(directory).glob('*') if Path(directory).is_dir() else ():
-            if tool.name != 'vcs' and not os.path.lexists(tools / tool.name):
-                (tools / tool.name).symlink_to(tool)
+    tools_without(tools, 'vcs')
     return tmp_path, commits
 
 

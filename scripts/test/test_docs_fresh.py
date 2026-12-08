@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+from git_rig import git, init_repo
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,13 +33,6 @@ EXPORTS = [
 ]
 
 
-def git(cwd: Path, *args: str) -> str:
-    identity = ['-c', 'user.name=test', '-c', 'user.email=test@example.com']
-    return subprocess.run(
-        ['git', *identity, *args], cwd=cwd, capture_output=True, text=True, check=True
-    ).stdout.strip()
-
-
 def change(repo: Path, *paths: str, message: str = 'change') -> None:
     for path in paths:
         file = repo / path
@@ -51,8 +45,7 @@ def change(repo: Path, *paths: str, message: str = 'change') -> None:
 @pytest.fixture
 def repo(tmp_path):
     """A repository with every source and every export committed together."""
-    git(tmp_path, 'init', '-q')
-    git(tmp_path, 'symbolic-ref', 'HEAD', 'refs/heads/main')  # Focal git: no init -b
+    init_repo(tmp_path)
     change(tmp_path, *SOURCES, *EXPORTS, message='docs')
     return tmp_path
 

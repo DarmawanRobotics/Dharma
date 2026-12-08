@@ -7,23 +7,13 @@ from pathlib import Path
 import shutil
 import subprocess
 
+from git_rig import commit, git
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ('setup.sh', 'provision.sh')
 EXTERNAL = 'src/external/vendor_b'
 COLCON = '#!/usr/bin/env bash\nmkdir -p install/pkg && touch install/setup.bash\n'
-
-
-def git(cwd: Path, *args: str) -> None:
-    identity = ['-c', 'user.name=test', '-c', 'user.email=test@example.com']
-    subprocess.run(['git', *identity, *args], cwd=cwd, capture_output=True, check=True)
-
-
-def commit(repo: Path, text: str) -> None:
-    (repo / 'file').write_text(text)
-    git(repo, 'add', 'file')
-    git(repo, 'commit', '-q', '-m', text)
 
 
 @pytest.fixture
