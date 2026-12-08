@@ -12,6 +12,7 @@ from dharma_utils.safety import (
     ALLOWANCE_M,
     box_distance,
     entry_distances,
+    person_share,
     protective_distance,
     rounded_entry_distances,
     separation_speed,
@@ -125,3 +126,36 @@ def test_without_a_person_it_is_the_stopping_model():
         )
     assert separation_speed(math.nan, 0.6, 0.25, 0.5) == 0.0
     assert protective_distance(-0.5, 0.5, 0.2, 0.0) == pytest.approx(0.35)
+
+
+@pytest.mark.parametrize('room', [0.01, 0.05, 0.1, 0.3, 1.0])
+@pytest.mark.parametrize('creep', [0.05, 0.1, 0.3])
+def test_creep_speed_inverts_the_protective_distance(room, creep):
+    """Below creep_speed the person allowance shrinks with the speed: the inverse stays exact."""
+    v = separation_speed(room, 0.5, 0.5, 0.5, creep)
+    assert v > 0.0
+    assert protective_distance(v, 0.5, 0.5, 0.5, creep) == pytest.approx(room)
+
+
+def test_creep_speed_changes_nothing_above_it():
+    for room in (0.3, 0.6, 1.5, math.inf):
+        full = separation_speed(room, 0.5, 0.5, 0.5)
+        if full >= 0.1:
+            assert separation_speed(room, 0.5, 0.5, 0.5, 0.1) == full
+    assert separation_speed(0.0, 0.5, 0.5, 0.5, 0.1) == 0.0
+    assert separation_speed(math.nan, 0.5, 0.5, 0.5, 0.1) == 0.0
+    assert protective_distance(0.4, 0.5, 0.5, 0.5, 0.1) == protective_distance(0.4, 0.5, 0.5, 0.5)
+
+
+def test_creep_speed_lets_a_slow_robot_closer_and_stays_continuous():
+    """At 2 cm/s the full allowance needs 0.28 m of room, below a 0.1 m/s creep speed 0.064 m."""
+    assert separation_speed(0.2, 0.5, 0.5, 0.5) == 0.0  # h t_r = 0.25 m is more than the room
+    slow = separation_speed(0.2, 0.5, 0.5, 0.5, 0.1)
+    assert 0.02 < slow < 0.1
+    assert protective_distance(0.02, 0.5, 0.5, 0.5) == pytest.approx(0.2804)
+    assert protective_distance(0.02, 0.5, 0.5, 0.5, 0.1) == pytest.approx(0.0644)
+    at_creep = protective_distance(0.1, 0.5, 0.5, 0.5)
+    assert protective_distance(0.1 - 1e-9, 0.5, 0.5, 0.5, 0.1) == pytest.approx(at_creep)
+    assert person_share(0.05, 0.1) == pytest.approx(0.5)
+    assert person_share(-0.05, 0.1) == pytest.approx(0.5)
+    assert person_share(0.05, 0.0) == 1.0 and person_share(0.2, 0.1) == 1.0

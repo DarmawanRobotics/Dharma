@@ -9,7 +9,7 @@ from dharma_utils.safety.blind import (
     unseen_points,
 )
 from dharma_utils.safety.scan import BLOCKED_RANGE, SectorPoints, sector_points
-from dharma_utils.safety.separation import protective_distance, separation_speed
+from dharma_utils.safety.separation import person_share, protective_distance, separation_speed
 from dharma_utils.safety.stopping import stopping_distance, stopping_speed, stopping_yaw_rate
 from dharma_utils.safety.sweep import (
     ALLOWANCE_M,
@@ -32,6 +32,7 @@ __all__ = [
     'box_distance',
     'brakes_into',
     'entry_distances',
+    'person_share',
     'protective_distance',
     'rotation_room',
     'rounded_entry_distances',
