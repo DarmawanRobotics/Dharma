@@ -190,10 +190,13 @@ needs only the URDF sets `TF_DYNAMIC = False` (`odometry_monitor_node`): its `tf
 listener and its buffer while a node has no use for them (the path follower and the planner when
 idle); the next `tf` builds a new one, which finds nothing until the transforms arrive again.
 `tf` and `release_tf()` share a lock: a lookup running on another thread finishes on the cache it
-holds. A node needs no listener for a transform it broadcasts itself: `tf_out.send()` returns the
-`TransformStamped` it sent, the node keeps it in a buffer of its own (`set_transform` on
-`compat.tf_buffer(CACHE_SEC)`), and `lookup_in(buffer, target, source, stamp, now)` looks it up
-as `tf.lookup()` does, raising tf2's `TransformException` (localization in mode `topic`).
+holds. A multi-threaded node that releases spins on `compat.MultiThreadedExecutor`, as `run()`
+does: on Foxy and Humble rclpy's own raises `InvalidHandle` for a `/tf` message the wait found
+just before the release (see Executors). A node needs no listener for a transform it broadcasts
+itself: `tf_out.send()` returns the `TransformStamped` it sent, the node keeps it in a buffer of
+its own (`set_transform` on `compat.tf_buffer(CACHE_SEC)`), and
+`lookup_in(buffer, target, source, stamp, now)` looks it up as `tf.lookup()` does, raising tf2's
+`TransformException` (localization in mode `topic`).
 
 `tf.fresh(target, source, max_age)` returns the latest transform only when it is at most
 `max_age` seconds old and stamped no more than `tf.FUTURE_TOLERANCE` (0.5 s) ahead of the node's
