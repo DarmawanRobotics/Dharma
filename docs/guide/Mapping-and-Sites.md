@@ -93,7 +93,9 @@ ros2 service call /route/stop std_srvs/srv/Trigger                   # route/sav
 ```
 
 Drive the route; mark stop points where the robot should wait. The Mission panel in RViz has the
-same buttons. Load it later with `navigation/load_path` ([Navigation](Navigation.md)).
+same buttons. Load it later with `navigation/load_path` ([Navigation](Navigation.md)). The
+handheld can give a route another name, `a-z`, `0-9`, `_` and `-` (up to 48), that no other file
+holds (dharma_bridge `rename_route`).
 
 ## Switch sites
 

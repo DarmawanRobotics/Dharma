@@ -38,6 +38,21 @@ follow [SemVer](https://semver.org).
   stops, the bridge sets the value from before the session's first change back (fire and
   forget) and logs `remote obstacle avoidance restored`; a session that changed nothing changes
   nothing. The new parameter `commands.mux_node` (default `control_mux_node`) names the mux.
+- Renaming a route: the new command `rename_route {file, to}` gives a route of the active site
+  the name `<to>.csv` (`to` is 1-48 of `a-z`, `0-9`, `_` and `-`; a trailing `.csv` is taken)
+  and answers `renamed <file> to <new file>` with `data: {file}`, the new file; the route keeps
+  its time, so its place in `list_routes`. It never replaces a file, not even one made while it
+  runs: a hard link and an unlink, or `renameat2` with `RENAME_NOREPLACE` where the file system
+  has no hard links. Refused before anything is renamed, in one line without a path: a `file`
+  that is not a route name, a `to` that is not a name
+  (`to must be a route name: 1-48 of a-z, 0-9, _ and -, first a-z or 0-9`), the same name, no
+  active site, a missing route (`no route <file> in <site>`), a name another file holds
+  (`<new file> already exists`), and, as `file` or as the new name, the route this bridge is
+  recording and the loaded route, whether navigation drives it or not. The loaded route is the
+  one the path loader remembers in the file that the new parameter `commands.loaded_route_file`
+  names (default `~/.dharma/last_route`, the path loader's `remember_file`), else the route the
+  bridge loaded last in this site. It is always in the welcome's `commands`, like the other
+  route commands.
 
 ### Fixed
 
