@@ -18,6 +18,10 @@ versions follow [SemVer](https://semver.org).
   still win. Why: a product robot file with other names had to restate them in its `sim.yaml`.
   New: `launch.sim_interfaces`, `launch.sim_estimator`, `stack.sim_estimator_params` and the
   `estimator=` argument of `launch_utils.resolve`.
+- `sim()` derives the health monitor's `sensors.topics` and `degradation.rules` for the
+  simulator's cloud and odometry the same way (`stack.sim_health`; rates 5 and 8 Hz, scale 0.5,
+  plus `tf:*`): before, dharma_sim's `config/stack.yaml` named `cloud_registered_body` and
+  `Odometry`, so health watched the wrong topics for a product with other estimator names.
 
 - **BREAKING** `robot()` stops with a `BringupError` naming the fields while a method without a
   preset (`external` included) leaves no odometry topic (`robot.odometry.topic` empty and no

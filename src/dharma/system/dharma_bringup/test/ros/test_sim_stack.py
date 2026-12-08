@@ -13,12 +13,11 @@ import yaml
 
 from dharma_bringup import bringup, launch_utils, params, stack
 
-# dharma_sim's config/stack.yaml, shortened: '/**/<node>' keys, relative names.
+# dharma_sim's config/stack.yaml, shortened: '/**/<node>' keys; the estimator names (health's
+# topics among them) are derived from the simulator's outputs, not in the file.
 SIM_STACK = {
     '/**/lidar_sector_node': {'ros__parameters': {'input': {'type': 'pointcloud2'}}},
-    f'/**/{stack.HEALTH_NODE}': {
-        'ros__parameters': {'sensors': {'topics': ['cloud_registered_body:5.0', 'Odometry:8.0']}}
-    },
+    f'/**/{stack.HEALTH_NODE}': {'ros__parameters': {'clock.enabled': False}},
     '/**/docking_node': {
         'ros__parameters': {
             'goal.distance': 0.75,
@@ -27,6 +26,8 @@ SIM_STACK = {
         }
     },
 }
+# Health's topics derived from the simulator's outputs: the stub robot file names them absolute.
+SIMULATED_OUTPUTS = ['/cloud_registered_body:5.0', '/Odometry:8.0']
 
 
 @pytest.fixture
@@ -70,7 +71,7 @@ def test_sim_reads_the_simulated_robots_stack_file(sim_files):
     assert docking['goal.distance'] == 0.75
     assert docking['hooks.engage'] == ['sim/sit']
     topics = values(actions, stack.HEALTH_NODE)['sensors.topics']
-    assert topics[:2] == ['cloud_registered_body:5.0', 'Odometry:8.0']
+    assert topics[:2] == SIMULATED_OUTPUTS
 
 
 def test_the_products_sim_file_wins_over_the_simulated_robots(sim_files):
@@ -113,6 +114,6 @@ def test_under_stack_ns_health_watches_the_simulators_outputs_where_they_are(
     assert topics[:2] == ['/cloud_registered_body:5.0', '/Odometry:8.0']
 
 
-def test_at_the_root_health_keeps_the_simulated_robots_names(sim_files):
+def test_at_the_root_health_watches_the_simulators_outputs_as_named(sim_files):
     topics = values(sim(), stack.HEALTH_NODE)['sensors.topics']
-    assert topics[:2] == ['cloud_registered_body:5.0', 'Odometry:8.0']
+    assert topics[:2] == SIMULATED_OUTPUTS

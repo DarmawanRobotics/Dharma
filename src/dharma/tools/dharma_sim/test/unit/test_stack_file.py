@@ -1,17 +1,14 @@
-"""The stack's parameters for the simulated robot (config/stack.yaml) match what it publishes."""
+"""The stack's parameters for the simulated robot (config/stack.yaml) match the simulator."""
 
 from __future__ import annotations
 
-from fnmatch import fnmatchcase
 from pathlib import Path
 
 import pytest
 import yaml
 
 from dharma_sim.core.dock import DOCK_SERVICES
-from dharma_sim.core.interfaces import interfaces
 from dharma_sim.utils.files import STACK_FILE
-from dharma_utils.robot.sensors import Sensors
 
 CONFIG = Path(__file__).resolve().parents[2] / 'config'
 
@@ -33,12 +30,6 @@ def value_in(params: dict, name: str):
     return params[name] if name in params or not rest else value_in(params[head], rest)
 
 
-@pytest.fixture
-def published(robot, sim_config):
-    """Return the topics and frames sim_robot_node publishes for the simulated robot."""
-    return interfaces(sim_config, robot, Sensors(), driver_given=False)
-
-
 def test_every_section_is_keyed_for_any_namespace():
     """H10: a node section is '/**/<node>', so the stack finds it under a namespace too."""
     data = yaml.safe_load((CONFIG / STACK_FILE).read_text(encoding='utf-8'))
@@ -52,22 +43,9 @@ def test_perception_reads_the_simulated_cloud(sim_config):
     assert value('lidar_sector_node', 'input.frame') == sim_config.lidar.frame
 
 
-def test_health_watches_the_simulated_estimator_outputs(published):
-    """The health monitor watches the cloud and the odometry the simulator publishes."""
-    health = section('health_monitor_node')
-    watched = [entry.split(':')[0] for entry in health['sensors']['topics']]
-    assert watched == [published.cloud_topic, published.lio_topic]  # relative, as the sim's
-    assert health['clock.enabled'] is False  # the simulator runs on this computer's clock
-
-
-def test_health_slows_down_on_a_late_estimator_output_in_any_namespace(published):
-    """A sensor rule matches the resolved name (sensor:/<ns>/<topic>), with or without a ns."""
-    rules = [r.rpartition('=') for r in section('health_monitor_node')['degradation']['rules']]
-    for topic in (published.cloud_topic, published.lio_topic):
-        for name in (f'/{topic}', f'/r1/{topic}', f'/fleet/r1/{topic}'):
-            scales = [float(s) for p, _, s in rules if fnmatchcase(f'sensor:{name}', p)]
-            assert scales and min(scales) == 0.5, name
-    assert ('tf:*', '=', '0.5') in rules
+def test_health_runs_on_this_computers_clock():
+    """The simulator runs on this computer's clock, chrony or not."""
+    assert section('health_monitor_node')['clock.enabled'] is False
 
 
 def test_docking_uses_the_simulated_dock_station():
@@ -103,6 +81,8 @@ ESTIMATOR_NAMES = [
     ('grid_mapper_node', 'cloud_topic'),
     ('odometry_monitor_node', 'odom_topic'),
     ('odometry_monitor_node', 'imu_topic'),
+    ('health_monitor_node', 'sensors.topics'),
+    ('health_monitor_node', 'degradation.rules'),
 ]
 
 

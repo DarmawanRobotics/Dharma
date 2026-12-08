@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 from stub_product import PRODUCT_ROOT
 import yaml
 
 from dharma_bringup import launch as product_launch
+from dharma_bringup import stack
 
 SIMULATED_ROBOT = """/**:
   ros__parameters:
@@ -130,6 +132,12 @@ def test_the_stack_reads_the_estimator_names_the_simulator_publishes(tmp_path):
             'scan_match': {'cloud_topic': '/lio/cloud'},
         },
         'grid_mapper_node': {'cloud_topic': '/lio/cloud'},
+        stack.HEALTH_NODE: {
+            'sensors': {'topics': ['lio/cloud:5.0', '/lio/odom:8.0']},
+            'degradation': {
+                'rules': ['sensor:*/lio/cloud=0.5', 'sensor:*/lio/odom=0.5', 'tf:*=0.5']
+            },
+        },
     }
 
 
@@ -143,3 +151,18 @@ def test_the_estimator_names_follow_the_simulators_own_without_robot_odometry(tm
         'imu_topic': imu,
     }
     assert names['grid_mapper_node']['ros__parameters'] == {'cloud_topic': cloud}
+
+
+def test_health_watches_the_simulators_outputs_and_slows_down_in_any_namespace(tmp_path):
+    # Health's topics stay as the simulator names them; a rule matches the resolved name.
+    robot = tmp_path / 'robot.yaml'
+    robot.write_text(SIMULATED_ROBOT)
+    lio, cloud, _ = simulators_own(str(robot))
+    health = product_launch.sim_estimator(str(robot))[stack.HEALTH_NODE]['ros__parameters']
+    assert [entry.split(':')[0] for entry in health['sensors']['topics']] == [cloud, lio]
+    rules = [r.rpartition('=') for r in health['degradation']['rules']]
+    for topic in (cloud, lio):
+        for name in (f'/{topic}', f'/r1/{topic}', f'/fleet/r1/{topic}'):
+            scales = [float(s) for p, _, s in rules if fnmatchcase(f'sensor:{name}', p)]
+            assert scales and min(scales) == 0.5, name
+    assert ('tf:*', '=', '0.5') in rules

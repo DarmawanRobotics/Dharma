@@ -5,10 +5,11 @@
 # CustomMsg. The estimator names (odometry_monitor_node odom_topic and imu_topic,
 # localization_node lio_odom_frame, lio_body_frame, imu_frame, leveling.imu_topic and
 # scan_match.cloud_topic, grid_mapper_node cloud_topic, lidar_sector_node
-# input.pointcloud_topic) are not in this file: sim() derives them from what the simulator
-# publishes for the robot file (dharma_bringup.launch.sim_outputs), at the root, where it puts
-# the simulator's outputs (under stack_ns too, remapped). A product's sim.yaml still wins. The
-# health monitor's topics stay relative; the bringup moves them to the root itself.
+# input.pointcloud_topic, health_monitor_node sensors.topics and degradation.rules) are not in
+# this file: sim() derives them from what the simulator publishes for the robot file
+# (dharma_bringup.launch.sim_outputs), at the root, where it puts the simulator's outputs (under
+# stack_ns too, remapped). A product's sim.yaml still wins. The health monitor's topics stay
+# relative; the bringup moves them to the root itself.
 /**/lidar_sector_node: # any namespace
   ros__parameters:
     input:
@@ -23,11 +24,6 @@
 
 /**/health_monitor_node:
   ros__parameters:
-    sensors:
-      topics: ["cloud_registered_body:5.0", "Odometry:8.0"]
-    degradation:
-      # a rule matches the resolved name (sensor:/<namespace>/Odometry): '*/' for any namespace
-      rules: ["sensor:*/cloud_registered_body=0.5", "sensor:*/Odometry=0.5", "tf:*=0.5"]
     clock.enabled: false # the simulator runs on this computer's clock, chrony or not
 
 /**/docking_node:

@@ -20,6 +20,10 @@ follow [SemVer](https://semver.org).
   derives them from what the simulator publishes for the robot file, so a product whose robot
   file names other ones no longer restates them in its `sim.yaml`. Needs dharma_bringup with
   `launch.sim_estimator`; for dharma_sim's own robot the values are the same.
+- `config/stack.yaml` no longer names the health monitor's `sensors.topics` and
+  `degradation.rules` (`cloud_registered_body`, `Odometry`): dharma_bringup's `sim()` derives
+  them from the simulator's outputs too, so health watches a product's renamed estimator topics.
+  `clock.enabled: false` stays.
 
 - The simulated sensor's and estimator's names are no longer code defaults (A2): `lio_topic`,
   `lio_cloud_topic`, `lio_odom_frame`, `lio_body_frame`, `imu_topic`, `lidar.frame` and

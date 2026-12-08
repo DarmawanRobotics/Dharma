@@ -214,6 +214,25 @@ def sim_remaps(stack_ns: str, outputs: tuple = ()) -> tuple:
     return tuple((t, f'/{t}') for t in topics if t and not t.startswith('/'))
 
 
+# Health of the simulated estimator: the cloud (10 Hz) and the odometry (20 Hz) below these
+# rates are a warning that slows the robot down to SIM_HEALTH_SCALE, as a late TF does.
+SIM_HEALTH_CLOUD_HZ = 5.0
+SIM_HEALTH_ODOMETRY_HZ = 8.0
+SIM_HEALTH_SCALE = 0.5
+
+
+def sim_health(found) -> dict:
+    """Return the health topics and rules that watch the simulator's cloud and odometry."""
+    # The topics stay as the simulator names them; under stack_ns sim_sensor_topics moves them
+    # to the root. A rule matches the resolved name (sensor:/<ns>/<topic>): '*/' for any ns.
+    watched = ((found.cloud_topic, SIM_HEALTH_CLOUD_HZ), (found.lio_topic, SIM_HEALTH_ODOMETRY_HZ))
+    rules = [f'sensor:*/{topic.lstrip("/")}={SIM_HEALTH_SCALE}' for topic, _ in watched]
+    return {
+        'sensors': {'topics': [f'{topic}:{hz}' for topic, hz in watched]},
+        'degradation': {'rules': [*rules, f'tf:*={SIM_HEALTH_SCALE}']},
+    }
+
+
 def sim_estimator_params(found) -> dict:
     """Return the stack's estimator names for the simulator's outputs (dharma_sim Interfaces)."""
     # The outputs are at the root, under stack_ns too (sim_remaps): the nodes read them there.
@@ -231,6 +250,7 @@ def sim_estimator_params(found) -> dict:
             'scan_match': {'cloud_topic': cloud},
         },
         'grid_mapper_node': {'cloud_topic': cloud},
+        HEALTH_NODE: sim_health(found),
     }
     return {node: {'ros__parameters': values} for node, values in sections.items()}
 

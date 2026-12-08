@@ -255,10 +255,12 @@ def test_several_lidars_stop_the_launch(tmp_path):
 
 
 def test_the_simulator_derives_nothing():
-    # dharma_sim is described by its own parameters (config/sim.yaml of the product).
+    # dharma_sim is described by its own parameters (config/sim.yaml of the product): health's
+    # rules are the simulator's outputs (stack.sim_health), none of the robot file's LiDARs.
     values = health(sim())
     assert 'tf' not in values
-    assert 'degradation' not in values
+    rules = values['degradation']['rules']
+    assert rules == ['sensor:*/cloud_registered_body=0.5', 'sensor:*/Odometry=0.5', 'tf:*=0.5']
 
 
 @pytest.mark.skipif(
