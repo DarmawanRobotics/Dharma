@@ -1,0 +1,7 @@
+# Store a map pose as the active site's charging point (site_manager_node).
+float64 x                 # m, map frame
+float64 y                 # m
+float64 yaw               # rad
+---
+bool success
+string message

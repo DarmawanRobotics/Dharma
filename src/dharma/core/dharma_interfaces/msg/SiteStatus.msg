@@ -7,4 +7,8 @@ bool has_map
 bool mapping              # a mapping session is running
 uint32 tags               # recorded fiducials
 uint32 routes             # taught routes
+bool has_charging_point   # the site's charging_point.json (site/set_charging_point)
+float64 charging_x        # m, map frame
+float64 charging_y        # m
+float64 charging_yaw      # rad
 string message
