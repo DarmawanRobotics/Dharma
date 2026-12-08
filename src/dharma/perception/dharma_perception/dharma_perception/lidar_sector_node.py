@@ -103,7 +103,7 @@ class LidarSectorNode(DharmaNode):
             cloud = self.input.read(msg)
         except BlindInputError as error:  # the sensor says it sees nothing: fail closed now
             self.log.error('input blind, scans BLOCKED', reason=str(error), throttle=2.0)
-            now = self.get_clock().now().nanoseconds * 1e-9
+            now = self.now_sec()
             self._publish(now, self.pipeline.blocked(f'input blind: {error}'))
             return
         except InputError as error:
@@ -226,7 +226,7 @@ class LidarSectorNode(DharmaNode):
         silent = time.monotonic() - self._last_ok
         if silent > self.config.input.timeout_sec:
             self.log.warning('no usable LiDAR data, scans BLOCKED', silent=silent, throttle=5.0)
-            now = self.get_clock().now().nanoseconds * 1e-9
+            now = self.now_sec()
             self._publish(now, self.pipeline.blocked(f'no usable cloud for {silent:.1f} s'))
 
     def _publish(self, stamp: float, result: ScanResult):

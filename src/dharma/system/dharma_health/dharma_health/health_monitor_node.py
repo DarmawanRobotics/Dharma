@@ -201,12 +201,8 @@ class HealthMonitorNode(DharmaNode):
         if header:
             stamp = cdr_stamp(data)
             if stamp is not None:
-                age = self.clock_now() - stamp
+                age = self.now_sec() - stamp
         self.sensor_check.on_message(topic, time.monotonic(), age)
-
-    def clock_now(self) -> float:
-        """Return the node clock (ROS time, simulated or not) in seconds."""
-        return self.get_clock().now().nanoseconds * 1e-9
 
     def _observe(self):
         """Feed the inputs that are polled rather than subscribed."""
@@ -214,7 +210,7 @@ class HealthMonitorNode(DharmaNode):
             self.node_check.update(self.get_node_names_and_namespaces())
         if self.tf_check is not None:
             self.tf_check.chain = self._chain()
-            self.tf_check.observe(self.clock_now(), self.tf.edge_ages(), self._chain_age())
+            self.tf_check.observe(self.now_sec(), self.tf.edge_ages(), self._chain_age())
         if self.driver_check is not None:
             self._observe_driver(self.driver_check)
 
