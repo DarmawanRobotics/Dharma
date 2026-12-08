@@ -67,6 +67,16 @@ versions follow [SemVer](https://semver.org).
   keep the single-threaded executor), overridden for every node of a process by
   `DHARMA_EVENTS_EXECUTOR` (`1` / `0`); `DharmaNode.TF_DYNAMIC = False` for a node that needs
   only `/tf_static`.
+- dharma_bridge `delete_route {file}`: the handheld deletes a route of the active site, which
+  moves to `<site>/routes/.deleted/` (restored by moving it back). The route being recorded,
+  the loaded route and a route that the bridge's `load_route` may still be loading are refused;
+  the bridge reads the loaded route from the path loader's remember file, which the new
+  parameter `commands.loaded_route_file` names (`~/.dharma/last_route`).
+- dharma_bridge `rename_route {file, to}`: the handheld renames a route of the active site
+  (`renamed <file> to <new file>`, `data: {file}`); it never replaces a file, not even one made
+  while it runs. The route being recorded, the loaded route (read from
+  `commands.loaded_route_file`, as `delete_route` does) and a route that the bridge's
+  `load_route` may still be loading keep their names.
 
 ### Changed
 
@@ -92,6 +102,23 @@ versions follow [SemVer](https://semver.org).
   with `field.in_remote` and creeps at `field.remote_degraded_speed` without it); health's 0 held
   the robot up to a second (one health period) after a blip of one scan. A field `BLIND` and the
   e-stop still ask for 0.
+- lidar_sector_node is the only node that always takes the LiDAR cloud (the S10's 2.5 MB at
+  10 Hz; grid_mapper_node still takes it while mapping, localization_node with
+  `scan_match.enabled`). It republishes every cloud it reads, thinned to 4000 points with the
+  cloud's frame and stamp (to within float rounding), on `perception/cloud_preview`
+  (dharma_perception `preview.max_points`); dharma_bridge draws the app's lidar view from it
+  (`lidar.topic` default, was empty; a scan has at most `preview.max_points` points), and
+  dharma_health reads the LiDAR's rate and stamps there (new `sensors.relays`, which
+  dharma_bringup derives) with the same `sensor:<lidar topic>` issues: a LiDAR without a
+  publisher still reads `not published`, a rate too low names the relay. Measured with a
+  synthetic cloud of the S10's size on a desktop (Core Ultra 9 285K): health 3.4 % of a core
+  less, the bridge 3.2 to 3.7 % less while the app shows the lidar, the preview 0.11 ms per
+  cloud; about three times that on the RK3588 (estimated). Robot folders that set `lidar.topic`
+  of `bridge_node` to the LiDAR drop it.
+- dharma_utils `xyz_cloud` (perception's preview, dharma_sim's cloud) hands the points to the
+  PointCloud2 as an `array('B')`: the generated setter of Foxy and Humble checks every byte of
+  any other value in Python, about ten times the preview's own cost (1.3 ms of a desktop core for
+  4000 points, measured with Jazzy's `ROS_PYTHON_CHECK_FIELDS=1`, which runs the same check).
 
 ### Fixed
 
@@ -103,6 +130,10 @@ versions follow [SemVer](https://semver.org).
 - dharma_bringup gives odometry_monitor_node the driver's odom when `robot.odometry.topic` is
   empty, as health and localization already did. Without it the monitor reported "odometry lost",
   health made that an error with speed scale 0, and no command moved the robot (S10 Pro).
+- dharma_utils `valid_name` took a name that ends in a newline (`lobby\n`) for a valid site or
+  route name: its pattern ended in `$`, which also matches before a final newline. It ends in
+  `\Z` now, so such a name is refused everywhere (the bridge's route commands took `"a\n.csv"`
+  as a route).
 
 ## [0.4.0] - 2026-12-08
 

@@ -29,6 +29,7 @@ odometry, localization, control and safety-scan states, expected nodes and the c
 | `health/status`          | `dharma_interfaces/HealthStatus`, latched | `level` (`OK`, `WARN`, `ERROR`), `issues` (one line per problem, errors first), `speed_scale` (0..1) |
 | `diagnostics`            | `diagnostic_msgs/DiagnosticArray`         | one status per checked item, `health: <item>`, with its values (`rqt_robot_monitor`)                 |
 | `sensors.topics`         | any type, raw                             | rate and header stamp age (input)                                                                    |
+| `sensors.relays`         | any type, raw                             | read instead of a watched topic: a light topic with its headers (input)                              |
 | `odometry/status`        | `dharma_interfaces/OdometryStatus`        | input                                                                                                |
 | `localization/status`    | `dharma_interfaces/LocalizationStatus`    | input                                                                                                |
 | `control/status`         | `dharma_interfaces/ControlStatus`         | input                                                                                                |
@@ -46,7 +47,7 @@ dharma_utils).
 
 | Item (diagnostic name)                                       | WARN                                                                                                                                      | ERROR                                                                                         |
 | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `sensor:<topic>`                                             | not published; below `rate_tolerance` × `min_hz`; header stamps older than `max_age_sec` or ahead of the clock (clock offset)             |                                                                                               |
+| `sensor:<topic>`                                             | not published (or its relay); below `rate_tolerance` × `min_hz`; stamps older than `max_age_sec` or ahead of the clock (clock offset)     |                                                                                               |
 | `sensor:none`                                                | no watched topic has a `sensor:<topic>` rule below 1 (e.g. only the battery, or none): nothing lowers the speed (also logged at start-up) |                                                                                               |
 | `state:odometry`                                             | `INITIALIZING`, `DEGRADED`; no or stale status                                                                                            | `LOST`                                                                                        |
 | `odometry:<topic>`                                           | silent longer than `odometry.stale_warn_sec`; none received during the start-up grace                                                     | silent longer than `odometry.stale_error_sec`: the robot holds; none received after the grace |
@@ -63,6 +64,19 @@ dharma_utils).
 - **Stamps, not only rates.** Topics are subscribed raw: the header stamp is read from the
   serialized bytes, so a point cloud is never deserialised. A 10 Hz topic with 2 s old stamps
   is late; negative ages mean the source clock is ahead (clock offset).
+- **Relays.** A heavy topic is read on a relay (`sensors.relays`, `"<topic>=<relay>"`): a light
+  topic that repeats its messages' headers, such as dharma_perception's
+  `perception/cloud_preview` for the LiDAR, so the node never takes the topic itself (the S10's
+  cloud is 2.5 MB at 10 Hz). The finding keeps the topic's name (`sensor:<topic>`) and its stamp
+  texts (`<topic> stamps 2.00 s old`), its diagnostic values name the relay (`via`). Whether the
+  topic itself has a publisher is asked of the graph, without a subscription: without one it
+  reads `<topic> not published`, as without a relay; a relay nobody publishes reads
+  `<topic> not seen: <relay> not published`; a rate too low names the relay it was measured on,
+  `<topic> 0.0 Hz on <relay> (min 5.0)`: the topic is published, its relay repeats too little of
+  it (a LiDAR that sends nothing, or clouds perception cannot read). The rate and stamps are
+  those of the relay: the clouds perception read, so a perception that falls behind (it reads
+  only the newest cloud) shows as a slow LiDAR. A relay of a topic that `sensors.topics` does
+  not list is ignored with a warning at start-up; `"<topic>=<topic>"` reads the topic itself.
 - **TF diagnosis.** Each dynamic edge keeps its ages over `tf.window_sec`. Late but steady ages
   with fresh updates are a clock offset of the source, e.g. a LiDAR on its own clock:
   `camera_init->body 1.8 s old, steady (source clock offset?)`. Ages that vary or grow are
@@ -114,7 +128,9 @@ name) or `degradation.warn_scale` (1). The defaults halve the speed while a TF e
 sensor is watched by default. The Dharma bringup (dharma_bringup) derives `sensors.topics` and
 the `sensor:<topic>=0.5` rules from the robot description: every LiDAR at half its `rate_hz`,
 and the odometry at 0.8 of its `rate_hz` (not watched while `robot.odometry.rate_hz` is 0). It
-also watches the driver battery (`<battery_topic>:0.5:0`, no rule) unless the robot has none.
+reads the LiDAR on perception's `perception/cloud_preview` (`sensors.relays`
+`"<lidar topic>=perception/cloud_preview"`). It also watches the driver battery
+(`<battery_topic>:0.5:0`, no rule) unless the robot has none.
 The example's `stack.yaml` (`robots/example`) lists none of these. When no watched topic would lower the
 speed while late (no topic at all, or only topics without a `sensor:<topic>` rule below 1, such
 as the driver battery), the node logs a warning at start-up and reports `sensor:none` as a
@@ -136,6 +152,7 @@ A launch without the Dharma bringup sets the lists itself, for example:
 ```yaml
 sensors:
   topics: ["/lidar/points:5.0", "/Odometry:8.0"]
+  relays: ["/lidar/points=perception/cloud_preview"] # optional: the LiDAR thinned by perception
 degradation:
   rules: ["sensor:/lidar/points=0.5", "sensor:/Odometry=0.5", "tf:*=0.5"]
 ```
@@ -159,6 +176,7 @@ lists these parameters, typed and checked (`console.py`, entry point `dharma.con
 | `diagnostics_prefix`                    | `health`                                                                             | `<prefix>: <item>` in rqt_robot_monitor                                                   |
 | `extra_checks`                          | `[]`                                                                                 | registered checks to add (entry points `dharma_health.checks`)                            |
 | `sensors.topics`                        | `[]`                                                                                 | `topic:min_hz[:max_age_sec]` (max_age_sec 0: no stamp check)                              |
+| `sensors.relays`                        | `[]`                                                                                 | `topic=relay`: rate and stamps of topic read from relay, a light copy                     |
 | `sensors.rate_tolerance`                | `0.8`                                                                                | a rate below this share of min_hz is an issue                                             |
 | `sensors.window_sec`                    | `5.0`                                                                                | rate window [s]                                                                           |
 | `sensors.max_age_sec`                   | `0.5`                                                                                | stamp age limit of entries without one; 0: off [s]                                        |

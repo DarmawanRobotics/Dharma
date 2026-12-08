@@ -5,9 +5,11 @@
 # Each test waits for its condition with a bounded deadline; none sleeps a fixed time. The launch
 # runs in its own session (killed as a group in the teardown) with HOME, the ROS logs and the
 # sites in a temporary directory, on the ROS_DOMAIN_ID the caller gives.
+# The last tests check the health wait itself on a scripted probe, without the launch.
 
 from __future__ import annotations
 
+import itertools
 import math
 import os
 from pathlib import Path
@@ -16,6 +18,7 @@ import shutil
 import signal
 import subprocess
 import time
+from types import SimpleNamespace
 
 from example import example
 import pytest
@@ -104,6 +107,10 @@ class Probe:
         self.levels.append(msg.level)
         self.last['health'] = msg
 
+    def spin_once(self) -> None:
+        """Handle the next message, waiting up to 0.1 s for one."""
+        rclpy.spin_once(self.node, timeout_sec=0.1)
+
     def running(self) -> set[str]:
         """Return the full names of the nodes in the graph."""
         names = self.node.get_node_names_and_namespaces()
@@ -127,7 +134,11 @@ class Stack:
         """Return the launch log lines of nodes that exited."""
         return [m.group(0) for m in ENDED.finditer(self.log.read_text(errors='replace'))]
 
-    def wait(self, what: str, condition) -> None:
+    def seen(self) -> str:
+        """Return the topics the probe has seen, for a failure message."""
+        return f'seen {sorted(self.probe.last)}'
+
+    def wait(self, what: str, condition, lacking=None) -> None:
         """Spin the probe until condition() holds; fail on a dead launch or the deadline."""
         deadline = time.monotonic() + STARTUP_SEC
         while not condition():
@@ -137,10 +148,34 @@ class Stack:
             dead = self.ended()
             assert not dead, f'a node exited waiting for {what}: {dead}\n{self.tail()}'
             assert time.monotonic() < deadline, (
-                f'no {what} within {STARTUP_SEC:.0f} s; seen {sorted(self.probe.last)}; '
+                f'no {what} within {STARTUP_SEC:.0f} s; {(lacking or self.seen)()}; '
                 f'log {self.log}:\n{self.tail()}'
             )
-            rclpy.spin_once(self.probe.node, timeout_sec=0.1)
+            self.probe.spin_once()
+
+    def wait_nodes(self, what: str, names: set[str]) -> None:
+        """Spin the probe until every node of names is in the graph; fail with the missing ones."""
+        self.wait(
+            what,
+            lambda: names <= self.probe.running(),
+            lambda: f'not in the graph: {sorted(names - self.probe.running())}',
+        )
+
+    def wait_health(self) -> None:
+        """Spin the probe until a health status received from now on is not ERROR."""
+        from dharma_interfaces.msg import HealthStatus
+
+        probe, count = self.probe, len(self.probe.levels)
+
+        def settled() -> bool:  # a status from before the wait (a start-up WARN) does not count
+            return len(probe.levels) > count and probe.levels[-1] != HealthStatus.ERROR
+
+        def last() -> str:
+            if len(probe.levels) == count:
+                return f'no {HEALTH} since the wait began'
+            return f'health ERROR: {list(probe.last["health"].issues)}'
+
+        self.wait(f'{HEALTH} without ERROR', settled, last)
 
 
 @pytest.fixture(scope='module')
@@ -184,8 +219,7 @@ def stop(process: subprocess.Popen) -> None:
 
 
 def test_every_node_of_the_stack_runs(sim_stack):
-    wanted = sim_stack.topics['nodes']
-    sim_stack.wait('every node in the graph', lambda: wanted <= sim_stack.probe.running())
+    sim_stack.wait_nodes('every node in the graph', sim_stack.topics['nodes'])
 
 
 def test_the_odometry_reaches_the_stack(sim_stack):
@@ -225,15 +259,10 @@ def test_perception_sees_the_simulated_lidar(sim_stack):
 
 
 def test_health_reports_no_error(sim_stack):
-    from dharma_interfaces.msg import HealthStatus
-
-    probe = sim_stack.probe
-    sim_stack.wait(HEALTH, lambda: 'health' in probe.last)
-    # the stack is up (the tests above): the next status is the settled one
-    count = len(probe.levels)
-    sim_stack.wait(f'a second {HEALTH}', lambda: len(probe.levels) > count)
-    status = probe.last['health']
-    assert status.level != HealthStatus.ERROR, f'health ERROR: {list(status.issues)}'
+    # the stack is up (the tests above), but the node that came up last may reach the mux and
+    # health only now (perception on a busy computer: "protective field: no fresh safety scan"):
+    # wait for a status from now on without ERROR, never a single look at the next one
+    sim_stack.wait_health()
 
 
 def test_the_mux_publishes_on_the_driver_cmd_vel(sim_stack):
@@ -251,9 +280,61 @@ def test_the_mux_publishes_on_the_driver_cmd_vel(sim_stack):
 
 
 def test_no_node_exited(sim_stack):
-    started = set(STARTED.findall(sim_stack.log.read_text(errors='replace')))
+    started = {f'/{n}' for n in STARTED.findall(sim_stack.log.read_text(errors='replace'))}
     assert started, f'the launch started no node:\n{sim_stack.tail()}'
     assert sim_stack.ended() == [], sim_stack.tail()
     assert sim_stack.process.poll() is None, sim_stack.tail()
-    missing = {f'/{n}' for n in started} - sim_stack.probe.running()
-    assert not missing, f'started, not in the graph: {sorted(missing)}'
+    # a node outside the always-running set (docking_node) may join the graph only now on a busy
+    # computer: wait for it as for the others, never a single look at the graph
+    sim_stack.wait_nodes('every started node in the graph', started)
+
+
+# The health wait on a scripted probe: no launch, no ROS graph.
+
+
+class ScriptedProbe(Probe):
+    """A probe without a node: each spin receives the next health status of a script."""
+
+    def __init__(self, statuses):
+        self.last, self.levels, self.script = {}, [], iter(statuses)
+
+    def spin_once(self) -> None:
+        status = next(self.script, None)
+        if status is not None:
+            self.on_health(status)
+
+
+def scripted(tmp_path: Path, statuses) -> Stack:
+    """Return the Stack of a launch that runs (its log empty) with a scripted probe."""
+    log = tmp_path / 'launch.log'
+    log.touch()
+    return Stack(SimpleNamespace(poll=lambda: None), log, ScriptedProbe(statuses), {})
+
+
+def health(level: str, *issues: str):
+    """Return a HealthStatus of a level name (OK, WARN, ERROR) with issues."""
+    from dharma_interfaces.msg import HealthStatus
+
+    return HealthStatus(level=getattr(HealthStatus, level), issues=list(issues))
+
+
+def test_the_health_wait_outlasts_a_start_up_error(tmp_path):
+    # perception came up last: its first safety scans had not reached the mux and health yet
+    script = [
+        health('ERROR', 'protective field: no fresh safety scan'),
+        health('ERROR', 'protective field: safety scan blind'),
+        health('WARN', '/docking_node not running yet (start-up)'),
+    ]
+    stack = scripted(tmp_path, script)
+    stack.wait_health()
+    assert len(stack.probe.levels) == 3
+
+
+def test_the_health_wait_names_an_error_that_stays(tmp_path, monkeypatch):
+    monkeypatch.setitem(globals(), 'STARTUP_SEC', 0.2)
+    blind = health('ERROR', 'protective field: safety scan blind')
+    before = health('WARN', 'no control/status received')
+    stack = scripted(tmp_path, itertools.chain([before], itertools.repeat(blind)))
+    stack.probe.spin_once()  # a status received before the wait: it does not count
+    with pytest.raises(AssertionError, match=re.escape(f'health ERROR: {list(blind.issues)}')):
+        stack.wait_health()

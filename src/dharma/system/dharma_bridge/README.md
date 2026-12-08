@@ -61,7 +61,7 @@ the lidar scan while the session wants them ([Streams](#streams)).
 | `docking/status`                                            | `dharma_interfaces/DockingStatus`, latched | `docking`; offers the docking commands (input)        |
 | `docking/dock`, `docking/undock`, `docking/cancel`          | `std_srvs/Trigger`                         | `dock_start`, `dock_stop`, `dock_cancel` (client)     |
 | `site/set_charging_point`                                   | `dharma_interfaces/SetChargingPoint`       | `mark_dock` (client)                                  |
-| `<lidar.topic>`                                             | `sensor_msgs/PointCloud2`                  | lidar scan, while the session wants it (input)        |
+| `<lidar.topic>`, default `perception/cloud_preview`         | `sensor_msgs/PointCloud2`                  | lidar scan, while the session wants it (input)        |
 | TF                                                          | `robot.frames.base` -> the cloud's frame   | the lidar's mount, static (input)                     |
 | `ffmpeg`, a child process                                   | RTSP of `video.host` -> JPEG               | camera frames, while the session wants them           |
 | `/proc/stat`, `/proc/meminfo`, thermal zones, GPU devfreq   | read every `telemetry.load_period_sec`     | the computer's load in `health`, in a session (input) |
@@ -134,10 +134,10 @@ docking_node reports, [Docking](#docking)). Added for a later app: `remote_sourc
   refused while `control/status` is missing or stale. Offered today: `estop`, `estop_release`,
   `set_mode`, `remote_avoidance`, `nav_start`, `nav_stop`, `nav_pause`, `nav_resume`,
   `nav_speed`, `record_start`, `record_stop`, `mark_stop`, `list_routes`, `route_info`,
-  `load_route`, `get_route`, `localize`, `record_tags`, `trip_reset` while the trip meter
-  publishes `odometry/trip`, `robot_command` while `commands.robot_commands` lists a name, and
-  `mark_dock`, `dock_start`, `dock_stop`, `dock_cancel` once docking_node has published
-  `docking/status`.
+  `load_route`, `get_route`, `delete_route`, `rename_route`, `localize`, `record_tags`,
+  `trip_reset` while the trip meter publishes `odometry/trip`, `robot_command` while
+  `commands.robot_commands` lists a name, and `mark_dock`, `dock_start`, `dock_stop`,
+  `dock_cancel` once docking_node has published `docking/status`.
 - **Discovery.** `{"t":"discover"}` is answered with a clear-text beacon (name, model, battery,
   mode, who drives; `auto` while `control/status` is missing or stale) while `link.discovery`
   is true. A v1 `hello` is answered with the v1 `denied`, at most once per second per address.
@@ -168,7 +168,14 @@ streams of its own, each only while the live session wants it:
   `robot.footprint` grown by `lidar.self_margin` are the robot itself (wheels, legs, LiDAR guards)
   and left out, as perception's self filter does. The bridge subscribes
   only while the session wants `lidar`. A cloud in another frame waits for the static TF of the
-  lidar's mount (a warning every 5 s).
+  lidar's mount (a warning every 5 s). By default `lidar.topic` is dharma_perception's
+  `perception/cloud_preview`: every cloud lidar_sector_node reads, thinned to perception's
+  `preview.max_points` (4000) points spread evenly over the scan, in the LiDAR's frame. The app
+  draws the same scan as from the LiDAR topic (the same frame, self filter and range, and
+  `lidar.max_points` points as long as that is at most `preview.max_points`: a scan never has
+  more points than the preview, so raise both together), from any LiDAR perception reads (Livox
+  and LaserScan too), and the bridge never takes the whole cloud. `lidar.topic` naming the LiDAR
+  itself still works; empty: no lidar scans.
 - A new session wants nothing until its session open's `streams` ask; a stream selection
   (`C_SS_NA_1`) changes what the session wants. Values of the wrong type are ignored, an unknown
   `camera_name` is the first camera and `camera_fps` is clamped to 0.5..`video.jpeg_max_fps`.
@@ -181,7 +188,8 @@ password in `video.password_file`) when it needs them. Without `video.host` ther
 and no `video`.
 
 The Lynx S10 Pro: MediaMTX on the motion host reads without credentials, and the lidar publishes
-`/LIDAR/POINTS` (about 98 000 points at 10 Hz). In the robot folder's `stack.yaml`:
+`/LIDAR/POINTS` (about 97 000 points, 2.5 MB, at 10 Hz), which lidar_sector_node thins into
+`perception/cloud_preview` (the default `lidar.topic`). In the robot folder's `stack.yaml`:
 
 ```yaml
 /**/bridge_node:
@@ -190,15 +198,18 @@ The Lynx S10 Pro: MediaMTX on the motion host reads without credentials, and the
     video.host: 10.21.33.103
     video.cameras: [front, rear, left, right]
     video.paths: [video4, video0, video2, video6]
-    lidar.topic: /LIDAR/POINTS
 ```
 
 CPU: WebRTC costs the robot computer nothing, the app reads MediaMTX on the camera host. While it
 runs, `ffmpeg` decodes the camera's H.264 and encodes JPEGs, niced (10) on the CPUs the bridge
 may use: lower `video.jpeg_max_fps` or `video.jpeg_width` where the CPU is short. A lidar scan
 reads only the points it may keep (four candidates per point sent) from the cloud's buffer,
-without copying it. While the bridge subscribes, rclpy still takes and converts every cloud (on
-the S10 2.4 MB, 10 times a second): `lidar.hz` limits the scans built and sent, not that cost.
+without copying it. While the bridge subscribes, rclpy still takes and converts every cloud,
+10 times a second: `lidar.hz` limits the scans built and sent, not that cost. That is why the
+default is the preview (4000 points, 48 KB a cloud): with the S10's 2.5 MB clouds the bridge
+spent 3.9 to 4.3 % of a desktop core (Core Ultra 9 285K) while the app showed the lidar, with the
+preview 0.5 to 0.7 % (measured with a synthetic cloud of the S10's size; the RK3588 is about
+three times slower).
 
 ## Driving
 
@@ -284,6 +295,54 @@ loader.
   route name such as `20261015_093012.csv`; a path, or any name outside the site, is refused
   before a file is read. Without an active site both are refused with
   `no active site: load a site first`.
+- `delete_route {file}` moves the route to `<site>/routes/.deleted/<file>` by one rename, never
+  a copy, so it can be restored by moving it back (a name already there gets `-1`, `-2`, ...
+  before `.csv`), and answers `deleted <file>` with `data: {file}`. `list_routes` then leaves
+  it out; it never lists `.deleted`.
+- `delete_route` is refused before anything moves, negative, in one line that never holds a
+  path: a `file` that is not a route name, no active site, `no route <file> in <site>`, the
+  route being recorded (`<file> is being recorded: stop the recording first`) and the loaded
+  route (`<file> is the loaded route: load another route first`). A move that fails answers
+  `<file> could not be deleted`; the reason goes to the log.
+- `rename_route {file, to}` gives a route of the active site the name `to`: 1-48 of `a-z`,
+  `0-9`, `_` and `-`, the first `a-z` or `0-9`; a trailing `.csv` is taken, and the bridge adds
+  it. It answers `renamed <file> to <new file>` with `data: {file}`, the new file. The route
+  keeps its time, so `list_routes` lists it in the same place. No file is ever replaced, not
+  even one made while the command runs: the new name is taken in one step that fails when the
+  name exists (a hard link, then the old name unlinked; `renameat2` with `RENAME_NOREPLACE`
+  where the file system has no hard links).
+- `rename_route` is refused before anything is renamed, negative, in one line that never holds
+  a path: a `file` that is not a route name, a `to` that is not a name
+  (`to must be a route name: 1-48 of a-z, 0-9, _ and -, first a-z or 0-9`), the same name
+  (`<file> already has that name`), no active site, `no route <file> in <site>`,
+  `<new file> already exists` (a file or a folder), and a route in use, as `file` or as the new
+  name: the route being recorded (`<file> is being recorded: stop the recording first`), the
+  loaded route (`<file> is the loaded route: load another route first`), a route that a
+  `load_route` of this bridge is loading (`<file> is being loaded: wait for load_route`) and one
+  whose `load_route` got no answer (`<file> may still be loading: load another route first`).
+  A rename that fails answers `<file> could not be renamed`; the reason goes to the log.
+- The loaded route is neither deleted nor renamed, whether navigation drives it or not, and no
+  route is renamed to its name: the follower would still drive a route that is no longer
+  listed, and the path loader loads the route of its name again at its next start. No topic
+  names it, so the bridge reads the file in which the path loader remembers it,
+  `commands.loaded_route_file` (the path loader's `remember_file`, `~/.dharma/last_route`: the
+  bridge must run as the same user); without that file, or when it holds no path, the route the
+  bridge loaded last in this site.
+- The path loader names a route in that file only once it has loaded it, so a route that a
+  `load_route` of this bridge is loading is refused as well:
+  `<file> is being loaded: wait for load_route` until the call answers. After a call that got
+  no answer (`navigation/load_path did not answer`, or its session ended first) the path loader
+  may still load and remember the route, so it stays refused,
+  `<file> may still be loading: load another route first`, until a later `load_route` has
+  loaded a route (the path loader answers its calls in turn). A call that never went out
+  (`navigation/load_path is not available`) refuses nothing; a load that another client started
+  is not known.
+- The route being recorded is the file that the answer of `route/start` names
+  (`recording <path>`), so only a recording this bridge started is known; while one runs whose
+  answer named no file, every route is refused. No route is renamed to its name either: the
+  recorder would write over it. A recording started elsewhere, or before the bridge restarted,
+  is not known: its file moves or gets the new name, and the recorder writes the old name again
+  with its next waypoint.
 - The route stream (`M_RP_NA_1`, `{"t":"route","points":[[x, y, dwell], ...]}`, map frame,
   at most `telemetry.route_max_points` with every stop point kept) is sent from
   `navigation/waypoints`: to a new session, on every change, and on `get_route`.
@@ -490,6 +549,7 @@ profile (limits, kinematics, frames, `driver.namespace`).
 | `telemetry.load_period_sec`       | `1.0`                                                                      | computer's load in `health` read this often [s]; 0: off, >= 0.5   |
 | `telemetry.load_thermal_zones`    | `cpu*`, `gpu*`, `tj*`, `x86_pkg_temp`, `soc*`, `*core*`, `center*`, `npu*` | thermal zone types `temp` is read from (fnmatch, any case)        |
 | `commands.sites_dir`              | `~/dharma/map`                                                             | one directory per site (routes)                                   |
+| `commands.loaded_route_file`      | `~/.dharma/last_route`                                                     | the path loader's `remember_file`, which names the loaded route   |
 | `commands.follower_node`          | `path_follower_node`                                                       | node whose `speed.cruise` `nav_speed` sets                        |
 | `commands.mux_node`               | `control_mux_node`                                                         | control mux whose `field.in_remote` `remote_avoidance` sets       |
 | `commands.call_timeout_sec`       | `2.0`                                                                      | a service answer is awaited this long [s]                         |
@@ -506,9 +566,9 @@ profile (limits, kinematics, frames, `driver.namespace`).
 | `video.jpeg_width`                | `640`                                                                      | camera frame width [px]                                           |
 | `video.jpeg_quality`              | `8`                                                                        | `ffmpeg -q:v` of the camera frames (2 best, 31 smallest)          |
 | `video.jpeg_max_fps`              | `10.0`                                                                     | highest camera frame rate [Hz]                                    |
-| `lidar.topic`                     | `''`                                                                       | `sensor_msgs/PointCloud2` topic; empty: no lidar scan             |
+| `lidar.topic`                     | `perception/cloud_preview`                                                 | `sensor_msgs/PointCloud2` topic; empty: no lidar scan             |
 | `lidar.hz`                        | `5.0`                                                                      | lidar scans sent at most [Hz]                                     |
-| `lidar.max_points`                | `1500`                                                                     | points of a scan at most, spread evenly over the cloud            |
+| `lidar.max_points`                | `1500`                                                                     | points of a scan at most; the preview has `preview.max_points`    |
 | `lidar.range_m`                   | `30.0`                                                                     | points farther from the lidar are left out [m]                    |
 | `lidar.self_margin`               | `0.05`                                                                     | points inside `robot.footprint` grown by this are left out [m]    |
 | `docking.status_timeout_sec`      | `3.0`                                                                      | the state's `docking` is left out when older [s]                  |

@@ -18,11 +18,33 @@ versions follow [SemVer](https://semver.org).
   folder's `stack.yaml` as `params_file`: a `bridge_node` section there (its
   `commands.robot_commands`) is no longer reported as a typo by the launch and `check_robot.py`.
 
+### Changed
+
+- Health reads the LiDAR on dharma_perception's `perception/cloud_preview` instead of the LiDAR
+  topic: the launch derives health `sensors.relays` `"<lidar topic>=perception/cloud_preview"`
+  (`wiring.LIDAR_RELAY`), united with the folder's `sensors.relays` by watched topic (the
+  folder's entry wins). The issue names stay `sensor:<lidar topic>` and health no longer takes
+  the whole cloud. `"<lidar topic>=<lidar topic>"` in the folder's `stack.yaml` keeps the old
+  subscription. Needs dharma_health with `sensors.relays` and dharma_perception with the preview.
+  `sim` is unchanged.
+
 ### Fixed
 
 - odometry_monitor_node gets the driver's odom when `robot.odometry.topic` is empty, as health and
   localization already did. Without it the monitor reported "odometry lost", health made that an
   error with speed scale 0, and no command moved the robot (S10 Pro).
+- `test_sim_bringup.py::test_no_node_exited` waits, spinning its probe up to the module's
+  `STARTUP_SEC`, until every node the launch started is in the graph, and names the ones still
+  missing: it looked at the graph once and failed on a busy CI runner with
+  `started, not in the graph: ['/docking_node']` when that node registered late.
+  `test_every_node_of_the_stack_runs` names the missing nodes too.
+- `test_sim_bringup.py::test_health_reports_no_error` waits, spinning its probe up to the module's
+  `STARTUP_SEC`, for a health status received from then on that is not `ERROR`, and names the
+  issues of the last one: it looked at the next status once and failed with
+  `health ERROR: ['protective field: no fresh safety scan']` when perception came up last on a busy
+  computer, before its first safety scans reached the mux and health. A start-up `ERROR` that
+  clears passes; one that stays fails; a status from before the wait does not count.
+  `Stack.wait_health` does the waiting, with tests on a scripted probe.
 
 ## [0.4.0] - 2026-12-08
 

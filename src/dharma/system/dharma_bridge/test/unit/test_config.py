@@ -26,6 +26,8 @@ def test_defaults():
     assert config.drive.preempt_sources == () and config.drive.charge_state_topic == ''
     assert config.telemetry.state_hz == 10.0
     assert config.commands.mux_node == 'control_mux_node'
+    # the default of the path loader's remember_file
+    assert config.commands.loaded_route_file == '~/.dharma/last_route'
     assert config.commands.call_timeout_sec == 2.0
     assert config.commands.long_call_timeout_sec == 65.0
     assert config.commands.robot_commands == ()
@@ -34,7 +36,8 @@ def test_defaults():
     assert (config.video.webrtc_port, config.video.rtsp_port) == (8889, 8554)
     assert (config.video.jpeg_width, config.video.jpeg_quality) == (640, 8)
     assert config.video.jpeg_max_fps == 10.0
-    assert config.lidar.topic == '' and config.lidar.hz == 5.0
+    assert config.lidar.topic == 'perception/cloud_preview'  # not the LiDAR: lidar_sector_node's
+    assert config.lidar.hz == 5.0
     assert (config.lidar.max_points, config.lidar.range_m) == (1500, 30.0)
 
 

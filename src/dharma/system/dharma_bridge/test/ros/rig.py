@@ -30,6 +30,7 @@ from dharma_utils.testing import Collector, Spinner, wait_for
 KEY_HEX = '5c1e0b1f6d0a4c27a3f1e98d2b74c6509e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b'
 KEY = bytes.fromhex(KEY_HEX)
 PASSWORD = 'secret'
+LAST_ROUTE = 'last_route'  # the path loader's remember file, in the test's tmp_path
 
 
 def free_port() -> int:
@@ -83,6 +84,7 @@ class Rig:
             Parameter('robot.limits.max_vy', value=0.5),
             Parameter('robot.limits.max_wz', value=1.5),
             Parameter('commands.sites_dir', value=str(tmp_path / 'sites')),
+            Parameter('commands.loaded_route_file', value=str(tmp_path / LAST_ROUTE)),
             *overrides,
         ]
         self.node = BridgeNode(namespace=self.ns, parameter_overrides=params)
@@ -286,7 +288,9 @@ class FakeNavigation:
 class FakeRoutes:
     """Route recorder, path loader and site status as the bridge sees them."""
 
-    def __init__(self, rig: Rig, tmp_path, site: str = 'yard'):
+    def __init__(
+        self, rig: Rig, tmp_path, site: str = 'yard', remember: bool = True, loader: bool = True
+    ):
         from std_msgs.msg import String
         from std_srvs.srv import Trigger
 
@@ -294,8 +298,10 @@ class FakeRoutes:
         from dharma_interfaces.srv import LoadPath, MarkStopPoint
         from dharma_utils.ros import EVENTS
 
-        self.rig, self.routes = rig, tmp_path / 'sites' / site / 'routes'
+        self.rig, self.sites = rig, tmp_path / 'sites'
+        self.routes = self.sites / site / 'routes'
         self.routes.mkdir(parents=True, exist_ok=True)
+        self.remember_file = tmp_path / LAST_ROUTE if remember else None
         self.calls: list = []
         self.recording = False
         h = rig.helper
@@ -306,7 +312,8 @@ class FakeRoutes:
             h.create_service(Trigger, 'route/start', self._on_start)
             h.create_service(Trigger, 'route/stop', self._on_stop)
             h.create_service(MarkStopPoint, 'route/mark_stop_point', self._on_mark)
-            h.create_service(LoadPath, 'navigation/load_path', self._on_load)
+            if loader:  # else no path loader, or the test's own
+                h.create_service(LoadPath, 'navigation/load_path', self._on_load)
         self.site(site)
 
     def site(self, name: str):
@@ -331,7 +338,7 @@ class FakeRoutes:
     def _on_start(self, _request, response):
         self.calls.append(('start',))
         self.recording = True
-        response.success, response.message = True, 'recording yard/routes/x.csv'
+        response.success, response.message = True, f'recording {self.routes / "x.csv"}'
         return response
 
     def _on_stop(self, _request, response):
@@ -350,7 +357,13 @@ class FakeRoutes:
         response.success, response.message = self.recording, 'stop point 1'
         return response
 
+    def load_elsewhere(self, name: str):
+        """Load a route of the site through another client: the remember file names it."""
+        self.remember_file.write_text(f'{os.path.realpath(self.routes / name)}\n')
+
     def _on_load(self, request, response):
         self.calls.append(('load', request.path))
+        if self.remember_file is not None:
+            self.remember_file.write_text(f'{os.path.realpath(self.sites / request.path)}\n')
         response.success, response.message = True, f'{request.path}: 3 -> 3 points, 1 stops'
         return response

@@ -251,6 +251,15 @@ class DepthConfig:
 
 
 @dataclass(frozen=True)
+class PreviewConfig:
+    """perception/cloud_preview: every cloud read, thinned, for viewers and health_monitor_node."""
+
+    max_points: int = param(
+        4000, min=0, max=100000, live=False, doc='points per cloud, spread evenly (0: header only)'
+    )
+
+
+@dataclass(frozen=True)
 class PerceptionConfig:
     """Everything lidar_sector_node reads besides the robot profile."""
 
@@ -261,6 +270,7 @@ class PerceptionConfig:
     memory: MemoryConfig = nested(MemoryConfig)
     blind: BlindConfig = nested(BlindConfig)
     depth: DepthConfig = nested(DepthConfig)
+    preview: PreviewConfig = nested(PreviewConfig)
     publish_markers: bool = param(True, live=False, doc='perception/obstacles for RViz')
 
     def validate(self) -> list[str]:

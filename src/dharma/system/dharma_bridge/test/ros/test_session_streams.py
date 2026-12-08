@@ -13,12 +13,14 @@ import pytest
 from rclpy.parameter import Parameter
 from rig import PASSWORD, Rig, free_port, secret_params, write_secret
 from sensor_msgs.msg import PointCloud2, PointField
+from std_msgs.msg import Header
 
 from dharma_bridge.bridge_node import BridgeNode
 from dharma_bridge.core.elements import encode_json, join_segments, parse_segment
 from dharma_bridge.core.secrets import SecretError
 from dharma_bridge.core.types import TypeId
 from dharma_utils.ros import SENSOR, TfPublisher
+from dharma_utils.ros.pointcloud import xyz_cloud
 from dharma_utils.testing import wait_for
 
 JPEG = b'\xff\xd8' + bytes(3000) + b'\xff\xd9'  # three segments
@@ -226,3 +228,22 @@ def test_lidar_scans_in_the_base_frame_while_wanted(streamed):
     assert wait_for(lambda: subscribers() == 1, 3.0)
     streamed.send(pad.stop())
     assert wait_for(lambda: subscribers() == 0, 3.0)
+
+
+def test_lidar_scans_of_perceptions_preview_by_default(ros, tmp_path):
+    """lidar.topic unset: lidar_sector_node's thinned copy of the LiDAR, never the LiDAR."""
+    rig = Rig('slidarpreview', tmp_path)
+    try:
+        helper = rig.helper.node
+        with rig.paused():
+            preview = helper.create_publisher(PointCloud2, 'perception/cloud_preview', SENSOR)
+            cloud = xyz_cloud(Header(frame_id='base_link'), [[1.0, 2.0, 0.5], [-3.0, 0.25, 0.0]])
+            helper.create_timer(0.05, lambda: preview.publish(cloud))
+        topic = f'{rig.ns}/perception/cloud_preview'
+        assert helper.count_subscribers(topic) == 0  # no session wants the scan yet
+        pad = connect(rig, {'lidar': True})
+        assert wait_for(lambda: helper.count_subscribers(topic) == 1, 3.0)
+        scan = np.frombuffer(frame(rig, pad, TypeId.M_LS_NA_1), dtype='<i2').reshape(-1, 3)
+        assert scan.tolist() == [[100, 200, 50], [-300, 25, 0]]
+    finally:
+        rig.close()

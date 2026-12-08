@@ -9,6 +9,10 @@
       # max_age_sec (default sensors.max_age_sec) or ahead of the clock, is a warning.
       # Not a camera image topic: a raw subscription would make the driver encode every frame.
       topics: [""] # dharma_bringup derives them from the robot description
+      # "topic=relay": the topic's rate and stamps read on relay, a light topic with its headers,
+      # so the topic itself is not taken. dharma_bringup reads the LiDAR on dharma_perception's
+      # perception/cloud_preview; "topic=topic" reads the topic itself.
+      relays: [""]
     nodes:
       expected: [""] # "/namespace/name" of every node that must run (the product sets it)
     system:

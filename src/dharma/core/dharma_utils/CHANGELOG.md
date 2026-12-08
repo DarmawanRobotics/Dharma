@@ -31,6 +31,17 @@ versions follow [SemVer](https://semver.org).
 - A TF listener keeps the newest `TF_DEPTH` (10) messages of `/tf` (was 100): one that falls
   behind skips older transforms instead of working through them. `/tf_static` keeps
   `TF_STATIC_DEPTH` (100), reliable and transient local, as before.
+- `ros.pointcloud.xyz_cloud` hands the points to the PointCloud2 as an `array('B')`, not
+  `bytes`: the generated `data` setter of Foxy and Humble checks every byte of any other value in
+  Python (unless Python runs with `-O`), 1.3 ms of a desktop core for 4000 points, about ten
+  times the rest of dharma_perception's `perception/cloud_preview`; dharma_sim's cloud is
+  cheaper too. Jazzy checks only with `ROS_PYTHON_CHECK_FIELDS=1`.
+
+### Fixed
+
+- `io.valid_name` took a name that ends in a newline (`'lobby\n'`) for valid: `NAME_RE` ended in
+  `$`, which also matches before a final `\n`; it ends in `\Z` now, so a site, route or file
+  stem name with a line break is refused.
 
 ## [0.4.0] - 2026-12-08
 

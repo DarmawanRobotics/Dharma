@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from diagnostic_msgs.msg import DiagnosticStatus
-from test_health_node import start_rig, stop_rig
+from health_rig import start_rig, stop_rig
 
 from dharma_health.core.checks.state import Field
 from dharma_interfaces.msg import ControlStatus, HealthStatus

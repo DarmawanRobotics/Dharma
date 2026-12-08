@@ -51,6 +51,17 @@ ros2 run rqt_robot_monitor rqt_robot_monitor
   topic (or rule pattern) wins; a file without `sensors.topics` watches only the described sensors,
   one without `degradation.rules` keeps `dharma_health`'s rules except its sensor rules.
   `sim.launch.py` keeps the lists of dharma_sim's `config/stack.yaml`.
+- **The LiDAR through perception.** The bringup also sets `sensors.relays`
+  `"<lidar topic>=perception/cloud_preview"`: health reads the LiDAR's rate and header stamps on
+  the thinned copy lidar_sector_node publishes of every cloud it reads, and never takes the cloud
+  itself (2.5 MB at 10 Hz on the S10). The finding keeps the LiDAR's name
+  (`sensor:<lidar topic>`). A LiDAR topic without a publisher reads
+  `<lidar topic> not published`, as before; without the preview it reads
+  `<lidar topic> not seen: /perception/cloud_preview not published`; a published LiDAR whose
+  clouds perception does not read (none sent, or a layout perception cannot read: see its log)
+  reads `<lidar topic> 0.0 Hz on /perception/cloud_preview (min 5.0)`; a perception that falls
+  behind reads only the newest cloud and shows as a slow LiDAR. `"<lidar topic>=<lidar topic>"`
+  in `sensors.relays` of your stack file takes the cloud itself, as before.
 - **Battery.** The bringup adds the driver's battery (`robot.driver.battery_topic`) to
   `sensors.topics`, `<topic>:0.5:0` (`/robot/battery` by default; none when the topic is empty):
   a driver that never publishes it, or below 0.4 Hz, is a warning `sensor:<topic>` at full speed

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import array
 from dataclasses import dataclass
 import re
 from types import SimpleNamespace
@@ -9,6 +10,7 @@ import pytest
 from rcl_interfaces.msg import ParameterType, ParameterValue
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
+from sensor_msgs.msg import PointCloud2
 from std_msgs.msg import Header
 
 from dharma_utils.config import ConfigError, param
@@ -190,6 +192,21 @@ def test_pointcloud_roundtrip_and_errors():
     msg.data = bytes(msg.data)[:20]
     with pytest.raises(CloudError):
         read_xyz(msg)
+
+
+def test_xyz_cloud_gives_the_setter_an_array(monkeypatch):
+    """Foxy's and Humble's setters check every byte of any other value (4000 points: 48 000)."""
+    handed = []
+    setter = PointCloud2.data.fset
+
+    def spy(msg, value):
+        handed.append(value)
+        setter(msg, value)
+
+    monkeypatch.setattr(PointCloud2, 'data', PointCloud2.data.setter(spy))
+    msg = xyz_cloud(Header(frame_id='x'), np.ones((4000, 3)))
+    assert isinstance(handed[-1], array.array) and handed[-1].typecode == 'B'
+    assert len(msg.data) == 48_000 and read_xyz(msg).shape == (4000, 3)
 
 
 def test_node_logger_changes_level_at_one_call_site(ros):

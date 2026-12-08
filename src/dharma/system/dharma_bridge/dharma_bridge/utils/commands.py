@@ -83,6 +83,7 @@ class Commands:
             for _, job, _ in self._jobs
             if isinstance(job, EstopJob)
         ]
+        self.routes.loads.abandon()  # a load_route chain dropped here never sees its answer
         self.avoidance.restore()
 
     def zero(self):
@@ -151,7 +152,9 @@ class Commands:
         """Send and remember the termination of a command."""
         self._link.send(self.ledger.finish(cid, ok, msg, data))
 
-    def chain(self, cid: int, steps: list, now: float, data=None, done=None, timeout=None):
+    def chain(
+        self, cid: int, steps: list, now: float, data=None, done=None, timeout=None
+    ) -> Chain:
         """Run service calls in turn; answer with the last result after done(ok, response)."""
         timeout = self._cfg.commands.call_timeout_sec if timeout is None else timeout
 
@@ -164,7 +167,9 @@ class Commands:
                 self.finish(cid, ok, message, data if ok else None)
             return result is not None
 
-        self.running(cid, Chain(self._clients, steps, timeout, now), poll)
+        job = Chain(self._clients, steps, timeout, now)
+        self.running(cid, job, poll)
+        return job
 
     # set_mode -----------------------------------------------------------------------------
 

@@ -113,9 +113,14 @@ class TelemetryConfig:
 
 @dataclass(frozen=True)
 class CommandConfig:
-    """Named commands: where routes live, the follower, the mux and call timeouts."""
+    """Named commands: where routes live, the loaded route, the follower, the mux, timeouts."""
 
     sites_dir: str = param(SITES_DIR, live=False, doc='one directory per site (routes)')
+    loaded_route_file: str = param(
+        '~/.dharma/last_route',
+        live=False,
+        doc="the path loader's remember_file, naming the loaded route (delete and rename keep it)",
+    )
     follower_node: str = param(
         'path_follower_node', live=False, doc='node whose speed.cruise nav_speed sets'
     )
@@ -241,7 +246,11 @@ def host_name(host: str) -> bool:
 class LidarConfig:
     """The lidar scan the app draws: few points, sent while the session wants it."""
 
-    topic: str = param('', live=False, doc='sensor_msgs/PointCloud2 topic; empty: no lidar scans')
+    topic: str = param(
+        'perception/cloud_preview',
+        live=False,
+        doc='PointCloud2 topic (default: the LiDAR thinned by lidar_sector_node); empty: no scans',
+    )
     hz: float = param(5.0, min=0.5, max=20.0, unit='Hz', live=False, doc='scans sent at most')
     max_points: int = param(
         1500, min=10, max=20000, live=False, doc='points of a scan at most, spread evenly'
