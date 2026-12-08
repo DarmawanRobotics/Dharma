@@ -5,6 +5,8 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
 ### Breaking
 
 - No sensor and no estimator in the defaults (sensors design, A2 and A3). `method` defaults to

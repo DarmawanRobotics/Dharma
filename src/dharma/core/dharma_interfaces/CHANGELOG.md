@@ -5,6 +5,8 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
 ### Changed
 
 - README: the Dharma section lists every part of the stack, as the other packages' READMEs do.

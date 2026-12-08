@@ -5,6 +5,8 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
 ### Changed
 
 - Tuning: one combo box per implementation selector of the node, `controller` and

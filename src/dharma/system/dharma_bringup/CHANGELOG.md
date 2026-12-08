@@ -5,6 +5,8 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
 ### Added
 
 - **BREAKING** The robot config folder (CLEANUP T1): `launch/robot.launch.py` and

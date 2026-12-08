@@ -5,6 +5,8 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
 ### Changed
 
 - README: Build describes the code layout (pure `core/`, thin `DharmaNode` wrappers), moved from

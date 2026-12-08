@@ -5,6 +5,8 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
 ### Changed
 
 - `estimator.motion_step_m`, `estimator.motion_step_deg` and every `scan_match.*` and `leveling.*`

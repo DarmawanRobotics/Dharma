@@ -27,7 +27,7 @@ inspection robot) runs the stack as released with one config folder of its own
 
 ## Repositories
 
-One repository holds the hub and the stack, all at version 0.3.0. The robot config folders are
+One repository holds the hub and the stack, all at version 0.4.0. The robot config folders are
 in dharma_robots, one per robot. Each stack package is in the folder of its layer under
 `src/dharma`:
 

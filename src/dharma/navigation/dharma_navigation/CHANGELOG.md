@@ -8,6 +8,8 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
 ### Added
 
 - Avoidance modes are plugins: `avoidance_mode` names an `AvoidanceMode` in the registry

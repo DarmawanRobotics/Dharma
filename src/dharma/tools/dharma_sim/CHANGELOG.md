@@ -5,6 +5,8 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
 ### Removed
 
 - The deprecated constants `LIO_ODOMETRY_TOPIC` and `LIO_CLOUD_TOPIC` of `core/interfaces.py`:

@@ -5,6 +5,8 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
 ### Changed
 
 - The swept footprint and the ISO/TS 15066 separation terms come from `dharma_utils.safety`:

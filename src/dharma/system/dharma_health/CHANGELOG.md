@@ -5,6 +5,8 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
 ### Added
 
 - `odometry:unwatched`: while the robot file sets `robot.odometry.watch: false` (the explicit

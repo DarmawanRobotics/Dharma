@@ -5,6 +5,8 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
 ### Added
 
 - Navigation: avoidance modes take parameters (`<mode>.*` on path_follower_node, from the mode's

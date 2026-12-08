@@ -18,7 +18,7 @@ list; the manual's interfaces chapter lists every field of every message and ser
 | health       | `health/status`, `diagnostics`                                                                                                                                                              | the configured sensor topics, the status topics, `perception/safety_scan`, TF                                                                    | —                                                                                                                                                          |
 | sim          | `/<ns>/odom`, `/<ns>/battery`, `/Odometry`, `/cloud_registered_body`, `/livox/imu`, TF, `sim/ground_truth`, `sim/collision`, `/initialpose`                                                 | `/<ns>/cmd_vel`, `sim/obstacles`, `localization/status`                                                                                          | `sim/inspect`                                                                                                                                              |
 
-## Messages and services (dharma_interfaces 0.3.0)
+## Messages and services (dharma_interfaces 0.4.0)
 
 | Kind     | Names                                                                                                                                                                                                                                                                       |
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

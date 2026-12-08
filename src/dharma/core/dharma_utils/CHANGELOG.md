@@ -5,6 +5,8 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
 ### Added
 
 - `ros.run_or_exit(node_factory, ...)` and `ros.launch.stop_on_config_error(action)`: a node

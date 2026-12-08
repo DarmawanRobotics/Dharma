@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>dharma_localization</name>
-  <version>0.3.0</version>
+  <version>0.4.0</version>
   <description>Dharma localization: the REP-105 bridge of the LiDAR-inertial odometry (gravity-aligned odom) and map to odom from an EKF fed by fiducials, pose estimates and optional scan matching.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
