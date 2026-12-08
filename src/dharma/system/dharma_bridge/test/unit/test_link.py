@@ -8,7 +8,7 @@ from dharma_bridge.core.asdu import Asdu
 from dharma_bridge.core.elements import decode_json, encode_time
 from dharma_bridge.core.handheld import Handheld
 from dharma_bridge.core.link import Ended, Link, Message, Opened, Refused
-from dharma_bridge.core.types import NEGATIVE, Cause, Reject, TypeId
+from dharma_bridge.core.types import NEGATIVE, TOS_BULK, Cause, Reject, TypeId
 
 KEY = bytes.fromhex('5c1e0b1f6d0a4c27a3f1e98d2b74c6509e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b')
 PAD = ('192.0.2.7', 40000)
@@ -35,7 +35,7 @@ def connect(link: Link, address=PAD, now: float = 0.0, name: str = 'pad') -> Han
 
 
 def answers(link: Link, pad: Handheld) -> list:
-    return [pad.open(data) for data, address in link.take() if address == pad.address]
+    return [pad.open(data) for data, address, _ in link.take() if address == pad.address]
 
 
 def test_constructor_needs_key_and_password():
@@ -49,7 +49,7 @@ def test_another_key_is_rejected_with_the_vector_bytes(vectors):
     """Check 3: a robot with another key answers the vectors' request with startdt_rej."""
     link = Link(bytes(32), 'secret')
     events = link.receive(bytes.fromhex(vectors['startdt_act']), PAD, 0.0)
-    assert link.take() == [(bytes.fromhex(vectors['startdt_rej']), PAD)]
+    assert link.take() == [(bytes.fromhex(vectors['startdt_rej']), PAD, None)]
     assert events == [Refused(PAD, 'key')]
     assert not link.waiting
 
@@ -57,13 +57,13 @@ def test_another_key_is_rejected_with_the_vector_bytes(vectors):
 def test_robot_answers_the_vector_request(vectors):
     link = Link(KEY, 'secret', random=lambda: bytes.fromhex(vectors['robot_ephemeral']))
     link.receive(bytes.fromhex(vectors['startdt_act']), PAD, 0.0)
-    assert link.take() == [(bytes.fromhex(vectors['startdt_con']), PAD)]
+    assert link.take() == [(bytes.fromhex(vectors['startdt_con']), PAD, None)]
 
 
 def test_other_version_is_rejected(link):
     pad = Handheld(KEY, PAD)
     link.receive(pad.startdt(version=3), PAD, 0.0)
-    ((reply, _),) = link.take()
+    ((reply, _, _),) = link.take()
     assert len(reply) == 17 and reply[3] == 0x0F and reply[-1] == Reject.VERSION
 
 
@@ -198,7 +198,7 @@ def test_end_with_notice_sends_a_stopdt(link):
     pad = connect(link)
     link.take()
     assert link.end('shutdown', notify=True) == [Ended('pad', 'shutdown')]
-    ((data, address),) = link.take()
+    ((data, address, _),) = link.take()
     assert address == PAD and pad.open(data) == 'stop'
 
 
@@ -208,6 +208,27 @@ def test_send_seals_on_the_live_session(link):
     (asdu,) = answers(link, pad)
     assert asdu.type == TypeId.M_RS_NA_1
     link.end('stop')
+
+
+@pytest.mark.parametrize(
+    ('kind', 'tos'),
+    [
+        (TypeId.M_CF_NA_1, TOS_BULK),  # camera, lidar and route segments: best effort
+        (TypeId.M_LS_NA_1, TOS_BULK),
+        (TypeId.M_RP_NA_1, TOS_BULK),
+        (TypeId.M_RS_NA_1, None),  # None: the socket's EF, like every answer and U-frame
+        (TypeId.C_NC_NA_1, None),
+        (TypeId.C_TS_NA_1, None),
+    ],
+)
+def test_take_marks_only_the_stream_segments_best_effort(link, kind, tos):
+    pad = connect(link)
+    assert all(mark is None for _, _, mark in link.take())  # the handshake's answers
+    link.send(Asdu(kind, Cause.SPONTANEOUS, ((0, b'{}'),)))
+    ((data, address, mark),) = link.take()
+    assert address == PAD and mark == tos and pad.open(data).type == kind
+    link.end('stop', notify=True)
+    assert [mark for _, _, mark in link.take()] == [None]  # the STOPDT
     assert not link.send(Asdu(TypeId.M_RS_NA_1, Cause.PERIODIC, ((0, b'{}'),)))
 
 

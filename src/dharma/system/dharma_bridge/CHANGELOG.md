@@ -37,7 +37,8 @@ follow [SemVer](https://semver.org).
   positive; `commands.robot_call_timeout_sec` (10 s) bounds the call. `robot_command` is offered
   only while the list is not empty. A name must be one ROS name, listed once, or the node does
   not start. A listed `emergency_stop` first requests Dharma's own e-stop as `estop` does
-  (unanswered), then calls the driver, and is accepted while `control/status` is stale.
+  (unanswered), then calls the driver, and is accepted while `control/status` is stale; its
+  client is made at start (also when only `drive.charge_state_topic` is set).
 - Video and lidar for the app. With `video.host` set, the welcome lists the cameras
   (`video.cameras`) and gives MediaMTX's WebRTC address of each (`video`: `host`, `port`, `path`,
   `paths`, and `"auth": "none"` or `user` and `token` from `video.password_file`, mode 0600);
@@ -108,9 +109,43 @@ follow [SemVer](https://semver.org).
   loader remembers in `commands.loaded_route_file`, as for `delete_route` (a file that cannot be
   read or holds no path names none), else the route the bridge loaded last in this site. It is
   always in the welcome's `commands`, like the other route commands.
+- The ingress thread (`link.ingress_thread`, default true, read at start): the socket is read as
+  datagrams arrive (`poll`, kernel receive times from `SO_TIMESTAMPNS`), no longer every 10 ms.
+  Of each batch the thread handles every `estop` first, then the newest joystick ASDU (the older
+  ones of the batch are dropped), then the test ASDUs, and sends their answers at once.
+  Everything else goes to the executor in arrival order; after a session change or an
+  `estop_release` everything waits its turn, so a release or a session end never undoes a newer
+  STOP. The thread creates no ROS entity and calls no service: the driver's `emergency_stop` (a
+  listed `robot_command`) and, while the robot's charge task runs, `estop` (which calls it then)
+  wait their turn on the executor too, and the sticks after them wait for their hold. The 10 ms
+  timer keeps the session timeouts, the single zero after the sticks and the running commands,
+  and reads the socket itself with `link.ingress_thread: false` or after the thread failed
+  (logged as an error). One lock guards the session; the clock is read after taking it, so a
+  deadman zero never follows a fresh stick. The bridge logs
+  `ingress n= recv_to_publish_us ... pauses= ... lock_wait_us p99=` every 10 s while datagrams
+  arrive (a silence of the sticks longer than `drive.joy_timeout_sec` is a pause, not a gap) and
+  `estop id= recv_ns= recv_to_request_us= copies=` 1 s after each STOP. While the thread runs
+  the GIL switch interval is 0.5 ms; with `link.ingress_thread: false` it stays Python's 5 ms.
+- The STOP hold: after `estop` (or a listed `robot_command` `emergency_stop`) every stick that
+  would be forwarded is published as zero, never dropped, until `control/status` shows the
+  e-stop, the session ends, or `estop_release` answers `e-stop was not engaged`. It has no
+  timeout: a negative answer (`e-stop not confirmed by control/status`) keeps it.
+- `video.ffmpeg_cpus` (integer list, default `[]`, read at start): the CPUs `ffmpeg` runs on,
+  set right after its start next to its nice value; a CPU the computer does not have is logged
+  at start. A bridge pinned to one core no longer shares it with `ffmpeg`.
 
 ### Changed
 
+- Every datagram leaves marked DSCP EF (IP TOS `0xB8`, the socket's default) except the camera,
+  lidar and route segments, which are marked best effort (TOS `0x00`) one by one.
+- A session keeps one ChaCha20-Poly1305 per direction instead of making one for every datagram;
+  the bytes are the same (the protocol v2 vectors pass unchanged).
+- The state, the camera frames, the lidar scan and the route are built outside the lock and sent
+  one datagram per hold of it; between two holds the loop gives way to a waiting ingress thread
+  (Python's lock alone would let the loop take it again first). `list_routes` and `route_info`
+  read their files and fit their answers outside the lock; a session that replaced the asking
+  one meanwhile gets neither their answers nor the rest of a route. A STOP that arrives
+  meanwhile waits for one segment, not for a whole JPEG or route.
 - The camera `ffmpeg` decodes cheaply for the fallback view, without the deblocking filter and
   with the decoder's shortcuts (`-skip_loop_filter all -flags2 fast`), and scales with
   `fast_bilinear`: 42 % instead of 51 % of an A55 core per stream on the S10 Pro, for slightly

@@ -47,6 +47,7 @@ class Routes:
 
     def __init__(self, node, commands, link, config):
         self._node, self._commands, self._link = node, commands, link
+        self._lock = node.lock  # the bridge's lock: held by every caller but _on_waypoints
         self._sites_dir = config.commands.sites_dir
         self._loaded_route_file = config.commands.loaded_route_file
         self._max_points = config.telemetry.route_max_points
@@ -78,13 +79,26 @@ class Routes:
         }
 
     def send_route(self, cause: int) -> bool:
-        """Send the loaded route to the live session; False when there is none."""
-        if self.points is None or self._link.live is None:
+        """Send the loaded route to the live session (lock held); False when there is none."""
+        points, live = self.points, self._link.live
+        if points is None or live is None:
             return False
-        payload = route_payload(self.points, self._max_points)
-        for asdu in stream_asdus(TypeId.M_RP_NA_1, self._frames.next(), payload, cause):
+        with self._lock.unlocked():  # the JSON and its segments outside the lock
+            payload = route_payload(points, self._max_points)
+            asdus = stream_asdus(TypeId.M_RP_NA_1, self._frames.next(), payload, cause)
+        for i, asdu in enumerate(asdus):
+            if i:
+                self._lock.pause()  # one segment per hold, as the camera frames
+            if self._link.live is not live:  # a new session gets the route when it opens
+                return False
             self._link.send(asdu)
+            self._node.flush()
         return True
+
+    def _finish(self, live, cid: int, ok: bool, msg: str, data=None):
+        """Answer the session that asked: not a newer one, opened while the lock was let go."""
+        if self._link.live is live:
+            self._commands.finish(cid, ok, msg, data)
 
     # topics -------------------------------------------------------------------------------
 
@@ -97,10 +111,11 @@ class Routes:
         self.recording = False
 
     def _on_waypoints(self, msg: WaypointPath):
-        points = [(w.x, w.y, float(w.dwell_sec)) for w in msg.waypoints]
-        if points != self.points:
-            self.points = points
-            self.send_route(Cause.SPONTANEOUS)
+        points = [(w.x, w.y, float(w.dwell_sec)) for w in msg.waypoints]  # outside the lock
+        with self._lock:
+            if points != self.points:
+                self.points = points
+                self.send_route(Cause.SPONTANEOUS)
 
     # commands -----------------------------------------------------------------------------
 
@@ -135,30 +150,31 @@ class Routes:
         self._commands.chain(command.id, [step], now)
 
     def _list(self, command, now: float):
-        directory = self._routes_dir()
+        directory, site, live = self._routes_dir(), self.site, self._link.live
         if directory is None:
             self._commands.finish(command.id, False, NO_SITE)
             return
-        routes = list_routes(directory)
-        self._commands.finish(command.id, True, f'{len(routes)} routes in {self.site}', routes)
+        with self._lock.unlocked():  # the directory and the JSON outside the lock
+            routes = list_routes(directory)
+        self._finish(live, command.id, True, f'{len(routes)} routes in {site}', routes)
 
     def _info(self, command, now: float):
         file = command.args.get('file')
         refusal = file_refusal(file)
-        directory = self._routes_dir()
+        directory, live = self._routes_dir(), self._link.live
         if refusal is not None or directory is None:
             self._commands.finish(command.id, False, refusal or NO_SITE)
             return
+        info, msg = None, file
         try:
-            info = route_info(directory, file)
+            with self._lock.unlocked():  # the file, its parse and the JSON outside the lock
+                info = route_info(directory, file)
         except RouteTooLargeError:
-            self._commands.finish(command.id, False, 'route too large for one answer')
-            return
+            msg = 'route too large for one answer'
         except RouteError as error:
             self._node.log.warning('route_info', file=file, error=str(error))
-            self._commands.finish(command.id, False, f'{file} cannot be read')
-            return
-        self._commands.finish(command.id, True, file, info)
+            msg = f'{file} cannot be read'
+        self._finish(live, command.id, info is not None, msg, info)
 
     def _load(self, command, now: float):
         file = command.args.get('file')
@@ -181,10 +197,9 @@ class Routes:
             self.loads.forget(call)  # navigation/load_path is not available
 
     def _get(self, command, now: float):
-        if not self.send_route(Cause.REQUEST):
-            self._commands.finish(command.id, False, 'no route loaded')
-            return
-        self._commands.finish(command.id, True, 'route sent')
+        live = self._link.live
+        sent = self.send_route(Cause.REQUEST)
+        self._finish(live, command.id, sent, 'route sent' if sent else 'no route loaded')
 
     def _delete(self, command, now: float):
         file = command.args.get('file')

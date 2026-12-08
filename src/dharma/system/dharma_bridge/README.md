@@ -12,11 +12,11 @@ DharmaController app, as one remote source of the control mux.**
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-[Node](#node) · [Session](#session) · [Streams](#streams) · [Driving](#driving) ·
-[REMOTE avoidance](#remote-obstacle-avoidance) · [Navigation](#navigation) · [Routes](#routes) ·
-[Localization](#localization) · [Robot commands](#robot-commands) · [Charging](#charging) ·
-[E-stop](#e-stop) · [Security](#security) · [Parameters](#parameters) · [Launch](#launch) ·
-[Build](#build)
+[Node](#node) · [Session](#session) · [Ingress](#ingress) · [Streams](#streams) ·
+[Driving](#driving) · [REMOTE avoidance](#remote-obstacle-avoidance) · [Navigation](#navigation) ·
+[Routes](#routes) · [Localization](#localization) · [Robot commands](#robot-commands) ·
+[Charging](#charging) · [E-stop](#e-stop) · [Security](#security) · [Parameters](#parameters) ·
+[Launch](#launch) · [Build](#build)
 
 </div>
 
@@ -31,7 +31,7 @@ the lidar scan while the session wants them ([Streams](#streams)).
 
 | Interface                                                   | Type                                       |                                                       |
 | ----------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------- |
-| UDP `link.port`                                             | protocol v2 APDUs, discovery JSON          | one socket, drained every 10 ms (steady clock)        |
+| UDP `link.port`                                             | protocol v2 APDUs, discovery JSON          | one socket, read as datagrams arrive (ingress thread) |
 | `control/status`                                            | `dharma_interfaces/ControlStatus`, latched | mode, sources, e-stop, armed, field (input)           |
 | `navigation/status`                                         | `dharma_interfaces/NavigationStatus`       | `nav`, `nav_msg` (input)                              |
 | `localization/status`                                       | `dharma_interfaces/LocalizationStatus`     | `localization` (input)                                |
@@ -145,6 +145,49 @@ docking_node reports, [Docking](#docking)). Added for a later app: `remote_sourc
 - Station: ASDUs for another common address than `link.station_address` (or `0xFFFF`) are
   dropped and do not keep the session alive.
 
+## Ingress
+
+A thread waits on the socket and reads what has arrived as one batch, with the kernel's receive
+time of each datagram. It handles at once, in this order: every `estop`, the newest joystick
+ASDU of the batch (the older ones are dropped, as the counter rule would drop them), and the
+test ASDUs; then it sends their answers. Everything else (session open and end, the other
+commands, stream selections, discovery) goes to the executor, in arrival order. From a session
+change or an `estop_release` on, everything waits its turn in that order, so neither a release
+nor the end of a session can undo a newer STOP. The thread never creates a ROS entity or calls a
+service; the executor does. So the driver's `emergency_stop` (a listed `robot_command`) waits its
+turn there, and so does `estop` while the robot's own charge task runs, when it calls that
+service too ([Charging](#charging)). Everything after them waits as well, so no stick goes out
+before their hold.
+
+A 10 ms timer keeps the session timeouts, the single zero after the sticks stop and the running
+commands. It also reads the socket, as before the thread, with `link.ingress_thread: false` or
+after the thread failed (logged as an error). One lock guards the session. The state, the camera
+frames, the lidar scan and the route are built outside it and sent one datagram per hold;
+`list_routes` and `route_info` read the files and fit their answer outside it too (a session
+that replaced the asking one meanwhile gets neither the answer nor the rest of the route).
+`delete_route` and `rename_route` keep it: their checks and the move are a few file-system calls
+that must see one state. A loop that lets the lock go between two holds (the segments of a
+frame, the executor's share of a batch) waits until a waiting ingress thread has it: Python's
+lock would let the loop take it again first. While the thread runs, Python switches threads
+every 0.5 ms instead of every 5 ms (the GIL switch interval), so the thread runs soon after a
+datagram; with `link.ingress_thread: false` the interval stays Python's.
+
+While datagrams arrive the bridge logs every 10 s how fast it was, and 1 s after each STOP what
+that STOP took:
+
+```text
+ingress n=<n> recv_to_publish_us p50=<n> p99=<n> max=<n> joy_gap_ms p50=<x> p95=<x> max=<x> pauses=<n> batch_max=<n> lock_wait_us p99=<n>
+estop id=<id> recv_ns=<n> recv_to_request_us=<n> copies=<n>
+```
+
+`recv_to_publish_us` runs from a stick's kernel receive time to its publication, `joy_gap_ms`
+is the time between sticks; a silence longer than `drive.joy_timeout_sec` counts as one of the
+`pauses` instead (the sticks stopped: a STOP, AUTO, a new session, or a stall). `lock_wait_us`
+is the thread's wait for the lock. `recv_ns` is the kernel receive time of the STOP's first copy
+(`CLOCK_REALTIME`, as `tcpdump -tt` shows it), `recv_to_request_us` the time until
+`control/estop_request` was published, `copies` the copies of its id that came within that
+second.
+
 ## Streams
 
 The app plays the cameras over WebRTC straight from MediaMTX: the bridge only tells it where
@@ -201,8 +244,12 @@ The Lynx S10 Pro: MediaMTX on the motion host reads without credentials, and the
 ```
 
 CPU: WebRTC costs the robot computer nothing, the app reads MediaMTX on the camera host. While it
-runs, `ffmpeg` decodes the camera's H.264 and encodes JPEGs, niced (10) on the CPUs the bridge
-may use: lower `video.jpeg_max_fps` or `video.jpeg_width` where the CPU is short. A lidar scan
+runs, `ffmpeg` decodes the camera's H.264 and encodes JPEGs, niced (10), on the CPUs the
+bridge may use: lower `video.jpeg_max_fps` or `video.jpeg_width` where the CPU is short. A
+bridge pinned to one core (`taskset`) would share it with `ffmpeg`: `video.ffmpeg_cpus` sets
+`ffmpeg`'s CPUs instead (the S10 Pro: `[0, 1, 2, 3]`, the RK3588's A55 cores); a CPU the computer
+does not have is logged at start. The bridge seals and sends a camera frame one segment at a
+time, so a STOP waits for one segment, not for the whole frame. A lidar scan
 reads only the points it may keep (four candidates per point sent) from the cloud's buffer,
 without copying it. While the bridge subscribes, rclpy still takes and converts every cloud,
 10 times a second: `lidar.hz` limits the scans built and sent, not that cost. That is why the
@@ -229,7 +276,9 @@ envelope, protective field, watchdog and e-stop latch.
   source and no e-stop; only when its counter is above the last forwarded one; clamped to
   `robot.limits` (`max_vy` 0 for diff kinematics), a value that is not finite becoming zero.
   One zero follows `drive.joy_timeout_sec` (0.3 s) after the last stick. A held stick value is
-  never repeated from a timer.
+  never repeated from a timer. Of the sticks that arrive together, the ingress thread forwards
+  only the newest; after a STOP they go out as zero until it is confirmed or released
+  ([E-stop](#e-stop)).
 - **Link loss.** When the live session ends (3 s without the handheld, a STOPDT act, or the node
   stopping) the bridge publishes one zero and leaves the mux mode as it is: AUTO stays AUTO, and
   REMOTE stays REMOTE with the robot stopped. It never switches to AUTO (that would restart a
@@ -421,7 +470,10 @@ folder's `stack.yaml` and start the bridge with it as `params_file`:
 - `emergency_stop` is the driver's soft stop and never replaces Dharma's e-stop: the bridge
   first does what `estop` does (one zero, the request on `control/estop_request`, the engage
   service when it is not confirmed in 0.2 s), unanswered, then calls the driver. It is accepted
-  while `control/status` is missing or stale, like `estop`. Use `estop_release` afterwards.
+  while `control/status` is missing or stale, like `estop`. Use `estop_release` afterwards. The
+  executor handles it, in arrival order: a stick that comes after it waits for its hold
+  ([Ingress](#ingress)). Its client is made at start, also when only `drive.charge_state_topic`
+  is set, so the stop waits neither for a new client nor for its discovery.
 
 ## Charging
 
@@ -464,15 +516,27 @@ nothing. The robot folder's `stack.yaml` sets it for a robot whose driver publis
 
 ## E-stop
 
-`estop` is accepted on the live session in any mode, also while `control/status` is stale. In
-the same callback the bridge publishes one zero on `control/remote/<drive.source>/cmd_vel` and
-the reason `<drive.source>` on `control/estop_request`, and answers "running". When
-`control/status` does not report the e-stop within 0.2 s it also calls `control/estop/engage`.
-The answer is positive only once `control/status.estop` is true, negative
+`estop` is accepted on the live session in any mode, also while `control/status` is stale. The
+ingress thread handles it as it arrives, before the sticks that came with it (the executor does
+while the robot's own charge task runs, [Ingress](#ingress)). The bridge holds the sticks
+(below), publishes one zero on `control/remote/<drive.source>/cmd_vel` and the reason
+`<drive.source>` on `control/estop_request`, and answers "running" in the same send. The app
+sends a STOP several times (the same id at 0, 5 and 10 ms, then again until it is answered):
+the copies are answered again from the ledger and request nothing more. When `control/status`
+does not report the e-stop within 0.2 s the bridge also calls `control/estop/engage`. The answer
+is positive only once `control/status.estop` is true, negative
 (`e-stop not confirmed by control/status`) after 1 s. When the session ends first (STOPDT, an
 app restart that replaces it), the e-stop still runs to its end, engage call included; only its
 answer is dropped. While the robot's own charge task runs the driver's `emergency_stop` is
 called too and answers `estop` ([Charging](#charging)).
+
+From the STOP until `control/status` shows the e-stop, the bridge **holds the sticks**: every
+stick it would forward goes out as zero, never dropped, so the mux sees a live source that
+stands still. The hold has no timeout, and the negative answer does not end it. It ends when
+`control/status` shows the e-stop (the mux latch takes over), when the session ends, or when
+`estop_release` answers `e-stop was not engaged` (the STOP never latched, and the operator
+released it). A listed `robot_command` `emergency_stop` holds the sticks the same way, and the
+sticks that come after it wait for its hold.
 
 `estop_release` releases only the bridge's own e-stop: it calls `control/estop/release` only
 when every reason in `control/status.estop_reasons` is `<drive.source>`. Any other reason (the
@@ -512,6 +576,10 @@ e-stop's job.
 - An APDU that arrives below the highest counter is taken only within
   `drive.reorder_grace_sec` (0.25 s) of the first higher one, so a held-back datagram does not
   stay valid. New key agreements are limited to one per IP address every 0.2 s.
+- Every datagram the bridge sends is marked DSCP EF (IP TOS `0xB8`): the answers, the state,
+  the pong, the welcome, U-frames and discovery. The camera, lidar and route segments are marked
+  best effort (TOS `0x00`), so a router or access point that honours DSCP (WMM) sends the rest
+  first. The marks only order the queues of the robot's own network; they are no protection.
 
 ## Parameters
 
@@ -538,6 +606,7 @@ profile (limits, kinematics, frames, `driver.namespace`).
 | `link.discovery`                  | `true`                                                                     | answer discovery broadcasts with a beacon                         |
 | `link.robot_name`                 | `''`                                                                       | name in the beacon and welcome; empty: `robot.name`               |
 | `link.robot_kind`                 | `''`                                                                       | robot model the app shows; empty: none                            |
+| `link.ingress_thread`             | `true`                                                                     | read datagrams on a thread as they arrive; false: the 10 ms timer |
 | `drive.source`                    | `handheld`                                                                 | remote source name; must be in the mux `remote_sources`           |
 | `drive.joy_timeout_sec`           | `0.3`                                                                      | one zero after this stick silence [s]                             |
 | `drive.status_timeout_sec`        | `1.5`                                                                      | an older `control/status` is stale [s]                            |
@@ -566,6 +635,7 @@ profile (limits, kinematics, frames, `driver.namespace`).
 | `video.jpeg_width`                | `640`                                                                      | camera frame width [px]                                           |
 | `video.jpeg_quality`              | `8`                                                                        | `ffmpeg -q:v` of the camera frames (2 best, 31 smallest)          |
 | `video.jpeg_max_fps`              | `10.0`                                                                     | highest camera frame rate [Hz]                                    |
+| `video.ffmpeg_cpus`               | `[]`                                                                       | CPUs `ffmpeg` runs on (its affinity); empty: the bridge's         |
 | `lidar.topic`                     | `perception/cloud_preview`                                                 | `sensor_msgs/PointCloud2` topic; empty: no lidar scan             |
 | `lidar.hz`                        | `5.0`                                                                      | lidar scans sent at most [Hz]                                     |
 | `lidar.max_points`                | `1500`                                                                     | points of a scan at most; the preview has `preview.max_points`    |

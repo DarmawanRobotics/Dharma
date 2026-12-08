@@ -67,3 +67,9 @@ class Cause(IntEnum):
     ACTIVATION = 6
     ACTIVATION_CON = 7
     ACTIVATION_TERM = 10
+
+
+BULK = frozenset({TypeId.M_CF_NA_1, TypeId.M_LS_NA_1, TypeId.M_RP_NA_1})
+"""Segments of the camera, lidar and route streams: sent best effort, behind everything else."""
+TOS_EF = 0xB8  # IP TOS of every datagram but a bulk segment: DSCP 46, expedited forwarding
+TOS_BULK = 0x00  # IP TOS of a bulk segment: DSCP 0, best effort

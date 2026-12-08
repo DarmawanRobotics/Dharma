@@ -8,6 +8,7 @@ import hmac
 import pytest
 
 from dharma_bridge.core.crypto import (
+    Aead,
     hkdf,
     nonce,
     open_sealed,
@@ -76,6 +77,18 @@ def test_empty_plaintext_is_the_tag_alone():
     sealed = seal(KEY, NONCE, b'', b'')
     assert len(sealed) == 16
     assert open_sealed(KEY, NONCE, b'', sealed) == b''
+
+
+def test_one_aead_used_again_and_again_gives_the_same_bytes():
+    """A channel keeps one Aead per direction: each use matches a fresh cipher's bytes."""
+    aead = Aead(KEY)
+    for counter in range(3):
+        assert aead.seal(nonce(counter), AAD, TEXT) == seal(KEY, nonce(counter), AAD, TEXT)
+    sealed = bytes.fromhex(SEALED)
+    assert aead.seal(NONCE, AAD, TEXT) == sealed
+    assert aead.open(NONCE, AAD + b'x', sealed) is None  # a refusal leaves it as it was
+    assert aead.open(NONCE, AAD, sealed[:15]) is None
+    assert aead.open(NONCE, AAD, sealed) == TEXT
 
 
 def test_nonce_is_four_zero_bytes_then_the_counter():

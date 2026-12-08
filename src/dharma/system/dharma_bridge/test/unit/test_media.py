@@ -252,6 +252,30 @@ def test_popen_runs_a_niced_process_that_close_ends(log):
     assert started[0].returncode is not None
 
 
+def test_popen_pins_ffmpeg_to_the_cpus_given():
+    cpus = sorted(os.sched_getaffinity(0))[:1]  # one this test may use
+    process = popen([sys.executable, '-c', 'import time; time.sleep(30)'], cpus=cpus)
+    try:
+        assert os.sched_getaffinity(process.pid) == set(cpus)
+        assert os.getpriority(os.PRIO_PROCESS, process.pid) >= NICE
+    finally:
+        process.kill()
+        process.communicate()
+
+
+@pytest.mark.parametrize('cpus', [(), (1023,)])
+def test_popen_keeps_our_cpus_without_any_or_with_none_there(cpus):
+    ours = os.sched_getaffinity(0)
+    if 1023 in cpus and len(ours) > 1000:
+        pytest.skip('this computer has a CPU 1023')
+    process = popen([sys.executable, '-c', 'import time; time.sleep(30)'], cpus=cpus)
+    try:
+        assert os.sched_getaffinity(process.pid) == ours
+    finally:
+        process.kill()
+        process.communicate()
+
+
 def test_close_waits_once_for_all_lingering_processes(log, monkeypatch):
     monkeypatch.setattr(media, 'STOP_SEC', 0.5)
     started = []

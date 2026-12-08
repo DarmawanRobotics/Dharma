@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from std_srvs.srv import Trigger
 
-from dharma_bridge.core.commands import Command, robot_command_refusal
+from dharma_bridge.core.commands import (
+    DRIVER_ESTOP,
+    ROBOT_COMMAND,
+    Command,
+    robot_command_refusal,
+)
 from dharma_bridge.utils.clients import Step
 from dharma_utils.robot import Driver
-
-ROBOT_COMMAND = 'robot_command'
-DRIVER_ESTOP = 'emergency_stop'  # the driver's soft stop: Dharma's e-stop is requested too
 
 
 class RobotCommands:

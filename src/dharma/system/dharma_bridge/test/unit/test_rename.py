@@ -11,6 +11,7 @@ import pytest
 from std_srvs.srv import Trigger
 
 from dharma_bridge.core.commands import Command
+from dharma_bridge.core.lock import Lock
 from dharma_bridge.core.routes import NAME_RULE, list_routes, rename_route, route_file
 from dharma_bridge.utils.routes import Routes
 
@@ -202,6 +203,7 @@ class Node:
     def __init__(self):
         self.log = SimpleNamespace(info=self.record, warning=self.record)
         self.records = []
+        self.lock = Lock()  # the bridge's lock, which Routes shares
 
     def record(self, message, **fields):
         self.records.append((message, fields))

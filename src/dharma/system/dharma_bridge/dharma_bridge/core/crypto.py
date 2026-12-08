@@ -38,19 +38,34 @@ def x25519(private: bytes, public: bytes) -> bytes | None:
     return None if hmac.compare_digest(secret, ZERO_SECRET) else secret
 
 
+class Aead:
+    """ChaCha20-Poly1305 under one key, set up once for every seal and open (a channel's)."""
+
+    def __init__(self, key: bytes):
+        self._cipher = ChaCha20Poly1305(key)
+
+    def seal(self, nonce_bytes: bytes, aad: bytes, plaintext: bytes) -> bytes:
+        """Return the ciphertext followed by the 16-byte tag."""
+        return self._cipher.encrypt(nonce_bytes, plaintext, aad)
+
+    def open(self, nonce_bytes: bytes, aad: bytes, sealed: bytes) -> bytes | None:
+        """Return the plaintext, or None when the tag does not match."""
+        if len(sealed) < TAG_SIZE:
+            return None
+        try:
+            return self._cipher.decrypt(nonce_bytes, bytes(sealed), aad)
+        except InvalidTag:
+            return None
+
+
 def seal(key: bytes, nonce_bytes: bytes, aad: bytes, plaintext: bytes) -> bytes:
     """Return ChaCha20-Poly1305 ciphertext followed by the 16-byte tag."""
-    return ChaCha20Poly1305(key).encrypt(nonce_bytes, plaintext, aad)
+    return Aead(key).seal(nonce_bytes, aad, plaintext)
 
 
 def open_sealed(key: bytes, nonce_bytes: bytes, aad: bytes, sealed: bytes) -> bytes | None:
     """Return the plaintext, or None when the tag does not match."""
-    if len(sealed) < TAG_SIZE:
-        return None
-    try:
-        return ChaCha20Poly1305(key).decrypt(nonce_bytes, bytes(sealed), aad)
-    except InvalidTag:
-        return None
+    return Aead(key).open(nonce_bytes, aad, sealed)
 
 
 def nonce(counter: int) -> bytes:

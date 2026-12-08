@@ -49,6 +49,7 @@ class LinkConfig:
         '', live=False, doc='name in the beacon and welcome; empty: robot.name'
     )
     robot_kind: str = param('', live=False, doc='robot model the app shows; empty: none')
+    ingress_thread: bool = param(True, live=False, doc='read datagrams on a thread; false: timer')
 
 
 @dataclass(frozen=True)
@@ -193,6 +194,9 @@ class VideoConfig:
     )
     jpeg_max_fps: float = param(
         10.0, min=0.5, max=30.0, unit='Hz', live=False, doc='highest JPEG frame rate'
+    )
+    ffmpeg_cpus: tuple[int, ...] = param(
+        (), min=0, max=1023, live=False, doc="CPUs ffmpeg runs on; empty: the bridge's"
     )
 
     def validate(self) -> list[str]:

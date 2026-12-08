@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import functools
 import math
+import os
 import time
 
 from rclpy.qos import QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile, QoSReliabilityPolicy
@@ -13,7 +15,7 @@ from dharma_bridge.core.lidar import Cloud, CloudError, scan
 from dharma_bridge.core.streams import FrameCounter, next_due, selection, stream_asdus
 from dharma_bridge.core.types import TypeId
 from dharma_bridge.core.video import ffmpeg_command, rtsp_url, video_offer
-from dharma_bridge.utils.media import JpegFeed, Source
+from dharma_bridge.utils.media import JpegFeed, Source, popen
 from dharma_utils.ros import compat
 
 CAMERA_TICK_SEC = 0.05  # a new JPEG waits this long at most (less for a high jpeg_max_fps)
@@ -34,6 +36,7 @@ class Streams:
         footprint=None,
     ):  # fmt: skip
         self._node, self._link, self._base = node, link, base_frame
+        self._lock = node.lock  # the bridge's lock, shared with the ingress thread: seals hold it
         self._video, self._lidar, self._token = config.video, config.lidar, video_token
         self._flush = flush or (lambda: None)  # sends the sealed datagrams now
         margin = config.lidar.self_margin  # the robot's own points: wheels, legs, LiDAR guards
@@ -49,7 +52,12 @@ class Streams:
         self._jpeg_due = self._scan_due = -math.inf
         self.camera = None
         if self.cameras:
-            self.camera = JpegFeed(self._command, node.log, secrets=(video_token,))
+            cpus = video.ffmpeg_cpus
+            spawn = functools.partial(popen, cpus=cpus) if cpus else popen
+            self.camera = JpegFeed(self._command, node.log, secrets=(video_token,), spawn=spawn)
+            missing = ','.join(str(c) for c in sorted(set(cpus) - set(range(os.cpu_count() or 0))))
+            if missing:
+                node.log.warning('video.ffmpeg_cpus: no such CPU', cpus=missing)
             node.every(min(CAMERA_TICK_SEC, 0.5 / video.jpeg_max_fps), self._tick, steady=True)
         # resolved now: a bad name stops the node at its start, not at the first session
         topic = self._lidar.topic
@@ -95,8 +103,10 @@ class Streams:
         if self._link.live is None:
             return False
         for asdu in stream_asdus(kind, self._frames.next(), payload):
-            self._link.send(asdu)
-        self._flush()
+            with self._lock:  # one segment per hold: a JPEG never keeps a STOP waiting long
+                self._link.send(asdu)
+                self._flush()
+            self._lock.give_way()  # else this loop takes the lock again before a woken ingress
         return True
 
     # camera -------------------------------------------------------------------------------

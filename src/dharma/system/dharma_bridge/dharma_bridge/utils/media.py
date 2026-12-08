@@ -39,13 +39,17 @@ class Source:
     fps: float
 
 
-def popen(argv: list):
-    """Start ffmpeg without input, its output and errors as pipes, niced."""
+def popen(argv: list, cpus=()):
+    """Start ffmpeg without input, its output and errors as pipes, niced; pinned to cpus if any."""
     process = subprocess.Popen(
         argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE
     )
+    # set before ffmpeg has the camera and starts its threads: they inherit both
     with contextlib.suppress(OSError):
         os.setpriority(os.PRIO_PROCESS, process.pid, NICE)
+    if cpus:
+        with contextlib.suppress(OSError):
+            os.sched_setaffinity(process.pid, cpus)
     return process
 
 

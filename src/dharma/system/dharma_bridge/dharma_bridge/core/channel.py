@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dharma_bridge.core.apci import Apci, parse_apci
-from dharma_bridge.core.crypto import nonce, open_sealed, seal
+from dharma_bridge.core.crypto import Aead, nonce
 from dharma_bridge.core.noise import SessionKeys
 from dharma_bridge.core.replay import ReplayWindow
 from dharma_bridge.core.types import APCI_SIZE, MAX_COUNTER, VERSION, Format, UFunction
@@ -22,6 +22,7 @@ class Channel:
         self.keys = keys
         self.counter = 0  # next sending counter
         self.window = ReplayWindow()
+        self._sealer, self._opener = Aead(keys.send), Aead(keys.receive)  # one per direction
 
     def seal(self, asdu: bytes) -> bytes:
         """Return an I-format datagram carrying asdu."""
@@ -39,7 +40,7 @@ class Channel:
         if not self.window.fresh(apci.counter):
             return None
         head = bytes(datagram[:APCI_SIZE])
-        body = open_sealed(self.keys.receive, nonce(apci.counter), head, datagram[APCI_SIZE:])
+        body = self._opener.open(nonce(apci.counter), head, datagram[APCI_SIZE:])
         if body is None:
             return None
         self.window.mark(apci.counter)
@@ -49,6 +50,6 @@ class Channel:
         if self.counter >= MAX_COUNTER:
             raise CounterExhaustedError(f'session {self.session}: counter at 2^63')
         head = Apci(fmt, control, self.session, self.counter).encode()
-        sealed = seal(self.keys.send, nonce(self.counter), head, body)
+        sealed = self._sealer.seal(nonce(self.counter), head, body)
         self.counter += 1
         return head + sealed
