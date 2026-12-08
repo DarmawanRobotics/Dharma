@@ -63,6 +63,7 @@ def test_todays_robot_gives_todays_values(tmp_path):
     out = derive(tmp_path, shipped(), preset_data())
     assert out.sensor_topics == ['/livox/lidar:5.0', '/Odometry:8.0']
     assert out.sensor_rules == ['sensor:/livox/lidar=0.5', 'sensor:/Odometry=0.5']
+    assert out.sensor_relays == ['/livox/lidar=perception/cloud_preview']  # not the cloud
     assert node(out, 'odometry_gate') == {'imu_topic': '/livox/imu'}
     assert node(out, 'odometry_monitor_node') == {
         'odom_topic': '/Odometry',
@@ -239,6 +240,15 @@ def test_unite_keeps_the_product_entry():
         '/extra:1.0',
         '/Odometry:8.0',
     ]
+
+
+def test_health_reads_the_lidar_from_perceptions_preview_unless_the_product_says(tmp_path):
+    out = derive(tmp_path, DATA / 'ouster1.yaml')
+    assert out.sensor_relays == ['/ouster/points=perception/cloud_preview']
+    _, _, relays = wiring.health_lists({}, {}, out)
+    assert relays == ['/ouster/points=perception/cloud_preview']
+    own = {'relays': ['/ouster/points=/ouster/points', '']}  # the old way: the cloud itself
+    assert wiring.health_lists(own, {}, out)[2] == ['/ouster/points=/ouster/points']
 
 
 def test_wildcard_node_sections_count_as_the_node(tmp_path):

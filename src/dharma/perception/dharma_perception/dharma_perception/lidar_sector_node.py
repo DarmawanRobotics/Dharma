@@ -13,6 +13,7 @@ from dharma_perception.core.config import PerceptionConfig
 from dharma_perception.core.depth import DepthCloud, DepthFilter
 from dharma_perception.core.filtering import tilt_rotation
 from dharma_perception.core.pipeline import Frame, ScanResult, SectorPipeline
+from dharma_perception.core.preview import thin
 from dharma_perception.inputs import (
     INPUTS,
     AdapterUnavailableError,
@@ -26,7 +27,7 @@ from dharma_perception.utils.markers import scan_markers
 from dharma_utils.config import ConfigError
 from dharma_utils.math import Pose2D
 from dharma_utils.ros import COMMAND, SENSOR, DharmaNode, run
-from dharma_utils.ros.pointcloud import CloudError, read_xyz
+from dharma_utils.ros.pointcloud import CloudError, read_xyz, xyz_cloud
 from dharma_utils.ros.time import to_sec, to_stamp
 
 WATCHDOG_SEC = 0.1
@@ -59,6 +60,9 @@ class LidarSectorNode(DharmaNode):
             if self.config.publish_markers
             else None
         )
+        # Every cloud read, thinned: the app's lidar view (dharma_bridge) and the LiDAR's rate
+        # and stamps for health_monitor_node, so neither takes the whole cloud.
+        self._preview_pub = self.create_publisher(PointCloud2, 'perception/cloud_preview', SENSOR)
         self._subscribe(self.config.input)
         self.depth = DepthFilter(self.config, self.robot) if self.config.depth.enabled else None
         self._depth_last = None  # (newest DepthCloud, monotonic time its cloud arrived)
@@ -109,7 +113,20 @@ class LidarSectorNode(DharmaNode):
         except InputError as error:
             self.log.error('cloud dropped', reason=str(error), throttle=2.0)
             return
+        self._preview(cloud)
         self._guarded(cloud)
+
+    def _preview(self, cloud: Cloud):
+        """Publish the cloud thinned, with its frame and stamp, while anyone subscribes."""
+        if self._preview_pub.get_subscription_count() == 0:
+            return
+        try:
+            header = Header(frame_id=cloud.frame_id or self.config.input.frame)
+            header.stamp = to_stamp(cloud.stamp)
+            points = thin(cloud.xyz, self.config.preview.max_points)
+            self._preview_pub.publish(xyz_cloud(header, points))
+        except Exception:  # the preview never costs the scans
+            self.log.exception('cloud preview not published', throttle=5.0)
 
     def on_depth(self, msg: PointCloud2):
         """Filter one depth camera cloud into obstacles: the next LiDAR scan merges the newest."""

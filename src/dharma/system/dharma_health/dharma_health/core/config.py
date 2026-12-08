@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from dharma_health.core.specs import (
     collect_problems,
     parse_edge,
+    parse_relay,
+    parse_relays,
     parse_rule,
     parse_topic,
     parse_topics,
@@ -20,6 +22,9 @@ class SensorsConfig:
 
     topics: tuple[str, ...] = param(
         (), live=False, doc='"topic:min_hz[:max_age_sec]" (max_age_sec 0: no stamp check)'
+    )
+    relays: tuple[str, ...] = param(
+        (), live=False, doc='"topic=relay": rate and stamps of topic read from relay, a light copy'
     )
     rate_tolerance: float = param(
         0.8, min=0.0, max=1.0, doc='a rate below this share of min_hz is an issue'
@@ -36,14 +41,10 @@ class SensorsConfig:
     )
 
     def validate(self) -> list[str]:
-        """Return problems of the topic entries."""
-        problems = collect_problems(parse_topic, self.topics)
-        if not problems:
-            try:
-                parse_topics(self.topics)
-            except ValueError as error:
-                problems.append(str(error))
-        return [f'topics: {p}' for p in problems]
+        """Return problems of the topic and relay entries."""
+        topics = collect_problems(parse_topic, self.topics, parse_topics)
+        relays = collect_problems(parse_relay, self.relays, parse_relays)
+        return [f'topics: {p}' for p in topics] + [f'relays: {p}' for p in relays]
 
 
 @dataclass(frozen=True)

@@ -58,7 +58,7 @@ the lidar scan while the session wants them ([Streams](#streams)).
 | `odometry/trip_reset`                                       | `std_srvs/Trigger`                         | `trip_reset` (client)                                 |
 | `<robot.driver.namespace>/<name>`                           | `std_srvs/Trigger`                         | `robot_command`, listed names only (client)           |
 | `<robot.driver.namespace>/<drive.charge_state_topic>`       | `std_msgs/String`, latched                 | `charge`, the robot's own charge task (input)         |
-| `<lidar.topic>`                                             | `sensor_msgs/PointCloud2`                  | lidar scan, while the session wants it (input)        |
+| `<lidar.topic>`, default `perception/cloud_preview`         | `sensor_msgs/PointCloud2`                  | lidar scan, while the session wants it (input)        |
 | TF                                                          | `robot.frames.base` -> the cloud's frame   | the lidar's mount, static (input)                     |
 | `ffmpeg`, a child process                                   | RTSP of `video.host` -> JPEG               | camera frames, while the session wants them           |
 | `/proc/stat`, `/proc/meminfo`, thermal zones, GPU devfreq   | read every `telemetry.load_period_sec`     | the computer's load in `health`, in a session (input) |
@@ -159,7 +159,14 @@ streams of its own, each only while the live session wants it:
   `robot.footprint` grown by `lidar.self_margin` are the robot itself (wheels, legs, LiDAR guards)
   and left out, as perception's self filter does. The bridge subscribes
   only while the session wants `lidar`. A cloud in another frame waits for the static TF of the
-  lidar's mount (a warning every 5 s).
+  lidar's mount (a warning every 5 s). By default `lidar.topic` is dharma_perception's
+  `perception/cloud_preview`: every cloud lidar_sector_node reads, thinned to perception's
+  `preview.max_points` (4000) points spread evenly over the scan, in the LiDAR's frame. The app
+  draws the same scan as from the LiDAR topic (the same frame, self filter and range, and
+  `lidar.max_points` points as long as that is at most `preview.max_points`: a scan never has
+  more points than the preview, so raise both together), from any LiDAR perception reads (Livox
+  and LaserScan too), and the bridge never takes the whole cloud. `lidar.topic` naming the LiDAR
+  itself still works; empty: no lidar scans.
 - A new session wants nothing until its session open's `streams` ask; a stream selection
   (`C_SS_NA_1`) changes what the session wants. Values of the wrong type are ignored, an unknown
   `camera_name` is the first camera and `camera_fps` is clamped to 0.5..`video.jpeg_max_fps`.
@@ -172,7 +179,8 @@ password in `video.password_file`) when it needs them. Without `video.host` ther
 and no `video`.
 
 The Lynx S10 Pro: MediaMTX on the motion host reads without credentials, and the lidar publishes
-`/LIDAR/POINTS` (about 98 000 points at 10 Hz). In the robot folder's `stack.yaml`:
+`/LIDAR/POINTS` (about 97 000 points, 2.5 MB, at 10 Hz), which lidar_sector_node thins into
+`perception/cloud_preview` (the default `lidar.topic`). In the robot folder's `stack.yaml`:
 
 ```yaml
 /**/bridge_node:
@@ -181,15 +189,18 @@ The Lynx S10 Pro: MediaMTX on the motion host reads without credentials, and the
     video.host: 10.21.33.103
     video.cameras: [front, rear, left, right]
     video.paths: [video4, video0, video2, video6]
-    lidar.topic: /LIDAR/POINTS
 ```
 
 CPU: WebRTC costs the robot computer nothing, the app reads MediaMTX on the camera host. While it
 runs, `ffmpeg` decodes the camera's H.264 and encodes JPEGs, niced (10) on the CPUs the bridge
 may use: lower `video.jpeg_max_fps` or `video.jpeg_width` where the CPU is short. A lidar scan
 reads only the points it may keep (four candidates per point sent) from the cloud's buffer,
-without copying it. While the bridge subscribes, rclpy still takes and converts every cloud (on
-the S10 2.4 MB, 10 times a second): `lidar.hz` limits the scans built and sent, not that cost.
+without copying it. While the bridge subscribes, rclpy still takes and converts every cloud,
+10 times a second: `lidar.hz` limits the scans built and sent, not that cost. That is why the
+default is the preview (4000 points, 48 KB a cloud): with the S10's 2.5 MB clouds the bridge
+spent 3.9 to 4.3 % of a desktop core (Core Ultra 9 285K) while the app showed the lidar, with the
+preview 0.5 to 0.7 % (measured with a synthetic cloud of the S10's size; the RK3588 is about
+three times slower).
 
 ## Driving
 
@@ -465,9 +476,9 @@ profile (limits, kinematics, frames, `driver.namespace`).
 | `video.jpeg_width`                | `640`                                                                      | camera frame width [px]                                           |
 | `video.jpeg_quality`              | `8`                                                                        | `ffmpeg -q:v` of the camera frames (2 best, 31 smallest)          |
 | `video.jpeg_max_fps`              | `10.0`                                                                     | highest camera frame rate [Hz]                                    |
-| `lidar.topic`                     | `''`                                                                       | `sensor_msgs/PointCloud2` topic; empty: no lidar scan             |
+| `lidar.topic`                     | `perception/cloud_preview`                                                 | `sensor_msgs/PointCloud2` topic; empty: no lidar scan             |
 | `lidar.hz`                        | `5.0`                                                                      | lidar scans sent at most [Hz]                                     |
-| `lidar.max_points`                | `1500`                                                                     | points of a scan at most, spread evenly over the cloud            |
+| `lidar.max_points`                | `1500`                                                                     | points of a scan at most; the preview has `preview.max_points`    |
 | `lidar.range_m`                   | `30.0`                                                                     | points farther from the lidar are left out [m]                    |
 | `lidar.self_margin`               | `0.05`                                                                     | points inside `robot.footprint` grown by this are left out [m]    |
 

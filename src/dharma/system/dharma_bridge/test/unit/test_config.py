@@ -34,7 +34,8 @@ def test_defaults():
     assert (config.video.webrtc_port, config.video.rtsp_port) == (8889, 8554)
     assert (config.video.jpeg_width, config.video.jpeg_quality) == (640, 8)
     assert config.video.jpeg_max_fps == 10.0
-    assert config.lidar.topic == '' and config.lidar.hz == 5.0
+    assert config.lidar.topic == 'perception/cloud_preview'  # not the LiDAR: lidar_sector_node's
+    assert config.lidar.hz == 5.0
     assert (config.lidar.max_points, config.lidar.range_m) == (1500, 30.0)
 
 

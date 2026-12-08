@@ -59,6 +59,7 @@ Parameter & Default & Unit & Range & Description \\
 \code{depth.floor_fit}$^\dagger$ & true &  &  & heights above the floor the camera sees (mount, body pitch) \\
 \code{depth.floor_max_tilt_deg}$^\dagger$ & 5 & deg & 0..30 & a fitted floor tilted more than this from the nominal one is not used \\
 \code{depth.floor_max_offset}$^\dagger$ & 0.05 & m & 0..1 & a fitted floor further than this from the nominal one under the robot is not used \\
+\code{preview.max_points}$^\dagger$ & 4000 &  & 0..100000 & points per cloud, spread evenly (0: header only) \\
 \code{publish_markers}$^\dagger$ & true &  &  & perception/obstacles for RViz \\
 \multicolumn{5}{@{}l}{\textbf{aruco\_\allowbreak{}detector\_\allowbreak{}node}} \\
 \code{max_distance} & 6 & m & 0.1..50 & poses further than this are dropped \\

@@ -75,6 +75,11 @@ class HealthMonitorNode(DharmaNode):
         unwatched = self.sensor_check.unwatched()
         if unwatched:
             self.log.warning(unwatched)
+        for topic, relay in self.sensor_check.relays.items():
+            self.log.info('watching through a relay', topic=topic, relay=relay)
+        if self.sensor_check.stray:
+            stray = ','.join(self.sensor_check.stray)
+            self.log.warning('sensors.relays of unwatched topics ignored', topics=stray)
         if self.unwatched_check is not None:
             self.log.warning(self.unwatched_check.message)
 
@@ -172,24 +177,25 @@ class HealthMonitorNode(DharmaNode):
             self.clock_check.configure(new.clock)
 
     def discover(self):
-        """Subscribe (raw, no deserialisation) to watched topics once they are published."""
+        """Subscribe (raw, no deserialisation) to watched topics, or relays, once published."""
         types = dict(self.get_topic_names_and_types())
         for topic in self.sensor_check.topics:
-            if topic in self.raw_subscriptions:
+            source = self.sensor_check.source(topic)  # a relay stands for a heavy topic
+            if source != topic:  # whether the heavy topic has a publisher: the graph, no data
+                self.sensor_check.published(topic, self.count_publishers(topic) > 0)
+            if topic in self.raw_subscriptions or source not in types:
                 continue
-            if topic not in types:
-                continue
-            type_name = types[topic][0]
+            type_name = types[source][0]
             try:
                 msg_type = get_message(type_name)
             except (AttributeError, ModuleNotFoundError, ValueError):
                 self.sensor_check.unavailable(topic, f'type {type_name} not installed')
-                self.log.warning('cannot subscribe', topic=topic, type=type_name, once=True)
+                self.log.warning('cannot subscribe', topic=source, type=type_name, once=True)
                 continue
             header = starts_with_header(msg_type.get_fields_and_field_types())
             self.raw_subscriptions[topic] = self.create_subscription(
                 msg_type,
-                topic,
+                source,
                 lambda data, t=topic, h=header: self._on_raw(t, data, h),
                 SENSOR,
                 raw=True,

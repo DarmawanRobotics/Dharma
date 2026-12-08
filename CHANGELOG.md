@@ -50,6 +50,23 @@ versions follow [SemVer](https://semver.org).
   sector come without a sort: about a quarter less CPU, safety scans 0.2 s old at 10 Hz instead
   of 0.7 s at 7.5 Hz. `TfCache.edge_ages` parses with libyaml and localization's tag input skips
   the TF scan when it looks for no tag.
+- lidar_sector_node is the only node that always takes the LiDAR cloud (the S10's 2.5 MB at
+  10 Hz; grid_mapper_node still takes it while mapping, localization_node with
+  `scan_match.enabled`). It republishes every cloud it reads, thinned to 4000 points with the
+  cloud's frame and stamp (to within float rounding), on `perception/cloud_preview`
+  (dharma_perception `preview.max_points`); dharma_bridge draws the app's lidar view from it
+  (`lidar.topic` default, was empty; a scan has at most `preview.max_points` points), and
+  dharma_health reads the LiDAR's rate and stamps there (new `sensors.relays`, which
+  dharma_bringup derives) with the same `sensor:<lidar topic>` issues: a LiDAR without a
+  publisher still reads `not published`, a rate too low names the relay. Measured with a
+  synthetic cloud of the S10's size on a desktop (Core Ultra 9 285K): health 3.4 % of a core
+  less, the bridge 3.2 to 3.7 % less while the app shows the lidar, the preview 0.11 ms per
+  cloud; about three times that on the RK3588 (estimated). Robot folders that set `lidar.topic`
+  of `bridge_node` to the LiDAR drop it.
+- dharma_utils `xyz_cloud` (perception's preview, dharma_sim's cloud) hands the points to the
+  PointCloud2 as an `array('B')`: the generated setter of Foxy and Humble checks every byte of
+  any other value in Python, about ten times the preview's own cost (1.3 ms of a desktop core for
+  4000 points, measured with Jazzy's `ROS_PYTHON_CHECK_FIELDS=1`, which runs the same check).
 
 ### Fixed
 

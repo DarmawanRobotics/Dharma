@@ -20,12 +20,12 @@ scan for the protective field, and the camera throttled for the fiducial detecto
 
 ## Nodes
 
-| Node                                        | Subscribes                                                                                                                                                 | Publishes                                                                                                                            |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `lidar_sector_node`                         | `input.livox_topic` (Livox CustomMsg, raw bytes) or `input.pointcloud_topic` (PointCloud2, or LaserScan with `laserscan`); TF sensor -> base, odom -> base | `perception/sector_scan` (front, avoidance), `perception/safety_scan` (360°, protective field), `perception/obstacles` (markers)     |
-| `apriltag_throttle` (`image_throttle_node`) | `in/image`, `in/camera_info`                                                                                                                               | `out/image` at `rate_hz`, every `out/camera_info`                                                                                    |
-| `apriltag` (`apriltag_ros`)                 | the throttled camera (`fiducials_detector:=apriltag`)                                                                                                      | tag TF frames for dharma_localization                                                                                                |
-| `aruco_detector_node`                       | the throttled camera (default `fiducials_detector:=aruco`), `site/tags`                                                                                    | the markers declared on `site/tags` as TF frames under the camera frame, same tag convention as apriltag_ros (docking, localization) |
+| Node                                        | Subscribes                                                                                                                                                 | Publishes                                                                                                                                                                        |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lidar_sector_node`                         | `input.livox_topic` (Livox CustomMsg, raw bytes) or `input.pointcloud_topic` (PointCloud2, or LaserScan with `laserscan`); TF sensor -> base, odom -> base | `perception/sector_scan` (front, avoidance), `perception/safety_scan` (360°, protective field), `perception/obstacles` (markers), `perception/cloud_preview` (the input thinned) |
+| `apriltag_throttle` (`image_throttle_node`) | `in/image`, `in/camera_info`                                                                                                                               | `out/image` at `rate_hz`, every `out/camera_info`                                                                                                                                |
+| `apriltag` (`apriltag_ros`)                 | the throttled camera (`fiducials_detector:=apriltag`)                                                                                                      | tag TF frames for dharma_localization                                                                                                                                            |
+| `aruco_detector_node`                       | the throttled camera (default `fiducials_detector:=aruco`), `site/tags`                                                                                    | the markers declared on `site/tags` as TF frames under the camera frame, same tag convention as apriltag_ros (docking, localization)                                             |
 
 `lidar_sector_node` takes exactly one LiDAR input topic, of type `pointcloud2`, `livox_custom`
 or `laserscan` (`input.type`). Merging several LiDARs into one cloud in one frame, and
@@ -35,6 +35,18 @@ topic (`input.livox_topic` for `livox_custom`, `input.pointcloud_topic` for the 
 `input.frame` are empty, and dharma_bringup sets them from the robot file. Without `input.type`
 or its topic the node refuses to start and names the missing value (`input.type is not set`);
 a cloud whose header has no frame while `input.frame` is empty blocks every sector.
+
+`perception/cloud_preview` (PointCloud2, best effort) is every message the node could read,
+thinned to `preview.max_points` points spread evenly over the scan, as float32 x, y, z in the
+sensor frame with the message's frame and stamp (the stamp passes through float seconds: it is
+the message's to within a microsecond, and the same as the scans'): no filter, no TF, so it also
+comes while the scans are BLOCKED (a missing mount TF) and from Livox or LaserScan input. It is
+built only while something subscribes. dharma_bridge draws the app's lidar view from it and
+dharma_health reads the LiDAR's rate and header stamps there (`sensors.relays`), so this node is
+the only one that always takes the whole cloud (2.5 MB at 10 Hz on the S10): grid_mapper_node
+still takes it while mapping, localization_node with `scan_match.enabled`. A message the node
+cannot read gives no preview. Its rate and stamps are those of the clouds the node read: a node
+that falls behind shows as a late LiDAR.
 
 With `depth.enabled`, `lidar_sector_node` also subscribes a depth camera's PointCloud2
 (`depth.topic`, see [Depth camera](#depth-camera)). Both scans are
@@ -232,6 +244,7 @@ parameters found in the files.
 | `depth.cell_size` / `cell_points` / `confirm_radius`                      | `0.05` / `4` / `0.15`                         | an obstacle cell and its confirmation in the previous cloud (0: off)                                                 |
 | `depth.floor_fit` / `floor_max_tilt_deg` / `floor_max_offset`             | `true` / `5.0` / `0.05`                       | heights above the fitted floor; limits of an accepted fit                                                            |
 | `depth.memory_sec`                                                        | `6.0`                                         | camera obstacles out of its view stay this long (0: off)                                                             |
+| `preview.max_points`                                                      | `4000`                                        | points of `perception/cloud_preview`, spread evenly (0: the header alone)                                            |
 | `publish_markers`                                                         | `true`                                        | `perception/obstacles`                                                                                               |
 
 ## Fiducial markers

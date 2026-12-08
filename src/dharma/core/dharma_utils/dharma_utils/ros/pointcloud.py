@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import array
+
 import numpy as np
 from sensor_msgs.msg import PointCloud2, PointField
 
@@ -59,5 +61,6 @@ def xyz_cloud(header, points: np.ndarray) -> PointCloud2:
     msg.is_bigendian = False
     msg.point_step, msg.row_step = 12, 12 * len(points)
     msg.is_dense = True
-    msg.data = points.tobytes()
+    # array('B'): the setter of Foxy and Humble checks every byte of any other value (__debug__)
+    msg.data = array.array('B', points.tobytes())
     return msg
