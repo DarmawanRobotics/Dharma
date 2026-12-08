@@ -21,6 +21,7 @@ from dharma_bridge.utils.inputs import Inputs
 from dharma_bridge.utils.load import LoadSampler
 from dharma_bridge.utils.streams import Streams
 from dharma_bridge.utils.udp import Udp
+from dharma_utils.robot import Driver
 from dharma_utils.ros import DharmaNode, run
 
 DRAIN_PERIOD_SEC = 0.01
@@ -56,7 +57,8 @@ class BridgeNode(DharmaNode):
         self._name = link_cfg.robot_name or self._robot.name
         self._seq = 0
         self._denied: dict = {}
-        self._inputs = Inputs(self, self._drive, self._robot.frames)
+        charge_topic = Driver.resolve(self._robot.driver.namespace, drive_cfg.charge_state_topic)
+        self._inputs = Inputs(self, self._drive, self._robot.frames, charge_topic)
         self._commands = Commands(
             self, self._link, self._inputs, self._drive, self._cfg, self._robot.driver.namespace
         )
@@ -82,6 +84,7 @@ class BridgeNode(DharmaNode):
             cameras=','.join(self._streams.cameras),
             lidar=self._streams.topic,
             thermal_zones=','.join(reader.zone_types),
+            charge_state=charge_topic,
         )
 
     def _on_config(self, old: BridgeConfig, new: BridgeConfig):

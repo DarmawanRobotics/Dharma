@@ -47,6 +47,16 @@ def test_gate_blocks(status, live, reason):
     assert drive.on_joystick((0.5, 0.0, 0.0), 1, 0.1, live=live) is None
 
 
+@pytest.mark.parametrize('state', ['docking', 'charging', 'undocking', 'error'])
+def test_the_robots_charge_task_blocks(drive, state):
+    drive.on_charge(state)
+    assert drive.blocked(0.1, True) == f"the robot's charge task runs ({state})"
+    assert drive.on_joystick((0.5, 0.0, 0.0), 1, 0.1, live=True) is None
+    drive.on_charge('idle')
+    assert drive.blocked(0.1, True) is None
+    assert drive.on_joystick((0.5, 0.0, 0.0), 2, 0.1, live=True) == (0.5, 0.0, 0.0)
+
+
 def test_stale_status_blocks(drive):
     assert drive.blocked(1.4, True) is None
     assert drive.blocked(1.6, True) == 'control status stale'

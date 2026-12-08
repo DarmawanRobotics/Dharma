@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 
+from dharma_bridge.core.charge import charge_refusal
+
 ZERO = (0.0, 0.0, 0.0)
 
 
@@ -34,12 +36,17 @@ class Drive:
         self.joy_timeout_sec = joy_timeout_sec
         self.status_timeout_sec = status_timeout_sec
         self.control: Control | None = None
+        self.charge = ''  # the driver's charge_state; '' when not read
         self._last_counter = -1
         self._last_stick: float | None = None  # when the newest forwarded stick arrived
 
     def on_status(self, control: Control):
         """Take a new control/status."""
         self.control = control
+
+    def on_charge(self, state: str):
+        """Take the driver's charge_state: while a charge task runs no stick is forwarded."""
+        self.charge = state
 
     def status_fresh(self, now: float) -> bool:
         """Return True while control/status is younger than status_timeout_sec."""
@@ -59,7 +66,7 @@ class Drive:
             return 'not in remote'
         if c.remote_source != self.source:
             return 'another source drives'
-        return 'e-stop' if c.estop else None
+        return 'e-stop' if c.estop else charge_refusal(self.charge)
 
     def on_joystick(self, values: tuple, counter: int, now: float, live: bool) -> tuple | None:
         """Return the command for one stick ASDU, or None when it is dropped."""

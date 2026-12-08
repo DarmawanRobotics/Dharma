@@ -14,8 +14,9 @@ DharmaController app, as one remote source of the control mux.**
 
 [Node](#node) · [Session](#session) · [Streams](#streams) · [Driving](#driving) ·
 [REMOTE avoidance](#remote-obstacle-avoidance) · [Navigation](#navigation) · [Routes](#routes) ·
-[Localization](#localization) · [Robot commands](#robot-commands) · [E-stop](#e-stop) ·
-[Security](#security) · [Parameters](#parameters) · [Launch](#launch) · [Build](#build)
+[Localization](#localization) · [Robot commands](#robot-commands) · [Charging](#charging) ·
+[E-stop](#e-stop) · [Security](#security) · [Parameters](#parameters) · [Launch](#launch) ·
+[Build](#build)
 
 </div>
 
@@ -56,6 +57,7 @@ the lidar scan while the session wants them ([Streams](#streams)).
 | `localization/start`, `localization/record_tags`            | `std_srvs/Trigger`                         | `localize`, `record_tags` (client)                    |
 | `odometry/trip_reset`                                       | `std_srvs/Trigger`                         | `trip_reset` (client)                                 |
 | `<robot.driver.namespace>/<name>`                           | `std_srvs/Trigger`                         | `robot_command`, listed names only (client)           |
+| `<robot.driver.namespace>/<drive.charge_state_topic>`       | `std_msgs/String`, latched                 | `charge`, the robot's own charge task (input)         |
 | `docking/status`                                            | `dharma_interfaces/DockingStatus`, latched | `docking`; offers the docking commands (input)        |
 | `docking/dock`, `docking/undock`, `docking/cancel`          | `std_srvs/Trigger`                         | `dock_start`, `dock_stop`, `dock_cancel` (client)     |
 | `site/set_charging_point`                                   | `dharma_interfaces/SetChargingPoint`       | `mark_dock` (client)                                  |
@@ -67,7 +69,7 @@ the lidar scan while the session wants them ([Streams](#streams)).
 State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav_msg`,
 `localization`, `battery`, `cmd`, `health`, `speed`, `trip`, `recording`, `docking` (while
 docking_node reports, [Docking](#docking)). Added for a later app: `remote_source`, `armed`,
-`estop_reasons`, `docking_source`, `control`.
+`estop_reasons`, `docking_source`, `control`, `charge`.
 
 - `control` is `ok`, `stale` (older than `drive.status_timeout_sec`; the other fields keep the
   last values) or `unknown` (no `control/status` yet). While it is `unknown`, `mode` is `auto`,
@@ -80,6 +82,9 @@ docking_node reports, [Docking](#docking)). Added for a later app: `remote_sourc
   otherwise), as `control/status` reports it.
 - A blind protective field is sent as `stale`: the app has no word for it and would show an
   unknown word as "off".
+- `charge` is the driver's `charge_state` (`idle`, `docking`, `charging`, `undocking`, `error`),
+  only with `drive.charge_state_topic` set and once the driver published it. While it is not
+  `idle`, `field` is `off` ([Charging](#charging)).
 - `health.issues` starts with the bridge's own problems: `no control status`, or
   `control status stale` when `control/status` is older than `drive.status_timeout_sec`.
 - `speed` is `{target, min, max}`: the follower's `speed.cruise`, the larger of its
@@ -249,6 +254,8 @@ unchanged. The command is always offered: every stack runs the mux.
 - `nav_start`, `nav_stop`, `nav_pause`, `nav_resume` call `navigation/start`, `stop`, `pause`,
   `resume` and answer with their result; a missing service answers
   `navigation/<name> is not available`.
+- `nav_start` and `nav_resume` are refused while the robot's own charge task runs
+  ([Charging](#charging)).
 - `nav_speed {speed}` sets `speed.cruise` of `commands.follower_node`, and only inside the
   `speed` range of the state. Anything else, or a follower that does not answer, is refused.
   Besides it the bridge sets only `field.in_remote` of the mux
@@ -353,6 +360,45 @@ folder's `stack.yaml` and start the bridge with it as `params_file`:
   service when it is not confirmed in 0.2 s), unanswered, then calls the driver. It is accepted
   while `control/status` is missing or stale, like `estop`. Use `estop_release` afterwards.
 
+## Charging
+
+A robot with an auto-charge of its own (the S10's `dock` robot command) docks, charges and
+leaves the dock by itself, and anything else that moves it meanwhile breaks the task. With
+`drive.charge_state_topic` set, the bridge reads the driver's latched `charge_state` (a relative
+name is under `robot.driver.namespace`) and stands down while it is not `idle` (`docking`,
+`charging`, `undocking`, `error`):
+
+- sticks are dropped, as outside REMOTE (the driver forwards no `cmd_vel` then either);
+- `navigation/pause` is called once when the task begins, with or without a session, so a route
+  left running does not drive off when the task ends; `nav_start` and `nav_resume` are refused
+  (`the robot's charge task runs (charging)`) until `charge_state` is `idle` again, and a paused
+  route then waits for `nav_resume`;
+- the state's `field` is `off`: the protective field gates nothing while the robot's own program
+  drives, so the dock's walls show no `stop` or `limited` in the app; `charge` names the task;
+- `estop` also calls the driver's `emergency_stop` (below); `set_mode` and `robot_command` are
+  unchanged (the driver refuses what would break the task; its `emergency_stop` and `undock`
+  pass).
+
+Dharma's e-stop stops Dharma's commands, but the robot's own program does not stop on them: the
+driver forwards no `cmd_vel` meanwhile, zeros neither. So while `charge_state` is not `idle`,
+`estop` does what the robot command `emergency_stop` does: Dharma's e-stop first, unanswered,
+then `<robot.driver.namespace>/emergency_stop` (a service of every driver, listed in
+`commands.robot_commands` or not), whose answer is the command's. The driver's soft stop stops
+the robot and ends the task in an error (the S10: `Charge` 4, cleared with the vendor remote or
+app). A missing or silent driver makes the answer negative: then only the hardware e-stop stops
+the robot. Until the first `charge_state` that is not `idle` (the robot's next status report
+after `dock`) `estop` is Dharma's alone.
+
+The log says when a task begins and when it ends. Empty (the default) reads nothing and changes
+nothing. The robot folder's `stack.yaml` sets it for a robot whose driver publishes
+`charge_state`:
+
+```yaml
+/**/bridge_node:
+  ros__parameters:
+    drive.charge_state_topic: charge_state
+```
+
 ## E-stop
 
 `estop` is accepted on the live session in any mode, also while `control/status` is stale. In
@@ -362,7 +408,8 @@ the reason `<drive.source>` on `control/estop_request`, and answers "running". W
 The answer is positive only once `control/status.estop` is true, negative
 (`e-stop not confirmed by control/status`) after 1 s. When the session ends first (STOPDT, an
 app restart that replaces it), the e-stop still runs to its end, engage call included; only its
-answer is dropped.
+answer is dropped. While the robot's own charge task runs the driver's `emergency_stop` is
+called too and answers `estop` ([Charging](#charging)).
 
 `estop_release` releases only the bridge's own e-stop: it calls `control/estop/release` only
 when every reason in `control/status.estop_reasons` is `<drive.source>`. Any other reason (the
@@ -433,6 +480,7 @@ profile (limits, kinematics, frames, `driver.namespace`).
 | `drive.status_timeout_sec`        | `1.5`                                                                      | an older `control/status` is stale [s]                            |
 | `drive.reorder_grace_sec`         | `0.25`                                                                     | late APDUs are taken this long [s]                                |
 | `drive.preempt_sources`           | `[]`                                                                       | remote sources the handheld may take the robot from               |
+| `drive.charge_state_topic`        | `''`                                                                       | the driver's `charge_state` ([Charging](#charging)); empty: none  |
 | `telemetry.state_hz`              | `10.0`                                                                     | robot state rate [Hz]                                             |
 | `telemetry.route_max_points`      | `600`                                                                      | route points sent; stop points always kept                        |
 | `telemetry.load_period_sec`       | `1.0`                                                                      | computer's load in `health` read this often [s]; 0: off, >= 0.5   |

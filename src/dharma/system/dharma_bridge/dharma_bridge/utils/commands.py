@@ -6,11 +6,13 @@ from geometry_msgs.msg import Twist
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
 
+from dharma_bridge.core.charge import charge_refusal, charge_task
 from dharma_bridge.core.commands import Ledger
 from dharma_bridge.core.drive import ZERO, mode_refusal
 from dharma_bridge.core.estop import DONE, ENGAGE, FAILED, EstopJob, release_refusal
 from dharma_bridge.utils import estimation, navigation
 from dharma_bridge.utils.avoidance import RemoteAvoidance
+from dharma_bridge.utils.charge import ChargeWatch
 from dharma_bridge.utils.clients import Chain, Clients, Step
 from dharma_bridge.utils.docking import NAMES as DOCK_COMMANDS
 from dharma_bridge.utils.docking import DockCommands
@@ -50,6 +52,7 @@ class Commands:
         self.speed = navigation.SpeedWatch(
             self._clients, cmd_cfg.follower_node, drive.limits[0], cmd_cfg.call_timeout_sec
         )
+        self.charge = ChargeWatch(inputs, self._clients, node.log, cmd_cfg.call_timeout_sec)
         self._handlers.update(navigation.handlers(self, self.speed))
         self.routes = Routes(node, self, link, config)
         self._handlers.update(self.routes.handlers())
@@ -118,8 +121,12 @@ class Commands:
             self._node.log.exception(f'{command.name} failed', id=command.id)
             self.finish(command.id, False, INTERNAL_ERROR)
 
+    def charge_refusal(self) -> str | None:
+        """Return why driving waits now (the robot's own charge task runs), or None."""
+        return charge_refusal(self._inputs.charge)
+
     def tick(self, now: float):
-        """Poll the running commands and the patrol speed; a poll that raises fails its job."""
+        """Poll the running commands (a poll that raises fails its job), speed and charge state."""
         for entry in list(self._jobs):
             cid, job, poll = entry
             try:
@@ -132,6 +139,7 @@ class Commands:
             if done:
                 self._jobs.remove(entry)
         self.speed.tick(now)
+        self.charge.tick(now)
 
     def running(self, cid: int, job, poll):
         """Answer 'running' and poll job until poll(job, now) returns True."""
@@ -182,6 +190,15 @@ class Commands:
     # estop --------------------------------------------------------------------------------
 
     def _estop(self, command, now: float):
+        if charge_task(self._inputs.charge):
+            # the driver forwards nothing while the robot's own charge task drives, zeros neither:
+            # its emergency_stop is the one stop that reaches the robot (it ends the task)
+            self._node.log.warning(
+                "e-stop during the robot's charge task: the driver's emergency_stop too",
+                charge=self._inputs.charge,
+            )
+            self.robot.emergency_stop(command.id, now)
+            return
         self.zero()
         self._estop_pub.publish(String(data=self.source))
         self._node.log.error('E-STOP requested by the handheld', id=command.id)
