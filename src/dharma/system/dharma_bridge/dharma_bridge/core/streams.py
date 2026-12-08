@@ -1,10 +1,15 @@
-"""Streams: one frame counter per robot, segment ASDUs and the route JSON."""
+"""Streams: one frame counter per robot, segment ASDUs, the route JSON and what is wanted."""
 
 from __future__ import annotations
+
+from dataclasses import dataclass, replace
+import math
 
 from dharma_bridge.core.asdu import Asdu
 from dharma_bridge.core.elements import encode_json, split_segments
 from dharma_bridge.core.types import Cause
+
+FLAGS = ('camera', 'lidar', 'video')
 
 
 class FrameCounter:
@@ -44,3 +49,42 @@ def route_rows(points, max_points: int) -> list:
 def route_payload(points, max_points: int) -> bytes:
     """Return the route JSON, (x, y, dwell) in metres; thinned with every stop point kept."""
     return encode_json({'t': 'route', 'points': route_rows(points, max_points)})
+
+
+@dataclass(frozen=True)
+class Wants:
+    """The live session's stream selection: JPEG frames (camera), lidar scans, WebRTC (video)."""
+
+    camera: bool = False
+    lidar: bool = False
+    video: bool = False  # WebRTC plays: nothing to do for the bridge
+    fps: float = 0.0
+    camera_name: str = ''
+
+
+def selection(body, cameras, max_fps: float, before: Wants | None = None) -> Wants:
+    """Return the wants after a session open's streams or a C_SS_NA_1 (before None: a new one)."""
+    default = cameras[0] if cameras else ''
+    wants = before if before is not None else Wants(fps=max_fps, camera_name=default)
+    if not isinstance(body, dict):
+        return wants
+    changes = {name: body[name] for name in FLAGS if isinstance(body.get(name), bool)}
+    fps = positive(body.get('camera_fps'))
+    if fps is not None:
+        changes['fps'] = min(fps, max_fps)
+    name = body.get('camera_name')
+    if isinstance(name, str):
+        changes['camera_name'] = name if name in cameras else default
+    return replace(wants, **changes)
+
+
+def positive(value) -> float | None:
+    """Return value as a float when it is a finite number above 0, else None."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if math.isfinite(value) and value > 0 else None
+
+
+def next_due(due: float, now: float, interval: float) -> float:
+    """Return when a stream may send again after now: on its beat, or an interval after a pause."""
+    return due + interval if now - due < interval else now + interval

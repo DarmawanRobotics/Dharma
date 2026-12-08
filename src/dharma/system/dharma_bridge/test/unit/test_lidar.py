@@ -1,0 +1,141 @@
+"""The lidar scan: a cloud's buffer read in place, few points kept, int16 cm in the base frame."""
+
+from __future__ import annotations
+
+import array
+import math
+import struct
+
+import numpy as np
+import pytest
+
+from dharma_bridge.core.lidar import (
+    FLOAT32,
+    FLOAT64,
+    Cloud,
+    CloudError,
+    scan,
+    scan_payload,
+    spread,
+    xyz_view,
+)
+
+# the S10's /LIDAR/POINTS: x, y, z float32, intensity float32, ring uint16, timestamp float64
+S10_FIELDS = {'x': (0, 7), 'y': (4, 7), 'z': (8, 7), 'intensity': (12, 7), 'ring': (16, 4)}
+S10_FIELDS['timestamp'] = (18, 8)
+S10_POINT = np.dtype(
+    {
+        'names': ['x', 'y', 'z', 'intensity', 'ring', 'timestamp'],
+        'formats': ['<f4', '<f4', '<f4', '<f4', '<u2', '<f8'],
+        'offsets': [0, 4, 8, 12, 16, 18],
+        'itemsize': 26,
+    }
+)
+
+
+def s10_cloud(xyz, height: int = 1, pad: int = 0) -> Cloud:
+    """A cloud laid out as the S10 publishes it, its data an array('B') as rclpy gives it."""
+    xyz = np.asarray(xyz, dtype=np.float64).reshape(-1, 3)
+    points = np.zeros(len(xyz), dtype=S10_POINT)
+    points['x'], points['y'], points['z'] = xyz.T
+    width = len(xyz) // height
+    rows = points.tobytes()
+    if pad:
+        step = width * 26
+        rows = b''.join(rows[r * step : (r + 1) * step] + bytes(pad) for r in range(height))
+    return Cloud(array.array('B', rows), width, height, 26, width * 26 + pad, S10_FIELDS)
+
+
+def decode(payload: bytes) -> np.ndarray:
+    """The app's decodePoints: int16 x, y, z in cm to metres."""
+    return np.frombuffer(payload, dtype='<i2').reshape(-1, 3) / 100.0
+
+
+def test_the_view_reads_the_buffer_in_place():
+    cloud = s10_cloud([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+    view = xyz_view(cloud)
+    assert view.shape == (1, 2) and np.shares_memory(view, np.frombuffer(cloud.data, np.uint8))
+    assert (float(view['x'][0, 1]), float(view['z'][0, 0])) == (4.0, 3.0)
+
+
+def test_a_full_s10_scan_keeps_at_most_max_points_spread_evenly():
+    x = np.linspace(-20.0, 20.0, 98000)
+    cloud = s10_cloud(np.column_stack((x, np.full_like(x, 1.0), np.zeros_like(x))))
+    points = decode(scan(cloud, None, 1500, 30.0))
+    assert len(points) == 1500
+    assert points[0, 0] == -20.0 and points[-1, 0] == 20.0  # first and last kept
+    gaps = np.diff(points[:, 0])
+    assert gaps.min() > 0 and gaps.max() - gaps.min() < 0.02
+
+
+def test_points_without_return_and_out_of_range_are_left_out():
+    xyz = [
+        [math.nan, 1.0, 1.0],
+        [math.inf, 1.0, 1.0],
+        [0.0, 0.0, 0.0],  # some drivers send zeros for no return
+        [30.5, 0.0, 0.0],  # beyond range_m
+        [1.5, -2.25, 0.5],
+        [-29.0, 0.0, 0.0],
+    ]
+    points = decode(scan(s10_cloud(xyz), None, 100, 30.0))
+    assert points.tolist() == [[1.5, -2.25, 0.5], [-29.0, 0.0, 0.0]]
+
+
+def test_the_mount_moves_points_into_the_base_frame():
+    yaw = np.array([[0.0, -1.0, 0.0, 0.1], [1.0, 0.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.3]])
+    mount = np.vstack((yaw, [0.0, 0.0, 0.0, 1.0]))  # base <- lidar: 90 deg left, 0.1 m ahead
+    points = decode(scan(s10_cloud([[2.0, 0.0, 0.0]]), mount, 100, 30.0))
+    assert points.tolist() == [[0.1, 2.0, 0.3]]
+
+
+def test_payload_is_int16_centimetres_little_endian_clipped():
+    payload = scan_payload(np.array([[1.234, -0.006, 400.0], [-500.0, 0.0, 0.004]]))
+    assert payload == struct.pack('<6h', 123, -1, 32767, -32768, 0, 0)
+
+
+def test_organized_cloud_with_padded_rows():
+    xyz = np.arange(36, dtype=np.float64).reshape(12, 3) / 10.0 + 0.1
+    points = decode(scan(s10_cloud(xyz, height=3, pad=6), None, 100, 30.0))
+    assert np.allclose(points, np.round(xyz, 2))
+
+
+def test_big_endian_float64_cloud():
+    data = struct.pack('>3d', 1.5, -2.5, 0.25) * 2
+    fields = {'x': (0, FLOAT64), 'y': (8, FLOAT64), 'z': (16, FLOAT64)}
+    cloud = Cloud(data, 2, 1, 24, 48, fields, big_endian=True)
+    assert decode(scan(cloud, None, 10, 30.0)).tolist() == [[1.5, -2.5, 0.25]] * 2
+
+
+def test_empty_cloud_is_an_empty_scan():
+    assert scan(Cloud(b'', 0, 1, 26, 0, S10_FIELDS), None, 100, 30.0) == b''
+
+
+@pytest.mark.parametrize(
+    ('change', 'match'),
+    [
+        ({'fields': {'x': (0, FLOAT32), 'y': (4, FLOAT32)}}, 'no x, y and z'),
+        ({'fields': {**S10_FIELDS, 'z': (8, FLOAT64)}}, 'not all float32'),
+        ({'fields': {**S10_FIELDS, 'z': (24, FLOAT32)}}, 'outside the point'),
+        ({'width': 3}, 'bytes for 3 x 1 points'),
+        ({'row_step': 20}, 'bytes for 2 x 1 points'),
+    ],
+)
+def test_clouds_that_cannot_be_read(change, match):
+    cloud = s10_cloud([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+    values = {**cloud.__dict__, **change}
+    with pytest.raises(CloudError, match=match):
+        xyz_view(Cloud(**values))
+
+
+@pytest.mark.parametrize(
+    ('count', 'keep', 'expected'),
+    [(3, 10, [0, 1, 2]), (10, 3, [0, 4, 9]), (10, 1, [0]), (10, 0, []), (0, 5, [])],
+)
+def test_spread(count, keep, expected):
+    assert spread(count, keep).tolist() == expected
+
+
+def test_spread_is_distinct_and_ordered():
+    picked = spread(98000, 6000)
+    assert len(picked) == 6000 and picked[0] == 0 and picked[-1] == 97999
+    assert (np.diff(picked) > 0).all()

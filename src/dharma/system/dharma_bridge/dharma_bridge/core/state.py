@@ -190,17 +190,22 @@ def state_json(snap: Snapshot) -> dict:
     return state
 
 
-def welcome_json(name, robot, commands, robot_commands, limits, version: str) -> dict:
-    """Return the session open confirmation; no video until it has its own secret."""
-    return {
+def welcome_json(
+    name, robot, commands, robot_commands, limits, version: str, cameras=(), video=None
+) -> dict:
+    """Return the session open confirmation; video (the WebRTC offer) only when given."""
+    welcome = {
         'name': name,
         'robot': robot,
         'commands': list(commands),
         'robot_commands': list(robot_commands),
         'limits': [float(v) for v in limits],
-        'cameras': [],
-        'version': version,
+        'cameras': list(cameras),
     }
+    if video is not None:
+        welcome['video'] = video
+    welcome['version'] = version
+    return welcome
 
 
 def beacon_json(name: str, robot: str, in_use_by: str, mode: str, battery) -> dict:

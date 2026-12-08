@@ -1,4 +1,4 @@
-"""Configuration of bridge_node: link, driving, telemetry and commands."""
+"""Configuration of bridge_node: link, driving, telemetry, commands, video and lidar."""
 
 from __future__ import annotations
 
@@ -9,6 +9,10 @@ from dharma_utils.config import nested, param
 from dharma_utils.io import SITES_DIR  # the stack's default, where dharma_mapping saves sites
 
 SERVICE_TOKEN = re.compile(r'[A-Za-z][A-Za-z0-9_]*')  # one name below the driver namespace
+CAMERA_ID = re.compile(r'[A-Za-z0-9_-]+')  # the app's camera ids: front, rear, 360, ...
+# a MediaMTX path as the app takes it (welcome.video): segments joined by '/'
+MEDIA_PATH = re.compile(r'[A-Za-z0-9_.~-]+(/[A-Za-z0-9_.~-]+)*')
+HOST_LABEL = re.compile(r'[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?')
 
 
 @dataclass(frozen=True)
@@ -134,6 +138,90 @@ def robot_command_problems(names) -> list[str]:
 
 
 @dataclass(frozen=True)
+class VideoConfig:
+    """The cameras on MediaMTX: WebRTC for the app, JPEG frames in the session as a fallback."""
+
+    host: str = param(
+        '', live=False, doc='MediaMTX address (IPv4 or host name); empty: no video, no camera'
+    )
+    cameras: tuple[str, ...] = param(
+        (), live=False, doc='camera ids the app shows, the first one by default'
+    )
+    paths: tuple[str, ...] = param((), live=False, doc='MediaMTX path of each camera, in order')
+    webrtc_port: int = param(8889, min=1, max=65535, live=False, doc='MediaMTX WebRTC port')
+    rtsp_port: int = param(8554, min=1, max=65535, live=False, doc='MediaMTX RTSP port')
+    user: str = param('', live=False, doc='MediaMTX read user; empty: no credentials needed')
+    password_file: str = param('', live=False, doc='file with the password of user, mode 0600')
+    jpeg_width: int = param(640, min=16, max=1920, unit='px', live=False, doc='JPEG frame width')
+    jpeg_quality: int = param(
+        8, min=2, max=31, live=False, doc='ffmpeg -q:v of the JPEG frames (2 best, 31 smallest)'
+    )
+    jpeg_max_fps: float = param(
+        10.0, min=0.5, max=30.0, unit='Hz', live=False, doc='highest JPEG frame rate'
+    )
+
+    def validate(self) -> list[str]:
+        """Return cross-field problems."""
+        problems = camera_problems(self.cameras, self.paths)
+        if self.host and not host_name(self.host):
+            problems.append(f'host: {self.host!r} is not an IPv4 address or a host name')
+        if self.host and not self.cameras:
+            problems.append('cameras: none listed, but host is set')
+        if ':' in self.user:
+            problems.append('user: a user name cannot hold a colon')
+        if bool(self.user) != bool(self.password_file):
+            problems.append('user and password_file: set both or neither')
+        return problems
+
+
+def camera_problems(cameras, paths) -> list[str]:
+    """Return why the cameras and their MediaMTX paths are not valid."""
+    problems = [
+        f'cameras: {camera!r} is not a camera id (letters, digits, _, -)'
+        for camera in cameras
+        if not CAMERA_ID.fullmatch(camera)
+    ]
+    twice = sorted({camera for camera in cameras if list(cameras).count(camera) > 1})
+    if twice:
+        problems.append(f'cameras: listed twice: {twice}')
+    problems += [
+        f'paths: {path!r} is not a MediaMTX path' for path in paths if not media_path(path)
+    ]
+    if len(paths) != len(cameras):
+        problems.append(f'paths: {len(paths)} for {len(cameras)} cameras, one per camera')
+    return problems
+
+
+def media_path(path: str) -> bool:
+    """Return True for a MediaMTX path the app takes: no '.' or '..' segment."""
+    return bool(MEDIA_PATH.fullmatch(path)) and not {'.', '..'} & set(path.split('/'))
+
+
+def host_name(host: str) -> bool:
+    """Return True for an IPv4 address or a host name alone (no scheme, port or path)."""
+    labels = host.split('.')
+    if len(host) > 253 or not all(HOST_LABEL.fullmatch(label) for label in labels):
+        return False
+    if host.replace('.', '').isdigit():  # digits only: an IPv4 address, nothing else
+        return len(labels) == 4 and all(len(label) <= 3 and int(label) <= 255 for label in labels)
+    return True
+
+
+@dataclass(frozen=True)
+class LidarConfig:
+    """The lidar scan the app draws: few points, sent while the session wants it."""
+
+    topic: str = param('', live=False, doc='sensor_msgs/PointCloud2 topic; empty: no lidar scans')
+    hz: float = param(5.0, min=0.5, max=20.0, unit='Hz', live=False, doc='scans sent at most')
+    max_points: int = param(
+        1500, min=10, max=20000, live=False, doc='points of a scan at most, spread evenly'
+    )
+    range_m: float = param(
+        30.0, min=1.0, max=300.0, unit='m', live=False, doc='farther from the lidar: left out'
+    )
+
+
+@dataclass(frozen=True)
 class BridgeConfig:
     """Everything bridge_node declares (besides the shared robot.* profile)."""
 
@@ -141,3 +229,5 @@ class BridgeConfig:
     drive: DriveConfig = nested(DriveConfig)
     telemetry: TelemetryConfig = nested(TelemetryConfig)
     commands: CommandConfig = nested(CommandConfig)
+    video: VideoConfig = nested(VideoConfig)
+    lidar: LidarConfig = nested(LidarConfig)

@@ -17,6 +17,7 @@ from dharma_bridge.core.state import (
     state_json,
     welcome_json,
 )
+from dharma_bridge.core.video import video_offer
 
 CONTROL = ControlView('remote', 'handheld', False, (), True, 'clear')
 
@@ -164,7 +165,7 @@ def test_speed_trip_recording():
     assert state['recording'] is True
 
 
-def test_welcome_has_no_video():
+def test_welcome_without_video_host():
     welcome = welcome_json('R1', 'go2', ['estop', 'set_mode'], [], (1.0, 0.5, 1.5), '0.2.0')
     assert welcome == {
         'name': 'R1',
@@ -175,6 +176,43 @@ def test_welcome_has_no_video():
         'cameras': [],
         'version': '0.2.0',
     }
+    assert 'video' not in welcome
+
+
+S10_CAMERAS = ('front', 'rear', 'left', 'right')
+S10_PATHS = ('video4', 'video0', 'video2', 'video6')
+
+
+def test_welcome_with_video_that_needs_no_credentials():
+    video = video_offer('10.21.33.103', 8889, S10_CAMERAS, S10_PATHS)
+    welcome = welcome_json('S10', 's10', [], [], (1, 0, 1), '0.5.0', S10_CAMERAS, video)
+    assert welcome['cameras'] == ['front', 'rear', 'left', 'right']
+    assert welcome['video'] == {
+        'host': '10.21.33.103',
+        'port': 8889,
+        'path': 'video4',
+        'paths': {'front': 'video4', 'rear': 'video0', 'left': 'video2', 'right': 'video6'},
+        'auth': 'none',
+    }
+
+
+def test_welcome_with_video_credentials():
+    video = video_offer('cams.local', 8890, ('front',), ('robot/front',), 'viewer', 's3cret')
+    welcome = welcome_json('S10', 's10', [], [], (1, 0, 1), '0.5.0', ('front',), video)
+    assert welcome['video'] == {
+        'host': 'cams.local',
+        'port': 8890,
+        'path': 'robot/front',
+        'paths': {'front': 'robot/front'},
+        'user': 'viewer',
+        'token': 's3cret',
+    }
+    assert 'auth' not in welcome['video']
+
+
+def test_no_video_offer_without_host_or_camera():
+    assert video_offer('', 8889, S10_CAMERAS, S10_PATHS) is None
+    assert video_offer('10.21.33.103', 8889, (), ()) is None
 
 
 def test_beacon():
