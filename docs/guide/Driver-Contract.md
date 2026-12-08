@@ -84,7 +84,8 @@ driver's soft stop is added to Dharma's e-stop, never used in its place.
 - **Start without the robot**: wait, log once, publish `diagnostics` (`connected` false); no crash.
 - **Link lost** (no state for 1 s): command zero, diagnostics ERROR, reconnect by itself.
 - **No motion of its own**: only `cmd_vel` and the services move the robot.
-- **Shutdown** (SIGINT or SIGTERM): send zero, release control, exit within 2 s.
+- **Shutdown** (SIGINT or SIGTERM): send zero (none while the vendor's auto-charge runs, see
+  `dock` above), release control, exit within 2 s.
 - **One control connection**: the driver is the only SDK client that commands.
 
 ## Parameters
