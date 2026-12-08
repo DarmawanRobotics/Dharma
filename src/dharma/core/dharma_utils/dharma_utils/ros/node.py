@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from typing import TypeVar
 
 from rclpy.node import Node
@@ -34,6 +35,7 @@ class DharmaNode(Node):
         self.log: Logger = ros_logger(self.get_name(), self.get_logger())
         self._binder = ParamBinder(self)
         self._tf_cache: TfCache | None = None
+        self._tf_lock = threading.Lock()  # tf and release_tf from any thread
         self._tf_publisher: TfPublisher | None = None
         self._robot: LiveConfig[RobotProfile] | None = None
         self._sensors: Sensors | None = None
@@ -87,10 +89,19 @@ class DharmaNode(Node):
 
     @property
     def tf(self) -> TfCache:
-        """TF lookups (listener created on first use; /tf only with TF_DYNAMIC)."""
-        if self._tf_cache is None:
-            self._tf_cache = TfCache(self, dynamic=self.TF_DYNAMIC)
-        return self._tf_cache
+        """TF lookups (listener created on first use and after release_tf; /tf: TF_DYNAMIC)."""
+        with self._tf_lock:
+            if self._tf_cache is None:
+                self._tf_cache = TfCache(self, dynamic=self.TF_DYNAMIC)
+            return self._tf_cache
+
+    def release_tf(self):
+        """Destroy the TF listener (/tf and /tf_static readers); the next tf builds a new one."""
+        # A lookup on another thread keeps its cache and finishes on it; the buffer is dropped.
+        with self._tf_lock:
+            cache, self._tf_cache = self._tf_cache, None
+            if cache is not None:
+                cache.listener.unregister()
 
     @property
     def tf_out(self) -> TfPublisher:
@@ -109,7 +120,11 @@ class DharmaNode(Node):
         return self._destroyed
 
     def create_publisher(self, *args, **kwargs):
-        """Create a publisher whose publish() is a no-op once the node is destroyed."""
+        """Create a publisher without QoS event handlers, publishing nothing once destroyed."""
+        # Two default handlers per publisher (Humble+) are waitables every executor wake-up walks;
+        # rclpy's Node.__init__ (/parameter_events) and tf2_ros broadcasters come through here too.
+        if kwargs.get('event_callbacks') is None:
+            kwargs['event_callbacks'] = compat.no_publisher_event_handlers()
         publisher = super().create_publisher(*args, **kwargs)
         return compat.wrap_publish(publisher, self._guarded_publish)
 

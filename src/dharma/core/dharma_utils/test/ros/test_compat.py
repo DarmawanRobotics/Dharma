@@ -107,6 +107,8 @@ def test_timers_on_steady_and_ros_clocks(ros):
 def test_make_executor_kinds(ros):
     assert isinstance(compat.make_executor(1), SingleThreadedExecutor)
     assert isinstance(compat.make_executor(3), MultiThreadedExecutor)
+    # rclpy's with the take of Jazzy on Foxy and Humble too (test_rclpy_internals)
+    assert isinstance(compat.make_executor(3), compat.MultiThreadedExecutor)
 
 
 def test_run_returns_on_external_shutdown():
@@ -195,4 +197,46 @@ def test_dharma_node_subscriptions_have_no_event_handlers_by_default(ros):
         )
         assert list(watched.event_handlers)
     finally:
+        node.destroy_node()
+
+
+def test_publisher_without_event_handlers(ros):
+    node = rclpy.create_node('compat_quiet_pub')
+    try:
+        quiet = node.create_publisher(
+            String, 'quiet', 10, event_callbacks=compat.no_publisher_event_handlers()
+        )
+        assert list(quiet.event_handlers) == []
+    finally:
+        node.destroy_node()
+
+
+def handlers(publishers) -> int:
+    return sum(len(list(p.event_handlers)) for p in publishers)
+
+
+def test_dharma_node_publishers_have_no_event_handlers_by_default(ros):
+    """rclpy's two default handlers per publisher are waitables every executor wake-up walks."""
+    plain = rclpy.create_node('plain_publishers')
+    node = DharmaNode('quiet_publishers')
+    try:
+        before = (len(list(plain.waitables)), len(list(node.waitables)))
+        for n in (plain, node):
+            n.create_publisher(String, 'quiet/a', 10)
+            n.create_publisher(String, 'quiet/b', LATCHED)
+        defaults = len(list(list(plain.publishers)[-1].event_handlers))  # Jazzy 2, Foxy 0
+        assert len(list(plain.waitables)) == before[0] + 2 * defaults
+        assert len(list(node.waitables)) == before[1]  # two publishers more, no waitable more
+        broadcaster = tf2_ros.TransformBroadcaster(node)
+        static = tf2_ros.StaticTransformBroadcaster(node)
+        topics = {(getattr(p, 'topic_name', None) or p.topic).lstrip('/') for p in node.publishers}
+        assert {'parameter_events', 'tf', 'tf_static', 'quiet/a'} <= topics
+        assert handlers(node.publishers) == 0  # rclpy's own and tf2_ros' publishers too
+        assert handlers(plain.publishers) == defaults * len(list(plain.publishers))
+        assert broadcaster.pub_tf.event_handlers == [] and static.pub_tf.event_handlers == []
+        wanted = compat.PublisherEventCallbacks(liveliness=lambda _: None)
+        watched = node.create_publisher(String, 'watched', 10, event_callbacks=wanted)
+        assert list(watched.event_handlers)  # asked for: kept
+    finally:
+        plain.destroy_node()
         node.destroy_node()

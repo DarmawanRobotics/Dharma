@@ -26,7 +26,7 @@ parameter file only when a node starts. It reads `ROS_DISTRO` and, when that is 
 (a systemd unit or cron job that does not source `setup.bash`), falls back to the launch
 features of the installed distro.
 
-rclpy keeps three things to itself that the stack needs. They are taken in
+rclpy keeps four things to itself that the stack needs. They are taken in
 `dharma_utils/ros/compat.py` and nowhere else:
 
 | Helper                                        | What it takes from rclpy                                                                                                                                                  |
@@ -34,6 +34,7 @@ rclpy keeps three things to itself that the stack needs. They are taken in
 | `compat.parameter_overrides(node)`            | the parameters a node was given at start (files, command line, constructor), declared or not. `DharmaNode` warns once about the ones it never declared (a typo in a file) |
 | `compat.wrap_publish(publisher, wrap)`        | replaces `publish` on the publisher (Foxy's `create_publisher` takes no `publisher_class`). `DharmaNode` uses it to drop publications after `destroy_node()`              |
 | `compat.stop_executor(executor, timeout_sec)` | the thread pool of a multi-threaded executor and its worker threads, to wait a bounded time for the running callbacks                                                     |
+| `compat.MultiThreadedExecutor`                | its `_take_subscription`, overridden: a subscription destroyed after the wait gives no message, as on Jazzy, not an `InvalidHandle` that ends the node (Executors)        |
 
 `test/ros/test_rclpy_internals.py` fails when an rclpy release moves one of them, and when a
 module other than `compat.py` reads an underscore name it does not define itself.
@@ -173,6 +174,11 @@ makes a `MultiThreadedExecutor` wake 7,000 to 17,000 times a second once a publi
 holds the GIL and delays every other callback. `DharmaNode.create_subscription` therefore adds no
 event handlers unless `event_callbacks` is given; a plain rclpy node spun by a multi-threaded
 executor needs `event_callbacks=compat.no_event_handlers()` (`tf2_ros.TransformListener` has them).
+`DharmaNode.create_publisher` does the same for publishers
+(`compat.no_publisher_event_handlers()`): rclpy gives each publisher two handlers on Jazzy
+(incompatible QoS and type), waitables that every wake-up of any executor walks. rclpy's own
+`/parameter_events` publisher and the broadcasters of `tf_out` are created through it too; pass
+`event_callbacks` to keep handlers you want.
 
 `/tf` keeps the newest `TF_DEPTH` (10) messages: a listener that falls behind skips older
 transforms instead of working through them (tf2 interpolates between the ones it keeps).
@@ -180,7 +186,17 @@ transforms instead of working through them (tf2 interpolates between the ones it
 starts late still gets every static frame. Every listener deserializes and stores every `/tf`
 message in Python, whether the node needs it or not (about 1 ms each on an RK3588). A node that
 needs only the URDF sets `TF_DYNAMIC = False` (`odometry_monitor_node`): its `tf` subscribes
-`/tf_static` only, and `tf.lookup()` of a moving frame finds nothing.
+`/tf_static` only, and `tf.lookup()` of a moving frame finds nothing. `release_tf()` destroys the
+listener and its buffer while a node has no use for them (the path follower and the planner when
+idle); the next `tf` builds a new one, which finds nothing until the transforms arrive again.
+`tf` and `release_tf()` share a lock: a lookup running on another thread finishes on the cache it
+holds. A multi-threaded node that releases spins on `compat.MultiThreadedExecutor`, as `run()`
+does: on Foxy and Humble rclpy's own raises `InvalidHandle` for a `/tf` message the wait found
+just before the release (see Executors). A node needs no listener for a transform it broadcasts
+itself: `tf_out.send()` returns the `TransformStamped` it sent, the node keeps it in a buffer of
+its own (`set_transform` on `compat.tf_buffer(CACHE_SEC)`), and
+`lookup_in(buffer, target, source, stamp, now)` looks it up as `tf.lookup()` does, raising tf2's
+`TransformException` (localization in mode `topic`).
 
 `tf.fresh(target, source, max_age)` returns the latest transform only when it is at most
 `max_age` seconds old and stamped no more than `tf.FUTURE_TOLERANCE` (0.5 s) ahead of the node's
@@ -273,6 +289,10 @@ also arms an exit deadline (`run(..., exit_deadline_sec=8.0)`): a node still ali
 a callback, a shutdown hook or a thread the interpreter waits for) prints the stack of every
 thread to stderr and exits with 1, before ros2 launch would SIGKILL it without a trace.
 
+The executor wakes at least once a second (`run.WAKE_UP_SEC`, 1.0) to see a stop signal: a node
+with nothing due stops up to a second after it, and an idle node spins once a second instead of
+ten times.
+
 ### Executors
 
 `run(make)` spins one node on a `SingleThreadedExecutor`, `run(make, threads=4)` on a
@@ -293,6 +313,17 @@ marks the executor experimental, and the nodes that drive the robot stay on the 
 distro tests. Use `compat.make_executor(threads, events=...)` in tests, and
 `compat.stop_executor(executor, timeout_sec)` to stop any of them (the events executor's
 `shutdown` is a C++ method without a Python signature).
+
+With `threads > 1`, `run()` spins on `compat.MultiThreadedExecutor`, which
+`compat.make_executor()` returns too: rclpy's, except for a subscription that one thread
+destroys after the wait found it ready and before a worker takes its message (`release_tf()`,
+an input a node drops while idle: the path follower, the planner). Jazzy skips that message.
+rclpy on Foxy and Humble raises `InvalidHandle` in the worker, outside the handler's
+`try`/`finally`: the callback group stays busy and the next `spin_once` raises the error, which
+ends the node. `compat.MultiThreadedExecutor` skips it on every distro. It covers subscriptions
+only: on Foxy and Humble a timer, client or service destroyed that way still raises. Tests that
+spin a multi-threaded node use it too. `compat.InvalidHandle` is rclpy's exception on every
+distro (`rclpy.handle` on Foxy).
 
 ## Launch files
 

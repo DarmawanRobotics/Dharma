@@ -79,7 +79,7 @@ The nodes are thin: parameters, topics, services, conversions. Everything else i
 | `core/shift/`           | path shift: Frenet corridor test (corner-aware), reachable offset choice, committed offset, slide, speed limit                        |
 | `core/follower/`        | `Follower.tick(inputs) -> Decision`: states, transitions, tracker, supervisor (measured stall), guard, shaper, stops, back-up, rejoin |
 | `core/docking/`         | `Docking.tick(inputs) -> DockDecision`: tag geometry and dock estimate, centring / approach law (omni, diff), hook phases, retries    |
-| `utils/`                | ROS side: conversions, markers, asynchronous service calls, follower hooks and outputs, the mux field check                           |
+| `utils/`                | ROS side: conversions, markers, async service calls, follower hooks, outputs and pose source, goal inputs, the mux field check        |
 
 A product adds a controller or an avoidance policy without forking: subclass `PathController`
 or `AvoidancePolicy` (with a `Config` dataclass) and register it under the entry point group
@@ -139,6 +139,12 @@ its own on the follower.
    change rebuilds the costmap. Each input has a mutually exclusive callback group of its own
    and no QoS event handlers: on Jazzy either one makes the multi-threaded executor busy-wake
    and delays TF and services.
+6. Between goals the planner holds no input it does not use: `perception/safety_scan` is
+   subscribed when a goal begins and dropped 10 s after it ends (`utils.goal_inputs.IDLE_SEC`),
+   the 10 Hz monitor runs only during a goal, and the TF listener goes 10 s after the last goal
+   or plan when no plan runs. `planner/status` (`status_hz`) reads the robot pose only during a
+   goal; `remaining` is the plan's length otherwise, as before. A plan builds the listener again
+   and waits up to `pose_wait_sec` for the pose; a replan still needs a fresh safety scan.
 
 ## Follower
 
@@ -351,6 +357,23 @@ and the planner read `perception/safety_scan`, and the avoidance node `perceptio
 best effort with a queue of one (`SENSOR_LATEST`): a callback that falls behind takes the newest
 scan next. The avoidance node runs on rclpy's events executor where rclpy has one (Jazzy; see
 dharma_utils, `DHARMA_EVENTS_EXECUTOR=0` turns it off).
+
+An idle follower (no run, not even a paused one, and no `hooks.start`) drops its TF listener
+(`/tf`, `/tf_static`) and its `odom` subscription once it has not wanted the robot pose for 10 s
+(`utils.pose_source.TF_IDLE_SEC`). A route change subscribes `odom` again and a start both, and
+the start waits up to `pose_wait_sec` for the first pose as before. The control loop looks the
+pose up only during a run. The scan, avoidance, status, battery and route inputs always stay.
+The follower and the planner spin on dharma_utils' `compat.MultiThreadedExecutor` (`run()`): a
+message of a dropped input that the executor had already found is skipped, where rclpy on Foxy
+and Humble raises `InvalidHandle` and the node exits.
+
+`navigation/status` (latched) goes out every control tick during a run (moving, paused or
+blocked), every tick for 1 s (`utils.outputs.STATUS_HOLD_SEC`) after its content changed or a
+route, start, stop, pause or resume request came, and else once a second unchanged
+(`HEARTBEAT_SEC`).
+`navigation/markers`, a drawing per tick, is built only while something subscribes (RViz), and
+so is the avoidance node's `navigation/avoidance_markers`; `navigation/route_markers` is latched
+and changes with the route or the next stop point.
 
 ## Reactive avoidance
 

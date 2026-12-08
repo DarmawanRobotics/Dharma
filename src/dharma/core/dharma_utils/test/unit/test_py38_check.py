@@ -97,12 +97,14 @@ def test_numpy_and_rclpy_newer_apis_are_reported():
         compat.resolve_topic_name(node, 'scan')
         dharma_utils.ros.compat.resolve_topic_name(node, 'scan')
         check = Check(self.resolve_topic_name)
+        from rclpy.exceptions import InvalidHandle
         """
     )
     problems = py38_problems(text, ast.parse(text), 'z.py')
-    assert _lines(problems) == [3, 4, 5, 8], '\n'.join(problems)
+    assert _lines(problems) == [3, 4, 5, 8, 9], '\n'.join(problems)
     joined = '\n'.join(problems)
     assert 'default_rngs' in joined and 'compat.resolve_topic_name' in joined
+    assert 'compat.InvalidHandle' in joined  # Foxy has it in rclpy.handle
 
 
 def test_docstrings_are_one_line(tmp_path):

@@ -7,6 +7,19 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- `ros.tf.lookup_in(buffer, target, source, stamp, now)`: the lookup of `TfCache.lookup` on any
+  tf2 buffer (it raises `TransformException`), for a node that looks up what it broadcasts, and
+  `ros.tf.CACHE_SEC` (10 s), the history a `TfCache` keeps.
+- `DharmaNode.release_tf()`: destroys the TF listener (the `/tf` and `/tf_static` readers) and
+  its buffer; the next `tf` builds a new one. `tf` and `release_tf()` share a lock, so a lookup
+  on another thread finishes on the cache it holds.
+- `compat.MultiThreadedExecutor`, the executor of `run(threads=n)` and `compat.make_executor(n)`
+  for `n > 1`: rclpy's, except that a subscription destroyed after the wait found it ready gives
+  no message, as on Jazzy. Foxy and Humble raised `InvalidHandle` from that take in a worker
+  thread, outside the handler's `try`/`finally`: the callback group stayed busy and `spin_once`
+  raised the error, which ended the node (a `release_tf()`, or an input dropped while idle, while
+  its messages arrive). `compat.InvalidHandle` is rclpy's `InvalidHandle` on every distro
+  (`rclpy.handle` on Foxy); the Python 3.8 check reports an import from `rclpy.exceptions`.
 - `SENSOR_LATEST` in `dharma_utils.ros` (and `ros.qos`): best effort, keep last 1, volatile, for
   an input that is only worth its newest sample. It matches reliable, best-effort and
   transient-local publishers alike.
@@ -26,6 +39,21 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- `TfPublisher.send` (`tf_out.send`) returns the `TransformStamped` it broadcast.
+- `DharmaNode.create_publisher` gives a publisher no QoS event handlers unless `event_callbacks`
+  is given (`compat.no_publisher_event_handlers()`, new): rclpy added two to every publisher on
+  Jazzy (incompatible QoS and type), waitables that every executor wake-up walks. rclpy's
+  `/parameter_events` publisher and the tf2_ros broadcasters of `tf_out` are created through it
+  too.
+- `run()` wakes the executor once a second to see a stop signal (`WAKE_UP_SEC` 1.0, was 0.1): an
+  idle node spun ten empty rounds a second. A node with nothing due stops up to a second after
+  SIGINT or SIGTERM (ros2 launch waits 5 s).
+- `ros.pointcloud.read_xyz` reads a little-endian float32 cloud with x, y and z at bytes 0, 4
+  and 8 (the S10's LiDAR, most drivers) through a strided view of the message instead of two
+  copies of every byte: 1.8 instead of 4.1 ms for the S10's 91,140 points of 26 bytes on an
+  x86 PC (Core Ultra 9 285K).
+  `read_xyz(msg, drop_zero=True)` drops the 0, 0, 0 points of an organised cloud in the same
+  pass. Other layouts take the general path; both give the same points, bit for bit.
 - `TfCache.edge_ages` parses the TF buffer with libyaml (`CSafeLoader`) when PyYAML has it: the
   pure-Python loader cost most of a core at 10 Hz on an ARM robot computer.
 - A TF listener keeps the newest `TF_DEPTH` (10) messages of `/tf` (was 100): one that falls

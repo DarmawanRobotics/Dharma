@@ -10,6 +10,7 @@ import time
 import pytest
 
 from dharma_utils.ros import compat
+from dharma_utils.ros.run import WAKE_UP_SEC
 
 NODE = textwrap.dedent(
     """
@@ -42,11 +43,14 @@ def test_node_without_timers_stops_on_signal(sig, threads, kind):
     try:
         # Foxy's Fast DDS may log shared memory port warnings to stdout first.
         assert any(line.strip() == 'ready' for line in proc.stdout)
-        time.sleep(0.3)
+        time.sleep(1.0)  # DharmaNode's one-shot parameter check (0.5 s) is over: nothing is due
+        began = time.monotonic()
         proc.send_signal(sig)
         out, _ = proc.communicate(timeout=5.0)
+        took = time.monotonic() - began
     finally:
         if proc.poll() is None:
             proc.kill()
     assert 'hook ran' in out
     assert proc.returncode == 0
+    assert took < WAKE_UP_SEC + 1.0  # the signal waits for the next wake-up at most

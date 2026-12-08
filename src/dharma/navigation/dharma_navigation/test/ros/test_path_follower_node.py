@@ -5,16 +5,21 @@ from __future__ import annotations
 import time
 
 from geometry_msgs.msg import Twist
+from nav_msgs.msg import Odometry
+import pytest
 from rclpy.parameter import Parameter
-from ros_rig import World, call, measured_robot, spin
+from ros_rig import World, call, measured_robot, ready_handler, spin, take_as_foxy_and_humble
 from std_srvs.srv import Trigger
+from visualization_msgs.msg import MarkerArray
 
 from dharma_interfaces.msg import ControlStatus, NavigationStatus, Waypoint
 from dharma_interfaces.srv import SetPath
 from dharma_navigation.core.config.follower import FollowerConfig
 from dharma_navigation.path_follower_node import PathFollowerNode
-from dharma_utils.ros import LATCHED
-from dharma_utils.testing import Collector, wait_for
+from dharma_navigation.utils import outputs, pose_source
+from dharma_utils.ros import LATCHED, compat
+from dharma_utils.ros.time import monotonic
+from dharma_utils.testing import Collector, Spinner, wait_for
 
 S = NavigationStatus
 
@@ -37,8 +42,8 @@ def zero(cmds) -> bool:
     return last is not None and last.linear.x == last.linear.y == last.angular.z == 0.0
 
 
-def start_rig(world_name, hidden=False):
-    params = [Parameter('require_localization', value=False)]
+def start_rig(world_name, hidden=False, params=()):
+    params = [Parameter('require_localization', value=False), *params]
     follower = PathFollowerNode(parameter_overrides=measured_robot() + params)
     world = World(world_name)
     world.hidden = hidden
@@ -165,6 +170,173 @@ def test_start_refused_after_the_pose_wait(ros):
         reply = call(spinner, node, Trigger, 'navigation/start')
         assert 0.45 <= time.monotonic() - began < 3.0
         assert not reply.success and 'robot pose unknown' in reply.message
+    finally:
+        spinner.stop()
+        follower.destroy_node()
+        world.node.destroy_node()
+
+
+def topics(node) -> set:
+    return {getattr(s, 'topic_name', None) or s.topic for s in node.subscriptions}
+
+
+def released(follower) -> bool:
+    return not {'/tf', '/tf_static', '/odom'} & topics(follower)
+
+
+def test_an_idle_follower_lets_tf_and_odom_go_until_a_start(ros, monkeypatch):
+    """No run and no pose wanted for TF_IDLE_SEC: no /tf, no odom; a start takes them again."""
+    monkeypatch.setattr(pose_source, 'TF_IDLE_SEC', 0.5)
+    follower, world, cmds, status, spinner = start_rig('follower_world_idle')
+    try:
+        node = world.node
+        odom = node.create_publisher(Odometry, 'odom', 10)
+        node.create_timer(0.05, lambda: odom.publish(Odometry()))
+        assert wait_for(lambda: released(follower), 3.0)
+        assert call(spinner, node, SetPath, 'navigation/set_path', waypoints=line()).success
+        assert '/odom' in topics(follower)  # for the start that mostly comes next
+        assert not {'/tf', '/tf_static'} & topics(follower)  # an idle route change reads no pose
+        assert call(spinner, node, Trigger, 'navigation/start').success
+        assert {'/tf', '/tf_static', '/odom'} <= topics(follower)
+        assert wait_for(lambda: moving(cmds), 5.0), status.last
+        assert status.last.state == S.FOLLOWING and cmds.last.linear.x > 0.05
+        assert wait_for(lambda: follower.pose_source.twist is not None, 2.0)
+        time.sleep(1.0)  # twice TF_IDLE_SEC: a run keeps its inputs
+        assert {'/tf', '/odom'} <= topics(follower) and moving(cmds)
+        assert call(spinner, node, Trigger, 'navigation/stop').success
+        assert wait_for(lambda: zero(cmds) and status.last.state == S.INACTIVE, 2.0)
+        assert wait_for(lambda: released(follower), 3.0)
+        assert follower.pose_source.twist is None
+    finally:
+        spinner.stop()
+        follower.destroy_node()
+        world.node.destroy_node()
+
+
+def test_a_released_follower_refuses_a_start_without_a_pose(ros, monkeypatch):
+    """The start after a release waits pose_wait_sec for TF like any start, then refuses."""
+    monkeypatch.setattr(pose_source, 'TF_IDLE_SEC', 0.5)
+    params = [Parameter('pose_wait_sec', value=0.5)]
+    follower, world, cmds, status, spinner = start_rig('follower_world_idle_d', True, params)
+    try:
+        node = world.node
+        assert call(spinner, node, SetPath, 'navigation/set_path', waypoints=line()).success
+        assert wait_for(lambda: released(follower), 3.0)
+        began = time.monotonic()
+        reply = call(spinner, node, Trigger, 'navigation/start')
+        assert 0.45 <= time.monotonic() - began < 3.0
+        assert not reply.success and 'robot pose unknown' in reply.message
+        assert not moving(cmds) and status.last.state == S.INACTIVE
+        assert wait_for(lambda: released(follower), 3.0)
+    finally:
+        spinner.stop()
+        follower.destroy_node()
+        world.node.destroy_node()
+
+
+@pytest.mark.parametrize('topic', ['/odom', '/tf'])
+def test_an_input_released_after_the_wait_is_skipped(ros, monkeypatch, topic):
+    """Foxy and Humble raise InvalidHandle from its take (the node exited); run() skips it."""
+    take_as_foxy_and_humble(monkeypatch)
+    follower = PathFollowerNode(parameter_overrides=measured_robot())
+    world = World('follower_world_take')
+    odom = world.node.create_publisher(Odometry, 'odom', 10)
+    world.node.create_timer(0.05, lambda: odom.publish(Odometry()))
+    spinners = [spin(world.node)]
+    executor = compat.make_executor(2)  # as main() spins the follower
+    executor.add_node(follower)
+    try:
+        follower.pose_input()  # the TF listener, as during a run
+        handler = ready_handler(executor, topic)
+        follower.pose_source.wanted -= 2 * pose_source.TF_IDLE_SEC
+        assert follower.pose_source.release_if_idle(monotonic(), busy=False)
+        handler()  # what a worker thread does with the message the wait found
+        assert handler.done() and handler.exception() is None
+        spinners.append(Spinner(executor))
+        follower.pose_source.want()  # odom again, in the state group with the tick
+        assert wait_for(lambda: follower.pose_source.twist is not None, 5.0)
+        assert wait_for(lambda: follower.pose_input() is not None, 5.0)
+    finally:
+        for spinner in spinners:
+            spinner.stop()
+        follower.destroy_node()
+        world.node.destroy_node()
+
+
+def test_a_follower_with_start_hooks_keeps_its_pose_inputs(ros, monkeypatch):
+    """A start with hooks reads the pose again when they answer: TF and odom stay."""
+    monkeypatch.setattr(pose_source, 'TF_IDLE_SEC', 0.2)
+    params = [Parameter('hooks.start', value=['/robot/ready'])]
+    follower, world, _, _, spinner = start_rig('follower_world_hooks', params=params)
+    try:
+        assert wait_for(lambda: follower.pose_input() is not None, 5.0)
+        time.sleep(1.0)
+        assert {'/tf', '/tf_static', '/odom'} <= topics(follower)
+    finally:
+        spinner.stop()
+        follower.destroy_node()
+        world.node.destroy_node()
+
+
+def content(msg) -> tuple:
+    """navigation/status without its stamp."""
+    return (msg.header.frame_id, msg.state, msg.message, list(msg.pause_reasons), msg.index,
+            msg.count, msg.remaining, msg.cross_track)  # fmt: skip
+
+
+def received(status, began: float, seconds: float) -> list:
+    """Return the status messages that arrive within seconds from now."""
+    count = len(status.messages)
+    time.sleep(max(0.0, began + seconds - time.monotonic()))
+    return status.messages[count:]
+
+
+def test_status_every_tick_in_a_run_or_after_news_else_once_a_second(ros):
+    """Idle: navigation/status at 1 Hz, unchanged; a request or a change: within a tick."""
+    follower, world, _, status, spinner = start_rig('follower_world_status')
+    try:
+        node = world.node
+        assert wait_for(lambda: status.last is not None, 3.0)
+        time.sleep(outputs.STATUS_HOLD_SEC + 0.2)
+        idle = received(status, time.monotonic(), 3.0)
+        assert 2 <= len(idle) <= 4, len(idle)  # HEARTBEAT_SEC 1
+        assert all(content(m) == content(idle[0]) for m in idle)
+        assert content(idle[0]) == content(status.messages[-len(idle) - 1])
+        count = len(status.messages)
+        assert call(spinner, node, SetPath, 'navigation/set_path', waypoints=line()).success
+        assert wait_for(lambda: len(status.messages) > count, 0.15)  # a new route
+        time.sleep(outputs.STATUS_HOLD_SEC + 0.3)  # the next heartbeat is 0.7 s away
+        count = len(status.messages)
+        assert call(spinner, node, SetPath, 'navigation/set_path', waypoints=line()).success
+        assert wait_for(lambda: len(status.messages) > count, 0.15)  # the same: a request only
+        assert content(status.last) == content(status.messages[count - 1])
+        assert wait_for(lambda: follower.pose_input() is not None, 5.0)
+        assert call(spinner, node, Trigger, 'navigation/start').success
+        assert wait_for(lambda: status.last.state == S.FOLLOWING, 0.15)
+        following = received(status, time.monotonic(), 1.0)
+        assert len(following) >= 15  # control_rate 20
+        assert call(spinner, node, Trigger, 'navigation/stop').success
+        assert wait_for(lambda: status.last.state == S.INACTIVE, 0.15)
+        stopped = status.last
+        held = received(status, time.monotonic(), outputs.STATUS_HOLD_SEC - 0.1)
+        assert len(held) >= 10 and all(content(m) == content(stopped) for m in held)
+    finally:
+        spinner.stop()
+        follower.destroy_node()
+        world.node.destroy_node()
+
+
+def test_markers_are_drawn_only_for_a_subscriber(ros, monkeypatch):
+    drawn = []
+    draw = outputs.follower_markers
+    monkeypatch.setattr(outputs, 'follower_markers', lambda *a: drawn.append(1) or draw(*a))
+    follower, world, _, _, spinner = start_rig('follower_world_markers')
+    try:
+        time.sleep(0.5)
+        assert not drawn  # ten ticks, nobody listening
+        markers = Collector(world.node, MarkerArray, 'navigation/markers')
+        assert wait_for(lambda: markers.last is not None, 3.0)
+        assert drawn
     finally:
         spinner.stop()
         follower.destroy_node()

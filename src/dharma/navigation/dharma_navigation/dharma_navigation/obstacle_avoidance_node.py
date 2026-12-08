@@ -94,7 +94,7 @@ class ObstacleAvoidanceNode(DharmaNode):
         scan = scan_data(msg)
         out = self.policy.update(scan, self.direction(scan.points(edges=False).full_circle))
         self.avoidance_pub.publish(avoidance_msg(out, msg.header))
-        if self.config.markers:
+        if self.config.markers and self.markers_pub.get_subscription_count() > 0:  # RViz only
             policy, cone = self.policy, self.config.shared.emergency_cone_deg
             markers = avoidance_markers(msg.header, out, policy.reach(), cone, policy.direction)
             self.markers_pub.publish(markers)

@@ -46,6 +46,26 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
   falls behind takes the newest scan next.
 - obstacle_avoidance_node spins on rclpy's events executor where rclpy has one (Jazzy;
   `DHARMA_EVENTS_EXECUTOR=0` turns it off).
+- path_follower_node looks the robot pose up only during a run, and drops its TF listener and
+  its `odom` subscription once it has not wanted the pose for 10 s with no run (not with
+  `hooks.start`). A route change or a start takes them again; the start waits up to
+  `pose_wait_sec` for the pose as before. On the S10, /tf (78 messages/s with the 10 Hz leg
+  transforms) and odom (48/s) cost an estimated 13 to 17 % of an A76 core while the follower
+  waited for a route.
+- planner_node holds the safety scan, the 10 Hz monitor and TF only around goals:
+  `perception/safety_scan` is subscribed when a goal begins and dropped 10 s after it ends, the
+  monitor timer runs only during a goal, and the TF listener goes 10 s after the last goal or
+  plan. `planner/status` reads the pose only during a goal (`remaining` is the plan's length
+  otherwise, as before), so no listener is built at the start. A plan waits up to
+  `pose_wait_sec` for the pose as before. On the S10, an estimated 11 % of an A76 core while no
+  goal is active.
+- path_follower_node publishes `navigation/status` every tick only during a run and for 1 s
+  after a change of its content or a route, start, stop, pause or resume request; otherwise once
+  a second, unchanged (it was every tick, 20 Hz, always). `navigation/markers` and
+  obstacle_avoidance_node's `navigation/avoidance_markers` are built only while something
+  subscribes. On the S10 the idle status sent 19 needless messages a second to the bridge and
+  the planner (an estimated 4 % of an A55 core in the bridge), and both marker streams were
+  built for nobody.
 
 ## [0.4.0] - 2026-12-08
 

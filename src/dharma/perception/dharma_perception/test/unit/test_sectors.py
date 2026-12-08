@@ -5,7 +5,7 @@ import math
 import numpy as np
 import pytest
 
-from dharma_perception.core.sectors import BLOCKED, SectorLayout, kth_ranges
+from dharma_perception.core.sectors import BLOCKED, SectorLayout, kth_ranges, kth_ranges_located
 from dharma_utils.math import default_rng
 
 FRONT = SectorLayout.front(math.pi, 4, 0.1, 8.0)
@@ -126,3 +126,18 @@ def test_kth_ranges_equal_a_full_sort(k):
     got = kth_ranges(layout, few, k)
     nearer = sorted(got[got < np.float32(10.0)].tolist())
     assert nearer == pytest.approx({1: [3.0, 4.0, 6.0], 2: [5.0, 6.0], 3: [7.0]}[k])
+
+
+@pytest.mark.parametrize('k', [1, 2, 3])
+@pytest.mark.parametrize('layout', [CIRCLE, FRONT, SectorLayout.circle(72, 0.1, 10.0)])
+def test_kth_ranges_of_located_points_equal_kth_ranges(layout, k):
+    """The pipeline locates once for the confirmation counts and the ranges: the same ranges."""
+    rng = default_rng(k)
+    xy = rng.uniform(-12.0, 12.0, size=(5000, 2))
+    xy[::5] = np.round(xy[::5], 1)
+    _, idx, r = layout.locate(xy)
+    got = kth_ranges_located(layout, idx, r, k)
+    assert got.dtype == np.float32
+    assert np.array_equal(got, kth_ranges(layout, xy, k))
+    _, idx, r = layout.locate(xy[: k - 1])  # fewer than k points: free
+    assert np.array_equal(kth_ranges_located(layout, idx, r, k), layout.free())

@@ -41,6 +41,7 @@ class TagServices:
             if session is None or not session.done(now):
                 return
             self.result = node.localizer.finish_record(self.path)
+            node.tag_input.watch()
         node.publish_markers()
         self.done.set()
 
@@ -73,6 +74,7 @@ class TagServices:
         with self.node.lock:
             self.path = path
             self.node.localizer.set_tags(declared)
+            self.node.tag_input.watch()
             known = len(self.node.localizer.tags)
         self.node.publish_markers()
         message = f'{known} tag(s) surveyed of {len(declared)} from {path or "(no file)"}'
@@ -89,6 +91,7 @@ class TagServices:
         with node.lock:
             self.done.clear()
             reason = node.localizer.start_record(node.now_sec())
+            node.tag_input.watch()  # a recording polls the tags, surveyed or not
         if reason:
             response.success, response.message = False, f'record_tags refused: {reason}'
             node.log.error(response.message)
@@ -97,6 +100,7 @@ class TagServices:
         if not self.done.wait(timeout):
             with node.lock:
                 node.localizer.session = None
+                node.tag_input.watch()
             response.success, response.message = False, 'recording did not finish (TF stalled?)'
             return response
         response.success, response.message = self.result

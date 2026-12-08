@@ -11,7 +11,12 @@ from dharma_perception.core.config import PerceptionConfig
 from dharma_perception.core.depth import DepthCloud
 from dharma_perception.core.filtering import Obstacles
 from dharma_perception.core.memory import ObstacleMemory
-from dharma_perception.core.sectors import BLOCKED, SectorLayout, kth_ranges
+from dharma_perception.core.sectors import (
+    BLOCKED,
+    SectorLayout,
+    kth_ranges,
+    kth_ranges_located,
+)
 from dharma_perception.core.stage import Filtered, Frame, filter_cloud
 from dharma_perception.core.timeline import Timeline
 from dharma_utils.robot import RobotProfile
@@ -88,11 +93,11 @@ class SectorPipeline:
     def _safety(self, obstacles: Obstacles) -> tuple[np.ndarray, Obstacles]:
         """Return the safety ranges and the obstacle points in sectors confirmed by k points."""
         k = self.config.safety.k
-        rows, idx, _ = self.safety.locate(obstacles.xy)
+        rows, idx, r = self.safety.locate(obstacles.xy)
         counts = np.bincount(idx, minlength=self.safety.num_sectors)
         keep = rows[counts[idx] >= k]
         confirmed = Obstacles(obstacles.xy[keep], obstacles.height[keep])
-        return kth_ranges(self.safety, obstacles.xy, k), confirmed
+        return kth_ranges_located(self.safety, idx, r, k), confirmed  # one locate for both
 
     def _remember(
         self, cloud: Filtered, confirmed: Obstacles, depth: DepthCloud | None

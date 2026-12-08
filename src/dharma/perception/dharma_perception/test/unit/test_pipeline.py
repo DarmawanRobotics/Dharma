@@ -14,12 +14,13 @@ from dharma_perception.core.config import (
     FilterConfig,
     MemoryConfig,
     PerceptionConfig,
+    SafetyConfig,
 )
 from dharma_perception.core.depth import DepthCloud, DepthFilter, View
 from dharma_perception.core.filtering import Obstacles
 from dharma_perception.core.pipeline import Frame, SectorPipeline
-from dharma_perception.core.sectors import BLOCKED
-from dharma_utils.math import Pose2D, make_transform, quat_from_rpy
+from dharma_perception.core.sectors import BLOCKED, kth_ranges
+from dharma_utils.math import Pose2D, default_rng, make_transform, quat_from_rpy
 from dharma_utils.robot import RobotProfile
 
 ROBOT = RobotProfile(base_height=0.35)
@@ -227,3 +228,20 @@ def test_a_low_box_stays_in_the_safety_scan_while_the_robot_passes_it():
         if k >= 3:  # confirmed from the second cloud on, at the latest
             assert result.safety.min() == pytest.approx(nearest, abs=0.05), f't {t:.1f} s'
     assert len(cloud.obstacles.xy) == 0  # the camera does not see it any more at the end
+
+
+@pytest.mark.parametrize('k', [1, 2, 3])
+def test_one_locate_gives_the_safety_ranges_and_confirmations_of_two(k):
+    """_safety bins the obstacles once: the ranges kth_ranges gives, the same confirmed points."""
+    pipeline = SectorPipeline(PerceptionConfig(safety=SafetyConfig(k=k)), ROBOT)
+    rng = default_rng(20 + k)
+    xy = rng.uniform(-5.0, 5.0, (20000, 2))
+    xy[::3] = np.round(xy[::3], 1)  # ties within a sector
+    obstacles = Obstacles(xy, rng.uniform(0.0, 1.0, len(xy)))
+    safety, confirmed = pipeline._safety(obstacles)
+    assert np.array_equal(safety, kth_ranges(pipeline.safety, xy, k))
+    rows, idx, _ = pipeline.safety.locate(xy)
+    counts = np.bincount(idx, minlength=pipeline.safety.num_sectors)
+    keep = rows[counts[idx] >= k]
+    assert np.array_equal(confirmed.xy, xy[keep])
+    assert np.array_equal(confirmed.height, obstacles.height[keep])

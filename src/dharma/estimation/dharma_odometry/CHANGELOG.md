@@ -7,6 +7,9 @@ follow [SemVer](https://semver.org).
 
 ### Changed
 
+- odometry_monitor_node reads a topic once when `odom_topic` and `leg_odom_topic` resolve to it
+  (the S10: both `/s10/odom`, 48 messages a second): one subscription, depth 20, feeds the pose
+  checks and then the speed test. Different topics keep a subscription each.
 - odometry_monitor_node listens to `/tf_static` only (`TF_DYNAMIC = False`): the IMU mount it
   rotates by is a URDF transform, and with `robot.odometry.urdf_frame` empty it creates no TF
   listener at all. It spins on rclpy's events executor where rclpy has one (Jazzy;

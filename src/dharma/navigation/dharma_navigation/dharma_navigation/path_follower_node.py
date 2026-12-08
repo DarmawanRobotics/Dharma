@@ -5,7 +5,6 @@ from __future__ import annotations
 from functools import partial
 import threading
 
-from nav_msgs.msg import Odometry
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
 from sensor_msgs.msg import BatteryState
 from std_srvs.srv import Trigger
@@ -28,6 +27,7 @@ from dharma_navigation.utils.control_check import ControlFieldCheck
 from dharma_navigation.utils.hooks import FollowerHooks
 from dharma_navigation.utils.kinematics import Kinematics
 from dharma_navigation.utils.outputs import FollowerOutputs
+from dharma_navigation.utils.pose_source import PoseSource
 from dharma_navigation.utils.pose_wait import wait_for_pose
 from dharma_utils.ros import COMMAND, LATCHED, SENSOR, DharmaNode, compat, run_or_exit
 from dharma_utils.ros.qos import SENSOR_LATEST
@@ -44,7 +44,7 @@ class PathFollowerNode(DharmaNode):
         self.lock = threading.RLock()
         self.kinematics = Kinematics(self)  # declares <controller>.* and <avoidance mode>.*
         self.follower = self.kinematics.follower()
-        self.scan, self.avoidance, self.twist = None, None, None
+        self.scan, self.avoidance = None, None
         self.waypoints_stamp, self.last_tick = None, None
         self.battery_warned = False
         self.state_group = MutuallyExclusiveCallbackGroup()
@@ -67,27 +67,30 @@ class PathFollowerNode(DharmaNode):
         """Wire every input and service into the state group (DharmaNode: no QoS events)."""
         group = self.state_group
         sub = partial(self.create_subscription, callback_group=group)
-        sub(WaypointPath, 'navigation/waypoints', self.locked(self.on_waypoints), LATCHED)
+        held = partial(self.locked, request=True)  # a request: navigation/status goes out at once
+        sub(WaypointPath, 'navigation/waypoints', held(self.on_waypoints), LATCHED)
         sub(SectorScan, 'perception/safety_scan', self.on_scan, SENSOR_LATEST)
         sub(AvoidanceCommand, 'navigation/avoidance', self.on_avoidance, COMMAND)
         sub(ControlStatus, 'control/status', self.locked(self.on_control), LATCHED)
         sub(LocalizationStatus, 'localization/status', self.locked(self.on_localization), LATCHED)
         sub(BatteryState, 'battery', self.locked(self.on_battery), SENSOR)
-        sub(Odometry, 'odom', self.on_odom, SENSOR)
+        self.pose_source = PoseSource(self, group, self.lock)  # TF and odom, released when idle
         srv = self.create_service
-        srv(SetPath, 'navigation/set_path', self.locked(self.on_set_path), callback_group=group)
+        srv(SetPath, 'navigation/set_path', held(self.on_set_path), callback_group=group)
         for name, handler in (('stop', self.on_stop), ('pause', self.on_pause),
                               ('resume', self.on_resume)):  # fmt: skip
-            srv(Trigger, f'navigation/{name}', self.locked(handler), callback_group=group)
+            srv(Trigger, f'navigation/{name}', held(handler), callback_group=group)
         # start waits for the pose outside the state group: the tick and the inputs keep running
         srv(Trigger, 'navigation/start', self.on_start,
             callback_group=MutuallyExclusiveCallbackGroup())  # fmt: skip
 
-    def locked(self, fn):
-        """Return fn running under the state lock."""
+    def locked(self, fn, request: bool = False):
+        """Return fn running under the state lock (request: navigation/status goes out at once)."""
 
         def run_locked(*args):
             with self.lock:
+                if request:
+                    self.out.hold()
                 return fn(*args)
 
         return run_locked
@@ -98,9 +101,7 @@ class PathFollowerNode(DharmaNode):
 
     def pose_input(self) -> PoseInput | None:
         """Return the robot pose from TF with its age (frames from robot.frames)."""
-        frames = self.robot.frames
-        result = self.tf.lookup(frames.map, frames.base)
-        return None if result is None else PoseInput(result.pose2d, result.age)
+        return self.pose_source.pose()
 
     def on_tick(self):
         """Run one control tick and publish what it decided."""
@@ -114,12 +115,14 @@ class PathFollowerNode(DharmaNode):
         if self.avoidance is not None:
             avoidance, at = self.avoidance
             age = now - at
-        twist = self.follower.shaper.last
-        if self.twist is not None and now - self.twist[1] < 0.5:
-            twist = self.twist[0]
+        twist = self.pose_source.measured_twist(now)
+        if twist is None:
+            twist = self.follower.shaper.last
         dt = min(max(dt, 0.0), 0.5)
-        inputs = Inputs(now, dt, self.pose_input(), scan, avoidance, age, twist)
+        pose = self.pose_input() if self.follower.active else None  # tick reads it in a run only
+        inputs = Inputs(now, dt, pose, scan, avoidance, age, twist)
         self.publish(self.follower.tick(inputs))
+        self.pose_source.release_if_idle(now, self.follower.active or self.hooks.has_start)
 
     def publish(self, decision):
         """Publish a decision and start the inspections it asks for."""
@@ -133,7 +136,8 @@ class PathFollowerNode(DharmaNode):
             route = Route.from_points(points)
         except ValueError as error:
             return False, f'route from {source} refused: {error}'
-        pose = self.pose_input()
+        self.pose_source.want()  # a start comes next, mostly
+        pose = self.pose_input() if self.follower.active else None  # set_route reads it then only
         ok, message = self.follower.set_route(route, pose.pose if pose else None)
         self.out.route_key = None
         self.log.info('route', source=source, points=len(route), ok=ok, detail=message)
@@ -168,12 +172,14 @@ class PathFollowerNode(DharmaNode):
     def on_start(self, request, response):
         """Service: start (after the start hooks, asynchronously) from where the robot is."""
         # outside the state lock: the tick, TF and the other services run meanwhile
+        self.pose_source.want()
         pose = wait_for_pose(self, self.pose_input, self.config.pose_wait_sec)
         with self.lock:
             return self.start_locked(pose, response)
 
     def start_locked(self, pose, response):
         """Start with the pose found (under the state lock)."""
+        self.out.hold()
         if not self.hooks.has_start:
             response.success, response.message = self.follower.start(pose.pose if pose else None)
             return response
@@ -183,6 +189,7 @@ class PathFollowerNode(DharmaNode):
             if not ok:
                 self.log.error('start hooks failed, not starting', detail=message)
                 return
+            self.pose_source.want()
             now = self.pose_input()
             started, note = self.follower.start(now.pose if now else None)
             self.log.info('started' if started else 'start refused', detail=note)
@@ -219,11 +226,6 @@ class PathFollowerNode(DharmaNode):
     def on_avoidance(self, msg: AvoidanceCommand):
         """Keep the latest avoidance output."""
         self.avoidance = (conv.avoidance_out(msg), monotonic())
-
-    def on_odom(self, msg: Odometry):
-        """Keep the measured body twist (used to predict a slightly old pose)."""
-        t = msg.twist.twist
-        self.twist = (Command(t.linear.x, t.linear.y, t.angular.z), monotonic())
 
     def on_control(self, msg: ControlStatus):
         """Pause reasons from the control mux: estop (sticky), remote mode, not armed."""
