@@ -32,7 +32,7 @@ class Inputs:
         self.charge = ''  # the driver's charge_state; '' when not read
         guard = node.guarded
         sub = node.create_subscription
-        sub(ControlStatus, 'control/status', guard(self._on_control), LATCHED)
+        sub(ControlStatus, 'control/status', node.locked(self._on_control), LATCHED)
         sub(NavigationStatus, 'navigation/status', guard(self._on_nav), LATCHED)
         sub(LocalizationStatus, 'localization/status', guard(self._on_localization), LATCHED)
         sub(HealthStatus, 'health/status', guard(self._on_health), LATCHED)
@@ -40,7 +40,7 @@ class Inputs:
         sub(BatteryState, 'battery', guard(self._on_battery), SENSOR)
         sub(Twist, 'cmd_vel', guard(self._on_cmd), COMMAND)
         if charge_topic:
-            sub(String, charge_topic, guard(self._on_charge), LATCHED)
+            sub(String, charge_topic, node.locked(self._on_charge), LATCHED)
 
     def _on_control(self, msg: ControlStatus):
         self.control = convert.control_view(msg)

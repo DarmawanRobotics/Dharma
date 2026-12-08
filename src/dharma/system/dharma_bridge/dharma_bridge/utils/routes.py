@@ -61,7 +61,7 @@ class Routes:
         sub = node.create_subscription
         sub(SiteStatus, 'site/status', guard(self._on_site), LATCHED)
         sub(String, 'route/saved', guard(self._on_saved), EVENTS)
-        sub(WaypointPath, 'navigation/waypoints', guard(self._on_waypoints), LATCHED)
+        sub(WaypointPath, 'navigation/waypoints', node.locked(self._on_waypoints), LATCHED)
 
     def handlers(self) -> dict:
         """Return the route command handlers."""

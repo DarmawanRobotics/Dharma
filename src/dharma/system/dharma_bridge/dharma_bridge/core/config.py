@@ -49,6 +49,11 @@ class LinkConfig:
         '', live=False, doc='name in the beacon and welcome; empty: robot.name'
     )
     robot_kind: str = param('', live=False, doc='robot model the app shows; empty: none')
+    ingress_thread: bool = param(
+        True,
+        live=False,
+        doc='read datagrams on a thread as they arrive; false: every 10 ms on the node timer',
+    )
 
 
 @dataclass(frozen=True)

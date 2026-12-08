@@ -36,6 +36,7 @@ class Streams:
         footprint=None,
     ):  # fmt: skip
         self._node, self._link, self._base = node, link, base_frame
+        self._lock = node.lock  # the bridge's lock, shared with the ingress thread: seals hold it
         self._video, self._lidar, self._token = config.video, config.lidar, video_token
         self._flush = flush or (lambda: None)  # sends the sealed datagrams now
         margin = config.lidar.self_margin  # the robot's own points: wheels, legs, LiDAR guards
@@ -102,8 +103,9 @@ class Streams:
         if self._link.live is None:
             return False
         for asdu in stream_asdus(kind, self._frames.next(), payload):
-            self._link.send(asdu)
-        self._flush()
+            with self._lock:  # one segment per hold: a JPEG never keeps a STOP waiting long
+                self._link.send(asdu)
+                self._flush()
         return True
 
     # camera -------------------------------------------------------------------------------

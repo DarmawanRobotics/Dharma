@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import sys
+import threading
 import time
 
 from dharma_bridge import __version__
@@ -16,6 +18,7 @@ from dharma_bridge.core.load import LoadReader
 from dharma_bridge.core.secrets import read_key, read_password, read_secret
 from dharma_bridge.core.state import beacon_json, state_json, welcome_json
 from dharma_bridge.core.types import Cause, TypeId
+from dharma_bridge.ingress import Handlers, Ingress
 from dharma_bridge.utils.commands import Commands
 from dharma_bridge.utils.inputs import Inputs
 from dharma_bridge.utils.load import LoadSampler
@@ -24,8 +27,9 @@ from dharma_bridge.utils.udp import Udp
 from dharma_utils.robot import Driver
 from dharma_utils.ros import DharmaNode, run
 
-DRAIN_PERIOD_SEC = 0.01
+DRAIN_PERIOD_SEC = 0.01  # housekeeping; the socket too while no ingress thread reads it
 DENIED_GAP_SEC = 1.0  # at most one v1 'denied' per second and address
+SWITCH_INTERVAL_SEC = 0.0005  # a thread waits this long for the GIL at most, not 5 ms
 
 
 class BridgeNode(DharmaNode):
@@ -33,6 +37,7 @@ class BridgeNode(DharmaNode):
 
     def __init__(self, **kwargs):
         super().__init__('bridge_node', **kwargs)
+        self.lock = threading.Lock()  # link, drive and commands: the executor and the ingress
         self._robot = self.declare_robot().value
         config = self.declare_config(BridgeConfig)
         self._cfg = config.value
@@ -67,6 +72,13 @@ class BridgeNode(DharmaNode):
             self, self._link, self._cfg, base, token, self._flush, self._robot.footprint
         )
         self._udp = Udp(link_cfg.bind_address, link_cfg.port)
+        on = Handlers(
+            self._on_events, self._on_message, self._on_stick, self._on_clear_text, self._flush,
+            lambda: self._deferred.trigger(),  # noqa: PLW0108  the guard condition comes next
+        )  # fmt: skip
+        threaded = link_cfg.ingress_thread
+        self._ingress = Ingress(self._udp, self._link, self.lock, on, self.log, threaded)
+        self._deferred = self.create_guard_condition(self.guarded(self._ingress.run_deferred))
         telemetry = self._cfg.telemetry
         reader = LoadReader(thermal_zones=telemetry.load_thermal_zones)
         self._load = LoadSampler(self, telemetry.load_period_sec, self._in_session, reader)
@@ -74,9 +86,11 @@ class BridgeNode(DharmaNode):
         self.every(DRAIN_PERIOD_SEC, self._drain, steady=True)
         self.every(1.0 / telemetry.state_hz, self._send_state, steady=True)
         self.add_shutdown_hook(self._shutdown)
+        self._ingress.start()
         self.log.info(
             'bridge ready',
             port=self._udp.port,
+            ingress='thread' if threaded else 'timer',
             station=link_cfg.station_address,
             source=drive_cfg.source,
             discovery=link_cfg.discovery,
@@ -106,21 +120,31 @@ class BridgeNode(DharmaNode):
 
         return call
 
+    def locked(self, callback):
+        """Return guarded(callback) run under the lock: for callbacks that change shared state."""
+        call = self.guarded(callback)
+
+        def hold(*args):
+            with self.lock:
+                call(*args)
+
+        return hold
+
     # socket -------------------------------------------------------------------------------
 
-    def _drain(self):
-        now = time.monotonic()
-        for data, address in self._udp.receive():
-            if data[:1] == b'{':
-                self._on_clear_text(data, address, now)
-            else:
-                self._on_events(self._link.receive(data, address, now))
-        self._on_events(self._link.tick(now))
-        zero = self._drive.tick(now)  # before the commands: their errors never skip this zero
-        if zero is not None:
-            self._commands.drive(zero)
-        self._commands.tick(now)
-        self._flush()
+    def _drain(self):  # housekeeping, and the socket while no ingress thread reads it
+        with self.lock:
+            now = time.monotonic()  # after the lock: a stick handled before is never newer
+            try:
+                self._ingress.tick(now)
+                self._on_events(self._link.tick(now))
+            finally:
+                zero = self._drive.tick(now)  # the errors above and the commands' never skip it
+                if zero is not None:
+                    self._commands.drive(zero)
+            self._commands.tick(now)
+            self._flush()
+            self._ingress.report(now)
 
     def _flush(self):
         for data, address, tos in self._link.take():
@@ -202,12 +226,7 @@ class BridgeNode(DharmaNode):
     def _on_message(self, event: Message):
         asdu = event.asdu
         if asdu.type == TypeId.C_JS_NA_1:
-            values = decode_triple(asdu.element)
-            cmd = None
-            if values is not None:
-                cmd = self._drive.on_joystick(values, event.counter, time.monotonic(), live=True)
-            if cmd is not None:
-                self._commands.drive(cmd)
+            self._on_stick(event)
         elif asdu.type == TypeId.C_TS_NA_1:
             ms = decode_time(asdu.element)
             if ms is not None:
@@ -218,6 +237,16 @@ class BridgeNode(DharmaNode):
                 self._commands.on_command(command, time.monotonic())
         elif asdu.type == TypeId.C_SS_NA_1:
             self._streams.select(asdu.element)
+
+    def _on_stick(self, event: Message) -> bool:
+        """Publish the command of one joystick ASDU; False when it is dropped."""
+        values = decode_triple(event.asdu.element)
+        if values is None:
+            return False
+        cmd = self._drive.on_joystick(values, event.counter, time.monotonic(), live=True)
+        if cmd is not None:
+            self._commands.drive(cmd)
+        return cmd is not None
 
     def _send(self, kind: int, cause: int, element: bytes):
         self._link.send(Asdu(kind, cause, ((0, element),)))
@@ -237,15 +266,20 @@ class BridgeNode(DharmaNode):
             load=self._load.latest,
             docking=commands.docking.view(time.monotonic()),
         )
-        self._send(TypeId.M_RS_NA_1, Cause.PERIODIC, encode_json(state_json(snapshot)))
-        self._flush()
+        element = encode_json(state_json(snapshot))  # the pose (TF) and the JSON outside the lock
+        with self.lock:
+            self._send(TypeId.M_RS_NA_1, Cause.PERIODIC, element)
+            self._flush()
 
     def _shutdown(self):
-        self._on_events(self._link.end('shutdown', notify=True))
-        self._flush()
+        self._ingress.stop()
+        with self.lock:
+            self._on_events(self._link.end('shutdown', notify=True))
+            self._flush()
 
     def destroy_node(self):
-        """Restore REMOTE avoidance, stop ffmpeg, close the socket and files, destroy the node."""
+        """Stop the ingress, restore REMOTE avoidance, stop ffmpeg, close the socket, destroy."""
+        self._ingress.stop()  # joined before the socket closes under it
         try:  # the shutdown hook restored it already unless the node is destroyed without them
             self._commands.avoidance.restore()
         except Exception:
@@ -258,6 +292,7 @@ class BridgeNode(DharmaNode):
 
 def main(args=None):
     """Run the bridge."""
+    sys.setswitchinterval(SWITCH_INTERVAL_SEC)  # the ingress gets the GIL soon after a datagram
     run(BridgeNode, args=args)
 
 

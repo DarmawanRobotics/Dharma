@@ -90,6 +90,16 @@ def test_only_the_load_period_is_live():
     assert live == {'telemetry.load_period_sec'}
 
 
+def test_fast_lane_parameters_are_read_at_the_start():
+    config = build(BridgeConfig)
+    assert config.link.ingress_thread is True and config.video.ffmpeg_cpus == ()
+    values = {'link.ingress_thread': False, 'video.ffmpeg_cpus': [0, 1, 2, 3]}
+    changed = build(BridgeConfig, values)
+    assert changed.link.ingress_thread is False and changed.video.ffmpeg_cpus == (0, 1, 2, 3)
+    live = {e.name for e in entries(BridgeConfig) if e.spec.live}
+    assert not live & set(values)
+
+
 @pytest.mark.parametrize('cpus', [[-1], [0, 1024], ['0'], [0.5]])
 def test_ffmpeg_cpus_are_cpu_numbers(cpus):
     with pytest.raises(ConfigError, match=r'video\.ffmpeg_cpus'):
