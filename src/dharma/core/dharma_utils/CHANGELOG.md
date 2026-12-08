@@ -19,6 +19,10 @@ versions follow [SemVer](https://semver.org).
   `shutdown` has no signature for `inspect`).
 - `DharmaNode.TF_DYNAMIC` (default `True`): a node that sets it `False` gets a `tf` that listens
   to `/tf_static` only. `TfCache` and `GlobalTfListener` take `dynamic=`.
+- `safety.separation_speed` and `safety.protective_distance` take `creep_speed` (default 0: no
+  change): below it the person allowance shrinks in proportion to the speed; the protective
+  distance stays continuous and its inverse exact. `safety.person_share(speed, creep_speed)`
+  returns that share.
 
 ### Changed
 

@@ -8,6 +8,7 @@ import re
 from dharma_utils.config import param
 
 MODES = ('auto', 'remote')
+ARC_EXTENSIONS = ('arc', 'straight')  # where the gap beyond a curved command's stop runs
 RESERVED_SOURCES = ('navigation', 'docking')  # the AUTO sources of the arbiter
 SOURCE_RE = re.compile(r'^[a-zA-Z][a-zA-Z0-9_]*$')
 
@@ -117,6 +118,25 @@ class FieldConfig:
     )
     yaw_margin: float = param(
         0.10, min=0.0, max=1.0, unit='rad', live=False, doc='turn kept short of a contact'
+    )
+    arc_extension: str = param(
+        'arc',
+        choices=ARC_EXTENSIONS,
+        live=False,
+        doc='the gap beyond where a curved command stops runs along its arc or straight on',
+    )
+    remote_creep_speed: float = param(
+        0.0,
+        min=0.0,
+        max=0.5,
+        unit='m/s',
+        live=False,
+        doc='REMOTE below this speed: the person allowance shrinks with the speed (0: off)',
+    )
+    release_ramp: bool = param(
+        False,
+        live=False,
+        doc='after a cut the output grows from the robot speed at max_accel (false: at once)',
     )
     min_speed: float = param(
         0.02, min=0.0, max=0.5, unit='m/s', live=False, doc='a slower allowed speed stops instead'

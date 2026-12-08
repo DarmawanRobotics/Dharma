@@ -132,6 +132,43 @@ $s\,\tr + s^2 T_b/2$, so the largest clear scale is
 \begin{equation}
   s = \frac{-\tr + \sqrt{\tr^2 + 2\,T_b\,(u_c - u_{\mathrm{ext}})}}{T_b}.
 \end{equation}
+With \param{field.arc_extension} \code{straight} (default \code{arc}) the extension beyond
+$u_{\mathrm{stop}} = \tr + T_b/2$ runs straight on along the heading reached there instead of along
+the arc. Along the arc, the gap and the person's distance of a curved command swung into the side
+walls of a narrow aisle and limited a command whose own stopping arc was clear; straight on, they
+reach what lies ahead of the stopped robot, as for a translation. The stopping arc is the same in
+both. Since the heading at $u_{\mathrm{stop}}$ changes with $s$, the scaled command is checked
+again, and when it does not fit the largest scale that does is found by bisection.
+
+\textbf{Operator creep.} In REMOTE, below \param{field.remote_creep_speed} $c$ (0: off) the
+person's distance is taken in proportion to the speed, $v_h(\tr + v/a)\,v/c$. The protective
+distance stays continuous and grows with $v$; below $c$ its inverse is
+\begin{equation}
+  v^* = \frac{-b + \sqrt{b^2 + 4q\,d}}{2q}, \quad b = \tr\left(1 + \frac{v_h}{c}\right), \quad
+  q = \frac{1}{2a} + \frac{v_h}{a\,c}.
+\end{equation}
+An operator can thus creep up to an obstacle: with the limits of the Lynx S10 Pro
+($a = 0.5$~m/s$^2$, $\tr = 0.5$~s) and 5~cm margins, at $c = 0.1$~m/s the robot moves on until
+0.115~m from a wall ahead, where AUTO keeps 0.33~m. A person walking into the robot may then meet
+it while it still moves at up to $c$, faster when the scan comes later than $\tr$ covers. AUTO
+always keeps the whole allowance.
+
+\textbf{Release ramp.} With \param{field.release_ramp}, after the field cut a command
+(\code{LIMITED}, \code{STOP}) or the mux published a zero itself (watchdog, e-stop, mode switch, a
+dropped command), the output grows back from the speed the robot is estimated to have. The
+estimate $\hat v$ follows the published outputs at \param{max_accel} $a_+$ up and
+\param{max_decel} down, $\hat\omega$ at \param{max_yaw_accel} $\alpha$. The field's output
+$(v, \omega)$ is scaled as a whole, so its direction and curvature stay, by the largest
+$s \le 1$ with
+\begin{equation}
+  s\,v \le \max\left(\hat v + a_+\Delta,\; v_{\mathrm{last}}\right), \qquad
+  s\,|\omega| \le \max\left(\hat\omega + \alpha\Delta,\; |\omega_{\mathrm{last}}|\right),
+\end{equation}
+$\Delta$ the time since the last command (at most 0.1~s), until the output reaches the command
+again; neutral commands (a released stick, a source re-arming) keep the ramp. A brief cut (a
+point flickering in the swept lane, a stale scan) thus gives the speed back almost at once, and
+after a stop the robot starts from standstill. Every reduction passes at once. A slower curve is
+not always clear with the straight extension, so the field checks the scaled command again.
 
 \subsection{Scan validation and degraded sensing}
 

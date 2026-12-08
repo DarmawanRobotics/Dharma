@@ -7,6 +7,13 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- Narrow aisles (Lynx S10 Pro in a mall): dharma_control's protective field takes three
+  read-only options, off by default: `field.arc_extension: straight` (the gap beyond a curved
+  command's stop runs straight on, not into the side walls), `field.remote_creep_speed` (a REMOTE
+  operator creeps closer to an obstacle) and `field.release_ramp` (after a cut or a stop the
+  output grows back from the robot's estimated speed at its acceleration). `check_robot.py`
+  refuses swept lanes inside the LiDAR self-filter band and a path shift closer than the follower
+  guard.
 - Docking at a charging point, for a robot whose own program docks it (the S10's auto-charge).
   The app's `mark_dock` stores the robot's map pose as the active site's charging point
   (`site/set_charging_point`, `<site>/charging_point.json`, in `site/status`); `dock_start`
