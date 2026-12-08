@@ -108,10 +108,7 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    only when BLOCKED or blind sectors lie in the direction of motion (the sectors the planned
    motion sweeps, turning included): a blind rear blocks reversing only, so a robot with a
    front-only 2D scanner drives forward in AUTO, and a fully blind or stale scan still stops
-   AUTO. dharma_navigation implements this. Until that change is merged there,
-   `path_follower_node` and `planner_node` treat any BLOCKED safety sector as a blind scan, so
-   with one 180° or 270° scanner (or a front scanner whose sides are unseen) the follower holds
-   AUTO and the planner uses no live obstacles.
+   AUTO. dharma_navigation and the control mux of dharma_control implement this.
 
    A package adds an adapter without a fork: an `InputAdapter` subclass as an entry point in
    the group `dharma_perception.inputs`.
@@ -347,6 +344,8 @@ Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one folder per pa
 [control](../../navigation/dharma_control) ·
 [health](../../system/dharma_health) ·
 [console](../../system/dharma_console) ·
+[bringup](../../system/dharma_bringup) ·
+[bridge](../../system/dharma_bridge) ·
 [rviz](../../tools/dharma_rviz) ·
 [sim](../../tools/dharma_sim).
 

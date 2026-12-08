@@ -314,6 +314,7 @@ Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one folder per pa
 [control](../../navigation/dharma_control) ·
 [health](../dharma_health) ·
 [console](../dharma_console) ·
+[bringup](../dharma_bringup) ·
 **bridge** ·
 [rviz](../../tools/dharma_rviz) ·
 [sim](../../tools/dharma_sim).
