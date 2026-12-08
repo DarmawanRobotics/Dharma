@@ -98,7 +98,7 @@ Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one folder per pa
 [rviz](../../tools/dharma_rviz) ·
 [sim](../../tools/dharma_sim).
 
-A robot product carries a Dharma release in its `src/dharma` (`scripts/update_stack.sh <tag>`);
+A robot runs a Dharma release (a checkout of a hub tag) with its own config folder;
 every part speaks these messages and services. Releases follow SemVer, see
 [CHANGELOG.md](CHANGELOG.md).
 

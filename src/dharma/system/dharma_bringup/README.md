@@ -2,7 +2,7 @@
 
 # dharma_bringup
 
-**The composition of the Dharma stack: one launch for every product.**
+**The composition of the Dharma stack: one launch for every robot config folder.**
 
 [![CI](https://github.com/DarmawanRobotics/Dharma/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/Dharma/actions/workflows/ci.yml)
 [![ROS 2](https://img.shields.io/badge/ROS%202-Foxy%20%7C%20Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
@@ -14,51 +14,49 @@
 
 ---
 
-A robot product keeps only its configuration and two thin launch files; this package starts the
-stack for it.
+A robot keeps only its configuration, one folder per robot; this package starts the stack for it.
 
-[Product](#product) · [Arguments](#arguments) · [What the launch does](#what-the-launch-does) ·
-[Build](#build)
+[Robot config folder](#robot-config-folder) · [Arguments](#arguments) ·
+[What the launch does](#what-the-launch-does) · [Build](#build)
 
-## Product
+## Robot config folder
 
-A product package (for example the Dharma template's `robot_bringup`) holds its configuration
-and calls `robot()` or `sim()` with its own name:
-
-```python
-# launch/robot.launch.py
-from dharma_bringup.launch import robot
-
-
-def generate_launch_description():
-    return robot('my_robot_bringup')
+```bash
+ros2 launch dharma_bringup robot.launch.py config:=~/dharma_robots/my_robot
+ros2 launch dharma_bringup sim.launch.py config:=~/dharma_robots/my_robot rviz:=true
+export DHARMA_ROBOT_CONFIG=~/dharma_robots/my_robot   # the default of config:=
 ```
 
-```python
-# launch/sim.launch.py
-from dharma_bringup.launch import sim
+| File in the folder | Read by           |                                                                                                    |
+| ------------------ | ----------------- | -------------------------------------------------------------------------------------------------- |
+| `robot.yaml`       | `robot`           | the robot profile, `/**: ros__parameters: robot: {...}` (needed, unless `robot_params` is set)     |
+| `bringup.yaml`     | `robot` and `sim` | the robot's launch argument defaults (optional)                                                    |
+| `stack.yaml`       | `robot` and `sim` | per-node overrides of the package defaults for this robot (optional)                               |
+| `sim.yaml`         | `sim`             | on top of `stack.yaml` and dharma_sim's `config/stack.yaml` (optional overrides)                   |
+| `sites/`           | `robot`           | the default `sites_dir` when the folder has one (optional; `bringup.yaml` or the command line win) |
 
+The hub's `robots/example` is such a folder: every field commented, the measured ones left out
+(the robot launch names each missing one), and the tests of this package run against it.
+`dharma_bringup.check.check_folder(path)` checks a folder against the built stack as the launch
+reads it (the robot file, `bringup.yaml`, node sections that name no node, overrides that only
+restate a package default, retired tag and docking parameters, docking on the simulator);
+`pending(path)` lists the fields still to be measured or named. `sim` runs without a folder too:
+the stack with its package defaults on the simulated robot.
 
-def generate_launch_description():
-    return sim('my_robot_bringup')
-```
+`config:=` names the folder (`~` expanded, a relative path from the working directory); unset, the
+variable `DHARMA_ROBOT_CONFIG` is its default. The robot launch without either, or with a folder
+without `robot.yaml`, stops and says so. A name without `/` that is no folder is read as a
+package: its share's `config/` is the folder, which keeps a product made from the former
+`robot_bringup` template working (`robot('my_robot_bringup')` in its own launch files).
 
-| File in the product's share | Read by           |                                                                                        |
-| --------------------------- | ----------------- | -------------------------------------------------------------------------------------- |
-| `config/robot.yaml`         | `robot`           | the robot profile, `/**: ros__parameters: robot: {...}` (unless `robot_params` is set) |
-| `config/stack.yaml`         | `robot` and `sim` | per-node overrides of the package defaults for this robot                              |
-| `config/sim.yaml`           | `sim`             | on top of `stack.yaml` and dharma_sim's `config/stack.yaml` (optional overrides)       |
-| `config/bringup.yaml`       | `robot` and `sim` | the product's launch argument defaults (optional)                                      |
-
-`config/bringup.yaml` holds the product's defaults of the launch arguments, for example its
-namespace, and a `sim:` block that only `sim` reads (it overrides the simulator defaults of the
-table below):
+`bringup.yaml` holds the robot's defaults of the launch arguments, for example its namespace, and
+a `sim:` block that only `sim` reads (it overrides the simulator defaults of the table below):
 
 ```yaml
 robot_ns: acme
 odometry: fast_lio
-docking: true # the robot has a dock: off unless the product turns it on
-fiducials: true # the robot reads tags: off unless the product turns it on
+docking: true # the robot has a dock: off unless the robot turns it on
+fiducials: true # the robot reads tags: off unless the robot turns it on
 sim:
   site: mall_loop
   rviz: true
@@ -68,40 +66,45 @@ It is checked like the robot profile: a key that names no launch argument (in `s
 of `sim`) or a value of the wrong type stops the launch. `sim` takes the top-level keys it
 declares too, except `site`, `sites_dir` and `fiducials`: there the simulator defaults win, so the
 simulator never loads the real robot's site or writes its sites directory. Only the `sim:` block
-changes those. Keyword arguments of the launch call change the declared defaults as well, for
-example `robot('my_robot_bringup', log_level='debug')`; a keyword that names no argument of that
-launch stops it with the list of arguments.
+changes those. The folder is read when the launch runs, so `--show-args` shows the defaults of
+`Options`, not the folder's. A launch file of its own can call `robot(config, **defaults)` or
+`sim(config, **defaults)`: `config` is the default of `config:=` and the keywords change the
+declared defaults, for example `robot('/robots/acme', log_level='debug')`; a keyword that names
+no argument of that launch stops it with the list of arguments.
 
 Precedence, first wins: the command line, a set environment variable (`robot` only; a variable
-that is set but empty counts as unset), a keyword argument, `config/bringup.yaml`, the field
-default of `Options`. The product's `package.xml` declares only
-`<exec_depend>dharma_bringup</exec_depend>`: `dharma_bringup` declares the stack packages it starts.
+that is set but empty counts as unset), a keyword argument, `bringup.yaml`, the folder's `sites/`
+(`sites_dir` only), the field default of `Options`.
 
 | Module                           |                                                                              |
 | -------------------------------- | ---------------------------------------------------------------------------- |
-| `dharma_bringup/launch.py`       | `robot(package, **defaults)` and `sim(package, **defaults)`                  |
+| `dharma_bringup/launch.py`       | `robot(config, **defaults)` and `sim(config, **defaults)`                    |
 | `dharma_bringup/stack.py`        | `Options` and the composition: package launches, arguments, nodes they start |
 | `dharma_bringup/bringup.py`      | argument validation, the robot file check, parameter file merging            |
 | `dharma_bringup/launch_utils.py` | the launch actions shared by `robot()` and `sim()`                           |
-| `dharma_bringup/product.py`      | the product's `config/bringup.yaml`: argument defaults, checked              |
+| `dharma_bringup/product.py`      | the folder's `bringup.yaml`: argument defaults, checked                      |
+| `dharma_bringup/folder.py`       | the robot config folder: `config:=`, its files and `sites/`                  |
+| `dharma_bringup/check.py`        | `check_folder()`: a robot config folder against the built stack              |
 | `dharma_bringup/driver.py`       | the driver namespace and topics of the robot file as the launch uses them    |
 | `dharma_bringup/params.py`       | parameter file mappings: dotted names, merging, node section names           |
 | `dharma_bringup/wiring.py`       | package parameters derived from the robot file and the estimator preset      |
-| `dharma_bringup/testing.py`      | helpers for a product's tests: overrides that restate a package default      |
+| `dharma_bringup/testing.py`      | overrides that restate a package default (`check.py` uses them)              |
 
 ## Arguments
 
 ```bash
-ros2 launch my_robot_bringup robot.launch.py                                   # the stack
-ros2 launch my_robot_bringup robot.launch.py robot_driver:=my_driver site:=lobby
-ros2 launch my_robot_bringup robot.launch.py site:=lobby start_mapping:=true   # map a new site
-ros2 launch my_robot_bringup sim.launch.py rviz:=true scenario:=person_crossing
+ros2 launch dharma_bringup robot.launch.py config:=<folder>                     # the stack
+ros2 launch dharma_bringup robot.launch.py config:=<folder> robot_driver:=my_driver site:=lobby
+ros2 launch dharma_bringup robot.launch.py config:=<folder> site:=lobby start_mapping:=true
+ros2 launch dharma_bringup sim.launch.py config:=<folder> rviz:=true scenario:=person_crossing
+ros2 launch dharma_bringup robot.launch.py --show-args                          # every argument
 ```
 
 | Argument                       | Default (env)                                                        |                                                                                                                                             |
 | ------------------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `robot_params`                 | `config/robot.yaml`; `sim`: dharma_sim's `config/robot.yaml`         | robot file (profile, driver, sensors, odometry); `sim` without it runs on dharma_sim's simulated robot                                      |
-| `params_file`                  |                                                                      | parameters on top of `config/stack.yaml`                                                                                                    |
+| `config`                       | (`DHARMA_ROBOT_CONFIG`)                                              | the robot config folder (above)                                                                                                             |
+| `robot_params`                 | the folder's `robot.yaml`; `sim`: dharma_sim's `config/robot.yaml`   | robot file (profile, driver, sensors, odometry); `sim` without it runs on dharma_sim's simulated robot                                      |
+| `params_file`                  |                                                                      | parameters on top of the folder's `stack.yaml`                                                                                              |
 | `use_sim_time` / `log_level`   | / `info`                                                             |                                                                                                                                             |
 | `robot_ns`                     | (`ROBOT_NS`)                                                         | driver namespace; empty: `robot.driver.namespace` of the robot file. Set, it replaces that namespace (relative driver topics move with it)  |
 | `stack_ns`                     | (`STACK_NS`)                                                         | namespace of every stack node and the simulator, `/<stack_ns>/<node>`; empty: the root. The driver keeps `robot_ns`                         |
@@ -109,7 +112,7 @@ ros2 launch my_robot_bringup sim.launch.py rviz:=true scenario:=person_crossing
 | `odometry`                     | (`ODOMETRY`)                                                         | a method of dharma_odometry's registry (`fast_lio`, `external`, ...; `robot` only); empty: `robot.odometry.method` of the robot file        |
 | `site` / `sites_dir`           | (`SITE`, `SITES_DIR`); `sim`: `mall_loop` / dharma_sim's `SITES_DIR` | empty: from the parameter files (or the last site); `sites_dir` reaches localization, mapping, navigation and the simulator as one argument |
 | `start_mapping`                | `false`                                                              | map `site` from the start when it is new (odometry keeps its map)                                                                           |
-| `fiducials`                    | `false`                                                              | camera throttle + tag detector; a product with tags turns it on in `config/bringup.yaml`, health then expects the detector                  |
+| `fiducials`                    | `false`                                                              | camera throttle + tag detector; a robot with tags turns it on in `bringup.yaml`, health then expects the detector                           |
 | `fiducials_detector`           | `aruco`                                                              | `aruco`: dharma_perception `aruco_detector_node`, markers from `site/tags`; `apriltag`: apriltag_ros                                        |
 | `camera_image` / `camera_info` |                                                                      | empty: the perception defaults                                                                                                              |
 | `health`                       | `true`                                                               | start the health monitor                                                                                                                    |
@@ -118,8 +121,8 @@ ros2 launch my_robot_bringup sim.launch.py rviz:=true scenario:=person_crossing
 
 The environment variables are read by `robot` only; `sim` ignores them. Each default and
 description is defined once, as a field of `dharma_bringup.stack.Options`: the launch arguments
-are generated from it. The defaults shown are those of `Options`; the product's
-`config/bringup.yaml` changes them for that product.
+are generated from it. The defaults shown are those of `Options`; the folder's
+`bringup.yaml` changes them for that robot.
 
 ## What the launch does
 
@@ -132,12 +135,13 @@ are generated from it. The defaults shown are those of `Options`; the product's
    the robot side). A field that must be measured on the robot (`base_height`, the footprint and
    the limits, `dharma_utils.robot.MEASURED`) and is missing from the robot file stops the launch
    too; the error names every missing one. `sim` without `robot_params` reads dharma_sim's
-   simulated robot, which sets them all, so the simulator runs before the product's robot is
-   measured. A product package that is not built stops the launch with the command that builds it.
-2. Merges the product's `config/stack.yaml` (in `sim` then dharma_sim's `config/stack.yaml`, the
+   simulated robot, which sets them all, so the simulator runs before the robot is
+   measured. A package named as `config` that is not built stops the launch with the command that
+   builds it.
+2. Merges the folder's `stack.yaml` (in `sim` then dharma_sim's `config/stack.yaml`, the
    simulated robot's PointCloud2 input, health sensors and dock, the estimator names derived
-   from the simulator's outputs (`launch.sim_estimator()`, see 4), and the product's
-   `config/sim.yaml`) and `params_file` into one parameter file (later wins, parameter by
+   from the simulator's outputs (`launch.sim_estimator()`, see 4), and the folder's
+   `sim.yaml`) and `params_file` into one parameter file (later wins, parameter by
    parameter; a dotted name such as `goal.distance` and the same name nested under `goal:` are
    one parameter, written once, nested; a section keyed `/**/<node>` or `/<node>` counts as `<node>`, and the written file
    keys it `/**/<node>` so that it reaches the node under any namespace. Foxy's rcl skips
@@ -164,14 +168,14 @@ are generated from it. The defaults shown are those of `Options`; the product's
    relative estimator outputs and IMU are remapped to their absolute names, as a real robot
    publishes them. The bringup names none of them itself: `launch.sim_outputs()` asks dharma_sim
    (`dharma_sim.core.interfaces.interfaces()`) with the files the simulator node gets (its
-   `config/sim.yaml`, the robot file, the merged stack file with the product's `sim.yaml`), so
+   `config/sim.yaml`, the robot file, the merged stack file with the folder's `sim.yaml`), so
    `robot.odometry.topic`, `cloud_topic` and the described IMU win, and a renamed simulator
    parameter (`imu_topic`, `lio_topic`, `lio_cloud_topic`) is followed.
    From the same answer the stack nodes get the estimator names (`odometry_monitor_node`
    `odom_topic` and `imu_topic`, `localization_node` `lio_odom_frame`, `lio_body_frame`,
    `imu_frame`, `leveling.imu_topic`, `scan_match.cloud_topic`, `grid_mapper_node`
    `cloud_topic`, `lidar_sector_node` `input.pointcloud_topic`), the topics absolute, so a
-   product's `sim.yaml` restates none of them; a value it sets still wins.
+   robot's `sim.yaml` restates none of them; a value it sets still wins.
    Health's `sensors.topics` entries for those outputs (dharma_sim's `config/stack.yaml` names
    them relative) are written absolute too, so health watches the topics where the simulator
    publishes them. dharma_rviz's layout is relative, so RViz shows the
@@ -188,7 +192,7 @@ are generated from it. The defaults shown are those of `Options`; the product's
    publishes, and health watches no battery.
 
 6. Derives the package parameters from the robot file (`robot` only; `sim` keeps dharma_sim's
-   `config/stack.yaml` and the product's `config/sim.yaml`). It loads the preset of the estimator
+   `config/stack.yaml` and the folder's `sim.yaml`). It loads the preset of the estimator
    that `robot.odometry.method` names (or the `odometry` argument), the file the method's
    descriptor names (dharma_odometry's method registry; FAST-LIO:
    `dharma_odometry/config/presets/fast_lio.yaml`), puts its `/**` values under the robot file (the
@@ -196,7 +200,7 @@ are generated from it. The defaults shown are those of `Options`; the product's
    publishes. The derived parameters sit below the stack file and
    `params_file`, the preset's node sections below those: a file that sets a derived parameter
    wins, and the launch warns with its name. Health's `sensors.topics` and `degradation.rules` are
-   united with the product's lists by topic or rule pattern (the product's entry wins); a stack
+   united with the folder's lists by topic or rule pattern (the folder's entry wins); a stack
    file without `degradation.rules` keeps the package's rules without its sensor rules. The launch
    stops when the description does not fit the preset (another number of `odometry.lidars`, no IMU
    for a preset that needs one, a LiDAR `type` other than the preset's while `odometry.params_file`
@@ -230,11 +234,18 @@ A robot driver package provides `launch/bringup.launch.py` (or the file named) a
 `namespace` (always passed, also when it is empty); it publishes the topics of `robot.driver`,
 the LiDAR and IMU of `robot.sensors` and the URDF TF, and subscribes the command topic.
 
-The tests that need the whole stack (node names against each package, shipped overrides) live in
-the product, not here: the tests of this package use stub packages (`test/product` is a stub
-product).
+Most tests of this package use stub packages (`test/product` is a stub product, served as a
+package share). The tests that need the whole stack run against the hub's `robots/example`:
+`test/ros/test_example_folder.py` (the launch files, node names of the composition against each
+package, the folder check, overrides that restate a default, docking on the simulator),
+`test/ros/test_example_vendor.py` (the robot file names no vendor package, every `# required`
+field stops the robot launch) and `test/ros/test_sim_bringup.py`, which runs
+`sim.launch.py config:=robots/example rviz:=false` once (HOME, ROS logs and sites in a temporary
+directory, on the caller's `ROS_DOMAIN_ID`) and waits, at most 40 s per check, for every node, the
+odometry, localization with TF map -> odom -> base_link, a sector scan, health not `ERROR` and
+the mux on the driver's cmd_vel. Without the hub (a copy of `src/dharma`) or dharma_sim they skip.
 
-`dharma_bringup.testing` holds the pure helpers those product tests call.
+`dharma_bringup.testing` holds the pure helpers `check.py` calls.
 `package_defaults(entry, files)` turns one `dharma.console` entry point (`nodes()`) and its loaded
 default parameter files into the default of every parameter of its nodes (the package file wins
 over the configuration field). `restated(overrides, defaults, allowed)` returns `node:parameter`
@@ -280,8 +291,7 @@ Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one folder per pa
 [rviz](../../tools/dharma_rviz) ·
 [sim](../../tools/dharma_sim).
 
-A robot product carries a Dharma release in its `src/dharma` (`scripts/update_stack.sh <tag>`)
-and passes its robot and site values in its own parameter files, on top of the package defaults
-in `config/`. Releases follow SemVer, see [CHANGELOG.md](CHANGELOG.md).
+A robot runs a Dharma release (a checkout of a hub tag) with its own config folder,
+whose files go on top of the package defaults in `config/`. Releases follow SemVer, see [CHANGELOG.md](CHANGELOG.md).
 
 dharma_bringup is released under the [Apache License 2.0](LICENSE).

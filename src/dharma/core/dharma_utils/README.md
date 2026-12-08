@@ -76,7 +76,7 @@ robot. A node that moves the robot should declare the profile with
 follower and docking in `dharma_navigation` are to follow). It raises `ConfigError` naming every
 one of these fields that the robot parameters did not set, so an empty `robot.yaml` stops it at
 start. A value equal to the default counts as set, so a `robot.yaml` that still carries the
-template's placeholder values passes the check: keep the measured fields out of a template until
+example's placeholder values passes the check: keep the measured fields out of an example until
 someone measures them. Nodes that only display, plan or map call
 `declare_robot()` and run on the placeholders. Outside a node, `RobotProfile.given` holds the
 fields the parameters set (`None` when the origin is unknown, for example a profile built in a
@@ -445,7 +445,7 @@ Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one folder per pa
 [rviz](../../tools/dharma_rviz) ·
 [sim](../../tools/dharma_sim).
 
-A robot product carries a Dharma release in its `src/dharma` (`scripts/update_stack.sh <tag>`)
+A robot runs a Dharma release (a checkout of a hub tag) with its own config folder
 and builds its nodes and launch files on these helpers. Releases follow SemVer, see
 [CHANGELOG.md](CHANGELOG.md).
 

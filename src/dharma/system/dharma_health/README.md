@@ -70,8 +70,8 @@ The control mux scales every command by `speed_scale` with `use_health_limit: tr
   from the report and is watched again when it returns. The `odom->base` chain must stay
   fresh whatever its edges are called: a transform older than `tf.max_age_sec` is a warning.
 - **Stale odometry.** The node watches one `nav_msgs/Odometry` topic: `odometry.topic`, else
-  `robot.odometry.topic`, else the driver's `odom` from `robot.driver`. The Dharma template
-  sets neither of the first two, so there the check watches the driver's odometry
+  `robot.odometry.topic`, else the driver's `odom` from `robot.driver`. The hub's example
+  robot (`robots/example`) sets neither of the first two, so there the check watches the driver's odometry
   (`/robot/odom`), not the estimator's `/Odometry`; set `odometry.topic` to watch another one.
   It measures the time since the last message arrived, not the header stamp, so a source on
   its own clock is not mistaken for a silent one. Silent longer than `odometry.stale_warn_sec`
@@ -81,8 +81,8 @@ The control mux scales every command by `speed_scale` with `use_health_limit: tr
   `robot.odometry.mode: topic` does localization also report `UNCERTAIN` when its odometry
   topic goes silent (`state:localization`); in modes `bridge` and `tf` it does not.
 - **Clock.** `clock:ntp` is off by default; a robot turns it on with `clock.enabled: true` (the
-  Dharma template's `config/stack.yaml` does, its `sim.yaml` does not). It needs chrony, which
-  the template's `scripts/setup.sh install timesync` installs, together with PTP for the LiDAR
+  hub's `robots/example/stack.yaml` does, its `sim.yaml` does not). It needs chrony, which
+  the hub's `scripts/setup.sh install timesync` installs, together with PTP for the LiDAR
   (`install ptp`): [time synchronisation](https://github.com/DarmawanRobotics/Dharma/blob/main/docs/guide/Troubleshooting.md#time-synchronisation).
 - **Thermal zones** are read only when their type matches `system.thermal_zones` (CPU, GPU, Tj,
   x86 package): some Jetson zones report bogus values (PMIC-Die at 100 °C). Readings outside
@@ -113,7 +113,7 @@ sensor is watched by default. The Dharma bringup (dharma_bringup) derives `senso
 the `sensor:<topic>=0.5` rules from the robot description: every LiDAR at half its `rate_hz`,
 and the odometry at 0.8 of its `rate_hz` (not watched while `robot.odometry.rate_hz` is 0). It
 also watches the driver battery (`<battery_topic>:0.5:0`, no rule) unless the robot has none.
-The template's `config/stack.yaml` lists none of these. When no watched topic would lower the
+The example's `stack.yaml` (`robots/example`) lists none of these. When no watched topic would lower the
 speed while late (no topic at all, or only topics without a `sensor:<topic>` rule below 1, such
 as the driver battery), the node logs a warning at start-up and reports `sensor:none` as a
 warning. That warning never lowers the speed: no `degradation.rules` entry (not even `sensor:*`
@@ -240,7 +240,7 @@ Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one folder per pa
 [rviz](../../tools/dharma_rviz) ·
 [sim](../../tools/dharma_sim).
 
-A robot product carries a Dharma release in its `src/dharma` (`scripts/update_stack.sh <tag>`)
+A robot runs a Dharma release (a checkout of a hub tag) with its own config folder
 and passes its robot and site values in its own parameter files, on top of the package defaults
 in `config/`. Releases follow SemVer, see [CHANGELOG.md](CHANGELOG.md).
 

@@ -21,7 +21,7 @@
         map: map
         odom: odom
         base: base_link
-      # The robot's inputs (the template's robot file). A stub share has no estimator preset, so
+      # The robot's inputs (robots/example/robot.yaml). A stub share has no estimator preset, so
       # the file writes what FAST-LIO publishes (dharma_odometry/config/presets/fast_lio.yaml).
       driver:
         namespace: robot

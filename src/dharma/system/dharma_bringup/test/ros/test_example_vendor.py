@@ -1,10 +1,11 @@
-"""The template's robot file names no vendor: robot.launch.py needs nothing of src/external."""
+"""The example's robot file names no vendor: robot.launch.py needs nothing of src/external."""
 
 from __future__ import annotations
 
 from pathlib import Path
 import re
 
+from example import EXAMPLE, example
 import pytest
 import yaml
 
@@ -12,9 +13,6 @@ from dharma_bringup import bringup, stack
 from dharma_utils.config import dotted
 from dharma_utils.robot import MEASURED
 
-ROOT = Path(__file__).resolve().parents[2]
-PACKAGE = ROOT.name
-ROBOT_FILE = ROOT / 'config' / 'robot.yaml'
 VENDOR = ('fast_lio', 'livox_ros_driver2')  # the packages of external.repos
 OUTER = ('/**', 'ros__parameters', 'robot')  # the keys above the robot block
 FILLED = {
@@ -24,14 +22,16 @@ FILLED = {
     'world_frame': 'odom_est',
     'body_frame': 'body',
 }
-# init_project.py renames robot_bringup and leaves the hub-only script out of a product
-TEMPLATE = (ROOT.parents[1] / 'scripts' / 'init_project.py').is_file()
-template_only = pytest.mark.skipif(not TEMPLATE, reason='the template only')
+
+
+def robot_yaml() -> Path:
+    """Return the example's robot file (skip without the hub's robots/example)."""
+    return example() / 'robot.yaml'
 
 
 def robot() -> dict:
-    """Return the robot block of the template's robot file."""
-    return yaml.safe_load(ROBOT_FILE.read_text())['/**']['ros__parameters']['robot']
+    """Return the robot block of the example's robot file."""
+    return yaml.safe_load(robot_yaml().read_text())['/**']['ros__parameters']['robot']
 
 
 def put(block: dict, name: str, value) -> None:
@@ -43,7 +43,7 @@ def put(block: dict, name: str, value) -> None:
 
 
 def robot_file(tmp_path: Path, values: dict) -> str:
-    """Return the template's robot file, measured, with values (dotted names) written in."""
+    """Return the example's robot file, measured, with values (dotted names) written in."""
     block = robot()
     for name in MEASURED:
         put(block, name, 0.3)
@@ -55,9 +55,12 @@ def robot_file(tmp_path: Path, values: dict) -> str:
 
 
 def required() -> list[str]:
-    """Return the dotted names the template's robot file marks '# required' (empty values)."""
+    """Return the dotted names the example's robot file marks '# required' (empty values)."""
     names, parents = [], []
-    for line in ROBOT_FILE.read_text().splitlines():
+    path = EXAMPLE / 'robot.yaml'  # read at collection: example() would skip the module
+    if not path.is_file():  # collected without the hub: the parametrized tests skip
+        return ['']
+    for line in path.read_text().splitlines():
         match = re.match(r'^( *)(\w+):(.*)$', line)
         if not match:
             continue
@@ -83,7 +86,7 @@ def launch(monkeypatch, robot_params: str) -> tuple[stack.Options, list[str]]:
         looked_up.append(package)
         if package in VENDOR:
             raise bringup.BringupError(f'package {package!r} is not built in this workspace')
-        return str(ROOT.joinpath(*parts)) if package == PACKAGE else installed(package, *parts)
+        return installed(package, *parts)
 
     def spy(*args, **kwargs):
         result = resolve_(*args, **kwargs)
@@ -96,34 +99,31 @@ def launch(monkeypatch, robot_params: str) -> tuple[stack.Options, list[str]]:
         monkeypatch.delenv(variable, raising=False)
     context = LaunchContext()
     context.launch_configurations.update({'robot_params': robot_params, 'health': 'false'})
-    for entity in bringup_launch.robot(PACKAGE).entities:  # the arguments, then the setup
+    for entity in bringup_launch.robot(str(example())).entities:  # the arguments, the setup
         entity.visit(context)
     return resolved[0], looked_up
 
 
-@template_only
-def test_the_template_names_no_vendor_and_starts_no_estimator():
+def test_the_example_names_no_vendor_and_starts_no_estimator():
     values = robot()
     lidar = values['sensors']['lidar']['main']
     assert values['odometry']['method'] == 'external'
     assert lidar['type'] == 'pointcloud2'
-    assert [lidar['topic'], lidar['frame']] == ['', '']  # placeholders the product fills
+    assert [lidar['topic'], lidar['frame']] == ['', '']  # placeholders the robot fills
     flat = dotted(values)
     named = [k for k, v in flat.items() if any(w in str(v).lower() for w in ('livox', 'lio'))]
     assert named == []  # the comments may name the opt-in Livox and FAST-LIO, no value does
 
 
-@template_only
-def test_the_template_names_the_lidar_placeholders_it_leaves_empty(monkeypatch, tmp_path):
+def test_the_example_names_the_lidar_placeholders_it_leaves_empty(monkeypatch, tmp_path):
     with pytest.raises(bringup.BringupError) as error:
         launch(monkeypatch, robot_file(tmp_path, {}))
     assert 'lidar.main' in str(error.value)
     assert 'topic' in str(error.value) and 'frame' in str(error.value)
 
 
-@template_only
 @pytest.mark.parametrize('name', required())
-def test_a_field_the_template_marks_required_stops_the_launch_when_empty(
+def test_a_field_the_example_marks_required_stops_the_launch_when_empty(
     monkeypatch, tmp_path, name
 ):
     others = {n: FILLED[n.rsplit('.', 1)[1]] for n in required() if n != name}
@@ -132,8 +132,7 @@ def test_a_field_the_template_marks_required_stops_the_launch_when_empty(
     assert name.rsplit('.', 1)[1] in str(error.value)
 
 
-@template_only
-def test_the_template_names_the_odometry_fields_robot_launch_requires():
+def test_the_example_names_the_odometry_fields_robot_launch_requires():
     assert set(required()) >= {
         'odometry.rate_hz',
         'odometry.world_frame',
@@ -143,8 +142,7 @@ def test_the_template_names_the_odometry_fields_robot_launch_requires():
     assert robot()['odometry']['watch'] is True  # the opt-out is explicit, never the default
 
 
-@template_only
-def test_the_template_with_only_the_lidar_stops_at_the_unwatched_odometry(monkeypatch, tmp_path):
+def test_the_example_with_only_the_lidar_stops_at_the_unwatched_odometry(monkeypatch, tmp_path):
     lidar = {'sensors.lidar.main.topic': '/points', 'sensors.lidar.main.frame': 'lidar'}
     with pytest.raises(bringup.BringupError) as error:
         launch(monkeypatch, robot_file(tmp_path, lidar))
@@ -153,8 +151,7 @@ def test_the_template_with_only_the_lidar_stops_at_the_unwatched_odometry(monkey
     assert 'robot.odometry.watch: false' in text
 
 
-@template_only
-def test_the_template_runs_unwatched_only_when_the_robot_file_says_so(monkeypatch, tmp_path):
+def test_the_example_runs_unwatched_only_when_the_robot_file_says_so(monkeypatch, tmp_path):
     values = {
         'sensors.lidar.main.topic': '/points',
         'sensors.lidar.main.frame': 'lidar',
@@ -164,8 +161,7 @@ def test_the_template_runs_unwatched_only_when_the_robot_file_says_so(monkeypatc
     assert options.odometry == 'external'
 
 
-@template_only
-def test_the_filled_template_launches_without_the_external_packages(monkeypatch, tmp_path):
+def test_the_filled_example_launches_without_the_external_packages(monkeypatch, tmp_path):
     filled = {
         'sensors.lidar.main.topic': '/points',
         'sensors.lidar.main.frame': 'lidar',

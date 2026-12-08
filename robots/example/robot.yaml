@@ -8,7 +8,7 @@
     robot:
       name: robot # model, for logs
       kinematics: omni # omni: vx, vy, wz (legged, mecanum); diff: vx, wz (max_vy must be 0)
-      # Measure these on the robot and write them in: no value fits every robot, so the template
+      # Measure these on the robot and write them in: no value fits every robot, so the example
       # has none. robot.launch.py does not launch while one of them is missing, and names every
       # missing one (sim.launch.py uses the simulated robot of dharma_sim instead). The three
       # braking values come from the brake test (scripts/brake_test.py,
@@ -40,7 +40,7 @@
         odom_topic: odom
         battery_topic: battery
       # The sensors by name, each with its own section robot.sensors.lidar.<name> /
-      # robot.sensors.imu.<name>. The template names no vendor: write in what this robot's
+      # robot.sensors.imu.<name>. The example names no vendor: write in what this robot's
       # driver publishes. An empty LiDAR topic or frame stops robot.launch.py, naming it. One
       # LiDAR: the stack reads one cloud topic, so none stops robot.launch.py; merge several
       # LiDARs into one topic on the robot side (driver or vendor). A Livox LiDAR:

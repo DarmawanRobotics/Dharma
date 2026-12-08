@@ -1,6 +1,6 @@
 """The whole stack on the simulator: sim.launch.py comes up and its outputs flow end to end."""
 
-# One launch of the product's sim.launch.py, headless, shared by the tests below (in file order).
+# One launch of dharma_bringup's sim.launch.py on robots/example, headless, shared by the tests below (in file order).
 # Each test waits for its condition with a bounded deadline; none sleeps a fixed time. The launch
 # runs in its own session (killed as a group in the teardown) with HOME, the ROS logs and the
 # sites in a temporary directory, on the ROS_DOMAIN_ID the caller gives.
@@ -16,10 +16,9 @@ import signal
 import subprocess
 import time
 
+from example import example
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-PACKAGE = ROOT.name  # robot_bringup until init_project.py renames it
 STARTUP_SEC = 40.0  # the whole stack up and every output seen (about 5 s on a desktop)
 STOP_SEC = 20.0  # SIGINT to the launch, then SIGKILL
 # The stack's own topics (relative: stack_ns is empty in this launch)
@@ -49,15 +48,16 @@ def interfaces() -> dict:
 
     sim_share = installed(stack.SIM[0])
     robot = str(sim_share / 'config' / 'robot.yaml')  # sim.launch.py without robot_params:=
+    installed('dharma_bringup')
     files = [
-        str(installed(PACKAGE) / 'config' / 'stack.yaml'),
+        str(example() / 'stack.yaml'),
         str(sim_share / 'config' / 'stack.yaml'),
-        str(installed(PACKAGE) / 'config' / 'sim.yaml'),
+        str(example() / 'sim.yaml'),
     ]
     profile, _ = bringup.robot_description(robot)
     _, wired = driver.topics('', profile.driver)
     lio, _, _ = product_launch.sim_outputs(robot, bringup.merge_files(files))
-    # every node that always runs on the simulator (docking follows the product's bringup.yaml)
+    # every node that always runs on the simulator (docking follows the folder's bringup.yaml)
     always = stack.Options(odometry='external', fiducials=False, docking=False)
     return {
         'cmd_vel': wired.cmd_vel_topic,
@@ -151,7 +151,10 @@ def sim_stack(tmp_path_factory):
     root = tmp_path_factory.mktemp('sim_bringup')
     log = root / 'launch.log'
     env = {**os.environ, 'HOME': str(root), 'ROS_LOG_DIR': str(root / 'ros_log')}
-    command = ['ros2', 'launch', PACKAGE, 'sim.launch.py', 'rviz:=false', f'sites_dir:={root}']
+    command = [
+        'ros2', 'launch', 'dharma_bringup', 'sim.launch.py', f'config:={example()}',
+        'rviz:=false', f'sites_dir:={root}',
+    ]  # fmt: skip
     with open(log, 'w') as out:
         process = subprocess.Popen(
             command, stdout=out, stderr=subprocess.STDOUT, env=env, start_new_session=True

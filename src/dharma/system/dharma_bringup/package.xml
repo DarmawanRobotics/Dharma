@@ -3,7 +3,7 @@
 <package format="3">
   <name>dharma_bringup</name>
   <version>0.3.0</version>
-  <description>The composition of the Dharma stack: one launch for every product.</description>
+  <description>The composition of the Dharma stack: one launch for every robot config folder.</description>
   <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
   <license>Apache-2.0</license>
   <url type="repository">https://github.com/DarmawanRobotics/Dharma</url>
@@ -25,6 +25,12 @@
   <test_depend>python3-pytest</test_depend>
   <test_depend>rcl_interfaces</test_depend>
   <test_depend>rclpy</test_depend>
+  <test_depend>dharma_interfaces</test_depend>
+  <test_depend>geometry_msgs</test_depend>
+  <test_depend>nav_msgs</test_depend>
+  <test_depend>ros2launch</test_depend>
+  <test_depend condition="$ROS_DISTRO != foxy">tf2_ros_py</test_depend>
+  <test_depend condition="$ROS_DISTRO == foxy">tf2_ros</test_depend>
 
   <export>
     <build_type>ament_python</build_type>

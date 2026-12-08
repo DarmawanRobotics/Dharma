@@ -1,4 +1,4 @@
-# The stack overrides of a stub product (the template's config/stack.yaml, shortened).
+# The stack overrides of a stub product (robots/example/stack.yaml, shortened).
 /**/control_mux_node:
   ros__parameters:
     use_health_limit: true

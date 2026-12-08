@@ -5,6 +5,35 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- **BREAKING** The robot config folder (CLEANUP T1): `launch/robot.launch.py` and
+  `launch/sim.launch.py` of this package take `config:=<folder>` (default: the variable
+  `DHARMA_ROBOT_CONFIG`), a folder with `robot.yaml`, `bringup.yaml`, `stack.yaml`, `sim.yaml`
+  and `sites/` (all but `robot.yaml` optional; `sim` runs without a folder). `sites/` is the
+  default `sites_dir` of `robot` when the folder has one. `robot(config='', **defaults)` and
+  `sim(config='', **defaults)` take the folder as the default of `config:=`;
+  `launch_utils.resolve()` and `merged_files()` take the folder instead of a package. The folder's
+  `bringup.yaml` is read when the launch runs (before: when the description was built), so
+  `--show-args` shows the defaults of `Options`; the precedence is unchanged. New module
+  `folder.py` (`config_folder`, `config_file`, `config_sites`, `robot_file`, which replaces
+  `launch_utils.default_robot_params`).
+- `check.py`: `check_folder(path, strict=False)` returns the problems of a robot config folder
+  against the built stack (the robot file as the launch reads it, `bringup.yaml`, node sections
+  that name no node, overrides that restate a package default, retired tag and docking
+  parameters, docking on the simulator without a charging confirmation); `pending(path)` lists
+  the fields still to be measured or named, which `strict=True` counts as problems.
+- The tests of the former template package `robot_bringup` run here against the hub's
+  `robots/example` (`test_example_folder.py`, `test_example_vendor.py`, `test_sim_bringup.py`),
+  with every guard they had; `test_config_folder.py` covers `config:=`.
+
+### Migration
+
+- A product made from the former template keeps working: `robot('my_robot_bringup')` still reads
+  that package's share `config/` (a name without `/` that is no folder is a package). To move,
+  copy its `config/*.yaml` into a folder and run
+  `ros2 launch dharma_bringup robot.launch.py config:=<folder>`.
+
 ### Changed
 
 - README: the Dharma section lists every part of the stack, as the other packages' READMEs do.

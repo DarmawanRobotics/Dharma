@@ -1,4 +1,4 @@
-# The simulator overrides of a stub product (the template's config/sim.yaml, shortened).
+# The simulator overrides of a stub product (robots/example/sim.yaml, shortened).
 /**/lidar_sector_node:
   ros__parameters:
     input:

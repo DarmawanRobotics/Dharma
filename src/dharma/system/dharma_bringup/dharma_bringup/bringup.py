@@ -40,7 +40,7 @@ DROPPED_BRINGUP_KEYS = {
 }
 TRUE_WORDS = ('1', 'true', 'yes', 'on')
 FALSE_WORDS = ('0', 'false', 'no', 'off')
-flatten = dotted  # the name the robot_bringup tests of existing products call
+flatten = dotted  # the name the tests of products made from the former template call
 
 
 class BringupError(ValueError):
