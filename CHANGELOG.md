@@ -47,9 +47,8 @@ versions follow [SemVer](https://semver.org).
 - `experiments/common/stack.py` finds the packages in `$DHARMA_SRC` and the layer folders of
   `src/dharma` only, no longer in a flat `src/dharma` or next to the hub (the layouts of the
   separate repositories).
-- The READMEs of dharma_utils, dharma_interfaces and dharma_bringup list every part of the stack
-  in their Dharma section (control included), like the other packages; dharma_rviz lists them in
-  the same order.
+- Every package README lists the same fourteen parts of the stack in its Dharma section, in one
+  order (control, bringup and bridge included).
 - The nine package `docs/README.md` files (dharma_localization, dharma_mapping, dharma_odometry,
   dharma_navigation, dharma_perception, dharma_bridge, dharma_health, dharma_rviz, dharma_sim) are
   removed. They repeated the package README; what only they said (the code layout, where

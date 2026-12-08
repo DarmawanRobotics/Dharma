@@ -42,7 +42,7 @@ module other than `compat.py` reads an underscore name it does not define itself
 
 | Module    |                                                                                                                                                                                                                                                                                                                   |
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `math`    | angles, quaternions (x, y, z, w), SE(3) 4x4 transforms, `Pose2D` (SE(2), compose with `@`), filters (`Ema`, `SlewLimiter`, `RateMeter`, `Cusum`), `clamp` (NaN-safe), chi-square gates, `default_rng` / `default_rngs` (numpy 1.14+)                                                                      |
+| `math`    | angles, quaternions (x, y, z, w), SE(3) 4x4 transforms, `Pose2D` (SE(2), compose with `@`), filters (`Ema`, `SlewLimiter`, `RateMeter`, `Cusum`), `clamp` (NaN-safe), chi-square gates, `default_rng` / `default_rngs` (numpy 1.14+)                                                                              |
 | `config`  | configuration as frozen dataclasses: `param(default, doc=, unit=, min=, max=, choices=, live=)`, `nested(...)`, `build()` validates and raises `ConfigError`, `dotted()` writes nested parameters as dotted names                                                                                                 |
 | `robot`   | `RobotProfile`: kinematics, base height, footprint, motion limits, frames, sensor names, odometry source and driver topics, shared by every node as the `robot.*` parameters, read at start and read-only afterwards; `robot.sensors`: one section per LiDAR and IMU (see Robot description)                      |
 | `safety`  | one braking model `d = v t_r + v^2 / 2a`, speed and separation with a walking person (ISO/TS 15066: `protective_distance`, `separation_speed`), the exact swept footprint along any direction (`swept_clearance`) and around a rotation (`rotation_room`), `SectorScan` semantics (blocked sectors are obstacles) |
@@ -440,6 +440,8 @@ Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one folder per pa
 [control](../../navigation/dharma_control) ·
 [health](../../system/dharma_health) ·
 [console](../../system/dharma_console) ·
+[bringup](../../system/dharma_bringup) ·
+[bridge](../../system/dharma_bridge) ·
 [rviz](../../tools/dharma_rviz) ·
 [sim](../../tools/dharma_sim).
 
