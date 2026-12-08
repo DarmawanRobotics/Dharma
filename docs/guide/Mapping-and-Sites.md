@@ -98,7 +98,12 @@ ros2 service call /site/set_charging_point dharma_interfaces/srv/SetChargingPoin
 
 The site manager writes `<site>/charging_point.json` (`x`, `y`, `yaw`, `frame: map`, `marked`)
 and publishes it in `site/status`. Marking again replaces it; a mapping reset archives it with
-the map, because a new map has a new frame.
+the map, because a new map has a new frame. The app's `mark_dock` is refused while docking
+reports the robot on or at the dock (its program runs, docked, leaving, or a `charge_state`
+other than `idle`): the point is in front of the dock, not on it. Like the routes, the point is
+a pose in the map frame: on a site without tags that localizes with `assume_start_origin` the
+map starts where the robot boots, so the point holds only while the robot boots at the same
+place (mark it again after a boot elsewhere or `assume_origin`).
 
 ## Teach a route
 

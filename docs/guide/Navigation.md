@@ -172,10 +172,13 @@ UNDOCKING: hooks.stop_charge ─► the robot reports charge_state idle ─► I
 3. **Program**: call `hooks.start_charge` (S10: `/s10/dock`), then send **nothing**, not even a
    zero: the robot's program moves it onto the charger, and docking_node only follows the
    driver's `charge_state` until it reports `charging` (DOCKED), or fails on a timeout or an
-   `error`. A robot without a charging command (the M20) has no `start_charge` hook and is
-   DOCKED once aligned.
+   `error`. The word decides, not a battery that reports charging or full. A robot without a
+   charging command (the M20) has no `start_charge` hook and is DOCKED once aligned.
 4. **Undock** (`docking/undock`, the app's **Undock**): call `hooks.stop_charge` (S10:
-   `/s10/undock`), then wait, again without a command, until `charge_state` is `idle`.
+   `/s10/undock`), then wait, again without a command, until `charge_state` is `idle`. It is
+   never refused for Dharma's e-stop, which does not stop the robot's own program: during the
+   program `docking/undock` is the way to stop it. Without `stop_charge` hooks and without a
+   `charge_state` (the M20) the robot is undocked at once.
 
 `docking/cancel` stops going and aligning; it never interrupts the robot's program (use
 `docking/undock`). A program started outside Dharma, or running when docking_node starts, is

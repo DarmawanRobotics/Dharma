@@ -488,12 +488,17 @@ the site's dock tag when it declares one and the charging point otherwise. The s
     the driver's \code{charge_state} (Driver Contract): \code{DOCKED} on \code{charging},
     \code{FAILED} when it stays \code{idle} for \param{charging_point.program_start_sec}, falls
     back to \code{idle}, reports \code{error} for \param{charging_point.error_timeout_sec}, or
-    no charging is reported within \param{charging_point.program_timeout_sec}. Without a
+    no charging is reported within \param{charging_point.program_timeout_sec}. The word decides:
+    a battery that reports charging or full counts only without a \code{charge_state}. A failed
+    answer of the hooks fails unless \code{charge_state} has already left \code{idle}. Without a
     \param{hooks.start_charge} service (a robot without a charging command) the robot is
     \code{DOCKED} once aligned.
   \item \textbf{Undocking} runs \param{hooks.stop_charge} (S10: \code{/s10/undock}) and waits,
     again without a command, until \code{charge_state} is \code{idle};
-    \param{charging_point.undock_distance} above 0 then backs straight away.
+    \param{charging_point.undock_distance} above 0 then backs straight away. It is never refused
+    for Dharma's e-stop, which does not stop the robot's own program (the back-off fails on it);
+    without \param{hooks.stop_charge} and without a \code{charge_state} the robot is undocked at
+    once.
 \end{enumerate}
 
 \topic{docking/cancel} stops going and aligning but never the robot's program, which only
