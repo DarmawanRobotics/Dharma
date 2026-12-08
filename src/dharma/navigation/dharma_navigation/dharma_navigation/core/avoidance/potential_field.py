@@ -9,6 +9,7 @@ import numpy as np
 
 from dharma_navigation.core.avoidance.base import POLICIES, AvoidanceOut, AvoidancePolicy
 from dharma_utils.config import param
+from dharma_utils.math import clamp_abs
 
 MIN_RANGE = 0.05
 
@@ -39,7 +40,7 @@ class PotentialFieldAvoidance(AvoidancePolicy):
         fy = -float((magnitude * np.sin(angles[near])).sum())
         cone = self.in_cone(angles)
         frontal = float(self.danger(ranges)[cone].max()) if cone.any() else 0.0
-        lateral = max(-cfg.max_lateral, min(cfg.max_lateral, cfg.lateral_gain * fy))
+        lateral = clamp_abs(cfg.lateral_gain * fy, cfg.max_lateral)
         return AvoidanceOut(
             heading_offset=cfg.steering_gain * math.atan(fy),
             lateral_bias=lateral,

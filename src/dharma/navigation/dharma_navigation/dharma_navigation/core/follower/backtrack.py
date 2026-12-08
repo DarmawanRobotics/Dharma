@@ -11,7 +11,7 @@ import numpy as np
 from dharma_navigation.core.config.shift import BacktrackConfig
 from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.core.follower.state import FollowerState, Inputs
-from dharma_utils.math import Pose2D, angle_diff
+from dharma_utils.math import Pose2D, angle_diff, clamp_abs
 
 S = FollowerState
 SPACING_M = 0.05  # trail poses at least this far apart
@@ -137,10 +137,10 @@ class WayBack:
         if reach < 1e-6:
             return Command()
         if strafes:
-            wz = _clamp(config.kp_yaw * angle_diff(yaw, pose.yaw), top)
+            wz = clamp_abs(config.kp_yaw * angle_diff(yaw, pose.yaw), top)
             return Command(v * local[0] / reach, v * local[1] / reach, wz)
         curvature = 2.0 * local[1] / (reach * reach)  # pure pursuit, driven backward
-        return Command(-v, 0.0, _clamp(-v * curvature, top))
+        return Command(-v, 0.0, clamp_abs(-v * curvature, top))
 
 
 class StuckWatch:
@@ -279,7 +279,3 @@ def _between(a: Pose2D, b: Pose2D, t: float) -> Pose2D:
     return Pose2D(
         a.x + t * (b.x - a.x), a.y + t * (b.y - a.y), a.yaw + t * angle_diff(b.yaw, a.yaw)
     )
-
-
-def _clamp(value: float, limit: float) -> float:
-    return max(-limit, min(limit, value))

@@ -78,7 +78,7 @@ class MotionGuard:
     def sweeps(self, command: Command, points: np.ndarray) -> bool:
         """Return True when the body, braking from command on its arc, enters an unseen point."""
         lim, fp = self.robot.limits, self.robot.footprint
-        speed, turn = math.hypot(command.vx, command.vy), abs(command.wz)
+        speed, turn = command.speed, abs(command.wz)
         if len(points) == 0 or (speed <= 1e-6 and turn <= 1e-6):
             return False
         # braking keeps the curvature: the slower of the two stops sets the extent of the arc
@@ -102,7 +102,7 @@ class MotionGuard:
         if unseen is not None and self.sweeps(guarded.command, unseen):
             # the whole command stops: a slower one would still creep into the unseen direction;
             # a refused turn stalls too, so the follower goes BLOCKED and replans
-            stalled = math.hypot(command.vx, command.vy) > STALL_SPEED or abs(command.wz) > 1e-6
+            stalled = command.speed > STALL_SPEED or abs(command.wz) > 1e-6
             return Guarded(Command(), 0.0, stalled)
         return guarded
 
@@ -112,7 +112,7 @@ class MotionGuard:
 
     def _limit(self, command: Command, points: np.ndarray) -> Guarded:
         fp, limits = self.robot.footprint, self.robot.limits
-        speed = math.hypot(command.vx, command.vy)
+        speed = command.speed
         vx, vy, clearance = command.vx, command.vy, math.inf
         if speed > 1e-6:
             body, clearance = self.free(command.vx / speed, command.vy / speed, points)

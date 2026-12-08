@@ -83,7 +83,7 @@ class Phases:
             return out.command
         route, reach = self.tracker.route, self._corner_reach()
         # no faster than the tracker allowed: reactive avoidance scales only out.command
-        speed = min(out.speed, math.hypot(out.command.vx, out.command.vy))
+        speed = min(out.speed, out.command.speed)
         return self.tracker.corner.step(route, s, pose, out.command, speed, reach)
 
     def _slides_on_emergency(self) -> bool:

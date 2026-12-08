@@ -9,6 +9,7 @@ import numpy as np
 
 from dharma_navigation.core.avoidance.base import POLICIES, AvoidanceOut, AvoidancePolicy
 from dharma_utils.config import param
+from dharma_utils.math import wrap_angles
 
 
 @dataclass(frozen=True)
@@ -26,7 +27,7 @@ class BraitenbergConfig:
 
 def tent(angles: np.ndarray, center: float, width: float) -> np.ndarray:
     """Return a triangular weight: 1 at center, 0 at center +- width / 2."""
-    d = np.abs(np.arctan2(np.sin(angles - center), np.cos(angles - center)))
+    d = np.abs(wrap_angles(angles - center))
     return np.clip(1.0 - d / (width / 2.0), 0.0, 1.0)
 
 

@@ -152,7 +152,7 @@ class AvoidancePolicy(ABC):
     def in_cone(self, angles: np.ndarray) -> np.ndarray:
         """Return the mask of sectors inside the frontal cone."""
         half = math.radians(self.shared.emergency_cone_deg) / 2.0
-        return np.abs(np.arctan2(np.sin(angles), np.cos(angles))) < half
+        return np.abs(wrap_angles(angles)) < half
 
     def blocked_headings(
         self, angles: np.ndarray, ranges: np.ndarray, obstacle: np.ndarray, increment: float

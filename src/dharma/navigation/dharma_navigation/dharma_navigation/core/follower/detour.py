@@ -13,7 +13,7 @@ from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.core.follower.guard import MotionGuard
 from dharma_navigation.core.follower.state import Inputs
 from dharma_navigation.core.shift.corridor import Corridor
-from dharma_utils.math import Pose2D, angle_diff
+from dharma_utils.math import Pose2D, angle_diff, clamp_abs
 from dharma_utils.safety import protective_distance, rotation_room
 
 TIE_M = 0.05  # runs this close in progress: the smaller turn wins
@@ -220,13 +220,13 @@ class DetourSteps:
             shift.searching = abs(lateral) > self.config.path_shift.max_offset + 1e-9
             return None
         error = angle_diff(plan.heading, pose.yaw)
-        wz = max(-cfg.max_yaw_rate, min(cfg.max_yaw_rate, cfg.kp_yaw * error))
+        wz = clamp_abs(cfg.kp_yaw * error, cfg.max_yaw_rate)
         angle = f'{math.degrees(plan.angle):+.0f} deg'
         if detour.turning and abs(error) > TURN_DONE:
             return Command(0.0, 0.0, wz), f'detour: turning to {angle} off the route, toward a gap'
         detour.turning = False
         message = f'detour: {plan.length - travelled:.1f} m on at {angle} off the route'
-        return Command(self.config.detour.speed, 0.0, wz), message
+        return Command(cfg.speed, 0.0, wz), message
 
     def _way_open(self, inputs: Inputs, pose: Pose2D, s: float, lateral: float) -> bool:
         """Return True when nothing is ahead along the route on the robot's line any more."""

@@ -10,6 +10,7 @@ import numpy as np
 from dharma_navigation.core.avoidance.base import POLICIES, AvoidanceOut, AvoidancePolicy
 from dharma_navigation.core.avoidance.vfh import runs
 from dharma_utils.config import param
+from dharma_utils.math import wrap_angles
 
 
 @dataclass(frozen=True)
@@ -44,9 +45,7 @@ class FollowGapAvoidance(AvoidancePolicy):
         obstacle = ranges < safe
         nearest = int(np.argmin(ranges))
         half = math.atan2(cfg.bubble_radius, max(float(ranges[nearest]), 1e-3))
-        bubble = np.abs(
-            np.arctan2(np.sin(angles - angles[nearest]), np.cos(angles - angles[nearest]))
-        )
+        bubble = np.abs(wrap_angles(angles - angles[nearest]))
         free = ~obstacle & (bubble > half)
         free &= ~self.blocked_headings(angles, ranges, obstacle, scan.angle_increment)
         gaps = runs(free)

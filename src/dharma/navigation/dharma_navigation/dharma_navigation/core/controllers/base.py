@@ -11,7 +11,7 @@ import numpy as np
 
 from dharma_navigation.core.config.plugins import NoConfig
 from dharma_navigation.core.path.route import Route
-from dharma_utils.math import Pose2D
+from dharma_utils.math import Pose2D, clamp_abs
 from dharma_utils.plugins import Registry
 
 
@@ -30,6 +30,11 @@ class Command:
     vx: float = 0.0
     vy: float = 0.0
     wz: float = 0.0
+
+    @property
+    def speed(self) -> float:
+        """Linear speed (m/s)."""
+        return math.hypot(self.vx, self.vy)
 
     def scaled(self, factor: float) -> Command:
         """Return the command with the translation scaled (the yaw rate kept)."""
@@ -96,8 +101,7 @@ class PathController(ABC):
 
     def clamp_wz(self, wz: float) -> float:
         """Limit a yaw rate to the robot's."""
-        limit = self.limits.max_wz
-        return max(-limit, min(limit, wz)) if math.isfinite(wz) else 0.0
+        return clamp_abs(wz, self.limits.max_wz)
 
 
 CONTROLLERS: Registry[PathController] = Registry('dharma.controllers', PathController)
@@ -105,7 +109,7 @@ CONTROLLERS: Registry[PathController] = Registry('dharma.controllers', PathContr
 
 def steered(command: Command, offset: float) -> Command:
     """Return a strafing command that drives the avoidance heading (robot frame), same speed."""
-    speed = math.hypot(command.vx, command.vy)
+    speed = command.speed
     travel = math.pi if command.vx < 0.0 else 0.0
     heading = travel + offset
     return Command(speed * math.cos(heading), speed * math.sin(heading), command.wz)

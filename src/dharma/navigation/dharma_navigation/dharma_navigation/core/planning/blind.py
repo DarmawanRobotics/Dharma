@@ -48,7 +48,7 @@ def arc_pose(command, t: float) -> Pose2D:
 
 def leads_into(footprint: Footprint, command, unseen: np.ndarray, distance: float) -> bool:
     """Return True when the body, moving straight along command, enters unseen within distance."""
-    speed = math.hypot(command.vx, command.vy)
+    speed = command.speed
     ux, uy = command.vx / speed, command.vy / speed
     return swept_clearance(footprint, ux, uy, unseen) <= distance
 
