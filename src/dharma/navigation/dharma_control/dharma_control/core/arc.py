@@ -8,6 +8,7 @@ import numpy as np
 
 from dharma_control.core.command import Command
 from dharma_utils.robot import Footprint, Limits
+from dharma_utils.safety import ALLOWANCE_M
 
 EPS = 1e-9
 
@@ -47,7 +48,7 @@ class ArcCheck:
         lateral_margin: float,
         step_m: float = 0.03,
         max_poses: int = 60,
-        allowance_m: float = 0.02,
+        allowance_m: float = ALLOWANCE_M,
     ):
         self.footprint = footprint
         self.limits = limits
