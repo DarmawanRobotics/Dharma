@@ -14,9 +14,21 @@ follow [SemVer](https://semver.org).
   and the file is followed like `tags.json`: an edit or removal is published within
   `refresh_sec`, a broken file is a note. A mapping reset archives it with the map. docking_node
   docks there when the site has no dock tag (the app's `mark_dock` and `dock_start`).
+- A site's docked pose, the robot's map pose while it rests on its charging pile:
+  `<site>/dock_pose.json` (`x`, `y`, `yaw`, `frame: map`, `marked`; `marked` may be left out in a
+  file written by hand). `site/set_dock_pose` (`dharma_interfaces/SetDockPose`: site, x, y, yaw)
+  writes it atomically with a `.bak`; refused when no site is loaded, for another site than the
+  active one and for non-finite values (localization records it on the pile and judges that
+  itself). `site/clear_dock_pose` (`std_srvs/Trigger`) moves it to `dock_pose.json.bak`.
+  `site/status` carries it (`has_dock_pose`, `dock_x`, `dock_y`, `dock_yaw`), the file is followed
+  like `charging_point.json`, a mapping reset archives it with the map, and a site with only a
+  docked pose has content worth keeping.
 
 ### Changed
 
+- `mapping/start` continues a site while localization reports the source `dock` (the docked pose
+  was recorded in the site's frame), as for a tag or a pose estimate; `carried_over` does not
+  count, like `origin`.
 - route_recorder_node takes the robot pose from `localization/pose`, subscribed only while it
   records, instead of looking up `map -> base` on TF: idle it listens to no `/tf` (it kept a
   listener from the first route on). A pose older than `max_tf_age_sec`, ahead of the clock or
