@@ -38,6 +38,23 @@ follow [SemVer](https://semver.org).
   stops, the bridge sets the value from before the session's first change back (fire and
   forget) and logs `remote obstacle avoidance restored`; a session that changed nothing changes
   nothing. The new parameter `commands.mux_node` (default `control_mux_node`) names the mux.
+- The robot computer's load in the state, which DharmaController reads but never got:
+  `health` now carries `cpu` (% busy of all cores since the previous read), `ram` (% used,
+  `MemTotal` - `MemAvailable`), `ram_used` and `ram_total` (GB), `temp` (the hottest thermal
+  zone of the computer itself, °C) and `gpu` (% busy from a `/sys/class/devfreq/*gpu*/load`
+  reading `NN@<freq>Hz`, the RK3588's Mali), each rounded to 0.1, the keys the app's
+  `SystemLoad` reads. The bridge reads `/proc/stat`, `/proc/meminfo` and `/sys` itself, no
+  subprocess and no new dependency, every `telemetry.load_period_sec` (new, default 1 s, 0: off,
+  else at least 0.5 s) while a session is live. It opens the files once at start and reads them
+  again from their start: about 0.5 ms per read on the S10 Pro's RK3588 at 86 % CPU. `temp`
+  reads only the zones whose type matches the new `telemetry.load_thermal_zones` (fnmatch, any
+  case; chosen once at start and named in `bridge ready`), by default the CPU, GPU, Tj and x86
+  package types of dharma_health and the seven sensors of the RK3588. A zone of another type is
+  left out: a Jetson's PMIC-Die reads 100 °C whatever the heat, and a Wi-Fi card's zone is not
+  the computer's and slow (on an Intel PC a read takes 2.7 ms with it, 0.5 ms without). A
+  figure that cannot be read is left out (never NaN): `cpu` until the second read of a session,
+  `gpu` without such a GPU, a zone below -40 or above 150 °C. `telemetry.load_period_sec` is the
+  bridge's only live parameter: `ros2 param set` changes it at once.
 
 ### Fixed
 

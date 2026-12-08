@@ -5,9 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 import re
 
+from dharma_bridge.core.load import THERMAL_ZONES
 from dharma_utils.config import nested, param
 from dharma_utils.io import SITES_DIR  # the stack's default, where dharma_mapping saves sites
 
+MIN_LOAD_PERIOD_SEC = 0.5  # the computer's load is read at most twice a second
 SERVICE_TOKEN = re.compile(r'[A-Za-z][A-Za-z0-9_]*')  # one name below the driver namespace
 CAMERA_ID = re.compile(r'[A-Za-z0-9_-]+')  # the app's camera ids: front, rear, 360, ...
 # a MediaMTX path as the app takes it (welcome.video): segments joined by '/'
@@ -84,6 +86,24 @@ class TelemetryConfig:
     route_max_points: int = param(
         600, min=2, max=5000, live=False, doc='route points sent; stop points always kept'
     )
+    load_period_sec: float = param(
+        1.0,
+        min=0.0,
+        max=60.0,
+        unit='s',
+        doc="the computer's load in health is read this often in a session; 0: off, else >= 0.5",
+    )  # live: not a safety value, the node takes a change at once
+    load_thermal_zones: tuple[str, ...] = param(
+        THERMAL_ZONES,
+        live=False,
+        doc='thermal zone types health.temp is read from (fnmatch, any case); others left out',
+    )
+
+    def validate(self) -> list[str]:
+        """Return cross-field problems."""
+        if 0.0 < self.load_period_sec < MIN_LOAD_PERIOD_SEC:
+            return [f'load_period_sec: 0 (off) or at least {MIN_LOAD_PERIOD_SEC} s']
+        return []
 
 
 @dataclass(frozen=True)

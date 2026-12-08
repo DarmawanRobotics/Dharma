@@ -59,6 +59,7 @@ the lidar scan while the session wants them ([Streams](#streams)).
 | `<lidar.topic>`                                             | `sensor_msgs/PointCloud2`                  | lidar scan, while the session wants it (input)        |
 | TF                                                          | `robot.frames.base` -> the cloud's frame   | the lidar's mount, static (input)                     |
 | `ffmpeg`, a child process                                   | RTSP of `video.host` -> JPEG               | camera frames, while the session wants them           |
+| `/proc/stat`, `/proc/meminfo`, thermal zones, GPU devfreq   | read every `telemetry.load_period_sec`     | the computer's load in `health`, in a session (input) |
 
 State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav_msg`,
 `localization`, `battery`, `cmd`, `health`, `speed`, `trip`, `recording`. Added for a later app:
@@ -80,7 +81,26 @@ State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav
 - `speed` is `{target, min, max}`: the follower's `speed.cruise`, the larger of its
   `speed.min_speed` and `speed.approach_speed`, and `robot.limits.max_vx`. It is read from
   `commands.follower_node` once a second and left out while the follower does not answer.
-- Not reported yet: `mission`, the computer's figures (`health.cpu` and so on).
+- `health` also carries the robot computer's load, under the keys DharmaController's
+  `SystemLoad` reads, each rounded to 0.1: `cpu` (% busy of all cores since the previous read,
+  iowait counted idle), `ram` (% used: `MemTotal` - `MemAvailable` of `/proc/meminfo`),
+  `ram_used` and `ram_total` (GB, counted as GiB like dharma_health), `temp` (°C, the hottest
+  thermal zone whose type matches `telemetry.load_thermal_zones`; below -40 or above 150 is a
+  sensor fault and left out) and `gpu` (% busy: the `NN` of a `/sys/class/devfreq/*gpu*/load`
+  that reads `NN@<freq>Hz`, as the Mali of an RK3588 does). The bridge reads them itself every
+  `telemetry.load_period_sec` (1 s) while a session is live, from files it opens once at start
+  and reads again from their start (about 0.5 ms on the S10 Pro's RK3588). A figure that cannot
+  be read is left out, never sent as NaN: `cpu` until the second read of a session (or after a
+  change of the period), `gpu` without such a GPU, all of them while
+  `telemetry.load_period_sec` is 0. A file that appears after the start is not read.
+- The thermal zones of `temp` are chosen by their type once at start, and `bridge ready` names
+  them (`thermal_zones`). The default types are the computer's own sensors: CPU, GPU, Tj and
+  the x86 package as in `system.thermal_zones` of dharma_health, and the RK3588's `soc`,
+  `bigcore0`, `bigcore1`, `littlecore`, `center`, `gpu` and `npu` (all seven on the S10 Pro).
+  Other zones are left out: a Jetson's PMIC-Die reads 100 °C whatever the heat, and a device's
+  zone such as a Wi-Fi card's (`iwlwifi*`) is not the computer's and slow to read (on an Intel
+  PC a read takes 2.7 ms with it, 0.5 ms without).
+- Not reported yet: `mission`.
 
 ## Session
 
@@ -350,55 +370,58 @@ e-stop's job.
 
 Defaults in the dataclasses (`dharma_bridge/core/config.py`);
 [config/bridge_params.yaml](config/bridge_params.yaml) holds only the values that differ (the
-key and password files). Every value is read at start; the node also reads the shared `robot.*`
+key and password files). Every value is read at start except `telemetry.load_period_sec`, which
+`ros2 param set` changes at once (0 stops the reads); the node also reads the shared `robot.*`
 profile (limits, kinematics, frames, `driver.namespace`).
 
 <details>
 <summary><b>bridge_node</b></summary>
 
-| Parameter                         | Default                     |                                                                   |
-| --------------------------------- | --------------------------- | ----------------------------------------------------------------- |
-| `link.port`                       | `9870`                      | UDP port                                                          |
-| `link.bind_address`               | `0.0.0.0`                   | address to listen on                                              |
-| `link.station_address`            | `1`                         | common address of this robot (1..65534)                           |
-| `link.key_file`                   | `~/.dharma/bridge/key`      | 32-byte key as 64 hex digits, mode 0600, required                 |
-| `link.password_file`              | `~/.dharma/bridge/password` | session password, mode 0600, required                             |
-| `link.session_timeout_sec`        | `3.0`                       | the live session ends after this silence [s]                      |
-| `link.busy_window_sec`            | `3.0`                       | another handheld is told busy while the driver was heard [s]      |
-| `link.handshake_waiting_max`      | `8`                         | handshakes kept waiting for their session open                    |
-| `link.handshake_patience_sec`     | `10.0`                      | how long a handshake waits [s]                                    |
-| `link.discovery`                  | `true`                      | answer discovery broadcasts with a beacon                         |
-| `link.robot_name`                 | `''`                        | name in the beacon and welcome; empty: `robot.name`               |
-| `link.robot_kind`                 | `''`                        | robot model the app shows; empty: none                            |
-| `drive.source`                    | `handheld`                  | remote source name; must be in the mux `remote_sources`           |
-| `drive.joy_timeout_sec`           | `0.3`                       | one zero after this stick silence [s]                             |
-| `drive.status_timeout_sec`        | `1.5`                       | an older `control/status` is stale [s]                            |
-| `drive.reorder_grace_sec`         | `0.25`                      | late APDUs are taken this long [s]                                |
-| `drive.preempt_sources`           | `[]`                        | remote sources the handheld may take the robot from               |
-| `telemetry.state_hz`              | `10.0`                      | robot state rate [Hz]                                             |
-| `telemetry.route_max_points`      | `600`                       | route points sent; stop points always kept                        |
-| `commands.sites_dir`              | `~/dharma/map`              | one directory per site (routes)                                   |
-| `commands.follower_node`          | `path_follower_node`        | node whose `speed.cruise` `nav_speed` sets                        |
-| `commands.mux_node`               | `control_mux_node`          | control mux whose `field.in_remote` `remote_avoidance` sets       |
-| `commands.call_timeout_sec`       | `2.0`                       | a service answer is awaited this long [s]                         |
-| `commands.long_call_timeout_sec`  | `65.0`                      | the same for `record_tags`, which answers after its recording [s] |
-| `commands.robot_commands`         | `[]`                        | driver Trigger services `robot_command` may call (by name)        |
-| `commands.robot_call_timeout_sec` | `10.0`                      | a `robot_command` answer of the driver is awaited this long [s]   |
-| `video.host`                      | `''`                        | MediaMTX address (IPv4 or host name); empty: no video, no camera  |
-| `video.cameras`                   | `[]`                        | camera ids the app shows, the first one by default                |
-| `video.paths`                     | `[]`                        | MediaMTX path of each camera, in `video.cameras` order            |
-| `video.webrtc_port`               | `8889`                      | MediaMTX WebRTC (WHEP) port, for the app                          |
-| `video.rtsp_port`                 | `8554`                      | MediaMTX RTSP port, for `ffmpeg`                                  |
-| `video.user`                      | `''`                        | MediaMTX read user; empty: no credentials needed                  |
-| `video.password_file`             | `''`                        | password of `video.user`, mode 0600; set with `video.user` only   |
-| `video.jpeg_width`                | `640`                       | camera frame width [px]                                           |
-| `video.jpeg_quality`              | `8`                         | `ffmpeg -q:v` of the camera frames (2 best, 31 smallest)          |
-| `video.jpeg_max_fps`              | `10.0`                      | highest camera frame rate [Hz]                                    |
-| `lidar.topic`                     | `''`                        | `sensor_msgs/PointCloud2` topic; empty: no lidar scan             |
-| `lidar.hz`                        | `5.0`                       | lidar scans sent at most [Hz]                                     |
-| `lidar.max_points`                | `1500`                      | points of a scan at most, spread evenly over the cloud            |
-| `lidar.range_m`                   | `30.0`                      | points farther from the lidar are left out [m]                    |
-| `lidar.self_margin`               | `0.05`                      | points inside `robot.footprint` grown by this are left out [m]    |
+| Parameter                         | Default                                                                    |                                                                   |
+| --------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `link.port`                       | `9870`                                                                     | UDP port                                                          |
+| `link.bind_address`               | `0.0.0.0`                                                                  | address to listen on                                              |
+| `link.station_address`            | `1`                                                                        | common address of this robot (1..65534)                           |
+| `link.key_file`                   | `~/.dharma/bridge/key`                                                     | 32-byte key as 64 hex digits, mode 0600, required                 |
+| `link.password_file`              | `~/.dharma/bridge/password`                                                | session password, mode 0600, required                             |
+| `link.session_timeout_sec`        | `3.0`                                                                      | the live session ends after this silence [s]                      |
+| `link.busy_window_sec`            | `3.0`                                                                      | another handheld is told busy while the driver was heard [s]      |
+| `link.handshake_waiting_max`      | `8`                                                                        | handshakes kept waiting for their session open                    |
+| `link.handshake_patience_sec`     | `10.0`                                                                     | how long a handshake waits [s]                                    |
+| `link.discovery`                  | `true`                                                                     | answer discovery broadcasts with a beacon                         |
+| `link.robot_name`                 | `''`                                                                       | name in the beacon and welcome; empty: `robot.name`               |
+| `link.robot_kind`                 | `''`                                                                       | robot model the app shows; empty: none                            |
+| `drive.source`                    | `handheld`                                                                 | remote source name; must be in the mux `remote_sources`           |
+| `drive.joy_timeout_sec`           | `0.3`                                                                      | one zero after this stick silence [s]                             |
+| `drive.status_timeout_sec`        | `1.5`                                                                      | an older `control/status` is stale [s]                            |
+| `drive.reorder_grace_sec`         | `0.25`                                                                     | late APDUs are taken this long [s]                                |
+| `drive.preempt_sources`           | `[]`                                                                       | remote sources the handheld may take the robot from               |
+| `telemetry.state_hz`              | `10.0`                                                                     | robot state rate [Hz]                                             |
+| `telemetry.route_max_points`      | `600`                                                                      | route points sent; stop points always kept                        |
+| `telemetry.load_period_sec`       | `1.0`                                                                      | computer's load in `health` read this often [s]; 0: off, >= 0.5   |
+| `telemetry.load_thermal_zones`    | `cpu*`, `gpu*`, `tj*`, `x86_pkg_temp`, `soc*`, `*core*`, `center*`, `npu*` | thermal zone types `temp` is read from (fnmatch, any case)        |
+| `commands.sites_dir`              | `~/dharma/map`                                                             | one directory per site (routes)                                   |
+| `commands.follower_node`          | `path_follower_node`                                                       | node whose `speed.cruise` `nav_speed` sets                        |
+| `commands.mux_node`               | `control_mux_node`                                                         | control mux whose `field.in_remote` `remote_avoidance` sets       |
+| `commands.call_timeout_sec`       | `2.0`                                                                      | a service answer is awaited this long [s]                         |
+| `commands.long_call_timeout_sec`  | `65.0`                                                                     | the same for `record_tags`, which answers after its recording [s] |
+| `commands.robot_commands`         | `[]`                                                                       | driver Trigger services `robot_command` may call (by name)        |
+| `commands.robot_call_timeout_sec` | `10.0`                                                                     | a `robot_command` answer of the driver is awaited this long [s]   |
+| `video.host`                      | `''`                                                                       | MediaMTX address (IPv4 or host name); empty: no video, no camera  |
+| `video.cameras`                   | `[]`                                                                       | camera ids the app shows, the first one by default                |
+| `video.paths`                     | `[]`                                                                       | MediaMTX path of each camera, in `video.cameras` order            |
+| `video.webrtc_port`               | `8889`                                                                     | MediaMTX WebRTC (WHEP) port, for the app                          |
+| `video.rtsp_port`                 | `8554`                                                                     | MediaMTX RTSP port, for `ffmpeg`                                  |
+| `video.user`                      | `''`                                                                       | MediaMTX read user; empty: no credentials needed                  |
+| `video.password_file`             | `''`                                                                       | password of `video.user`, mode 0600; set with `video.user` only   |
+| `video.jpeg_width`                | `640`                                                                      | camera frame width [px]                                           |
+| `video.jpeg_quality`              | `8`                                                                        | `ffmpeg -q:v` of the camera frames (2 best, 31 smallest)          |
+| `video.jpeg_max_fps`              | `10.0`                                                                     | highest camera frame rate [Hz]                                    |
+| `lidar.topic`                     | `''`                                                                       | `sensor_msgs/PointCloud2` topic; empty: no lidar scan             |
+| `lidar.hz`                        | `5.0`                                                                      | lidar scans sent at most [Hz]                                     |
+| `lidar.max_points`                | `1500`                                                                     | points of a scan at most, spread evenly over the cloud            |
+| `lidar.range_m`                   | `30.0`                                                                     | points farther from the lidar are left out [m]                    |
+| `lidar.self_margin`               | `0.05`                                                                     | points inside `robot.footprint` grown by this are left out [m]    |
 
 </details>
 
