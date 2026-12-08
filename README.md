@@ -24,7 +24,7 @@ hub of the stack; a robot runs it as released, with one config folder of its own
 
 Dharma knows nothing about a particular robot: geometry, limits and frames come from one robot
 profile (`robot.*` parameters) that the bringup passes to every node, and the robot driver is a
-vendor package in its own workspace. A robot (a tour guide, an inspection robot, ...) runs the
+package in its own workspace that meets the [driver contract](docs/guide/Driver-Contract.md). A robot (a tour guide, an inspection robot, ...) runs the
 stack as released, built from a release tag of this repository, with one config folder
 (`robot.yaml`, `bringup.yaml`, `stack.yaml`, `sim.yaml`, `sites/`) that one launch takes. The
 config folders live in the private repository
@@ -129,16 +129,17 @@ Details in the [package README](src/dharma/system/dharma_bringup/README.md).
 
 ## Scripts
 
-| Script                   |                                                                                                                                                                                                                                                    |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scripts/dev.sh`         | dev container: `up`, `shell`, `build`, `test`, `exec`, `vnc`, `down`, `clean`, `import`, `doctor`; `--distro foxy\|humble\|jazzy`                                                                                                                  |
-| `scripts/check.sh`       | before a push: the CI checks on what changed against `main` (`--base REF`, `--all`): pre-commit, `scripts/test`, colcon build and test of the changed packages and their dependents in the dev container (`--distro`, `--domain-id`, `--no-build`) |
-| `scripts/setup.sh`       | robot / dev machine: `check [component]`, `install ros tools livox external rosdep build service` (`livox`, `external` opt-in); the build stamp holds every checkout's commit                                                                      |
-| `scripts/provision.sh`   | the computer only (no workspace): `check`, `install ros tools livox service timesync ptp`; `setup.sh` uses it, the dev image runs it                                                                                                               |
-| `scripts/brake_test.py`  | commissioning: measure the braking limits of the robot profile (`drive` on the robot, `analyze`, `demo`), see [Robot Profile](docs/guide/Robot-Profile.md#measure-the-braking-limits)                                                              |
-| `scripts/check_robot.py` | check a robot config folder (the launch's check with the stack sourced, else structural): exit 0 no problems, 1 with the reasons; `--strict`: pending fields too                                                                                   |
-| `scripts/new_robot.py`   | a new robot config folder from `robots/example`: `new_robot.py <name> --namespace <ns> [--out DIR]`                                                                                                                                                |
-| `scripts/release.py`     | a release: `X.Y.Z [--date] [--dry-run] [--allow-empty NAME ...]` sets the version in every stack package, CHANGELOG and the docs; commits and tags nothing (prints the git commands)                                                               |
+| Script                    |                                                                                                                                                                                                                                                    |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scripts/dev.sh`          | dev container: `up`, `shell`, `build`, `test`, `exec`, `vnc`, `down`, `clean`, `import`, `doctor`; `--distro foxy\|humble\|jazzy`                                                                                                                  |
+| `scripts/check.sh`        | before a push: the CI checks on what changed against `main` (`--base REF`, `--all`): pre-commit, `scripts/test`, colcon build and test of the changed packages and their dependents in the dev container (`--distro`, `--domain-id`, `--no-build`) |
+| `scripts/setup.sh`        | robot / dev machine: `check [component]`, `install ros tools livox external rosdep build service` (`livox`, `external` opt-in); the build stamp holds every checkout's commit                                                                      |
+| `scripts/provision.sh`    | the computer only (no workspace): `check`, `install ros tools livox service timesync ptp`; `setup.sh` uses it, the dev image runs it                                                                                                               |
+| `scripts/brake_test.py`   | commissioning: measure the braking limits of the robot profile (`drive` on the robot, `analyze`, `demo`), see [Robot Profile](docs/guide/Robot-Profile.md#measure-the-braking-limits)                                                              |
+| `scripts/check_robot.py`  | check a robot config folder (the launch's check with the stack sourced, else structural): exit 0 no problems, 1 with the reasons; `--strict`: pending fields too                                                                                   |
+| `scripts/check_driver.py` | on the running robot: check the driver against the [driver contract](docs/guide/Driver-Contract.md) (`--namespace NS [--timeout S] [--no-motion-check]`): topics, rates, diagnostics, services, `cmd_timeout` with one zero Twist; exit 0 or 1     |
+| `scripts/new_robot.py`    | a new robot config folder from `robots/example`: `new_robot.py <name> --namespace <ns> [--out DIR]`                                                                                                                                                |
+| `scripts/release.py`      | a release: `X.Y.Z [--date] [--dry-run] [--allow-empty NAME ...]` sets the version in every stack package, CHANGELOG and the docs; commits and tags nothing (prints the git commands)                                                               |
 
 ## CI
 

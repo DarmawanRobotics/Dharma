@@ -17,6 +17,7 @@ inspection robot) runs the stack as released with one config folder of its own
 | run the stack on the simulator   | [Getting Started](Getting-Started.md)                                           |
 | understand how the parts fit     | [Architecture](Architecture.md), [Topics and Services](Topics-and-Services.md)  |
 | bring Dharma up on a new robot   | [New Robot](New-Robot.md), [Robot Profile](Robot-Profile.md)                    |
+| write or check a robot driver    | [Driver Contract](Driver-Contract.md)                                           |
 | map a site and teach routes      | [Mapping and Sites](Mapping-and-Sites.md), [Localization](Localization.md)      |
 | drive to goals and follow routes | [Navigation](Navigation.md)                                                     |
 | know what keeps the robot safe   | [Safety](Safety.md)                                                             |

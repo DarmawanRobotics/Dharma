@@ -22,6 +22,7 @@ export default {
         g('Robot-Profile', 'guide/robot-profile', 'Robot Profile'),
         g('Topics-and-Services', 'guide/topics-and-services', 'Topics and Services'),
         g('New-Robot', 'guide/new-robot', 'New Robot'),
+        g('Driver-Contract', 'guide/driver-contract', 'Driver Contract'),
       ],
     },
     {

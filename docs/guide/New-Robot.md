@@ -105,9 +105,16 @@ git fetch --tags && git checkout v0.5.0 && scripts/setup.sh install build
 
 The vendor's packages (robot driver, LiDAR driver, URDF/TF) live in their own workspace and are
 started outside the Dharma stack; the stack only consumes their topics
-([Vendor packages](Robot-Profile.md#vendor-packages)). The driver publishes `/<ns>/odom`,
-`/<ns>/battery`, the LiDAR and IMU and the URDF TF, and subscribes `/<ns>/cmd_vel`. It must stop
-on its own command timeout. Wire the hardware e-stop to `control/hw_estop` ([Safety](Safety.md)).
+([Vendor packages](Robot-Profile.md#vendor-packages)). The robot driver meets the
+[Driver Contract](Driver-Contract.md): it subscribes `/<ns>/cmd_vel` and stops on its own command
+timeout, publishes `/<ns>/odom`, `/<ns>/battery` and `/<ns>/diagnostics`, and offers the
+`stand_up`, `sit_down`, `emergency_stop` and `control_right` services. The vendor's navigation
+and remote are disabled: DharmaController talks to dharma_bridge only. Known drivers are
+[l1w_ros2](https://github.com/DarmawanRobotics/l1w_ros2) (Genisom L1W),
+[s10_ros2](https://github.com/DarmawanRobotics/s10_ros2) (DEEP Lynx S10) and
+[m20s_ros2](https://github.com/DarmawanRobotics/m20s_ros2) (DEEP Lynx M20 S). Check a running
+driver with `scripts/check_driver.py --namespace <ns>`. Wire the robot's hardware e-stop to
+`control/hw_estop` ([Safety](Safety.md)).
 
 `robot_driver` stays empty when the driver is started elsewhere. Set, the bringup starts the
 driver's `launch/bringup.launch.py` (or another file), which accepts `namespace`; source the
