@@ -83,7 +83,7 @@ def sim_interfaces(robot_params: str, stack_params: dict | None = None):
     from dharma_sim.core.interfaces import interfaces
 
     # sim_robot_node's files in its order: its config/sim.yaml, robot_params, stack_params (the
-    # stack's merged file); dharma_sim decides from them, the bringup names no output (A2)
+    # stack's merged file); dharma_sim decides from them, the bringup names no output
     shipped = os.path.join(get_package_share_directory(stack.SIM[0]), 'config', 'sim.yaml')
     data = params.merge(bringup.merge_files([shipped, robot_params]), stack_params or {})
     names = {entry.name for entry in entries(SimConfig)}

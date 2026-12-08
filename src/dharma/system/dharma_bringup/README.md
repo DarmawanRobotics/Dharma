@@ -166,7 +166,7 @@ are generated from it. The defaults shown are those of `Options`; the product's
    (`dharma_sim.core.interfaces.interfaces()`) with the files the simulator node gets (its
    `config/sim.yaml`, the robot file, the merged stack file with the product's `sim.yaml`), so
    `robot.odometry.topic`, `cloud_topic` and the described IMU win, and a renamed simulator
-   parameter (`imu_topic`, and in newer dharma_sim `lio_topic`, `lio_cloud_topic`) is followed.
+   parameter (`imu_topic`, `lio_topic`, `lio_cloud_topic`) is followed.
    From the same answer the stack nodes get the estimator names (`odometry_monitor_node`
    `odom_topic` and `imu_topic`, `localization_node` `lio_odom_frame`, `lio_body_frame`,
    `imu_frame`, `leveling.imu_topic`, `scan_match.cloud_topic`, `grid_mapper_node`
@@ -231,7 +231,7 @@ A robot driver package provides `launch/bringup.launch.py` (or the file named) a
 the LiDAR and IMU of `robot.sensors` and the URDF TF, and subscribes the command topic.
 
 The tests that need the whole stack (node names against each package, shipped overrides) live in
-the product, not here: the tests of this repository use stub packages (`test/product` is a stub
+the product, not here: the tests of this package use stub packages (`test/product` is a stub
 product).
 
 `dharma_bringup.testing` holds the pure helpers those product tests call.
@@ -251,9 +251,8 @@ assert testing.restated(bringup.load_params(stack_yaml), defaults, ALLOWED) == [
 
 ## Build
 
-Builds with [`dharma_utils`](../../core/dharma_utils) and
-[`dharma_interfaces`](../../core/dharma_interfaces). The stack packages
-it starts are run dependencies. All of them are in `src/dharma`, so `rosdep install` resolves
+Builds with [`dharma_utils`](../../core/dharma_utils). The stack packages it starts are run
+dependencies. All of them are in `src/dharma`, so `rosdep install` resolves
 every key of `package.xml`.
 
 ```bash

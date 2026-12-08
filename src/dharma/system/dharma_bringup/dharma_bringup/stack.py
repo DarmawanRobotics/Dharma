@@ -126,7 +126,7 @@ def flag(value: bool) -> str:
 
 
 def common(o: Options) -> dict:
-    """Return the arguments every package launch accepts (DESIGN.md section 7)."""
+    """Return the arguments every package launch accepts."""
     return {
         'params_file': o.params_file,
         'robot_params': o.robot_params,
@@ -207,7 +207,7 @@ def sim_include(o: Options, world: str = '', scenario: str = '', rviz: bool = Fa
 def sim_remaps(stack_ns: str, outputs: tuple = ()) -> tuple:
     """Return the simulator's remaps under stack_ns: its outputs and RViz's robot topics at /."""
     # outputs: the simulator's estimator and IMU topics (launch.sim_outputs)
-    # Remaps of the include, not Include arguments: they hold under stack_ns only (H10)
+    # Remaps of the include, not Include arguments: they hold under stack_ns only
     if not stack_ns:
         return ()
     topics = (*outputs, *RVIZ_ROBOT_TOPICS)
