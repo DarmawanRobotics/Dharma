@@ -109,7 +109,8 @@ started outside the Dharma stack; the stack only consumes their topics
 [Driver Contract](Driver-Contract.md): it subscribes `/<ns>/cmd_vel` and stops on its own command
 timeout, publishes `/<ns>/odom`, `/<ns>/battery` and `/<ns>/diagnostics`, and offers the
 `stand_up`, `sit_down`, `emergency_stop` and `control_right` services. The vendor's navigation
-and remote are disabled: DharmaController talks to dharma_bridge only. Known drivers are
+and remote are disabled: DharmaController talks to dharma_bridge only; list the driver services
+the app offers in `stack.yaml` under `bridge_node` as `commands.robot_commands`. Known drivers are
 [l1w_ros2](https://github.com/DarmawanRobotics/l1w_ros2) (Genisom L1W),
 [s10_ros2](https://github.com/DarmawanRobotics/s10_ros2) (DEEP Lynx S10) and
 [m20s_ros2](https://github.com/DarmawanRobotics/m20s_ros2) (DEEP Lynx M20 S). Check a running

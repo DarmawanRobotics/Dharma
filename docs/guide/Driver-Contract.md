@@ -45,16 +45,31 @@ All names are relative to the driver namespace `<ns>` (`robot.driver.namespace` 
 Every service is a `std_srvs/Trigger`. A refused call answers `success: false` with a `message`
 that says why (no link, no control, wrong state).
 
-| Name             | Required       | Meaning                                                                                                                                |
-| ---------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `stand_up`       | yes (legged)   | stand, ready for `cmd_vel` (the driver does every vendor step: mode, stand, gait)                                                      |
-| `sit_down`       | yes (legged)   | lie down or sit, motors safe                                                                                                           |
-| `emergency_stop` | yes            | soft stop now; always accepted, even without control                                                                                   |
-| `control_right`  | yes            | take motion control from the vendor remote (where the vendor has one)                                                                  |
-| `dock`, `undock` | if auto-charge | start the vendor's auto-charge, leave the dock                                                                                         |
-| others           | optional       | robot-specific (gaits, speed gears, ...); listed in the robot folder's `teleop_udp_node.robot_commands` so DharmaController shows them |
+| Name             | Required       | Meaning                                                                                                                                                       |
+| ---------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stand_up`       | yes (legged)   | stand, ready for `cmd_vel` (the driver does every vendor step: mode, stand, gait)                                                                             |
+| `sit_down`       | yes (legged)   | lie down or sit, motors safe                                                                                                                                  |
+| `emergency_stop` | yes            | soft stop now; always accepted, even without control                                                                                                          |
+| `control_right`  | yes            | take motion control from the vendor remote (where the vendor has one)                                                                                         |
+| `dock`, `undock` | if auto-charge | start the vendor's auto-charge, leave the dock                                                                                                                |
+| others           | optional       | robot-specific (gaits, speed gears, ...); listed in the robot folder's `stack.yaml` as `bridge_node` `commands.robot_commands` so DharmaController shows them |
 
 `emergency_stop` is a soft stop through the vendor SDK. It does not replace the hardware e-stop.
+
+DharmaController calls a driver service through dharma_bridge only, as the command
+`robot_command {name}`, and only for a name in `commands.robot_commands` of `bridge_node`
+(the robot folder's `stack.yaml`, the bridge's `params_file`):
+
+```yaml
+/**/bridge_node:
+  ros__parameters:
+    commands.robot_commands: [stand_up, sit_down, emergency_stop, control_right]
+```
+
+The bridge calls `<ns>/<name>` and answers with the service's `success` and `message`
+([dharma_bridge, Robot commands](../../src/dharma/system/dharma_bridge/README.md#robot-commands)).
+A listed `emergency_stop` also requests Dharma's own e-stop (`control/estop_request`) first: the
+driver's soft stop is added to Dharma's e-stop, never used in its place.
 
 ## Behaviour
 
