@@ -8,6 +8,7 @@ import pytest
 
 from dharma_bridge.core.elements import encode_json
 from dharma_bridge.core.state import (
+    FIELD_WORDS,
     Battery,
     ControlView,
     HealthView,
@@ -82,6 +83,17 @@ def test_docking_source_while_docking_drives():
 def test_field_words(field, word):
     view = ControlView('auto', '', False, (), True, field)
     assert state_json(Snapshot(1, 'handheld', control=view))['field'] == word
+
+
+@pytest.mark.parametrize('field', ['clear', 'limited', 'stop', 'blind'])
+def test_field_off_while_the_robots_charge_task_runs(field):
+    view = ControlView('auto', '', False, (), True, field)
+    state = state_json(Snapshot(1, 'handheld', control=view, charge='docking'))
+    assert (state['field'], state['charge']) == ('off', 'docking')
+    assert state_json(Snapshot(1, 'handheld', charge='charging'))['field'] == 'off'
+    idle = state_json(Snapshot(1, 'handheld', control=view, charge='idle'))
+    assert (idle['field'], idle['charge']) == (FIELD_WORDS.get(field, field), 'idle')
+    assert 'charge' not in state_json(Snapshot(1, 'handheld', control=view))
 
 
 @pytest.mark.parametrize(

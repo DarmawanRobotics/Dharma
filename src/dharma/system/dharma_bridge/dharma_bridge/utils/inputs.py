@@ -6,6 +6,7 @@ import time
 
 from geometry_msgs.msg import Twist
 from sensor_msgs.msg import BatteryState
+from std_msgs.msg import String
 
 from dharma_bridge.core.state import Snapshot
 from dharma_bridge.utils import convert
@@ -24,10 +25,11 @@ STALE_CONTROL = 'control status stale'
 class Inputs:
     """Subscribe to the stack's status topics and keep their newest values."""
 
-    def __init__(self, node, drive, frames):
+    def __init__(self, node, drive, frames, charge_topic: str = ''):
         self._node, self._drive, self._frames = node, drive, frames
         self.control = self.nav = self.localization = self.health = None
         self.battery = self.trip = self.cmd = None
+        self.charge = ''  # the driver's charge_state; '' when not read
         guard = node.guarded
         sub = node.create_subscription
         sub(ControlStatus, 'control/status', guard(self._on_control), LATCHED)
@@ -37,6 +39,8 @@ class Inputs:
         sub(TripStatus, 'odometry/trip', guard(self._on_trip), LATCHED)
         sub(BatteryState, 'battery', guard(self._on_battery), SENSOR)
         sub(Twist, 'cmd_vel', guard(self._on_cmd), COMMAND)
+        if charge_topic:
+            sub(String, charge_topic, guard(self._on_charge), LATCHED)
 
     def _on_control(self, msg: ControlStatus):
         self.control = convert.control_view(msg)
@@ -59,6 +63,10 @@ class Inputs:
 
     def _on_cmd(self, msg: Twist):
         self.cmd = convert.twist(msg)
+
+    def _on_charge(self, msg: String):
+        self.charge = msg.data
+        self._drive.on_charge(msg.data)
 
     def pose(self) -> tuple | None:
         """Return (x, y, yaw) of the base in the map frame, or None."""
@@ -84,5 +92,6 @@ class Inputs:
             trip=self.trip,
             issues=(STALE_CONTROL,) if stale else (),
             control_stale=stale,
+            charge=self.charge,
             **extra,
         )

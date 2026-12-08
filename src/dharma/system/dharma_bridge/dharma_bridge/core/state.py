@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 
+from dharma_bridge.core.charge import charge_task
+
 FIELD_WORDS = {'blind': 'stale'}  # the app has no word for a blind field: show it as no scan
 LOAD_FIGURES = ('cpu', 'gpu', 'ram', 'ram_used', 'ram_total', 'temp')  # SystemLoad of the app
 
@@ -109,6 +111,7 @@ class Snapshot:
     issues: tuple = ()  # the bridge's own problems, e.g. a stale control status
     control_stale: bool = False  # control/status older than drive.status_timeout_sec
     load: Load | None = None  # the robot computer; None while not sampled
+    charge: str = ''  # the driver's charge_state; '' when not read
 
 
 def known(value) -> bool:
@@ -184,6 +187,10 @@ def health_fields(snap: Snapshot) -> dict:
 def state_json(snap: Snapshot) -> dict:
     """Return the M_RS_NA_1 state object."""
     state = {'seq': snap.seq, **control_fields(snap.control, snap.source, snap.control_stale)}
+    if snap.charge:
+        state['charge'] = snap.charge
+    if charge_task(snap.charge):  # the robot's own program drives: the field gates nothing
+        state['field'] = 'off'
     nav = snap.nav
     state.update(nav=nav_word(nav) if nav else 'NAV_INACTIVE', nav_msg=nav.message if nav else '')
     loc = snap.localization or LocalizationView('none', '')
