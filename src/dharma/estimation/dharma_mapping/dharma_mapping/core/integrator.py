@@ -41,7 +41,6 @@ class ScanResult:
     """The outcome of one scan."""
 
     outcome: Outcome
-    used: int = 0
     message: str = ''
     correction: Pose2D | None = None  # refinement applied (map frame), None: TF pose used
 
@@ -75,7 +74,6 @@ class ScanIntegrator:
     def __init__(self, config: MapperConfig, robot: RobotProfile, grid: LogOddsGrid):
         self.config = config
         self.robot = robot
-        self.grid = grid
         limits = robot.limits
         self.max_speed = float(np.hypot(limits.max_vx, limits.max_vy))
         self.max_wz = float(limits.max_wz)
@@ -175,4 +173,4 @@ class ScanIntegrator:
         )
         if used == 0:
             return ScanResult(Outcome.EMPTY, message='every hit outside the grid or the range')
-        return ScanResult(Outcome.INTEGRATED, used, note, correction)
+        return ScanResult(Outcome.INTEGRATED, note, correction)

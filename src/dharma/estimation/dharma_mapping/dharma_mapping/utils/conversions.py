@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import array
-import math
 
 from nav_msgs.msg import OccupancyGrid
 import numpy as np
@@ -13,7 +12,8 @@ from dharma_mapping.core.grid import LogOddsGrid
 from dharma_mapping.core.map_io import GridMap
 from dharma_mapping.core.session import Localization, LocState
 from dharma_mapping.core.site_store import out_of_range
-from dharma_utils import io
+from dharma_utils.io import SiteTag as StoredTag
+from dharma_utils.ros.convert import msg_yaw, yaw_quat_msg
 
 
 def grid_msg(grid: GridMap | None, frame: str, stamp) -> OccupancyGrid:
@@ -28,8 +28,7 @@ def grid_msg(grid: GridMap | None, frame: str, stamp) -> OccupancyGrid:
     msg.info.width, msg.info.height = grid.width, grid.height
     msg.info.origin.position.x = float(grid.origin_x)
     msg.info.origin.position.y = float(grid.origin_y)
-    msg.info.origin.orientation.z = math.sin(grid.origin_yaw / 2.0)
-    msg.info.origin.orientation.w = math.cos(grid.origin_yaw / 2.0)
+    msg.info.origin.orientation = yaw_quat_msg(grid.origin_yaw)
     msg.data = array.array('b', np.ascontiguousarray(grid.data, dtype=np.int8).tobytes())
     return msg
 
@@ -41,8 +40,7 @@ def log_odds_msg(grid: LogOddsGrid, frame: str, stamp) -> OccupancyGrid:
 
 def msg_grid(msg: OccupancyGrid) -> GridMap:
     """Return an OccupancyGrid as a GridMap."""
-    q = msg.info.origin.orientation
-    yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+    yaw = msg_yaw(msg.info.origin.orientation)
     data = np.array(msg.data, dtype=np.int8).reshape(msg.info.height, msg.info.width)
     origin = msg.info.origin.position
     return GridMap(data, float(msg.info.resolution), origin.x, origin.y, yaw)
@@ -74,7 +72,7 @@ def mapping_status(
     return msg
 
 
-def site_tags_msg(site: str, tags: list[io.SiteTag], stamp) -> SiteTags:
+def site_tags_msg(site: str, tags: list[StoredTag], stamp) -> SiteTags:
     """Return the declared tags of a site as a SiteTags (tags that do not fit are left out)."""
     msg = SiteTags(site=site)
     msg.header.stamp = stamp

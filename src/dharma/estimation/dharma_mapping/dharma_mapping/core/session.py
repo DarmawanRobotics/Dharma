@@ -104,10 +104,15 @@ class MappingSession:
         self.site, self.state = site, SessionState.MAPPING
         return ''
 
+    def check_load(self) -> str:
+        """Return why a saved map cannot replace the grid now ('' when it can)."""
+        return f'mapping {self.site}: stop first' if self.active else ''
+
     def load(self, site: str) -> str:
         """Take a site's saved map as the grid; return why not."""
-        if self.active:
-            return f'mapping {self.site}: stop first'
+        error = self.check_load()
+        if error:
+            return error
         self.site, self.state = site, SessionState.STOPPED
         return ''
 

@@ -40,9 +40,9 @@ class Caller:
         """Create a client whose answers are processed in parallel to the caller."""
         return self.node.create_client(srv_type, name, callback_group=self.group)
 
-    def call(self, client, request, timeout_sec: float | None = None) -> CallResult:
+    def call(self, client, request) -> CallResult:
         """Call and wait for the answer (needs a multi-threaded executor)."""
-        timeout = self.timeout_sec if timeout_sec is None else timeout_sec
+        timeout = self.timeout_sec
         if not client.wait_for_service(timeout_sec=min(timeout, 2.0)):
             return CallResult(error=f'{client.srv_name} not available', unavailable=True)
         done = threading.Event()

@@ -144,7 +144,7 @@ class LogOddsGrid:
 
     def known_area(self) -> float:
         """Return the free + occupied area in m^2."""
-        known = (self.logodds > self.l_occupied) | (self.logodds < self.l_free)
+        known = self.occupied_mask() | (self.logodds < self.l_free)
         return float(np.count_nonzero(known)) * self.resolution**2
 
     def to_grid_map(self) -> GridMap:

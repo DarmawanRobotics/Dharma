@@ -52,8 +52,9 @@ class GridMapperNode(DharmaNode):
         self.every(1.0 / self.config.publish_hz, self._publish_tick)
         self._publish_status()
         self.log.info('grid mapper ready', sites_dir=self.store.root, map=self.frames.map)
-        if self._topic_error():
-            self.log.error(self._topic_error())
+        error = self._topic_error()
+        if error:
+            self.log.error(error)
 
     @property
     def grid(self) -> LogOddsGrid:
@@ -197,7 +198,7 @@ class GridMapperNode(DharmaNode):
         self._message = f'mapping {site} {how}'
         return self._done(response, True, self._message)
 
-    def _on_stop(self, request, response):
+    def _on_stop(self, _request, response):
         """Service: stop integrating scans; the grid stays with its site for saving."""
         self.session.stop()
         self._subscribe(False)
@@ -229,8 +230,9 @@ class GridMapperNode(DharmaNode):
     def _on_load(self, request, response):
         """Service: take a site's saved map as the grid to continue."""
         site = request.site.strip()
-        if self.session.active:
-            return self._done(response, False, f'mapping {self.session.site}: stop first')
+        error = self.session.check_load()
+        if error:
+            return self._done(response, False, error)
         try:
             grid, problems = self.store.load_map(site)
         except PathError as error:
