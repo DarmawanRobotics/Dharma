@@ -32,11 +32,16 @@ class Clients:
         self._node = node
         self._clients: dict = {}
 
-    def call(self, srv_type, name: str, request, timeout: float, now: float) -> Call | None:
-        """Start a call; None when the service is not available now."""
+    def client(self, srv_type, name: str):
+        """Return the client of the service name, created now unless it exists."""
         client = self._clients.get(name)
         if client is None:
             client = self._clients[name] = self._node.create_client(srv_type, name)
+        return client
+
+    def call(self, srv_type, name: str, request, timeout: float, now: float) -> Call | None:
+        """Start a call; None when the service is not available now."""
+        client = self.client(srv_type, name)
         if not client.service_is_ready():
             return None
         return Call(client.call_async(request), now + timeout)

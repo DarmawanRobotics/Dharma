@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 
+from geometry_msgs.msg import Twist
 import pytest
 import rclpy
 from rclpy.executors import SingleThreadedExecutor
@@ -12,7 +13,9 @@ from rig import FakeMux, Rig
 from std_srvs.srv import Trigger
 
 from dharma_bridge.core.elements import decode_json
-from dharma_utils.testing import Spinner, wait_for
+from dharma_interfaces.msg import ControlStatus
+from dharma_utils.ros import EVENTS
+from dharma_utils.testing import Collector, Spinner, wait_for
 
 NAMES = ['stand_up', 'sit_down', 'emergency_stop', 'slow']
 
@@ -207,3 +210,33 @@ def test_emergency_stop_without_control_status(driven):
     ok, _ = run(rig, pad, 8, {'name': 'emergency_stop'})
     assert ok and driver.calls == ['emergency_stop']
     assert wait_for(lambda: rig.remote_cmd.messages, 1.0), 'no zero command'
+
+
+def test_the_emergency_stop_client_is_made_at_start(driven):
+    rig, _ = driven
+    service = f'/{rig.driver_ns}/emergency_stop'
+
+    def clients() -> list:
+        return [n for n, _ in rig.node.get_client_names_and_types_by_node('bridge_node', rig.ns)]
+
+    assert wait_for(lambda: service in clients(), 2.0), clients()
+    assert f'/{rig.driver_ns}/stand_up' not in clients(), 'the others on their first call'
+
+
+def test_sticks_behind_a_listed_emergency_stop_wait_for_its_hold(driven):
+    rig, fake_driver = driven
+    mux = FakeMux(rig)
+    mux.mode, mux.source = ControlStatus.MODE_REMOTE, 'handheld'
+    mux.publish()
+    with rig.paused():  # every command the bridge publishes, not only the newest
+        sent = Collector(rig.helper, Twist, 'control/remote/handheld/cmd_vel', EVENTS)
+    driver = fake_driver()
+    pad, _ = rig.connect()
+    rig.state(pad, where=lambda s: s['mode'] == 'remote' and s['remote_source'] == 'handheld')
+    with rig.paused():  # the executor waits: only the ingress thread handles the datagrams
+        rig.send(pad.command(12, 'emergency_stop'))
+        rig.send(pad.joystick(0.75, 0.0, 0.0))  # right behind it: published as a zero
+        time.sleep(0.2)
+    assert not rig.result(pad, 12).negative and driver.calls == ['emergency_stop']
+    assert wait_for(lambda: len(sent.messages) >= 2, 1.0), 'the stick is not published'
+    assert [m.linear.x for m in sent.messages] == [0.0] * len(sent.messages), 'not held'

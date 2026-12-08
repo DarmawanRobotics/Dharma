@@ -42,9 +42,22 @@ def test_the_ingress_line_every_report_period():
     (line,) = meter.report(REPORT_SEC)
     assert line == (
         'ingress n=10 recv_to_publish_us p50=300 p99=300 max=300 '
-        'joy_gap_ms p50=20.0 p95=20.0 max=20.0 batch_max=3 lock_wait_us p99=40'
+        'joy_gap_ms p50=20.0 p95=20.0 max=20.0 pauses=0 batch_max=3 lock_wait_us p99=40'
     )
     assert meter.report(2 * REPORT_SEC) == [], 'no datagrams, no line'
+
+
+def test_a_pause_of_the_sticks_is_counted_not_taken_for_a_gap():
+    # the app sends no stick after a STOP, in AUTO or while reconnecting: no late stick
+    clock = Clock()
+    meter = Meter(clock, pause_sec=0.3)
+    stamps = [0, 20, 40, 340, 60_040, 60_060, 60_080]  # ms: 300 is a gap, 60 s a pause
+    for stamp in stamps:
+        meter.arrival(clock.ns + stamp * MS)
+    meter.batch(1)
+    meter.report(0.0)
+    (line,) = meter.report(REPORT_SEC)
+    assert 'joy_gap_ms p50=20.0 p95=300.0 max=300.0 pauses=1 ' in line
 
 
 def test_unstamped_datagrams_are_counted_without_figures():

@@ -76,7 +76,11 @@ request to channel 2, not a replacement for channel 1: a handheld without a sess
 - **Handled first.** The bridge's ingress thread takes the STOP as soon as the datagram arrives,
   before any stick that came with it. It publishes one zero on
   `control/remote/handheld/cmd_vel` and the reason `handheld` on `control/estop_request`, and
-  answers "running" at once. The copies of its id are answered, never run again.
+  answers "running" at once. The copies of its id are answered, never run again. A STOP that
+  calls a driver service waits for the bridge's executor instead (the thread calls no service):
+  the driver's `emergency_stop` sent as a robot command, and the STOP itself while the robot's
+  own charge task runs. The sticks that come after it wait too, so none goes out before its
+  hold.
 - **Confirmed by the mux only.** The answer turns positive when `control/status` reports the
   e-stop: the mux's latch now holds the robot. Without that report within 0.2 s the bridge also
   calls `control/estop/engage`; after 1 s it answers negative

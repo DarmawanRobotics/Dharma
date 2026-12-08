@@ -18,6 +18,7 @@ from dharma_bridge.core.elements import (
     encode_triple,
 )
 from dharma_bridge.core.link import Ended, Message, Opened, Refused
+from dharma_bridge.core.lock import Lock
 from dharma_bridge.core.types import Cause, TypeId
 from dharma_bridge.ingress import Handlers, Ingress, plan
 from dharma_utils.testing import wait_for
@@ -35,8 +36,9 @@ def stick(counter: int, vx: float = 0.5) -> Message:
     return message(TypeId.C_JS_NA_1, encode_triple(vx, 0.0, 0.0), counter)
 
 
-def command(counter: int, cid: int, name: str) -> Message:
-    return message(TypeId.C_NC_NA_1, encode_json({'id': cid, 'name': name}), counter)
+def command(counter: int, cid: int, name: str, args=None) -> Message:
+    body = {'id': cid, 'name': name} if args is None else {'id': cid, 'name': name, 'args': args}
+    return message(TypeId.C_NC_NA_1, encode_json(body), counter)
 
 
 def ping(counter: int) -> Message:
@@ -79,6 +81,29 @@ def test_stops_then_the_newest_stick_then_pings_and_the_rest_later():
 def test_a_session_change_or_a_release_and_all_after_it_wait_in_order(barrier):
     events = [command(1, 1, 'estop'), barrier, command(3, 2, 'estop'), stick(4)]
     batch = plan(pairs(*events))
+    assert batch.fast() == [(events[0], None)]
+    assert batch.later == pairs(*events[1:]) and batch.held
+
+
+@pytest.mark.parametrize('args', [None, {'name': 'emergency_stop'}])
+def test_the_drivers_emergency_stop_and_all_after_it_wait_in_order(args):
+    # its hold comes with the service call, on the executor: no stick may overtake it
+    stop = command(2, 9, 'robot_command' if args else 'emergency_stop', args)
+    events = [command(1, 1, 'estop'), stop, stick(3), command(4, 2, 'estop')]
+    batch = plan(pairs(*events))
+    assert batch.fast() == [(events[0], None)]
+    assert batch.later == pairs(*events[1:]) and batch.held
+
+
+def test_another_robot_command_waits_alone():
+    events = [command(1, 1, 'robot_command', {'name': 'stand_up'}), stick(2)]
+    batch = plan(pairs(*events))
+    assert batch.fast() == [(events[1], None)] and not batch.held
+
+
+def test_while_stops_wait_a_stop_and_all_after_it_wait_in_order():
+    events = [stick(1), command(2, 5, 'estop'), stick(3), ping(4)]
+    batch = plan(pairs(*events), stops_wait=True)  # the charge task: estop calls the driver
     assert batch.fast() == [(events[0], None)]
     assert batch.later == pairs(*events[1:]) and batch.held
 
@@ -149,13 +174,14 @@ class Node:
 
     def __init__(self, lock):
         self.lock, self.calls, self.triggers, self.fail = lock, [], 0, set()
+        self.charging = False  # stops_wait(): a STOP calls the driver's service now
         self.drive = Drive('handheld', (1.0, 0.5, 1.5), joy_timeout_sec=DEADMAN_SEC)
         fresh = time.monotonic() + 60.0  # fresh all the test long
         self.drive.on_status(Control('remote', 'handheld', False, True, received=fresh))
         self.handlers = Handlers(
             lambda events: self.record(label(events[0])), lambda e: self.record(label(e)),
             self.stick, lambda *_: self.record('text'), lambda: self.record('flush'),
-            self.trigger,
+            self.trigger, lambda: self.charging,
         )  # fmt: skip
 
     def record(self, what: str):
@@ -189,7 +215,7 @@ class Log:
 
 @pytest.fixture
 def rig():
-    lock = threading.Lock()
+    lock = Lock(give_way_sec=2.0)  # a loaded machine may run the waiting thread late
     udp, link, node, log = FakeUdp(), FakeLink(), Node(lock), Log()
     ingress = Ingress(udp, link, lock, node.handlers, log)
     ingress.start()
@@ -225,6 +251,14 @@ def test_a_session_change_holds_later_batches_until_the_executor_ran(rig):
     assert rig.node.calls[2:] == ['Ended', 'flush', 'estop:7', 'flush']
     rig.udp.put(rig.link.datagram(command(2, 8, 'estop')))  # nothing held any more
     assert handled(rig, 5)[-2:] == ['estop:8', 'flush']
+
+
+def test_a_stop_that_calls_a_service_goes_to_the_executor(rig):
+    rig.node.charging = True  # never a service call from the thread (Foxy's rclpy, the futures)
+    rig.udp.put(rig.link.datagram(command(1, 5, 'estop'), stick(2)))
+    assert handled(rig, 1) == ['flush'] and rig.node.triggers == 1
+    rig.ingress.run_deferred()
+    assert rig.node.calls[1:] == ['estop:5', 'flush', 'stick:2', 'cmd 0.5', 'flush']
 
 
 def test_a_failed_fast_job_and_the_rest_go_to_the_executor_first(rig):
@@ -323,8 +357,17 @@ def test_the_timer_leaves_the_socket_to_a_running_thread(rig):
     assert handled(rig, 2) == ['ping:1', 'flush', 'ping:2', 'flush']
 
 
+def test_a_batch_goes_before_the_next_turn_of_an_executor_loop(rig):
+    with rig.lock:  # a loop of the executor (a JPEG's segments) holds it as a datagram arrives
+        rig.udp.put(rig.link.datagram(ping(1)))
+        assert wait_for(lambda: rig.lock._waiting, 2.0), 'the thread does not announce itself'
+    rig.lock.give_way()
+    with rig.lock:
+        assert rig.node.calls == ['ping:1', 'flush']
+
+
 def test_without_the_thread_the_timer_reads_in_order():
-    lock, udp, link = threading.Lock(), FakeUdp(), FakeLink()
+    lock, udp, link = Lock(), FakeUdp(), FakeLink()
     node = Node(lock)
     ingress = Ingress(udp, link, lock, node.handlers, Log(), threaded=False)
     ingress.start()

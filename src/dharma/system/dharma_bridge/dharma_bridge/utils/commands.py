@@ -7,7 +7,7 @@ from std_msgs.msg import String
 from std_srvs.srv import Trigger
 
 from dharma_bridge.core.charge import charge_refusal, charge_task
-from dharma_bridge.core.commands import Ledger
+from dharma_bridge.core.commands import DRIVER_ESTOP, ROBOT_COMMAND, Ledger
 from dharma_bridge.core.drive import ZERO, mode_refusal
 from dharma_bridge.core.estop import DONE, ENGAGE, FAILED, EstopJob, release_refusal
 from dharma_bridge.utils import estimation, navigation
@@ -16,7 +16,7 @@ from dharma_bridge.utils.charge import ChargeWatch
 from dharma_bridge.utils.clients import Chain, Clients, Step
 from dharma_bridge.utils.docking import NAMES as DOCK_COMMANDS
 from dharma_bridge.utils.docking import DockCommands
-from dharma_bridge.utils.robot import ROBOT_COMMAND, RobotCommands
+from dharma_bridge.utils.robot import RobotCommands
 from dharma_bridge.utils.routes import Routes
 from dharma_interfaces.srv import SetMode
 from dharma_utils.ros import COMMAND, EVENTS
@@ -67,6 +67,9 @@ class Commands:
         self._handlers.update(self.robot.handlers())
         self.docking = DockCommands(node, self, inputs, config)
         self._handlers.update(self.docking.handlers())
+        if DRIVER_ESTOP in self.robot.names or config.drive.charge_state_topic:
+            # made at start: a STOP creates no entity and waits for no discovery
+            self._clients.client(Trigger, self.robot.service(DRIVER_ESTOP))
 
     def offered(self) -> list:
         """Return the command names for the welcome; trip_reset, docking only when they run."""
@@ -125,6 +128,10 @@ class Commands:
     def charge_refusal(self) -> str | None:
         """Return why driving waits now (the robot's own charge task runs), or None."""
         return charge_refusal(self._inputs.charge)
+
+    def stop_calls_driver(self) -> bool:
+        """Return True while estop calls the driver's emergency_stop too (the charge task runs)."""
+        return charge_task(self._inputs.charge)
 
     def tick(self, now: float):
         """Poll the running commands (a poll that raises fails its job), speed and charge state."""
@@ -196,7 +203,7 @@ class Commands:
 
     def _estop(self, command, now: float):
         self._drive.on_estop(now)  # first: sticks go out zero until control/status shows it
-        if charge_task(self._inputs.charge):
+        if self.stop_calls_driver():  # the ingress leaves such a STOP to the executor
             # the driver forwards nothing while the robot's own charge task drives, zeros neither:
             # its emergency_stop is the one stop that reaches the robot (it ends the task)
             self._node.log.warning(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import statistics
+import sys
 import time
 
 import pytest
@@ -12,6 +13,7 @@ from rig import FakeMux, Rig
 from dharma_bridge import bridge_node
 from dharma_bridge.core.elements import decode_json
 from dharma_bridge.core.types import NEGATIVE, Cause, TypeId
+from dharma_bridge.ingress import SWITCH_INTERVAL_SEC
 from dharma_interfaces.msg import ControlStatus
 from dharma_utils.testing import wait_for
 
@@ -152,10 +154,22 @@ def test_destroy_stops_the_thread_before_the_socket_closes(ros, tmp_path):
     assert not thread.is_alive() and not made.node._ingress.failed
 
 
+def test_the_thread_runs_with_a_short_switch_interval_until_destroyed(ros, tmp_path):
+    before = sys.getswitchinterval()
+    made = Rig('fswitch', tmp_path)
+    try:
+        assert sys.getswitchinterval() == pytest.approx(SWITCH_INTERVAL_SEC)
+    finally:
+        made.close()
+    assert sys.getswitchinterval() == pytest.approx(before)
+
+
 def test_without_the_thread_the_timer_reads_the_socket(ros, tmp_path):
+    before = sys.getswitchinterval()
     made = Rig('ftimer', tmp_path, [Parameter('link.ingress_thread', value=False)])
     try:
         assert made.node._ingress._thread is None and not made.node._ingress.threaded
+        assert sys.getswitchinterval() == pytest.approx(before), "Python's, as before the thread"
         pad, _ = ready(made)
         made.send(pad.joystick(0.5, 0.0, 0.0))
         assert wait_for(lambda: made.remote_cmd.messages, 1.0)

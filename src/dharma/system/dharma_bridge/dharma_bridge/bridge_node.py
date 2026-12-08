@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import json
-import sys
-import threading
 import time
 
 from dharma_bridge import __version__
@@ -15,6 +13,7 @@ from dharma_bridge.core.drive import Drive
 from dharma_bridge.core.elements import decode_time, decode_triple, encode_json, encode_time
 from dharma_bridge.core.link import Ended, Link, Message, Opened, Refused
 from dharma_bridge.core.load import LoadReader
+from dharma_bridge.core.lock import Lock
 from dharma_bridge.core.secrets import read_key, read_password, read_secret
 from dharma_bridge.core.state import beacon_json, state_json, welcome_json
 from dharma_bridge.core.types import Cause, TypeId
@@ -29,7 +28,6 @@ from dharma_utils.ros import DharmaNode, run
 
 DRAIN_PERIOD_SEC = 0.01  # housekeeping; the socket too while no ingress thread reads it
 DENIED_GAP_SEC = 1.0  # at most one v1 'denied' per second and address
-SWITCH_INTERVAL_SEC = 0.0005  # a thread waits this long for the GIL at most, not 5 ms
 
 
 class BridgeNode(DharmaNode):
@@ -37,7 +35,7 @@ class BridgeNode(DharmaNode):
 
     def __init__(self, **kwargs):
         super().__init__('bridge_node', **kwargs)
-        self.lock = threading.Lock()  # link, drive and commands: the executor and the ingress
+        self.lock = Lock()  # link, drive and commands: the executor and the ingress (first)
         self._robot = self.declare_robot().value
         config = self.declare_config(BridgeConfig)
         self._cfg = config.value
@@ -69,15 +67,16 @@ class BridgeNode(DharmaNode):
         )
         base = self._robot.frames.base
         self._streams = Streams(
-            self, self._link, self._cfg, base, token, self._flush, self._robot.footprint
+            self, self._link, self._cfg, base, token, self.flush, self._robot.footprint
         )
         self._udp = Udp(link_cfg.bind_address, link_cfg.port)
         on = Handlers(
-            self._on_events, self._on_message, self._on_stick, self._on_clear_text, self._flush,
+            self._on_events, self._on_message, self._on_stick, self._on_clear_text, self.flush,
             lambda: self._deferred.trigger(),  # noqa: PLW0108  the guard condition comes next
+            self._commands.stop_calls_driver,
         )  # fmt: skip
-        threaded = link_cfg.ingress_thread
-        self._ingress = Ingress(self._udp, self._link, self.lock, on, self.log, threaded)
+        threaded, joy_sec = link_cfg.ingress_thread, drive_cfg.joy_timeout_sec
+        self._ingress = Ingress(self._udp, self._link, self.lock, on, self.log, threaded, joy_sec)
         self._deferred = self.create_guard_condition(self.guarded(self._ingress.run_deferred))
         telemetry = self._cfg.telemetry
         reader = LoadReader(thermal_zones=telemetry.load_thermal_zones)
@@ -143,10 +142,11 @@ class BridgeNode(DharmaNode):
                 if zero is not None:
                     self._commands.drive(zero)
             self._commands.tick(now)
-            self._flush()
+            self.flush()
             self._ingress.report(now)
 
-    def _flush(self):
+    def flush(self):
+        """Send what the link has sealed (under the lock)."""
         for data, address, tos in self._link.take():
             self._udp.send(data, address, tos)
 
@@ -269,13 +269,13 @@ class BridgeNode(DharmaNode):
         element = encode_json(state_json(snapshot))  # the pose (TF) and the JSON outside the lock
         with self.lock:
             self._send(TypeId.M_RS_NA_1, Cause.PERIODIC, element)
-            self._flush()
+            self.flush()
 
     def _shutdown(self):
         self._ingress.stop()
         with self.lock:
             self._on_events(self._link.end('shutdown', notify=True))
-            self._flush()
+            self.flush()
 
     def destroy_node(self):
         """Stop the ingress, restore REMOTE avoidance, stop ffmpeg, close the socket, destroy."""
@@ -292,7 +292,6 @@ class BridgeNode(DharmaNode):
 
 def main(args=None):
     """Run the bridge."""
-    sys.setswitchinterval(SWITCH_INTERVAL_SEC)  # the ingress gets the GIL soon after a datagram
     run(BridgeNode, args=args)
 
 

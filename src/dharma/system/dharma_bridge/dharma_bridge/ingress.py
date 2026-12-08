@@ -5,18 +5,25 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
+import sys
 import threading
 import time
 
-from dharma_bridge.core.commands import parse_command
+from dharma_bridge.core.commands import Command, driver_estop, parse_command
 from dharma_bridge.core.elements import decode_triple
 from dharma_bridge.core.link import Ended, Message, Opened
-from dharma_bridge.core.meter import Meter
+from dharma_bridge.core.meter import PAUSE_SEC, Meter
 from dharma_bridge.core.types import TypeId
 
 WAIT_SEC = 0.5  # the thread looks at its stop flag at least this often
 JOIN_SEC = 2.0  # stop() waits this long for the thread
+SWITCH_INTERVAL_SEC = 0.0005  # while the thread runs: the GIL changes hands this soon, not 5 ms
 ESTOP, RELEASE = 'estop', 'estop_release'
+
+
+def never() -> bool:
+    """Return False: no STOP waits for the executor."""
+    return False
 
 
 @dataclass(frozen=True)
@@ -29,6 +36,7 @@ class Handlers:
     text: Callable  # text(data, address, now): clear text, discovery or a v1 hello
     flush: Callable  # flush(): send what the link has sealed
     trigger: Callable  # trigger(): the executor calls run_deferred() soon (from any thread)
+    stops_wait: Callable = never  # stops_wait() -> bool: a STOP calls a service, the executor's
 
 
 @dataclass(frozen=True)
@@ -54,25 +62,37 @@ class Batch:
         return self.stops + ([self.stick] if self.stick else []) + self.pings
 
 
-def command_name(event) -> str | None:
-    """Return the name of a command ASDU; None for any other event."""
+def command_of(event) -> Command | None:
+    """Return the command of a command ASDU; None for any other event."""
     if not isinstance(event, Message) or event.asdu.type != TypeId.C_NC_NA_1:
         return None
-    command = parse_command(event.asdu.element)
-    return None if command is None else command.name
+    return parse_command(event.asdu.element)
 
 
-def plan(events: list, held: bool = False) -> Batch:
-    """Split (event, stamp) pairs; from a session change or a release on, all wait in order."""
+def barrier(event, command: Command | None, stops_wait: bool = False) -> bool:
+    """Return True for an event the executor handles before anything that came after it."""
+    if isinstance(event, (Opened, Ended)):
+        return True  # the end of a session never undoes a newer STOP
+    if command is None:
+        return False
+    if command.name == RELEASE:
+        return True  # nor does a release
+    # the driver's emergency_stop is a service call, made on the executor: no stick after it
+    # goes out before its hold; a STOP makes that call too while stops_wait (the charge task)
+    return driver_estop(command) or (stops_wait and command.name == ESTOP)
+
+
+def plan(events: list, held: bool = False, stops_wait: bool = False) -> Batch:
+    """Split (event, stamp) pairs; from a barrier() on, all wait in order for the executor."""
     batch = Batch(held=held)  # held: the executor has such an event still to handle
     for event, stamp in events:
-        name = command_name(event)
-        if isinstance(event, (Opened, Ended)) or name == RELEASE:
-            batch.held = True  # the end of a session or a release never undoes a newer STOP
+        command = command_of(event)
+        if barrier(event, command, stops_wait):
+            batch.held = True
         kind = event.asdu.type if isinstance(event, Message) else None
         if batch.held or kind is None:
             batch.later.append((event, stamp))
-        elif name == ESTOP:
+        elif command is not None and command.name == ESTOP:
             batch.stops.append((event, stamp))
         elif kind == TypeId.C_TS_NA_1:
             batch.pings.append((event, stamp))
@@ -87,13 +107,17 @@ def plan(events: list, held: bool = False) -> Batch:
 class Ingress:
     """Hand the socket's datagrams to the node: from a thread as they arrive, or from its timer."""
 
-    def __init__(self, udp, link, lock, handlers: Handlers, log, threaded: bool = True):
+    def __init__(
+        self, udp, link, lock, handlers: Handlers, log, threaded: bool = True,
+        pause_sec: float = PAUSE_SEC,
+    ):  # fmt: skip
         self._udp, self._link, self._lock, self._on, self._log = udp, link, lock, handlers, log
-        self.meter = Meter()
+        self.meter = Meter(pause_sec=pause_sec)  # pause_sec: drive.joy_timeout_sec
         self._queue: deque = deque()  # (event or Text, stamp) for the executor, in order
         self._held = False  # the queue holds an event that nothing later may overtake
         self._stopping = threading.Event()
         self.failed = False  # the thread died: the node's timer reads the socket again
+        self._switch: float | None = None  # the switch interval before the thread started
         self._thread = None
         if threaded:
             self._thread = threading.Thread(target=self._run, name='bridge_ingress', daemon=True)
@@ -104,13 +128,18 @@ class Ingress:
         return self._thread is not None and not self.failed
 
     def start(self):
-        """Start the thread, if there is one."""
+        """Start the thread, if there is one, with the short GIL switch interval it needs."""
         if self._thread is not None:
+            self._switch = sys.getswitchinterval()
+            sys.setswitchinterval(SWITCH_INTERVAL_SEC)  # the GIL soon after a datagram
             self._thread.start()
 
     def stop(self) -> bool:
         """Stop the thread, waiting JOIN_SEC at most (never under the lock); True once it ended."""
         self._stopping.set()
+        if self._switch is not None:  # the timer alone: Python's own interval, as before
+            sys.setswitchinterval(self._switch)
+            self._switch = None
         if self._thread is None or not self._thread.is_alive():
             return True
         self._udp.wake()
@@ -145,6 +174,7 @@ class Ingress:
         while more:
             with self._lock:
                 more = self._step()
+            self._lock.give_way()  # a batch of the thread goes before the next item
 
     def report(self, now: float):
         """Log the meter's lines that are due (locked)."""
@@ -212,7 +242,7 @@ class Ingress:
         if not datagrams:
             return
         asked = time.perf_counter()
-        with self._lock:
+        with self._lock.first():  # before the next turn of an executor loop that gives way
             waited = time.perf_counter() - asked
             try:
                 self._handle(datagrams)
@@ -229,7 +259,7 @@ class Ingress:
                 continue
             events += [(event, stamp) for event in self._receive(data, address, stamp, now)]
         try:
-            batch = plan(events, self._held)
+            batch = plan(events, self._held, self._on.stops_wait())
         except Exception:
             self._log.exception('ingress plan failed, the executor takes the batch', throttle=5.0)
             batch = Batch(later=events, held=True)

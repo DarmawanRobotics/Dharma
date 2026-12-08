@@ -153,26 +153,39 @@ ASDU of the batch (the older ones are dropped, as the counter rule would drop th
 test ASDUs; then it sends their answers. Everything else (session open and end, the other
 commands, stream selections, discovery) goes to the executor, in arrival order. From a session
 change or an `estop_release` on, everything waits its turn in that order, so neither a release
-nor the end of a session can undo a newer STOP.
+nor the end of a session can undo a newer STOP. The thread never creates a ROS entity or calls a
+service; the executor does. So the driver's `emergency_stop` (a listed `robot_command`) waits its
+turn there, and so does `estop` while the robot's own charge task runs, when it calls that
+service too ([Charging](#charging)). Everything after them waits as well, so no stick goes out
+before their hold.
 
 A 10 ms timer keeps the session timeouts, the single zero after the sticks stop and the running
 commands. It also reads the socket, as before the thread, with `link.ingress_thread: false` or
-after the thread failed (logged as an error). One lock guards the session: the state, the camera
-frames and the lidar scan are built outside it and sent one datagram per hold.
+after the thread failed (logged as an error). One lock guards the session. The state, the camera
+frames, the lidar scan and the route are built outside it and sent one datagram per hold;
+`list_routes` and `route_info` read the files and fit their answer outside it too (a session
+that replaced the asking one meanwhile gets neither the answer nor the rest of the route). A
+loop that lets the lock go between two holds (the segments of a frame, the executor's share of
+a batch) waits until a waiting ingress thread has it: Python's lock would let the loop take it
+again first. While the thread runs, Python switches threads every 0.5 ms instead of every 5 ms
+(the GIL switch interval), so the thread runs soon after a datagram; with
+`link.ingress_thread: false` the interval stays Python's.
 
 While datagrams arrive the bridge logs every 10 s how fast it was, and 1 s after each STOP what
 that STOP took:
 
 ```text
-ingress n=<n> recv_to_publish_us p50=<n> p99=<n> max=<n> joy_gap_ms p50=<x> p95=<x> max=<x> batch_max=<n> lock_wait_us p99=<n>
+ingress n=<n> recv_to_publish_us p50=<n> p99=<n> max=<n> joy_gap_ms p50=<x> p95=<x> max=<x> pauses=<n> batch_max=<n> lock_wait_us p99=<n>
 estop id=<id> recv_ns=<n> recv_to_request_us=<n> copies=<n>
 ```
 
 `recv_to_publish_us` runs from a stick's kernel receive time to its publication, `joy_gap_ms`
-is the time between sticks, `lock_wait_us` the thread's wait for the lock. `recv_ns` is the
-kernel receive time of the STOP's first copy (`CLOCK_REALTIME`, as `tcpdump -tt` shows it),
-`recv_to_request_us` the time until `control/estop_request` was published, `copies` the copies of
-its id that came within that second.
+is the time between sticks; a silence longer than `drive.joy_timeout_sec` counts as one of the
+`pauses` instead (the sticks stopped: a STOP, AUTO, a new session, or a stall). `lock_wait_us`
+is the thread's wait for the lock. `recv_ns` is the kernel receive time of the STOP's first copy
+(`CLOCK_REALTIME`, as `tcpdump -tt` shows it), `recv_to_request_us` the time until
+`control/estop_request` was published, `copies` the copies of its id that came within that
+second.
 
 ## Streams
 
@@ -456,7 +469,10 @@ folder's `stack.yaml` and start the bridge with it as `params_file`:
 - `emergency_stop` is the driver's soft stop and never replaces Dharma's e-stop: the bridge
   first does what `estop` does (one zero, the request on `control/estop_request`, the engage
   service when it is not confirmed in 0.2 s), unanswered, then calls the driver. It is accepted
-  while `control/status` is missing or stale, like `estop`. Use `estop_release` afterwards.
+  while `control/status` is missing or stale, like `estop`. Use `estop_release` afterwards. The
+  executor handles it, in arrival order: a stick that comes after it waits for its hold
+  ([Ingress](#ingress)). Its client is made at start, also when only `drive.charge_state_topic`
+  is set, so the stop waits neither for a new client nor for its discovery.
 
 ## Charging
 
@@ -500,8 +516,9 @@ nothing. The robot folder's `stack.yaml` sets it for a robot whose driver publis
 ## E-stop
 
 `estop` is accepted on the live session in any mode, also while `control/status` is stale. The
-ingress thread handles it as it arrives, before the sticks that came with it: the bridge holds
-the sticks (below), publishes one zero on `control/remote/<drive.source>/cmd_vel` and the reason
+ingress thread handles it as it arrives, before the sticks that came with it (the executor does
+while the robot's own charge task runs, [Ingress](#ingress)). The bridge holds the sticks
+(below), publishes one zero on `control/remote/<drive.source>/cmd_vel` and the reason
 `<drive.source>` on `control/estop_request`, and answers "running" in the same send. The app
 sends a STOP several times (the same id at 0, 5 and 10 ms, then again until it is answered):
 the copies are answered again from the ledger and request nothing more. When `control/status`
@@ -517,7 +534,8 @@ stick it would forward goes out as zero, never dropped, so the mux sees a live s
 stands still. The hold has no timeout, and the negative answer does not end it. It ends when
 `control/status` shows the e-stop (the mux latch takes over), when the session ends, or when
 `estop_release` answers `e-stop was not engaged` (the STOP never latched, and the operator
-released it). A listed `robot_command` `emergency_stop` holds the sticks the same way.
+released it). A listed `robot_command` `emergency_stop` holds the sticks the same way, and the
+sticks that come after it wait for its hold.
 
 `estop_release` releases only the bridge's own e-stop: it calls `control/estop/release` only
 when every reason in `control/status.estop_reasons` is `<drive.source>`. Any other reason (the

@@ -12,6 +12,8 @@ from dharma_bridge.core.types import NEGATIVE, Cause, TypeId
 
 LEDGER_SIZE = 200
 RUNNING = 'running'
+ROBOT_COMMAND = 'robot_command'
+DRIVER_ESTOP = 'emergency_stop'  # the driver's soft stop: Dharma's e-stop is requested too
 
 
 @dataclass(frozen=True)
@@ -36,6 +38,13 @@ def parse_command(element: bytes) -> Command | None:
     if not isinstance(args, dict):
         return None
     return Command(cid, name, args)
+
+
+def driver_estop(command: Command) -> bool:
+    """Return True for the driver's emergency_stop: as its own name or as robot_command {name}."""
+    if command.name == ROBOT_COMMAND:
+        return command.args.get('name') == DRIVER_ESTOP
+    return command.name == DRIVER_ESTOP
 
 
 def confirmation(cid: int) -> Asdu:

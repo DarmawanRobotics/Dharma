@@ -8,13 +8,15 @@ import time
 
 REPORT_SEC = 10.0  # one ingress line this often, while datagrams arrive
 STOP_REPORT_SEC = 1.0  # a STOP's line, with the copies that came until then
+PAUSE_SEC = 0.3  # a longer gap between sticks is a pause, not a gap (drive.joy_timeout_sec)
 
 
 class Meter:
     """Collect the figures; report() returns the log lines that are due."""
 
-    def __init__(self, clock=time.time_ns):
+    def __init__(self, clock=time.time_ns, pause_sec: float = PAUSE_SEC):
         self._clock = clock  # CLOCK_REALTIME ns, the clock of the kernel's receive stamps
+        self._pause_ns = pause_sec * 1e9  # sticks stopped (STOP, AUTO, a new session) or stalled
         self._since: float | None = None
         self._last_stick: int | None = None  # stamp of the newest joystick datagram
         self._stops: dict = {}  # id -> [first copy's stamp, its delay in us, copies, when]
@@ -23,14 +25,18 @@ class Meter:
 
     def _reset(self):
         self._delays, self._gaps, self._waits = [], [], []  # us, ms, us
-        self._batches = self._batch_max = 0
+        self._batches = self._batch_max = self._pauses = 0
 
     def arrival(self, stamp: int | None):
-        """Take the kernel stamp of a joystick datagram: the cadence of the sticks."""
+        """Take the kernel stamp of a joystick datagram: the cadence of the sticks, the pauses."""
         if stamp is None:
             return
         if self._last_stick is not None and stamp > self._last_stick:
-            self._gaps.append((stamp - self._last_stick) / 1e6)
+            gap = stamp - self._last_stick
+            if gap > self._pause_ns:
+                self._pauses += 1  # counted, kept out of the gaps
+            else:
+                self._gaps.append(gap / 1e6)
         self._last_stick = stamp
 
     def published(self, stamp: int | None):
@@ -84,7 +90,8 @@ class Meter:
             f'p99={_number(percentile(delays, 0.99))} max={_number(percentile(delays, 1.0))} '
             f'joy_gap_ms p50={_number(percentile(gaps, 0.5), 1)} '
             f'p95={_number(percentile(gaps, 0.95), 1)} max={_number(percentile(gaps, 1.0), 1)} '
-            f'batch_max={self._batch_max} lock_wait_us p99={_number(percentile(waits, 0.99))}'
+            f'pauses={self._pauses} batch_max={self._batch_max} '
+            f'lock_wait_us p99={_number(percentile(waits, 0.99))}'
         )
 
 

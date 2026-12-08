@@ -106,6 +106,7 @@ class Streams:
             with self._lock:  # one segment per hold: a JPEG never keeps a STOP waiting long
                 self._link.send(asdu)
                 self._flush()
+            self._lock.give_way()  # else this loop takes the lock again before a woken ingress
         return True
 
     # camera -------------------------------------------------------------------------------

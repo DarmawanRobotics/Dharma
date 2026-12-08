@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import threading
 import time
 
 import pytest
+from rclpy.client import Client
+from rclpy.node import Node
 from rclpy.parameter import Parameter
 from rig import FakeMux, FakeNavigation, Rig
 from std_msgs.msg import String
@@ -173,3 +176,42 @@ def test_estop_reaches_the_driver_without_control_status(charging):
     assert run(rig, pad, 1, 'estop') == (True, 'soft emergency stop')
     assert stops == ['emergency_stop']
     assert wait_for(lambda: rig.remote_cmd.messages, 1.0), 'no zero command'
+
+
+def test_a_stop_during_the_task_makes_and_calls_its_client_off_the_ingress_thread(
+    ros, request, tmp_path, monkeypatch
+):
+    # Foxy's rclpy does not survive an entity made while the executor spins the node, and an
+    # answer can beat a future registered from another thread: both stay on the executor
+    seen: list = []
+    create_client, call_async = Node.create_client, Client.call_async
+
+    def made(node, srv_type, name, **kwargs):
+        seen.append(('create_client', name, threading.current_thread().name))
+        return create_client(node, srv_type, name, **kwargs)
+
+    def called(client, srv_request):
+        seen.append(('call_async', client.srv_name, threading.current_thread().name))
+        return call_async(client, srv_request)
+
+    monkeypatch.setattr(Node, 'create_client', made)
+    monkeypatch.setattr(Client, 'call_async', called)
+    charging = Charging(f'c{abs(hash(request.node.name)) % 10**8}', tmp_path)
+    try:
+        rig = charging.rig
+        assert [k for k, n, _ in seen if n.endswith('_dog/emergency_stop')] == ['create_client']
+        mux = FakeMux(rig)
+        stops = charging.driver()
+        pad, _ = rig.connect()
+        charging.say('undocking')
+        rig.state(pad, where=lambda s: s.get('charge') == 'undocking')
+        for _ in range(3):  # the app's copies of one STOP
+            rig.send(pad.command(1, 'estop'))
+        assert decode_json(rig.result(pad, 1).element)['msg'] == 'soft emergency stop'
+        assert stops == ['emergency_stop']
+        assert wait_for(lambda: mux.requests == ['handheld'], 1.0)
+    finally:
+        charging.rig.close()
+    driver = [k for k, n, _ in seen if n.endswith('_dog/emergency_stop')]
+    assert driver == ['create_client', 'call_async'], 'one client, made at start; one call'
+    assert all(thread != 'bridge_ingress' for *_, thread in seen), seen
