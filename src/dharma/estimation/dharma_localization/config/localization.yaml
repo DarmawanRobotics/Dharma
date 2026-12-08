@@ -16,3 +16,6 @@
 
     scan_match:
       enabled: false # matches scan_match.cloud_topic against map when true
+
+    dock:
+      enabled: false # true: the robot resting on its charging pile is the site's docked pose

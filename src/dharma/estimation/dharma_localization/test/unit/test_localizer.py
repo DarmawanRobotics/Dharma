@@ -223,3 +223,29 @@ def test_nothing_to_record_without_declared_tags():
     loc.track(Pose2D(), 0.0)
     loc.assume_origin(0.0)
     assert 'declares no tag' in loc.start_record(0.0)
+
+
+def test_an_explicit_localization_keeps_its_message():
+    loc = localizer()
+    loc.track(Pose2D(), 0.0)
+    m = Measurement(Pose2D(1.0, 0.0, 0.0), FIX, 0.0, 'dock')
+    loc.localize(m, Pose2D(), 0.0)
+    assert loc.message == 'localized from dock'
+    loc.localize(m, Pose2D(), 1.0, 'map origin on the dock')
+    assert loc.status(1.0).message == 'map origin on the dock'
+
+
+def test_the_map_starts_at_the_robot_on_the_pile():
+    """map->base = identity, so map->odom = inverse(odom->base), never identity."""
+    loc = localizer()
+    loc.track(Pose2D(), 0.0)
+    odom_base = Pose2D(4.0, -2.0, 1.0)  # the odometry restarted elsewhere long ago
+    epoch = loc.epoch
+    samples = loc.origin_at_robot(odom_base, 2.0, 'map origin on the dock (lab: 0, 0, 0)')
+    assert loc.estimator.base_pose().to_array() == pytest.approx([0.0, 0.0, 0.0], abs=1e-12)
+    assert loc.estimator.map_odom.to_array() == pytest.approx(odom_base.inverse().to_array())
+    assert samples[-1][0] == loc.estimator.map_odom and loc.epoch == epoch + 1
+    status = loc.status(2.0)
+    assert status.source == 'origin' and status.state is State.LOCALIZED
+    assert status.message == 'map origin on the dock (lab: 0, 0, 0)'
+    assert status.sigma_xy == pytest.approx(EstimatorConfig().min_sigma_xy)

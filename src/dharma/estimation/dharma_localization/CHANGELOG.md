@@ -5,6 +5,33 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- Localization on the charging pile (`dock.*`, off by default): with `dock.enabled` the robot
+  resting on its pile is the site's docked pose (`<site>/dock_pose.json`, kept by
+  site_manager_node). The node reads the driver's `charge_state` (`dock.charge_state_topic`) and
+  `site/status`; the robot rests on the pile while the word is `charging`, a publisher is behind
+  it and the odometry is fresh and still for `dock.settle_sec` (`dock.still_m`,
+  `dock.still_deg`). Each settled window localizes explicitly from the docked pose (source
+  `dock`), always while `NONE` and while localized within `dock.max_correction_m` and
+  `dock.max_correction_deg` (or 3 sigma); a larger correction is refused once per stay with an
+  error and a status message, one above `dock.warn_m` or `dock.warn_deg` warns. The docked pose
+  applies only while `site/status` names the site of the active tags file. A pose estimate,
+  `localization/start` or `assume_origin` on the pile holds until the robot docks again;
+  `localization/reset` on the pile localizes from it again.
+- The docked pose is recorded through `site/set_dock_pose` the first time the robot rests on its
+  pile localized at a site without one (`dock.auto_record`), and by
+  `localization/record_dock_pose` (refused with a reason away from the pile, while settling, not
+  localized or uncertain, or while localized from the docked pose itself).
+- With `assume_start_origin` and `dock.enabled` the start waits for the pile (`site/status` and
+  the site's tags file, then `charge_state` and the settle for at most `dock.start_wait_sec`): on
+  the pile it localizes from the docked pose, or starts the map at the robot (`map → base_link` =
+  identity) and records `0, 0, 0` when the site has none; off the pile it stays `NONE` when the
+  site has a docked pose and takes map = odom as before when it has none. An explicit
+  localization meanwhile cancels the decision.
+- `Localizer.localize` takes the status message; `Localizer.origin_at_robot` starts the map at
+  the robot. `DockSource` (`core/sources`) turns the docked pose into a measurement.
+
 ### Changed
 
 - Mode `topic` looks up its own `odom → base_link` in a buffer of its own that keeps what it
