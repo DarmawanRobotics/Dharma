@@ -243,6 +243,7 @@ class ControlMuxNode(DharmaNode):
 
     def _publish_zero(self):
         self._cmd_pub.publish(ZERO)
+        self._gate.ramp.stopped(time.monotonic())  # with field.release_ramp: grow from zero
 
     def _fail(self, error: Exception):
         """Fail safe: any callback error engages the e-stop and stops the robot."""

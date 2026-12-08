@@ -9,6 +9,7 @@ from dharma_control.core.command import ZERO, Command, speed_ratio
 from dharma_control.core.config import FieldConfig, MuxConfig
 from dharma_control.core.envelope import Envelope, HealthLimit
 from dharma_control.core.field import FieldResult, FieldState, ProtectiveField
+from dharma_control.core.ramp import ReleaseRamp
 from dharma_control.core.scan import ScanData, ScanMonitor, ScanView
 from dharma_utils.robot import RobotProfile
 from dharma_utils.safety import TURN_MARGIN_M
@@ -27,7 +28,7 @@ class GateResult:
 
 
 class Gate:
-    """Envelope (clamp first), then the health scale, then the protective field."""
+    """Envelope (clamp first), then the health scale, the protective field, the release ramp."""
 
     def __init__(
         self, robot: RobotProfile, mux: MuxConfig, field: FieldConfig, turn_margin=TURN_MARGIN_M
@@ -38,6 +39,7 @@ class Gate:
         )
         self.scan = ScanMonitor(robot.frames.base, field)
         self.field = ProtectiveField(robot, field, turn_margin)
+        self.ramp = ReleaseRamp(robot.limits, field.release_ramp)
 
     def update_scan(self, scan: ScanData, received: float) -> str:
         """Store a safety scan (monotonic receive time); return its problem or ''."""
@@ -55,8 +57,9 @@ class Gate:
         health = self.health.scale(received_now)
         limited = env.command.scaled(health) if health < 1.0 else env.command
         result: FieldResult = self.field.limit(limited, self.view(received_now, now), remote)
-        scale = speed_ratio(cmd, result.command)
-        return GateResult(result.command, result.state, result.clearance, scale, True, env.clipped)
+        out = self.ramp.apply(limited, result.command, received_now)
+        scale = speed_ratio(cmd, out)
+        return GateResult(out, result.state, result.clearance, scale, True, env.clipped)
 
     def idle_state(self, remote: bool, received_now: float, now: float) -> FieldResult:
         """Return the field state for a robot standing still (status while nothing drives)."""

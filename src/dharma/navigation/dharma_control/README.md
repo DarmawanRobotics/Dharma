@@ -50,7 +50,8 @@ control/nav_cmd_vel ─────────┐
 control/dock_cmd_vel ────────┤
 control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health scale ─► field ─► cmd_vel
                   (mode, watchdog, e-stop latch, re-arm)                   (translation, rotation,
-                                                                            combined arc, stale/blind)
+                                                                            combined arc, stale/blind,
+                                                                            release ramp)
 ```
 
 - **Arbitration.** AUTO forwards `control/nav_cmd_vel` (the follower) or
@@ -102,7 +103,11 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
     `|wz|` with `max_yaw_accel`;
   - combined motion: the footprint is checked along the commanded arc until standstill (reaction
     time, then proportional braking; the margin grown by the person's distance) and the command
-    is scaled, keeping its curvature, until the arc is clear.
+    is scaled, keeping its curvature, until the arc is clear. The gap beyond the stop (the
+    margin, the person's distance) follows the arc on (`field.arc_extension` `arc`) or goes
+    straight on along the heading reached at the stop (`straight`): along the arc it swung into
+    the side walls of a narrow aisle and limited a curved command whose own stopping arc was
+    clear. The stopping arc is the same in both; a scaled command is checked again.
 
   `field.human_speed` defaults to 0.5 m/s: the static model (0) let a person walking at
   0.2 m/s brush the robot in the evaluation; 0.5 m/s covers slow walkers with a margin and keeps
@@ -110,6 +115,20 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   for a person walking toward a machine; use it where people may hurry toward the robot. The
   follower's `safety.human_speed`, `safety.lateral_margin` and `safety.pass_margin` must not
   be below the field's `human_speed`, `lateral_margin` and `margin`.
+
+  `field.remote_creep_speed` (0: off) lets an operator creep up to an obstacle in REMOTE: below
+  that speed the person's distance shrinks in proportion to the speed. With the Lynx S10 Pro's
+  limits and 5 cm margins, at 0.1 m/s the robot moves on until 0.115 m from a wall ahead, where
+  AUTO keeps 0.33 m. A person walking into the robot may then meet it while it still moves at
+  up to that speed; AUTO always keeps the whole allowance. Not to be confused with
+  `field.remote_degraded_speed`, the cap on a stale or blind scan.
+
+  `field.release_ramp`: after the field cut a command (LIMITED, STOP) or the mux published a
+  zero itself (watchdog, e-stop, mode switch), the output grows back by at most
+  `robot.limits.max_accel` and `max_yaw_accel` per second, keeping its direction and curvature;
+  every reduction still passes at once. A point flickering in and out of the swept lane no
+  longer gives the whole command back at every scan (a jerk each time). `control/status`
+  reports the growing output in `speed_scale`.
 
 - **Scan validation.** `perception/safety_scan` is accepted only in `robot.frames.base` with
   full-circle coverage; it is STALE when invalid, not received for `field.scan_timeout_sec`
@@ -191,6 +210,9 @@ lists them too (`console.py`, entry point `dharma.console`).
 | `field.margin`, `field.remote_margin`                                                | 0.15, 0.10 m            | gap kept to obstacles                                                                                                                   |
 | `field.lateral_margin`, `field.yaw_margin`                                           | 0.10 m, 0.10 rad        | swept path width, turning margin                                                                                                        |
 | `field.human_speed`                                                                  | 0.5 m/s                 | assumed speed of a person walking toward the robot (ISO/TS 15066 separation)                                                            |
+| `field.arc_extension`                                                                | `arc`                   | the gap beyond a curved command's stop: along its arc or `straight` on (narrow aisles)                                                  |
+| `field.remote_creep_speed`                                                           | 0 m/s (off)             | REMOTE below this speed: the person allowance shrinks with the speed (creeping up to an obstacle)                                       |
+| `field.release_ramp`                                                                 | false                   | after a field cut or a stop of the mux the output grows back at `max_accel`, `max_yaw_accel`                                            |
 | `field.min_speed`, `field.min_yaw_rate`                                              | 0.02 m/s, 0.05 rad/s    | slower allowed motion stops                                                                                                             |
 | `field.remote_degraded_speed`                                                        | 0.15 m/s                | REMOTE with a stale or blind scan                                                                                                       |
 | `field.scan_timeout_sec`, `field.scan_max_age_sec`, `field.scan_clock_tolerance_sec` | 0.5, 0.5, 0.1 s         | scan freshness                                                                                                                          |

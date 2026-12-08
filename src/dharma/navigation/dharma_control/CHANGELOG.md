@@ -5,6 +5,29 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- Three protective field options for narrow aisles, read-only, off by default (no change for a
+  robot that does not set them):
+
+  - `field.arc_extension` (`arc`): `straight` checks the gap beyond a curved command's stop (the
+    margin, the person's distance) straight on along the heading reached at the stop instead of
+    along its arc, which swung it into the side walls of a narrow aisle and limited curved
+    commands whose stopping arc was clear. The stopping arc is unchanged; a scaled command is
+    checked again (bisection when it does not fit).
+  - `field.remote_creep_speed` (0 m/s, off): in REMOTE below this speed the person allowance
+    shrinks in proportion to the speed, so an operator can creep up to an obstacle (Lynx S10 Pro
+    limits, 5 cm margins, 0.1 m/s: stops 0.115 m from a wall where AUTO keeps 0.33 m). A person
+    walking into the robot may meet it while it still moves at up to that speed. AUTO unchanged.
+  - `field.release_ramp` (false): after the field cut a command or the mux published a zero
+    itself (watchdog, e-stop, mode switch) the output grows back at `max_accel` and
+    `max_yaw_accel`, keeping its direction and curvature; reductions pass at once. A point
+    flickering in and out of the swept lane no longer jerks the robot at every scan.
+
+  Tested offline (unit tests with the Lynx S10 Pro footprint and limits, the node with the
+  options set). Not tried on a robot yet: try them in an empty aisle first, slowly, someone at
+  the e-stop (boxes 0.65 m apart, a wall ahead, a turn at 1.0 m).
+
 ### Changed
 
 - control_mux_node reads `perception/safety_scan` with `SENSOR_LATEST` (a queue of one, was
