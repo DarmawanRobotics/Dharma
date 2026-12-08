@@ -15,7 +15,7 @@ from dharma_navigation.core.config.avoidance import AvoidanceConfig
 from dharma_navigation.core.config.plugins import plugin_sections
 from dharma_navigation.utils.conversions import avoidance_msg, scan_data
 from dharma_navigation.utils.markers import avoidance_markers
-from dharma_utils.ros import COMMAND, SENSOR, DharmaNode, run_or_exit
+from dharma_utils.ros import COMMAND, SENSOR_LATEST, DharmaNode, run_or_exit
 from dharma_utils.ros.time import monotonic
 
 COMMAND_TIMEOUT_SEC = 0.5  # an older control/nav_cmd_vel: forward travel
@@ -43,7 +43,7 @@ class ObstacleAvoidanceNode(DharmaNode):
         )
         self.markers_pub = self.create_publisher(MarkerArray, 'navigation/avoidance_markers', 1)
         sub = self.create_subscription
-        sub(SectorScan, 'perception/sector_scan', self.on_scan, SENSOR)
+        sub(SectorScan, 'perception/sector_scan', self.on_scan, SENSOR_LATEST)
         sub(Twist, 'control/nav_cmd_vel', self.on_command, COMMAND)
         self.last_scan = monotonic()
         self.command = (0.0, -float('inf'))  # (vx of navigation's command, monotonic time)

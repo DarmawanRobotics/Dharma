@@ -8,6 +8,12 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
 
 ## [Unreleased]
 
+### Changed
+
+- path_follower_node and planner_node read `perception/safety_scan`, obstacle_avoidance_node
+  `perception/sector_scan`, with `SENSOR_LATEST` (a queue of one, was five): a callback that
+  falls behind takes the newest scan next.
+
 ## [0.4.0] - 2026-12-08
 
 ### Added

@@ -346,7 +346,10 @@ future), `SCAN_STALE`, `SCAN_BLIND` (no sector has data, or the scan is not in `
 All state-changing callbacks and the control loop share one mutually exclusive callback group
 and a lock; service calls to hooks are asynchronous. The inputs of the follower, the docking node
 and the avoidance node have no QoS event handlers (the default of `DharmaNode`): on Jazzy
-they make the multi-threaded executor busy-wake and delay TF, timers and services.
+they make the multi-threaded executor busy-wake and delay TF, timers and services. The follower
+and the planner read `perception/safety_scan`, and the avoidance node `perception/sector_scan`,
+best effort with a queue of one (`SENSOR_LATEST`): a callback that falls behind takes the newest
+scan next.
 
 ## Reactive avoidance
 
