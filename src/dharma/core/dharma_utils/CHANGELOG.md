@@ -31,6 +31,9 @@ versions follow [SemVer](https://semver.org).
   Jazzy (incompatible QoS and type), waitables that every executor wake-up walks. rclpy's
   `/parameter_events` publisher and the tf2_ros broadcasters of `tf_out` are created through it
   too.
+- `run()` wakes the executor once a second to see a stop signal (`WAKE_UP_SEC` 1.0, was 0.1): an
+  idle node spun ten empty rounds a second. A node with nothing due stops up to a second after
+  SIGINT or SIGTERM (ros2 launch waits 5 s).
 - `TfCache.edge_ages` parses the TF buffer with libyaml (`CSafeLoader`) when PyYAML has it: the
   pure-Python loader cost most of a core at 10 Hz on an ARM robot computer.
 - A TF listener keeps the newest `TF_DEPTH` (10) messages of `/tf` (was 100): one that falls

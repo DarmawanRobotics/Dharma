@@ -278,6 +278,10 @@ also arms an exit deadline (`run(..., exit_deadline_sec=8.0)`): a node still ali
 a callback, a shutdown hook or a thread the interpreter waits for) prints the stack of every
 thread to stderr and exits with 1, before ros2 launch would SIGKILL it without a trace.
 
+The executor wakes at least once a second (`run.WAKE_UP_SEC`, 1.0) to see a stop signal: a node
+with nothing due stops up to a second after it, and an idle node spins once a second instead of
+ten times.
+
 ### Executors
 
 `run(make)` spins one node on a `SingleThreadedExecutor`, `run(make, threads=4)` on a

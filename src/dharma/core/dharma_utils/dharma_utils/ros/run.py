@@ -11,7 +11,10 @@ import rclpy
 from dharma_utils.config import ConfigError
 from dharma_utils.ros import compat
 
-WAKE_UP_SEC = 0.1
+# Python runs a SIGINT / SIGTERM handler only between two spin_once calls: WAKE_UP_SEC only
+# bounds how long a stop signal waits on a node with no callback due. Every wake-up of an idle
+# node is an empty spin (a wait set built in Python); a busy node returns from spin_once sooner.
+WAKE_UP_SEC = 1.0
 STOP_TIMEOUT_SEC = 2.0
 # After a stop signal the process must be gone this soon (ros2 launch escalates to SIGTERM after
 # 5 s and to SIGKILL after 10 s); otherwise every thread's stack goes to stderr and it exits 1.
@@ -62,7 +65,7 @@ def run(
             node.log.info('spinning on the events executor', disable=f'{compat.EVENTS_ENV}=0')
         executor.add_node(node)
         stop.interrupt = False
-        # Wake up regularly so the signal handler runs even for nodes without timers.
+        # Wake up at least every WAKE_UP_SEC so a stop signal is seen by a node without timers.
         while rclpy.ok() and not stop.requested:
             executor.spin_once(timeout_sec=WAKE_UP_SEC)
     except (KeyboardInterrupt, compat.ExternalShutdownException):
