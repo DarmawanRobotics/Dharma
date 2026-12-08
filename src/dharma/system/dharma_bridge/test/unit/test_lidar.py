@@ -113,6 +113,43 @@ def test_the_body_is_tested_in_the_base_frame_and_max_points_still_hold():
     assert len(points) == 100 and points[:, 0].min() >= 0.47  # cm: 0.4703 sends 47
 
 
+def preview(xyz, keep: int = 4000) -> Cloud:
+    """perception/cloud_preview of a cloud: keep of its returns spread evenly, float32 x, y, z."""
+    xyz = np.asarray(xyz, dtype=np.float64)
+    returns = xyz[np.isfinite(xyz).all(axis=1) & (xyz != 0.0).any(axis=1)]
+    points = returns[spread(len(returns), keep)].astype('<f4')
+    fields = {name: (4 * i, FLOAT32) for i, name in enumerate('xyz')}
+    return Cloud(array.array('B', points.tobytes()), len(points), 1, 12, 12 * len(points), fields)
+
+
+def test_the_preview_draws_what_the_whole_cloud_drew():
+    """An S10-sized cloud (96 742 points, a third no return) and its 4000-point preview."""
+    n = 96_742  # 2 515 292 bytes of 26-byte points: the S10's /LIDAR/POINTS
+    i = np.arange(n)
+    azimuth = np.linspace(-math.pi, math.pi, n, endpoint=False)
+    distance = 0.1 + 39.9 * ((i * 7919) % 1009) / 1009  # scattered over 0.1 .. 40 m
+    xyz = np.column_stack((distance * np.cos(azimuth), distance * np.sin(azimuth), np.ones(n)))
+    xyz[i % 3 == 1] = (math.nan, 0.0, 0.0)  # no return
+    xyz[i % 20 == 7] = 0.0  # an organised cloud's missing return
+    mount = np.eye(4)
+    mount[0, 3] = 0.224  # the S10 front LiDAR, 0.224 m ahead of base_link
+
+    def body(xy):
+        return (np.abs(xy[:, 0]) <= 0.47) & (np.abs(xy[:, 1]) <= 0.28)
+
+    whole = decode(scan(s10_cloud(xyz), mount, 1500, 30.0, body))
+    thinned = decode(scan(preview(xyz), mount, 1500, 30.0, body))
+    sectors = []
+    for points in (whole, thinned):
+        assert len(points) == 1500  # max_points, as before
+        inside = (np.abs(points[:, 0]) < 0.46) & (np.abs(points[:, 1]) < 0.27)  # cm rounding
+        assert not inside.any() and np.allclose(points[:, 2], 1.0)
+        assert np.hypot(points[:, 0] - 0.224, points[:, 1]).max() <= 30.01
+        angle = np.arctan2(points[:, 1], points[:, 0] - 0.224)
+        sectors.append(np.histogram(angle, bins=12, range=(-math.pi, math.pi))[0])
+    assert np.abs(sectors[0] - sectors[1]).max() <= 12  # of 125 a sector: the same coverage
+
+
 def test_payload_is_int16_centimetres_little_endian_clipped():
     payload = scan_payload(np.array([[1.234, -0.006, 400.0], [-500.0, 0.0, 0.004]]))
     assert payload == struct.pack('<6h', 123, -1, 32767, -32768, 0, 0)

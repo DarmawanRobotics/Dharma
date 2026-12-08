@@ -5,6 +5,18 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- `lidar.topic` defaults to `perception/cloud_preview` (was empty: no lidar scans), the cloud
+  dharma_perception's lidar_sector_node republishes thinned to 4000 points, in the LiDAR's frame
+  with its stamp. The app's lidar view stays the same (`lidar.max_points` points in
+  `robot.frames.base`, the self filter of `robot.footprint` and `lidar.self_margin`,
+  `lidar.range_m`), works with any LiDAR perception reads, and the bridge no longer takes the
+  whole cloud while the app shows the lidar: on the S10 2.5 MB at 10 Hz, 3.9 to 4.3 % of a desktop
+  core against 0.5 to 0.7 % with the preview (synthetic cloud of the S10's size). Migration: a
+  robot folder that sets `lidar.topic` to its LiDAR (the S10's `/LIDAR/POINTS`) drops it; one
+  that wants no lidar view sets `lidar.topic: ''`. Needs dharma_perception with the preview.
+
 ### Added
 
 - Robot commands: the parameter `commands.robot_commands` (string array, default `[]`) lists the
