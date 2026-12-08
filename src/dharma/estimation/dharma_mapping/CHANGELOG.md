@@ -15,6 +15,17 @@ follow [SemVer](https://semver.org).
   `refresh_sec`, a broken file is a note. A mapping reset archives it with the map. docking_node
   docks there when the site has no dock tag (the app's `mark_dock` and `dock_start`).
 
+### Changed
+
+- route_recorder_node takes the robot pose from `localization/pose`, subscribed only while it
+  records, instead of looking up `map -> base` on TF: idle it listens to no `/tf` (it kept a
+  listener from the first route on). A pose older than `max_tf_age_sec`, ahead of the clock or
+  in another frame than `robot.frames.map` gives no waypoint, and recording without any pose for
+  a second logs a warning: localization must publish the pose (`pose_hz` above 0, 10 by
+  default).
+- route_recorder_node and grid_mapper_node spin on rclpy's events executor where rclpy has one
+  (Jazzy; `DHARMA_EVENTS_EXECUTOR=0` turns it off).
+
 ## [0.4.0] - 2026-12-08
 
 ### Changed

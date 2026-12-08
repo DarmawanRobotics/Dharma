@@ -91,7 +91,8 @@ is a failure (review \#4).
 \section{Route teaching}
 
 \code{route_recorder_node} (moved here from \pkg{dharma_odometry}: routes are site data) samples
-\frm{map}$\to$\frm{base_link} while \code{route/start} is active and writes
+\frm{map}$\to$\frm{base_link} from \topic{localization/pose}, subscribed only while
+\code{route/start} is active (no TF listener), and writes
 \code{<site>/routes/<date>_<time>.csv} incrementally and atomically
 (\code{dharma_utils.io.write_route}). It records only while \topic{localization/status} is
 \code{LOCALIZED} (a TF that exists is not a localization); \code{route/mark_stop_point} makes the
@@ -122,7 +123,8 @@ killing the node.
 \end{tabularx}
 \end{center}
 
-Used: \topic{localization/status}, \topic{localization/load_tags} (a path inside
+Used: \topic{localization/status}, \topic{localization/pose} (while recording a route),
+\topic{localization/load_tags} (a path inside
 \param{sites_dir}), \topic{localization/start}, \topic{reset}, \topic{assume_origin}. Internal:
 \topic{grid_mapper/start|stop|save|load} (site names only).
 

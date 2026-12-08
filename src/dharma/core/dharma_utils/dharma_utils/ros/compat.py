@@ -47,6 +47,16 @@ try:
 except ImportError:  # Foxy: rclpy only wakes executors on SIGINT and chains to Python
     SignalHandlerOptions = None
 
+try:
+    from rclpy.experimental import EventsExecutor  # Jazzy (rclpy 7.1.4+) and later
+except ImportError:  # Foxy, Humble: no events executor
+    EventsExecutor = None
+
+EVENTS_ENV = 'DHARMA_EVENTS_EXECUTOR'
+"""Environment override of run(events=...): 1 for every single-threaded node, 0 for none."""
+EVENTS_ON = frozenset({'1', 'true', 'yes', 'on'})
+EVENTS_OFF = frozenset({'0', 'false', 'no', 'off'})
+
 DESCRIPTOR_FIELDS = frozenset(ParameterDescriptor.get_fields_and_field_types())
 TYPED_PARAMETERS = 'dynamic_typing' in DESCRIPTOR_FIELDS
 """True when parameters are statically typed (Galactic+): a float rejects an int unless
@@ -81,11 +91,29 @@ def try_shutdown(context=None):
             raise
 
 
-def make_executor(threads: int = 1, context=None):
-    """Return a single-threaded executor, or a multi-threaded one for threads > 1."""
+def events_wanted(requested: bool = False) -> bool:
+    """Return requested unless DHARMA_EVENTS_EXECUTOR says 1 (on) or 0 (off)."""
+    value = os.environ.get(EVENTS_ENV, '').strip().lower()
+    if value in EVENTS_ON:
+        return True
+    if value in EVENTS_OFF:
+        return False
+    return bool(requested)
+
+
+def make_executor(threads: int = 1, context=None, events: bool = False):
+    """Return a single-threaded executor (events: rclpy's EventsExecutor if it has one) or more."""
     if threads > 1:
         return MultiThreadedExecutor(num_threads=threads, context=context)
+    if events and EventsExecutor is not None:
+        # experimental in rclpy: callbacks from C++ without the wait set rebuilt for each one
+        return EventsExecutor(context=context)
     return SingleThreadedExecutor(context=context)
+
+
+def is_events_executor(executor) -> bool:
+    """Return True for rclpy's EventsExecutor (a C++ class, not a subclass of Executor)."""
+    return type(executor).__name__ == 'EventsExecutor'
 
 
 def _thread_pool(executor):
@@ -109,7 +137,11 @@ def stop_executor(executor, timeout_sec: float = 2.0) -> bool:
             thread.join(max(deadline - time.monotonic(), 0.0))
             finished = finished and not thread.is_alive()
     kwargs = {}
-    if 'wait_for_threads' in inspect.signature(executor.shutdown).parameters:  # Jazzy
+    try:
+        parameters = inspect.signature(executor.shutdown).parameters
+    except (TypeError, ValueError):  # a C++ method (the EventsExecutor) has no signature
+        parameters = {}
+    if 'wait_for_threads' in parameters:  # Jazzy
         kwargs['wait_for_threads'] = False
     remaining = max(deadline - time.monotonic(), 0.0)
     return bool(executor.shutdown(timeout_sec=remaining, **kwargs)) and finished
@@ -204,13 +236,17 @@ def tf_buffer(cache_sec: float = 10.0, node=None) -> Buffer:
 __all__ = [
     'DESCRIPTOR_FIELDS',
     'DISTRO',
+    'EVENTS_ENV',
     'TYPED_PARAMETERS',
+    'EventsExecutor',
     'ExternalShutdownException',
     'ParameterUninitializedException',
     'SignalHandlerOptions',
     'create_timer',
     'declare_parameter',
+    'events_wanted',
     'init',
+    'is_events_executor',
     'make_executor',
     'no_event_handlers',
     'parameter_descriptor',

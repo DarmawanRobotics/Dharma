@@ -141,6 +141,28 @@ section of a name that is not listed, or an unknown field, is an error. Without 
 `robot.sensors.read(values)` builds the sections from flat parameter values (the bringup) and
 `robot.sensors.known_names(values)` returns every valid `robot.*` name.
 
+## QoS
+
+`dharma_utils.ros` has one profile per kind of traffic:
+
+| Profile         | QoS                                    | For                                                                                    |
+| --------------- | -------------------------------------- | -------------------------------------------------------------------------------------- |
+| `LATCHED`       | reliable, keep last 1, transient local | maps, status, configuration: a late subscriber gets the last value                     |
+| `SENSOR`        | best effort, keep last 5, volatile     | high-rate sensor data, and every subscription that counts messages (health's rates)    |
+| `SENSOR_LATEST` | best effort, keep last 1, volatile     | an input that is only worth its newest sample: point clouds and scans, slow to process |
+| `COMMAND`       | reliable, keep last 1, volatile        | velocity commands, safety scans                                                        |
+| `EVENTS`        | reliable, keep last 20, volatile       | events and requests: every message matters                                             |
+
+A subscription with `SENSOR_LATEST` holds one message: a callback that falls behind (a cloud that
+takes longer than the period, a busy executor) takes the newest message next instead of working
+through older ones, so the node never answers late by a queue. `lidar_sector_node` reads its
+LiDAR and depth clouds this way, the control mux, the path follower and the planner their
+`perception/safety_scan`, and the avoidance node `perception/sector_scan`. A best-effort reader
+matches every publisher (reliable, best effort, transient local), so the publishers keep their
+profiles; a reliable reader never matches a best-effort publisher. Do not use it where a message
+must not be lost (events, requests) or where messages are counted: a reader that keeps one
+message counts too few while it falls behind.
+
 ## TF
 
 `DharmaNode.tf` (a `TfCache`) listens on `/tf` and `/tf_static` through `GlobalTfListener`, also
@@ -151,6 +173,14 @@ makes a `MultiThreadedExecutor` wake 7,000 to 17,000 times a second once a publi
 holds the GIL and delays every other callback. `DharmaNode.create_subscription` therefore adds no
 event handlers unless `event_callbacks` is given; a plain rclpy node spun by a multi-threaded
 executor needs `event_callbacks=compat.no_event_handlers()` (`tf2_ros.TransformListener` has them).
+
+`/tf` keeps the newest `TF_DEPTH` (10) messages: a listener that falls behind skips older
+transforms instead of working through them (tf2 interpolates between the ones it keeps).
+`/tf_static` stays reliable and transient local with `TF_STATIC_DEPTH` (100), so a node that
+starts late still gets every static frame. Every listener deserializes and stores every `/tf`
+message in Python, whether the node needs it or not (about 1 ms each on an RK3588). A node that
+needs only the URDF sets `TF_DYNAMIC = False` (`odometry_monitor_node`): its `tf` subscribes
+`/tf_static` only, and `tf.lookup()` of a moving frame finds nothing.
 
 `tf.fresh(target, source, max_age)` returns the latest transform only when it is at most
 `max_age` seconds old and stamped no more than `tf.FUTURE_TOLERANCE` (0.5 s) ahead of the node's
@@ -242,6 +272,27 @@ threads after `destroy_node()` are dropped instead of raising `InvalidHandle`. T
 also arms an exit deadline (`run(..., exit_deadline_sec=8.0)`): a node still alive then (stuck in
 a callback, a shutdown hook or a thread the interpreter waits for) prints the stack of every
 thread to stderr and exits with 1, before ros2 launch would SIGKILL it without a trace.
+
+### Executors
+
+`run(make)` spins one node on a `SingleThreadedExecutor`, `run(make, threads=4)` on a
+`MultiThreadedExecutor`. `run(make, events=True)` uses rclpy's `EventsExecutor` where rclpy has
+it (Jazzy, rclpy 7.1.4 and later): it dispatches callbacks from C++ instead of rebuilding a wait
+set in Python at every wake-up, which about halves the CPU of a node that reacts to many small
+messages (on an x86 PC with the inputs of an S10 Pro, the odometry monitor 4.4 instead of 9.1 %
+of a core, health 1.7 instead of 3.4 %). Foxy and Humble fall back to the single-threaded
+executor; a node with `threads > 1` keeps its multi-threaded executor. The node logs
+`spinning on the events executor` at start. The environment variable `DHARMA_EVENTS_EXECUTOR`
+decides for every node of a process tree: `0` (or `false`, `no`, `off`) turns it off for all,
+`1` (`true`, `yes`, `on`) on for every single-threaded node; anything else leaves each node's
+choice.
+
+`odometry_monitor_node`, `health_monitor_node`, `route_recorder_node`, `grid_mapper_node` and
+`obstacle_avoidance_node` ask for it. The control mux, the follower and the bridge do not: rclpy
+marks the executor experimental, and the nodes that drive the robot stay on the executor every
+distro tests. Use `compat.make_executor(threads, events=...)` in tests, and
+`compat.stop_executor(executor, timeout_sec)` to stop any of them (the events executor's
+`shutdown` is a C++ method without a Python signature).
 
 ## Launch files
 

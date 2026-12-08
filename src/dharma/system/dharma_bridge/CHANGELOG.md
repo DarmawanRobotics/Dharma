@@ -78,6 +78,13 @@ follow [SemVer](https://semver.org).
   `gpu` without such a GPU, a zone below -40 or above 150 °C. `telemetry.load_period_sec` is the
   bridge's only live parameter: `ros2 param set` changes it at once.
 
+### Changed
+
+- The camera `ffmpeg` decodes cheaply for the fallback view, without the deblocking filter and
+  with the decoder's shortcuts (`-skip_loop_filter all -flags2 fast`), and scales with
+  `fast_bilinear`: 42 % instead of 51 % of an A55 core per stream on the S10 Pro, for slightly
+  blockier frames.
+
 ### Fixed
 
 - A robot command sent by its own name (`{"name": "stand_up"}`, as DharmaController sends the

@@ -105,8 +105,12 @@ def control_issue(inp: ControlInput) -> Issue:
         reasons = ', '.join(inp.estop_reasons) or 'no reason given'
         return Issue(Level.ERROR, 'state:control', f'e-stop engaged ({reasons})')
     field = _enum(Field, inp.field)
+    # STALE is advisory: the mux itself holds AUTO and REMOTE with field.in_remote and caps REMOTE
+    # without it at field.remote_degraded_speed; a 0 here held the robot a health period after a
+    # blip. BLIND is not: on a partly blind scan the mux lets AUTO drive away from the unseen side.
     if field is Field.STALE:
-        return Issue(Level.ERROR, 'state:control', 'protective field: no fresh safety scan')
+        message = 'protective field: no fresh safety scan'
+        return Issue(Level.ERROR, 'state:control', message, advisory=True)
     if field is Field.BLIND:
         return Issue(Level.ERROR, 'state:control', 'protective field: safety scan blind')
     name = field.name.lower() if field is not None else str(inp.field)
