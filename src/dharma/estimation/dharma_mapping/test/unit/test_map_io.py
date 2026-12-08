@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import os
+import zlib
 
 import numpy as np
 import pytest
 import yaml
 
 from dharma_mapping.core import map_io, pgm
+from dharma_utils.io.maps import PIXEL_FREE, PIXEL_OCCUPIED
+from dharma_utils.math import default_rng
 
 
 def small_grid(value: int = pgm.OCCUPIED, origin=(-1.25, 2.5)) -> map_io.GridMap:
@@ -84,8 +87,8 @@ def test_image_row_zero_is_the_top(tmp_path):
     data[0, 0] = pgm.OCCUPIED  # bottom-left cell
     map_io.save_map(str(tmp_path), map_io.GridMap(data, 0.1, 0.0, 0.0))
     image = pgm.read_image(str(tmp_path / 'map.pgm'))
-    assert image[-1, 0] == pgm.PIXEL_OCCUPIED
-    assert image[0, 0] == pgm.PIXEL_FREE
+    assert image[-1, 0] == PIXEL_OCCUPIED
+    assert image[0, 0] == PIXEL_FREE
 
 
 def test_reads_map_server_files_with_comments_and_ascii(tmp_path):
@@ -148,3 +151,39 @@ def test_crop_known_keeps_cells_in_place():
     assert cropped.origin_y == pytest.approx(-5.0 + 38 * 0.1)
     empty = map_io.GridMap(np.full((3, 3), -1, np.int8), 1, 0, 0)
     assert map_io.crop_known(empty, 1).width == 3
+
+
+def reference_pair(grid: map_io.GridMap) -> tuple[bytes, bytes]:
+    """Return the (PGM, YAML) bytes save_map wrote before it used dharma_utils.io.encode_map."""
+    data = np.asarray(grid.data, dtype=np.int16)
+    image = np.full(data.shape, 205, dtype=np.uint8)
+    image[(data >= 0) & (data >= 65.0)] = 0
+    image[(data >= 0) & (data <= 25.0)] = 254
+    image = np.ascontiguousarray(np.flipud(image))
+    height, width = image.shape
+    header = f'P5\n# dharma_mapping {grid.resolution:.3f} m/pix\n{width} {height}\n255\n'
+    pgm_bytes = header.encode() + image.tobytes()
+    meta = {
+        'image': 'map.pgm',
+        'mode': 'trinary',
+        'resolution': float(grid.resolution),
+        'origin': [float(grid.origin_x), float(grid.origin_y), float(grid.origin_yaw)],
+        'negate': 0,
+        'occupied_thresh': 0.65,
+        'free_thresh': 0.196,
+        'image_size': [width, height],
+        'image_crc32': zlib.crc32(pgm_bytes),
+    }
+    return pgm_bytes, yaml.safe_dump(meta, default_flow_style=None, sort_keys=False).encode()
+
+
+@pytest.mark.parametrize('seed', [0, 1, 2])
+def test_saved_bytes_are_unchanged(tmp_path, seed):
+    """The pair save_map writes is byte for byte the one of the former local encoder."""
+    shape = (3 + seed * 7, 5 + seed * 11)
+    values = default_rng(seed).integers(-1, 101, size=shape)
+    grid = map_io.GridMap(values.astype(np.int8), 0.05 * (seed + 1), -1.5 * seed, 2.25, 0.3 * seed)
+    site = tmp_path / 'site'
+    map_io.save_map(str(site), grid)
+    written = (site / 'map.pgm').read_bytes(), (site / 'map.yaml').read_bytes()
+    assert written == reference_pair(grid)

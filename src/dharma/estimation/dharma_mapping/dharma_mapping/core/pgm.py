@@ -5,7 +5,6 @@ from __future__ import annotations
 import numpy as np
 
 UNKNOWN, FREE, OCCUPIED = -1, 0, 100
-PIXEL_OCCUPIED, PIXEL_FREE, PIXEL_UNKNOWN = 0, 254, 205
 MODES = ('trinary', 'scale', 'raw')
 
 
@@ -65,17 +64,6 @@ def decode_pgm(raw: bytes, name: str = 'image') -> np.ndarray:
     return np.clip(values, 0, 255).astype(np.uint8).reshape(height, width)
 
 
-def encode_pgm(image: np.ndarray, comment: str = '') -> bytes:
-    """Encode uint8 rows top first as a binary PGM (P5)."""
-    image = np.ascontiguousarray(image, dtype=np.uint8)
-    height, width = image.shape
-    header = b'P5\n'
-    if comment:
-        header += f'# {comment}\n'.encode()
-    header += f'{width} {height}\n255\n'.encode()
-    return header + image.tobytes()
-
-
 def read_image(path: str) -> np.ndarray:
     """Read a map image as uint8 grey rows top first: PGM natively, others with OpenCV."""
     if not path.lower().endswith(('.pgm', '.pgm.bak')):
@@ -121,15 +109,3 @@ def image_to_occupancy(
         data[p > occupied_thresh] = OCCUPIED
         data[p < free_thresh] = FREE
     return np.flipud(data).astype(np.int8)
-
-
-def occupancy_to_image(
-    data: np.ndarray, occupied_thresh: float = 0.65, free_thresh: float = 0.25
-) -> np.ndarray:
-    """Convert OccupancyGrid values (row 0 at the bottom) to a trinary image (rows top first)."""
-    data = np.asarray(data, dtype=np.int16)
-    image = np.full(data.shape, PIXEL_UNKNOWN, dtype=np.uint8)
-    known = data >= 0
-    image[known & (data >= occupied_thresh * 100.0)] = PIXEL_OCCUPIED
-    image[known & (data <= free_thresh * 100.0)] = PIXEL_FREE
-    return np.flipud(image)

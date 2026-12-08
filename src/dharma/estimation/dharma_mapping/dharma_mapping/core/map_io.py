@@ -12,8 +12,9 @@ import zlib
 import numpy as np
 import yaml
 
-from dharma_mapping.core.pgm import MapError, encode_pgm, image_to_occupancy, occupancy_to_image
+from dharma_mapping.core.pgm import MapError, image_to_occupancy
 from dharma_mapping.core.pgm import read_image as _read_image
+from dharma_utils.io import encode_map, fsync_dir
 
 MAP_YAML, MAP_IMAGE = 'map.yaml', 'map.pgm'
 BAK = '.bak'
@@ -109,38 +110,11 @@ def load_map(path: str) -> GridMap:
     return GridMap(data, resolution, origin[0], origin[1], yaw)
 
 
-def _meta(grid: GridMap, image_name: str, pgm: bytes, image: np.ndarray) -> dict:
-    return {
-        'image': image_name,
-        'mode': 'trinary',
-        'resolution': float(grid.resolution),
-        'origin': [float(grid.origin_x), float(grid.origin_y), float(grid.origin_yaw)],
-        'negate': 0,
-        'occupied_thresh': 0.65,
-        'free_thresh': 0.196,  # unknown (205) stays unknown in every map_server
-        'image_size': [int(image.shape[1]), int(image.shape[0])],
-        'image_crc32': zlib.crc32(pgm),
-    }
-
-
 def _write_synced(path: str, data: bytes):
     with open(path, 'wb') as f:
         f.write(data)
         f.flush()
         os.fsync(f.fileno())
-
-
-def _fsync_dir(directory: str):
-    try:
-        fd = os.open(directory, os.O_RDONLY)
-    except OSError:
-        return
-    try:
-        os.fsync(fd)
-    except OSError:
-        pass
-    finally:
-        os.close(fd)
 
 
 def _backup_pair(directory: str, staging: str):
@@ -169,10 +143,10 @@ def _backup_pair(directory: str, staging: str):
 def save_map(directory: str, grid: GridMap) -> str:
     """Write map.pgm + map.yaml (trinary) into directory, crash safe; return the YAML path."""
     os.makedirs(directory, exist_ok=True)
-    image = occupancy_to_image(grid.data)
-    pgm = encode_pgm(image, f'dharma_mapping {grid.resolution:.3f} m/pix')
-    meta = _meta(grid, MAP_IMAGE, pgm, image)
-    text = yaml.safe_dump(meta, default_flow_style=None, sort_keys=False).encode()
+    origin = (grid.origin_x, grid.origin_y, grid.origin_yaw)
+    comment = f'dharma_mapping {grid.resolution:.3f} m/pix'
+    pgm, meta = encode_map(grid.data, grid.resolution, origin, comment, MAP_IMAGE)
+    text = meta.encode()
     staging = tempfile.mkdtemp(prefix='.map-tmp-', dir=directory)
     try:
         _write_synced(os.path.join(staging, MAP_IMAGE), pgm)
@@ -180,7 +154,7 @@ def save_map(directory: str, grid: GridMap) -> str:
         _backup_pair(directory, staging)
         os.replace(os.path.join(staging, MAP_IMAGE), os.path.join(directory, MAP_IMAGE))
         os.replace(os.path.join(staging, MAP_YAML), os.path.join(directory, MAP_YAML))
-        _fsync_dir(directory)
+        fsync_dir(directory)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     return os.path.join(directory, MAP_YAML)
