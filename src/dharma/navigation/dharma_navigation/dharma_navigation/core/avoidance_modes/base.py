@@ -2,18 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import ClassVar
 
 from dharma_navigation.core.avoidance.base import AvoidanceOut
+from dharma_navigation.core.config.plugins import NoConfig
 from dharma_navigation.core.controllers.base import Command, PathController, TrackRequest
 from dharma_utils.plugins import Registry
 from dharma_utils.robot import RobotProfile
-
-
-@dataclass(frozen=True)
-class NoConfig:
-    """An avoidance mode without parameters."""
 
 
 class AvoidanceMode:

@@ -9,6 +9,7 @@ from typing import ClassVar
 
 import numpy as np
 
+from dharma_navigation.core.config.plugins import NoConfig
 from dharma_navigation.core.path.route import Route
 from dharma_utils.math import Pose2D
 from dharma_utils.plugins import Registry
@@ -57,11 +58,6 @@ class TrackRequest:
     offset: float = 0.0
     bias: Bias = Bias()
     obstacles: np.ndarray = field(default_factory=lambda: np.zeros((0, 2)))
-
-
-@dataclass(frozen=True)
-class NoConfig:
-    """A controller without parameters."""
 
 
 class PathController(ABC):

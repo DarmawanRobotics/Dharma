@@ -10,6 +10,7 @@ from typing import ClassVar
 import numpy as np
 
 from dharma_navigation.core.avoidance.smoothing import AsymmetricSmoother
+from dharma_navigation.core.config.plugins import NoConfig
 from dharma_navigation.core.scan import SectorScanData
 from dharma_utils.config import ConfigError, param
 from dharma_utils.math import wrap_angles
@@ -90,11 +91,6 @@ class AvoidanceShared:
         if self.emergency_distance >= self.safe_distance:
             return ['emergency_distance must be below safe_distance']
         return []
-
-
-@dataclass(frozen=True)
-class NoConfig:
-    """A policy without parameters."""
 
 
 class AvoidancePolicy(ABC):

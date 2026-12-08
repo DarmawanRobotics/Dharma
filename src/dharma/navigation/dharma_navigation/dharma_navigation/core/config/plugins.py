@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
-from dataclasses import fields
+from dataclasses import dataclass, fields
 
 from dharma_utils.plugins import Registry
+
+
+@dataclass(frozen=True)
+class NoConfig:
+    """The Config of a plugin without parameters (a controller, policy or mode)."""
 
 
 def plugin_sections(registry: Registry, owner: type) -> list[tuple[str, type]]:
