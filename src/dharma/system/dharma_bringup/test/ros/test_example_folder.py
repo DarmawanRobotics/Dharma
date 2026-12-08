@@ -80,7 +80,9 @@ def test_the_launch_files_are_the_thin_ones_of_dharma_bringup(name, build):
 
 def test_the_example_folder_holds_only_configuration():
     names = sorted(p.name for p in example().iterdir())
-    assert names == ['bringup.yaml', 'robot.yaml', 'sim.yaml', 'stack.yaml']
+    assert names == ['bringup.yaml', 'robot.yaml', 'sim.yaml', 'sites', 'stack.yaml']
+    # sites/ starts empty: the robot's mapping writes its sites there
+    assert [p.name for p in (example() / 'sites').iterdir()] == ['.gitkeep']
 
 
 def test_composition_node_names_match_the_packages():
