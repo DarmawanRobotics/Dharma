@@ -32,7 +32,7 @@ def test_blind_scan_is_an_emergency(ros):
     helper = rclpy.create_node('avoidance_helper')
     out = Collector(helper, AvoidanceCommand, 'navigation/avoidance')
     pub = helper.create_publisher(SectorScan, 'perception/sector_scan', 10)
-    spinner = spin(node, helper)
+    spinner = spin(node, helper, events=True)  # as main() runs it
     try:
         for value, emergency in ((8.0, False), (0.0, True), (math.nan, True), (8.0, False)):
             sent = scan(value)
@@ -67,7 +67,7 @@ def test_reversing_looks_behind_on_a_360_scan(ros):
     out = Collector(helper, AvoidanceCommand, 'navigation/avoidance')
     pub = helper.create_publisher(SectorScan, 'perception/sector_scan', 10)
     cmd = helper.create_publisher(Twist, 'control/nav_cmd_vel', 10)
-    spinner = spin(node, helper)
+    spinner = spin(node, helper, events=True)  # as main() runs it
     try:
         for vx, emergency in ((0.3, False), (-0.1, True), (0.3, False)):
 
@@ -134,7 +134,7 @@ def test_the_emergency_marker_shows_the_reach_in_the_direction_of_travel(ros):
     markers = Collector(helper, MarkerArray, 'navigation/avoidance_markers')
     pub = helper.create_publisher(SectorScan, 'perception/sector_scan', 10)
     cmd = helper.create_publisher(Twist, 'control/nav_cmd_vel', 10)
-    spinner = spin(node, helper)
+    spinner = spin(node, helper, events=True)  # as main() runs it
     try:
         for vx, sign in ((0.3, 1.0), (-0.1, -1.0)):
 

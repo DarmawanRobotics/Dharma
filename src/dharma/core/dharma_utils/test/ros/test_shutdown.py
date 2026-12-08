@@ -108,13 +108,18 @@ def _problems(err: str) -> list:
     return [m for m in MARKERS if any(m in line for line in lines)]
 
 
-def _start(threads: int, index: int):
+def _start(threads: int, index: int, events: str = ''):
+    # events: DHARMA_EVENTS_EXECUTOR of the process ('1': rclpy's EventsExecutor where it exists)
+    env = {k: v for k, v in os.environ.items() if k != compat.EVENTS_ENV}
+    if events:
+        env[compat.EVENTS_ENV] = events
+    name = f'{threads}_{events or "x"}_{index}_{os.getpid()}'
     return subprocess.Popen(
-        [sys.executable, '-c', BUSY, str(threads), f'{threads}_{index}_{os.getpid()}'],
+        [sys.executable, '-c', BUSY, str(threads), name],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
-        env=dict(os.environ),
+        env=env,
     )
 
 
@@ -138,12 +143,12 @@ def _kill(procs):
             proc.communicate()
 
 
-@pytest.mark.parametrize('threads', [1, 4])
-def test_busy_node_stops_cleanly_on_sigint(threads):
+@pytest.mark.parametrize(('threads', 'events'), [(1, ''), (4, ''), (1, '1')])
+def test_busy_node_stops_cleanly_on_sigint(threads, events):
     results, procs = [], []
     try:
         for start in range(0, RUNS, BATCH):
-            batch = [_start(threads, i) for i in range(start, start + BATCH)]
+            batch = [_start(threads, i, events) for i in range(start, start + BATCH)]
             procs += batch
             for i, proc in enumerate(batch, start):
                 results.append(_stop(proc, 0.4 + 0.15 * i, twice=i % 2 == 1))
@@ -154,6 +159,8 @@ def test_busy_node_stops_cleanly_on_sigint(threads):
         assert code == 0, report
         assert 'hook ran' in out, report
         assert not _problems(err), report
+        on_events = bool(events) and compat.EventsExecutor is not None
+        assert ('spinning on the events executor' in out + err) is on_events, report
 
 
 @pytest.fixture
@@ -175,9 +182,9 @@ def test_publish_after_destroy_is_dropped(ros):
     assert not ran
 
 
-@pytest.mark.parametrize('threads', [1, 3])
-def test_stop_executor_waits_for_running_callbacks(ros, threads):
-    node = DharmaNode(f'shutdown_executor_test_{threads}')
+@pytest.mark.parametrize(('threads', 'events'), [(1, False), (3, False), (1, True)])
+def test_stop_executor_waits_for_running_callbacks(ros, threads, events):
+    node = DharmaNode(f'shutdown_executor_test_{threads}_{int(events)}')
     calls = {'started': 0, 'finished': 0}
 
     def slow():
@@ -186,7 +193,7 @@ def test_stop_executor_waits_for_running_callbacks(ros, threads):
         calls['finished'] += 1
 
     node.every(0.01, slow)
-    executor = compat.make_executor(threads)
+    executor = compat.make_executor(threads, events=events)
     executor.add_node(node)
     deadline = time.monotonic() + 5.0
     while not calls['started'] and time.monotonic() < deadline:

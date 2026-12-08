@@ -49,8 +49,10 @@ cannot read gives no preview. Its rate and stamps are those of the clouds the no
 that falls behind shows as a late LiDAR.
 
 With `depth.enabled`, `lidar_sector_node` also subscribes a depth camera's PointCloud2
-(`depth.topic`, see [Depth camera](#depth-camera)). Both scans are
-`dharma_interfaces/SectorScan` in `robot.frames.base`, stamped with the cloud time.
+(`depth.topic`, see [Depth camera](#depth-camera)). The LiDAR and the depth cloud are read
+best effort with a queue of one (`SENSOR_LATEST` of dharma_utils): when a cloud takes longer than
+the scan period, the next one processed is the newest, never an older one waiting in a queue.
+Both scans are `dharma_interfaces/SectorScan` in `robot.frames.base`, stamped with the cloud time.
 `ranges[i] >= range_max` is free; `ranges[i] <= SectorScan.BLOCKED` (0) means blocked or
 unknown and consumers treat it as an obstacle at the robot. **Every sector is BLOCKED** when:
 

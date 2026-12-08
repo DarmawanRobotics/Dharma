@@ -15,18 +15,18 @@ ros2 run rqt_robot_monitor rqt_robot_monitor
 
 ## Checks
 
-| Item                   | WARN                                                                                   | ERROR                                    |
-| ---------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------- |
-| `sensor:<topic>`       | not published; slower than 80 % of its minimum rate; stamps too old or from the future |                                          |
-| `state:odometry`       | `INITIALIZING`, `DEGRADED`; no or stale status                                         | `LOST`                                   |
-| `state:localization`   | `NONE`, `UNCERTAIN`; no or stale status                                                |                                          |
-| `state:control`        | no or stale status                                                                     | e-stop engaged; field `STALE` or `BLIND` |
-| `state:safety_scan`    | some sectors blocked; none received during the start-up grace                          | stale; blind (every sector blocked)      |
-| `node:/<ns>/<name>`    | not running yet (start-up grace); running twice                                        | not running                              |
-| `tf:<parent>-><child>` | late (cause clock, load or stopped), ahead of the clock, gone; a required edge missing |                                          |
-| `system:*`             | temperature, memory, disk, load, CPU, Jetson GPU over the limit; **unreadable**        |                                          |
-| `clock:ntp` (optional) | `chronyc tracking` offset above the limit, not synchronized, command failed            |                                          |
-| `odometry:unwatched`   | `robot.odometry.watch: false` and no odometry topic or `rate_hz` 0: nothing watched    |                                          |
+| Item                   | WARN                                                                                   | ERROR                                                   |
+| ---------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `sensor:<topic>`       | not published; slower than 80 % of its minimum rate; stamps too old or from the future |                                                         |
+| `state:odometry`       | `INITIALIZING`, `DEGRADED`; no or stale status                                         | `LOST`                                                  |
+| `state:localization`   | `NONE`, `UNCERTAIN`; no or stale status                                                |                                                         |
+| `state:control`        | no or stale status                                                                     | e-stop engaged; field `BLIND`; field `STALE` (advisory) |
+| `state:safety_scan`    | some sectors blocked; none received during the start-up grace                          | stale; blind (every sector blocked)                     |
+| `node:/<ns>/<name>`    | not running yet (start-up grace); running twice                                        | not running                                             |
+| `tf:<parent>-><child>` | late (cause clock, load or stopped), ahead of the clock, gone; a required edge missing |                                                         |
+| `system:*`             | temperature, memory, disk, load, CPU, Jetson GPU over the limit; **unreadable**        |                                                         |
+| `clock:ntp` (optional) | `chronyc tracking` offset above the limit, not synchronized, command failed            |                                                         |
+| `odometry:unwatched`   | `robot.odometry.watch: false` and no odometry topic or `rate_hz` 0: nothing watched    |                                                         |
 
 - **Stamps, not only rates.** Topics are subscribed raw and the header stamp is read from the
   serialized bytes (a point cloud is never deserialized). A 10 Hz topic with 2 s old stamps is
@@ -88,8 +88,14 @@ the robot, and the opt-out is the owner's explicit decision to drive that way.
 ## Speed scale
 
 `speed_scale` is the lowest scale any finding asks for: an error asks for 0, a warning for the
-lowest matching `degradation.rules` entry or `degradation.warn_scale` (1). The defaults halve the
-speed while the LiDAR or the estimator is slow or late, or a TF edge is late:
+lowest matching `degradation.rules` entry or `degradation.warn_scale` (1). Advisory findings ask
+for 1: `odometry:unwatched`, `sensor:none` and a protective field `STALE` on `state:control`.
+The mux acts on a stale scan by itself at once (AUTO stops, REMOTE stops with `field.in_remote`
+and creeps without it) and drives on with the next good scan, while a 0 from health would hold
+the robot until the next health status, up to a second after a blip of one scan. A field `BLIND`
+and the e-stop stay errors at 0: on a partly blind scan the mux lets AUTO drive away from the
+sectors without data. The defaults halve the speed while the LiDAR or the estimator is slow or
+late, or a TF edge is late:
 
 ```yaml
 /**/health_monitor_node:

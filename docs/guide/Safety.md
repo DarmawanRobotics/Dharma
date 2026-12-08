@@ -66,7 +66,11 @@ A scan that says nothing is never read as free:
   empty quarter), its TF is missing, processing failed or no cloud arrived;
 - the mux accepts a safety scan only in the base frame with full coverage and a fresh stamp;
   otherwise the field is **STALE**; any blocked or NaN sector makes it **BLIND**;
-- AUTO: STALE or BLIND gives zero. REMOTE: the fastest point of the body is capped at a creep
+- AUTO: STALE or a fully BLIND scan gives zero; with some sectors without data, the sectors it
+  sees limit AUTO as usual and a command whose braking arc would take the body into a sector
+  without data gives zero
+  ([dharma_control](../../src/dharma/navigation/dharma_control/README.md#pipeline)).
+  REMOTE: the fastest point of the body is capped at a creep
   speed (`field.remote_degraded_speed`, 0.15 m/s), and a sector without fresh data counts as
   blocked (with `field.in_remote`, the default). The robot translates only toward the sectors it
   sees, and it turns in place only while no corner of the body swings into such a sector. With
@@ -83,7 +87,11 @@ A scan that says nothing is never read as free:
   its session with the bridge command `remote_avoidance`, and the bridge sets the value from
   before back when the session ends
   ([dharma_bridge](../../src/dharma/system/dharma_bridge/README.md#remote-obstacle-avoidance));
-- an exception in any mux callback engages the e-stop; on shutdown it publishes zero.
+- an exception in any mux callback engages the e-stop; on shutdown it publishes zero;
+- [health](Health.md) reports a `STALE` field as an error on `state:control` but does not lower
+  its speed scale for it: the mux has already acted on the stale scan (AUTO and REMOTE with
+  `field.in_remote` stop, REMOTE without it creeps), and a health scale of 0 would hold the robot
+  up to a second after the scans are good again. A `BLIND` field still asks health for 0.
 
 ## Navigation's own guards
 

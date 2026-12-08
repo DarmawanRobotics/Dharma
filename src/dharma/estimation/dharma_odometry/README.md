@@ -100,7 +100,11 @@ robot file and the estimator preset, which the bringup hands to the nodes.
   or, empty, the `frame_id` of the message; so a tilted or upside-down IMU passes the still gate
   on a level robot. While that TF is missing the samples are not used: `wait_still` holds the
   start and names the missing transform (until `timeout_sec`), the monitor measures no tilt and
-  warns.
+  warns. That transform is a URDF mount: the monitor listens to `/tf_static` only, never to `/tf`
+  (`TF_DYNAMIC = False`), and with `urdf_frame` empty it creates no TF listener at all.
+- **Executor.** The monitor spins on rclpy's events executor where rclpy has one (Jazzy; Foxy and
+  Humble keep the single-threaded executor): the IMU and the odometry arrive hundreds of times a
+  second. `DHARMA_EVENTS_EXECUTOR=0` turns it off (see dharma_utils).
 
 ## Trip
 

@@ -79,7 +79,7 @@ reports `UNCERTAIN` (`NONE` while not localized) with a message that names the t
 | `localization/record_tags`     | `std_srvs/Trigger`                              | average the map pose of the visible tags the file declares and merge them into it          |
 | `localization/load_tags`       | `dharma_interfaces/LoadFile`                    | switch the tags file (inside `sites_dir`); `create` starts an empty one                    |
 | `localization/status`          | `dharma_interfaces/LocalizationStatus`, latched | `NONE` / `LOCALIZED` / `UNCERTAIN`, source, sigma_xy, sigma_yaw, since_correction, message |
-| `localization/pose`            | `geometry_msgs/PoseWithCovarianceStamped`       | `map → base_link` with its planar covariance, while localized                              |
+| `localization/pose`            | `geometry_msgs/PoseWithCovarianceStamped`       | `map → base_link` with its planar covariance, while localized; route recording reads it    |
 | `localization/tag_markers`     | `visualization_msgs/MarkerArray`, latched       | the known tags                                                                             |
 | `odometry/restarted`           | `std_msgs/Empty`                                | the odometry started over: `map → odom` and the level are void                             |
 | `initialpose`                  | `geometry_msgs/PoseWithCovarianceStamped`       | RViz 2D Pose Estimate (operator, trusted, no gate)                                         |
@@ -157,7 +157,7 @@ parameter.
 | `robot.odometry.topic`                                   | `""`                                         | mode `topic`; empty: the driver's odometry              |
 | `robot.odometry.rate_hz`                                 | `0`                                          | mode `topic`: stale after 5 periods; `0`: after 1 s     |
 | `lio_odom_frame`, `lio_body_frame`, `imu_frame`          | `""`                                         | mode `bridge`: required; IMU turned into `imu_frame`    |
-| `publish_hz`, `pose_hz`                                  | `20`, `10`                                   | `map → odom`, `localization/pose`                       |
+| `publish_hz`, `pose_hz`                                  | `20`, `10`                                   | `map → odom`, `localization/pose` (0: off, no routes)   |
 | `assume_start_origin`                                    | `false`                                      | the odometry origin is the map origin at start          |
 | `estimator.sigma_xy_per_sqrt_m`                          | `0.03`                                       | drift per metre travelled (not per second)              |
 | `estimator.sigma_yaw_deg_per_sqrt_m`, `..._per_sqrt_rad` | `0.1`, `0.5`                                 | heading drift per metre and per radian turned           |

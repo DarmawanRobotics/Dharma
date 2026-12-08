@@ -6,7 +6,6 @@ import time
 
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
 import rclpy
-from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
 from sensor_msgs.msg import PointCloud2
 
@@ -59,7 +58,7 @@ class Rig:
         )
         self.control = self.helper.create_publisher(ControlStatus, 'control/status', LATCHED)
         self.scan = self.helper.create_publisher(SectorScan, 'perception/safety_scan', 10)
-        self.executor = SingleThreadedExecutor()
+        self.executor = compat.make_executor(1, events=True)  # as main() runs it
         self.executor.add_node(self.node)
         self.executor.add_node(self.helper)
 

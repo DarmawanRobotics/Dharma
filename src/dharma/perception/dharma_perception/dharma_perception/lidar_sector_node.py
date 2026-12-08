@@ -26,7 +26,7 @@ from dharma_perception.utils.conversions import sector_scan
 from dharma_perception.utils.markers import scan_markers
 from dharma_utils.config import ConfigError
 from dharma_utils.math import Pose2D
-from dharma_utils.ros import COMMAND, SENSOR, DharmaNode, run
+from dharma_utils.ros import COMMAND, SENSOR, SENSOR_LATEST, DharmaNode, run
 from dharma_utils.ros.pointcloud import CloudError, read_xyz, xyz_cloud
 from dharma_utils.ros.time import to_sec, to_stamp
 
@@ -69,7 +69,9 @@ class LidarSectorNode(DharmaNode):
         self._floor_logged = -FLOOR_LOG_SEC
         if self.depth is not None:
             self.tf.static(self.base, self.config.depth.frame)
-            self.create_subscription(PointCloud2, self.config.depth.topic, self.on_depth, SENSOR)
+            self.create_subscription(
+                PointCloud2, self.config.depth.topic, self.on_depth, SENSOR_LATEST
+            )
         self.every(WATCHDOG_SEC, self._watchdog, steady=True)
         self.log.info(
             'lidar sectors ready',
@@ -99,7 +101,8 @@ class LidarSectorNode(DharmaNode):
             )  # fmt: skip
             return
         raw = self.input.raw
-        self.create_subscription(message, topic, self.on_input, SENSOR, raw=raw)
+        # only the newest cloud: one that waited behind another is older than the scan age limit
+        self.create_subscription(message, topic, self.on_input, SENSOR_LATEST, raw=raw)
 
     def on_input(self, msg):
         """Process one message of the input topic (serialized bytes for a raw adapter)."""

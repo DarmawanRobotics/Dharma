@@ -168,7 +168,7 @@ def test_jpeg_frames_of_the_selected_camera_while_wanted(streamed, ffmpeg):
     select(streamed, pad, camera=True, camera_name='rear', camera_fps=5)
     assert frame(streamed, pad, TypeId.M_CF_NA_1) == JPEG
     ((pid, args),) = runs(ffmpeg).items()
-    assert '-i rtsp://127.0.0.1:8554/video0 -an -vf fps=5,scale=640:-2 -c:v mjpeg' in args
+    assert '-i rtsp://127.0.0.1:8554/video0 -an -vf fps=5,scale=640:-2:flags=fast_bilinear' in args
     select(streamed, pad, camera=False)
     assert wait_for(lambda: not alive(pid), 5.0)
     assert len(runs(ffmpeg)) == 1

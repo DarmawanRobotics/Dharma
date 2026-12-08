@@ -289,7 +289,7 @@ def issue_names(report: Report) -> set[str]:
 
 def main(args=None):
     """Run the health monitor."""
-    run(HealthMonitorNode, args=args)
+    run(HealthMonitorNode, args=args, events=True)
 
 
 if __name__ == '__main__':

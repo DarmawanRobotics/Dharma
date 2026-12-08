@@ -5,10 +5,28 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- `SENSOR_LATEST` in `dharma_utils.ros` (and `ros.qos`): best effort, keep last 1, volatile, for
+  an input that is only worth its newest sample. It matches reliable, best-effort and
+  transient-local publishers alike.
+- `run(..., events=True)` and `compat.make_executor(threads, events=True)`: rclpy's
+  `EventsExecutor` where rclpy has it (Jazzy, rclpy 7.1.4 and later), the single-threaded
+  executor on Foxy and Humble and a multi-threaded one for `threads > 1`. The environment
+  variable `DHARMA_EVENTS_EXECUTOR` overrides every node of a process (`1` on, `0` off;
+  `compat.events_wanted`), the node logs `spinning on the events executor`, and
+  `compat.is_events_executor` tells it apart. `compat.stop_executor` stops it too (its C++
+  `shutdown` has no signature for `inspect`).
+- `DharmaNode.TF_DYNAMIC` (default `True`): a node that sets it `False` gets a `tf` that listens
+  to `/tf_static` only. `TfCache` and `GlobalTfListener` take `dynamic=`.
+
 ### Changed
 
 - `TfCache.edge_ages` parses the TF buffer with libyaml (`CSafeLoader`) when PyYAML has it: the
   pure-Python loader cost most of a core at 10 Hz on an ARM robot computer.
+- A TF listener keeps the newest `TF_DEPTH` (10) messages of `/tf` (was 100): one that falls
+  behind skips older transforms instead of working through them. `/tf_static` keeps
+  `TF_STATIC_DEPTH` (100), reliable and transient local, as before.
 - `ros.pointcloud.xyz_cloud` hands the points to the PointCloud2 as an `array('B')`, not
   `bytes`: the generated `data` setter of Foxy and Humble checks every byte of any other value in
   Python (unless Python runs with `-O`), 1.3 ms of a desktop core for 4000 points, about ten

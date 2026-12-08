@@ -26,6 +26,8 @@ class DharmaNode(Node):
     """Base class of every Dharma node."""
 
     _destroyed = False  # class level: rclpy creates publishers inside Node.__init__
+    TF_DYNAMIC = True
+    """False: self.tf listens to /tf_static only, for a node that needs no moving frame."""
 
     def __init__(self, name: str, **kwargs):
         super().__init__(name, **kwargs)
@@ -85,9 +87,9 @@ class DharmaNode(Node):
 
     @property
     def tf(self) -> TfCache:
-        """TF lookups (listener created on first use)."""
+        """TF lookups (listener created on first use; /tf only with TF_DYNAMIC)."""
         if self._tf_cache is None:
-            self._tf_cache = TfCache(self)
+            self._tf_cache = TfCache(self, dynamic=self.TF_DYNAMIC)
         return self._tf_cache
 
     @property

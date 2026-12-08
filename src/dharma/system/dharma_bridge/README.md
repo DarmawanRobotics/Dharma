@@ -150,7 +150,10 @@ streams of its own, each only while the live session wants it:
   camera at the session's `camera_fps`, from 0.5 to `video.jpeg_max_fps`. While the session wants
   `camera`, the bridge runs one `ffmpeg` for that camera, reading
   `rtsp://<video.host>:<video.rtsp_port>/<path>` and writing JPEGs `video.jpeg_width` wide.
-  Another camera or rate restarts it; no camera or no session stops it (SIGTERM, SIGKILL after
+  For a fallback view it decodes cheaply (`-skip_loop_filter all -flags2 fast`: no deblocking
+  filter, the decoder's shortcuts) and scales with `fast_bilinear`: 42 % instead of 51 % of an
+  A55 core per stream on the S10 Pro, for slightly blockier frames. Another camera or rate
+  restarts it; no camera or no session stops it (SIGTERM, SIGKILL after
   2 s). A failing `ffmpeg` (missing, refused, ended, no frame for 10 s) starts again after 1 s,
   doubling up to 30 s. The log tells when the camera starts, streams, fails and stops, not every
   retry, and never with the credentials.

@@ -5,6 +5,13 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- odometry_monitor_node listens to `/tf_static` only (`TF_DYNAMIC = False`): the IMU mount it
+  rotates by is a URDF transform, and with `robot.odometry.urdf_frame` empty it creates no TF
+  listener at all. It spins on rclpy's events executor where rclpy has one (Jazzy;
+  `DHARMA_EVENTS_EXECUTOR=0` turns it off).
+
 ## [0.4.0] - 2026-12-08
 
 ### Breaking

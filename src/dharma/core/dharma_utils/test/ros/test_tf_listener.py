@@ -2,14 +2,17 @@ from __future__ import annotations
 
 import time
 
+import numpy as np
 import pytest
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
-from rclpy.executors import MultiThreadedExecutor
+from rclpy.executors import MultiThreadedExecutor, SingleThreadedExecutor
 from rclpy.time import Time
+import tf2_ros
 
 from dharma_utils.math import make_transform, quat_from_rpy
-from dharma_utils.ros import DharmaNode, compat
+from dharma_utils.ros import DharmaNode, TfCache, compat
 from dharma_utils.ros.convert import transform_stamped
+from dharma_utils.ros.tf import TF_DEPTH
 from dharma_utils.testing import Spinner, wait_for
 
 # A healthy executor wakes for the 50 Hz broadcast timer and the /tf callbacks: about 200 times a
@@ -80,3 +83,65 @@ def test_fresh_refuses_a_transform_stamped_in_the_future(ros, offset, fresh):
     if not fresh:
         assert 'future' in node.tf.error
     node.destroy_node()
+
+
+class StaticOnly(DharmaNode):
+    """A node that needs the URDF only."""
+
+    TF_DYNAMIC = False
+
+
+def test_a_static_only_listener_never_subscribes_tf(ros):
+    """TF_DYNAMIC False: /tf_static only (a Python listener costs about 1 ms per /tf message)."""
+    node = StaticOnly('tf_static_only')
+    broadcaster = DharmaNode('tf_static_only_broadcaster')
+    mount = make_transform((0.2, 0.0, 0.5), quat_from_rpy(0.0, 0.0, 0.0))
+    odom = make_transform((1.0, 2.0, 0.0), quat_from_rpy(0.0, 0.0, 0.3))
+    broadcaster.tf_out.send_static([(mount, 'base_link', 'imu_link')])
+    executor = SingleThreadedExecutor()
+    executor.add_node(node)
+    executor.add_node(broadcaster)
+    spinner = Spinner(executor)
+    try:
+        assert node.tf.listener.tf_sub is None
+        assert {s.topic_name for s in node.subscriptions} == {'/tf_static'}
+        assert wait_for(lambda: node.tf.static('base_link', 'imu_link') is not None, 3.0)
+        assert np.allclose(node.tf.static('base_link', 'imu_link'), mount)
+        for _ in range(10):
+            broadcaster.tf_out.send(odom, 'odom', 'base_link')
+        assert not wait_for(lambda: node.tf.lookup('odom', 'base_link') is not None, 0.5)
+        node.tf.listener.unregister()
+        assert not list(node.subscriptions)
+    finally:
+        spinner.stop()
+        node.destroy_node()
+        broadcaster.destroy_node()
+
+
+def test_a_listener_that_falls_behind_keeps_only_the_newest_tf(ros):
+    """/tf keeps TF_DEPTH messages: a late listener skips older ones instead of working through."""
+    node = DharmaNode('tf_late_listener')
+    cache = TfCache(node)  # its subscriptions exist; nothing spins it yet
+    broadcaster = DharmaNode('tf_late_broadcaster')
+    dynamic = tf2_ros.TransformBroadcaster(broadcaster)
+    assert wait_for(lambda: dynamic.pub_tf.get_subscription_count() >= 1, 5.0)
+    odom = make_transform((1.0, 0.0, 0.0), quat_from_rpy(0.0, 0.0, 0.0))
+    count = 3 * TF_DEPTH
+    for k in range(count):  # 0.1 s apart, 100 s onwards: all within the buffer's 10 s
+        stamp = Time(nanoseconds=int((100.0 + 0.1 * k) * 1e9)).to_msg()
+        dynamic.sendTransform(transform_stamped(odom, 'odom', 'base_link', stamp))
+    time.sleep(0.5)  # every message reached the listener's reader
+    executor = SingleThreadedExecutor()
+    executor.add_node(node)
+    end = time.monotonic() + 1.0
+    while time.monotonic() < end:
+        executor.spin_once(timeout_sec=0.01)
+    newest = 100.0 + 0.1 * (count - 1)
+    oldest_kept = newest - 0.1 * (TF_DEPTH - 1)
+    for sec in (newest, oldest_kept):
+        assert cache.buffer.lookup_transform('odom', 'base_link', Time(seconds=sec))
+    with pytest.raises(tf2_ros.TransformException):
+        cache.buffer.lookup_transform('odom', 'base_link', Time(seconds=oldest_kept - 0.15))
+    compat.stop_executor(executor, 1.0)
+    node.destroy_node()
+    broadcaster.destroy_node()

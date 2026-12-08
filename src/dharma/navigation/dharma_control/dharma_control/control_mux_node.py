@@ -22,7 +22,7 @@ from dharma_control.utils.output import CommandPublisher
 from dharma_control.utils.sources import PERIOD_SEC, SourceWatch
 from dharma_interfaces.msg import ControlStatus, HealthStatus, SectorScan
 from dharma_interfaces.srv import SetMode
-from dharma_utils.ros import COMMAND, EVENTS, SENSOR, DharmaNode, run_or_exit
+from dharma_utils.ros import COMMAND, EVENTS, SENSOR_LATEST, DharmaNode, run_or_exit
 from dharma_utils.safety import BlindConfig
 
 INTERNAL_ERROR = 'internal error'
@@ -73,7 +73,7 @@ class ControlMuxNode(DharmaNode):
             callback = guard(functools.partial(self._on_remote, source))
             self.create_subscription(Twist, f'control/remote/{source}/cmd_vel', callback, COMMAND)
         scan = guard(self._on_scan)
-        self.create_subscription(SectorScan, 'perception/safety_scan', scan, SENSOR)
+        self.create_subscription(SectorScan, 'perception/safety_scan', scan, SENSOR_LATEST)
         self.create_subscription(String, 'control/estop_request', guard(self._on_request), EVENTS)
         self.create_subscription(Bool, 'control/hw_estop', guard(self._on_hardware), EVENTS)
         if self._mux.use_health_limit:

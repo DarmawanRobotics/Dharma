@@ -5,20 +5,6 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
-### Changed
-
-- `lidar.topic` defaults to `perception/cloud_preview` (was empty: no lidar scans), the cloud
-  dharma_perception's lidar_sector_node republishes thinned to its `preview.max_points` (4000)
-  points, in the LiDAR's frame. The app's lidar view stays the same (`lidar.max_points` points in
-  `robot.frames.base`, the self filter of `robot.footprint` and `lidar.self_margin`,
-  `lidar.range_m`), works with any LiDAR perception reads, and the bridge no longer takes the
-  whole cloud while the app shows the lidar: on the S10 2.5 MB at 10 Hz, 3.9 to 4.3 % of a desktop
-  core against 0.5 to 0.7 % with the preview (synthetic cloud of the S10's size). A scan never
-  has more points than the preview: a `lidar.max_points` above `preview.max_points` needs
-  `preview.max_points` raised with it. Migration: a robot folder that sets `lidar.topic` to its
-  LiDAR (the S10's `/LIDAR/POINTS`) drops it; one that wants no lidar view sets
-  `lidar.topic: ''`. Needs dharma_perception with the preview.
-
 ### Added
 
 - The robot's own charge task: the parameter `drive.charge_state_topic` (string, default `''`:
@@ -109,6 +95,24 @@ follow [SemVer](https://semver.org).
   loader remembers in `commands.loaded_route_file`, as for `delete_route` (a file that cannot be
   read or holds no path names none), else the route the bridge loaded last in this site. It is
   always in the welcome's `commands`, like the other route commands.
+
+### Changed
+
+- The camera `ffmpeg` decodes cheaply for the fallback view, without the deblocking filter and
+  with the decoder's shortcuts (`-skip_loop_filter all -flags2 fast`), and scales with
+  `fast_bilinear`: 42 % instead of 51 % of an A55 core per stream on the S10 Pro, for slightly
+  blockier frames.
+- `lidar.topic` defaults to `perception/cloud_preview` (was empty: no lidar scans), the cloud
+  dharma_perception's lidar_sector_node republishes thinned to its `preview.max_points` (4000)
+  points, in the LiDAR's frame. The app's lidar view stays the same (`lidar.max_points` points in
+  `robot.frames.base`, the self filter of `robot.footprint` and `lidar.self_margin`,
+  `lidar.range_m`), works with any LiDAR perception reads, and the bridge no longer takes the
+  whole cloud while the app shows the lidar: on the S10 2.5 MB at 10 Hz, 3.9 to 4.3 % of a desktop
+  core against 0.5 to 0.7 % with the preview (synthetic cloud of the S10's size). A scan never
+  has more points than the preview: a `lidar.max_points` above `preview.max_points` needs
+  `preview.max_points` raised with it. Migration: a robot folder that sets `lidar.topic` to its
+  LiDAR (the S10's `/LIDAR/POINTS`) drops it; one that wants no lidar view sets
+  `lidar.topic: ''`. Needs dharma_perception with the preview.
 
 ### Fixed
 

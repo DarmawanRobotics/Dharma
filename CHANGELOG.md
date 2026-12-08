@@ -41,6 +41,11 @@ versions follow [SemVer](https://semver.org).
   and reports the field `off` and the task as `charge` while the charge state is not `idle`; the
   handheld's `estop` then also calls the driver's `emergency_stop`, the one stop that reaches the
   robot. The driver contract says what a driver does meanwhile.
+- dharma_utils: `SENSOR_LATEST`, a best-effort QoS that keeps only the newest sample;
+  `run(..., events=True)`, rclpy's events executor where rclpy has it (Jazzy; Foxy and Humble
+  keep the single-threaded executor), overridden for every node of a process by
+  `DHARMA_EVENTS_EXECUTOR` (`1` / `0`); `DharmaNode.TF_DYNAMIC = False` for a node that needs
+  only `/tf_static`.
 - dharma_bridge `delete_route {file}`: the handheld deletes a route of the active site, which
   moves to `<site>/routes/.deleted/` (restored by moving it back). The route being recorded,
   the loaded route and a route that the bridge's `load_route` may still be loading are refused;
@@ -60,6 +65,22 @@ versions follow [SemVer](https://semver.org).
   sector come without a sort: about a quarter less CPU, safety scans 0.2 s old at 10 Hz instead
   of 0.7 s at 7.5 Hz. `TfCache.edge_ages` parses with libyaml and localization's tag input skips
   the TF scan when it looks for no tag.
+- Less CPU on a slow robot computer (S10 Pro, RK3588), second round. lidar_sector_node reads its
+  clouds, the mux, the follower and the planner the safety scan, and the avoidance node the
+  sector scan with a queue of one (`SENSOR_LATEST`): a node that falls behind takes the newest
+  cloud or scan instead of working through older ones (queued clouds made the safety scans reach
+  the mux 0.5 to 0.68 s old, and the field went STALE). TF listeners keep the newest 10 `/tf`
+  messages (was 100); odometry_monitor_node listens to `/tf_static` only, and route_recorder_node
+  takes `localization/pose` while it records instead of keeping a TF listener. The odometry
+  monitor, health, the route recorder, the grid mapper and the avoidance node spin on the events
+  executor on Jazzy (`DHARMA_EVENTS_EXECUTOR=0` turns it off). The bridge's camera `ffmpeg`
+  decodes without the deblocking filter and scales with `fast_bilinear`: 42 % instead of 51 % of
+  an A55 core per stream.
+- dharma_health: a protective field `STALE` stays an error on `state:control` but no longer
+  lowers `speed_scale`. The mux acts on a stale scan by itself at once (AUTO stops, REMOTE stops
+  with `field.in_remote` and creeps at `field.remote_degraded_speed` without it); health's 0 held
+  the robot up to a second (one health period) after a blip of one scan. A field `BLIND` and the
+  e-stop still ask for 0.
 - lidar_sector_node is the only node that always takes the LiDAR cloud (the S10's 2.5 MB at
   10 Hz; grid_mapper_node still takes it while mapping, localization_node with
   `scan_match.enabled`). It republishes every cloud it reads, thinned to 4000 points with the
