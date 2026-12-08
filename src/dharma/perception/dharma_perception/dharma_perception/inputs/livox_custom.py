@@ -92,8 +92,7 @@ def parse_custom_msg(data: bytes) -> LivoxScan:
     tags = np.ndarray(
         (count,), dtype=np.uint8, buffer=body, offset=offset + TAG_OFFSET, strides=(POINT_STRIDE,)
     )
-    with np.errstate(invalid='ignore'):  # numpy < 1.15 warns on NaN comparisons
-        keep = np.isfinite(xyz).all(axis=1) & (xyz != 0.0).any(axis=1)
+    keep = np.isfinite(xyz).all(axis=1) & (xyz != 0.0).any(axis=1)
     return LivoxScan(sec, nanosec, frame_id, xyz[keep].astype(np.float32), tags[keep].copy())
 
 

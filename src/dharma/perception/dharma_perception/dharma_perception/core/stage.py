@@ -10,12 +10,16 @@ import numpy as np
 from dharma_perception.core.blindness import check_blind
 from dharma_perception.core.config import PerceptionConfig
 from dharma_perception.core.coverage import Coverage, Rays
-from dharma_perception.core.filtering import Obstacles, in_band, obstacle_points, self_mask
+from dharma_perception.core.filtering import (
+    NO_TILT,
+    Obstacles,
+    in_band,
+    obstacle_points,
+    self_mask,
+)
 from dharma_perception.core.memory import NearField
 from dharma_utils.math import Pose2D, transform_points
 from dharma_utils.robot import RobotProfile
-
-NO_TILT = 'no roll/pitch of the base (odom -> base TF)'
 
 
 @dataclass(frozen=True)

@@ -8,8 +8,8 @@ import math
 import numpy as np
 
 from dharma_perception.core.config import PerceptionConfig
-from dharma_perception.core.filtering import Obstacles, level, self_mask
-from dharma_utils.math import transform_points
+from dharma_perception.core.filtering import NO_TILT, Obstacles, level, self_mask
+from dharma_utils.math import transform_points, wrap_angles
 from dharma_utils.robot import RobotProfile
 
 MIN_RANGE = 0.05  # m: closer points are invalid (an ordered cloud marks holes with zeros)
@@ -104,7 +104,7 @@ class View:
         dx, dy = xy[:, 0] - origin[0], xy[:, 1] - origin[1]
         azimuth = np.arctan2(dy, dx)
         heading = math.atan2(float(np.sin(azimuth).mean()), float(np.cos(azimuth).mean()))
-        rel = _wrap(azimuth - heading)
+        rel = wrap_angles(azimuth - heading)
         r = np.hypot(dx, dy)
         low, high, near, far = float(rel.min()), float(rel.max()), float(r.min()), float(r.max())
         return View(float(origin[0]), float(origin[1]), heading, low, high, near, far)
@@ -113,13 +113,9 @@ class View:
         """Return True for the (N, 2) points inside the view."""
         xy = np.asarray(xy, dtype=float).reshape(-1, 2)
         dx, dy = xy[:, 0] - self.x, xy[:, 1] - self.y
-        rel = _wrap(np.arctan2(dy, dx) - self.heading)
+        rel = wrap_angles(np.arctan2(dy, dx) - self.heading)
         r = np.hypot(dx, dy)
         return (rel >= self.low) & (rel <= self.high) & (r >= self.near) & (r <= self.far)
-
-
-def _wrap(angle: np.ndarray) -> np.ndarray:
-    return np.mod(np.asarray(angle) + math.pi, 2.0 * math.pi) - math.pi
 
 
 @dataclass(frozen=True)
@@ -204,7 +200,7 @@ class DepthFilter:
             return DepthCloud.unusable(f'camera blind: {len(base)} points (min {d.min_points})')
         if f.level_source == 'tf' and tilt is None:
             self.reset()
-            return DepthCloud.unusable('no roll/pitch of the base (odom -> base TF)')
+            return DepthCloud.unusable(NO_TILT)
         leveled = level(base, tilt)
         xy, height = leveled[:, :2], leveled[:, 2] + self.robot.base_height
         view = View.of(xy, level(sensor_to_base[:3, 3], tilt)[0, :2])

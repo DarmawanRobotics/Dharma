@@ -7,13 +7,16 @@ import math
 
 import numpy as np
 
+from dharma_utils.math import yaw_of
 from dharma_utils.robot import Footprint
+
+NO_TILT = 'no roll/pitch of the base (odom -> base TF)'
 
 
 def tilt_rotation(odom_base: np.ndarray) -> np.ndarray:
     """Return the roll/pitch part of an odom->base transform (yaw removed), as 3x3."""
     r = np.asarray(odom_base, dtype=float)[:3, :3]
-    yaw = math.atan2(r[1, 0], r[0, 0])
+    yaw = yaw_of(r)
     c, s = math.cos(yaw), math.sin(yaw)
     unyaw = np.array([[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]])
     return unyaw @ r
