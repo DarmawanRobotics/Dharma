@@ -24,10 +24,20 @@ def test_ffmpeg_command_of_the_contract():
     command = ffmpeg_command('rtsp://10.21.33.103:8554/video4', 8.0, 640, 8)
     assert ' '.join(command) == (
         'ffmpeg -nostdin -loglevel error -rtsp_transport tcp -fflags nobuffer -flags low_delay '
-        '-i rtsp://10.21.33.103:8554/video4 -an -vf fps=8,scale=640:-2 -c:v mjpeg -q:v 8 '
-        '-f image2pipe pipe:1'
+        '-skip_loop_filter all -flags2 fast -i rtsp://10.21.33.103:8554/video4 '
+        '-an -vf fps=8,scale=640:-2:flags=fast_bilinear -c:v mjpeg -q:v 8 -f image2pipe pipe:1'
     )
-    assert 'fps=2.5,' in ffmpeg_command('rtsp://h:1/p', 2.5, 320, 5)[14]
+    filters = ffmpeg_command('rtsp://h:1/p', 2.5, 320, 5)
+    assert filters[filters.index('-vf') + 1] == 'fps=2.5,scale=320:-2:flags=fast_bilinear'
+
+
+def test_ffmpeg_decodes_cheaply_before_the_input():
+    """The decoder options apply to the input only when they come before -i (S10: CPU)."""
+    command = ffmpeg_command('rtsp://h:1/p', 5.0, 640, 8)
+    url = command.index('-i')
+    for option, value in (('-skip_loop_filter', 'all'), ('-flags2', 'fast')):
+        at = command.index(option)
+        assert at < url and command[at + 1] == value
 
 
 def test_redact_hides_address_credentials_and_secrets():
