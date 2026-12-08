@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, fields
 
 from dharma_bringup.bringup import BringupError
-from dharma_bringup.params import WILDCARD, flatten, merge, node_sections
+from dharma_bringup.params import WILDCARD, flatten, merge, nested, node_sections
 from dharma_utils.robot import RobotProfile, Sensors
 
 PRESET_SECTION = 'preset'  # read by the bringup only
@@ -227,17 +227,7 @@ def _localization(profile: RobotProfile, sensors: Sensors, put) -> None:
 
 def nest(params: dict) -> dict:
     """Return {node: {'ros__parameters': {'a.b': v}}} with dotted names as nested mappings."""
-    out = {}
-    for node, section in params.items():
-        values: dict = {}
-        for name, value in section['ros__parameters'].items():
-            *parents, leaf = name.split('.')
-            target = values
-            for parent in parents:
-                target = target.setdefault(parent, {})
-            target[leaf] = value
-        out[node] = {'ros__parameters': values}
-    return out
+    return {node: {'ros__parameters': nested(s['ros__parameters'])} for node, s in params.items()}
 
 
 def unite(product: list, derived: list, key) -> list:
