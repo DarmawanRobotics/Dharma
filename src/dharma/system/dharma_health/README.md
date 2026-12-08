@@ -38,7 +38,9 @@ odometry, localization, control and safety-scan states, expected nodes and the c
 | `robot.driver` topics    | ROS graph                                 | the driver on `cmd_vel`, `odom`, `battery`, their types and QoS (input)                              |
 
 The control mux scales every command by `speed_scale` with `use_health_limit: true`
-(dharma_control).
+(dharma_control). The node spins on rclpy's events executor where rclpy has one (Jazzy; Foxy and
+Humble keep the single-threaded executor; `DHARMA_EVENTS_EXECUTOR=0` turns it off, see
+dharma_utils).
 
 ## Checks
 

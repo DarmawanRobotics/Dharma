@@ -349,7 +349,8 @@ and the avoidance node have no QoS event handlers (the default of `DharmaNode`):
 they make the multi-threaded executor busy-wake and delay TF, timers and services. The follower
 and the planner read `perception/safety_scan`, and the avoidance node `perception/sector_scan`,
 best effort with a queue of one (`SENSOR_LATEST`): a callback that falls behind takes the newest
-scan next.
+scan next. The avoidance node runs on rclpy's events executor where rclpy has one (Jazzy; see
+dharma_utils, `DHARMA_EVENTS_EXECUTOR=0` turns it off).
 
 ## Reactive avoidance
 

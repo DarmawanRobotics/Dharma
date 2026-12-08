@@ -61,7 +61,8 @@ localization's `pose_hz`, 10 Hz by default) and subscribes it only while it reco
 listens to nothing but the site and localization status, and it never listens to `/tf`. A pose
 older than `max_tf_age_sec` (or ahead of the clock), or in another frame than `robot.frames.map`,
 gives no waypoint; recording without any pose for a second logs a warning (localization with
-`pose_hz` 0 publishes none).
+`pose_hz` 0 publishes none). The route recorder and `grid_mapper_node` spin on rclpy's events
+executor where rclpy has one (Jazzy; `DHARMA_EVENTS_EXECUTOR=0` turns it off, see dharma_utils).
 
 `cloud_topic` has no default: the product's params file names the deskewed scan (for example
 `/cloud_registered_body` with FAST-LIO). While it is empty, blank or not a valid topic name,

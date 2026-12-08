@@ -102,7 +102,7 @@ class ObstacleAvoidanceNode(DharmaNode):
 
 def main(args=None):
     """Run the node."""
-    run_or_exit(ObstacleAvoidanceNode, args=args)
+    run_or_exit(ObstacleAvoidanceNode, args=args, events=True)
 
 
 if __name__ == '__main__':

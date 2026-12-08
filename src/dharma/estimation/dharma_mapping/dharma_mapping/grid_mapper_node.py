@@ -252,7 +252,7 @@ class GridMapperNode(DharmaNode):
 
 def main(args=None):
     """Run grid_mapper_node."""
-    run(GridMapperNode, args=args)
+    run(GridMapperNode, args=args, events=True)
 
 
 if __name__ == '__main__':

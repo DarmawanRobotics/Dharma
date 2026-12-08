@@ -13,6 +13,8 @@ follow [SemVer](https://semver.org).
   in another frame than `robot.frames.map` gives no waypoint, and recording without any pose for
   a second logs a warning: localization must publish the pose (`pose_hz` above 0, 10 by
   default).
+- route_recorder_node and grid_mapper_node spin on rclpy's events executor where rclpy has one
+  (Jazzy; `DHARMA_EVENTS_EXECUTOR=0` turns it off).
 
 ## [0.4.0] - 2026-12-08
 

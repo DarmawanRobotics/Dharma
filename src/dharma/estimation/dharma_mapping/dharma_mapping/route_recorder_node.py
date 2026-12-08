@@ -153,7 +153,7 @@ class RouteRecorderNode(DharmaNode):
 
 def main(args=None):
     """Run route_recorder_node."""
-    run(RouteRecorderNode, args=args)
+    run(RouteRecorderNode, args=args, events=True)
 
 
 if __name__ == '__main__':

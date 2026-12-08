@@ -213,7 +213,7 @@ class OdometryMonitorNode(DharmaNode):
 
 def main(args=None):
     """Run the odometry monitor."""
-    run(OdometryMonitorNode, args=args)
+    run(OdometryMonitorNode, args=args, events=True)
 
 
 if __name__ == '__main__':
