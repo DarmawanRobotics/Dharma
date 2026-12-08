@@ -9,6 +9,11 @@ versions follow [SemVer](https://semver.org).
 
 - `TfCache.edge_ages` parses the TF buffer with libyaml (`CSafeLoader`) when PyYAML has it: the
   pure-Python loader cost most of a core at 10 Hz on an ARM robot computer.
+- `ros.pointcloud.xyz_cloud` hands the points to the PointCloud2 as an `array('B')`, not
+  `bytes`: the generated `data` setter of Foxy and Humble checks every byte of any other value in
+  Python (unless Python runs with `-O`), 1.3 ms of a desktop core for 4000 points, about ten
+  times the rest of dharma_perception's `perception/cloud_preview`; dharma_sim's cloud is
+  cheaper too. Jazzy checks only with `ROS_PYTHON_CHECK_FIELDS=1`.
 
 ## [0.4.0] - 2026-12-08
 

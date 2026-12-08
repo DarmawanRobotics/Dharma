@@ -53,6 +53,10 @@ versions follow [SemVer](https://semver.org).
   (Core Ultra 9 285K): health 3.4 % of a core less, the bridge 3.4 to 3.7 % less while the app
   shows the lidar, the preview 0.11 ms per cloud; about three times that on the RK3588
   (estimated). Robot folders that set `lidar.topic` of `bridge_node` to the LiDAR drop it.
+- dharma_utils `xyz_cloud` (perception's preview, dharma_sim's cloud) hands the points to the
+  PointCloud2 as an `array('B')`: the generated setter of Foxy and Humble checks every byte of
+  any other value in Python, about ten times the preview's own cost (1.3 ms of a desktop core for
+  4000 points, measured with Jazzy's `ROS_PYTHON_CHECK_FIELDS=1`, which runs the same check).
 
 ### Fixed
 
