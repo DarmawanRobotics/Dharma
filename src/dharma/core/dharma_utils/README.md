@@ -185,7 +185,11 @@ transforms instead of working through them (tf2 interpolates between the ones it
 starts late still gets every static frame. Every listener deserializes and stores every `/tf`
 message in Python, whether the node needs it or not (about 1 ms each on an RK3588). A node that
 needs only the URDF sets `TF_DYNAMIC = False` (`odometry_monitor_node`): its `tf` subscribes
-`/tf_static` only, and `tf.lookup()` of a moving frame finds nothing.
+`/tf_static` only, and `tf.lookup()` of a moving frame finds nothing. `release_tf()` destroys the
+listener and its buffer while a node has no use for them (the path follower and the planner when
+idle); the next `tf` builds a new one, which finds nothing until the transforms arrive again.
+`tf` and `release_tf()` share a lock: a lookup running on another thread finishes on the cache it
+holds.
 
 `tf.fresh(target, source, max_age)` returns the latest transform only when it is at most
 `max_age` seconds old and stamped no more than `tf.FUTURE_TOLERANCE` (0.5 s) ahead of the node's

@@ -46,6 +46,12 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
   falls behind takes the newest scan next.
 - obstacle_avoidance_node spins on rclpy's events executor where rclpy has one (Jazzy;
   `DHARMA_EVENTS_EXECUTOR=0` turns it off).
+- path_follower_node looks the robot pose up only during a run, and drops its TF listener and
+  its `odom` subscription once it has not wanted the pose for 10 s with no run (not with
+  `hooks.start`). A route change or a start takes them again; the start waits up to
+  `pose_wait_sec` for the pose as before. On the S10, /tf (78 messages/s with the 10 Hz leg
+  transforms) and odom (48/s) cost an estimated 13 to 17 % of an A76 core while the follower
+  waited for a route.
 
 ## [0.4.0] - 2026-12-08
 

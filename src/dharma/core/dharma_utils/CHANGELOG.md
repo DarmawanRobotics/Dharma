@@ -7,6 +7,9 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- `DharmaNode.release_tf()`: destroys the TF listener (the `/tf` and `/tf_static` readers) and
+  its buffer; the next `tf` builds a new one. `tf` and `release_tf()` share a lock, so a lookup
+  on another thread finishes on the cache it holds.
 - `SENSOR_LATEST` in `dharma_utils.ros` (and `ros.qos`): best effort, keep last 1, volatile, for
   an input that is only worth its newest sample. It matches reliable, best-effort and
   transient-local publishers alike.

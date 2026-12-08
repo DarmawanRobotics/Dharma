@@ -352,6 +352,12 @@ best effort with a queue of one (`SENSOR_LATEST`): a callback that falls behind 
 scan next. The avoidance node runs on rclpy's events executor where rclpy has one (Jazzy; see
 dharma_utils, `DHARMA_EVENTS_EXECUTOR=0` turns it off).
 
+An idle follower (no run, not even a paused one, and no `hooks.start`) drops its TF listener
+(`/tf`, `/tf_static`) and its `odom` subscription once it has not wanted the robot pose for 10 s
+(`utils.pose_source.TF_IDLE_SEC`). A route change subscribes `odom` again and a start both, and
+the start waits up to `pose_wait_sec` for the first pose as before. The control loop looks the
+pose up only during a run. The scan, avoidance, status, battery and route inputs always stay.
+
 ## Reactive avoidance
 
 `obstacle_avoidance_node` runs one policy (`policy`: `vfh`, `follow_gap`, `potential_field`,

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 import time
 
 import numpy as np
@@ -145,3 +146,71 @@ def test_a_listener_that_falls_behind_keeps_only_the_newest_tf(ros):
     compat.stop_executor(executor, 1.0)
     node.destroy_node()
     broadcaster.destroy_node()
+
+
+def topics(node) -> set:
+    return {getattr(s, 'topic_name', None) or s.topic for s in node.subscriptions}
+
+
+def test_release_tf_unsubscribes_and_the_next_lookup_subscribes_again(ros):
+    """An idle node drops its /tf readers; tf builds a new listener that finds the frames again."""
+    node = DharmaNode('tf_release_listener')
+    broadcaster = DharmaNode('tf_release_broadcaster')
+    odom = make_transform((1.0, 2.0, 0.0), quat_from_rpy(0.0, 0.0, 0.3))
+    broadcaster.create_timer(0.02, lambda: broadcaster.tf_out.send(odom, 'odom', 'base_link'))
+    executor = MultiThreadedExecutor(num_threads=2)
+    executor.add_node(node)
+    executor.add_node(broadcaster)
+    spinner = Spinner(executor)
+    try:
+        node.release_tf()  # nothing to release yet
+        assert not topics(node)
+        first = node.tf
+        assert wait_for(lambda: node.tf.lookup('odom', 'base_link') is not None, 3.0)
+        assert topics(node) == {'/tf', '/tf_static'}
+        node.release_tf()
+        assert not topics(node)
+        assert first.lookup('odom', 'base_link') is not None  # a held cache still answers
+        assert wait_for(lambda: node.tf.lookup('odom', 'base_link') is not None, 3.0)
+        assert node.tf is not first and topics(node) == {'/tf', '/tf_static'}
+        assert np.allclose(node.tf.lookup('odom', 'base_link').matrix, odom)
+    finally:
+        spinner.stop()
+        node.destroy_node()
+        broadcaster.destroy_node()
+
+
+def test_a_release_during_lookups_on_another_thread_does_not_raise(ros):
+    node = DharmaNode('tf_release_race')
+    broadcaster = DharmaNode('tf_release_race_broadcaster')
+    odom = make_transform((1.0, 0.0, 0.0), quat_from_rpy(0.0, 0.0, 0.0))
+    broadcaster.create_timer(0.01, lambda: broadcaster.tf_out.send(odom, 'odom', 'base_link'))
+    executor = MultiThreadedExecutor(num_threads=3)
+    executor.add_node(node)
+    executor.add_node(broadcaster)
+    spinner = Spinner(executor)
+    errors, found, done = [], [], threading.Event()
+
+    def look():
+        while not done.is_set():
+            try:
+                found.append(node.tf.lookup('odom', 'base_link') is not None)
+            except Exception as error:  # the test fails on any of them
+                errors.append(error)
+
+    reader = threading.Thread(target=look, daemon=True)
+    reader.start()
+    try:
+        for _ in range(30):
+            time.sleep(0.02)
+            node.release_tf()
+        done.set()
+        reader.join(5.0)
+        assert not errors, errors
+        assert found  # the reader kept looking up throughout
+        assert wait_for(lambda: node.tf.lookup('odom', 'base_link') is not None, 3.0)
+    finally:
+        done.set()
+        spinner.stop()
+        node.destroy_node()
+        broadcaster.destroy_node()
