@@ -224,11 +224,13 @@ bringup: the node and parameters that take the LiDAR and IMU topics, the input t
 and the `robot.odometry` values of its output (`/Odometry` at 10 Hz, `camera_init -> body`,
 `/cloud_registered_body`), and the restart rules of `odometry_monitor_node`
 (`odom_topic: /Odometry`, `restart.at_origin` on, `restart.after_gap` off). For a method with a
-preset this launch file loads it after the defaults and before `robot_params`, so `method:=fast_lio` on its own watches `/Odometry` and keeps the origin rule.
-Since the preset sets `needs_imu: true`, `wait_still` refuses to start FAST-LIO while `imu_topic`
-is empty (exit 2, an error that names `imu_topic`); set it, or pass `wait_still:=false` to start
-unchecked. The launch does not respawn a start that exits with 2, since the gate would refuse it on
-every try; any other exit respawns as before.
+preset this launch file loads it after the defaults and before `robot_params`, so
+`method:=fast_lio` on its own watches `/Odometry` and keeps the origin rule. Since the preset sets
+`needs_imu: true`, `wait_still` refuses to start FAST-LIO while `imu_topic` is empty (exit 78,
+`EX_CONFIG` of sysexits.h, with an error that names `imu_topic`); set it, or pass
+`wait_still:=false` to start unchecked. The launch does not respawn a start that exits with 78,
+since the gate would refuse it on every try; any other exit, an estimator's own exit 2 included,
+respawns as before.
 
 ## Methods
 

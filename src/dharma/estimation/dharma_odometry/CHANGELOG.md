@@ -21,8 +21,8 @@ follow [SemVer](https://semver.org).
 - `odometry.launch.py` loads the preset of the method (`config/presets/<method>.yaml`) after the
   defaults and before `robot_params`, so `method:=fast_lio` without the bringup still watches
   `/Odometry` (now in the preset) and keeps the origin restart rule. For a preset with
-  `needs_imu: true` the launch passes `--require-imu` to `wait_still`, which then exits with 2
-  instead of starting the estimator unchecked when `imu_topic` is empty; `wait_still:=false`
+  `needs_imu: true` the launch passes `--require-imu` to `wait_still`, which then exits with 78
+  (`EX_CONFIG`) instead of starting the estimator unchecked when `imu_topic` is empty; `wait_still:=false`
   starts it unchecked on purpose. On Foxy the gate gets a `/**` copy of the preset like the other
   parameter files.
 
@@ -70,10 +70,12 @@ follow [SemVer](https://semver.org).
 
 ### Fixed
 
-- A start that `wait_still` refuses (exit 2: the method needs an IMU and `imu_topic` is empty) is no
-  longer respawned every 3 s forever. The gate would refuse it on every try, so the estimator
-  node's exit handler stops its respawn on exit code 2 and logs why; any other exit respawns as
-  before. Without the gate (`wait_still:=false`) nothing changes.
+- A start that `wait_still` refuses (exit 78: the method needs an IMU and `imu_topic` is empty) is
+  no longer respawned every 3 s forever. The gate would refuse it on every try, so the estimator
+  node's exit handler stops its respawn on exit code 78 and logs why; any other exit respawns as
+  before. Without the gate (`wait_still:=false`) nothing changes. The refusal code is 78
+  (`EX_CONFIG` of sysexits.h), not 2 as first written, so an estimator that exits with 2 by
+  itself is still respawned.
 - The console takes the estimator nodes and their parameter files from the method registry instead
   of naming `fastlio_mapping_node` and `config/fast_lio.yaml` as defaults. A method registered by
   another package shows up too.
@@ -86,7 +88,7 @@ follow [SemVer](https://semver.org).
   (20 of 20 releases hung). The gate now tears nothing down: on release it marks every file
   descriptor above stderr close-on-exec and execs the command, so the command gets no DDS socket,
   shared memory lock or log file of the gate. When it does not release, it exits with
-  `os._exit`, without rclpy's atexit teardown. Exit codes stay: 130 on SIGINT or SIGTERM, 2 when
+  `os._exit`, without rclpy's atexit teardown. Exit codes stay: 130 on SIGINT or SIGTERM, 78 when
   refused, and 1 on an error; the command never runs in those cases. Other nodes see the gate's
   participant until its DDS lease runs out.
 - `wait_still` could hang on Foxy after Ctrl-C while it held the odometry start. Foxy's rclpy

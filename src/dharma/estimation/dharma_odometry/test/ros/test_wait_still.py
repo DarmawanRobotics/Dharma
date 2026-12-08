@@ -16,6 +16,7 @@ from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
 from sensor_msgs.msg import Imu
 
+from dharma_odometry.core.still import REFUSED
 from dharma_odometry.wait_still import StillGateNode, split_args
 from dharma_utils.ros import compat
 from dharma_utils.ros.tf import TfPublisher
@@ -192,7 +193,7 @@ def test_released_command_gets_no_descriptor_of_the_gate(tmp_path):
 
 
 def test_required_imu_without_imu_topic_refuses_the_command(tmp_path):
-    """Review O2: an estimator that needs an IMU never starts unchecked; exit 2, named."""
+    """Review O2: an estimator that needs an IMU never starts unchecked; exit 78, named."""
     params = tmp_path / 'gate.yaml'
     params.write_text('odometry_gate:\n  ros__parameters:\n    timeout_sec: 0.5\n')
     marker = tmp_path / 'started'
@@ -207,7 +208,7 @@ def test_required_imu_without_imu_topic_refuses_the_command(tmp_path):
         capture_output=True,
         text=True,
     )
-    assert result.returncode == 2, result.stderr
+    assert result.returncode == REFUSED, result.stderr
     assert 'imu_topic' in result.stderr + result.stdout
     assert 'wait_still:=false' in result.stderr + result.stdout
     assert not marker.exists()

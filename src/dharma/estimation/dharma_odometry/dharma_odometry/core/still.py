@@ -9,8 +9,9 @@ import math
 import numpy as np
 
 UP = np.array([0.0, 0.0, 1.0])
-# wait_still exit code: --require-imu and an empty imu_topic (the launch does not respawn it)
-REFUSED = 2
+# wait_still exit code: --require-imu and an empty imu_topic (the launch does not respawn it).
+# EX_CONFIG of sysexits.h, not 2: an estimator that exits with 2 by itself is still respawned.
+REFUSED = 78
 
 
 @dataclass(frozen=True)

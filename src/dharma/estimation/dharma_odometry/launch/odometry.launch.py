@@ -92,7 +92,7 @@ def gate_prefix(arg, files: list[str]) -> str | None:
 
 
 def stop_respawn_when_refused(event, _context):
-    """Keep a start the gate refused (exit 2) from respawning: it would refuse on every try."""
+    """Keep a start the gate refused (exit 78) from respawning: it would refuse on every try."""
     if event.returncode != REFUSED:
         return None
     return [

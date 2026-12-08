@@ -13,6 +13,7 @@ from test_launch import args, context
 import yaml
 
 from dharma_odometry import methods as registry
+from dharma_odometry.core.still import REFUSED
 import dharma_utils.ros.launch as dl
 
 
@@ -62,12 +63,13 @@ def test_a_registered_method_starts_its_estimator(launch_module, monkeypatch, tm
 
 @pytest.mark.filterwarnings('ignore:The loop argument is deprecated')  # Foxy's launch
 def test_a_refused_start_is_not_respawned(launch_module, monkeypatch):
-    """The gate refuses on every try (exit 2): the launch stops respawning; a crash respawns."""
+    """The gate refuses on every try (exit 78): the launch stops respawning; a crash respawns."""
     given = node_arguments(launch_module, monkeypatch, method='fast_lio')
     assert given[0]['on_exit'] is launch_module.stop_respawn_when_refused
     given = node_arguments(launch_module, monkeypatch, method='fast_lio', wait_still='false')
     assert 'on_exit' not in given[0]  # no gate, no refusal
-    assert respawns(launch_module, exit_code=2) == 1
+    assert respawns(launch_module, exit_code=REFUSED) == 1
+    assert respawns(launch_module, exit_code=2) > 1  # an estimator's own exit 2 respawns
     assert respawns(launch_module, exit_code=1) > 1
 
 
