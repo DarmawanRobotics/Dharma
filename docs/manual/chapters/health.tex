@@ -24,7 +24,13 @@ item, OK included, so a diagnostic never disappears when it recovers.
     $\hat f < $ \param{rate_tolerance}${}\cdot f_{\min}$ (0.8). The stamp age matters as much as
     the rate: a 10~Hz topic with stamps 2~s in the past passed the 0.1 checks and is now late.
     A stamp more than \param{max_future_sec} ahead of the clock is reported as a clock offset. A
-    topic that is not published, or whose type is not installed, warns with the reason.
+    topic that is not published, or whose type is not installed, warns with the reason. An entry
+    of \param{sensors.relays}, \code{topic=relay}, reads a heavy topic's rate and stamps on a
+    light topic that repeats its headers: the bringup reads the LiDAR on
+    \topic{perception/cloud_preview}, so health never takes the cloud. The finding keeps the
+    topic's name and texts, its values name the relay (\code{via}), and an unpublished relay
+    reads ``\texttt{<topic> not seen: <relay> not published}''. A perception that falls behind
+    then shows as a late LiDAR.
   \item[TF] (\code{tf:<parent>-><child>}). The ages of every dynamic edge
     (\code{TfCache.edge_ages}) are kept over \param{tf.window_sec} and classified
     (\code{core/checks/tf.py}): a fresh edge is OK; a stamp more than \param{tf.max_future_sec}

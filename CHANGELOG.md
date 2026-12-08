@@ -44,6 +44,15 @@ versions follow [SemVer](https://semver.org).
   sector come without a sort: about a quarter less CPU, safety scans 0.2 s old at 10 Hz instead
   of 0.7 s at 7.5 Hz. `TfCache.edge_ages` parses with libyaml and localization's tag input skips
   the TF scan when it looks for no tag.
+- Only lidar_sector_node takes the LiDAR cloud (the S10's 2.5 MB at 10 Hz). It republishes every
+  cloud it reads, thinned to 4000 points with the cloud's frame and stamp, on
+  `perception/cloud_preview` (dharma_perception `preview.max_points`); dharma_bridge draws the
+  app's lidar view from it (`lidar.topic` default, was empty), and dharma_health reads the
+  LiDAR's rate and stamps there (new `sensors.relays`, which dharma_bringup derives) with the same
+  `sensor:<lidar topic>` issues. Measured with a synthetic cloud of the S10's size on a desktop
+  (Core Ultra 9 285K): health 3.4 % of a core less, the bridge 3.4 to 3.7 % less while the app
+  shows the lidar, the preview 0.11 ms per cloud; about three times that on the RK3588
+  (estimated). Robot folders that set `lidar.topic` of `bridge_node` to the LiDAR drop it.
 
 ### Fixed
 

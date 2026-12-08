@@ -138,8 +138,8 @@ the synthetic-image test; docking smooths it over detections.
   \midrule
   \code{lidar_sector_node} & one LiDAR in (\param{input.type}: PointCloud2, Livox
     \code{CustomMsg} as raw bytes, or LaserScan; set by the bringup from the robot file);
-    \topic{perception/sector_scan}, \topic{perception/safety_scan}, \topic{perception/obstacles}
-    out \\
+    \topic{perception/sector_scan}, \topic{perception/safety_scan}, \topic{perception/obstacles},
+    \topic{perception/cloud_preview} out \\
   \code{apriltag_throttle} & camera image and info in, image at \code{rate_hz} out \\
   \code{aruco_detector_node} & the tags of \topic{site/tags} on the throttled camera as TF
     frames for localization and docking (default, \code{fiducials_detector:=aruco}) \\
@@ -148,6 +148,15 @@ the synthetic-image test; docking smooths it over detections.
   \bottomrule
 \end{tabularx}
 \end{center}
+
+\topic{perception/cloud_preview} (PointCloud2, best effort) carries every message
+\code{lidar_sector_node} could read, thinned to \param{preview.max_points} (4000) points spread
+evenly over the scan, as float32 $x, y, z$ in the sensor frame with the message's frame and stamp.
+It needs no TF and no filter, so it also comes while the scans are BLOCKED, and it is built only
+while something subscribes. \pkg{dharma_bridge} draws the app's lidar view from it and
+\pkg{dharma_health} reads the LiDAR's rate and stamps there (\param{sensors.relays}), so this
+node is the only one that takes the whole cloud (2.5~MB at 10~Hz on the S10). A message the node
+cannot read gives no preview.
 
 \readonlynote
 

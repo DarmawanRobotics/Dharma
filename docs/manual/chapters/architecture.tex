@@ -67,7 +67,8 @@ reference (Chapter~\ref{ch:interfaces}) lists every message and service.
     (scan matching) & \topic{localization/start}, \topic{reset}, \topic{assume_origin},
     \topic{record_tags}, \topic{load_tags} \\
   perception & \topic{perception/sector_scan} (front), \topic{perception/safety_scan} (360°),
-    \topic{perception/obstacles} & Livox CustomMsg or PointCloud2, TF & -- \\
+    \topic{perception/obstacles}, \topic{perception/cloud_preview} (the LiDAR thinned) & Livox
+    CustomMsg or PointCloud2, TF & -- \\
   mapping & \topic{/map} (latched, only publisher), \topic{mapping/grid},
     \topic{mapping/status}, \topic{site/status}, \topic{route/saved} & registered cloud,
     \topic{localization/status} & \topic{site/list}, \topic{site/load}, \topic{mapping/start},
@@ -85,8 +86,8 @@ reference (Chapter~\ref{ch:interfaces}) lists every message and service.
     \topic{perception/safety_scan}, \topic{control/estop_request}, \topic{control/hw_estop},
     \topic{health/status} & \topic{control/set_mode}, \topic{control/estop/engage},
     \topic{control/estop/release} \\
-  health & \topic{health/status} (latched), \topic{diagnostics} & configured topics, status
-    topics, TF & -- \\
+  health & \topic{health/status} (latched), \topic{diagnostics} & configured topics (the LiDAR
+    on \topic{perception/cloud_preview}), status topics, TF & -- \\
 \end{longtable}
 
 \section{Frames}

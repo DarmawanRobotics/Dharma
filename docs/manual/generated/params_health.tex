@@ -13,6 +13,7 @@ Parameter & Default & Unit & Range & Description \\
 \code{diagnostics_prefix} & \code{health} &  &  & "<prefix>: <check>" in rqt\_\allowbreak{}robot\_\allowbreak{}monitor \\
 \code{extra_checks}$^\dagger$ & [] &  &  & registered checks to add (entry points dharma\_\allowbreak{}health.checks) \\
 \code{sensors.topics}$^\dagger$ & [] &  &  & "topic:min\_\allowbreak{}hz[:max\_\allowbreak{}age\_\allowbreak{}sec]" (max\_\allowbreak{}age\_\allowbreak{}sec 0: no stamp check) \\
+\code{sensors.relays}$^\dagger$ & [] &  &  & "topic=relay": rate and stamps of topic read from relay, a light copy \\
 \code{sensors.rate_tolerance} & 0.8 &  & 0..1 & a rate below this share of min\_\allowbreak{}hz is an issue \\
 \code{sensors.window_sec}$^\dagger$ & 5 & s & 0.5..60 & rate window \\
 \code{sensors.max_age_sec} & 0.5 & s & 0..60 & stamp age limit of entries without one; 0: off \\
