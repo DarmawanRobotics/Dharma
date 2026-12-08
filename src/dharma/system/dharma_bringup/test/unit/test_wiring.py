@@ -104,7 +104,7 @@ def test_every_derived_key_exists_in_its_package(tmp_path):
     ouster = derive(tmp_path, DATA / 'ouster1.yaml')
     known = console_names()
     share = ament.get_package_share_directory('dharma_odometry')
-    fast_lio = bringup.load_params(str(Path(share) / 'config' / 'fast_lio.yaml'))
+    fast_lio = bringup.load_params(str(Path(share) / 'config' / 'estimators' / 'fast_lio.yaml'))
     section = next(v for k, v in fast_lio.items() if k.split('/')[-1] == 'fastlio_mapping_node')
     known['fastlio_mapping_node'] = set(bringup.flatten(section['ros__parameters']))
     scan = derive(tmp_path, ouster_with(type='laserscan', topic='/scan'))

@@ -203,28 +203,28 @@ but does not exist fails the launch. A boolean argument takes `true`, `1`, `yes`
 `0`, `no`, `off`; any other word fails the launch with the argument's name. The launch file leaves
 this to `dharma_utils.ros.launch`, so every Dharma package reads its arguments the same way.
 
-| Argument                    | Default                   |                                                                 |
-| --------------------------- | ------------------------- | --------------------------------------------------------------- |
-| `method`                    | `$ODOMETRY` or `external` | a registered method: `external`, `fast_lio`, ...                |
-| `params_file`               |                           | parameters on top of the defaults                               |
-| `robot_params`              |                           | robot profile (`robot.*`)                                       |
-| `site_config`               |                           | site parameters on top (estimator, gate, monitor)               |
-| `use_sim_time`, `log_level` | , `info`                  |                                                                 |
-| `save_map`                  | `false`                   | keep the estimator map when teaching (FAST-LIO: PCD); RAM grows |
-| `wait_still`                | `true`                    | hold the estimator (and every respawn) until the IMU is still   |
-| `respawn`                   | `true`                    | respawn a crashed estimator (the monitor always respawns)       |
-| `leg_odom_topic`            |                           | robot odometry for the speed test; empty: from the params files |
-| `fast_lio_params_file`      | [config/](config)         | a product passes its own tuned file (`params_argument`)         |
+| Argument                    | Default                                 |                                                                 |
+| --------------------------- | --------------------------------------- | --------------------------------------------------------------- |
+| `method`                    | `$ODOMETRY` or `external`               | a registered method: `external`, `fast_lio`, ...                |
+| `params_file`               |                                         | parameters on top of the defaults                               |
+| `robot_params`              |                                         | robot profile (`robot.*`)                                       |
+| `site_config`               |                                         | site parameters on top (estimator, gate, monitor)               |
+| `use_sim_time`, `log_level` | , `info`                                |                                                                 |
+| `save_map`                  | `false`                                 | keep the estimator map when teaching (FAST-LIO: PCD); RAM grows |
+| `wait_still`                | `true`                                  | hold the estimator (and every respawn) until the IMU is still   |
+| `respawn`                   | `true`                                  | respawn a crashed estimator (the monitor always respawns)       |
+| `leg_odom_topic`            |                                         | robot odometry for the speed test; empty: from the params files |
+| `fast_lio_params_file`      | [config/estimators/](config/estimators) | a product passes its own tuned file (`params_argument`)         |
 
 FAST-LIO runs with `extrinsic_est_en: false`: the Mid-360 IMU is built in and factory calibrated.
 
 [config/presets/fast_lio.yaml](config/presets/fast_lio.yaml) holds FAST-LIO's facts for a
 bringup: the node and parameters that take the LiDAR and IMU topics, the input type of
-`config/fast_lio.yaml`, one LiDAR and an IMU needed, and the `robot.odometry` values of its output
-(`/Odometry` at 10 Hz, `camera_init -> body`, `/cloud_registered_body`), and the restart rules of
-`odometry_monitor_node` (`odom_topic: /Odometry`, `restart.at_origin` on, `restart.after_gap`
-off). For a method with a preset this launch file loads it after the defaults and before
-`robot_params`, so `method:=fast_lio` on its own watches `/Odometry` and keeps the origin rule.
+[config/estimators/fast_lio.yaml](config/estimators/fast_lio.yaml), one LiDAR and an IMU needed,
+and the `robot.odometry` values of its output (`/Odometry` at 10 Hz, `camera_init -> body`,
+`/cloud_registered_body`), and the restart rules of `odometry_monitor_node`
+(`odom_topic: /Odometry`, `restart.at_origin` on, `restart.after_gap` off). For a method with a
+preset this launch file loads it after the defaults and before `robot_params`, so `method:=fast_lio` on its own watches `/Odometry` and keeps the origin rule.
 Since the preset sets `needs_imu: true`, `wait_still` refuses to start FAST-LIO while `imu_topic`
 is empty (exit 2, an error that names `imu_topic`); set it, or pass `wait_still:=false` to start
 unchecked. The launch does not respawn a start that exits with 2, since the gate would refuse it on
@@ -249,7 +249,7 @@ estimator: # leave out when the launch starts nothing (as external)
   package: my_lio
   executable: my_lio_node
   node: my_lio_node # node name; parameter files key it '/**/my_lio_node'
-  params_file: config/my_lio.yaml # relative to the registering package's share, or absolute
+  params_file: config/estimators/my_lio.yaml # relative to the package's share, or absolute
   params_argument: my_lio_params_file # optional: a launch argument that replaces params_file
   save_map_parameter: map.save # optional: the estimator parameter save_map:= sets
   remappings: # optional, from: to
@@ -282,7 +282,7 @@ data_files = (
             ['resource/methods/my_lio_methods'],
         ),
         ('share/my_lio_methods/config/methods', ['config/methods/my_lio.yaml']),
-        ('share/my_lio_methods/config', ['config/my_lio.yaml']),
+        ('share/my_lio_methods/config/estimators', ['config/estimators/my_lio.yaml']),
     ],
 )
 ```
@@ -312,7 +312,9 @@ colcon test --packages-select dharma_odometry
 
 Code: `dharma_odometry/core/` is pure Python (stillness, restart detection, speed residual,
 monitor), the nodes are thin `DharmaNode` wrappers; `dharma_odometry/methods.py` reads and
-checks the method descriptors.
+checks the method descriptors. Config: `config/odometry_params.yaml` holds the defaults of the
+gate and the monitor, `config/methods/` the method descriptors, `config/presets/` the estimator
+presets and `config/estimators/` the estimators' own parameter files.
 
 ## Dharma
 

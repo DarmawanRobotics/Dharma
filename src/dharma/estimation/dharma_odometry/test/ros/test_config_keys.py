@@ -12,7 +12,7 @@ from dharma_utils.ros import compat
 import dharma_utils.ros.launch as dl
 
 ROOT = Path(__file__).resolve().parents[2]
-FILES = ('odometry_params.yaml', 'fast_lio.yaml', 'presets/fast_lio.yaml')
+FILES = ('odometry_params.yaml', 'estimators/fast_lio.yaml', 'presets/fast_lio.yaml')
 NOT_NODES = ('preset', '/**')  # the bringup's section and the values shared by every node
 NAMESPACE = 'robot1'
 
@@ -70,6 +70,6 @@ def test_every_node_section_is_found():
     assert nodes == {
         ('odometry_params.yaml', 'odometry_gate'),
         ('odometry_params.yaml', 'odometry_monitor_node'),
-        ('fast_lio.yaml', 'fastlio_mapping_node'),
+        ('estimators/fast_lio.yaml', 'fastlio_mapping_node'),
         ('presets/fast_lio.yaml', 'odometry_monitor_node'),
     }

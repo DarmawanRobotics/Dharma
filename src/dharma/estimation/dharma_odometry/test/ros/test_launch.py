@@ -175,7 +175,7 @@ def test_fast_lio_gets_the_estimator_and_the_monitor(launch_module):
 
 def test_fast_lio_does_not_estimate_the_factory_extrinsic():
     """#8: the Mid-360 IMU is factory calibrated."""
-    config = yaml.safe_load((ROOT / 'config' / 'fast_lio.yaml').read_text())
+    config = yaml.safe_load((ROOT / 'config' / 'estimators' / 'fast_lio.yaml').read_text())
     mapping = config['/**/fastlio_mapping_node']['ros__parameters']['mapping']
     assert mapping['extrinsic_est_en'] is False
 
@@ -242,7 +242,7 @@ def test_fast_lio_preset_names_only_known_parameters(launch_module):
     assert set(facts) == PRESET_KEYS
     assert facts['node'] == FAST_LIO
     assert facts['params_argument'] in DEFAULTS
-    fast_lio = yaml.safe_load((ROOT / 'config' / 'fast_lio.yaml').read_text())
+    fast_lio = yaml.safe_load((ROOT / 'config' / 'estimators' / 'fast_lio.yaml').read_text())
     common = fast_lio[f'/**/{facts["node"]}']['ros__parameters']['common']
     for name in (facts['lidar_param'], facts['imu_param']):
         assert name.split('.', 1)[1] in common

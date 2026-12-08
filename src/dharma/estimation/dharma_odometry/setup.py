@@ -20,6 +20,7 @@ setup(
         (f'share/{package_name}', ['package.xml']),
         (f'share/{package_name}/launch', glob('launch/*.launch.py')),
         (f'share/{package_name}/config', glob('config/*.yaml')),
+        (f'share/{package_name}/config/estimators', glob('config/estimators/*.yaml')),
         (f'share/{package_name}/config/presets', glob('config/presets/*.yaml')),
         (f'share/{package_name}/config/methods', glob('config/methods/*.yaml')),
     ],

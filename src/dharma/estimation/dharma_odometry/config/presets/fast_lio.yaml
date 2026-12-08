@@ -8,7 +8,7 @@ preset: # read by the bringup only
     lidar_param: common.lid_topic
     imu_param: common.imu_topic
     params_argument: fast_lio_params_file
-    input_type: livox_custom # what config/fast_lio.yaml expects (preprocess.lidar_type 1)
+    input_type: livox_custom # what config/estimators/fast_lio.yaml expects (preprocess.lidar_type 1)
     lidars: 1 # FAST-LIO reads one cloud topic
     needs_imu: true # and one IMU topic
 

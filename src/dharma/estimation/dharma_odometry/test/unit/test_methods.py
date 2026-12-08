@@ -51,7 +51,7 @@ def test_shipped_methods_keep_fast_lio_and_external():
         'fastlio_mapping',
         'fastlio_mapping_node',
     )
-    assert spec.params_file == str(ROOT / 'config' / 'fast_lio.yaml')
+    assert spec.params_file == str(ROOT / 'config' / 'estimators' / 'fast_lio.yaml')
     assert (spec.params_argument, spec.save_map_parameter) == (
         'fast_lio_params_file',
         'pcd_save.pcd_save_en',

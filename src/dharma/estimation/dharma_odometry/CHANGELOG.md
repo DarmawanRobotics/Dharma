@@ -40,6 +40,10 @@ follow [SemVer](https://semver.org).
 
 ### Changed
 
+- FAST-LIO's parameter file moved from `config/fast_lio.yaml` to `config/estimators/fast_lio.yaml`,
+  next to `config/methods/` and `config/presets/`; the `fast_lio` descriptor's `params_file`
+  follows. A product that names the installed file by path updates it; `fast_lio_params_file`
+  is unchanged.
 - README: Build describes the code layout (pure `core/`, thin `DharmaNode` wrappers), moved from
   the removed `docs/README.md`.
 - The short `docs/README.md` is removed: it repeated this README, whose header no longer links it.

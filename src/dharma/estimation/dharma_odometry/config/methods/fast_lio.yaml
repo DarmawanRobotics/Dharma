@@ -6,7 +6,7 @@ estimator:
   package: fast_lio
   executable: fastlio_mapping
   node: fastlio_mapping_node
-  params_file: config/fast_lio.yaml # relative to this package's share, or absolute
+  params_file: config/estimators/fast_lio.yaml # relative to this package's share, or absolute
   params_argument: fast_lio_params_file # odometry.launch.py argument that replaces it
   save_map_parameter: pcd_save.pcd_save_en # set from save_map:=
 
