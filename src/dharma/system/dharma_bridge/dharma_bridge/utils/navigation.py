@@ -15,6 +15,7 @@ SPEED_NAMES = ('speed.cruise', 'speed.min_speed', 'speed.approach_speed')
 PERIOD_SEC = 1.0  # how often the follower's speed parameters are read
 STALE_SEC = 3.0  # no answer for this long: the speed is unknown
 ACTIONS = ('start', 'stop', 'pause', 'resume')
+DRIVING = ('start', 'resume')  # refused while the robot's own charge task runs
 
 
 class SpeedWatch:
@@ -77,6 +78,10 @@ def handlers(commands, watch: SpeedWatch) -> dict:
 
     def action(name: str):
         def run(command, now: float):
+            refusal = commands.charge_refusal() if name in DRIVING else None
+            if refusal is not None:
+                commands.finish(command.id, False, refusal)
+                return
             step = Step(Trigger, f'navigation/{name}', Trigger.Request())
             commands.chain(command.id, [step], now)
 

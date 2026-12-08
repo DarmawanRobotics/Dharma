@@ -23,7 +23,7 @@ def test_defaults():
     assert config.link.port == 9870 and config.link.station_address == 1
     assert config.link.session_timeout_sec == 3.0 and config.link.discovery is True
     assert config.drive.source == 'handheld' and config.drive.joy_timeout_sec == 0.3
-    assert config.drive.preempt_sources == ()
+    assert config.drive.preempt_sources == () and config.drive.charge_state_topic == ''
     assert config.telemetry.state_hz == 10.0
     assert config.commands.mux_node == 'control_mux_node'
     assert config.commands.call_timeout_sec == 2.0

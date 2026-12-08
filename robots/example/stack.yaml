@@ -27,7 +27,10 @@
 # bridge_node (dharma_bridge) is started on its own, with this file as its params_file:
 #   ros2 launch dharma_bridge bridge.launch.py robot_params:=robot.yaml params_file:=stack.yaml
 # commands.robot_commands lists the driver's own std_srvs/Trigger services under
-# robot.driver.namespace that DharmaController offers (docs/guide/Driver-Contract.md):
+# robot.driver.namespace that DharmaController offers (docs/guide/Driver-Contract.md);
+# drive.charge_state_topic, for a driver with auto-charge, stands the bridge down while the
+# robot's own charge task runs:
 # /**/bridge_node:
 #   ros__parameters:
 #     commands.robot_commands: [stand_up, sit_down, emergency_stop, control_right]
+#     drive.charge_state_topic: charge_state

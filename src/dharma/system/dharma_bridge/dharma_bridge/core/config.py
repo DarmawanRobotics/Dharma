@@ -70,6 +70,11 @@ class DriveConfig:
     preempt_sources: tuple[str, ...] = param(
         (), live=False, doc='remote sources the handheld may take the robot from'
     )
+    charge_state_topic: str = param(
+        '',
+        live=False,
+        doc="driver's charge_state, relative: under robot.driver.namespace; empty: not read",
+    )
 
     def validate(self) -> list[str]:
         """Return cross-field problems."""
