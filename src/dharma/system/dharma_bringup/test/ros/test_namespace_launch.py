@@ -165,7 +165,11 @@ def plain(value):
     """Return a parameter value comparable with a coerced default (lists as tuples)."""
     if value is None:  # Foxy leaves an empty list unset: it has no element type
         return ()
-    return tuple(value) if isinstance(value, (list, tuple)) or hasattr(value, 'tolist') else value
+    if isinstance(value, (list, tuple)) or hasattr(value, 'tolist'):
+        # A string list is read without its '' entries (dharma_utils coerce), and Foxy keeps
+        # the [""] placeholder of an empty list as it is: compare without them
+        return tuple(v for v in value if not (isinstance(v, str) and v == ''))
+    return value
 
 
 def test_every_node_runs_under_stack_ns(stack_under_ns):
