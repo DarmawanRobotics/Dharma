@@ -149,15 +149,26 @@ distance stays continuous and grows with $v$; below $c$ its inverse is
 \end{equation}
 An operator can thus creep up to an obstacle: with the limits of the Lynx S10 Pro
 ($a = 0.5$~m/s$^2$, $\tr = 0.5$~s) and 5~cm margins, at $c = 0.1$~m/s the robot moves on until
-0.115~m from a wall ahead, where AUTO keeps 0.33~m. A person walking into the robot may then meet it while it still
-moves at up to $c$. AUTO always keeps the whole allowance.
+0.115~m from a wall ahead, where AUTO keeps 0.33~m. A person walking into the robot may then meet
+it while it still moves at up to $c$, faster when the scan comes later than $\tr$ covers. AUTO
+always keeps the whole allowance.
 
 \textbf{Release ramp.} With \param{field.release_ramp}, after the field cut a command
-(\code{LIMITED}, \code{STOP}) or the mux published a zero itself (watchdog, e-stop, mode switch),
-the output grows back by at most \param{max_accel} and \param{max_yaw_accel} per second, as one
-scale of the field's output, so its direction and curvature stay; every reduction passes at once.
-A point flickering in and out of the swept lane no longer gives the whole command back at every
-scan.
+(\code{LIMITED}, \code{STOP}) or the mux published a zero itself (watchdog, e-stop, mode switch, a
+dropped command), the output grows back from the speed the robot is estimated to have. The
+estimate $\hat v$ follows the published outputs at \param{max_accel} $a_+$ up and
+\param{max_decel} down, $\hat\omega$ at \param{max_yaw_accel} $\alpha$. The field's output
+$(v, \omega)$ is scaled as a whole, so its direction and curvature stay, by the largest
+$s \le 1$ with
+\begin{equation}
+  s\,v \le \max\left(\hat v + a_+\Delta,\; v_{\mathrm{last}}\right), \qquad
+  s\,|\omega| \le \max\left(\hat\omega + \alpha\Delta,\; |\omega_{\mathrm{last}}|\right),
+\end{equation}
+$\Delta$ the time since the last command (at most 0.1~s), until the output reaches the command
+again; neutral commands (a released stick, a source re-arming) keep the ramp. A brief cut (a
+point flickering in the swept lane, a stale scan) thus gives the speed back almost at once, and
+after a stop the robot starts from standstill. Every reduction passes at once. A slower curve is
+not always clear with the straight extension, so the field checks the scaled command again.
 
 \subsection{Scan validation and degraded sensing}
 

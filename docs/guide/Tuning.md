@@ -49,11 +49,14 @@ does not declare.
 `safety.*` margins, the planner's `costmap.margin`), not the braking limits or `human_speed`. Keep
 each swept lane (`field.lateral_margin`, `safety.lateral_margin`) at least 1 cm beyond
 `filter.self_margin`: `check_robot.py` refuses less, since a wall inside the self-filter band is
-not seen. A long measured delay needs a larger `field.yaw_margin` for turns in place next to a
-wall. `field.arc_extension: straight`, `field.release_ramp` and `field.remote_creep_speed`
+not seen. `field.margin` is also what covers the delay beyond `reaction_time` (a scan period, a
+late scan) when a person walks toward the robot: at a closing speed of 0.9 m/s, 0.10 m covers
+0.11 s. Measure the end-to-end delay before lowering it. A long measured delay needs a larger
+`field.yaw_margin` for turns in place next to a wall, and a larger turn margin refuses a turn in
+place in a tight aisle sooner. `field.arc_extension: straight` and `field.remote_creep_speed`
 ([dharma_control](../../src/dharma/navigation/dharma_control/README.md)) keep curved commands in
-an aisle, flickering points and an operator's slow approach from stopping the robot more than
-needed.
+an aisle and an operator's slow approach from being limited more than needed;
+`field.release_ramp` gives the speed back after a cut from the robot's estimated speed.
 
 Tune on the simulator first ([Simulation](Simulation.md)), then on the robot slowly, in an open
 area, with someone at the e-stop. The manual lists every parameter of every node with its

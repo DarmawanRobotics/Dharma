@@ -11,8 +11,9 @@ versions follow [SemVer](https://semver.org).
   read-only options, off by default: `field.arc_extension: straight` (the gap beyond a curved
   command's stop runs straight on, not into the side walls), `field.remote_creep_speed` (a REMOTE
   operator creeps closer to an obstacle) and `field.release_ramp` (after a cut or a stop the
-  output grows back at the robot's acceleration). `check_robot.py` refuses swept lanes inside the
-  LiDAR self-filter band and a path shift closer than the follower guard.
+  output grows back from the robot's estimated speed at its acceleration). `check_robot.py`
+  refuses swept lanes inside the LiDAR self-filter band and a path shift closer than the follower
+  guard.
 - The robot driver contract, version 1: `docs/guide/Driver-Contract.md` (on the site under Guide)
   names the topics, services, behaviour and parameters every robot driver gives Dharma, the known
   drivers (l1w_ros2, s10_ros2, m20s_ros2), and that the vendor's navigation and remote are

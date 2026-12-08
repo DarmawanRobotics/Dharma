@@ -62,7 +62,8 @@ first message arrived.
    `field.arc_extension: straight` checks the gap beyond a curved command's stop straight on
    instead of along its arc, `field.remote_creep_speed` lets a REMOTE operator creep closer to an
    obstacle (the person allowance shrinks below that speed), and `field.release_ramp` lets the
-   output grow back at the robot's acceleration after a cut instead of at once.
+   output grow back from the robot's estimated speed at its acceleration after a cut instead of
+   at once.
 
 ## Fail-safe sensing
 
