@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
 from rclpy.parameter import Parameter
-from ros_rig import World, call, spin
+from ros_rig import World, call, ready_handler, spin, take_as_foxy_and_humble
 from std_srvs.srv import Trigger
 
 from dharma_interfaces.msg import NavigationStatus, PlannerStatus
@@ -18,8 +18,9 @@ from dharma_interfaces.srv import GoTo, PlanPath, SetPath
 from dharma_navigation import planner_node
 from dharma_navigation.planner_node import PlannerNode
 from dharma_navigation.utils import goal_inputs
-from dharma_utils.ros import LATCHED
-from dharma_utils.testing import Collector, wait_for
+from dharma_utils.ros import LATCHED, compat
+from dharma_utils.ros.time import monotonic
+from dharma_utils.testing import Collector, Spinner, wait_for
 
 P = PlannerStatus
 INACTIVE = NavigationStatus.INACTIVE
@@ -305,6 +306,39 @@ def test_an_idle_planner_holds_no_tf_scan_or_monitor_until_a_goal(ros, monkeypat
         assert wait_for(lambda: idle(planner), 3.0)
     finally:
         stop_rig(planner, world, spinner)
+
+
+@pytest.mark.parametrize('topic', ['/perception/safety_scan', '/tf'])
+def test_an_input_released_after_the_wait_is_skipped(ros, monkeypatch, topic):
+    """Foxy and Humble raise InvalidHandle from its take (the node exited); run() skips it."""
+    take_as_foxy_and_humble(monkeypatch)
+    planner = PlannerNode()
+    world = World('planner_world_take', pose=(2.0, 4.0, 0.0))
+    FakeFollower(world.node)
+    world.node.create_publisher(OccupancyGrid, 'map', LATCHED).publish(room_map())
+    spinners = [spin(world.node)]
+    executor = compat.make_executor(4)  # as main() spins the planner
+    executor.add_node(planner)
+    try:
+        planner.robot_pose()  # the TF listener, as for a goal
+        handler = ready_handler(executor, topic)
+        inputs = planner.goal_inputs
+        inputs.idle_since = inputs.used_at = monotonic() - 2 * goal_inputs.IDLE_SEC
+        inputs.tidy(active=False)
+        assert idle(planner)
+        handler()  # what a worker thread does with the message the wait found
+        assert handler.done() and handler.exception() is None
+        spinners.append(Spinner(executor))
+        began = monotonic()
+        result = call(spinners[0], world.node, GoTo, 'planner/go_to', x=8.0, y=4.0, yaw=0.0)
+        assert result.success, result.message
+        # the scan subscribed again (planner.scan is None only before the first one)
+        assert wait_for(lambda: planner.scan is not None and planner.scan[3] > began, 2.0)
+    finally:
+        for spinner in spinners:
+            spinner.stop()
+        planner.destroy_node()
+        world.node.destroy_node()
 
 
 def test_a_plan_after_the_release_waits_for_the_pose(ros, monkeypatch):

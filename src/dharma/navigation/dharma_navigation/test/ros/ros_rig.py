@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from functools import reduce
 import math
+import time
 
 from geometry_msgs.msg import TransformStamped
 import rclpy
-from rclpy.executors import MultiThreadedExecutor
+from rclpy.executors import Executor, TimeoutException
 from rclpy.parameter import Parameter
 from tf2_ros import TransformBroadcaster
 
@@ -72,13 +73,38 @@ def measured_args() -> list[str]:
 
 def spin(*nodes, threads: int = 4, events: bool = False) -> Spinner:
     """Spin nodes in the background: multi-threaded, or on the events executor of main()."""
-    if events:  # rclpy's events executor where it has one (Jazzy), else single-threaded
-        executor = compat.make_executor(1, events=True)
-    else:
-        executor = MultiThreadedExecutor(num_threads=threads)
+    # events: rclpy's events executor where it has one (Jazzy), else single-threaded; otherwise
+    # the MultiThreadedExecutor of run()
+    executor = compat.make_executor(1 if events else threads, events=events)
     for node in nodes:
         executor.add_node(node)
     return Spinner(executor)
+
+
+def take_as_foxy_and_humble(monkeypatch):
+    """Make rclpy take a destroyed subscription as Foxy and Humble do: raise InvalidHandle."""
+    take = Executor._take_subscription
+
+    def take_or_raise(self, sub):
+        with sub.handle:  # InvalidHandle once the subscription is destroyed
+            pass
+        return take(self, sub)
+
+    monkeypatch.setattr(Executor, '_take_subscription', take_or_raise)
+
+
+def ready_handler(executor, topic: str, timeout: float = 5.0):
+    """Run the ready callbacks until a message on topic is due; return that handler, not run."""
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        try:
+            handler, entity, _ = executor.wait_for_ready_callbacks(timeout_sec=0.1)
+        except TimeoutException:
+            continue
+        if (getattr(entity, 'topic_name', None) or getattr(entity, 'topic', None)) == topic:
+            return handler
+        handler()
+    raise AssertionError(f'no message on {topic}')
 
 
 def call(spinner, node, srv_type, name: str, timeout: float = 10.0, **fields):

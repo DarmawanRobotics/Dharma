@@ -6,8 +6,9 @@ import time
 
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
+import pytest
 from rclpy.parameter import Parameter
-from ros_rig import World, call, measured_robot, spin
+from ros_rig import World, call, measured_robot, ready_handler, spin, take_as_foxy_and_humble
 from std_srvs.srv import Trigger
 from visualization_msgs.msg import MarkerArray
 
@@ -16,8 +17,9 @@ from dharma_interfaces.srv import SetPath
 from dharma_navigation.core.config.follower import FollowerConfig
 from dharma_navigation.path_follower_node import PathFollowerNode
 from dharma_navigation.utils import outputs, pose_source
-from dharma_utils.ros import LATCHED
-from dharma_utils.testing import Collector, wait_for
+from dharma_utils.ros import LATCHED, compat
+from dharma_utils.ros.time import monotonic
+from dharma_utils.testing import Collector, Spinner, wait_for
 
 S = NavigationStatus
 
@@ -228,6 +230,35 @@ def test_a_released_follower_refuses_a_start_without_a_pose(ros, monkeypatch):
         assert wait_for(lambda: released(follower), 3.0)
     finally:
         spinner.stop()
+        follower.destroy_node()
+        world.node.destroy_node()
+
+
+@pytest.mark.parametrize('topic', ['/odom', '/tf'])
+def test_an_input_released_after_the_wait_is_skipped(ros, monkeypatch, topic):
+    """Foxy and Humble raise InvalidHandle from its take (the node exited); run() skips it."""
+    take_as_foxy_and_humble(monkeypatch)
+    follower = PathFollowerNode(parameter_overrides=measured_robot())
+    world = World('follower_world_take')
+    odom = world.node.create_publisher(Odometry, 'odom', 10)
+    world.node.create_timer(0.05, lambda: odom.publish(Odometry()))
+    spinners = [spin(world.node)]
+    executor = compat.make_executor(2)  # as main() spins the follower
+    executor.add_node(follower)
+    try:
+        follower.pose_input()  # the TF listener, as during a run
+        handler = ready_handler(executor, topic)
+        follower.pose_source.wanted -= 2 * pose_source.TF_IDLE_SEC
+        assert follower.pose_source.release_if_idle(monotonic(), busy=False)
+        handler()  # what a worker thread does with the message the wait found
+        assert handler.done() and handler.exception() is None
+        spinners.append(Spinner(executor))
+        follower.pose_source.want()  # odom again, in the state group with the tick
+        assert wait_for(lambda: follower.pose_source.twist is not None, 5.0)
+        assert wait_for(lambda: follower.pose_input() is not None, 5.0)
+    finally:
+        for spinner in spinners:
+            spinner.stop()
         follower.destroy_node()
         world.node.destroy_node()
 
