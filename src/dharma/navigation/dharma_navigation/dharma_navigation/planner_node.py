@@ -89,8 +89,7 @@ class PlannerNode(DharmaNode):
     def on_scan(self, msg: SectorScan):
         """Keep the safety scan obstacles and where it has no data; none with data is blind."""
         reach = self.start_length() + self.robot.footprint.circumscribed_radius
-        view = conv.scan_data(msg).view(self.robot.footprint, reach)
-        blind = not view.seen or msg.header.frame_id not in ('', self.robot.frames.base)
+        view, blind = conv.scan_view(msg, self.robot.footprint, reach, self.robot.frames.base)
         self.scan = (view.points, view.unseen, blind, monotonic())
 
     def start_length(self) -> float:

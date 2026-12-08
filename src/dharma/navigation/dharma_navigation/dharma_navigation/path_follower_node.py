@@ -212,8 +212,8 @@ class PathFollowerNode(DharmaNode):
 
     def on_scan(self, msg: SectorScan):
         """Keep the safety scan; a sector without data is an obstacle, none with data blocks."""
-        view = conv.scan_data(msg).view(self.robot.footprint, self.follower.guard.reach())
-        blocked = not view.seen or msg.header.frame_id not in ('', self.robot.frames.base)
+        robot, reach = self.robot, self.follower.guard.reach()
+        view, blocked = conv.scan_view(msg, robot.footprint, reach, robot.frames.base)
         self.scan = (view, blocked, monotonic())
 
     def on_avoidance(self, msg: AvoidanceCommand):

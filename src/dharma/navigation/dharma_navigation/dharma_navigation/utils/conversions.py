@@ -20,7 +20,7 @@ from dharma_navigation.core.avoidance.base import AvoidanceOut
 from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.core.follower.state import Report, StopEvent
 from dharma_navigation.core.planning.costmap import Costmap, MapGrid
-from dharma_navigation.core.scan import SectorScanData
+from dharma_navigation.core.scan import SectorScanData, SectorView
 from dharma_utils.grid import GridSpec
 from dharma_utils.io import RoutePoint
 from dharma_utils.math import Pose2D
@@ -30,6 +30,12 @@ from dharma_utils.ros.convert import msg_yaw, pose2d_to_pose
 def scan_data(msg: SectorScan) -> SectorScanData:
     """Return the core view of a SectorScan."""
     return SectorScanData.of(msg.angle_min, msg.angle_increment, msg.range_max, msg.ranges)
+
+
+def scan_view(msg: SectorScan, footprint, reach: float, base: str) -> tuple[SectorView, bool]:
+    """Return the safety scan's view and whether it is blind (no data, or not in base)."""
+    view = scan_data(msg).view(footprint, reach)
+    return view, not view.seen or msg.header.frame_id not in ('', base)
 
 
 def route_points(waypoints) -> list[RoutePoint]:
