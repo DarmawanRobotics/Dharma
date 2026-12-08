@@ -143,6 +143,13 @@ def test_remembered_route(tmp_path, monkeypatch):
     assert remembered_route('') is None
 
 
+def test_remembered_route_with_a_nul_on_every_python(tmp_path, monkeypatch):
+    memory = tmp_path / 'last_route'
+    memory.write_bytes(b'/sites/yard/routes/a\x00.csv\n')
+    monkeypatch.setattr(os.path, 'realpath', lambda path: path)  # Python 3.8: no ValueError
+    assert remembered_route(str(memory)) is None
+
+
 LOADING = 'a.csv is being loaded: wait for load_route'
 UNANSWERED = 'a.csv may still be loading: load another route first'
 
