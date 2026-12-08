@@ -45,9 +45,10 @@ the stack with its package defaults on the simulated robot.
 
 `config:=` names the folder (`~` expanded, a relative path from the working directory); unset, the
 variable `DHARMA_ROBOT_CONFIG` is its default. The robot launch without either, or with a folder
-without `robot.yaml`, stops and says so. A name without `/` that is no folder is read as a
-package: its share's `config/` is the folder, which keeps a product made from the former
-`robot_bringup` template working (`robot('my_robot_bringup')` in its own launch files).
+without `robot.yaml`, stops and says so. A folder with `robot.yaml` wins; else a name without
+`/` that is a built package is read as a package: its share's `config/` is the folder, which keeps
+a product made from the former `robot_bringup` template working (`robot('my_robot_bringup')` in
+its own launch files).
 
 `bringup.yaml` holds the robot's defaults of the launch arguments, for example its namespace, and
 a `sim:` block that only `sim` reads (it overrides the simulator defaults of the table below):

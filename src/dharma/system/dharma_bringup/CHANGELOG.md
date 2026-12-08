@@ -30,7 +30,8 @@ versions follow [SemVer](https://semver.org).
 ### Migration
 
 - A product made from the former template keeps working: `robot('my_robot_bringup')` still reads
-  that package's share `config/` (a name without `/` that is no folder is a package). To move,
+  that package's share `config/` (a built package of a name without `/`, unless a folder of
+  that name has `robot.yaml`). To move,
   copy its `config/*.yaml` into a folder and run
   `ros2 launch dharma_bringup robot.launch.py config:=<folder>`.
 
