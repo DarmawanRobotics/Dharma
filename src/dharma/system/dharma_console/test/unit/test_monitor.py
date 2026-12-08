@@ -54,12 +54,6 @@ def test_control_mode_names_the_docking_source():
     assert status.control(control())[0].text == 'Mode: AUTO'
 
 
-def test_control_without_docking_source_field():
-    msg = control()
-    del msg.docking_source
-    assert status.control(msg)[0].text == 'Mode: AUTO'
-
-
 def test_navigation_progress_and_pauses():
     msg = Nav(state=5, index=3, count=10, remaining=12.0, cross_track=0.1, message='')
     msg.pause_reasons = ['operator']
