@@ -12,6 +12,8 @@ from dharma_bridge.core.routes import (
     RouteTooLargeError,
     file_refusal,
     list_routes,
+    recorded_file,
+    remembered_route,
     route_info,
     route_rows,
     site_path,
@@ -107,3 +109,34 @@ def test_route_rows_keeps_stops():
     points = [(float(i), 0.0, 3.0 if i == 50 else 0.0) for i in range(100)]
     rows = route_rows(points, 10)
     assert [50.0, 0.0, 3.0] in rows and rows[0][0] == 0.0 and rows[-1][0] == 99.0
+
+
+@pytest.mark.parametrize(
+    ('message', 'file'),
+    [
+        ('recording /sites/lab/routes/2026-12-08_20-05-01.csv', '2026-12-08_20-05-01.csv'),
+        ('recording yard/routes/x.csv', 'x.csv'),
+        ('already recording /sites/lab/routes/a.csv', None),
+        ('recording /sites/lab/routes/Bad Name.csv', None),
+        ('recording ', None),
+        ('', None),
+        (None, None),
+    ],
+)
+def test_recorded_file(message, file):
+    assert recorded_file(message) == file
+
+
+def test_remembered_route(tmp_path, monkeypatch):
+    route = write(tmp_path / 'routes', 'a.csv', [(0, 0, 0)])
+    os.symlink(tmp_path / 'routes', tmp_path / 'link')
+    memory = tmp_path / '.dharma' / 'last_route'
+    memory.parent.mkdir()
+    memory.write_text(f'{tmp_path / "link" / "a.csv"}\n')  # what the path loader wrote
+    monkeypatch.setenv('HOME', str(tmp_path))
+    assert remembered_route('~/.dharma/last_route') == os.path.realpath(route)
+    for text in (b'\n', b'\xff\xfe'):
+        memory.write_bytes(text)
+        assert remembered_route(str(memory)) is None
+    assert remembered_route(str(tmp_path / 'none')) is None
+    assert remembered_route('') is None

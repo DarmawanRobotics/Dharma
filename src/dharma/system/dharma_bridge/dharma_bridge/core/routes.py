@@ -1,19 +1,27 @@
-"""Routes of the active site on disk (<sites_dir>/<site>/routes/*.csv), as the app lists them."""
+"""Routes of the active site on disk (<sites_dir>/<site>/routes/*.csv): listed, read, renamed."""
 
 from __future__ import annotations
 
+import contextlib
+import ctypes
+import errno
 import os
 
 from dharma_bridge.core.elements import encode_json
 from dharma_bridge.core.streams import route_rows
 from dharma_bridge.core.types import MAX_JSON
-from dharma_utils.io import RouteError, read_route, valid_name
+from dharma_utils.io import RouteError, expand, fsync_dir, read_route, valid_name
 
 __all__ = [
+    'NAME_RULE',
     'RouteError',
     'RouteTooLargeError',
     'file_refusal',
     'list_routes',
+    'recorded_file',
+    'remembered_route',
+    'rename_route',
+    'route_file',
     'route_info',
     'route_rows',
     'site_path',
@@ -21,6 +29,9 @@ __all__ = [
 
 ANSWER_ROOM = MAX_JSON - 512  # the data of one answer; the rest is its id and message
 INFO_POINTS = 400  # the most points route_info sends; halved until the answer fits
+NAME_RULE = 'to must be a route name: 1-48 of a-z, 0-9, _ and -, first a-z or 0-9'
+NO_LINKS = (errno.EPERM, errno.EOPNOTSUPP, errno.ENOTSUP, errno.ENOSYS)  # link(2) refused
+AT_FDCWD, RENAME_NOREPLACE = -100, 1  # renameat2(2), Linux
 
 
 class RouteTooLargeError(RouteError):
@@ -80,3 +91,73 @@ def route_info(directory: str, file: str) -> dict:
     if not fits(info):
         raise RouteTooLargeError(f'{file}: too large for one answer')
     return info
+
+
+def recorded_file(message) -> str | None:
+    """Return the route file that a route/start answer names ('recording <path>'), or None."""
+    word, _, path = message.partition(' ') if isinstance(message, str) else ('', '', '')
+    name = os.path.basename(path.strip())
+    return name if word == 'recording' and file_refusal(name) is None else None
+
+
+def remembered_route(path: str) -> str | None:
+    """Return the real path of the route the path loader remembers in path, or None."""
+    if not path:
+        return None
+    try:
+        with open(expand(path), encoding='utf-8') as f:
+            text = f.read().strip()
+    except (OSError, ValueError):  # no file yet, unreadable, not text: no route known
+        return None
+    return os.path.realpath(expand(text)) if text else None
+
+
+def route_file(name) -> str | None:
+    """Return the route file of a new name, 'x' or 'x.csv' -> 'x.csv'; None for no name."""
+    if not isinstance(name, str) or '\n' in name:  # valid_name's $ takes a final newline
+        return None
+    stem = name[:-4] if name.endswith('.csv') else name
+    return f'{stem}.csv' if valid_name(stem) else None
+
+
+def rename_route(directory: str, file: str, new: str):
+    """Rename a route of directory to the file new; FileExistsError when new exists."""
+    refusal = file_refusal(file) or (None if new and route_file(new) == new else NAME_RULE)
+    if refusal is not None:
+        raise ValueError(refusal)
+    source = os.path.join(directory, file)
+    if not os.path.isfile(source):
+        raise FileNotFoundError(f'{source}: no such route')
+    rename_no_replace(source, os.path.join(directory, new))
+    fsync_dir(directory)
+
+
+def rename_no_replace(source: str, target: str):
+    """Rename source to target of the same directory; never replace target (FileExistsError)."""
+    try:
+        os.link(source, target, follow_symlinks=False)  # atomic: refused when target exists
+    except OSError as error:
+        if error.errno not in NO_LINKS:
+            raise
+        renameat2_no_replace(source, target)  # a file system without hard links
+        return
+    try:
+        os.unlink(source)
+    except FileNotFoundError:  # removed meanwhile: target holds the route
+        return
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.unlink(target)  # source is still there: back to one name
+        raise
+
+
+def renameat2_no_replace(source: str, target: str):
+    """Rename by renameat2(2) with RENAME_NOREPLACE; FileExistsError when target exists."""
+    try:
+        call = ctypes.CDLL(None, use_errno=True).renameat2
+    except AttributeError:  # not Linux, or a C library older than glibc 2.28
+        raise OSError(errno.ENOSYS, 'no renameat2 to rename without replacing') from None
+    call.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+    if call(AT_FDCWD, os.fsencode(source), AT_FDCWD, os.fsencode(target), RENAME_NOREPLACE):
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code), source, None, target)

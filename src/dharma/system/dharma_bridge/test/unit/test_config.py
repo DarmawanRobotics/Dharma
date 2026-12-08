@@ -25,6 +25,8 @@ def test_defaults():
     assert config.drive.preempt_sources == ()
     assert config.telemetry.state_hz == 10.0
     assert config.commands.mux_node == 'control_mux_node'
+    # the default of the path loader's remember_file
+    assert config.commands.loaded_route_file == '~/.dharma/last_route'
     assert config.commands.call_timeout_sec == 2.0
     assert config.commands.long_call_timeout_sec == 65.0
     assert config.commands.robot_commands == ()
