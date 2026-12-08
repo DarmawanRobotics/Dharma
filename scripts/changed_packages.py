@@ -4,7 +4,8 @@
 # scripts/changed_packages.py [--root DIR] [path ...]   (no path: one path per line on stdin)
 # A path belongs to the package whose folder (the one with package.xml) holds it, the nearest
 # one when a package folder holds another. A change of a file that every package reads
-# (ruff.toml: the style tests check against it) touches every package. Other paths (docs,
+# (ruff.toml: the style tests check against it) touches every package; a change of the example
+# robot config folder (robots/) touches dharma_bringup, whose tests read it. Other paths (docs,
 # scripts, the hub CHANGELOG) touch none. Python 3.8, no ROS.
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ NAME_RE = re.compile(r'<name>\s*([^<\s]+)\s*</name>')
 SKIP_DIRS = {'.git', 'build', 'install', 'log', '__pycache__', 'node_modules'}
 IGNORE_MARKERS = ('COLCON_IGNORE', 'AMENT_IGNORE')
 EVERY_PACKAGE = ('ruff.toml',)  # read by the style tests of every package
+FOLDER_PACKAGES = {'robots/': 'dharma_bringup'}  # its tests read robots/example
 
 
 def find_packages(root: Path) -> dict:
@@ -60,8 +62,10 @@ def changed_packages(paths, packages: dict) -> list:
                 name for folder, name in packages.items() if not folder.startswith('src/external/')
             )
             continue
-        name = owner(path, packages)
-        if name:
+        name = owner(path, packages) or next(
+            (n for prefix, n in FOLDER_PACKAGES.items() if path.startswith(prefix)), None
+        )
+        if name in packages.values():
             names.add(name)
     return sorted(names)
 

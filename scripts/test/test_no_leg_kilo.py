@@ -16,7 +16,7 @@ TREES = {
     'docs/guide': '*.md',
     'docs/diagrams': '*',
     'docs/manual/chapters': '*.tex',
-    'src/robot_bringup': '*',
+    'robots': '*',
 }
 
 

@@ -4,7 +4,7 @@
 #   scripts/check.sh [--all] [--base REF] [--distro foxy|humble|jazzy] [--domain-id N] [--no-build]
 #
 #   1. pre-commit on the changed files (--all: every file), the lint job of CI
-#   2. when scripts/ changed (--all: always): shell syntax and the tests in scripts/test, the
+#   2. when scripts/ or robots/ changed (--all: always): shell syntax and scripts/test, the
 #      scripts job of CI (here when python3 has pytest, pyyaml and numpy, else in the container)
 #   3. in the dev container (scripts/dev.sh): colcon build of the changed packages, their
 #      dependents and what those need, then colcon test + test-result of the changed packages
@@ -95,7 +95,7 @@ else
 fi
 
 # 2. scripts
-if [[ -d scripts/test ]] && { [[ "$ALL" == 1 ]] || changed | grep '^scripts/' > /dev/null; }; then
+if [[ -d scripts/test ]] && { [[ "$ALL" == 1 ]] || changed | grep -E '^(scripts|robots)/' > /dev/null; }; then
     step "scripts: shell syntax and scripts/test"
     for file in scripts/*.sh docker/entrypoint.sh; do
         [[ ! -f "$file" ]] || bash -n "$file" || fail "bash -n $file"

@@ -49,7 +49,7 @@ def rules(repo: Path) -> list:
         for kind in ('pdf', 'svg'):
             out.append((f'{DOCS}/diagrams/{kind}/{source.stem}.{kind}', [rel]))
     for document, sources in (('manual', MANUAL), ('paper', PAPER)):
-        if (repo / DOCS / document).is_dir():  # a product made from the template has neither
+        if (repo / DOCS / document).is_dir():  # a tree without the manual or the paper
             out.append((f'{DOCS}/pdf/dharma_{document}.pdf', sources + COMMON))
     return out
 

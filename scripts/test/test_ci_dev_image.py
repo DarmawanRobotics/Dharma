@@ -37,7 +37,7 @@ def rig(tmp_path):
     init_repo(tmp_path / 'third')
     commits['third'] = commit(tmp_path / 'third', 'main')
     hub = tmp_path / 'hub'
-    for path in ('scripts', '.github', 'src/robot_bringup', 'src/dharma/core/dharma_pkg'):
+    for path in ('scripts', '.github', 'src/dharma/core/dharma_pkg'):
         (hub / path).mkdir(parents=True)
     for script in ('scripts/dev.sh', '.github/report.sh'):
         shutil.copy(ROOT / script, hub / script)
@@ -105,7 +105,7 @@ def test_the_stack_and_the_vendor_packages_are_built_and_tested_in_the_jazzy_con
         'compose --profile jazzy up -d --build dev-jazzy',
         'colcon build',
         'colcon test-result --delete-yes',
-        'colcon test --base-paths src/dharma src/robot_bringup',
+        'colcon test --base-paths src/dharma',
         'colcon test-result --verbose',
     ]
     assert git(root / 'hub' / 'src' / 'external/third', 'rev-parse', 'HEAD') == commits['third']

@@ -36,7 +36,7 @@ def tree(tmp_path):
     package(tmp_path, 'src/dharma/core/dharma_utils', 'dharma_utils')
     package(tmp_path, 'src/drivers/arm_driver', 'arm_driver')  # a folder that holds two
     package(tmp_path, 'src/drivers/base_driver', 'base_driver')
-    package(tmp_path, 'src/my_bringup', 'robot_bringup')  # the folder is not the name
+    package(tmp_path, 'src/dharma/system/bringup', 'dharma_bringup')  # the folder is not the name
     package(tmp_path, 'src/ignored', 'ignored')
     (tmp_path / 'src/ignored/COLCON_IGNORE').write_text('')
     package(tmp_path, 'src/external/fast_lio', 'fast_lio')
@@ -50,14 +50,14 @@ def touched(tree: Path, *paths: str) -> list:
 
 def test_finds_every_package_under_src(tree):
     assert sorted(cp.find_packages(tree).values()) == [
-        'arm_driver', 'base_driver', 'dharma_utils', 'fast_lio', 'robot_bringup',
+        'arm_driver', 'base_driver', 'dharma_bringup', 'dharma_utils', 'fast_lio',
     ]  # fmt: skip
 
 
 def test_a_file_belongs_to_its_package(tree):
     assert touched(tree, 'src/dharma/core/dharma_utils/dharma_utils/io.py') == ['dharma_utils']
     assert touched(tree, 'src/dharma/core/dharma_utils/package.xml') == ['dharma_utils']
-    assert touched(tree, 'src/my_bringup/config/robot.yaml') == ['robot_bringup']
+    assert touched(tree, 'src/dharma/system/bringup/launch/robot.launch.py') == ['dharma_bringup']
 
 
 def test_grouped_packages_are_told_apart(tree):
@@ -72,9 +72,18 @@ def test_paths_outside_packages_touch_none(tree):
     assert touched(tree, 'src/ignored/x.py') == []
 
 
+def test_the_example_robot_folder_touches_the_bringup(tree):
+    assert touched(tree, 'robots/example/robot.yaml') == ['dharma_bringup']
+
+
+def test_the_example_robot_folder_touches_nothing_without_the_bringup(tree):
+    packages = {k: v for k, v in cp.find_packages(tree).items() if v != 'dharma_bringup'}
+    assert cp.changed_packages(['robots/example/robot.yaml'], packages) == []
+
+
 def test_ruff_config_touches_every_package_but_third_party(tree):
     assert touched(tree, 'ruff.toml') == [
-        'arm_driver', 'base_driver', 'dharma_utils', 'robot_bringup',
+        'arm_driver', 'base_driver', 'dharma_bringup', 'dharma_utils',
     ]  # fmt: skip
 
 
@@ -85,17 +94,17 @@ def test_deleted_paths_still_count(tree):
 def test_the_hub_maps_its_own_layout():
     packages = cp.find_packages(ROOT)
     assert packages['src/dharma/navigation/dharma_control'] == 'dharma_control'
-    assert packages['src/robot_bringup'] == 'robot_bringup'
+    assert packages['src/dharma/system/dharma_bringup'] == 'dharma_bringup'
     assert sum(folder.startswith('src/dharma/') for folder in packages) == 14
 
 
 def test_command_line_reads_stdin(tree):
     run = subprocess.run(
         [sys.executable, str(ROOT / 'scripts' / 'changed_packages.py'), '--root', str(tree)],
-        input='src/my_bringup/setup.py\nsrc/dharma/core/dharma_utils/setup.py\nREADME.md\n',
+        input='robots/example/stack.yaml\nsrc/dharma/core/dharma_utils/setup.py\nREADME.md\n',
         capture_output=True, text=True, check=True,
     )  # fmt: skip
-    assert run.stdout.splitlines() == ['dharma_utils', 'robot_bringup']
+    assert run.stdout.splitlines() == ['dharma_bringup', 'dharma_utils']
 
 
 def stub(bin_dir: Path, name: str) -> None:
@@ -138,18 +147,22 @@ def log(repo: Path, name: str) -> list:
 
 def test_check_lints_and_builds_what_changed(repo):
     (repo / 'src/dharma/core/dharma_utils/new.py').write_text('')  # untracked
-    (repo / 'src/my_bringup/package.xml').write_text(MANIFEST.format('robot_bringup') + '\n')
+    (repo / 'src/dharma/system/bringup/package.xml').write_text(
+        MANIFEST.format('dharma_bringup') + '\n'
+    )
     run = check(repo, '--domain-id', '34', '--distro', 'jazzy')
     assert run.returncode == 0, run.stdout + run.stderr
     assert log(repo, 'pre-commit') == [
-        'run --files src/dharma/core/dharma_utils/new.py src/my_bringup/package.xml'
+        'run --files src/dharma/core/dharma_utils/new.py src/dharma/system/bringup/package.xml'
     ]
     docker = log(repo, 'docker')
     assert all('-e ROS_DOMAIN_ID=34' in line for line in docker)
     assert all('dev-jazzy' in line for line in docker)
     colcon = [line.split('&& ')[-1] for line in docker]
-    assert colcon[0] == 'colcon build --packages-above-and-dependencies dharma_utils robot_bringup'
-    assert colcon[2].endswith('--packages-above dharma_utils robot_bringup')
+    assert (
+        colcon[0] == 'colcon build --packages-above-and-dependencies dharma_bringup dharma_utils'
+    )
+    assert colcon[2].endswith('--packages-above dharma_bringup dharma_utils')
     assert colcon[2].startswith('colcon test --base-paths')
 
 

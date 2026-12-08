@@ -16,8 +16,8 @@ DOCKER = '#!/usr/bin/env bash\nprintf "%s\\n" "${@: -1}" >> "$FAKE/docker.log"\n
 
 @pytest.fixture
 def hub(tmp_path):
-    """A workspace with the stack, a bringup package and third-party code."""
-    for path in ('scripts', 'bin', 'src/dharma', 'src/external', 'src/my_robot_bringup'):
+    """A workspace with the stack, another folder of packages and third-party code."""
+    for path in ('scripts', 'bin', 'src/dharma', 'src/external', 'src/robots'):
         (tmp_path / path).mkdir(parents=True)
     shutil.copy(SCRIPT, tmp_path / 'scripts' / 'dev.sh')
     docker = tmp_path / 'bin' / 'docker'
@@ -37,10 +37,10 @@ def commands(hub: Path, *args: str) -> list[str]:
     return [line.split('&& ')[-1].strip() for line in log]
 
 
-def test_tests_the_stack_and_the_bringup_only(hub):
+def test_tests_every_folder_but_the_third_party_code(hub):
     assert commands(hub, 'test') == [
         'colcon test-result --delete-yes',
-        'colcon test --base-paths src/dharma src/my_robot_bringup',
+        'colcon test --base-paths src/dharma src/robots',
         'colcon test-result --verbose',
     ]
 
@@ -48,7 +48,7 @@ def test_tests_the_stack_and_the_bringup_only(hub):
 def test_arguments_go_to_colcon_test(hub):
     run = commands(hub, 'test', '--packages-select', 'dharma_utils')
     assert run[1] == (
-        'colcon test --base-paths src/dharma src/my_robot_bringup --packages-select dharma_utils'
+        'colcon test --base-paths src/dharma src/robots --packages-select dharma_utils'
     )
 
 

@@ -5,9 +5,9 @@
 #
 #   up             build the image if needed, start the container
 #   shell          interactive shell inside (ROS and the workspace sourced)
-#   build [args]   colcon build inside (args go to colcon, e.g. --packages-up-to robot_bringup)
-#   test [args]    colcon test + colcon test-result inside: the stack and the bringup, not the
-#                  third-party code of src/external (--base-paths src tests that too)
+#   build [args]   colcon build inside (args go to colcon, e.g. --packages-up-to dharma_bringup)
+#   test [args]    colcon test + colcon test-result inside: the stack, not the third-party
+#                  code of src/external (--base-paths src tests that too)
 #   exec <command> run one command inside (ROS and the workspace sourced)
 #   vnc            print the VNC / noVNC addresses (opens Screen Sharing on macOS)
 #   down           stop and remove the container (build/install/log volumes are kept)

@@ -55,7 +55,7 @@ def bump(version: str) -> str:
 
 
 def test_the_hub_has_every_version_where_the_release_looks():
-    assert len(release.current_versions(ROOT)) == 14  # the stack, not the template bringup
+    assert len(release.current_versions(ROOT)) == 14  # the stack
     names = every_changelog(ROOT)
     assert names[0] == 'hub'
     assert {'dharma_navigation', 'dharma_control', 'dharma_utils'} <= set(names)
@@ -67,7 +67,7 @@ def test_the_hub_has_every_version_where_the_release_looks():
         assert name in changed, f'{name}: the release no longer finds the version there'
     assert 'src/dharma/core/dharma_utils/dharma_utils/__init__.py' in changed
     assert 'src/dharma/navigation/dharma_control/setup.py' in changed
-    assert not any(path.startswith('src/robot_bringup') for path in changed)
+    assert not any(path.startswith('robots/') for path in changed)
 
 
 def test_release_writes_one_version_everywhere(hub, capsys):
