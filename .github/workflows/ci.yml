@@ -22,8 +22,7 @@ jobs:
       - run: |
           pre-commit run --all-files --show-diff-on-failure > lint.log 2>&1 || {
             cat lint.log
-            msg=$(tail -c 20000 lint.log | sed -e ':a' -e 'N' -e '$!ba' -e 's/%/%25/g' -e 's/\r/%0D/g' -e 's/\n/%0A/g')
-            echo "::error title=Lint failed::$msg"
+            bash .github/report.sh "Lint failed" lint.log
             exit 1
           }
           cat lint.log
@@ -81,8 +80,7 @@ jobs:
         run: |
           make -C docs manual paper > latex.log 2>&1 || {
             cat latex.log
-            msg=$(tail -c 20000 latex.log | sed -e ':a' -e 'N' -e '$!ba' -e 's/%/%25/g' -e 's/\r/%0D/g' -e 's/\n/%0A/g')
-            echo "::error title=LaTeX failed::$msg"
+            bash .github/report.sh "LaTeX failed" latex.log
             exit 1
           }
           cat latex.log
@@ -126,15 +124,6 @@ jobs:
       run:
         shell: bash
     steps:
-      - name: Annotation helper
-        run: |
-          cat > /usr/local/bin/report <<'SH'
-          #!/usr/bin/env bash
-          # report <title> <log>: the end of a log as one error annotation
-          msg=$(tail -c 20000 "$2" | sed -e ':a' -e 'N' -e '$!ba' -e 's/%/%25/g' -e 's/\r/%0D/g' -e 's/\n/%0A/g')
-          echo "::error title=$1::$msg"
-          SH
-          chmod +x /usr/local/bin/report
       - name: Refresh the ROS apt key (frozen end-of-life image)
         if: matrix.distro == 'foxy'
         run: |
@@ -155,7 +144,7 @@ jobs:
           rosdep install --from-paths src --ignore-src -y --rosdistro "$ROS_DISTRO" \
             --skip-keys "livox_ros_driver2 fast_lio" > rosdep.log 2>&1 || {
             cat rosdep.log
-            report "rosdep failed ($ROS_DISTRO)" rosdep.log
+            bash .github/report.sh "rosdep failed ($ROS_DISTRO)" rosdep.log
             exit 1
           }
           cat rosdep.log
@@ -170,7 +159,7 @@ jobs:
           source "/opt/ros/$ROS_DISTRO/setup.bash"
           colcon build --event-handlers console_cohesion+ > build.log 2>&1 || {
             cat build.log
-            report "Build failed ($ROS_DISTRO)" build.log
+            bash .github/report.sh "Build failed ($ROS_DISTRO)" build.log
             exit 1
           }
           cat build.log
@@ -184,7 +173,7 @@ jobs:
           colcon test-result --verbose >> test.log 2>&1 || status=1
           cat test.log
           if [ "$status" -ne 0 ]; then
-            report "Tests failed ($ROS_DISTRO)" test.log
+            bash .github/report.sh "Tests failed ($ROS_DISTRO)" test.log
             exit 1
           fi
 
@@ -201,29 +190,18 @@ jobs:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v4 # a builder that can write the layer cache
       - uses: crazy-max/ghaction-github-runtime@v4 # the cache address and token for compose
-      - name: Annotation helper
-        run: |
-          mkdir -p "$RUNNER_TEMP/bin"
-          cat > "$RUNNER_TEMP/bin/report" <<'SH'
-          #!/usr/bin/env bash
-          # report <title> <log>: the end of a log as one error annotation
-          msg=$(tail -c 20000 "$2" | sed -e ':a' -e 'N' -e '$!ba' -e 's/%/%25/g' -e 's/\r/%0D/g' -e 's/\n/%0A/g')
-          echo "::error title=$1::$msg"
-          SH
-          chmod +x "$RUNNER_TEMP/bin/report"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: The vendor packages of external.repos (scripts/dev.sh import)
         run: scripts/dev.sh --distro jazzy import
       - name: The dev image built, the container started (scripts/dev.sh up)
         run: |
           scripts/dev.sh --distro jazzy up 2>&1 | tee "$RUNNER_TEMP/up.log" || {
-            report "Dev image failed (jazzy)" "$RUNNER_TEMP/up.log"
+            bash .github/report.sh "Dev image failed (jazzy)" "$RUNNER_TEMP/up.log"
             exit 1
           }
       - name: Build of the stack, the vendor packages and the bringup (scripts/dev.sh build)
         run: |
           scripts/dev.sh --distro jazzy build 2>&1 | tee "$RUNNER_TEMP/build.log" || {
-            report "Build failed (dev image, jazzy)" "$RUNNER_TEMP/build.log"
+            bash .github/report.sh "Build failed (dev image, jazzy)" "$RUNNER_TEMP/build.log"
             exit 1
           }
       - name: Tests of the stack and the bringup (scripts/dev.sh test)
@@ -231,6 +209,6 @@ jobs:
         continue-on-error: true
         run: |
           scripts/dev.sh --distro jazzy test 2>&1 | tee "$RUNNER_TEMP/test.log" || {
-            report "Tests failed (dev image, jazzy, non-blocking)" "$RUNNER_TEMP/test.log"
+            bash .github/report.sh "Tests failed (dev image, jazzy, non-blocking)" "$RUNNER_TEMP/test.log"
             exit 1
           }

@@ -51,9 +51,10 @@ def rig(tmp_path):
     git(tmp_path / 'third', 'symbolic-ref', 'HEAD', 'refs/heads/main')  # Focal git: no init -b
     commits['third'] = commit(tmp_path / 'third', 'main')
     hub = tmp_path / 'hub'
-    for path in ('scripts', 'src/robot_bringup', 'src/dharma/core/dharma_pkg'):
+    for path in ('scripts', '.github', 'src/robot_bringup', 'src/dharma/core/dharma_pkg'):
         (hub / path).mkdir(parents=True)
-    shutil.copy(ROOT / 'scripts' / 'dev.sh', hub / 'scripts' / 'dev.sh')
+    for script in ('scripts/dev.sh', '.github/report.sh'):
+        shutil.copy(ROOT / script, hub / script)
     third = (tmp_path / 'third').as_uri()
     (hub / 'external.repos').write_text(
         REPOS.format(path='external/third', url=third, version=commits['third'])
