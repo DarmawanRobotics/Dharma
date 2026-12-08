@@ -8,6 +8,8 @@ from typing import Any
 
 import yaml
 
+from dharma_utils.config import dotted
+
 WILDCARD = '*'
 
 
@@ -54,18 +56,6 @@ def section_name(node: str, namespace: str = '', wildcard: bool = True) -> str:
     return f'/**/{node}'
 
 
-def flatten(values: dict, prefix: str = '') -> dict[str, Any]:
-    """Return nested parameters as dotted names: {'a': {'b': 1}} -> {'a.b': 1}."""
-    flat = {}
-    for key, value in values.items():
-        name = f'{prefix}{key}'
-        if isinstance(value, dict):
-            flat.update(flatten(value, f'{name}.'))
-        else:
-            flat[name] = value
-    return flat
-
-
 def parse_params(
     data: Any,
     source: str = '',
@@ -89,7 +79,7 @@ def parse_params(
             # Which one wins differs between distros, and an edit could reach only one of them.
             raise ParamsError(f'{source}: "{keys[node]}" and "{name}" are both sections of {node}')
         keys[node] = name
-        out[node] = flatten(params)
+        out[node] = dotted(params)
     return out
 
 

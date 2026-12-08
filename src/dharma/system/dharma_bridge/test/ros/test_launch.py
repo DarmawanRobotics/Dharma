@@ -12,7 +12,7 @@ import rclpy
 import yaml
 
 from dharma_bridge.core.config import BridgeConfig
-from dharma_utils.config import build, entries
+from dharma_utils.config import build, dotted, entries
 from dharma_utils.ros import compat
 import dharma_utils.ros.launch as dl
 
@@ -113,18 +113,10 @@ def test_sim_time_that_is_no_boolean_fails(launch_module):
         launch_module.parameters(context(use_sim_time='maybe'))
 
 
-def flatten(prefix: str, value):
-    if isinstance(value, dict):
-        for k, v in value.items():
-            yield from flatten(f'{prefix}{k}.', v)
-    else:
-        yield prefix[:-1], value
-
-
 def test_default_config_is_valid():
     """Every key of config/bridge_params.yaml is a parameter and its value is valid."""
     data = yaml.safe_load((ROOT / 'config' / 'bridge_params.yaml').read_text())
-    values = dict(flatten('', data['/**/bridge_node']['ros__parameters']))
+    values = dotted(data['/**/bridge_node']['ros__parameters'])
     unknown = set(values) - {e.name for e in entries(BridgeConfig)}
     assert not unknown
     build(BridgeConfig, values)
@@ -133,7 +125,7 @@ def test_default_config_is_valid():
 def test_default_config_restates_no_default():
     """config/bridge_params.yaml holds only the values that differ from the dataclasses."""
     data = yaml.safe_load((ROOT / 'config' / 'bridge_params.yaml').read_text())
-    values = dict(flatten('', data['/**/bridge_node']['ros__parameters']))
+    values = dotted(data['/**/bridge_node']['ros__parameters'])
     defaults = {e.name: e.default for e in entries(BridgeConfig)}
     assert [name for name, value in values.items() if value == defaults[name]] == []
 
@@ -152,7 +144,7 @@ def test_a_namespaced_node_reads_the_defaults(launch_module, tmp_path, monkeypat
     if foxy:
         monkeypatch.setattr(dl, 'WILDCARD_SECTIONS', False)
     data = yaml.safe_load((ROOT / 'config' / 'bridge_params.yaml').read_text())
-    expected = dict(flatten('', data['/**/bridge_node']['ros__parameters']))
+    expected = dotted(data['/**/bridge_node']['ros__parameters'])
     assert expected
     expected['use_sim_time'] = True  # the launch arguments win in a namespace too
     params = launch_module.parameters(context('robot1', use_sim_time='true'))

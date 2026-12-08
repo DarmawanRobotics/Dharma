@@ -12,7 +12,7 @@ import rclpy
 import yaml
 
 from dharma_health.core.config import HealthConfig
-from dharma_utils.config import build, entries
+from dharma_utils.config import build, dotted, entries
 from dharma_utils.ros import compat
 import dharma_utils.ros.launch as dl
 
@@ -148,18 +148,10 @@ def test_sim_time_that_is_no_boolean_fails(launch_module):
         launch_module.parameters(context(use_sim_time='maybe'))
 
 
-def flatten(prefix: str, value):
-    if isinstance(value, dict):
-        for k, v in value.items():
-            yield from flatten(f'{prefix}{k}.', v)
-    else:
-        yield prefix[:-1], value
-
-
 def test_default_config_is_valid():
     """Every key of config/health_params.yaml is a parameter and its value is valid."""
     data = yaml.safe_load((ROOT / 'config' / 'health_params.yaml').read_text())
-    values = dict(flatten('', data['/**/health_monitor_node']['ros__parameters']))
+    values = dotted(data['/**/health_monitor_node']['ros__parameters'])
     unknown = set(values) - {e.name for e in entries(HealthConfig)}
     assert not unknown
     build(HealthConfig, values)
@@ -169,6 +161,6 @@ def test_default_config_watches_nothing():
     """The stack's file names no sensor: the launch sets the topics and rules."""
     data = yaml.safe_load((ROOT / 'config' / 'health_params.yaml').read_text())
     (section,) = data.values()
-    config = build(HealthConfig, dict(flatten('', section['ros__parameters'])))
+    config = build(HealthConfig, dotted(section['ros__parameters']))
     assert not [t for t in config.sensors.topics if t.strip()]
     assert all(not r.startswith('sensor:') for r in config.degradation.rules)
