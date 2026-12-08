@@ -187,10 +187,8 @@ def routes(tmp_path, monkeypatch):
         out.sent.append((lock.holds, asdu))
         return True
 
-    config = SimpleNamespace(
-        commands=SimpleNamespace(sites_dir=str(tmp_path)),
-        telemetry=SimpleNamespace(route_max_points=600),
-    )
+    commands = SimpleNamespace(sites_dir=str(tmp_path), loaded_route_file=str(tmp_path / 'last'))
+    config = SimpleNamespace(commands=commands, telemetry=SimpleNamespace(route_max_points=600))
     link = SimpleNamespace(live=True, send=send)
     made = Routes(Node(lock), SimpleNamespace(finish=finish), link, config)
     made.site = 'yard'
