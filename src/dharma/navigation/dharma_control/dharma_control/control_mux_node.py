@@ -106,7 +106,7 @@ class ControlMuxNode(DharmaNode):
         if out is None:
             return
         remote = self._arb.mode is Mode.REMOTE
-        result = self._gate.apply(out, remote, mono, self._now())
+        result = self._gate.apply(out, remote, mono, self.now_sec())
         if not result.finite:
             self.log.error('non-finite command dropped', source=source, throttle=1.0)
         elif result.clipped:
@@ -223,7 +223,7 @@ class ControlMuxNode(DharmaNode):
             else self._mux.remote_timeout_sec
         )
         if self._field_time is None or mono - self._field_time > timeout:
-            idle = self._gate.idle_state(self._arb.mode is Mode.REMOTE, mono, self._now())
+            idle = self._gate.idle_state(self._arb.mode is Mode.REMOTE, mono, self.now_sec())
             self._set_field(idle.state, idle.clearance, idle.scale, mono)
             self._field_time = None
         return self._field
@@ -242,9 +242,6 @@ class ControlMuxNode(DharmaNode):
 
     def _publish_zero(self):
         self._cmd_pub.publish(ZERO)
-
-    def _now(self) -> float:
-        return self.get_clock().now().nanoseconds * 1e-9
 
     def _fail(self, error: Exception):
         """Fail safe: any callback error engages the e-stop and stops the robot."""
