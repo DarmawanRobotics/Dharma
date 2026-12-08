@@ -142,10 +142,44 @@ exceeds \param{estimator.max_sigma_yaw_deg}.
     points are expressed in the planar base frame and matched against \topic{/map} with the
     correlative matcher of \pkg{dharma_utils}~\cite{olson2009csm} (coarse to fine on a
     likelihood field); the covariance of the score surface, scaled by 4, is $\mathbf{R}$.
+  \item[Dock] (optional, \param{dock.enabled}). A robot that docks itself lies on its charging
+    pile at the same spot every time; the site keeps that map pose, the docked pose
+    (\code{dock_pose.json}, Chapter~\ref{ch:mapping}). The robot rests on the pile while the
+    driver's \topic{charge_state} is \code{charging}, its publisher is alive and the odometry
+    is fresh and stays within \param{dock.still_m} and \param{dock.still_deg} for
+    \param{dock.settle_sec}. Each settled rest applies the docked pose $\vect{z}$ explicitly,
+    $\T{map}{odom} = \vect{z}\,\big(\T{odom}{base}\big)^{-1}$ with
+    $\mathbf{P} = \mathrm{diag}(\sigma_{xy}^2, \sigma_{xy}^2, \sigma_\psi^2)$
+    (\param{dock.sigma_xy}, \param{dock.sigma_yaw_deg}), without the gate: after an origin or a
+    pose estimate the covariance sits at its floor, and the gate (or a Kalman update) would
+    refuse a real drift or barely move it. While localized, a correction beyond the larger of
+    \param{dock.max_correction_m} and $3\sigma_{xy}$, or of \param{dock.max_correction_deg} and
+    $3\sigma_\psi$, is refused (cable charging, another dock), and one beyond
+    \param{dock.warn_m} or \param{dock.warn_deg} warns. Nothing applies
+    for \code{docking}, \code{undocking}, \code{error}, an unknown or missing word, stale
+    odometry, motion, or a docked pose of another site than the loaded tags file's. The first
+    rest while \code{LOCALIZED} at a site without a docked pose records it through
+    \topic{site/set_dock_pose} (\param{dock.auto_record}). With \param{assume_start_origin} the
+    first odometry waits for \topic{site/status}, the site's tags file and, at most
+    \param{dock.start_wait_sec}, the pile: on it the docked pose localizes, or without one the
+    map starts at the robot ($\T{map}{base} = \mathbf{I}$, so
+    $\T{map}{odom} = \T{odom}{base}^{-1}$) and $(0, 0, 0)$ is recorded; off it a site with a
+    docked pose stays \code{NONE}, one without starts at \frm{map} = \frm{odom}.
+  \item[Carried over] (\param{dock.enabled}, odometry mode \code{topic}). An
+    \topic{odometry/restarted} after a silence of the odometry from 0.5~s to
+    \param{dock.carry_max_gap_sec} keeps the pose when the robot was localized and still before
+    the silence (\param{dock.carry_max_speed}, \param{dock.carry_max_turn_deg_s} over its last
+    0.5~s): with $\T{map}{base}^{-}$ the last pose before the silence and $\T{odom}{base}^{+}$
+    the first odometry after it, $\T{map}{odom} = \T{map}{base}^{-}\,\big(\T{odom}{base}^{+}
+    \big)^{-1}$, and the covariance grows by $\mathrm{diag}(\sigma_c^2, \sigma_c^2,
+    \sigma_{\psi,c}^2)$ (\param{dock.carry_sigma_xy}, \param{dock.carry_sigma_yaw_deg}). The
+    next rest on the pile re-anchors it. Any other restart resets, and the status says why.
   \item[Explicit.] \topic{localization/start} (localize from a tag in view),
     \topic{localization/assume_origin} (\frm{map}$\to$\frm{odom} = identity, for a new map) and
-    a pose estimate set the state without gate, so a far but consistent tag that the gate
-    rejects (after a kidnapping or a wrong pose estimate) still relocalizes on request.
+    a pose estimate set the state without gate, as the dock does, so a far but consistent tag
+    that the gate rejects (after a kidnapping or a wrong pose estimate) still relocalizes on
+    request. An explicit localization on the pile holds until the robot leaves it and docks
+    again.
 \end{description}
 
 \subsection{Publication without interpolation ramps}
@@ -181,12 +215,15 @@ tolerant: a corrupt tags file is reported (\texttt{success: false}) and left unt
   \topic{localization/assume_origin} & Trigger & \frm{map}$\to$\frm{odom} = identity \\
   \topic{localization/record_tags} & Trigger & record the visible tags \\
   \topic{localization/load_tags} & LoadFile & switch the tags file (inside \param{sites_dir}) \\
+  \topic{localization/record_dock_pose} & Trigger & record the docked pose, on the pile \\
   \topic{localization/status} & LocalizationStatus & latched: state, source, sigmas, time
     since the last correction \\
   \topic{localization/pose} & PoseWithCovariance\-Stamped & robot pose with covariance \\
   \topic{localization/tag_markers} & MarkerArray & known tags \\
   in: \topic{odometry/restarted}, \topic{/initialpose}, IMU, \topic{/map},
     \topic{/cloud_registered_body} & & \\
+  in (\param{dock.enabled}): \topic{charge_state}, \topic{site/status} & & client of
+    \topic{site/set_dock_pose} \\
   \bottomrule
 \end{tabularx}
 \end{center}

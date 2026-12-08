@@ -38,7 +38,7 @@ All names are relative to the driver namespace `<ns>` (`robot.driver.namespace` 
 | `battery`      | `sensor_msgs/BatteryState`        | pub | yes                          | 1 Hz; `percentage` 0..1 (NaN unknown), `voltage`, `current`, `power_supply_status` (CHARGING while on the dock), `present`                                                                                                                                                                                               |
 | `joint_states` | `sensor_msgs/JointState`          | pub | if the robot has joints      | names match the URDF                                                                                                                                                                                                                                                                                                     |
 | `diagnostics`  | `diagnostic_msgs/DiagnosticArray` | pub | yes                          | 1 Hz; one status named `<ns>/driver`; level ERROR when the link to the robot is lost or a fault is active, WARN when control is not held; keys: `connected` (true/false), `control` (held/not held), `mode` (vendor mode text), `faults` (text, empty when none), `model`, `firmware`                                    |
-| `charge_state` | `std_msgs/String`                 | pub | if the robot has auto-charge | latched (transient local); one of `idle`, `docking`, `charging`, `undocking`, `error`                                                                                                                                                                                                                                    |
+| `charge_state` | `std_msgs/String`                 | pub | if the robot has auto-charge | latched (transient local); one of `idle`, `docking`, `charging`, `undocking`, `error`; `charging` means on the dock: dock localization takes it for the robot on its pile                                                                                                                                                |
 
 ## Services
 
@@ -71,6 +71,12 @@ With auto-charge, `docking_node` docks at the site's charging point through `doc
 `dock` must answer within `hooks.timeout_sec` (accepted or refused, with the reason) and leave
 the motion to the vendor's program; `charge_state` must leave `idle` within
 `charging_point.program_start_sec` (20 s) of an accepted `dock`.
+
+dharma_localization follows `charge_state` too when its `dock.enabled` is set: `charging` for
+`dock.settle_sec` with the odometry still is the robot resting on its charging pile, the site's
+docked pose ([Localization](Localization.md#on-the-dock)). So `charging` should mean the pile: a
+driver that also reports charging by cable as `charging` (s10_ros2 does) makes a robot that is
+not localized look docked. The odometry must keep flowing while the robot lies on the pile.
 
 DharmaController calls a driver service through dharma_bridge only, as the command
 `robot_command {name}`, and only for a name in `commands.robot_commands` of `bridge_node`

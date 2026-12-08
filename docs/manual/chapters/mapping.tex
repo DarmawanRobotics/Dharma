@@ -13,6 +13,7 @@ teaches routes.
   map.yaml.bak, map.pgm.bak    the previous map (a loadable pair)
   tags.json                    fiducial poses in the map frame (localization/record_tags)
   charging_point.json          the charging point: x, y, yaw in the map frame (mark_dock)
+  dock_pose.json               the docked pose: the robot's map pose on its charging pile
   routes/<date>_<time>.csv     taught routes (x, y, yaw_deg, dwell_sec > 0: stop point)
   backup-<time>[-n]/           what a mapping reset archived
 \end{lstlisting}
@@ -32,6 +33,17 @@ without a loaded site, while localization is not localized and for a non-finite 
 \topic{site/status} carries it, the file is followed like \code{tags.json} (an edit or a
 removal is published within \param{refresh_sec}, a broken file is a note), and a mapping reset
 archives it with the map, whose frame it belongs to.
+
+The docked pose is the robot's map pose while it lies on its charging pile, the charging point
+being the pose in front of it; \pkg{dharma_localization} with \param{dock.enabled} records it the
+first time the robot rests there localized and localizes from it whenever it rests there again
+(Chapter~\ref{ch:localization}). \topic{site/set_dock_pose} (\code{SetDockPose}: site, x, y,
+yaw) writes \code{dock_pose.json} atomically with a \code{.bak}; it is refused without a loaded
+site, for another site than the active one and for a non-finite value, and does not check
+localization, which judges a record itself. \topic{site/clear_dock_pose} moves the file to
+\code{dock_pose.json.bak}. \topic{site/status} carries it (\code{has_dock_pose},
+\code{dock_x}, \code{dock_y}, \code{dock_yaw}), the file is followed like the charging point,
+and a mapping reset archives it with the map: the next docking records one in the new frame.
 
 \section{Occupancy grid}
 
@@ -83,8 +95,9 @@ over scan matches, with tags as landmarks, is future work.
 
 \code{mapping/start} on a new site (or with \code{reset}) maps in the current map frame, or
 takes the current pose as origin when not localized. Continuing a site that already has a map
-or tags needs the robot localized in \emph{its} frame: on one of its tags or by a pose estimate
-on its map; an \code{origin} localization at boot does not count (review \#9). The session
+or tags needs the robot localized in \emph{its} frame: on one of its tags, by a pose estimate on
+its map or on its charging pile (\code{dock}); an \code{origin} localization at boot and a pose
+\code{carried_over} an odometry restart do not count (review \#9). The session
 remembers its site and refuses a save into another one; a stop that the mapper does not confirm
 is a failure (review \#4).
 
@@ -110,11 +123,14 @@ killing the node.
     publisher: site manager) \\
   \topic{mapping/grid} & OccupancyGrid, latched & the live grid \\
   \topic{mapping/status} & MappingStatus, latched & scans, rejected, size, known area \\
-  \topic{site/status} & SiteStatus, latched & site, sites, map, mapping, tags, routes, notes \\
+  \topic{site/status} & SiteStatus, latched & site, sites, map, mapping, tags, routes,
+    charging point, docked pose, notes \\
   \topic{route/saved} & String & path of a saved route \\
   \topic{site/list}, \topic{site/load} & ListSites, LoadSite & another site resets localization \\
   \topic{site/set_charging_point} & SetChargingPoint & the site's charging point, while
     localized \\
+  \topic{site/set_dock_pose} & SetDockPose & the docked pose of the active site \\
+  \topic{site/clear_dock_pose} & Trigger & forget it (kept as \code{.bak}) \\
   \topic{mapping/start} & StartMapping & \code{reset} archives the old site \\
   \topic{mapping/stop}, \topic{mapping/save} & Trigger & \\
   \topic{route/start}, \topic{route/stop} & Trigger & refused unless \code{LOCALIZED} \\
