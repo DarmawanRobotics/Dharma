@@ -15,9 +15,11 @@ from dharma_bridge.core.replay import ReorderGuard
 from dharma_bridge.core.types import (
     ANY_STATION,
     APCI_SIZE,
+    BULK,
     DEFAULT_STATION,
     KEY_SIZE,
     NEGATIVE,
+    TOS_BULK,
     VERSION,
     Cause,
     Format,
@@ -120,7 +122,7 @@ class Link:
     # outputs ------------------------------------------------------------------------------
 
     def take(self) -> list:
-        """Return and clear the datagrams to send, as (bytes, address)."""
+        """Return and clear the datagrams to send, as (bytes, address, IP TOS or None)."""
         out, self._outbox = self._outbox, []
         return out
 
@@ -128,7 +130,8 @@ class Link:
         """Seal asdu on the live session; False when there is none."""
         if self.live is None:
             return False
-        self._outbox.append((self.live.channel.seal(asdu.encode()), self.live.address))
+        tos = TOS_BULK if asdu.type in BULK else None  # None: the socket's EF
+        self._outbox.append((self.live.channel.seal(asdu.encode()), self.live.address, tos))
         return True
 
     def end(self, reason: str, notify: bool = False) -> list:
@@ -137,7 +140,7 @@ class Link:
             return []
         live, self.live = self.live, None
         if notify:
-            self._outbox.append((live.channel.seal_stop(), live.address))
+            self._outbox.append((live.channel.seal_stop(), live.address, None))
         return [Ended(live.name, reason)]
 
     # inputs -------------------------------------------------------------------------------
@@ -209,7 +212,7 @@ class Link:
         """Answer a STARTDT act of this version: a waiting channel, or a refusal."""
         known = self.waiting.get((address, apci.session))
         if known is not None and known.request == data:
-            self._outbox.append((known.reply, address))  # the same request: the same answer
+            self._outbox.append((known.reply, address, None))  # the same request: same answer
             return []
         last = self._last_handshake.get(address[0])
         if last is not None and now - last < self.handshake_gap_sec:
@@ -230,12 +233,12 @@ class Link:
         self.waiting[(address, apci.session)] = Waiting(
             channel, bytes(data), reply, now, self.reorder_grace_sec
         )
-        self._outbox.append((reply, address))
+        self._outbox.append((reply, address, None))
         return []
 
     def _reject(self, session: int, address: tuple, reason: int):
         head = Apci(Format.U, UFunction.STARTDT_REJ, session, 0).encode()
-        self._outbox.append((head + bytes([reason]), address))
+        self._outbox.append((head + bytes([reason]), address, None))
 
     # session ------------------------------------------------------------------------------
 
@@ -269,7 +272,7 @@ class Link:
 
     def _refuse(self, entry: Waiting, answer: dict):
         asdu = Asdu(TypeId.C_SO_NA_1, Cause.ACTIVATION_CON | NEGATIVE, ((0, encode_json(answer)),))
-        self._outbox.append((entry.channel.seal(asdu.encode()), entry.channel.address))
+        self._outbox.append((entry.channel.seal(asdu.encode()), entry.channel.address, None))
         self.waiting = {k: w for k, w in self.waiting.items() if w is not entry}
 
     def _stop(self, entry: Waiting) -> list:

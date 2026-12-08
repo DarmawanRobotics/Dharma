@@ -123,8 +123,8 @@ class BridgeNode(DharmaNode):
         self._flush()
 
     def _flush(self):
-        for data, address in self._link.take():
-            self._udp.send(data, address)
+        for data, address, tos in self._link.take():
+            self._udp.send(data, address, tos)
 
     def _on_clear_text(self, data: bytes, address: tuple, now: float):
         """Answer discovery; a v1 hello is told 'denied' (v2 only), at most once a second."""
