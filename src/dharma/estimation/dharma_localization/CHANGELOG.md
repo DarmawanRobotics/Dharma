@@ -13,7 +13,9 @@ follow [SemVer](https://semver.org).
   (mode `topic`, no surveyed tag, no scan matching) it stops taking about 78 `/tf` messages a
   second: estimated 11 to 12 % of an A76 core.
 - The tag poll (`tag.update_hz`) runs only while a tag is looked for: with surveyed tags, or while
-  `record_tags` records.
+  `record_tags` records. `load_tags` and `record_tags` start it; it stops itself at its next run
+  once no tag is looked for. A cancel from their callback groups could meet the executor's take
+  of the timer, which rclpy on Foxy turns into an error that ends the node.
 - The tag input skips the TF scan of the detections when it looks for no tag.
 
 ## [0.4.0] - 2026-12-08

@@ -243,6 +243,13 @@ def test_topic_mode_with_a_surveyed_tag_listens_to_tf_and_localizes_from_it(tmp_
         with robot.lock:
             robot.pose = Pose2D(0.2, -0.1, 0.1)
         assert wait_for(lambda: follows(node, Pose2D(0.2, -0.1, 0.1)), 3.0)
+        # a site without tags, loaded from another thread as load_tags is: the poll stops itself
+        empty = tmp_path / 'no_tags.json'
+        empty.write_text('{}')
+        loaded, message = node.tag_files.load(str(empty))
+        assert loaded and '0 tag(s) surveyed of 0' in message, message
+        assert wait_for(node.tag_input.timer.is_canceled, 2.0)
+        assert wait_for(lambda: follows(node, Pose2D(0.2, -0.1, 0.1)), 1.0)  # still running
     finally:
         spinner.stop()
         for each in (node, robot):

@@ -38,23 +38,27 @@ class TagInput:
     def __init__(self, node, poll_hz: float = 0.0, group=None):
         self.node = node
         self.logged = ('', -math.inf)  # (tag, time) of the last INFO about a tag correction
-        self.timer = None  # the poll timer: runs only while a tag is looked for (watch)
+        self.timer = None  # the poll timer: runs only while a tag is looked for (watch, poll)
         if poll_hz > 0.0:
             self.timer = node.every(1.0 / poll_hz, self.poll, group=group)
             self.timer.cancel()
 
+    def frames(self) -> set:
+        """Return the tag frames looked for: the surveyed tags and a recording's (locked)."""
+        loc = self.node.localizer
+        session = loc.session
+        return set(loc.tags) | (set(session.frames) if session is not None else set())
+
     def watch(self):
-        """Run the poll only while a tag is looked for: a surveyed tag, or a recording."""
-        node, timer = self.node, self.timer
-        with node.lock:
-            loc = node.localizer
-            wanted = bool(loc.tags) or loc.session is not None
-            if timer is None or wanted == (not timer.is_canceled()):
-                return
-            if wanted:
+        """Start the poll when a tag is looked for: a surveyed tag, or a recording's tags."""
+        # Only poll() cancels the timer, from its own callback. The services call this from
+        # other callback groups, and a cancel there can come between the executor's wait and
+        # its take of the timer: rclpy on Foxy then raises 'timer is canceled' outside the
+        # handler's try/finally, and the node exits.
+        timer = self.timer
+        with self.node.lock:
+            if timer is not None and timer.is_canceled() and self.frames():
                 timer.reset()  # first poll a period later; the tick timer wakes the executor
-            else:
-                timer.cancel()  # no TF is read for tags until one is looked for again
 
     def announce(self, frame: str, auto_start: bool, now: float) -> bool:
         """Return True when a tag correction is news: a start, another tag or a quiet while."""
@@ -88,14 +92,16 @@ class TagInput:
         return self.node.tf.static(self.node.base, camera)
 
     def poll(self):
-        """Record and fuse every fresh detection (timer)."""
+        """Record and fuse every fresh detection (timer); with no tag to look for, stop."""
         node, loc = self.node, self.node.localizer
+        with node.lock:
+            frames = self.frames()
+            if not frames and self.timer is not None:
+                self.timer.cancel()  # its own callback, mutually exclusive: no take pending
+        if not frames:
+            return  # no TF is read for tags until one is looked for again (watch)
         if not node.odometry.ready:
             return
-        session = loc.session
-        frames = set(loc.tags) | (set(session.frames) if session is not None else set())
-        if not frames:
-            return  # no tag to look for: skip the TF scan of detections
         for seen in self.detections(frames):
             frame = seen.frame
             base_cam = self.base_cam(seen.camera)

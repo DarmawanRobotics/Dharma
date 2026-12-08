@@ -58,11 +58,40 @@ def test_the_tag_poll_runs_only_while_a_tag_is_looked_for():
     tags.watch()
     assert not timer.canceled and timer.resets == 1  # a running poll keeps its period
     localizer.tags = {}
-    tags.watch()
-    assert timer.canceled
-    localizer.session = object()  # a recording of declared tags
-    tags.watch()
+    tags.watch()  # from a service's callback group: never a cancel there (Foxy, see watch)
     assert not timer.canceled
+    tags.poll()  # the poll stops its own timer, before any TF read
+    assert timer.canceled
+    localizer.session = SimpleNamespace(frames=('tag_b',))  # a recording of declared tags
+    tags.watch()
+    assert not timer.canceled and timer.resets == 2
     localizer.session = None
     tags.watch()
+    assert not timer.canceled
+    tags.poll()
     assert timer.canceled
+    tags.poll()  # a late call of a stopped poll changes nothing
+    assert timer.canceled and timer.resets == 2
+
+
+def test_watch_from_another_thread_never_cancels_the_poll():
+    """Only the poll's own callback cancels its timer: no cancel can meet the executor's take."""
+    localizer = SimpleNamespace(tags={'tag_a': None}, session=None)
+    node = SimpleNamespace(lock=threading.RLock(), localizer=localizer)
+    node.every = lambda period, callback, group=None: FakeTimer(period, callback)
+    tags = TagInput(node, poll_hz=10.0)
+    tags.watch()
+    cancels = []
+    tags.timer.cancel = lambda: cancels.append(threading.current_thread().name)
+    localizer.tags = {}
+
+    def services():
+        for _ in range(100):
+            tags.watch()
+
+    thread = threading.Thread(target=services, name='services')
+    thread.start()
+    thread.join()
+    assert cancels == []
+    tags.poll()
+    assert cancels == [threading.current_thread().name]  # the poll's own thread

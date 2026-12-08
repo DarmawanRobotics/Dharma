@@ -75,7 +75,9 @@ In mode `topic` the node looks up its own `odom → base_link` in a buffer of it
 its TF listener) that keeps what it broadcasts, so it reads `/tf` and `/tf_static` only when
 another frame is needed: tag detections and scan matching (modes `tf` and `bridge` always read
 them). Tag detections are polled at `tag.update_hz` only while a tag is looked for: with surveyed
-tags, or while `record_tags` records.
+tags, or while `record_tags` records. The poll stops itself at its next run once none is looked
+for; the services only start it (a cancel from another callback group could meet the executor's
+take of the timer, an error that ends the node on Foxy).
 
 | Interface                      | Type                                            |                                                                                            |
 | ------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------ |
