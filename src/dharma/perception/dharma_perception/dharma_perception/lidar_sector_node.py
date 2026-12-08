@@ -243,7 +243,11 @@ class LidarSectorNode(DharmaNode):
 
 def main(args=None):
     """Run lidar_sector_node."""
-    run(LidarSectorNode, args=args)
+    # Two threads: the TF listener's own callback group runs while a cloud is processed. With one,
+    # a 2 MB cloud per scan starves /tf on a slow computer, odom -> base_link falls seconds behind
+    # and every scan is BLOCKED (no roll/pitch). The node's other callbacks share the default
+    # mutually exclusive group, so they still never run at the same time.
+    run(LidarSectorNode, threads=2, args=args)
 
 
 if __name__ == '__main__':

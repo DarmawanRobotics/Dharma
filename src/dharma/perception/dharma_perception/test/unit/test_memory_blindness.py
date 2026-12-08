@@ -9,7 +9,7 @@ import pytest
 
 from dharma_perception.core.blindness import check_blind
 from dharma_perception.core.memory import NearField, ObstacleMemory
-from dharma_utils.math import Pose2D, make_transform, quat_from_rpy
+from dharma_utils.math import Pose2D, default_rng, make_transform, quat_from_rpy
 
 MOUNT = make_transform((0.13, 0.0, 0.18))  # sensor 0.18 m above base_link, level
 VIEW = NearField.of_mount(MOUNT, 0.35, math.radians(-7.0))
@@ -98,3 +98,21 @@ def test_blind_when_a_region_is_covered():
     result = check_blind(covered, 100, regions=4, min_region_points=50)
     assert result.blind and 'region 2' in result.reason
     assert not check_blind(covered, 100, regions=4, min_region_points=0).blind
+
+
+@pytest.mark.parametrize('pose', [Pose2D(-1.0, 0.5, 0.8), Pose2D(-123.4, 56.7, -2.1)])
+def test_memory_cells_are_those_of_a_row_unique(pose):
+    """The packed cell keys give the cells, heights and order np.unique(axis=0) gave."""
+    rng = default_rng(7)
+    xy = rng.uniform(-6.0, 6.0, size=(5000, 2))
+    height = rng.uniform(0.0, 1.5, size=5000)
+    memory = ObstacleMemory(memory_sec=5.0, radius=4.0, resolution=0.05, max_cells=100000)
+    memory.update(pose, xy, height, now=1.0)
+    near = np.hypot(xy[:, 0], xy[:, 1]) <= 4.0
+    keys = np.floor(pose.apply(xy[near]) / 0.05).astype(np.int64)
+    unique, inverse = np.unique(keys, axis=0, return_inverse=True)
+    top = np.full(len(unique), -np.inf)
+    np.maximum.at(top, inverse.reshape(-1), height[near])
+    expected = [((i, j), (1.0, h)) for (i, j), h in zip(unique.tolist(), top.tolist())]
+    assert len(expected) > 1000
+    assert list(memory._cells.items()) == expected

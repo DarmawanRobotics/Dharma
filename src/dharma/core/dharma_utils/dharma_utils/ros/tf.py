@@ -17,6 +17,10 @@ from dharma_utils.ros import compat
 from dharma_utils.ros.convert import transform_stamped, transform_to_matrix
 from dharma_utils.ros.time import to_sec
 
+# libyaml when present: edge_ages parses the whole TF buffer on every call, and the pure-Python
+# SafeLoader costs most of a core on an ARM robot computer at 10 Hz
+SAFE_LOADER = getattr(yaml, 'CSafeLoader', yaml.SafeLoader)
+
 FUTURE_TOLERANCE = 0.5
 """Seconds a transform may be stamped ahead of the node's clock and still be fresh."""
 
@@ -142,7 +146,7 @@ class TfCache:
     def edge_ages(self) -> dict[str, tuple[str, float]]:
         """Return child -> (parent, age of its newest transform) for every dynamic edge."""
         try:
-            frames = yaml.safe_load(self.buffer.all_frames_as_yaml()) or {}
+            frames = yaml.load(self.buffer.all_frames_as_yaml(), Loader=SAFE_LOADER) or {}
         except yaml.YAMLError:
             return {}
         now = self.node.get_clock().now().nanoseconds * 1e-9
