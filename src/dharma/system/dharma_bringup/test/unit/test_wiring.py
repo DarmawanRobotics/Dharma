@@ -185,7 +185,7 @@ def test_unsynchronised_lidar_and_unwatched_odometry(tmp_path):
     out = derive(tmp_path, data)  # no preset: the odometry topic and rate are not written
     assert out.sensor_topics == ['/livox/lidar:5.0:0']
     assert out.sensor_rules == ['sensor:/livox/lidar=0.5']
-    assert 'odom_topic' not in node(out, 'odometry_monitor_node')
+    assert node(out, 'odometry_monitor_node')['odom_topic'] == '/robot/odom'  # the driver's
     assert any('robot.odometry.rate_hz' in w and '/robot/odom' in w for w in out.warnings)
 
 
@@ -195,6 +195,8 @@ def test_external_odometry_watches_the_driver_odometry(tmp_path):
     assert out.sensor_topics == ['/livox/lidar:5.0', '/robot/odom:40.0']
     assert out.sensor_rules == ['sensor:/livox/lidar=0.5', 'sensor:/robot/odom=0.5']
     assert out.warnings == []
+    # the monitor watches it too: without odom_topic it reported "odometry lost" (an error)
+    assert node(out, 'odometry_monitor_node')['odom_topic'] == '/robot/odom'
     unwatched = derive(tmp_path, robot(odometry__method=''))  # no rate: a warning, not silence
     assert unwatched.sensor_topics == ['/livox/lidar:5.0']
     assert [w for w in unwatched.warnings if 'robot.odometry.rate_hz' in w]
@@ -290,3 +292,10 @@ def test_what_a_method_publishes_goes_under_the_robot_file():
         'topic': '/mine',  # the robot file wins
         'world_frame': 'lio_init',
     }
+
+
+def test_no_odometry_topic_anywhere_leaves_the_monitor_without_one(tmp_path):
+    out = derive(
+        tmp_path, robot(odometry__method='', odometry__rate_hz=50.0, driver__odom_topic='')
+    )
+    assert 'odom_topic' not in node(out, 'odometry_monitor_node')
