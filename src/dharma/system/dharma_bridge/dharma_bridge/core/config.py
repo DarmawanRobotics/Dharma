@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 
 from dharma_utils.config import nested, param
 from dharma_utils.io import SITES_DIR  # the stack's default, where dharma_mapping saves sites
+
+SERVICE_TOKEN = re.compile(r'[A-Za-z][A-Za-z0-9_]*')  # one name below the driver namespace
 
 
 @dataclass(frozen=True)
@@ -98,6 +101,36 @@ class CommandConfig:
         live=False,
         doc='the same for record_tags, which answers after its recording',
     )
+    robot_commands: tuple[str, ...] = param(
+        (),
+        live=False,
+        doc='driver std_srvs/Trigger services under robot.driver.namespace the app offers',
+    )
+    robot_call_timeout_sec: float = param(
+        10.0,
+        min=0.1,
+        max=60.0,
+        unit='s',
+        live=False,
+        doc='a robot_command answer of the driver is awaited this long',
+    )
+
+    def validate(self) -> list[str]:
+        """Return cross-field problems."""
+        return robot_command_problems(self.robot_commands)
+
+
+def robot_command_problems(names) -> list[str]:
+    """Return why the robot_commands list is not valid: names below the namespace, once each."""
+    problems = [
+        f'robot_commands: {name!r} is not one name (letters, digits, _; no slash)'
+        for name in names
+        if not SERVICE_TOKEN.fullmatch(name)
+    ]
+    twice = sorted({name for name in names if list(names).count(name) > 1})
+    if twice:
+        problems.append(f'robot_commands: listed twice: {twice}')
+    return problems
 
 
 @dataclass(frozen=True)

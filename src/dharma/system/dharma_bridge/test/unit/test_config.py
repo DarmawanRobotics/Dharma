@@ -19,6 +19,33 @@ def test_defaults():
     assert config.telemetry.state_hz == 10.0
     assert config.commands.call_timeout_sec == 2.0
     assert config.commands.long_call_timeout_sec == 65.0
+    assert config.commands.robot_commands == ()
+    assert config.commands.robot_call_timeout_sec == 10.0
+
+
+def test_robot_commands():
+    names = ['stand_up', 'sit_down', 'emergency_stop', 'gait_2']
+    assert build(BridgeConfig, {'commands.robot_commands': names}).commands.robot_commands == (
+        'stand_up',
+        'sit_down',
+        'emergency_stop',
+        'gait_2',
+    )
+
+
+@pytest.mark.parametrize(
+    ('names', 'match'),
+    [
+        (['/robot/stand_up'], 'not one name'),
+        (['ns/stand_up'], 'not one name'),
+        (['2fast'], 'not one name'),
+        (['stand up'], 'not one name'),
+        (['stand_up', 'stand_up'], 'listed twice'),
+    ],
+)
+def test_robot_commands_are_names_below_the_driver_namespace(names, match):
+    with pytest.raises(ConfigError, match=match):
+        build(BridgeConfig, {'commands.robot_commands': names})
 
 
 def test_sites_dir_default_is_the_stack_constant():

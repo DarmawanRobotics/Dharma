@@ -11,6 +11,7 @@ from dharma_bridge.core.drive import ZERO, mode_refusal
 from dharma_bridge.core.estop import DONE, ENGAGE, FAILED, EstopJob, release_refusal
 from dharma_bridge.utils import estimation, navigation
 from dharma_bridge.utils.clients import Chain, Clients, Step
+from dharma_bridge.utils.robot import ROBOT_COMMAND, RobotCommands
 from dharma_bridge.utils.routes import Routes
 from dharma_interfaces.srv import SetMode
 from dharma_utils.ros import COMMAND, EVENTS
@@ -22,7 +23,7 @@ INTERNAL_ERROR = 'internal error'  # the answer of a command whose code raised
 class Commands:
     """Dispatch commands to the stack and send their answers over the link."""
 
-    def __init__(self, node, link, inputs, drive, config):
+    def __init__(self, node, link, inputs, drive, config, driver_namespace: str = ''):
         self._node, self._link, self._inputs, self._cfg = node, link, inputs, config
         self._drive = drive
         self.source = config.drive.source
@@ -46,6 +47,14 @@ class Commands:
         self.routes = Routes(node, self, link, config)
         self._handlers.update(self.routes.handlers())
         self._handlers.update(estimation.handlers(self, cmd_cfg.long_call_timeout_sec))
+        self.robot = RobotCommands(
+            self,
+            node.log,
+            driver_namespace,
+            cmd_cfg.robot_commands,
+            cmd_cfg.robot_call_timeout_sec,
+        )
+        self._handlers.update(self.robot.handlers())
 
     def offered(self) -> list:
         """Return the command names for the welcome; trip_reset only with a trip meter."""
@@ -81,7 +90,10 @@ class Commands:
         if handler is None:
             self.finish(command.id, False, 'unknown command')
             return
-        if command.name not in ANY_STATUS and not self._drive.status_fresh(now):
+        any_status = command.name in ANY_STATUS or (
+            command.name == ROBOT_COMMAND and self.robot.any_status(command)
+        )
+        if not any_status and not self._drive.status_fresh(now):
             stale = self._drive.control is not None
             self.finish(
                 command.id, False, 'control status stale' if stale else 'no control status'
@@ -161,6 +173,13 @@ class Commands:
         self._estop_pub.publish(String(data=self.source))
         self._node.log.error('E-STOP requested by the handheld', id=command.id)
         self.running(command.id, EstopJob(command.id, now), self._poll_estop)
+
+    def estop_alongside(self, cid: int, now: float):
+        """Request Dharma's e-stop, unanswered: the driver's emergency_stop answers its command."""
+        self.zero()
+        self._estop_pub.publish(String(data=self.source))
+        self._node.log.error('E-STOP requested with the driver emergency_stop', id=cid)
+        self._jobs.append((None, EstopJob(cid, now), self._poll_estop_unanswered))
 
     def _poll_estop_unanswered(self, job: EstopJob, now: float) -> bool:
         return self._poll_estop(job, now, answer=False)  # its session has ended

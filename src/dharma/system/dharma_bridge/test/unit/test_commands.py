@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from dharma_bridge.core.commands import Command, Ledger, confirmation, parse_command, termination
+from dharma_bridge.core.commands import (
+    Command,
+    Ledger,
+    confirmation,
+    parse_command,
+    robot_command_refusal,
+    termination,
+)
 from dharma_bridge.core.elements import encode_json
 
 
@@ -87,3 +94,18 @@ def test_speed_refusal():
     assert speed_refusal(True, speed) == 'speed must be a number'
     assert speed_refusal(float('nan'), speed) == 'speed must be a number'
     assert speed_refusal(0.5, None) == 'navigation is not running'
+
+
+@pytest.mark.parametrize(
+    ('name', 'refusal'),
+    [
+        (None, 'robot_command needs args.name'),
+        ('', 'robot_command needs args.name'),
+        (3, 'robot_command needs args.name'),
+        ('jump', 'not a robot command: jump'),
+        ('control/estop/release', 'not a robot command: control/estop/release'),
+        ('stand_up', None),
+    ],
+)
+def test_robot_command_refusal(name, refusal):
+    assert robot_command_refusal(name, ('stand_up', 'sit_down')) == refusal

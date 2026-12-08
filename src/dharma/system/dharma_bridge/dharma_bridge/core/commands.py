@@ -95,3 +95,12 @@ def speed_refusal(value, speed) -> str | None:
     if not speed.min <= value <= speed.max:
         return f'speed must be within {speed.min}..{speed.max} m/s'
     return None
+
+
+def robot_command_refusal(name, offered) -> str | None:
+    """Return why robot_command {name} is refused, or None: only a name of the robot's list."""
+    if not isinstance(name, str) or not name:
+        return 'robot_command needs args.name'
+    if name not in offered:
+        return f'not a robot command: {name}'
+    return None

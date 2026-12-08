@@ -51,7 +51,9 @@ class BridgeNode(DharmaNode):
         self._seq = 0
         self._denied: dict = {}
         self._inputs = Inputs(self, self._drive, self._robot.frames)
-        self._commands = Commands(self, self._link, self._inputs, self._drive, self._cfg)
+        self._commands = Commands(
+            self, self._link, self._inputs, self._drive, self._cfg, self._robot.driver.namespace
+        )
         self._udp = Udp(link_cfg.bind_address, link_cfg.port)
         self.every(DRAIN_PERIOD_SEC, self._drain, steady=True)
         self.every(1.0 / self._cfg.telemetry.state_hz, self._send_state, steady=True)
@@ -62,6 +64,7 @@ class BridgeNode(DharmaNode):
             station=link_cfg.station_address,
             source=drive_cfg.source,
             discovery=link_cfg.discovery,
+            robot_commands=','.join(self._commands.robot.names),
         )
 
     def guarded(self, callback):
@@ -151,7 +154,7 @@ class BridgeNode(DharmaNode):
             self._name,
             self._cfg.link.robot_kind,
             self._commands.offered(),
-            [],
+            self._commands.robot.names,
             self._limits,
             f'dharma_bridge {__version__}',
         )
