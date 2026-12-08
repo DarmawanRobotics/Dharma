@@ -29,7 +29,8 @@ example, [robots/example](../../robots/example), with the same files and comment
 ```bash
 git clone https://github.com/DarmawanRobotics/dharma_robots.git
 python3 Dharma/scripts/new_robot.py my_robot --namespace my_robot --out dharma_robots
-python3 Dharma/scripts/check_robot.py dharma_robots/my_robot   # exit 0: the folder launches
+python3 Dharma/scripts/check_robot.py dharma_robots/my_robot            # exit 0: no problems
+python3 Dharma/scripts/check_robot.py --strict dharma_robots/my_robot   # exit 0: ready to launch
 ```
 
 | File           |                                                                                                                         |
@@ -40,8 +41,15 @@ python3 Dharma/scripts/check_robot.py dharma_robots/my_robot   # exit 0: the fol
 | `sim.yaml`     | this robot's changes on the simulator, over dharma_sim's `config/stack.yaml`                                            |
 | `sites/`       | the robot's sites (maps, tags, routes): the sites directory of `robot.launch.py` unless `bringup.yaml` sets `sites_dir` |
 
-`scripts/check_robot.py <folder>` validates a folder the way the launch does and exits 1 with the
-reasons when it would not launch. The CI of dharma_robots runs it on every folder.
+`scripts/check_robot.py <folder>` exits 0 when the folder has no problems and 1 with the reasons
+otherwise. Exit 0 does not mean the robot launches yet: it also lists the fields still pending
+(not measured, no LiDAR topic or frame, the odometry of an external estimator), and
+`robot.launch.py` stops until that list is empty. `--strict` counts the pending fields as
+problems; a folder that passes it is ready for the robot. With the stack built and sourced the
+check is the one of the launch (`dharma_bringup.check`: also `bringup.yaml` and the node sections
+of `stack.yaml` and `sim.yaml`). Without it, as in the CI of dharma_robots, the check is
+structural only: the files parse and `robot.yaml` holds a valid robot block; `bringup.yaml` and
+the node sections are not checked there.
 
 ## 2. Describe the robot
 
@@ -103,7 +111,8 @@ on its own command timeout. Wire the hardware e-stop to `control/hw_estop` ([Saf
 
 `robot_driver` stays empty when the driver is started elsewhere. Set, the bringup starts the
 driver's `launch/bringup.launch.py` (or another file), which accepts `namespace`; source the
-vendor workspace on top of the Dharma one for that:
+vendor workspace first and the Dharma one last, so the stack's packages win (the boot service
+does the same with `VENDOR_SETUP`):
 
 ```bash
 ros2 launch dharma_bringup robot.launch.py config:=<folder> robot_driver:=my_driver   # or ROBOT_DRIVER=...
@@ -131,9 +140,12 @@ simulated robot, so it runs before the real robot is measured ([Simulation](Simu
    `ros2 launch dharma_bringup robot.launch.py config:=<folder> site:=<site> start_mapping:=true`.
    The sites are written into the folder's `sites/`; keep them in dharma_robots with the robot.
 4. `ros2 launch dharma_bringup robot.launch.py config:=<folder> site:=<site>`.
-5. For boot, `scripts/setup.sh install service` installs a systemd unit that runs
-   `robot.launch.py` with the folder: `/etc/<service>/robot.env` holds `DHARMA_ROBOT_CONFIG`
-   (and `ROBOT_DRIVER`, `SITE` when set).
+5. For boot, `scripts/setup.sh install service` installs `dharma.service`, which runs
+   `robot.launch.py` with the folder: `/etc/dharma/robot.env` holds `DHARMA_ROBOT_CONFIG`,
+   `VENDOR_SETUP` (the vendor workspace's `setup.bash`, sourced before Dharma's) and
+   `ROBOT_DRIVER`, `SITE` when set. Give both paths at install, written as absolute paths:
+   `DHARMA_ROBOT_CONFIG=~/dharma_robots/my_robot VENDOR_SETUP=~/vendor_ws/install/setup.bash scripts/setup.sh install service`.
+   `scripts/setup.sh check service` names a missing folder or setup file.
 6. Move to a new Dharma release ([step 3](#3-the-dharma-workspace)), check it on the simulator,
    then on the robot.
 
@@ -157,9 +169,14 @@ with its own bringup package (`config/*.yaml` and two thin launch files), a copy
    dharma_robots (`scripts/new_robot.py` gives the layout), with its sites in `sites/`.
    `scripts/check_robot.py <folder>` must pass.
 2. Build Dharma from a release tag in its own workspace ([step 3](#3-the-dharma-workspace)).
-3. Launch `dharma_bringup`'s `robot.launch.py` and `sim.launch.py` with `config:=<folder>`; on an
-   installed robot, run `scripts/setup.sh install service` again so `robot.env` holds
-   `DHARMA_ROBOT_CONFIG`.
+3. Launch `dharma_bringup`'s `robot.launch.py` and `sim.launch.py` with `config:=<folder>`. On an
+   installed robot, run `DHARMA_ROBOT_CONFIG=<folder> scripts/setup.sh install service` from
+   the new Dharma workspace: it disables the old `robot_bringup.service` and writes
+   `dharma.service`; a new `/etc/dharma/robot.env` keeps the values of
+   `/etc/robot_bringup/robot.env` (`ROBOT_DRIVER`, `SITE`, `ROS_DOMAIN_ID`, ...), with this
+   computer's `ROS_DISTRO` and the paths given at install. Delete
+   `/etc/systemd/system/robot_bringup.service` and `/etc/robot_bringup/` once the new service
+   runs.
 4. Drop the bringup package, the `src/dharma` copy and `scripts/update_stack.sh`. Features of
    the product stay in their own packages.
 

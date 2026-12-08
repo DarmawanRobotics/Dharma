@@ -71,7 +71,7 @@ repository; those are archived, their history is in this one.
 
 ```bash
 scripts/new_robot.py my_robot --namespace my_robot --out ../dharma_robots
-scripts/check_robot.py ../dharma_robots/my_robot
+scripts/check_robot.py ../dharma_robots/my_robot            # no problems; --strict: ready to launch
 ros2 launch dharma_bringup sim.launch.py config:=../dharma_robots/my_robot rviz:=true
 ```
 
@@ -136,7 +136,7 @@ Details in the [package README](src/dharma/system/dharma_bringup/README.md).
 | `scripts/setup.sh`       | robot / dev machine: `check [component]`, `install ros tools livox external rosdep build service` (`livox`, `external` opt-in); the build stamp holds every checkout's commit                                                                      |
 | `scripts/provision.sh`   | the computer only (no workspace): `check`, `install ros tools livox service timesync ptp`; `setup.sh` uses it, the dev image runs it                                                                                                               |
 | `scripts/brake_test.py`  | commissioning: measure the braking limits of the robot profile (`drive` on the robot, `analyze`, `demo`), see [Robot Profile](docs/guide/Robot-Profile.md#measure-the-braking-limits)                                                              |
-| `scripts/check_robot.py` | check a robot config folder the way the launch does: `check_robot.py <folder>`, exit 0 or 1 with the reasons                                                                                                                                       |
+| `scripts/check_robot.py` | check a robot config folder (the launch's check with the stack sourced, else structural): exit 0 no problems, 1 with the reasons; `--strict`: pending fields too                                                                                   |
 | `scripts/new_robot.py`   | a new robot config folder from `robots/example`: `new_robot.py <name> --namespace <ns> [--out DIR]`                                                                                                                                                |
 | `scripts/release.py`     | a release: `X.Y.Z [--date] [--dry-run] [--allow-empty NAME ...]` sets the version in every stack package, CHANGELOG and the docs; commits and tags nothing (prints the git commands)                                                               |
 
@@ -161,7 +161,8 @@ Actions cache ([compose.ci.yaml](.github/compose.ci.yaml)), so a run rebuilds on
 that changed.
 
 The stack is in this repository, so CI needs no secret. The robot config folders are checked by
-the CI of dharma_robots with `scripts/check_robot.py`.
+the CI of dharma_robots with `scripts/check_robot.py` (structural there: no ROS, so no
+`bringup.yaml` or node-section checks).
 
 ## Docs
 
