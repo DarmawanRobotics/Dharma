@@ -21,6 +21,7 @@ NO_TURN = math.radians(2.0)  # a smaller turn needs no rotation room
 TURN_DONE = math.radians(3.0)  # TURN ends within this of the heading
 MOVED_M, MOVED_RAD = 0.004, 0.004  # per tick: the robot moves
 DONE_M = 0.03
+TIMEOUT_FACTOR, TIMEOUT_EXTRA_SEC = 2.0, 5.0  # timeout: factor x planned time + extra
 
 
 @dataclass(frozen=True)
@@ -213,8 +214,9 @@ class DetourSteps:
         detour.held = 0.0 if detour.moved(pose) else detour.held + inputs.dt
         travelled = detour.travelled(pose)
         cfg = self.config.detour
-        timeout = 2.0 * (abs(plan.turn) / cfg.max_yaw_rate + plan.length / cfg.speed)
-        done = travelled >= plan.length - DONE_M or detour.seconds > timeout + 5.0
+        planned = abs(plan.turn) / cfg.max_yaw_rate + plan.length / cfg.speed
+        timeout = TIMEOUT_FACTOR * planned + TIMEOUT_EXTRA_SEC
+        done = travelled >= plan.length - DONE_M or detour.seconds > timeout
         if done or detour.held > cfg.held_sec or self._way_open(inputs, pose, s, lateral):
             detour.end()
             shift.searching = abs(lateral) > self.config.path_shift.max_offset + 1e-9
