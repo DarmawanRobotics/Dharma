@@ -364,6 +364,14 @@ An idle follower (no run, not even a paused one, and no `hooks.start`) drops its
 the start waits up to `pose_wait_sec` for the first pose as before. The control loop looks the
 pose up only during a run. The scan, avoidance, status, battery and route inputs always stay.
 
+`navigation/status` (latched) goes out every control tick during a run (moving, paused or
+blocked), every tick for 1 s (`utils.outputs.STATUS_HOLD_SEC`) after its content changed or a
+route, start, stop, pause or resume request came, and else once a second unchanged
+(`HEARTBEAT_SEC`).
+`navigation/markers`, a drawing per tick, is built only while something subscribes (RViz), and
+so is the avoidance node's `navigation/avoidance_markers`; `navigation/route_markers` is latched
+and changes with the route or the next stop point.
+
 ## Reactive avoidance
 
 `obstacle_avoidance_node` runs one policy (`policy`: `vfh`, `follow_gap`, `potential_field`,

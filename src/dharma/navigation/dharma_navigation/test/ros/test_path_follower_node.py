@@ -9,12 +9,13 @@ from nav_msgs.msg import Odometry
 from rclpy.parameter import Parameter
 from ros_rig import World, call, measured_robot, spin
 from std_srvs.srv import Trigger
+from visualization_msgs.msg import MarkerArray
 
 from dharma_interfaces.msg import ControlStatus, NavigationStatus, Waypoint
 from dharma_interfaces.srv import SetPath
 from dharma_navigation.core.config.follower import FollowerConfig
 from dharma_navigation.path_follower_node import PathFollowerNode
-from dharma_navigation.utils import pose_source
+from dharma_navigation.utils import outputs, pose_source
 from dharma_utils.ros import LATCHED
 from dharma_utils.testing import Collector, wait_for
 
@@ -240,6 +241,71 @@ def test_a_follower_with_start_hooks_keeps_its_pose_inputs(ros, monkeypatch):
         assert wait_for(lambda: follower.pose_input() is not None, 5.0)
         time.sleep(1.0)
         assert {'/tf', '/tf_static', '/odom'} <= topics(follower)
+    finally:
+        spinner.stop()
+        follower.destroy_node()
+        world.node.destroy_node()
+
+
+def content(msg) -> tuple:
+    """navigation/status without its stamp."""
+    return (msg.header.frame_id, msg.state, msg.message, list(msg.pause_reasons), msg.index,
+            msg.count, msg.remaining, msg.cross_track)  # fmt: skip
+
+
+def received(status, began: float, seconds: float) -> list:
+    """Return the status messages that arrive within seconds from now."""
+    count = len(status.messages)
+    time.sleep(max(0.0, began + seconds - time.monotonic()))
+    return status.messages[count:]
+
+
+def test_status_every_tick_in_a_run_or_after_news_else_once_a_second(ros):
+    """Idle: navigation/status at 1 Hz, unchanged; a request or a change: within a tick."""
+    follower, world, _, status, spinner = start_rig('follower_world_status')
+    try:
+        node = world.node
+        assert wait_for(lambda: status.last is not None, 3.0)
+        time.sleep(outputs.STATUS_HOLD_SEC + 0.2)
+        idle = received(status, time.monotonic(), 3.0)
+        assert 2 <= len(idle) <= 4, len(idle)  # HEARTBEAT_SEC 1
+        assert all(content(m) == content(idle[0]) for m in idle)
+        assert content(idle[0]) == content(status.messages[-len(idle) - 1])
+        count = len(status.messages)
+        assert call(spinner, node, SetPath, 'navigation/set_path', waypoints=line()).success
+        assert wait_for(lambda: len(status.messages) > count, 0.15)  # a new route
+        time.sleep(outputs.STATUS_HOLD_SEC + 0.3)  # the next heartbeat is 0.7 s away
+        count = len(status.messages)
+        assert call(spinner, node, SetPath, 'navigation/set_path', waypoints=line()).success
+        assert wait_for(lambda: len(status.messages) > count, 0.15)  # the same: a request only
+        assert content(status.last) == content(status.messages[count - 1])
+        assert wait_for(lambda: follower.pose_input() is not None, 5.0)
+        assert call(spinner, node, Trigger, 'navigation/start').success
+        assert wait_for(lambda: status.last.state == S.FOLLOWING, 0.15)
+        following = received(status, time.monotonic(), 1.0)
+        assert len(following) >= 15  # control_rate 20
+        assert call(spinner, node, Trigger, 'navigation/stop').success
+        assert wait_for(lambda: status.last.state == S.INACTIVE, 0.15)
+        stopped = status.last
+        held = received(status, time.monotonic(), outputs.STATUS_HOLD_SEC - 0.1)
+        assert len(held) >= 10 and all(content(m) == content(stopped) for m in held)
+    finally:
+        spinner.stop()
+        follower.destroy_node()
+        world.node.destroy_node()
+
+
+def test_markers_are_drawn_only_for_a_subscriber(ros, monkeypatch):
+    drawn = []
+    draw = outputs.follower_markers
+    monkeypatch.setattr(outputs, 'follower_markers', lambda *a: drawn.append(1) or draw(*a))
+    follower, world, _, _, spinner = start_rig('follower_world_markers')
+    try:
+        time.sleep(0.5)
+        assert not drawn  # ten ticks, nobody listening
+        markers = Collector(world.node, MarkerArray, 'navigation/markers')
+        assert wait_for(lambda: markers.last is not None, 3.0)
+        assert drawn
     finally:
         spinner.stop()
         follower.destroy_node()

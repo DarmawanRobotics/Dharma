@@ -13,6 +13,7 @@ from ros_rig import spin
 from visualization_msgs.msg import MarkerArray
 
 from dharma_interfaces.msg import AvoidanceCommand, SectorScan
+from dharma_navigation import obstacle_avoidance_node
 from dharma_navigation.core.avoidance import POLICIES, AvoidanceOut, AvoidancePolicy
 from dharma_navigation.obstacle_avoidance_node import ObstacleAvoidanceNode
 from dharma_utils.config import param
@@ -149,6 +150,39 @@ def test_the_emergency_marker_shows_the_reach_in_the_direction_of_travel(ros):
             assert wait_for(drawn, 3.0), vx
             points = markers.last.markers[0].points
             assert max(math.hypot(p.x, p.y) for p in points) == pytest.approx(0.75)
+    finally:
+        spinner.stop()
+        node.destroy_node()
+        helper.destroy_node()
+
+
+def test_markers_are_drawn_only_for_a_subscriber_while_enabled(ros, monkeypatch):
+    drawn = []
+    draw = obstacle_avoidance_node.avoidance_markers
+    monkeypatch.setattr(
+        obstacle_avoidance_node, 'avoidance_markers', lambda *a: drawn.append(1) or draw(*a)
+    )
+    node = ObstacleAvoidanceNode()
+    helper = rclpy.create_node('avoidance_helper_quiet')
+    out = Collector(helper, AvoidanceCommand, 'navigation/avoidance')
+    pub = helper.create_publisher(SectorScan, 'perception/sector_scan', 10)
+    spinner = spin(node, helper)
+    try:
+
+        def answered(count):
+            pub.publish(scan(8.0))
+            return len(out.messages) >= count
+
+        assert wait_for(lambda: answered(5), 3.0)
+        assert not drawn  # nobody subscribes to navigation/avoidance_markers
+        markers = Collector(helper, MarkerArray, 'navigation/avoidance_markers')
+        assert wait_for(lambda: answered(0) and markers.last is not None, 3.0) and drawn
+        assert node.set_parameters([Parameter('markers', value=False)])[0].successful
+        answers = len(out.messages)
+        assert wait_for(lambda: answered(answers + 2), 3.0)  # a scan in flight is done
+        count, answers = len(drawn), len(out.messages)
+        assert wait_for(lambda: answered(answers + 5), 3.0)
+        assert len(drawn) == count  # markers off: none, with a subscriber too
     finally:
         spinner.stop()
         node.destroy_node()

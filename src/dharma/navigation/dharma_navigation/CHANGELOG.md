@@ -59,6 +59,13 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
   otherwise, as before), so no listener is built at the start. A plan waits up to
   `pose_wait_sec` for the pose as before. On the S10, an estimated 11 % of an A76 core while no
   goal is active.
+- path_follower_node publishes `navigation/status` every tick only during a run and for 1 s
+  after a change of its content or a route, start, stop, pause or resume request; otherwise once
+  a second, unchanged (it was every tick, 20 Hz, always). `navigation/markers` and
+  obstacle_avoidance_node's `navigation/avoidance_markers` are built only while something
+  subscribes. On the S10 the idle status sent 19 needless messages a second to the bridge and
+  the planner (an estimated 4 % of an A55 core in the bridge), and both marker streams were
+  built for nobody.
 
 ## [0.4.0] - 2026-12-08
 

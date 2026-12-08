@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from geometry_msgs.msg import Twist
 from std_msgs.msg import Header
 from visualization_msgs.msg import MarkerArray
@@ -11,6 +13,12 @@ from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.utils import conversions as conv
 from dharma_navigation.utils.markers import follower_markers, route_markers
 from dharma_utils.ros import COMMAND, EVENTS
+from dharma_utils.ros.time import monotonic
+
+STATUS_HOLD_SEC = 1.0
+"""After a change of the status or a request, navigation/status goes out every tick this long."""
+HEARTBEAT_SEC = 1.0
+"""Without a run, a change or a request, the unchanged navigation/status goes out this often."""
 
 
 class FollowerOutputs:
@@ -24,6 +32,12 @@ class FollowerOutputs:
         self.markers = node.create_publisher(MarkerArray, 'navigation/markers', 1)
         self.route = node.latched(MarkerArray, 'navigation/route_markers')
         self.route_key = None
+        self.report = None  # the last report published
+        self.held_until = self.sent_at = -math.inf
+
+    def hold(self):
+        """Publish navigation/status every tick for STATUS_HOLD_SEC (a request was handled)."""
+        self.held_until = monotonic() + STATUS_HOLD_SEC
 
     def header(self) -> Header:
         """Return a header in the map frame, stamped now."""
@@ -35,16 +49,21 @@ class FollowerOutputs:
         self.cmd.publish(conv.twist(command))
 
     def decision(self, decision, follower, markers: bool):
-        """Publish a decision: command, status, events, markers."""
+        """Publish a decision: command, status (every tick in a run), events, markers."""
         if decision.command is not None:
             self.command(decision.command)
-        header = self.header()
-        self.status.publish(conv.status_msg(decision.report, header.frame_id, header.stamp))
+        header, now = self.header(), monotonic()
+        if decision.report != self.report:
+            self.report, self.held_until = decision.report, now + STATUS_HOLD_SEC
+        if follower.active or now < self.held_until or now - self.sent_at >= HEARTBEAT_SEC:
+            self.status.publish(conv.status_msg(decision.report, header.frame_id, header.stamp))
+            self.sent_at = now
         self.events(decision.events)
         if markers:
-            report = decision.report
-            drawing = follower_markers(header, report.state, report.message, decision.debug)
-            self.markers.publish(drawing)
+            if self.markers.get_subscription_count() > 0:  # a drawing per tick for RViz only
+                report = decision.report
+                drawing = follower_markers(header, report.state, report.message, decision.debug)
+                self.markers.publish(drawing)
             self.route_markers(header, follower)
 
     def events(self, events):

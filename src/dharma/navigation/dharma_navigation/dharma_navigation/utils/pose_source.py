@@ -51,11 +51,11 @@ class PoseSource:
         twist = self.twist
         return twist[0] if twist is not None and now - twist[1] < TWIST_MAX_AGE else None
 
-    def release_if_idle(self, now: float) -> bool:
-        """Drop /tf, /tf_static and odom once no pose was wanted for TF_IDLE_SEC; True if so."""
-        # The caller checks that no run is going on and no start waits for its hooks.
+    def release_if_idle(self, now: float, busy: bool) -> bool:
+        """Drop /tf, /tf_static and odom once not busy and no pose wanted for TF_IDLE_SEC."""
+        # busy: a run, or start hooks (a start reads the pose again when its hooks answered)
         with self.lock:
-            if self.wanted is None or now - self.wanted <= TF_IDLE_SEC:
+            if busy or self.wanted is None or now - self.wanted <= TF_IDLE_SEC:
                 return False
             self.wanted, self.twist = None, None
             self.node.release_tf()
