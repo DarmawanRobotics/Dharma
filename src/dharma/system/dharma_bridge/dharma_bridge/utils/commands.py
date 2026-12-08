@@ -128,6 +128,15 @@ class Commands:
             self._node.log.exception(f'{command.name} failed', id=command.id)
             self.finish(command.id, False, INTERNAL_ERROR)
 
+    def state_parts(self, now: float) -> dict:
+        """Return what the state reports of the commands (Inputs.snapshot's keywords)."""
+        return {
+            'speed': self.speed.speed,
+            'recording': self.routes.recording,
+            'site': self.sites.view(),
+            'docking': self.docking.view(now),
+        }
+
     def charge_refusal(self) -> str | None:
         """Return why driving waits now (the robot's own charge task runs), or None."""
         return charge_refusal(self._inputs.charge)

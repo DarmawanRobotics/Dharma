@@ -257,15 +257,11 @@ class BridgeNode(DharmaNode):
         if self._link.live is None:
             return
         self._seq += 1
-        commands = self._commands
         snapshot = self._inputs.snapshot(
             self._seq,
             self._cfg.drive.source,
-            speed=commands.speed.speed,
-            site=commands.sites.view(),
-            recording=commands.routes.recording,
             load=self._load.latest,
-            docking=commands.docking.view(time.monotonic()),
+            **self._commands.state_parts(time.monotonic()),
         )
         element = encode_json(state_json(snapshot))  # the pose (TF) and the JSON outside the lock
         with self.lock:
