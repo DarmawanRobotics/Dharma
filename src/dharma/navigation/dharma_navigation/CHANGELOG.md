@@ -34,6 +34,8 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
 
 ### Changed
 
+- The backtrack, detour and potential-field speed clamps use `dharma_utils.math.clamp_abs`: a non-
+  finite value (NaN or ±inf) now gives 0 instead of the limit.
 - The short `docs/README.md` is removed: it repeated this README, whose header no longer links it.
 - The inputs of the follower, the docking node, the avoidance node and the planner have no QoS
   event handlers through `DharmaNode.create_subscription` (its default since dharma_utils made
@@ -91,6 +93,14 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
   none. The filter only tends to 0, and the leftover (for example 7e-6 m/s while turning at 0.45
   rad/s) gave the published command a leading side the guard never checked, which the control mux
   refuses when that side faces a sector without data.
+
+### Removed
+
+- **BREAKING** The copies now shared in dharma_utils: `utils/startup.py` (use
+  `dharma_utils.ros.run_or_exit` and `dharma_utils.ros.launch.stop_on_config_error`),
+  `core/config/blind.py`, `scan.UNSEEN_STEP`, `scan.UNSEEN_GAP`, `scan.body_extent`, and
+  `planning.blind.arc_pose` and `leads_into` (use `dharma_utils.safety`). Same behaviour; an import
+  of the old names fails.
 
 ### Fixed
 

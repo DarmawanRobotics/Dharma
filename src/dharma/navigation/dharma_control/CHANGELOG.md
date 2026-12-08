@@ -31,6 +31,14 @@ versions follow [SemVer](https://semver.org).
   a holonomic and a pure_pursuit robot with a blind rear quarter both finish an L route without
   a command changed by the mux.
 
+### Removed
+
+- **BREAKING** The copies now shared in dharma_utils: `utils/startup.py` (use
+  `dharma_utils.ros.run_or_exit` and `dharma_utils.ros.launch.stop_on_config_error`),
+  `core.config.BlindConfig` and `TURN_MARGIN_M`, and `core.blind.body_edge`, `unseen_points`,
+  `GAP_M`, `STEP_M`, `LEAD_M` (use `dharma_utils.safety`). Same behaviour; an import of the old
+  names fails.
+
 ## [0.3.0] - 2026-12-07
 
 Foxy support: ROS 2 Foxy (Ubuntu 20.04, Python 3.8) next to Humble and Jazzy.
