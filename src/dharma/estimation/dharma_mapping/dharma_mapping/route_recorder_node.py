@@ -43,9 +43,6 @@ class RouteRecorderNode(DharmaNode):
     def _on_config(self, _old: RecorderConfig, new: RecorderConfig):
         self.recorder.config = new
 
-    def _now(self) -> float:
-        return self.get_clock().now().nanoseconds * 1e-9
-
     def _pose(self) -> Pose2D | None:
         """Return the fresh map->base pose, or None."""
         result = self.tf.fresh(
@@ -58,7 +55,7 @@ class RouteRecorderNode(DharmaNode):
 
     def _on_site(self, msg: SiteStatus):
         self.site = msg.site
-        message = self.recorder.on_site(msg.site, self._now())
+        message = self.recorder.on_site(msg.site, self.now_sec())
         if message:
             self.log.warning(message)
 
@@ -71,9 +68,9 @@ class RouteRecorderNode(DharmaNode):
             return
         self.recorder.sample(self._pose() if self.localized else None, self.localized)
         try:
-            self.recorder.flush(self._now())
+            self.recorder.flush(self.now_sec())
         except OSError as error:
-            _, message, _ = self.recorder.stop(self._now())
+            _, message, _ = self.recorder.stop(self.now_sec())
             self.log.error(
                 'recording ended: route file not writable', error=str(error), result=message
             )
@@ -82,14 +79,15 @@ class RouteRecorderNode(DharmaNode):
         """Service: start recording a route into the active site."""
         if self.localized:
             self._pose()  # start listening to TF now
-        ok, message = self.recorder.start(self.site, self.localized, datetime.now(), self._now())
+        now = self.now_sec()
+        ok, message = self.recorder.start(self.site, self.localized, datetime.now(), now)
         response.success, response.message = ok, message
         (self.log.info if ok else self.log.warning)(f'route/start: {message}')
         return response
 
     def _on_stop(self, _request, response):
         """Service: stop recording and save the route (route/saved announces it)."""
-        ok, message, path = self.recorder.stop(self._now())
+        ok, message, path = self.recorder.stop(self.now_sec())
         if ok:
             self._saved_pub.publish(String(data=path))
         response.success, response.message = ok, message
@@ -101,7 +99,7 @@ class RouteRecorderNode(DharmaNode):
         pose = self._pose() if self.localized else None
         try:
             ok, message = self.recorder.mark_stop(
-                pose, self.localized, float(request.dwell_sec), self._now()
+                pose, self.localized, float(request.dwell_sec), self.now_sec()
             )
         except OSError as error:
             ok, message = False, f'stop point kept in memory, file not written: {error}'
@@ -111,7 +109,7 @@ class RouteRecorderNode(DharmaNode):
 
     def _save_on_shutdown(self):
         if self.recorder.active:
-            ok, message, _ = self.recorder.stop(self._now())
+            ok, message, _ = self.recorder.stop(self.now_sec())
             self.log.warning('shutdown while recording', saved=ok, result=message)
 
 

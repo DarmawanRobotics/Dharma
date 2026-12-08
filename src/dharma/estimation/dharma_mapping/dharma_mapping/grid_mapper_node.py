@@ -126,7 +126,7 @@ class GridMapperNode(DharmaNode):
             self._clouds.clear()
             self._integrate(scan)
             return
-        now = self.get_clock().now().nanoseconds * 1e-9
+        now = self.now_sec()
         max_age = self.config.max_cloud_age_sec
         old = [m for m in self._clouds if now - to_sec(m.header.stamp) > max_age]
         for msg in old:
