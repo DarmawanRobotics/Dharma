@@ -11,12 +11,17 @@ import tempfile
 
 def write_text_atomic(path: str, text: str):
     """Write a file so readers see either the old or the new content, never a partial one."""
+    write_bytes_atomic(path, text.encode('utf-8'))
+
+
+def write_bytes_atomic(path: str, data: bytes):
+    """Write bytes so readers see either the old or the new content, never a partial one."""
     directory = os.path.dirname(os.path.abspath(path))
     os.makedirs(directory, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix='.tmp-', dir=directory)
     try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as f:
-            f.write(text)
+        with os.fdopen(fd, 'wb') as f:
+            f.write(data)
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, path)
@@ -24,7 +29,7 @@ def write_text_atomic(path: str, text: str):
         if os.path.exists(tmp):
             os.unlink(tmp)
         raise
-    _fsync_dir(directory)
+    fsync_dir(directory)
 
 
 def write_json_atomic(path: str, data, backup: bool = True):
@@ -69,7 +74,8 @@ def unique_dir(parent: str, prefix: str = 'backup') -> str:
     raise OSError(f'no free backup directory under {parent}')
 
 
-def _fsync_dir(directory: str):
+def fsync_dir(directory: str):
+    """Flush a directory's entries (a rename in it) to disk; best effort."""
     try:
         fd = os.open(directory, os.O_RDONLY)
     except OSError:

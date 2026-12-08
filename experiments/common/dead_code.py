@@ -23,6 +23,8 @@ ALLOWED = {
     'robot.Frames': 'section of RobotProfile',
     'robot.OdometrySource': 'section of RobotProfile',
     'math.LegacyGenerator': 'what default_rng returns on numpy < 1.17 (Foxy)',
+    # Written for dharma_mapping's map_io, which still has its own copy (estimation lane).
+    'io.fsync_dir': 'dharma_mapping map_io switches to it',
     # Test helpers: their callers are the tests of every package, which this check skips.
     'testing.Collector': 'test helper',
     'testing.Spinner': 'test helper',

@@ -18,6 +18,10 @@ versions follow [SemVer](https://semver.org).
   `""` in the description (`which one ("" | a | b)`), which dharma_rviz reads as the empty string.
 - `config.dotted(values)`: nested parameters as dotted names (`{'a': {'b': 1}}` -> `{'a.b': 1}`),
   one implementation for the packages that read parameter files.
+- `io.write_bytes_atomic(path, data)` (`write_text_atomic` writes through it), `io.fsync_dir`
+  and `io.encode_map(data, resolution, origin)`: the map_server PGM and YAML of an occupancy
+  grid, shared by dharma_sim's site fixture and dharma_mapping's map writer.
+- `DharmaNode.now_sec()`: the node clock in seconds.
 
 ### Changed
 
