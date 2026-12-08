@@ -114,6 +114,13 @@ def test_guarded_timer_keeps_running(ros):
     node.destroy_node()
 
 
+def test_now_sec_is_the_node_clock_in_seconds(ros):
+    node = DharmaNode('clock')
+    before = node.get_clock().now().nanoseconds * 1e-9
+    assert before <= node.now_sec() <= node.get_clock().now().nanoseconds * 1e-9
+    node.destroy_node()
+
+
 def test_tf_static_roundtrip(ros):
     node = DharmaNode('tf')
     m = make_transform((0.1, 0.0, 0.3), quat_from_rpy(0.0, 0.1, 0.2))

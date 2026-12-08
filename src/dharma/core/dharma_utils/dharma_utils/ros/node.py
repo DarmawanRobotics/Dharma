@@ -97,6 +97,10 @@ class DharmaNode(Node):
             self._tf_publisher = TfPublisher(self)
         return self._tf_publisher
 
+    def now_sec(self) -> float:
+        """Return the node clock in seconds (simulated time with use_sim_time)."""
+        return self.get_clock().now().nanoseconds * 1e-9
+
     @property
     def destroyed(self) -> bool:
         """True once destroy_node() started: publications are dropped, timers do nothing."""
