@@ -107,6 +107,9 @@ SIM = ('dharma_sim', 'sim.launch.py', ('sim_robot_node',))
 # root, where they are without stack_ns; its stack topics follow RViz into stack_ns
 RVIZ_ROBOT_TOPICS = ('robot_description', 'camera/camera/color/image_raw')
 PARAMETER_ONLY = ('odometry_gate',)  # reads the files, then exits (wait_still)
+# Started on its own, not by this bringup, with the robot folder's stack.yaml as params_file
+# (its robot_commands live there): a section for it is no typo.
+SEPARATE = ('dharma_bridge', 'bridge.launch.py', ('bridge_node',))
 
 
 def estimator_nodes() -> dict:
@@ -284,4 +287,4 @@ def known_sections() -> list[str]:
     names = [n for c in COMPONENTS.values() for n in c[2]]
     names += [n for nodes in estimator_nodes().values() for n in nodes]
     names += [n for nodes in FIDUCIAL_NODES.values() for n in nodes]
-    return sorted({*names, *SIM[2], *PARAMETER_ONLY})
+    return sorted({*names, *SIM[2], *SEPARATE[2], *PARAMETER_ONLY})

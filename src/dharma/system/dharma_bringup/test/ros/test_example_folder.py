@@ -93,7 +93,10 @@ def test_composition_node_names_match_the_packages():
         missing = sorted(set(started) - set(nodes.get(package, ())))
         assert not missing, f'{name}: {package} starts no node {missing}'
     every = {n for names in nodes.values() for n in names}
-    assert sorted(set(stack.known_sections()) - every) == []
+    package, _, separate = stack.SEPARATE  # started on its own; built or not in this workspace
+    if package in nodes:
+        assert sorted(set(separate) - set(nodes[package])) == []
+    assert sorted(set(stack.known_sections()) - every - set(separate)) == []
 
 
 def check_overrides(name: str, below: int, entries=None) -> None:

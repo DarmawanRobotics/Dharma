@@ -229,3 +229,9 @@ def test_node_names_under_the_stack_namespace():
     assert '/fleet/r1/health_monitor_node' in names
     assert '/fleet/r1/sim_robot_node' in names  # the simulated robot runs with the stack
     assert all(n.startswith('/fleet/r1/') for n in names), names
+
+
+def test_the_bridge_section_is_known_but_not_started():
+    """bridge_node is launched on its own with stack.yaml: its section is no typo."""
+    assert 'bridge_node' in stack.known_sections()
+    assert '/bridge_node' not in stack.node_names(options())

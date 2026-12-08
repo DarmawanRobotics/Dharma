@@ -5,6 +5,12 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- `stack.SEPARATE` names `bridge_node` (dharma_bridge), which is started on its own with the robot
+  folder's `stack.yaml` as `params_file`: a `bridge_node` section there (its
+  `commands.robot_commands`) is no longer reported as a typo by the launch and `check_robot.py`.
+
 ## [0.4.0] - 2026-12-08
 
 ### Added
