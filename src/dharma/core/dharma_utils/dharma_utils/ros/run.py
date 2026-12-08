@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import faulthandler
 import signal
+import sys
 
 import rclpy
 
+from dharma_utils.config import ConfigError
 from dharma_utils.ros import compat
 
 WAKE_UP_SEC = 0.1
@@ -15,6 +17,8 @@ STOP_TIMEOUT_SEC = 2.0
 # 5 s and to SIGKILL after 10 s); otherwise every thread's stack goes to stderr and it exits 1.
 EXIT_DEADLINE_SEC = 8.0
 SIGNALS = (signal.SIGINT, signal.SIGTERM)
+EXIT_CONFIG = 78
+"""Exit code of a node that refused its configuration at start (EX_CONFIG of sysexits.h)."""
 
 
 class _StopRequest:
@@ -63,6 +67,17 @@ def run(node_factory, *, threads: int = 1, args=None, exit_deadline_sec=EXIT_DEA
             # would end the process with -SIGINT instead of 0.
             for signum in SIGNALS:
                 signal.signal(signum, signal.SIG_IGN)
+
+
+def run_or_exit(node_factory, **kwargs):
+    """Run the node; a ConfigError while it starts exits with EXIT_CONFIG and the message (S1)."""
+    # a configuration error at start ends the launch (stop_on_config_error) instead of a
+    # respawn loop
+    try:
+        run(node_factory, **kwargs)
+    except ConfigError as error:
+        print(f'configuration error: {error}', file=sys.stderr, flush=True)
+        raise SystemExit(EXIT_CONFIG) from None
 
 
 def _stop(node, executor):

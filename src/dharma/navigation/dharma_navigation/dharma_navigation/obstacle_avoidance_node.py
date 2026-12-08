@@ -15,8 +15,7 @@ from dharma_navigation.core.config.avoidance import AvoidanceConfig
 from dharma_navigation.core.config.plugins import plugin_sections
 from dharma_navigation.utils.conversions import avoidance_msg, scan_data
 from dharma_navigation.utils.markers import avoidance_markers
-from dharma_navigation.utils.startup import run_or_exit
-from dharma_utils.ros import COMMAND, SENSOR, DharmaNode
+from dharma_utils.ros import COMMAND, SENSOR, DharmaNode, run_or_exit
 from dharma_utils.ros.time import monotonic
 
 COMMAND_TIMEOUT_SEC = 0.5  # an older control/nav_cmd_vel: forward travel

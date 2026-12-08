@@ -53,7 +53,7 @@ def test_a_launch_with_an_empty_robot_profile_stops_and_names_the_fields(tmp_pat
 
 
 def test_a_configuration_error_at_start_exits_with_its_own_code():
-    from dharma_navigation.utils.startup import EXIT_CONFIG, run_or_exit
+    from dharma_utils.ros.run import EXIT_CONFIG, run_or_exit
 
     def factory():
         raise ConfigError('robot.footprint.front: not set')

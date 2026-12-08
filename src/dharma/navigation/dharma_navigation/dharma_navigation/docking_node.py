@@ -23,9 +23,8 @@ from dharma_navigation.core.docking.state import ATTEMPT, D, DockInputs, PoseInp
 from dharma_navigation.utils import conversions as conv
 from dharma_navigation.utils import docking as dk
 from dharma_navigation.utils.control_check import ControlFieldCheck
-from dharma_navigation.utils.startup import run_or_exit
 from dharma_utils.config import ConfigError
-from dharma_utils.ros import COMMAND, LATCHED, SENSOR, DharmaNode, compat
+from dharma_utils.ros import COMMAND, LATCHED, SENSOR, DharmaNode, compat, run_or_exit
 from dharma_utils.ros.time import monotonic
 
 SHUTDOWN_ZERO_GAP_SEC = 0.01

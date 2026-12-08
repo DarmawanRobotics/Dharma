@@ -7,8 +7,8 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 
-from dharma_control.utils.startup import stop_on_config_error
 import dharma_utils.ros.launch as dl
+from dharma_utils.ros.launch import stop_on_config_error
 
 NODE = 'control_mux_node'
 

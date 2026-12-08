@@ -7,6 +7,9 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- `ros.run_or_exit(node_factory, ...)` and `ros.launch.stop_on_config_error(action)`: a node
+  that refuses its configuration at start exits with `ros.run.EXIT_CONFIG` (78) and the launch
+  shuts down instead of respawning it. They were copies in dharma_navigation and dharma_control.
 - `robot.odometry.watch` (bool, default `true`): `false` declares that the robot runs with its
   odometry unwatched, an explicit opt-out the bringup and health read (dharma_bringup lets
   `robot.launch.py` start without the odometry rate, frames and topic; dharma_health reports

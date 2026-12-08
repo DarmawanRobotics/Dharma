@@ -6,9 +6,12 @@ import inspect
 import os
 import tempfile
 
-from launch.actions import GroupAction
+from launch.actions import GroupAction, RegisterEventHandler, Shutdown
+from launch.event_handlers import OnProcessExit
 from launch_ros.actions import Node
 import yaml
+
+from dharma_utils.ros.run import EXIT_CONFIG
 
 
 def _accepts(cls: type, name: str) -> bool:
@@ -248,3 +251,14 @@ def _plain(value):
     if isinstance(value, dict):
         return {k: _plain(v) for k, v in value.items()}
     return value
+
+
+def stop_on_config_error(action):
+    """Return the launch handler that shuts the launch down when action exits with EXIT_CONFIG."""
+
+    def on_exit(event, context):
+        if event.returncode == EXIT_CONFIG:
+            return [Shutdown(reason=f'{event.action.name}: configuration error, see above')]
+        return None
+
+    return RegisterEventHandler(OnProcessExit(target_action=action, on_exit=on_exit))

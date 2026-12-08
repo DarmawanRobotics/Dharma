@@ -20,10 +20,9 @@ from dharma_control.utils.convert import status_msg, to_command, to_scan
 from dharma_control.utils.log import node_logger
 from dharma_control.utils.output import CommandPublisher
 from dharma_control.utils.sources import PERIOD_SEC, SourceWatch
-from dharma_control.utils.startup import run_or_exit
 from dharma_interfaces.msg import ControlStatus, HealthStatus, SectorScan
 from dharma_interfaces.srv import SetMode
-from dharma_utils.ros import COMMAND, EVENTS, SENSOR, DharmaNode
+from dharma_utils.ros import COMMAND, EVENTS, SENSOR, DharmaNode, run_or_exit
 
 INTERNAL_ERROR = 'internal error'
 WATCHDOG_PERIOD_SEC = 0.02

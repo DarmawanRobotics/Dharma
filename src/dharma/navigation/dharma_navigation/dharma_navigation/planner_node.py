@@ -20,9 +20,8 @@ from dharma_navigation.core.planning.session import Action, GoalSession, Planner
 from dharma_navigation.utils import conversions as conv
 from dharma_navigation.utils.clients import AsyncCall, call_and_wait
 from dharma_navigation.utils.pose_wait import wait_for_pose
-from dharma_navigation.utils.startup import run_or_exit
 from dharma_utils.math import Pose2D
-from dharma_utils.ros import LATCHED, SENSOR, DharmaNode
+from dharma_utils.ros import LATCHED, SENSOR, DharmaNode, run_or_exit
 from dharma_utils.ros.time import monotonic
 from dharma_utils.safety import stopping_distance
 
