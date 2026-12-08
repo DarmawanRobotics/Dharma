@@ -29,11 +29,9 @@ class RobotCommands:
         return {ROBOT_COMMAND: self._run} if self.names else {}
 
     def by_name(self, command: Command, handlers) -> Command:
-        """Return robot_command {name} for a listed name sent as the command's own name.
-
-        The handheld app sends a name of the welcome's robot_commands as the command itself
-        ({"name": "stand_up"}); a bridge command of the same name stays the bridge's.
-        """
+        """Return robot_command {name} for a listed name sent as the command's own name."""
+        # the handheld app sends a name of the welcome's robot_commands as the command itself
+        # ({"name": "stand_up"}); a bridge command of the same name stays the bridge's
         if command.name in handlers or command.name not in self.names:
             return command
         return Command(command.id, ROBOT_COMMAND, {'name': command.name})
