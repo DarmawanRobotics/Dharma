@@ -5,6 +5,16 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- A site's charging point: `site/set_charging_point` (`dharma_interfaces/SetChargingPoint`, x,
+  y, yaw in the map frame) stores it in `<site>/charging_point.json`, written atomically with a
+  `.bak`; refused when no site is loaded, while not localized and for non-finite values.
+  `site/status` carries it (`has_charging_point`, `charging_x`, `charging_y`, `charging_yaw`)
+  and the file is followed like `tags.json`: an edit or removal is published within
+  `refresh_sec`, a broken file is a note. A mapping reset archives it with the map. docking_node
+  docks there when the site has no dock tag (the app's `mark_dock` and `dock_start`).
+
 ### Changed
 
 - route_recorder_node takes the robot pose from `localization/pose`, subscribed only while it

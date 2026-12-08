@@ -5,6 +5,11 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- The monitor's docking panel shows, at a charging point, the distance to it, the yaw error and
+  the robot's `charge_state` instead of the dock tag.
+
 ## [0.4.0] - 2026-12-08
 
 ### Changed

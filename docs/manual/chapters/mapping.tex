@@ -12,6 +12,7 @@ teaches routes.
   map.yaml, map.pgm            occupancy map (map_server format)
   map.yaml.bak, map.pgm.bak    the previous map (a loadable pair)
   tags.json                    fiducial poses in the map frame (localization/record_tags)
+  charging_point.json          the charging point: x, y, yaw in the map frame (mark_dock)
   routes/<date>_<time>.csv     taught routes (x, y, yaw_deg, dwell_sec > 0: stop point)
   backup-<time>[-n]/           what a mapping reset archived
 \end{lstlisting}
@@ -23,6 +24,14 @@ directory, fsync, rename; the YAML records the image size and a CRC, so a torn p
 on load and the \code{.bak} pair is used (review \#5). A reset archives the old site into a
 unique \code{backup-<time>[-n]} directory, after all preconditions were checked (review \#13).
 Broken site files are notes in \topic{site/status}, never a crash (review \#7).
+
+The charging point is where \code{docking_node} docks a robot whose own program finds the
+charger (Section~\ref{sec:docking-point}). \topic{site/set_charging_point} stores the robot's
+map pose in \code{charging_point.json}, written atomically with a \code{.bak}; it is refused
+without a loaded site, while localization is not localized and for a non-finite value.
+\topic{site/status} carries it, the file is followed like \code{tags.json} (an edit or a
+removal is published within \param{refresh_sec}, a broken file is a note), and a mapping reset
+archives it with the map, whose frame it belongs to.
 
 \section{Occupancy grid}
 
@@ -104,6 +113,8 @@ killing the node.
   \topic{site/status} & SiteStatus, latched & site, sites, map, mapping, tags, routes, notes \\
   \topic{route/saved} & String & path of a saved route \\
   \topic{site/list}, \topic{site/load} & ListSites, LoadSite & another site resets localization \\
+  \topic{site/set_charging_point} & SetChargingPoint & the site's charging point, while
+    localized \\
   \topic{mapping/start} & StartMapping & \code{reset} archives the old site \\
   \topic{mapping/stop}, \topic{mapping/save} & Trigger & \\
   \topic{route/start}, \topic{route/stop} & Trigger & refused unless \code{LOCALIZED} \\

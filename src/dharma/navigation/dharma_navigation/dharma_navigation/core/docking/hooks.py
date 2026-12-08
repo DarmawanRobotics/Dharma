@@ -1,4 +1,4 @@
-"""Docking's hook phases (engage, charge, confirm; undock); an empty hook group is skipped."""
+"""Docking's hook tickets and phases (engage, charge, confirm; undock); empty groups skipped."""
 
 from __future__ import annotations
 
@@ -7,23 +7,10 @@ from dharma_navigation.core.docking.state import BUSY, D, DockInputs, HookReques
 HOOK_GROUPS = ('engage', 'start_charge', 'stop_charge', 'release')
 
 
-class HookPhases:
-    """Mixin of Docking: the states driven by the robot's Trigger hooks."""
+class HookTickets:
+    """The robot's Trigger hook groups, handed out with a ticket and answered with it."""
 
     answer: tuple[bool, str] | None = None
-
-    def undock(self) -> tuple[bool, str]:
-        """Stop charging, release the dock and back away from it (also after a failure)."""
-        if self.state in BUSY:
-            return False, f'busy ({self.state.name}): cancel first'
-        self.attempt = 0
-        self._go(D.UNDOCKING, 'undocking')
-        if self._has('stop_charge'):
-            self.message = 'undocking: stopping the charge'
-            self._request('stop_charge')
-        else:
-            self._release()
-        return True, 'undocking started'
 
     def on_hooks(self, ticket: int, ok: bool, message: str) -> bool:
         """Take the answer of the hooks handed out with ticket; False when it is too late."""
@@ -32,38 +19,9 @@ class HookPhases:
         self.answer = (bool(ok), message)
         return True
 
-    def _start_on_dock(self):
-        """Stop on the dock (one zero), then call the engage hooks (none: start charging)."""
-        self.zero_once = True
-        if self._has('engage'):
-            self._go(D.ENGAGING, 'on the dock: engaging')
-            self._request('engage')
-        else:
-            self.on_dock = True  # undock first
-            self._start_charge('on the dock: starting the charge')
-
     def _has(self, group: str) -> bool:
         """Return True when the hook group names at least one service."""
         return bool(getattr(self.config.hooks, group))
-
-    def _start_charge(self, message: str):
-        """Call the charge hooks (none: confirm or dock at once)."""
-        if self._has('start_charge'):
-            self._go(D.CHARGING, message)
-            self._request('start_charge')
-        else:
-            self._charge_started()
-
-    def _charge_started(self):
-        """Wait for the battery to report charging, or dock at once when that is not asked."""
-        if self.config.charge.confirm_timeout_sec <= 0.0:
-            self._docked_now('docked (charging not confirmed: confirm_timeout_sec 0)')
-            return
-        message = 'charge started: waiting for the battery to report charging'
-        if self.state is not D.CHARGING:
-            self._go(D.CHARGING, message)
-        self._next_step('confirm')
-        self.message = message
 
     def _request(self, group: str):
         self.ticket += 1
@@ -83,6 +41,52 @@ class HookPhases:
         if not ok:
             self._fail(f'{what} failed: {message or "no reason given"}')
         return ok
+
+
+class HookPhases(HookTickets):
+    """Mixin of Docking: the states driven by the robot's Trigger hooks."""
+
+    def undock(self) -> tuple[bool, str]:
+        """Stop charging, release the dock and back away from it (also after a failure)."""
+        if self.state in BUSY:
+            return False, f'busy ({self.state.name}): cancel first'
+        self.attempt = 0
+        self._go(D.UNDOCKING, 'undocking')
+        if self._has('stop_charge'):
+            self.message = 'undocking: stopping the charge'
+            self._request('stop_charge')
+        else:
+            self._release()
+        return True, 'undocking started'
+
+    def _start_on_dock(self):
+        """Stop on the dock (one zero), then call the engage hooks (none: start charging)."""
+        self.zero_once = True
+        if self._has('engage'):
+            self._go(D.ENGAGING, 'on the dock: engaging')
+            self._request('engage')
+        else:
+            self.on_dock = True  # undock first
+            self._start_charge('on the dock: starting the charge')
+
+    def _start_charge(self, message: str):
+        """Call the charge hooks (none: confirm or dock at once)."""
+        if self._has('start_charge'):
+            self._go(D.CHARGING, message)
+            self._request('start_charge')
+        else:
+            self._charge_started()
+
+    def _charge_started(self):
+        """Wait for the battery to report charging, or dock at once when that is not asked."""
+        if self.config.charge.confirm_timeout_sec <= 0.0:
+            self._docked_now('docked (charging not confirmed: confirm_timeout_sec 0)')
+            return
+        message = 'charge started: waiting for the battery to report charging'
+        if self.state is not D.CHARGING:
+            self._go(D.CHARGING, message)
+        self._next_step('confirm')
+        self.message = message
 
     def _hook_phases(self, inputs: DockInputs, dt: float):
         """Run one tick of ENGAGING, CHARGING, DOCKED or the hook steps of UNDOCKING."""

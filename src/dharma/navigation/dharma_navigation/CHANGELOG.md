@@ -8,8 +8,39 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
 
 ## [Unreleased]
 
+### Added
+
+- Docking at a charging point (`docking_node`). A site may hold a charging point, a map pose
+  stored by the app's `mark_dock` (site manager `site/set_charging_point`). `docking/dock` then
+  drives there with the normal navigation and its safety (`planner/go_to` on a site with a map,
+  else straight legs through the follower, the last one onto the point along its heading),
+  turns in place to the point's heading within `charging_point.yaw_tolerance_deg`, runs the
+  `hooks.start_charge` services (S10: `/s10/dock`) and then leaves the robot alone, sending no
+  command at all, until the driver's `charge_state` reports `charging` (DOCKED; a battery that
+  reports charging or full decides only without a `charge_state`). Without a `start_charge`
+  hook the robot is docked once aligned. `docking/undock` runs `hooks.stop_charge` and waits,
+  without moving the robot, until `charge_state` is `idle` (`charging_point.undock_distance`
+  can back away afterwards; default 0); it is not refused for the e-stop, which does not stop
+  the robot's own program, and without `stop_charge` hooks and a `charge_state` (the M20) it is
+  undocked at once. `docking/cancel` stops going and aligning, never the robot's charging
+  program. A program started outside Dharma (or before a restart) is followed, and so is one
+  that `charge_state` shows running after a failed answer of the hooks. New states `GOING`,
+  `ALIGNING`, `PROGRAM`; new parameters `mode` (`auto`: the dock tag when the site declares one,
+  else the charging point; `tag`; `charging_point`), `status_hz`, `charge.state_topic` and
+  `charging_point.*`; `DockingStatus` reports `mode` and `charge_state`.
+
 ### Changed
 
+- `docking_node` publishes `docking/status` on a change and at `status_hz` (2 Hz, at least
+  0.5 Hz) while it does not drive, instead of every 50 ms tick; while it drives, every tick as
+  before.
+- The tag docking, beside the charging point: `docking/dock` refuses with
+  `busy (tag docking <STATE>): dock_cancel first` and `docked (tag docking): dock_stop first`
+  (were `busy (<STATE>): cancel first` and `on the dock: undock first`); a robot profile change
+  stops a docking only while it moves the robot, so a DOCKED tag docking stays DOCKED (it was
+  rebuilt, IDLE); a tick that raises publishes a zero only while docking moves the robot; TF is
+  not read while the tag docking is IDLE, so its `docking/status` reports `tag_visible` false
+  and `tag_age` inf then (FAILED still reports the tag).
 - path_follower_node and planner_node read `perception/safety_scan`, obstacle_avoidance_node
   `perception/sector_scan`, with `SENSOR_LATEST` (a queue of one, was five): a callback that
   falls behind takes the newest scan next.

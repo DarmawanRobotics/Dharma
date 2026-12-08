@@ -10,6 +10,7 @@ from nav_msgs.msg import OccupancyGrid
 import pytest
 import rclpy
 from rclpy.expand_topic_name import expand_topic_name
+from rclpy.parameter import Parameter
 from ros_rig import measured_robot, spin
 from test_planner_node import room_map
 
@@ -25,6 +26,8 @@ from dharma_utils.testing import wait_for
 
 NS = '/robot1'
 GLOBAL = {'/tf', '/tf_static', '/rosout', '/parameter_events'}
+# A namespaced robot's driver runs under its namespace too: docking_node reads its charge_state.
+DRIVER = [Parameter('robot.driver.namespace', value=f'{NS.strip("/")}/robot')]
 NODES = [PlannerNode, PathFollowerNode, PathLoaderNode, ObstacleAvoidanceNode, DockingNode]
 
 
@@ -43,7 +46,7 @@ def _resolved(node, entity, resolved: str, given: str) -> str:
 
 @pytest.mark.parametrize('kind', NODES, ids=lambda k: k.__name__)
 def test_every_name_resolves_under_the_namespace(ros, kind):
-    node = kind(namespace=NS, parameter_overrides=measured_robot())
+    node = kind(namespace=NS, parameter_overrides=measured_robot() + DRIVER)
     try:
         opened = names(node) - GLOBAL
         assert opened, 'no topics or services found'

@@ -54,20 +54,25 @@
 \code{BACKING_OFF} = 5 & \code{uint8} & moving away from the dock before another attempt \\
 \code{ENGAGING} = 6 & \code{uint8} & the engage hooks run (the robot couples with the dock) \\
 \code{CHARGING} = 7 & \code{uint8} & the start-charge hooks run, then, only when a charge confirmation \\
-\code{DOCKED} = 8 & \code{uint8} & on the dock \\
+\code{DOCKED} = 8 & \code{uint8} & on the dock (charging\_\allowbreak{}point: the robot's program docked it, or, \\
 \code{UNDOCKING} = 9 & \code{uint8} & stop-charge and release hooks, then backing away from the dock \\
 \code{FAILED} = 10 & \code{uint8} &  \\
+\code{GOING} = 11 & \code{uint8} & charging point: navigation drives to it (planner or straight legs) \\
+\code{ALIGNING} = 12 & \code{uint8} & charging point: settling, then turning in place to its heading \\
+\code{PROGRAM} = 13 & \code{uint8} & charging point: the robot's own charging program runs; Dharma sends \\
 \multicolumn{3}{@{}l}{\emph{fields}} \\
-\code{header} & \code{std_msgs/Header} &  \\
+\code{header} & \code{std_msgs/Header} & frame: odom in tag mode, map in charging\_\allowbreak{}point mode \\
 \code{state} & \code{uint8} &  \\
-\code{pause_reasons} & \code{string[]} & disarmed (the control mux has not armed navigation yet) \\
+\code{mode} & \code{string} & tag | charging\_\allowbreak{}point (the last docking; '' none yet) \\
+\code{pause_reasons} & \code{string[]} & disarmed (the control mux has not armed docking yet); charging point, \\
 \code{tag_visible} & \code{bool} & a fresh detection of the dock tag \\
 \code{tag_age} & \code{float32} & s since the last detection (inf: never) \\
-\code{remaining} & \code{float32} & m still to move toward the dock (goal frame) \\
-\code{lateral} & \code{float32} & m, robot beside the approach line (+left of the line) \\
-\code{yaw_error} & \code{float32} & rad, robot heading minus the goal heading \\
-\code{attempt} & \code{uint32} & 1 for the first approach, +1 for every retry \\
-\code{charging} & \code{bool} & the battery reports charging (or full) \\
+\code{remaining} & \code{float32} & m still to move toward the dock (goal frame); charging point: the \\
+\code{lateral} & \code{float32} & m, robot beside the approach line (+left of the line); charging \\
+\code{yaw_error} & \code{float32} & rad, robot heading minus the goal heading (charging point: its yaw) \\
+\code{attempt} & \code{uint32} & 1 for the first approach, +1 for every retry (tag mode) \\
+\code{charging} & \code{bool} & the robot charges: charge\_\allowbreak{}state charging, else the battery's status \\
+\code{charge_state} & \code{string} & the driver's charge\_\allowbreak{}state (Driver Contract): idle, docking, charging, \\
 \code{message} & \code{string} &  \\
 \bottomrule
 \end{tabularx}
@@ -222,6 +227,10 @@
 \code{mapping} & \code{bool} & a mapping session is running \\
 \code{tags} & \code{uint32} & recorded fiducials \\
 \code{routes} & \code{uint32} & taught routes \\
+\code{has_charging_point} & \code{bool} & the site's charging\_\allowbreak{}point.json (site/set\_\allowbreak{}charging\_\allowbreak{}point) \\
+\code{charging_x} & \code{float64} & m, map frame \\
+\code{charging_y} & \code{float64} & m \\
+\code{charging_yaw} & \code{float64} & rad \\
 \code{message} & \code{string} &  \\
 \bottomrule
 \end{tabularx}
@@ -399,6 +408,20 @@
 \code{message} & \code{string} &  \\
 \code{waypoints} & \code{Waypoint[]} &  \\
 \code{length} & \code{float32} & m \\
+\bottomrule
+\end{tabularx}
+\end{small}
+\subsection*{\texorpdfstring{\code{SetChargingPoint}}{SetChargingPoint} (srv)}
+\begin{small}
+\begin{tabularx}{\textwidth}{@{}p{0.25\textwidth}p{0.25\textwidth}X@{}}
+\toprule
+\multicolumn{3}{@{}l}{\emph{request}} \\
+\code{x} & \code{float64} & m, map frame \\
+\code{y} & \code{float64} & m \\
+\code{yaw} & \code{float64} & rad \\
+\multicolumn{3}{@{}l}{\emph{response}} \\
+\code{success} & \code{bool} &  \\
+\code{message} & \code{string} &  \\
 \bottomrule
 \end{tabularx}
 \end{small}

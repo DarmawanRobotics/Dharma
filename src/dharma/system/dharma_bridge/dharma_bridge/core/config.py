@@ -265,6 +265,23 @@ class LidarConfig:
 
 
 @dataclass(frozen=True)
+class DockingConfig:
+    """The docking commands: docking_node's status and the pose mark_dock stores."""
+
+    status_timeout_sec: float = param(
+        3.0,
+        min=0.5,
+        max=60.0,
+        unit='s',
+        live=False,
+        doc='state.docking is left out when docking/status is older',
+    )
+    pose_max_age_sec: float = param(
+        1.0, min=0.05, max=10.0, unit='s', live=False, doc='mark_dock refuses an older map pose'
+    )
+
+
+@dataclass(frozen=True)
 class BridgeConfig:
     """Everything bridge_node declares (besides the shared robot.* profile)."""
 
@@ -274,3 +291,4 @@ class BridgeConfig:
     commands: CommandConfig = nested(CommandConfig)
     video: VideoConfig = nested(VideoConfig)
     lidar: LidarConfig = nested(LidarConfig)
+    docking: DockingConfig = nested(DockingConfig)

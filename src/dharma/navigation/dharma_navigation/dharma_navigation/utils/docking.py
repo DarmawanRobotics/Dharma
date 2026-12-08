@@ -49,6 +49,8 @@ def status_msg(report: DockReport, frame: str, stamp) -> DockingStatus:
         yaw_error=float(e.yaw),
         attempt=int(report.attempt),
         charging=bool(report.charging),
+        mode=report.mode,
+        charge_state=report.charge_state,
         message=report.message,
     )
     msg.header.frame_id, msg.header.stamp = frame, stamp
