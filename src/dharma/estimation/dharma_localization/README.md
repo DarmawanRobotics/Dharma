@@ -25,14 +25,14 @@ so no parameter names it and a robot may have several cameras; `base_link → ca
 the URDF (static). A tag frame only published on `/tf_static` is not a detection.
 
 ```
-map → odom → camera_init → body → base_link
+map → odom → lio_odom_frame → lio_body_frame → base_link   (FAST-LIO: camera_init, body)
 ```
 
 ## Node
 
 `localization_node` bridges the LiDAR-inertial odometry into this tree with two static
-transforms: `odom → camera_init = L · T_base_imu` and `body → base_link = T_base_imu⁻¹`, where
-`T_base_imu` comes from the URDF and `L` is the roll and pitch of the base at the odometry start,
+transforms: `odom → lio_odom_frame = L · T_base_imu` and
+`lio_body_frame → base_link = T_base_imu⁻¹`, where `T_base_imu` comes from the URDF and `L` is the roll and pitch of the base at the odometry start,
 measured by the IMU while standing still. So `odom` is **gravity-aligned** (z up, x the start
 heading) and starts at `base_link`. Each IMU sample is turned into the axes of `imu_frame` by the
 static TF from its header frame, so an IMU mounted in any orientation levels; a sample whose frame
