@@ -7,6 +7,7 @@ import math
 
 from dharma_bridge.core.charge import charge_task
 from dharma_bridge.core.docking import DockingView, docking_fields
+from dharma_bridge.core.sites import SiteView, site_fields
 
 FIELD_WORDS = {'blind': 'stale'}  # the app has no word for a blind field: show it as no scan
 LOAD_FIGURES = ('cpu', 'gpu', 'ram', 'ram_used', 'ram_total', 'temp')  # SystemLoad of the app
@@ -109,6 +110,7 @@ class Snapshot:
     speed: Speed | None = None
     trip: Trip | None = None
     recording: bool = False
+    site: SiteView | None = None  # the active site and its mapping; None: no sites
     issues: tuple = ()  # the bridge's own problems, e.g. a stale control status
     control_stale: bool = False  # control/status older than drive.status_timeout_sec
     load: Load | None = None  # the robot computer; None while not sampled
@@ -197,6 +199,8 @@ def state_json(snap: Snapshot) -> dict:
     state.update(nav=nav_word(nav) if nav else 'NAV_INACTIVE', nav_msg=nav.message if nav else '')
     loc = snap.localization or LocalizationView('none', '')
     state['localization'] = localization_word(loc)
+    if snap.site is not None:
+        state.update(site_fields(snap.site))
     if snap.pose is not None and all(known(v) for v in snap.pose):
         state['pose'] = [round(float(v), 3) for v in snap.pose]
     if snap.battery is not None:

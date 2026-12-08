@@ -128,3 +128,50 @@ ros2 service call /site/load dharma_interfaces/srv/LoadSite "{site: lobby}"   # 
 
 `site/status` reports the site, whether it has a map, the number of tags and routes, and notes
 about broken files (never a crash).
+
+## From the app
+
+DharmaController does all of this on its **Sites & routes** page, with a bridge that offers
+`list_sites` ([dharma_bridge](../../src/dharma/system/dharma_bridge/README.md#sites) has the
+commands and their answers). Every site is listed with its routes, whether it has a map and a
+charging point; the active site comes first. One site per mall: a route belongs to the site it
+was taught in.
+
+- **Add a site.** Give it a name (`a-z`, `0-9`, `_` and `-`, up to 48) and start mapping
+  (`mapping_start`): the new site becomes the active site and is mapped from where the robot
+  stands. Drive slowly through the whole site in REMOTE; the drive screen shows the mapped area
+  and the scans. Save on the way (`mapping_save`) and finish with a save (`mapping_stop`);
+  stopping without a save loses the map since the last save. Then record the tags and teach the
+  routes, as above.
+- **Switch sites.** Use another site (`load_site`): localization restarts with its map, tags and
+  charging point. The app asks whether the robot was switched on at the site's start point. On
+  a site without tags that localizes from where the robot boots (the S10's
+  `assume_start_origin`), answer yes only when it was: the robot is then localized there
+  (`localization/assume_origin`). Otherwise localize from a tag. The route the robot holds is of
+  the old site (or a docking path): Start and Resume are refused
+  (`the loaded route is not of <site>: load one of its routes first`) until a route of the new
+  site is loaded, also when you come back to a site you used before, and after mapping a site
+  again from the start.
+- **Continue or redo a map.** The active site's map can be continued (on the S10 only in the
+  same run), or mapped again from the start: that archives the map, the tags, the charging point
+  and all the routes of the site into `backup-<time>/`, and its routes are taught again.
+- **Rename or delete** a site that is not the active one. A deleted site moves into the robot's
+  trash, `<sites_dir>/.deleted/<site>` (`<site>-1`, `<site>-2`, ... when the name is taken): the
+  app never lists it again and cannot bring it back.
+- **Routes of another site** can be looked at (the list and a preview), but not loaded, renamed
+  or deleted: use that site first.
+
+To restore a deleted site, move it back by hand on the robot computer, under a name no site has:
+
+```bash
+mv ~/dharma/map/.deleted/lobby ~/dharma/map/lobby
+```
+
+The robot refuses to switch, map, rename or delete a site while it is busy, and says why in one
+line: a route runs or is paused, a route is being recorded, it docks (from setting off to the
+charging point until it has left the dock again, on the dock too) or its charge task runs, a
+site is being mapped, another site change runs, or tags are being recorded. Finish or stop that
+first. STOP (the e-stop) and driving in REMOTE are never blocked, nor are saving and stopping a
+map; not being localized blocks nothing. While a site change runs, routes are neither loaded,
+renamed nor deleted. If the connection drops in the middle of a site change, the robot finishes
+it; the next site change is possible as soon as it has ended.
