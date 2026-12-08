@@ -14,8 +14,8 @@ class CloudError(ValueError):
     """The message is not a usable xyz cloud."""
 
 
-def read_xyz(msg: PointCloud2) -> np.ndarray:
-    """Return the finite points of a PointCloud2 as (N, 3) float32."""
+def read_xyz(msg: PointCloud2, drop_zero: bool = False) -> np.ndarray:
+    """Return the finite points of a PointCloud2 as (N, 3) float32 (drop_zero: no 0, 0, 0)."""
     fields = {f.name: f for f in msg.fields}
     if not all(k in fields for k in 'xyz'):
         raise CloudError('cloud has no x, y, z fields')
@@ -30,6 +30,36 @@ def read_xyz(msg: PointCloud2) -> np.ndarray:
         raise CloudError('x, y or z lies outside the point')
     if row < msg.width * step or len(msg.data) < row * (msg.height - 1) + msg.width * step:
         raise CloudError(f'cloud data too short: {len(msg.data)} bytes for {n} points')
+    if _packed_xyz(msg, fields):
+        xyz = _xyz_view(msg.data, n, step)  # no copy of the message data
+    else:
+        xyz = _xyz_gathered(msg, fields, scalar)
+    keep = np.isfinite(xyz).all(axis=1)
+    if drop_zero:
+        keep &= (xyz != 0.0).any(axis=1)
+    return xyz[keep].astype(np.float32, copy=False)  # the one copy of the points
+
+
+def _packed_xyz(msg: PointCloud2, fields: dict) -> bool:
+    """Return True for little-endian float32 x, y, z at 0, 4, 8 with no gap between rows."""
+    layout = tuple((fields[k].datatype, fields[k].offset) for k in 'xyz')
+    float32 = PointField.FLOAT32
+    return (
+        layout == ((float32, 0), (float32, 4), (float32, 8))
+        and not msg.is_bigendian
+        and (msg.height == 1 or msg.row_step == msg.width * msg.point_step)
+    )
+
+
+def _xyz_view(data, n: int, step: int) -> np.ndarray:
+    """Return the first 12 bytes of n points step bytes apart as an (n, 3) float32 view."""
+    raw = np.frombuffer(data, dtype=np.uint8)
+    return np.ndarray((n, 3), dtype='<f4', buffer=raw, strides=(step, 4))
+
+
+def _xyz_gathered(msg: PointCloud2, fields: dict, scalar: np.dtype) -> np.ndarray:
+    """Return x, y, z of any layout as an (N, 3) float32 copy (row padding left out)."""
+    n, step, row = msg.width * msg.height, msg.point_step, msg.row_step
     raw = np.frombuffer(bytes(msg.data), dtype=np.uint8)
     if row != msg.width * step:
         raw = np.concatenate(
@@ -44,8 +74,7 @@ def read_xyz(msg: PointCloud2) -> np.ndarray:
         }
     )
     cloud = np.frombuffer(raw[: n * step].tobytes(), dtype=point, count=n)
-    xyz = np.column_stack((cloud['x'], cloud['y'], cloud['z'])).astype(np.float32)
-    return xyz[np.isfinite(xyz).all(axis=1)]
+    return np.column_stack((cloud['x'], cloud['y'], cloud['z'])).astype(np.float32)
 
 
 def xyz_cloud(header, points: np.ndarray) -> PointCloud2:

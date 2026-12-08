@@ -62,8 +62,15 @@ class SectorLayout:
 
 def kth_ranges(layout: SectorLayout, xy: np.ndarray, k: int = 1) -> np.ndarray:
     """Return the k-th nearest range per sector; range_max with fewer than k points."""
-    ranges = layout.free()
     _, idx, r = layout.locate(xy)
+    return kth_ranges_located(layout, idx, r, k)
+
+
+def kth_ranges_located(
+    layout: SectorLayout, idx: np.ndarray, r: np.ndarray, k: int = 1
+) -> np.ndarray:
+    """Return kth_ranges of points layout.locate() already placed (sector index, range)."""
+    ranges = layout.free()
     if r.size < k:
         return ranges
     if k in (1, 2):  # no sort: ten times faster on a dense cloud (98k points, RK3588)

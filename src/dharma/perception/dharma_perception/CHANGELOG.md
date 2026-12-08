@@ -27,6 +27,12 @@ follow [SemVer](https://semver.org).
   was five): a cloud that takes longer than the scan period is followed by the newest one, never
   by an older one from the queue. On the S10 Pro the queued clouds made safety scans reach the mux
   0.5 to 0.68 s old (its `scan_max_age_sec` is 0.5) and the field went STALE.
+- lidar_sector_node gives the same scans, bit for bit, for less CPU per cloud: the PointCloud2
+  input reads the points without copying the message (`read_xyz(drop_zero=True)`), the self
+  filter runs once per cloud instead of twice, and the safety scan places the obstacle points in
+  their sectors once for the k-point confirmation and the ranges (`kth_ranges_located`). On an
+  x86 PC (Core Ultra 9 285K) the S10's cloud is read in 1.8 instead of 4.1 ms and a
+  98,000-point cloud takes 18 instead of 22 ms in the pipeline (default parameters).
 
 ## [0.4.0] - 2026-12-08
 

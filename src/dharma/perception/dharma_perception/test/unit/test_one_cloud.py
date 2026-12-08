@@ -7,13 +7,16 @@ import importlib.util
 import math
 
 import numpy as np
+import pytest
 
-from dharma_perception.core.config import DepthConfig, PerceptionConfig
+from dharma_perception.core import filtering, stage
+from dharma_perception.core.config import DepthConfig, PerceptionConfig, SafetyConfig
 from dharma_perception.core.depth import DepthCloud, View
 from dharma_perception.core.filtering import Obstacles
 from dharma_perception.core.memory import ObstacleMemory
 from dharma_perception.core.pipeline import Frame, SectorPipeline
-from dharma_utils.math import Pose2D, make_transform
+from dharma_perception.core.sectors import kth_ranges
+from dharma_utils.math import Pose2D, default_rng, make_transform, quat_from_rpy
 from dharma_utils.robot import RobotProfile
 
 ROBOT = RobotProfile(base_height=0.35)
@@ -80,3 +83,49 @@ def test_there_is_no_merge_of_several_clouds():
     hidden = ObstacleMemory.hidden.__code__
     assert hidden.co_varnames[: hidden.co_argcount][-1] == 'view'
     assert 'Sequence' not in str(ObstacleMemory.hidden.__annotations__.get('view'))
+
+
+class TwoPassPipeline(SectorPipeline):
+    """The pipeline before the single locate and self mask: the reference of the dense test."""
+
+    def _safety(self, obstacles: Obstacles):
+        k = self.config.safety.k
+        rows, idx, _ = self.safety.locate(obstacles.xy)
+        counts = np.bincount(idx, minlength=self.safety.num_sectors)
+        keep = rows[counts[idx] >= k]
+        confirmed = Obstacles(obstacles.xy[keep], obstacles.height[keep])
+        return kth_ranges(self.safety, obstacles.xy, k), confirmed
+
+
+def dense_cloud(seed: int, n: int = 98000) -> np.ndarray:
+    """An S10-sized cloud (sensor frame): room, clutter, floor and returns off the robot's legs."""
+    rng = default_rng(seed)
+    a = rng.uniform(-math.pi, math.pi, n)
+    r = np.where(rng.random(n) < 0.15, rng.uniform(0.05, 0.6, n), rng.uniform(0.6, 9.0, n))
+    z = rng.uniform(-0.6, 1.2, n)
+    return np.column_stack((r * np.cos(a), r * np.sin(a), z))
+
+
+@pytest.mark.parametrize('k', [1, 2, 3])
+def test_a_dense_cloud_gives_the_scans_of_the_two_pass_pipeline(monkeypatch, k):
+    """One locate and one self mask per cloud: every scan, point and memory as with two."""
+    config = PerceptionConfig(safety=SafetyConfig(k=k))
+    tilt = make_transform(quat=quat_from_rpy(0.02, -0.03, 0.0))[:3, :3]
+    clouds = [
+        Frame(dense_cloud(i), MOUNT, 0.1 * i, tilt, Pose2D(0.1 * i, 0.0, 0.0)) for i in range(3)
+    ]
+    pipeline = SectorPipeline(config, ROBOT)
+    now = [pipeline.process(f) for f in clouds]
+
+    def two_masks(*args, masked=False):
+        return filtering.obstacle_points(*args)  # the footprint test a second time, as before
+
+    monkeypatch.setattr(stage, 'obstacle_points', two_masks)
+    before = TwoPassPipeline(config, ROBOT)
+    then = [before.process(f) for f in clouds]
+    for new, old in zip(now, then):
+        assert not new.blocked_reason and len(new.obstacles.xy) > 10000
+        for name in ('front', 'safety', 'remembered', 'depth'):
+            assert np.array_equal(getattr(new, name), getattr(old, name)), name
+        assert np.array_equal(new.obstacles.xy, old.obstacles.xy)
+        assert np.array_equal(new.obstacles.height, old.obstacles.height)

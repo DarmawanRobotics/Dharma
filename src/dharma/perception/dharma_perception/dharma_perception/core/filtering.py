@@ -68,10 +68,12 @@ def obstacle_points(
     base_height: float,
     config,
     tilt: np.ndarray | None,
+    masked: bool = False,
 ) -> Obstacles:
     """Return the points that can block the robot, leveled and within the height band."""
     points = np.asarray(points, dtype=float).reshape(-1, 3)
-    points = points[~self_mask(points, footprint, config.self_margin)]
+    if not masked:  # masked: self_mask with this footprint and config.self_margin already ran
+        points = points[~self_mask(points, footprint, config.self_margin)]
     xy, height, keep = in_band(points, base_height, config, tilt)
     return Obstacles(xy[keep], height[keep])
 

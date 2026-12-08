@@ -15,7 +15,7 @@ from dharma_perception.core.filtering import (
     self_mask,
     tilt_rotation,
 )
-from dharma_utils.math import make_transform, quat_from_rpy
+from dharma_utils.math import default_rng, make_transform, quat_from_rpy
 from dharma_utils.robot import Footprint
 
 FOOT = Footprint(front=0.4, rear=0.4, half_width=0.28)
@@ -116,3 +116,21 @@ def test_nested_validation_runs_through_build():
     with pytest.raises(ConfigError, match=r'safety\.range_min'):
         build(PerceptionConfig, {**lidar, 'safety.range_min': 5.0})
     assert build(PerceptionConfig, lidar).safety.num_sectors == 72
+
+
+@pytest.mark.parametrize('ground', [False, True])
+def test_points_masked_once_give_the_obstacles_of_a_second_mask(ground):
+    """filter_cloud self-masks first: masked=True skips the same footprint test, same result."""
+    rng = default_rng(31)
+    points = np.column_stack((rng.uniform(-3.0, 3.0, (8000, 2)), rng.uniform(-0.5, 1.0, 8000)))
+    config = FilterConfig(ground_segmentation=ground)
+    off = points[~self_mask(points, FOOT, config.self_margin)]
+    tilt = tilt_rotation(tilt_of_body(math.radians(2.0), math.radians(-1.0), yaw=0.4))
+    for t in (None, tilt):
+        once = obstacle_points(off, FOOT, BASE_HEIGHT, config, t, masked=True)
+        twice = obstacle_points(off, FOOT, BASE_HEIGHT, config, t)
+        assert len(once.xy) > 1000
+        assert np.array_equal(once.xy, twice.xy) and np.array_equal(once.height, twice.height)
+    flat = obstacle_points(off, FOOT, BASE_HEIGHT, config, None, masked=True)
+    on_body = obstacle_points(points, FOOT, BASE_HEIGHT, config, None, masked=True)
+    assert len(on_body.xy) > len(flat.xy)  # masked=True trusts the caller: no footprint test

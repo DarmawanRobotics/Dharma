@@ -64,8 +64,10 @@ def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) ->
         return replace(unusable, reason=f'LiDAR blind: {blind.reason}')
     if config.filter.level_source == 'tf' and frame.tilt is None:
         return replace(unusable, reason=NO_TILT)
+    # on_robot is self_mask of the same footprint and margin: obstacle_points need not run it
+    off = base[~on_robot]
     obstacles = obstacle_points(
-        base[~on_robot], robot.footprint, robot.base_height, config.filter, frame.tilt
+        off, robot.footprint, robot.base_height, config.filter, frame.tilt, masked=True
     )
     return Filtered(obstacles, frame.stamp, frame.odom_base, view)
 

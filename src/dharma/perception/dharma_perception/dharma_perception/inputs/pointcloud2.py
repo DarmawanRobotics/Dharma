@@ -19,10 +19,9 @@ class PointCloud2Input(InputAdapter):
 
     def read(self, msg: PointCloud2) -> Cloud:
         """Return frame, stamp and points of the cloud; raise InputError for a bad layout."""
+        # Organised clouds fill missing returns with 0, 0, 0: a point at the mount, not an echo.
         try:
-            xyz = read_xyz(msg)
+            xyz = read_xyz(msg, drop_zero=True)
         except CloudError as error:
             raise InputError(str(error)) from error
-        # Organised clouds fill missing returns with 0, 0, 0: a point at the mount, not an echo.
-        xyz = xyz[(xyz != 0.0).any(axis=1)]
         return Cloud(msg.header.frame_id, to_sec(msg.header.stamp), xyz)

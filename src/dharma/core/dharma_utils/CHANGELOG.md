@@ -34,6 +34,12 @@ versions follow [SemVer](https://semver.org).
 - `run()` wakes the executor once a second to see a stop signal (`WAKE_UP_SEC` 1.0, was 0.1): an
   idle node spun ten empty rounds a second. A node with nothing due stops up to a second after
   SIGINT or SIGTERM (ros2 launch waits 5 s).
+- `ros.pointcloud.read_xyz` reads a little-endian float32 cloud with x, y and z at bytes 0, 4
+  and 8 (the S10's LiDAR, most drivers) through a strided view of the message instead of two
+  copies of every byte: 1.8 instead of 4.1 ms for the S10's 91,140 points of 26 bytes on an
+  x86 PC (Core Ultra 9 285K).
+  `read_xyz(msg, drop_zero=True)` drops the 0, 0, 0 points of an organised cloud in the same
+  pass. Other layouts take the general path; both give the same points, bit for bit.
 - `TfCache.edge_ages` parses the TF buffer with libyaml (`CSafeLoader`) when PyYAML has it: the
   pure-Python loader cost most of a core at 10 Hz on an ARM robot computer.
 - A TF listener keeps the newest `TF_DEPTH` (10) messages of `/tf` (was 100): one that falls
