@@ -201,9 +201,8 @@ with core isolation for the estimator help further.
 \label{sec:timesync}
 
 Every stamp of the stack must come from one clock: the LiDAR's points, the IMU, the camera, the
-odometry, TF and the events a product sends to its server. The template's
-\code{scripts/timesync.sh} (also \texttt{scripts/setup.sh install timesync ptp}, copied into the
-products) sets it up on the robot computer:
+odometry, TF and the events a product sends to its server. The hub's
+\code{scripts/timesync.sh} (also \texttt{scripts/setup.sh install timesync ptp}) sets it up on the robot computer:
 \begin{description}
   \item[\code{timesync}] chrony replaces systemd-timesyncd. The system clock follows
     \code{TIME_SERVERS} (empty: the distribution's pool) and serves the robot's other computers in
@@ -220,7 +219,7 @@ products) sets it up on the robot computer:
 \end{description}
 \texttt{scripts/timesync.sh check} reports the offset to the time source (at most
 \code{TIME_MAX_OFFSET}, 50~ms) and whether the PTP master runs; in a container both are the host's
-job. The template's \code{config/stack.yaml} turns on the \code{clock:ntp} check on the robot
+job. The example config folder's \code{stack.yaml} turns on the \code{clock:ntp} check on the robot
 (\pkg{dharma_sim}'s \code{config/stack.yaml} keeps it off), and a LiDAR still on its own clock shows as a sensor stamp in the
 future or a steady TF delay (above). A product that sends events to a server measures the
 remaining offset to the server's clock the NTP way, $\theta = \tfrac{1}{2}\big((t_1 - t_0) + (t_2 -

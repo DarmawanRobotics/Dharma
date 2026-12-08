@@ -15,7 +15,7 @@ Dharma is organised in layers (Fig.~\ref{fig:layers}); each depends only on the 
 on the base packages.
 
 \begin{description}
-  \item[Robot adapter] (product). The driver bridge (velocity command in, robot odometry and
+  \item[Robot adapter] (the robot's config folder and vendor packages). The driver bridge (velocity command in, robot odometry and
     battery out), the URDF with the sensor mounts, and the robot profile. A hardware e-stop and,
     where required, a safety-rated scanner act on the drive directly (channel~1,
     Section~\ref{sec:two-channel}).
@@ -143,7 +143,7 @@ Each package has one launch file (\code{launch/<pkg>.launch.py}) with the argume
 \code{params_file}, \code{robot_params}, \code{use_sim_time} and \code{log_level}; parameters
 are applied as \texttt{[package defaults, robot\_params, params\_file, non-empty overrides]}, so an
 empty argument never overrides a value from a file. No package launch file includes another
-one: the product bringup (generated from the template's \code{robot_bringup}) composes them.
+one: \pkg{dharma_bringup} composes them for a robot config folder (\code{config:=<folder>}).
 Nodes that can plausibly crash set \code{respawn=True}; the robot driver must stop on its own
 command timeout meanwhile. Foxy's launch cannot respawn: there a crashed node stays down and the
 health monitor reports it. Foxy also applies a node's own section of a parameter file after

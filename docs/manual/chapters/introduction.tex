@@ -50,7 +50,7 @@ maintainability). The main changes:
 \section{Conventions of this manual}
 
 Frames, topics, services and parameters are set in \code{typewriter}. Topic names are
-relative: a product namespaces the robot driver (\code{/<ns>/cmd_vel}). Units are SI; angles
+relative: the robot profile namespaces the robot driver (\code{/<ns>/cmd_vel}). Units are SI; angles
 are radians internally and degrees only in human-facing configuration (parameter names end in
 \code{_deg}). A transform $\T{a}{b}$ is the pose of frame $b$ in frame $a$, i.e.\ the TF edge
 $a \to b$; it maps points from $b$ to $a$. This edition describes the 0.2.0 code of every
@@ -63,8 +63,8 @@ repository; the parameter and interface tables are generated from it
   \centering
   \includegraphics[width=\textwidth]{repos}
   \caption{Repositories and their dependencies. Every package depends only on
-    \pkg{dharma_utils} and \pkg{dharma_interfaces}; the Dharma template repository composes
-    them, and a product is generated from the template.}
+    \pkg{dharma_utils} and \pkg{dharma_interfaces}; a robot builds the hub at a release tag and
+    launches it with its config folder from \code{dharma_robots}.}
   \label{fig:repos}
 \end{figure}
 

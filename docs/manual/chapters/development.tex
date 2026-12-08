@@ -25,8 +25,8 @@
     to core types (numpy arrays, \code{Pose2D}, dataclasses) at the edge.
   \item Modules have at most 300 lines (tests 400), one class per algorithm. Families are OOP: an
     abstract base class in \code{base.py}, one implementation per file, a
-    \code{dharma_utils.plugins.Registry} in \code{__init__.py}, open to entry points so a product
-    adds an implementation without forking.
+    \code{dharma_utils.plugins.Registry} in \code{__init__.py}, open to entry points so an outside
+    package adds an implementation without forking.
   \item Nodes subclass \code{dharma_utils.ros.DharmaNode} and start with \code{run(MyNode)}:
     \code{declare_config}, \code{declare_robot}, \code{self.log}, \code{self.tf} (with per-edge
     ages), \code{self.every()} (exception-guarded timers), shutdown hooks.
@@ -39,7 +39,7 @@
 \label{sec:plugin-example}
 
 Algorithm families are open to other packages through Python entry points
-(\code{dharma_utils.plugins.Registry}): a product adds an implementation without forking.
+(\code{dharma_utils.plugins.Registry}): an outside package adds an implementation without forking.
 
 \begin{center}
 \begin{tabularx}{\textwidth}{@{}lllX@{}}
@@ -171,7 +171,7 @@ def test_converges_onto_a_straight_route():
     assert abs(pose.y) < 0.05 and pose.x > 3.0
 \end{lstlisting}
 
-Build it next to the stack and select it in the product's parameter file:
+Build it next to the stack and select it in the \code{stack.yaml} of the robot's config folder:
 \begin{lstlisting}
 colcon build --packages-select acme_controllers
 colcon test --packages-select acme_controllers && colcon test-result --verbose
@@ -255,7 +255,7 @@ colcon test-result --verbose
 \end{figure}
 
 The stack lives in the hub under \code{src/dharma}, so one \code{.github/workflows/ci.yml} covers
-every package (Fig.~\ref{fig:ci}); a product made from the template runs the same file:
+every package (Fig.~\ref{fig:ci}):
 \begin{enumerate}
   \item \textbf{lint} on Ubuntu 24.04: \texttt{pre-commit run --all-files}; the end of the log is
     reported as an error annotation on failure.
@@ -263,7 +263,8 @@ every package (Fig.~\ref{fig:ci}); a product made from the template runs the sam
     \code{ros:<distro>-ros-base} (Python 3.8 with numpy 1.17, Python 3.10 with numpy 1.21, and
     Python 3.12 with numpy 1.26); the frozen Foxy image first gets the current ROS apt key:
     \begin{enumerate}
-      \item check out the hub: the stack in \code{src/dharma}, the bringup in \code{src}; a
+      \item check out the hub: the stack in \code{src/dharma}, the example robot config folder in
+        \code{robots/example}; a
         change spanning several packages is one pull request, built and tested together before
         it is merged;
       \item \texttt{rosdep install} (skipping \code{fast_lio} and \code{livox_ros_driver2},
@@ -283,18 +284,22 @@ Discovery is limited to localhost in CI (\code{ROS_LOCALHOST_ONLY}, \code{ROS_AU
   \item \code{CHANGELOG.md} in Keep a Changelog format (Added, Changed, Fixed, Removed);
     \code{package.xml} carries the version.
   \item Conventional commits, one short line each (\texttt{fix(mux): rotation inside the field}).
-  \item A release is one tag \code{vx.y.z} of the hub. Products carry a copy of the stack in
-    \code{src/dharma} and move it to a release with \code{scripts/update_stack.sh <tag>}.
+  \item A release is one tag \code{vx.y.z} of the hub. A robot runs the stack as released: its
+    Dharma workspace is a clone of the hub at a tag, and it moves to a release by checking out
+    that tag and building again.
   \item The stack packages were separate repositories until 0.3.0; those are archived. Their tags
     are kept in the hub as \code{dharma_<repo>/vx.y.z}, their unmerged branches as
     \code{archive/dharma_<repo>/<branch>}.
 \end{itemize}
 
-\section{The template repository}
-\label{sec:template}
+\section{The hub and the robot config folders}
+\label{sec:hub}
 
-The \code{Dharma} repository is the hub of the stack and a GitHub template a robot product starts
-from. It holds:
+The \code{Dharma} repository is the hub of the stack. A robot runs three things, kept apart: the
+stack in its own workspace (a clone of the hub at a release tag, built with colcon), the vendor's
+packages (robot driver, LiDAR driver, URDF) in their own workspace, and one config folder of its
+own. The config folders live in the private repository \code{dharma_robots}, one folder per robot,
+each checked by its CI. The hub holds:
 \begin{description}
   \item[\code{src/dharma}] the stack, one folder per package under \code{src/dharma/<layer>}.
   \item[\code{external.repos}] the Livox driver (\code{livox_ros_driver2}) and FAST-LIO, opt-in
@@ -317,29 +322,33 @@ from. It holds:
     images are multi-arch).
   \item[\code{scripts/setup.sh}] \texttt{check} or \texttt{install <components>} on a robot
     computer or a development machine: \code{ros}, \code{tools}, \code{livox}, \code{external},
-    \code{rosdep}, \code{build}, \code{service} (a systemd unit running the bringup at boot),
+    \code{rosdep}, \code{build}, \code{service} (a systemd unit running \code{robot.launch.py}
+    at boot with the folder in \code{DHARMA_ROBOT_CONFIG} of \code{/etc/<service>/robot.env}),
     \code{timesync} and \code{ptp} (one clock for every stamp, \code{scripts/timesync.sh},
     Section~\ref{sec:timesync}); Ubuntu 20.04 with Foxy, 22.04 with Humble or 24.04 with Jazzy.
-  \item[\code{scripts/update_stack.sh}] in a product: replaces \code{src/dharma} with the
-    \code{src/dharma} of a Dharma release tag (staged, then committed).
-  \item[\code{src/robot_bringup}] the placeholder product package: \code{config/robot.yaml} (the
-    robot profile), \code{config/stack.yaml} (per-node overrides), \code{config/sim.yaml} (the
-    product's changes on the simulator, over \pkg{dharma_sim}'s \code{config/stack.yaml}), \code{launch/robot.launch.py} (an optional robot driver and the
-    stack) and \code{launch/sim.launch.py} (\pkg{dharma_sim} and the stack, odometry external),
-    each a call of \pkg{dharma_bringup}, which holds the composition; \code{config/bringup.yaml}
-    sets the product's launch argument defaults.
+  \item[\code{scripts/new_robot.py}, \code{scripts/check_robot.py}] \texttt{new\_robot.py <name>
+    --namespace <ns> [--out DIR]} writes a new config folder from \code{robots/example};
+    \texttt{check\_robot.py <folder>} validates a folder the way the launch does and exits 0 or 1
+    with the reasons.
+  \item[\code{robots/example}] the example robot config folder: \code{robot.yaml} (the robot
+    profile, the only required file), \code{bringup.yaml} (the robot's launch argument
+    defaults), \code{stack.yaml} (per-node overrides), \code{sim.yaml} (the robot's changes on
+    the simulator, over \pkg{dharma_sim}'s \code{config/stack.yaml}) and \code{sites/} (the
+    robot's sites). \pkg{dharma_bringup}'s \code{robot.launch.py} (an optional robot driver and
+    the stack) and \code{sim.launch.py} (\pkg{dharma_sim} and the stack, odometry external) take
+    the folder as \code{config:=<folder>} (default \code{DHARMA_ROBOT_CONFIG}).
   \item[\code{.github/}, \code{CONTRIBUTING.md}, \code{docs/}] CI, the pull request template,
     the conventions and this documentation.
 \end{description}
 
-\textbf{Bringup.} \texttt{ros2 launch robot\_bringup robot.launch.py} validates every argument
+\textbf{Bringup.} \texttt{ros2 launch dharma\_bringup robot.launch.py config:=<folder>} validates every argument
 and the robot profile (unknown names and out-of-range values stop the launch with the reason),
 merges \code{stack.yaml} (and on the simulator \pkg{dharma_sim}'s \code{stack.yaml} and
 \code{sim.yaml}) with \code{params_file} into one parameter file,
 adds every started node to the health monitor's \param{nodes.expected}, reports sections that
 match no node, and includes each package launch in its own scope with \code{robot_params}, the
 merged file and only the arguments that are set. It remaps the mux's \topic{cmd_vel} to
-\topic{/<robot_ns>/cmd_vel}. Arguments: \code{robot_params}, \code{params_file},
+\topic{/<robot_ns>/cmd_vel}. Arguments: \code{config}, \code{robot_params}, \code{params_file},
 \code{use_sim_time}, \code{log_level}, \code{robot_ns} (\code{ROBOT_NS}), \code{robot_driver}
 (\code{<package>[/<file>.launch.py]}, started with \code{namespace:=<robot_ns>}),
 \code{odometry} (\code{fast_lio} or \code{external}), \code{site},
@@ -350,17 +359,16 @@ merged file and only the arguments that are set. It remaps the mux's \topic{cmd_
 \code{namespace}; it publishes \topic{/<ns>/odom}, \topic{/<ns>/battery}, the LiDAR and IMU and
 the URDF TF, and subscribes \topic{/<ns>/cmd_vel}.
 
-\textbf{A new product.} ``Use this template'' on GitHub, clone, then
+\textbf{A new robot.} In a clone of \code{dharma_robots}, with the hub next to it:
 \begin{lstlisting}
-scripts/init_project.py --name MyRobot --package my_robot_bringup --robot-ns my_robot --dry-run
-scripts/init_project.py --name MyRobot --package my_robot_bringup --robot-ns my_robot
+Dharma/scripts/new_robot.py my_robot --namespace my_robot --out dharma_robots
+Dharma/scripts/check_robot.py dharma_robots/my_robot
+ros2 launch dharma_bringup sim.launch.py config:=dharma_robots/my_robot rviz:=true
 \end{lstlisting}
-renames \code{robot_bringup} everywhere, sets the robot namespace and the container names, removes
-what only the hub needs (the script itself and its tests, the manual, the paper, the diagram
-sources, the PDFs and the guide unless \code{--keep-docs}), resets the version to 0.1.0 and
-rewrites \code{README.md} and \code{CHANGELOG.md}; \code{src/dharma} stays as it is. The guide
-page \emph{New product
-from the template} (\code{docs/guide}) walks through the remaining steps (robot profile, driver, limits, first map).
+then the robot profile, the driver, the braking limits and the first map. The guide page
+\emph{New Robot} (\code{docs/guide}) walks through these steps, and through moving a robot made
+from the former template (its own bringup package and copy of the stack in \code{src/dharma})
+to a config folder.
 
 \section{Building this documentation}
 

@@ -3,8 +3,8 @@
 
 \pkg{dharma_sim} is a software-in-the-loop robot: one node, \code{sim_robot_node}, replaces the
 robot driver, the Livox Mid-360, its IMU and the LiDAR-inertial estimator, so the whole stack
-runs without hardware, in CI and on a laptop. It is kinematic (no Gazebo, no GPU). A product runs
-its own bringup against it with odometry \code{method:=external} and drives it like the real
+runs without hardware, in CI and on a laptop. It is kinematic (no Gazebo, no GPU). \pkg{dharma_bringup}'s
+\code{sim.launch.py} runs a robot's config folder against it with odometry \code{method:=external} and drives it like the real
 robot; its end-to-end tests run the same way.
 
 \section{Why the simulator models errors}
@@ -109,8 +109,8 @@ With the localization bridge (\frm{odom}$\to$\frm{camera_init}, \frm{body}$\to$\
 this gives \frm{odom}$\to$\frm{base_link}. Perception publishes \code{BLOCKED} scans unless it
 gets that chain; the mux forwards nothing without a fresh, stamped, 360° safety scan in
 \frm{base_link}. The simulator publishes no \topic{/livox/lidar} (the raw driver topic): \pkg{dharma_sim}'s
-\code{config/stack.yaml}, which \code{sim.launch.py} merges under the product's
-\code{config/sim.yaml}, points health at \topic{cloud_registered_body} instead.
+\code{config/stack.yaml}, which \code{sim.launch.py} merges under the config folder's
+\code{sim.yaml}, points health at \topic{cloud_registered_body} instead.
 
 \section{Scenarios and site fixture}
 

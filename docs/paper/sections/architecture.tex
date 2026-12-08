@@ -11,14 +11,14 @@
   \label{fig:layers}
 \end{figure*}
 
-\textbf{Layers.} Fig.~\ref{fig:layers} shows the stack. The robot adapter belongs to the product
-(driver, URDF, sensor mounts and the robot profile). Estimation and local perception turn raw
+\textbf{Layers.} Fig.~\ref{fig:layers} shows the stack. The robot adapter belongs to the robot
+(the vendor's driver, URDF and sensor mounts, and the robot profile in its config folder). Estimation and local perception turn raw
 LiDAR, IMU and camera data into odometry and obstacle sectors around the robot; the world model
 holds the map, the sites and the correction from odometry to the map; navigation plans and
 follows paths and docks onto a fiducial-marked charger. Safety is a separate package beside all
 layers: one control multiplexer is the only publisher of the robot's velocity command, and a
-health monitor turns degraded sensing into a requested speed scale. Each repository depends only on the two base packages, and the
-product bringup composes the package launch files.
+health monitor turns degraded sensing into a requested speed scale. Each package depends only on the two base packages, and one
+bringup package composes the package launch files for a robot's config folder.
 
 \textbf{One robot profile.} Every node reads the same \param{robot.*} parameters, parsed into
 an immutable \texttt{RobotProfile}: kinematics (omnidirectional or differential), base height
@@ -41,8 +41,8 @@ makes safety values read-only at runtime. A node that receives an invalid safety
 refuses to start instead of running with a default.
 
 \textbf{Plugins and typed interfaces.} Controllers and avoidance policies implement abstract
-base classes and register in a named registry that is also open to Python entry points, so a
-product adds an implementation without forking. All status topics are typed messages with enum
+base classes and register in a named registry that is also open to Python entry points, so an
+outside package adds an implementation without forking. All status topics are typed messages with enum
 constants (odometry, localization, mapping, site, planner, navigation, control, health) instead
 of strings; safety-relevant actions are separate trigger services so that a default request
 can never release or stop something.

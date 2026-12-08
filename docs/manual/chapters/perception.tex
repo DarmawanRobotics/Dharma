@@ -122,7 +122,7 @@ the left of the printed marker, $y$ down),
 so localization and docking take either detector and maps recorded with \code{apriltag_ros} stay
 valid. Poses beyond \param{max_distance} are dropped. The package defaults hold no tag table:
 \code{apriltag_ros} reads its table only at start, so with \code{fiducials_detector:=apriltag}
-it publishes no site frames until the product's parameter file sets the \code{apriltag} node's
+it publishes no site frames until the robot's \code{stack.yaml} sets the \code{apriltag} node's
 \param{tag.ids}, \param{tag.frames} and \param{tag.sizes}, equal to the site's \code{tags.json}. Images are read as mono8, rgb8, bgr8,
 rgba8 or bgra8 straight from \code{sensor_msgs/Image} (row padding handled, no
 \code{cv_bridge}). Docking uses the frame of the active site's tag with the \code{role}

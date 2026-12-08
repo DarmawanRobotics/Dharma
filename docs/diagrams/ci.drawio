@@ -37,7 +37,7 @@
         <mxCell id="t11" value="&lt;b&gt;build-test&lt;/b&gt;, matrix: &lt;b&gt;foxy&lt;/b&gt; | &lt;b&gt;humble&lt;/b&gt; | &lt;b&gt;jazzy&lt;/b&gt; in ros:&amp;lt;distro&amp;gt;-ros-base" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#1a1a1a;fontSize=11;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;spacing=2;" vertex="1" parent="1">
           <mxGeometry x="436" y="106" width="340" height="20" as="geometry"/>
         </mxCell>
-        <mxCell id="v12" value="1. checkout of the hub: the stack in src/dharma, the bringup" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#1a1a1a;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;align=left;verticalAlign=middle;spacing=4;fillColor=#ffffff;" vertex="1" parent="1">
+        <mxCell id="v12" value="1. checkout of the hub: the stack in src/dharma, robots/example" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#1a1a1a;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;align=left;verticalAlign=middle;spacing=4;fillColor=#ffffff;" vertex="1" parent="1">
           <mxGeometry x="440" y="130" width="330" height="30" as="geometry"/>
         </mxCell>
         <mxCell id="v13" value="2. no clone of other repositories: every package is in the checkout" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#1a1a1a;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;align=left;verticalAlign=middle;spacing=4;fillColor=#ffffff;" vertex="1" parent="1">
@@ -58,7 +58,7 @@
         <mxCell id="e18" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontFamily=Helvetica;fontColor=#1a1a1a;fontSize=11;strokeColor=#333333;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;exitX=1;exitY=0.8;exitDx=0;exitDy=0;entryX=0;entryY=0.3;entryDx=0;entryDy=0;" edge="1" parent="1" source="v4" target="v10">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="v19" value="&lt;b&gt;release&lt;/b&gt;&lt;br&gt;one SemVer tag of the hub; products move src/dharma with update_stack.sh" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#1a1a1a;fillColor=#ffffff;strokeColor=#666666;fontSize=12;align=center;verticalAlign=middle;spacing=4;dashed=1;" vertex="1" parent="1">
+        <mxCell id="v19" value="&lt;b&gt;release&lt;/b&gt;&lt;br&gt;one SemVer tag of the hub; a robot builds its Dharma workspace at the tag" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#1a1a1a;fillColor=#ffffff;strokeColor=#666666;fontSize=12;align=center;verticalAlign=middle;spacing=4;dashed=1;" vertex="1" parent="1">
           <mxGeometry x="240" y="230" width="150" height="70" as="geometry"/>
         </mxCell>
         <mxCell id="e20" value="merge to main" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontFamily=Helvetica;fontColor=#1a1a1a;fontSize=11;strokeColor=#333333;endArrow=block;endFill=1;labelBackgroundColor=#ffffff;dashed=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="v4" target="v19">

@@ -4,7 +4,7 @@
       <root>
         <mxCell id="0"/>
         <mxCell id="1" parent="0"/>
-        <mxCell id="v1" value="&lt;b&gt;Application (product, outside Dharma)&lt;/b&gt;" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#1a1a1a;fillColor=#ffffff;strokeColor=#666666;fontSize=13;align=center;verticalAlign=top;spacing=4;dashed=1;spacingTop=2;" vertex="1" parent="1">
+        <mxCell id="v1" value="&lt;b&gt;Application (the robot&#39;s features, outside Dharma)&lt;/b&gt;" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#1a1a1a;fillColor=#ffffff;strokeColor=#666666;fontSize=13;align=center;verticalAlign=top;spacing=4;dashed=1;spacingTop=2;" vertex="1" parent="1">
           <mxGeometry x="130" y="10" width="610" height="52" as="geometry"/>
         </mxCell>
         <mxCell id="t2" value="missions, points of interest, tours, interaction, behaviour trees" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#1a1a1a;fontSize=11;align=center;verticalAlign=middle;strokeColor=none;fillColor=none;spacing=2;" vertex="1" parent="1">
@@ -43,7 +43,7 @@
         <mxCell id="v13" value="&lt;b&gt;dharma_perception&lt;/b&gt;&lt;br&gt;levelled band, sector and safety scans" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#1a1a1a;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11;align=center;verticalAlign=middle;spacing=4;fillColor=#ffffff;" vertex="1" parent="1">
           <mxGeometry x="343.0" y="312" width="201.0" height="44" as="geometry"/>
         </mxCell>
-        <mxCell id="v14" value="&lt;b&gt;Robot adapter (product bringup)&lt;/b&gt;" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#1a1a1a;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;align=center;verticalAlign=top;spacing=4;spacingTop=2;" vertex="1" parent="1">
+        <mxCell id="v14" value="&lt;b&gt;Robot adapter (config folder, vendor packages)&lt;/b&gt;" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#1a1a1a;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;align=center;verticalAlign=top;spacing=4;spacingTop=2;" vertex="1" parent="1">
           <mxGeometry x="130" y="372" width="610" height="74" as="geometry"/>
         </mxCell>
         <mxCell id="v15" value="&lt;b&gt;robot profile&lt;/b&gt;&lt;br&gt;robot.*: footprint, limits, frames" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#1a1a1a;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;align=center;verticalAlign=middle;spacing=4;fillColor=#ffffff;" vertex="1" parent="1">

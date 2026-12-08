@@ -4,7 +4,7 @@
 \section{The robot profile}
 
 Every node reads the same \param{robot.*} parameters into an immutable
-\code{dharma_utils.robot.RobotProfile}. The product passes them once, in its robot params file,
+\code{dharma_utils.robot.RobotProfile}. The bringup passes them once, from \code{robot.yaml} of the robot's config folder,
 to every node through the launch argument \code{robot_params}:
 
 \begin{lstlisting}
@@ -67,8 +67,7 @@ kinematics and the three frames must differ.
 \param{max_decel}, \param{max_yaw_accel} and \param{reaction_time} bound every speed limit in
 the stack through $D(v) = v\,\tr + v^2/(2a)$. The defaults (0.6~m/s$^2$, 1.5~rad/s$^2$, 0.25~s)
 are placeholders: measure them on the robot before it drives on its own, in the worst case
-(slippery floor, full payload, low battery). \code{scripts/brake_test.py} (the hub and every
-product made from the template have it) sends step commands through the mux and analyses the
+(slippery floor, full payload, low battery). \code{scripts/brake_test.py} (in the hub) sends step commands through the mux and analyses the
 recorded speed.
 
 \begin{enumerate}
@@ -151,7 +150,7 @@ documentation. Each subsystem chapter lists its parameters, generated from the d
 \section{Parameter files and launch}
 \label{sec:launch}
 
-A product layers its files over the package defaults:
+A robot layers its files over the package defaults:
 \begin{enumerate}
   \item the package defaults \code{config/<pkg>.yaml};
   \item the robot profile (\code{robot_params}), shared by every node;
