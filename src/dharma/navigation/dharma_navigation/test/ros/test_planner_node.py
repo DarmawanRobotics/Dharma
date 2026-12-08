@@ -297,7 +297,9 @@ def test_an_idle_planner_holds_no_tf_scan_or_monitor_until_a_goal(ros, monkeypat
         follower.state = NavigationStatus.BLOCKED
         assert wait_for(lambda: len(follower.paths) == 2, 6.0), status.last.message
         assert planner.scan[3] > began  # the replan read a scan received after go_to
-        assert last(status) == P.FOLLOWING and not idle(planner)
+        # FOLLOWING comes after navigation/start answers, which follows the second set_path
+        assert wait_for(lambda: last(status) == P.FOLLOWING, 2.0), last(status)
+        assert not idle(planner)
         assert call(spinner, node, Trigger, 'planner/cancel').success
         assert wait_for(planner.goal_inputs.monitor.is_canceled, 1.0)
         assert wait_for(lambda: idle(planner), 3.0)
