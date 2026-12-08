@@ -25,6 +25,8 @@ follow [SemVer](https://semver.org).
 
 ### Fixed
 
+- The "tag rejected" warning is logged only for a detection the gate refuses now. A detection
+  skipped later (`min_interval_sec`, `auto_correct` off, recording) repeated the last rejection.
 - The node no longer logs `map->odom from a tag` at INFO at every tag poll (0.5 s) while the robot
   stands at a tag. A tag correction is logged at INFO when localization starts from a tag, when
   another tag corrects, or when the same tag corrects again after 30 s; the others go to DEBUG.

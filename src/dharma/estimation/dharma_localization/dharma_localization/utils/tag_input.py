@@ -103,8 +103,8 @@ class TagInput:
                     'map->odom from a tag', tag=frame, auto_start=not was
                 )
                 node.publish_status()
-            elif 'rejected' in loc.message:
-                node.log.warning(loc.message, throttle=5.0)
+            elif loc.rejection:
+                node.log.warning(loc.rejection, throttle=5.0)
 
     def localize_now(self) -> tuple[bool, str]:
         """Localize explicitly from the most precise known tag in view (no gate)."""

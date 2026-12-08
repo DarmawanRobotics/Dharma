@@ -72,6 +72,7 @@ class Localizer:
         self.session_epoch = 0
         self.epoch = 0
         self.message = 'not localized'
+        self.rejection = ''  # why the gate refused the tag of the last on_tag ('' when it did not)
 
     def set_tags(self, declared: dict[str, SiteTag]):
         """Use the tags of a tags file: all are recorded, the surveyed ones localize."""
@@ -137,6 +138,7 @@ class Localizer:
 
     def on_tag(self, measurement: Measurement, odom_base: Pose2D, now: float) -> Samples:
         """Use a tag in view automatically: localize while NONE, else correct through the gate."""
+        self.rejection = ''
         frame = measurement.source.split(':', 1)[-1]
         if self.session is not None and frame in self.session.frames:
             return []  # never correct from a tag while recording it
@@ -150,7 +152,10 @@ class Localizer:
             return self.localize(measurement, odom_base, now)
         if not self.tag_config.auto_correct:
             return []
-        return self.correct(measurement, odom_base, now)[1]
+        result, samples = self.correct(measurement, odom_base, now)
+        if not result.accepted:
+            self.rejection = self.message
+        return samples
 
     def start_record(self, now: float) -> str:
         """Start recording the map pose of the declared tags; return the reason when refused."""

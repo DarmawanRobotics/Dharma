@@ -53,6 +53,10 @@ def test_tag_in_view_localizes_then_corrects_through_the_gate():
     before = loc.estimator.map_odom
     assert loc.on_tag(m, odom, 3.0) == []
     assert loc.estimator.map_odom == before and 'rejected' in loc.message
+    assert loc.rejection == loc.message  # the gate refused this detection
+    # the same detection again is skipped: it does not repeat the old rejection
+    assert loc.on_tag(m, odom, 3.1) == [] and loc.rejection == ''
+    assert 'rejected' in loc.message
 
 
 def test_explicit_localize_takes_a_far_consistent_tag():
