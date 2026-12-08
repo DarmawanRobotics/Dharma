@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # End-to-end runs on the real nodes: ./run.sh <workspace> [runs] (ROS sourced by the caller).
-# Each run starts robot_bringup sim.launch.py, drives the route with drive_route.py, stops.
+# Each run starts dharma_bringup sim.launch.py on robots/example, drives the route with drive_route.py, stops.
 ws=${1:?usage: run.sh <workspace with the stack built> [runs]}
 runs=${2:-5}
 here=$(cd "$(dirname "$0")" && pwd)
@@ -12,7 +12,7 @@ source "$ws/install/setup.bash"
 sites=$(python3 -c 'from dharma_sim.utils.files import SITES_DIR; print(SITES_DIR)')
 for run in $(seq "$runs"); do
   rm -rf "$sites/mall_loop" ~/.dharma/last_route
-  ros2 launch robot_bringup sim.launch.py > "$logs/launch_$run.log" 2>&1 &
+  ros2 launch dharma_bringup sim.launch.py config:="$here/../../robots/example" > "$logs/launch_$run.log" 2>&1 &
   launch=$!
   sleep 20
   timeout 270 python3 "$here/drive_route.py" --run "$run" > "$logs/drive_$run.log" 2>&1

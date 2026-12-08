@@ -16,9 +16,6 @@ ALLOWED = {
     # The robot profile's sections and choices: nodes reach them as RobotProfile attributes.
     'robot.CMD_VEL_TYPES': 'choices of robot.driver.cmd_vel_type',
     'robot.KINEMATICS': 'choices of robot.kinematics',
-    # The fields to measure: require_measured reads it inside robot; the template's test reads it
-    # (tests are skipped here) since the hub's own bringup.py went to dharma_bringup.
-    'robot.MEASURED': 'fields to measure, read by the template test',
     'robot.Frames': 'section of RobotProfile',
     'robot.OdometrySource': 'section of RobotProfile',
     'math.LegacyGenerator': 'what default_rng returns on numpy < 1.17 (Foxy)',
@@ -52,7 +49,7 @@ def utils_package() -> Path:
 def scan_roots(utils: Path) -> list[Path]:
     """Return the directories whose code counts as a caller: the stack, the hub's own code."""
     hub = stack.HUB
-    found = [hub / 'src' / 'dharma', hub / 'src' / 'robot_bringup', hub / 'experiments']
+    found = [hub / 'src' / 'dharma', hub / 'experiments']
     found += [hub / 'scripts', utils.parent]
     return [r for r in found if r.is_dir()]
 
