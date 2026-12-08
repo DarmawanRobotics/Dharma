@@ -91,13 +91,7 @@ def resolve(arg, package: str, sim: bool = False, outputs=None, estimator=None):
     robot_params = bringup.existing_file('robot_params', arg('robot_params'))
     robot_params = robot_params or default_robot_params(package, sim)
     profile, sensors = bringup.robot_description(robot_params)
-    files = [share(package, 'config', 'stack.yaml')]
-    if sim:  # the simulated robot's stack parameters, then the product's simulator overrides
-        files.append(share(stack.SIM[0], 'config', 'stack.yaml'))
-    derived_at = len(files)  # the simulator's estimator names go here: the product's win
-    if sim:
-        files.append(share(package, 'config', 'sim.yaml'))
-    files.append(bringup.existing_file('params_file', arg('params_file')))
+    files, written = merged_files(arg, package, sim, robot_params, estimator)
     namespace, wired = driver.topics(arg('robot_ns'), profile.driver)
     method = bringup.described_method(robot_params)
     options = replace(_options(arg, robot_params, sim, method), robot_ns=namespace)
@@ -107,61 +101,66 @@ def resolve(arg, package: str, sim: bool = False, outputs=None, estimator=None):
         options = replace(options, robot_params=bringup.write_params(robot))
     if options.start_mapping and not options.site:
         raise bringup.BringupError('start_mapping:=true needs site:=<name>')
-    written = bringup.merge_files(files)
-    if estimator is not None:
-        names = params.node_sections(estimator(robot_params, written))
-        before, after = (
-            bringup.merge_files(files[:derived_at]),
-            bringup.merge_files(files[derived_at:]),
-        )
-        written = params.merge(params.merge(before, names), after)
-    data, derived, wired_params, unwatched_notes = written, [], None, []
+    data, derived, wired_params, warnings = written, [], None, []
     if not sim:  # the simulator is described by its own parameters
-        options, wired, wired_params, preset_nodes, unwatched_notes = wire(options, wired)
+        options, wired, wired_params, preset_nodes, warnings = wire(options, wired)
         derived = wiring.overridden(wired_params.params, written)
-        data = bringup.merge(bringup.merge(preset_nodes, wired_params.params), written)
+        data = params.merge(params.merge(preset_nodes, wired_params.params), written)
     unknown = bringup.unknown_sections(data, stack.known_sections())
     if options.health:
-        names = stack.node_names(options, sim=sim)
-        data = bringup.with_expected_nodes(data, stack.HEALTH_NODE, names)
-        data = with_health(data, written, wired, wired_params)
-        topics = bringup.sensor_topics(data, stack.HEALTH_NODE)
-        if outputs is not None and options.stack_ns and topics:
-            topics = stack.sim_sensor_topics(topics, outputs(options.robot_params, written))
-            data = bringup.merge(
-                data, {stack.HEALTH_NODE: {'ros__parameters': {'sensors': {'topics': topics}}}}
-            )
-    written_file = bringup.write_params(params.wildcard_sections(data))
-    options = replace(options, params_file=written_file)
-    used = ', '.join(f for f in files if f)
+        data = health_data(data, options, written, wired, wired_params, outputs, sim)
+        warnings = [*warnings, *(wired_params.warnings if wired_params else [])]
+    options = replace(options, params_file=bringup.write_params(params.wildcard_sections(data)))
     odometry = None if sim else options.odometry  # sim: the simulator is the odometry
     conflicts = bringup.description_conflicts(profile, options.robot_ns, odometry)
-    notes = [
-        LogInfo(
-            msg=f'{package}: robot {profile.name} ({profile.kinematics}), ns /{options.robot_ns}, '
-            f'stack /{options.stack_ns}, '
-            f'lidars {", ".join(name for name, _ in sensors.lidars) or "none"}, '
-            f'described odometry {profile.odometry.method or "none"}, '
-            f'odometry {options.odometry}, site {options.site or "(from files)"}, '
-            f'parameters {robot_params}, {used}'
-        ),
-        *[LogInfo(msg=f'WARNING no node is called "{n}" (typo?)') for n in unknown],
-        *[LogInfo(msg=f'WARNING {c} (the launch value counts)') for c in conflicts],
-        *[LogInfo(msg=f'WARNING {n}') for n in unwatched_notes],
-        *[
-            LogInfo(msg=f'WARNING {w}')
-            for w in (wired_params.warnings if wired_params and options.health else [])
-        ],
-        *[
-            LogInfo(msg=f'WARNING {name}: a parameter file replaces the value of the robot file')
-            for name in derived
-        ],
-        *[
-            LogInfo(msg=f'WARNING "/**" {name}: on Foxy a node section of the defaults wins')
-            for name in bringup.shared_parameters(data)
-        ],
-    ]
+    warnings = [
+        *(f'no node is called "{n}" (typo?)' for n in unknown),
+        *(f'{c} (the launch value counts)' for c in conflicts),
+        *warnings,
+        *(f'{n}: a parameter file replaces the value of the robot file' for n in derived),
+        *(f'"/**" {n}: on Foxy a node section of the defaults wins'
+          for n in bringup.shared_parameters(data)),
+    ]  # fmt: skip
+    summary = (
+        f'{package}: robot {profile.name} ({profile.kinematics}), ns /{options.robot_ns}, '
+        f'stack /{options.stack_ns}, '
+        f'lidars {", ".join(name for name, _ in sensors.lidars) or "none"}, '
+        f'described odometry {profile.odometry.method or "none"}, '
+        f'odometry {options.odometry}, site {options.site or "(from files)"}, '
+        f'parameters {robot_params}, {", ".join(f for f in files if f)}'
+    )
+    notes = [LogInfo(msg=summary), *(LogInfo(msg=f'WARNING {w}') for w in warnings)]
     return options, wired, notes
+
+
+def merged_files(arg, package: str, sim: bool, robot_params: str, estimator) -> tuple:
+    """Return the parameter files in merge order and their merged node sections."""
+    files = [share(package, 'config', 'stack.yaml')]
+    if sim:  # the simulated robot's stack parameters, then the product's simulator overrides
+        files.append(share(stack.SIM[0], 'config', 'stack.yaml'))
+    derived_at = len(files)  # the simulator's estimator names go here: the product's win
+    if sim:
+        files.append(share(package, 'config', 'sim.yaml'))
+    files.append(bringup.existing_file('params_file', arg('params_file')))
+    written = bringup.merge_files(files)
+    if estimator is None:
+        return files, written
+    names = params.node_sections(estimator(robot_params, written))
+    before, after = files[:derived_at], files[derived_at:]
+    merged = params.merge(bringup.merge_files(before), names)
+    return files, params.merge(merged, bringup.merge_files(after))
+
+
+def health_data(data: dict, options, written: dict, wired, wired_params, outputs, sim: bool):
+    """Return data with the health monitor's expected nodes, topics, rules and TF edges."""
+    data = bringup.with_expected_nodes(data, stack.HEALTH_NODE, stack.node_names(options, sim=sim))
+    data = with_health(data, written, wired, wired_params)
+    topics = bringup.sensor_topics(data, stack.HEALTH_NODE)
+    if outputs is not None and options.stack_ns and topics:
+        topics = stack.sim_sensor_topics(topics, outputs(options.robot_params, written))
+        health = {'sensors': {'topics': topics}}
+        data = params.merge(data, {stack.HEALTH_NODE: {'ros__parameters': health}})
+    return data
 
 
 def with_health(data: dict, written: dict, wired: stack.Wired, out) -> dict:
@@ -185,7 +184,7 @@ def with_health(data: dict, written: dict, wired: stack.Wired, out) -> dict:
         edges = wiring.unite([e for e in edges if e], out.tf_edges, str)
         if edges:  # an empty list has no parameter type
             lists['tf'] = {'edges': edges}
-        data = bringup.merge(data, {stack.HEALTH_NODE: {'ros__parameters': lists}})
+        data = params.merge(data, {stack.HEALTH_NODE: {'ros__parameters': lists}})
     battery = stack.battery_health(wired)
     if battery:
         data = bringup.with_sensor_topic(data, stack.HEALTH_NODE, battery, defaults)
