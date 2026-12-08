@@ -204,6 +204,29 @@ class DockConfig:
     start_wait_sec: float = param(
         15.0, min=1.0, max=600.0, unit='s', live=False, doc='at start: wait for the pile this long'
     )
+    carry_max_gap_sec: float = param(
+        30.0,
+        min=0.0,
+        max=600.0,
+        unit='s',
+        doc='mode topic: keep the pose over a gap this long; 0: off',
+    )
+    carry_max_speed: float = param(
+        0.3, min=0.0, max=10.0, unit='m/s', doc='not carried when faster at the restart'
+    )
+    carry_max_turn_deg_s: float = param(
+        15.0,
+        min=0.0,
+        max=360.0,
+        unit='deg/s',
+        doc='not carried when turning faster at the restart',
+    )
+    carry_sigma_xy: float = param(
+        0.1, min=0.0, max=10.0, unit='m', doc='added to a carried pose (position 1-sigma)'
+    )
+    carry_sigma_yaw_deg: float = param(
+        3.0, min=0.0, max=90.0, unit='deg', doc='added to a carried pose (heading 1-sigma)'
+    )
 
     def validate(self) -> list[str]:
         """Return cross-field problems."""

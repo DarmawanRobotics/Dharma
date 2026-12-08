@@ -29,8 +29,18 @@ follow [SemVer](https://semver.org).
   identity) and records `0, 0, 0` when the site has none; off the pile it stays `NONE` when the
   site has a docked pose and takes map = odom as before when it has none. An explicit
   localization meanwhile cancels the decision.
+- The pose is kept over a short odometry restart (`dock.carry_*`, with `dock.enabled` in mode
+  `topic`): an `odometry/restarted` after a silence of 0.5 s to `dock.carry_max_gap_sec` (30 s;
+  `0`: off), with the robot localized and still before it (`dock.carry_max_speed`,
+  `dock.carry_max_turn_deg_s`), sets `map → odom` from the last `map → base_link` and the first
+  odometry after the silence, its covariance grown by `dock.carry_sigma_xy` and
+  `dock.carry_sigma_yaw_deg`. Source `carried_over`, a warning and a status message; the next
+  rest on the pile re-anchors it. A restart during the silence resets and carries at the first
+  odometry (within 5 s); any other restart resets as before, its status naming why the pose was
+  not carried over.
 - `Localizer.localize` takes the status message; `Localizer.origin_at_robot` starts the map at
-  the robot. `DockSource` (`core/sources`) turns the docked pose into a measurement.
+  the robot and `Localizer.carry_over` keeps it over an odometry restart. `DockSource`
+  (`core/sources`) turns the docked pose into a measurement.
 
 ### Changed
 

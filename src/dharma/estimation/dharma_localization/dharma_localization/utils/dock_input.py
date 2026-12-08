@@ -1,4 +1,4 @@
-"""Localization on the charging pile (dock.enabled): charge_state, site/status, start and fixes."""
+"""Localization on the charging pile (dock.enabled): the pile, the start, fixes, carry-over."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import math
 from std_msgs.msg import String
 
 from dharma_interfaces.msg import SiteStatus
+from dharma_localization.core.carry import RESTART_ERROR, Carry, CarryOver
 from dharma_localization.core.dock import (
     CHARGING,
     DockView,
@@ -53,6 +54,7 @@ class DockInput:
         self.tags = ('', '')  # (tags file, its site)
         self.pile = Pile()
         self.pending: float | None = None  # first odometry of a start that waits for the pile
+        self.carry = CarryOver() if node.robot.odometry.mode == 'topic' else None
         node.create_subscription(String, topic, self.on_word, LATCHED, callback_group=group)
         node.create_subscription(SiteStatus, 'site/status', self.on_site, LATCHED,
                                  callback_group=group)  # fmt: skip
@@ -105,6 +107,12 @@ class DockInput:
             elif step.settled:
                 self.fix(facts, odom_base, now, step.first)
             est = node.localizer.estimator
+            if self.carry is not None:  # mode topic: the time of the last odometry message
+                fresh, stamp = None if facts.odometry else odom_base, node.odometry.last
+                cov = est.base_covariance()
+                waited = self.carry.feed(now, fresh, est.base_pose(), cov, cfg, stamp)
+                if waited is not None:
+                    self.carried(waited, now, True)
             if should_record(facts, self.pile.episode, est.state, cfg) and not self.recorder.busy:
                 self.pile.episode.recorded = True  # one try per stay
                 self.recorder.send(facts.site, est.base_pose(), 'auto', now)
@@ -198,6 +206,38 @@ class DockInput:
         with self.node.lock:
             if self.pile.end(reason):
                 self.node.log.info('dock: left the pile', reason=reason)
+
+    def on_restart(self, now: float) -> bool:
+        """End the stay; carry the pose over a short gap (mode topic); False: reset as before."""
+        self.end('odometry restarted')
+        with self.node.lock:
+            if self.carry is None or self.node.config.value.dock.carry_max_gap_sec <= 0.0:
+                return False
+            self.carried(self.carry.on_restart(now, self.node.config.value.dock), now)
+        return True
+
+    def carried(self, carry: Carry, now: float, waited: bool = False):
+        """Carry the pose over the restart, wait for the odometry, or reset with the reason."""
+        node, loc = self.node, self.node.localizer
+        if waited and loc.estimator.localized:
+            node.log.info('odometry restart: localized meanwhile, nothing carried over')
+            return
+        if carry.carried:
+            before = carry.gap.before
+            measurement = carry.measurement(now, node.config.value.dock)
+            node.send(loc.carry_over(measurement, carry.gap.after, now, carry.message()))
+            fields = {'gap_sec': round(carry.gap.sec, 2), 'speed': round(before.speed, 2),
+                      'turn_deg_s': round(before.turn, 1),
+                      'sigma_xy': round(loc.estimator.sigma_xy, 3)}  # fmt: skip
+            node.log.warning('pose carried over an odometry restart', **fields)
+            node.log.event('carried_over', **fields)
+        else:
+            node.send(loc.reset(now, carry.message()))
+            if carry.wait:
+                node.log.warning(carry.message())
+            else:
+                node.log.error(RESTART_ERROR, not_carried=carry.refusal)
+        node.publish_status()
 
     def refusal(self, now: float) -> str:
         """Return why localization/record_dock_pose cannot record now ('' : it can)."""

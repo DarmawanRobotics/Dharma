@@ -90,7 +90,7 @@ take of the timer, an error that ends the node on Foxy).
 | `localization/status`           | `dharma_interfaces/LocalizationStatus`, latched | `NONE` / `LOCALIZED` / `UNCERTAIN`, source, sigma_xy, sigma_yaw, since_correction, message |
 | `localization/pose`             | `geometry_msgs/PoseWithCovarianceStamped`       | `map → base_link` with its planar covariance, while localized; route recording reads it    |
 | `localization/tag_markers`      | `visualization_msgs/MarkerArray`, latched       | the known tags                                                                             |
-| `odometry/restarted`            | `std_msgs/Empty`                                | the odometry started over: `map → odom` and the level are void                             |
+| `odometry/restarted`            | `std_msgs/Empty`                                | the odometry started over: `map → odom` and the level are void (or the pose carried over)  |
 | `initialpose`                   | `geometry_msgs/PoseWithCovarianceStamped`       | RViz 2D Pose Estimate (operator, trusted, no gate)                                         |
 | the IMU (`leveling.imu_topic`)  | `sensor_msgs/Imu`                               | leveling, mode `bridge` only; an empty topic: no leveling                                  |
 | `/robot/odom`                   | `nav_msgs/Odometry`                             | odometry (`robot.odometry.topic`, else the driver's), mode `topic` only                    |
@@ -150,6 +150,20 @@ The map starting at the robot means `map → base_link` = identity, so `map → 
 of `odom → base_link`, not identity. Off the pile means another word, or no word, no publisher
 or no still window by `dock.start_wait_sec`. Each fix bumps the localization epoch, so a
 `record_tags` running across it fails.
+
+**Carry-over.** In mode `topic` an `odometry/restarted` after a silence of the odometry (a driver
+restart) keeps the pose when the robot was localized and still before the silence (at most
+`dock.carry_max_speed` and `dock.carry_max_turn_deg_s` over its last 0.5 s of odometry) and the
+silence lasted from 0.5 s to `dock.carry_max_gap_sec` (`0`: off): `map → odom` becomes the last
+`map → base_link` before the silence times the inverse of the first `odom → base_link` after
+it, its covariance grown by `dock.carry_sigma_xy` and `dock.carry_sigma_yaw_deg`. The source is
+`carried_over`, a warning is logged, the status says
+`pose carried over an odometry restart (gap 3.2 s): dock to re-anchor`, and the next rest on
+the pile re-anchors it. A restart that arrives during the silence resets first and carries the
+pose at the first odometry, within 5 s.
+Otherwise the restart resets as before and the status names the reason, for example
+`odometry restarted: localize again (not carried over: moving 0.62 m/s at the restart)`. A
+restart of Dharma alone keeps nothing: the driver gives no odometry session to match yet.
 
 ### Namespace
 
@@ -229,6 +243,9 @@ parameter.
 | `dock.warn_m`, `dock.warn_deg`                           | `0.1`, `3`                                   | a larger correction on the pile warns                   |
 | `dock.max_correction_m`, `max_correction_deg`            | `3.0`, `45`                                  | larger and beyond 3 sigma: refused; `0`: no limit       |
 | `dock.auto_record`, `dock.start_wait_sec`                | `true`, `15`                                 | record the first rest; the start waits this long        |
+| `dock.carry_max_gap_sec`, `dock.carry_max_speed`         | `30`, `0.3`                                  | mode `topic`: [carry-over](#on-the-dock); `0`: off      |
+| `dock.carry_max_turn_deg_s`                              | `15`                                         | not carried when turning faster at the restart          |
+| `dock.carry_sigma_xy`, `dock.carry_sigma_yaw_deg`        | `0.1`, `3.0`                                 | added to a carried pose                                 |
 
 The values a product most often overrides, with notes: [config/localization.yaml](config/localization.yaml).
 

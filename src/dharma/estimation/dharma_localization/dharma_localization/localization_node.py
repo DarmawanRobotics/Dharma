@@ -11,6 +11,7 @@ from std_srvs.srv import Trigger
 from visualization_msgs.msg import MarkerArray
 
 from dharma_interfaces.msg import LocalizationStatus
+from dharma_localization.core.carry import RESTART_ERROR
 from dharma_localization.core.config import LocalizationConfig
 from dharma_localization.core.estimator import MapOdomEstimator
 from dharma_localization.core.localizer import Localizer
@@ -112,13 +113,13 @@ class LocalizationNode(DharmaNode):
             self.tf_out.send(pose.to_matrix(), self.map, self.odom, to_stamp(stamp))
 
     def on_restart(self, _msg: Empty):
-        """Forget map->odom and the level: the odometry restarted at a new origin."""
-        with self.lock:
-            self.send(self.localizer.reset(self.now_sec(), 'odometry restarted: localize again'))
-        if self.dock is not None:
-            self.dock.end('odometry restarted')
+        """Forget map->odom and the level (dock.*: or carry the pose over a short gap)."""
+        now = self.now_sec()
+        if self.dock is None or not self.dock.on_restart(now):
+            with self.lock:
+                self.send(self.localizer.reset(now, 'odometry restarted: localize again'))
+            self.log.error(RESTART_ERROR)
         self.odometry.restart()  # bridge: level again; the old bridge stays up meanwhile
-        self.log.error('odometry restarted, map->odom invalid: show a tag or set a pose estimate')
         self.publish_status()
 
     # ---------------------------------------------------------------- sources

@@ -249,3 +249,29 @@ def test_the_map_starts_at_the_robot_on_the_pile():
     assert status.source == 'origin' and status.state is State.LOCALIZED
     assert status.message == 'map origin on the dock (lab: 0, 0, 0)'
     assert status.sigma_xy == pytest.approx(EstimatorConfig().min_sigma_xy)
+
+
+def test_carry_over_keeps_the_pose_on_the_restarted_odometry():
+    loc = localizer()
+    loc.track(Pose2D(3.0, 1.0, 0.5), 0.0)
+    loc.localize(Measurement(Pose2D(5.0, 2.0, 1.0), FIX, 0.0, 'dock'), Pose2D(3.0, 1.0, 0.5), 0.0)
+    loc.track(Pose2D(3.1, 1.0, 0.5), 0.5)
+    loc.last_fused['base_map'] = 0.4
+    before, sigma, epoch = loc.estimator.base_pose(), loc.estimator.sigma_xy, loc.epoch
+    first = Pose2D()  # the driver restarted: its odometry starts over at the identity
+    loc.track(first, 1.0)  # the jump to the new odometry, before odometry/restarted arrives
+    assert loc.estimator.base_pose().distance(before) > 1.0
+    message = 'pose carried over an odometry restart (gap 3.2 s): dock to re-anchor'
+    m = Measurement(before, FIX * 4.0, 1.2, 'carried_over')
+    (old, t_old), (new, t_new) = loc.carry_over(m, first, 1.2, message)
+    assert loc.estimator.base_pose().to_array() == pytest.approx(before.to_array())
+    assert new == loc.estimator.map_odom and old != new
+    assert t_new == 1.2 and t_new - t_old == pytest.approx(1e-3)
+    assert loc.epoch == epoch + 1 and loc.last_fused == {} and loc.motion.anchor is None
+    status = loc.status(1.2)
+    assert status.source == 'carried_over' and status.message == message
+    assert status.sigma_xy == pytest.approx(2.0 * 0.02) and status.sigma_xy > sigma
+    cov = loc.estimator.covariance.copy()
+    loc.track(Pose2D(0.04, 0.0, 0.0), 1.3)  # the new odometry moves on: no jump counted
+    assert np.array_equal(loc.estimator.covariance, cov)
+    assert loc.estimator.base_pose().distance(before) == pytest.approx(0.04)

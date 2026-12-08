@@ -12,7 +12,7 @@ from nav_msgs.msg import Odometry
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.parameter import Parameter
-from std_msgs.msg import String
+from std_msgs.msg import Empty, String
 from std_srvs.srv import Trigger
 
 from dharma_interfaces.msg import LocalizationStatus, SiteStatus
@@ -47,6 +47,11 @@ class Driver(Node):
         with self.lock:
             p = self.pose
             self.pose = Pose2D(p.x + dx, p.y + dy, p.yaw + dyaw)
+
+    def restart(self):
+        """Start the odometry over at the identity (a driver restart after its silence)."""
+        with self.lock:
+            self.pose, self.speed, self.silent = Pose2D(), 0.0, False
 
     def publish(self):
         with self.lock:
@@ -116,6 +121,7 @@ class Rig:
         self.probe = Node(f'{name}_probe')
         self.status = Collector(self.probe, LocalizationStatus, '/localization/status', LATCHED)
         self.estimates = self.probe.create_publisher(PoseWithCovarianceStamped, '/initialpose', 1)
+        self.restarts = self.probe.create_publisher(Empty, '/odometry/restarted', 1)
         executor = MultiThreadedExecutor(num_threads=6)
         for node in (self.node, self.driver, self.site, self.probe):
             executor.add_node(node)

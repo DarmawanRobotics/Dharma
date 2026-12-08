@@ -125,6 +125,15 @@ class Localizer:
         cov = np.diag(floor_variances(self.estimator.config))
         return self.localize(Measurement(Pose2D(), cov, now, 'origin'), odom_base, now, message)
 
+    def carry_over(
+        self, measurement: Measurement, odom_first: Pose2D, now: float, message: str = ''
+    ) -> Samples:
+        """Keep the pose over an odometry restart: map->odom from it and the new odometry."""
+        self.motion.reset()  # the jump to the new odometry is no motion
+        self.last_fused.clear()
+        self.estimator.odom_base = odom_first
+        return self.localize(measurement, odom_first, now, message)
+
     def reset(self, now: float, reason: str) -> Samples:
         """Forget map->odom (published as identity while not localized)."""
         self.estimator.reset()
