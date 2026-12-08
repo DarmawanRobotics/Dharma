@@ -32,7 +32,9 @@ versions follow [SemVer](https://semver.org).
   `ram_total`, `temp`, and `gpu` on a Mali devfreq such as the S10 Pro's RK3588), the figures
   DharmaController reads and so far never got. It reads `/proc` and `/sys` itself every
   `telemetry.load_period_sec` (1 s; 0: off; set live) while a session is live, about 0.5 ms per
-  read on the RK3588.
+  read on the RK3588. `temp` is the hottest of the computer's own thermal zones, chosen by type
+  (`telemetry.load_thermal_zones`: CPU, GPU, Tj, x86 package and the RK3588's sensors), never a
+  Wi-Fi card's zone or a Jetson's PMIC-Die (a constant 100 °C).
 
 ### Changed
 
