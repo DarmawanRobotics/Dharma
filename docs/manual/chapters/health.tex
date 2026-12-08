@@ -28,9 +28,13 @@ item, OK included, so a diagnostic never disappears when it recovers.
     of \param{sensors.relays}, \code{topic=relay}, reads a heavy topic's rate and stamps on a
     light topic that repeats its headers: the bringup reads the LiDAR on
     \topic{perception/cloud_preview}, so health never takes the cloud. The finding keeps the
-    topic's name and texts, its values name the relay (\code{via}), and an unpublished relay
-    reads ``\texttt{<topic> not seen: <relay> not published}''. A perception that falls behind
-    then shows as a late LiDAR.
+    topic's name, its values name the relay (\code{via}). Whether the topic itself has a
+    publisher is asked of the graph, without a subscription: without one it reads
+    ``\texttt{<topic> not published}'' as without a relay, an unpublished relay reads
+    ``\texttt{<topic> not seen: <relay> not published}'', and a rate too low names the relay it
+    was measured on, ``\texttt{<topic> 0.0 Hz on <relay> (min 5.0)}'' (published, but the relay
+    repeats none of it: a LiDAR that sends nothing, or clouds perception cannot read). A
+    perception that falls behind then shows as a late LiDAR.
   \item[TF] (\code{tf:<parent>-><child>}). The ages of every dynamic edge
     (\code{TfCache.edge_ages}) are kept over \param{tf.window_sec} and classified
     (\code{core/checks/tf.py}): a fresh edge is OK; a stamp more than \param{tf.max_future_sec}

@@ -181,6 +181,8 @@ class HealthMonitorNode(DharmaNode):
         types = dict(self.get_topic_names_and_types())
         for topic in self.sensor_check.topics:
             source = self.sensor_check.source(topic)  # a relay stands for a heavy topic
+            if source != topic:  # whether the heavy topic has a publisher: the graph, no data
+                self.sensor_check.published(topic, self.count_publishers(topic) > 0)
             if topic in self.raw_subscriptions or source not in types:
                 continue
             type_name = types[source][0]

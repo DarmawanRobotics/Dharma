@@ -65,12 +65,16 @@ The control mux scales every command by `speed_scale` with `use_health_limit: tr
 - **Relays.** A heavy topic is read on a relay (`sensors.relays`, `"<topic>=<relay>"`): a light
   topic that repeats its messages' headers, such as dharma_perception's
   `perception/cloud_preview` for the LiDAR, so the node never takes the topic itself (the S10's
-  cloud is 2.5 MB at 10 Hz). The finding keeps the topic's name and texts (`sensor:<topic>`,
-  `<topic> stamps 2.00 s old`), its diagnostic values name the relay (`via`), and a relay
-  nobody publishes reads `<topic> not seen: <relay> not published`. The rate and stamps are
-  then those of the relay: the clouds perception read, so a perception that falls behind shows
-  as a late LiDAR. A relay of a topic that `sensors.topics` does not list is ignored with a
-  warning at start-up; `"<topic>=<topic>"` reads the topic itself.
+  cloud is 2.5 MB at 10 Hz). The finding keeps the topic's name (`sensor:<topic>`) and its stamp
+  texts (`<topic> stamps 2.00 s old`), its diagnostic values name the relay (`via`). Whether the
+  topic itself has a publisher is asked of the graph, without a subscription: without one it
+  reads `<topic> not published`, as without a relay; a relay nobody publishes reads
+  `<topic> not seen: <relay> not published`; a rate too low names the relay it was measured on,
+  `<topic> 0.0 Hz on <relay> (min 5.0)`: the topic is published, its relay repeats too little of
+  it (a LiDAR that sends nothing, or clouds perception cannot read). The rate and stamps are
+  those of the relay: the clouds perception read, so a perception that falls behind shows as a
+  late LiDAR. A relay of a topic that `sensors.topics` does not list is ignored with a warning
+  at start-up; `"<topic>=<topic>"` reads the topic itself.
 - **TF diagnosis.** Each dynamic edge keeps its ages over `tf.window_sec`. Late but steady ages
   with fresh updates are a clock offset of the source, e.g. a LiDAR on its own clock:
   `camera_init->body 1.8 s old, steady (source clock offset?)`. Ages that vary or grow are

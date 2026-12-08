@@ -195,3 +195,24 @@ def test_relays_are_resolved_and_unknown_or_own_ones_ignored():
     assert sensors.relays == {'/ns/lidar': '/ns/perception/cloud_preview'}  # the first entry
     assert sensors.source('/odom') == '/odom'  # its own relay: the topic itself
     assert sensors.stray == ['/gps']
+
+
+def test_a_relayed_topic_without_a_publisher_is_not_published_and_a_slow_relay_is_named():
+    """The relay's own publisher is no LiDAR; a published LiDAR's low rate names the relay."""
+    relay = '/perception/cloud_preview'
+    config = SensorsConfig(topics=('/LIDAR/POINTS:5',), relays=(f'/LIDAR/POINTS={relay}',))
+    sensors = SensorCheck(config, None, GUARDED)
+    sensors.published('/LIDAR/POINTS', False)
+    (issue,) = sensors.run(100.0)  # neither the LiDAR nor its relay: the LiDAR is named
+    assert issue.message == '/LIDAR/POINTS not published' and issue.values['via'] == relay
+    sensors.subscribed('/LIDAR/POINTS')  # the relay is in the graph (perception runs), silent
+    (issue,) = sensors.run(100.0)
+    assert issue.level is Level.WARN and issue.message == '/LIDAR/POINTS not published'
+    sensors.published('/LIDAR/POINTS', True)  # clouds perception does not read (or none sent)
+    (issue,) = sensors.run(100.0)
+    assert issue.level is Level.WARN and issue.values['hz'] == 0.0
+    assert issue.message == f'/LIDAR/POINTS 0.0 Hz on {relay} (min 5.0)'
+    (issue,) = sensors.run(feed(sensors, '/LIDAR/POINTS', 3.0, 3.0, age=0.05))
+    assert issue.message == f'/LIDAR/POINTS 3.0 Hz on {relay} (min 5.0)'
+    sensors.published('/LIDAR/POINTS', False)  # the relay comes in time: no warning
+    assert sensors.run(feed(sensors, '/LIDAR/POINTS', 10.0, 3.0, age=0.05, start=200.0))[0].ok

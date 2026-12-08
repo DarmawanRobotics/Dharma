@@ -24,6 +24,7 @@ class TopicMonitor:
         self.spec = spec
         self.meter = RateMeter(window_sec)
         self.subscribed = False
+        self.published: bool | None = None  # a relayed topic has a publisher (None: not asked)
         self.note = ''
         self.age_sec: float | None = None
 
@@ -73,6 +74,10 @@ class SensorCheck(Check):
         """Mark a topic as subscribed (it is published)."""
         self.topics[topic].subscribed = True
 
+    def published(self, topic: str, has_publisher: bool):
+        """Record whether a relayed topic itself has a publisher (asked of the graph)."""
+        self.topics[topic].published = has_publisher
+
     def unavailable(self, topic: str, note: str):
         """Say why a published topic cannot be subscribed (e.g. its type is not installed)."""
         self.topics[topic].note = note
@@ -94,19 +99,16 @@ class SensorCheck(Check):
         relay = self.relays.get(spec.topic)
         via = {'via': relay} if relay else {}
         if not monitor.subscribed:
-            if monitor.note:
-                reason = f'not subscribed: {monitor.note}'
-            elif relay:
-                reason = f'not seen: {relay} not published'
-            else:
-                reason = 'not published'
-            text = f'{spec.topic} {reason}'
+            text = f'{spec.topic} {unseen(monitor, relay)}'
             return Issue(Level.WARN, name, text, {'min_hz': spec.min_hz, **via})
         hz = monitor.meter.rate(now)
         values = {'hz': hz, 'min_hz': spec.min_hz, **via}
         problems = []
         if hz < spec.min_hz * self.config.rate_tolerance:
-            problems.append(f'{fmt(hz)} Hz (min {fmt(spec.min_hz)})')
+            if relay and monitor.published is False:  # the relay's own publisher is no sensor
+                return Issue(Level.WARN, name, f'{spec.topic} not published', values)
+            on = f' on {relay}' if relay else ''  # measured on the relay, not on the topic
+            problems.append(f'{fmt(hz)} Hz{on} (min {fmt(spec.min_hz)})')
         if monitor.age_sec is not None:
             values['age_sec'] = monitor.age_sec
             problems += self._age_problems(spec, monitor.age_sec)
@@ -123,3 +125,12 @@ class SensorCheck(Check):
         if age > limit:
             return [f'stamps {fmt(age, 2)} s old (max {fmt(limit, 2)})']
         return []
+
+
+def unseen(monitor: TopicMonitor, relay: str | None) -> str:
+    """Return why a watched topic is not subscribed: its type, its relay or no publisher."""
+    if monitor.note:
+        return f'not subscribed: {monitor.note}'
+    if relay and monitor.published is not False:
+        return f'not seen: {relay} not published'
+    return 'not published'

@@ -17,15 +17,17 @@ RELAYED = [
 ]
 
 
+def message(rig, topic: str) -> str:
+    """Return the newest diagnostic message of sensor:<topic> ('' before the first)."""
+    diag = rig.diagnostic(f'sensor:{topic}')
+    return diag.message if diag is not None else ''
+
+
 def test_lidar_late_or_fresh_through_its_relay_never_the_cloud():
     """Issues keep the LiDAR's name; health subscribes the relay, not the LiDAR topic."""
     rig = start_rig('health_relay', overrides=RELAYED)
     lidar, relay = f'{rig.ns}/lidar', f'{rig.ns}/perception/cloud_preview'
     cloud = rig.helper.create_publisher(PointCloud2, 'lidar', SENSOR)  # published, never taken
-
-    def says(text: str) -> bool:
-        diag = rig.diagnostic(f'sensor:{lidar}')
-        return diag is not None and diag.message.startswith(text)
 
     def feed(preview, seconds: float, age: float):
         """Relay messages stamped age seconds ago at 10 Hz, clouds, clear scans and states."""
@@ -40,7 +42,8 @@ def test_lidar_late_or_fresh_through_its_relay_never_the_cloud():
 
     try:
         rig.publish_states()
-        assert rig.spin_until(lambda: says(f'{lidar} not seen: {relay} not published'))
+        unseen = f'{lidar} not seen: {relay} not published'
+        assert rig.spin_until(lambda: message(rig, lidar) == unseen)
         diag = rig.diagnostic(f'sensor:{lidar}')
         assert {kv.key: kv.value for kv in diag.values}['via'] == relay
         preview = rig.helper.create_publisher(PointCloud2, 'perception/cloud_preview', SENSOR)
@@ -53,5 +56,27 @@ def test_lidar_late_or_fresh_through_its_relay_never_the_cloud():
         assert rig.diagnostic(f'sensor:{lidar}').level == DiagnosticStatus.OK
         assert rig.status.last.level == HealthStatus.OK, rig.status.last.issues
         assert rig.helper.count_subscribers(lidar) == 0  # the cloud is never taken
+    finally:
+        stop_rig(rig)
+
+
+def test_a_dead_lidar_is_not_published_and_a_silent_relay_of_a_live_one_is_named():
+    """Perception's preview is no LiDAR: no LiDAR publisher reads as before, else the relay."""
+    rig = start_rig('health_relay_dead', overrides=RELAYED)
+    lidar, relay = f'{rig.ns}/lidar', f'{rig.ns}/perception/cloud_preview'
+    # lidar_sector_node: it subscribes the LiDAR and creates its preview publisher at start
+    rig.helper.create_subscription(PointCloud2, 'lidar', lambda _: None, SENSOR)
+    rig.helper.create_publisher(PointCloud2, 'perception/cloud_preview', SENSOR)
+    try:
+        rig.publish_states()
+        assert rig.spin_until(lambda: rig.helper.count_subscribers(relay) == 1)
+        assert rig.spin_until(lambda: message(rig, lidar) == f'{lidar} not published')
+        assert rig.diagnostic(f'sensor:{lidar}').level == DiagnosticStatus.WARN
+        cloud = rig.helper.create_publisher(PointCloud2, 'lidar', SENSOR)  # perception reads none
+        silent = f'{lidar} 0.0 Hz on {relay} (min 5.0)'
+        assert rig.spin_until(lambda: message(rig, lidar) == silent)
+        rig.helper.destroy_publisher(cloud)  # the LiDAR driver ends
+        assert rig.spin_until(lambda: message(rig, lidar) == f'{lidar} not published')
+        assert rig.helper.count_subscribers(lidar) == 1  # perception's, never health's
     finally:
         stop_rig(rig)
