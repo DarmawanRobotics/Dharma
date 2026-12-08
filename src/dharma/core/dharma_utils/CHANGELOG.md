@@ -7,6 +7,9 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- `ros.tf.lookup_in(buffer, target, source, stamp, now)`: the lookup of `TfCache.lookup` on any
+  tf2 buffer (it raises `TransformException`), for a node that looks up what it broadcasts, and
+  `ros.tf.CACHE_SEC` (10 s), the history a `TfCache` keeps.
 - `DharmaNode.release_tf()`: destroys the TF listener (the `/tf` and `/tf_static` readers) and
   its buffer; the next `tf` builds a new one. `tf` and `release_tf()` share a lock, so a lookup
   on another thread finishes on the cache it holds.
@@ -29,6 +32,7 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- `TfPublisher.send` (`tf_out.send`) returns the `TransformStamped` it broadcast.
 - `DharmaNode.create_publisher` gives a publisher no QoS event handlers unless `event_callbacks`
   is given (`compat.no_publisher_event_handlers()`, new): rclpy added two to every publisher on
   Jazzy (incompatible QoS and type), waitables that every executor wake-up walks. rclpy's

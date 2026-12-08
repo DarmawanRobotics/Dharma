@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from geometry_msgs.msg import TransformStamped
 import numpy as np
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile
@@ -23,6 +24,8 @@ SAFE_LOADER = getattr(yaml, 'CSafeLoader', yaml.SafeLoader)
 
 FUTURE_TOLERANCE = 0.5
 """Seconds a transform may be stamped ahead of the node's clock and still be fresh."""
+CACHE_SEC = 10.0
+"""Seconds of transforms a TF buffer keeps (TfCache, and a node's private buffer)."""
 
 
 @dataclass(frozen=True)
@@ -46,6 +49,17 @@ TF_DEPTH = 10
 """/tf messages kept for a listener that falls behind: the newest win, older ones are skipped."""
 TF_STATIC_DEPTH = 100
 """/tf_static messages kept (reliable, transient local): every publisher's latched transforms."""
+
+
+def lookup_in(buffer, target: str, source: str, stamp, now: float) -> TfResult:
+    """Return target <- source of a tf2 buffer at stamp (None: latest), aged at now (seconds)."""
+    # raises tf2_ros.TransformException; TfCache.lookup and a node's private buffer share it
+    when = (
+        Time() if stamp is None else (stamp if isinstance(stamp, Time) else Time.from_msg(stamp))
+    )
+    t = buffer.lookup_transform(target, source, when)
+    at = to_sec(t.header.stamp)
+    return TfResult(transform_to_matrix(t.transform), at, now - at)
 
 
 class GlobalTfListener:
@@ -107,7 +121,7 @@ class GlobalTfListener:
 class TfCache:
     """TF buffer and listener on a node; static transforms are cached once found."""
 
-    def __init__(self, node, cache_sec: float = 10.0, dynamic: bool = True):
+    def __init__(self, node, cache_sec: float = CACHE_SEC, dynamic: bool = True):
         self.node = node
         self.buffer = compat.tf_buffer(cache_sec)
         self.listener = GlobalTfListener(self.buffer, node, dynamic=dynamic)
@@ -116,19 +130,12 @@ class TfCache:
 
     def lookup(self, target: str, source: str, stamp=None) -> TfResult | None:
         """Return target <- source at stamp (None: the latest common time), or None."""
-        when = (
-            Time()
-            if stamp is None
-            else (stamp if isinstance(stamp, Time) else Time.from_msg(stamp))
-        )
+        now = self.node.get_clock().now().nanoseconds * 1e-9
         try:
-            t = self.buffer.lookup_transform(target, source, when)
+            return lookup_in(self.buffer, target, source, stamp, now)
         except TransformException as error:
             self.error = str(error)
             return None
-        at = to_sec(t.header.stamp)
-        now = self.node.get_clock().now().nanoseconds * 1e-9
-        return TfResult(transform_to_matrix(t.transform), at, now - at)
 
     def fresh(self, target: str, source: str, max_age: float) -> TfResult | None:
         """Return the latest transform when it is at most max_age old and not in the future."""
@@ -175,10 +182,12 @@ class TfPublisher:
         self._dynamic = TransformBroadcaster(node)
         self._static = StaticTransformBroadcaster(node)
 
-    def send(self, matrix: np.ndarray, parent: str, child: str, stamp=None):
-        """Broadcast a dynamic transform (stamp: now by default)."""
+    def send(self, matrix: np.ndarray, parent: str, child: str, stamp=None) -> TransformStamped:
+        """Broadcast a dynamic transform (stamp: now by default); return the message sent."""
         stamp = stamp or self.node.get_clock().now().to_msg()
-        self._dynamic.sendTransform(transform_stamped(matrix, parent, child, stamp))
+        t = transform_stamped(matrix, parent, child, stamp)
+        self._dynamic.sendTransform(t)
+        return t
 
     def send_static(self, transforms: list[tuple[np.ndarray, str, str]]):
         """Latch static transforms (all of them in one message)."""
