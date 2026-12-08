@@ -137,9 +137,7 @@ def test_robot_profile_errors(tmp_path):
         bringup.robot_profile(profile_file(tmp_path, {'kinematics': 'diff'}))
 
 
-def test_flatten_and_merge():
-    nested = {'a': {'b': 1, 'c': {'d': 2}}, 'e': 3}
-    assert bringup.flatten(nested) == {'a.b': 1, 'a.c.d': 2, 'e': 3}
+def test_merge():
     base = {'n': {'ros__parameters': {'a': 1, 'l': [1, 2], 's': {'x': 1, 'y': 2}}}}
     extra = {'n': {'ros__parameters': {'l': [3], 's': {'y': 5}}}, 'm': {'ros__parameters': {}}}
     merged = bringup.merge(base, extra)

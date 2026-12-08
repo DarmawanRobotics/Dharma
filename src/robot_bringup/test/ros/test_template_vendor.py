@@ -9,6 +9,7 @@ import pytest
 import yaml
 
 from dharma_bringup import bringup, stack
+from dharma_utils.config import dotted
 from dharma_utils.robot import MEASURED
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -107,7 +108,7 @@ def test_the_template_names_no_vendor_and_starts_no_estimator():
     assert values['odometry']['method'] == 'external'
     assert lidar['type'] == 'pointcloud2'
     assert [lidar['topic'], lidar['frame']] == ['', '']  # placeholders the product fills
-    flat = bringup.flatten(values)
+    flat = dotted(values)
     named = [k for k, v in flat.items() if any(w in str(v).lower() for w in ('livox', 'lio'))]
     assert named == []  # the comments may name the opt-in Livox and FAST-LIO, no value does
 

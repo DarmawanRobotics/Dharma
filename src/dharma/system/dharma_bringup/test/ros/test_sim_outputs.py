@@ -34,17 +34,17 @@ def simulators_own(robot: str, *files: str) -> tuple[str, str, str]:
     # what sim_robot_node is given: its shipped file, then robot_params, then params_file
     from ament_index_python.packages import get_package_share_directory
 
-    from dharma_bringup import bringup, params
+    from dharma_bringup import bringup
     from dharma_sim.core.config import SimConfig
     from dharma_sim.core.interfaces import interfaces
-    from dharma_utils.config import build, entries
+    from dharma_utils.config import build, dotted, entries
 
     shipped = Path(get_package_share_directory('dharma_sim')) / 'config' / 'sim.yaml'
     data = bringup.merge_files([str(shipped), robot, *files])
     names = {entry.name for entry in entries(SimConfig)}
     values = {}
     for section in (s for s in data if s in ('/**', 'sim_robot_node')):
-        values.update(params.flatten(data[section]['ros__parameters']))
+        values.update(dotted(data[section]['ros__parameters']))
     cfg = build(SimConfig, {n: v for n, v in values.items() if n in names})
     found = interfaces(cfg, *bringup.robot_description(robot), driver_given=False)
     return found.lio_topic, found.cloud_topic, found.imu_topic

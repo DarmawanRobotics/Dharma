@@ -12,6 +12,7 @@ from test_namespace import relative_outputs
 import yaml
 
 from dharma_bringup import bringup, launch_utils, params, stack
+from dharma_utils.config import dotted
 
 # dharma_sim's config/stack.yaml, shortened: '/**/<node>' keys; the estimator names (health's
 # topics among them) are derived from the simulator's outputs, not in the file.
@@ -60,7 +61,7 @@ def values(actions, node: str) -> dict:
                 args = {text(k): text(v) for k, v in sub.launch_arguments}
                 data = bringup.load_params(args['params_file'])
                 section = data.get(f'{params.WILDCARD}/{node}', {})
-                return params.flatten(section.get('ros__parameters', {}))
+                return dotted(section.get('ros__parameters', {}))
     raise AssertionError('no include')
 
 

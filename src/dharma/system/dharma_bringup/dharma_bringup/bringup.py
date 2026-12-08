@@ -8,10 +8,10 @@ import tempfile
 
 import yaml
 
-from dharma_bringup.params import WILDCARD, flatten, merge, node_name, node_sections
+from dharma_bringup.params import WILDCARD, merge, node_name, node_sections
 from dharma_bringup.stack import Options
 from dharma_odometry import methods as odometry_registry
-from dharma_utils.config import ConfigError, build, entries
+from dharma_utils.config import ConfigError, build, dotted, entries
 from dharma_utils.io import valid_name
 from dharma_utils.robot import RobotProfile, Sensors, require_measured
 from dharma_utils.robot.sensors import known_names
@@ -40,6 +40,7 @@ DROPPED_BRINGUP_KEYS = {
 }
 TRUE_WORDS = ('1', 'true', 'yes', 'on')
 FALSE_WORDS = ('0', 'false', 'no', 'off')
+flatten = dotted  # the name the robot_bringup tests of existing products call
 
 
 class BringupError(ValueError):
@@ -112,7 +113,7 @@ def resolve_odometry(value: str, described: str | None = None) -> str:
 
 def described_method(path: str) -> str | None:
     """Return robot.odometry.method of a robot file; None when the file does not set it."""
-    params = flatten(load_params(path).get(WILDCARD, {}).get('ros__parameters', {}))
+    params = dotted(load_params(path).get(WILDCARD, {}).get('ros__parameters', {}))
     return params.get(f'{ROBOT_PREFIX}odometry.method')
 
 
@@ -183,7 +184,7 @@ def robot_description(path: str) -> tuple[RobotProfile, Sensors]:
             f'{path}: sections {", ".join(others)}: a robot file holds "{WILDCARD}" and '
             f'"{BRINGUP_SECTION}" only (node overrides go into the stack file)'
         )
-    params = flatten(data.get(WILDCARD, {}).get('ros__parameters', {}))
+    params = dotted(data.get(WILDCARD, {}).get('ros__parameters', {}))
     values = {k: v for k, v in params.items() if k.startswith(ROBOT_PREFIX)}
     unknown = sorted(set(values) - known_names(values, ROBOT_PREFIX))
     if unknown:
@@ -252,7 +253,7 @@ def shared_parameters(data: dict) -> list[str]:
     """Return the '/**' parameters of a parameter file other than the robot profile."""
     # Foxy applies a node's own section after '/**' whatever the file order, so there a '/**'
     # value loses against the same parameter in a package's defaults: overrides go under the node.
-    params = flatten(data.get(WILDCARD, {}).get('ros__parameters', {}))
+    params = dotted(data.get(WILDCARD, {}).get('ros__parameters', {}))
     return sorted(k for k in params if not k.startswith(ROBOT_PREFIX))
 
 

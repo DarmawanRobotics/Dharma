@@ -16,7 +16,7 @@ from launch.actions import DeclareLaunchArgument, OpaqueFunction
 
 from dharma_bringup import bringup, params, product, stack
 from dharma_bringup import launch_utils as lu
-from dharma_utils.config import build, entries
+from dharma_utils.config import build, dotted, entries
 
 ROBOT_ARGUMENTS = list(lu.ARGUMENTS)
 SIM_ARGUMENTS = [n for n in lu.ARGUMENTS if n not in ('robot_driver', 'odometry')]
@@ -89,7 +89,7 @@ def sim_interfaces(robot_params: str, stack_params: dict | None = None):
     names = {entry.name for entry in entries(SimConfig)}
     values = {}
     for section in (s for s in data if s in (params.WILDCARD, stack.SIM[2][0])):
-        values.update(params.flatten(data[section]['ros__parameters']))
+        values.update(dotted(data[section]['ros__parameters']))
     cfg = build(SimConfig, {n: v for n, v in values.items() if n in names})
     return interfaces(cfg, *bringup.robot_description(robot_params), driver_given=False)
 

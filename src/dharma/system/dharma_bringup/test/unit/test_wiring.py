@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 from dharma_bringup import bringup, wiring
-from dharma_utils.config import entries
+from dharma_utils.config import dotted, entries
 from dharma_utils.plugins import entry_points
 
 ament = pytest.importorskip('ament_index_python.packages')
@@ -40,7 +40,7 @@ def derive(tmp_path, robot, preset=None) -> wiring.Wiring:
 
 
 def node(out: wiring.Wiring, name: str) -> dict:
-    return bringup.flatten(out.params.get(name, {}).get('ros__parameters', {}))
+    return dotted(out.params.get(name, {}).get('ros__parameters', {}))
 
 
 def shipped() -> dict:
@@ -106,7 +106,7 @@ def test_every_derived_key_exists_in_its_package(tmp_path):
     share = ament.get_package_share_directory('dharma_odometry')
     fast_lio = bringup.load_params(str(Path(share) / 'config' / 'estimators' / 'fast_lio.yaml'))
     section = next(v for k, v in fast_lio.items() if k.split('/')[-1] == 'fastlio_mapping_node')
-    known['fastlio_mapping_node'] = set(bringup.flatten(section['ros__parameters']))
+    known['fastlio_mapping_node'] = set(dotted(section['ros__parameters']))
     scan = derive(tmp_path, ouster_with(type='laserscan', topic='/scan'))
     for result in (out, ouster, scan):
         for name in result.params:

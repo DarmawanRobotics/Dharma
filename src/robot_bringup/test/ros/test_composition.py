@@ -16,6 +16,7 @@ import yaml
 from dharma_bringup import bringup, launch, stack, testing, wiring
 from dharma_bringup.params import node_sections
 from dharma_bringup.product import product_defaults
+from dharma_utils.config import dotted
 from dharma_utils.plugins import entry_points
 from dharma_utils.robot import MEASURED
 
@@ -187,7 +188,7 @@ def test_shipped_files_use_no_old_docking_name(name):
     from dharma_navigation.core.config.docking import RENAMED
 
     section = bringup.load_params(str(CONFIG / name)).get(stack.DOCKING_NODE, {})
-    params = bringup.flatten(section.get('ros__parameters', {}))
+    params = dotted(section.get('ros__parameters', {}))
     assert sorted(set(params) & set(RENAMED)) == []
 
 
@@ -195,7 +196,7 @@ def retired_tag_keys(file: Path) -> list[str]:
     """Return 'node: parameter' for every tag.frame, tag.frames or ids the file sets."""
     found = []
     for node, section in bringup.load_params(str(file)).items():
-        for name in bringup.flatten(section.get('ros__parameters', {})):
+        for name in dotted(section.get('ros__parameters', {})):
             if any(f'.{name}'.endswith(f'.{key}') for key in ('tag.frame', 'tag.frames', 'ids')):
                 found.append(f'{node}: {name}')
     return found
@@ -235,7 +236,7 @@ def check_sim_docking(bringup_file: Path, files: list[str]) -> None:
     if not sim_docking(bringup_file):
         return  # a product may leave docking off on the simulator
     section = bringup.merge_files(files)[stack.DOCKING_NODE]['ros__parameters']
-    params = bringup.flatten(section)  # 'a.b' and 'a: {b}' are one parameter to rcl
+    params = dotted(section)  # 'a.b' and 'a: {b}' are one parameter to rcl
     assert params['charge.confirm_timeout_sec'] > 0  # the simulated battery reports charging
 
 
@@ -289,7 +290,7 @@ def with_lidar(robot_file: str, tmp_path: Path) -> str:
 def check_robot_file(robot_file: str) -> None:
     """Fail unless the robot launch takes robot_file or names every field it does not set."""
     data = bringup.load_params(robot_file).get(bringup.WILDCARD, {})
-    given = bringup.flatten(data.get('ros__parameters', {}))
+    given = dotted(data.get('ros__parameters', {}))
     lidar = [
         key
         for key, value in given.items()

@@ -11,8 +11,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from dharma_bringup.params import WILDCARD, flatten, node_sections
-from dharma_utils.config import Entry, coerce, entries
+from dharma_bringup.params import WILDCARD, node_sections
+from dharma_utils.config import Entry, coerce, dotted, entries
 
 
 def _with_default(entry: Entry, raw) -> Entry:
@@ -33,7 +33,7 @@ def package_defaults(entry: dict, files: list[dict]) -> dict[str, dict[str, Entr
         }
         for data in map(node_sections, files):
             for section in (WILDCARD, name):  # a node's own section wins over '/**'
-                params = flatten(data.get(section, {}).get('ros__parameters', {}))
+                params = dotted(data.get(section, {}).get('ros__parameters', {}))
                 for key, raw in params.items():
                     if key in table:
                         table[key] = _with_default(table[key], raw)
@@ -46,7 +46,7 @@ def restated(overrides: dict, defaults: dict, allowed=()) -> list[str]:
     found = []
     for node, section in node_sections(overrides).items():
         table = {} if node == WILDCARD else defaults.get(node, {})
-        for key, raw in flatten(section.get('ros__parameters', {})).items():
+        for key, raw in dotted(section.get('ros__parameters', {})).items():
             entry = table.get(key)
             if entry is None:
                 continue  # an unknown node or parameter is the typo check's business

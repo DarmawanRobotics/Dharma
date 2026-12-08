@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field, fields
 
 from dharma_bringup.bringup import BringupError
-from dharma_bringup.params import WILDCARD, flatten, merge, nested, node_sections
+from dharma_bringup.params import WILDCARD, merge, nested, node_sections
+from dharma_utils.config import dotted
 from dharma_utils.robot import RobotProfile, Sensors
 
 PRESET_SECTION = 'preset'  # read by the bringup only
@@ -241,8 +242,8 @@ def overridden(derived: dict, files: dict) -> list[str]:
     found = []
     files = node_sections(files)
     for node, section in derived.items():
-        written = flatten(files.get(node, {}).get('ros__parameters', {}))
-        found += [f'{node} {n}' for n in flatten(section['ros__parameters']) if n in written]
+        written = dotted(files.get(node, {}).get('ros__parameters', {}))
+        found += [f'{node} {n}' for n in dotted(section['ros__parameters']) if n in written]
     return found
 
 
