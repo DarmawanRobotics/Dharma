@@ -35,6 +35,11 @@ versions follow [SemVer](https://semver.org).
   read on the RK3588. `temp` is the hottest of the computer's own thermal zones, chosen by type
   (`telemetry.load_thermal_zones`: CPU, GPU, Tj, x86 package and the RK3588's sensors), never a
   Wi-Fi card's zone or a Jetson's PMIC-Die (a constant 100 °C).
+- dharma_bridge `delete_route {file}`: the handheld deletes a route of the active site, which
+  moves to `<site>/routes/.deleted/` (restored by moving it back). The route being recorded and
+  the loaded route are refused; the bridge reads the loaded route from the path loader's
+  remember file, which the new parameter `commands.loaded_route_file` names
+  (`~/.dharma/last_route`).
 
 ### Changed
 

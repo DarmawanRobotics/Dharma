@@ -9,6 +9,7 @@ routes, in one folder under `sites_dir`:
 ├── map.yaml.bak, map.pgm.bak   the previous map
 ├── tags.json                   fiducial tags: id, family, size, role, pose in the map frame
 ├── routes/<date>_<time>.csv    taught routes (x, y, yaw_deg, dwell_sec > 0: stop point)
+├── routes/.deleted/            routes the handheld deleted (dharma_bridge delete_route)
 └── backup-<time>/              what a mapping reset archived
 ```
 
