@@ -66,7 +66,11 @@ A scan that says nothing is never read as free:
   empty quarter), its TF is missing, processing failed or no cloud arrived;
 - the mux accepts a safety scan only in the base frame with full coverage and a fresh stamp;
   otherwise the field is **STALE**; any blocked or NaN sector makes it **BLIND**;
-- AUTO: STALE or BLIND gives zero. REMOTE: the fastest point of the body is capped at a creep
+- AUTO: STALE or a fully BLIND scan gives zero; with some sectors without data, the sectors it
+  sees limit AUTO as usual and a command whose braking arc would take the body into a sector
+  without data gives zero
+  ([dharma_control](../../src/dharma/navigation/dharma_control/README.md#pipeline)).
+  REMOTE: the fastest point of the body is capped at a creep
   speed (`field.remote_degraded_speed`, 0.15 m/s), and a sector without fresh data counts as
   blocked (with `field.in_remote`, the default). The robot translates only toward the sectors it
   sees, and it turns in place only while no corner of the body swings into such a sector. With

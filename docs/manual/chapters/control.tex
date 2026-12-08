@@ -141,7 +141,9 @@ coverage (review \#7). It is \code{STALE} when invalid, not received for
 \param{field.scan_max_age_sec} or more than \param{field.scan_clock_tolerance_sec} in the future.
 Any blocked or NaN sector makes it \code{BLIND} (review B1: an all-zero scan was read as clear).
 \begin{itemize}
-  \item AUTO: \code{STALE} or \code{BLIND} $\to$ zero; no scan at all $\to$ zero.
+  \item AUTO: \code{STALE}, a fully \code{BLIND} scan or no scan at all $\to$ zero. With some
+    sectors without data the sectors it sees limit AUTO as usual, and a command whose braking
+    arc would take the body into a sector without data $\to$ zero.
   \item REMOTE: the fastest point of the body ($v + |\omega| r_{\mathrm{c}}$) is capped at
     \param{field.remote_degraded_speed}; with a partly blind scan the field still applies to the
     points it sees, and a sector without fresh data counts as blocked. The robot translates only
