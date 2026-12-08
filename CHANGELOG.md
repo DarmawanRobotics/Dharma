@@ -63,6 +63,23 @@ service` writes it to `/etc/<service>/robot.env`). `robots/example` is the examp
   and `update_stack.sh`. Docs: [New Robot](docs/guide/New-Robot.md) (was New Product from
   Template), README, Getting Started, Robot Profile, Simulation, the manual's development chapter.
 
+- **BREAKING** `scripts/setup.sh install service` writes `dharma.service` (was
+  `robot_bringup.service`): it runs `ros2 launch dharma_bringup robot.launch.py
+config:=$DHARMA_ROBOT_CONFIG` after sourcing `VENDOR_SETUP` (the vendor workspace) and then the
+  stack, both from `/etc/dharma/robot.env` as absolute paths. On a robot that has
+  `robot_bringup.service`, the install disables it and starts the new `robot.env` from
+  `/etc/robot_bringup/robot.env`. `check service` names a missing or relative folder and a
+  `VENDOR_SETUP` that is not an existing absolute file.
+
+- `scripts/check_robot.py` follows the robot launch: fields still to measure or name (no LiDAR,
+  empty frames, the robot's limits) are listed as pending and fail only with `--strict`; more than
+  one LiDAR, a bad namespace or an explicitly empty `cmd_vel_topic` are problems. The CI of
+  dharma_robots runs its structural part (no ROS). `scripts/new_robot.py` always writes `sites/`.
+
+- `scripts/changed_packages.py` and `scripts/check.sh` count a change under `robots/` as a change
+  of `dharma_bringup`; the CI checks `robots/example` with `check_robot.py`, and the docs jobs no
+  longer skip for a repository without docs.
+
 - `experiments/common/stack.py` finds the packages in `$DHARMA_SRC` and the layer folders of
   `src/dharma` only, no longer in a flat `src/dharma` or next to the hub (the layouts of the
   separate repositories).
