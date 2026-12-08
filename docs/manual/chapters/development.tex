@@ -308,7 +308,7 @@ from. It holds:
   \item[\code{scripts/dev.sh}] \texttt{[--distro foxy|humble|jazzy] up | shell | build | test |
     vnc | down | clean | import | doctor} (default distribution from \code{DHARMA_DISTRO}, else
     Humble). \texttt{doctor} checks Docker, compose v2, the engine architecture, CPUs and memory
-    (8~GiB or more), vcstool and access to GitHub. \texttt{import} fetches \code{external.repos}
+    (8~GiB or more) and vcstool. \texttt{import} fetches \code{external.repos}
     with vcstool, or plain git without it. The script runs on the bash 3.2 of macOS (no empty
     \texttt{"\$\{array[@]\}"} under \texttt{set -u}, no bash 4 features). On Linux the container
     user gets the caller's uid and gid; on macOS it stays 1000 (Docker Desktop maps the ownership
