@@ -45,6 +45,16 @@ does not declare.
 | 7     | localization noise       | `localization_node`: `estimator.sigma_xy_per_sqrt_m`, the yaw noise, `tag.max_distance_m`                                                                        |
 | 8     | health                   | `health_monitor_node`: `sensors.topics`, `nodes.expected`, `degradation.rules`                                                                                   |
 
+**Narrow aisles.** Lower the fixed gaps (`field.margin`, `field.remote_margin`, the follower's
+`safety.*` margins, the planner's `costmap.margin`), not the braking limits or `human_speed`. Keep
+each swept lane (`field.lateral_margin`, `safety.lateral_margin`) at least 1 cm beyond
+`filter.self_margin`: `check_robot.py` refuses less, since a wall inside the self-filter band is
+not seen. A long measured delay needs a larger `field.yaw_margin` for turns in place next to a
+wall. `field.arc_extension: straight`, `field.release_ramp` and `field.remote_creep_speed`
+([dharma_control](../../src/dharma/navigation/dharma_control/README.md)) keep curved commands in
+an aisle, flickering points and an operator's slow approach from stopping the robot more than
+needed.
+
 Tune on the simulator first ([Simulation](Simulation.md)), then on the robot slowly, in an open
 area, with someone at the e-stop. The manual lists every parameter of every node with its
 default, unit and range.

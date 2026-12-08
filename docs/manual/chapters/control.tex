@@ -132,6 +132,32 @@ $s\,\tr + s^2 T_b/2$, so the largest clear scale is
 \begin{equation}
   s = \frac{-\tr + \sqrt{\tr^2 + 2\,T_b\,(u_c - u_{\mathrm{ext}})}}{T_b}.
 \end{equation}
+With \param{field.arc_extension} \code{straight} (default \code{arc}) the extension beyond
+$u_{\mathrm{stop}} = \tr + T_b/2$ runs straight on along the heading reached there instead of along
+the arc. Along the arc, the gap and the person's distance of a curved command swung into the side
+walls of a narrow aisle and limited a command whose own stopping arc was clear; straight on, they
+reach what lies ahead of the stopped robot, as for a translation. The stopping arc is the same in
+both. Since the heading at $u_{\mathrm{stop}}$ changes with $s$, the scaled command is checked
+again, and when it does not fit the largest scale that does is found by bisection.
+
+\textbf{Operator creep.} In REMOTE, below \param{field.remote_creep_speed} $c$ (0: off) the
+person's distance is taken in proportion to the speed, $v_h(\tr + v/a)\,v/c$. The protective
+distance stays continuous and grows with $v$; below $c$ its inverse is
+\begin{equation}
+  v^* = \frac{-b + \sqrt{b^2 + 4q\,d}}{2q}, \quad b = \tr\left(1 + \frac{v_h}{c}\right), \quad
+  q = \frac{1}{2a} + \frac{v_h}{a\,c}.
+\end{equation}
+An operator can thus creep up to an obstacle: with the limits of the Lynx S10 Pro
+($a = 0.5$~m/s$^2$, $\tr = 0.5$~s) and 5~cm margins, at $c = 0.1$~m/s the robot moves on until
+0.115~m from a wall ahead, where AUTO keeps 0.33~m. A person walking into the robot may then meet it while it still
+moves at up to $c$. AUTO always keeps the whole allowance.
+
+\textbf{Release ramp.} With \param{field.release_ramp}, after the field cut a command
+(\code{LIMITED}, \code{STOP}) or the mux published a zero itself (watchdog, e-stop, mode switch),
+the output grows back by at most \param{max_accel} and \param{max_yaw_accel} per second, as one
+scale of the field's output, so its direction and curvature stay; every reduction passes at once.
+A point flickering in and out of the swept lane no longer gives the whole command back at every
+scan.
 
 \subsection{Scan validation and degraded sensing}
 
