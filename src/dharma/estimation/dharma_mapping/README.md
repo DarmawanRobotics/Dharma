@@ -75,7 +75,7 @@ error at start; saving, loading and the other nodes work as before.
 | `site/list`, `site/load`       | `ListSites`, `LoadSite`           | another site resets localization                   |
 | `mapping/start`                | `StartMapping`                    | `reset`: archive the old site, start over          |
 | `mapping/stop`, `mapping/save` | `std_srvs/Trigger`                | a stop the mapper does not confirm is a failure    |
-| `route/start`, `route/stop`    | `std_srvs/Trigger`                | refused unless localization is `LOCALIZED`         |
+| `route/start`, `route/stop`    | `std_srvs/Trigger`                | start refused unless `LOCALIZED`; stop saves       |
 | `route/mark_stop_point`        | `MarkStopPoint`                   | the current pose waits `dwell_sec`                 |
 
 Used: `localization/status`, `localization/load_tags` (a path inside `sites_dir`),

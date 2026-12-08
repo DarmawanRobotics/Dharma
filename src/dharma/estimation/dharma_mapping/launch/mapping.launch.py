@@ -71,8 +71,14 @@ def generate_launch_description():
             DeclareLaunchArgument(
                 'robot_params', default_value='', description='robot profile (robot.* params)'
             ),
-            DeclareLaunchArgument('use_sim_time', default_value=''),
-            DeclareLaunchArgument('log_level', default_value='info'),
+            DeclareLaunchArgument(
+                'use_sim_time',
+                default_value='',
+                description='true with the simulator; empty: from the params files',
+            ),
+            DeclareLaunchArgument(
+                'log_level', default_value='info', description='debug, info, warn, error'
+            ),
             DeclareLaunchArgument(
                 'sites_dir', default_value='', description='sites directory (empty: from files)'
             ),

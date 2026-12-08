@@ -256,7 +256,7 @@ class SiteManagerNode(MappingServices, DharmaNode):
 
     # ------------------------------------------------------------------ site services
 
-    def _on_list(self, request, response):
+    def _on_list(self, _request, response):
         response.sites = self.store.list_sites()
         response.active = self.site
         return response

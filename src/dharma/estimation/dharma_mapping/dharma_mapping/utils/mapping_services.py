@@ -106,7 +106,7 @@ class MappingServices:
             self.frame_site = site  # a new map: the current frame becomes the site's
         return notes, ''
 
-    def _on_mapping_stop(self, request, response):
+    def _on_mapping_stop(self, _request, response):
         """Service: stop integrating scans; map shows the saved map again."""
         result = self.caller.call(self.clients_['mapper_stop'], Trigger.Request())
         if not result.ok and not result.unavailable:
@@ -124,7 +124,7 @@ class MappingServices:
         response.success, response.message = True, self.message
         return response
 
-    def _on_mapping_save(self, request, response):
+    def _on_mapping_save(self, _request, response):
         """Service: write the grid into the active site and publish it as the site map."""
         if not self.site:
             response.success, response.message = False, 'no site: call mapping/start first'

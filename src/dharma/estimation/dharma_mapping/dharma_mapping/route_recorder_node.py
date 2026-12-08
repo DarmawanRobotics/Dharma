@@ -40,7 +40,7 @@ class RouteRecorderNode(DharmaNode):
         self.add_shutdown_hook(self._save_on_shutdown)
         self.log.info('route recorder ready', sites_dir=live.value.sites_dir)
 
-    def _on_config(self, old: RecorderConfig, new: RecorderConfig):
+    def _on_config(self, _old: RecorderConfig, new: RecorderConfig):
         self.recorder.config = new
 
     def _now(self) -> float:
@@ -78,7 +78,7 @@ class RouteRecorderNode(DharmaNode):
                 'recording ended: route file not writable', error=str(error), result=message
             )
 
-    def _on_start(self, request, response):
+    def _on_start(self, _request, response):
         """Service: start recording a route into the active site."""
         if self.localized:
             self._pose()  # start listening to TF now
@@ -87,7 +87,7 @@ class RouteRecorderNode(DharmaNode):
         (self.log.info if ok else self.log.warning)(f'route/start: {message}')
         return response
 
-    def _on_stop(self, request, response):
+    def _on_stop(self, _request, response):
         """Service: stop recording and save the route (route/saved announces it)."""
         ok, message, path = self.recorder.stop(self._now())
         if ok:
