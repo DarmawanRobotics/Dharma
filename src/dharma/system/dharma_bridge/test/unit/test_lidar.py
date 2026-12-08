@@ -150,6 +150,14 @@ def test_the_preview_draws_what_the_whole_cloud_drew():
     assert np.abs(sectors[0] - sectors[1]).max() <= 12  # of 125 a sector: the same coverage
 
 
+def test_a_scan_of_the_preview_has_at_most_the_previews_points():
+    """lidar.max_points above perception's preview.max_points: the preview's 4000 points."""
+    x = np.linspace(-20.0, 20.0, 96_742)
+    xyz = np.column_stack((x, np.ones_like(x), np.zeros_like(x)))
+    assert len(decode(scan(s10_cloud(xyz), None, 8000, 30.0))) == 8000
+    assert len(decode(scan(preview(xyz), None, 8000, 30.0))) == 4000
+
+
 def test_payload_is_int16_centimetres_little_endian_clipped():
     payload = scan_payload(np.array([[1.234, -0.006, 400.0], [-500.0, 0.0, 0.004]]))
     assert payload == struct.pack('<6h', 123, -1, 32767, -32768, 0, 0)

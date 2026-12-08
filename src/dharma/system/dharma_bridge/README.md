@@ -155,11 +155,13 @@ streams of its own, each only while the live session wants it:
   and left out, as perception's self filter does. The bridge subscribes
   only while the session wants `lidar`. A cloud in another frame waits for the static TF of the
   lidar's mount (a warning every 5 s). By default `lidar.topic` is dharma_perception's
-  `perception/cloud_preview`: every cloud lidar_sector_node reads, thinned to 4000 points spread
-  evenly over the scan, in the LiDAR's frame with its stamp. The app draws the same scan as from
-  the LiDAR topic (the same frame, self filter, range and number of points), from any LiDAR
-  perception reads (Livox and LaserScan too), and the bridge never takes the whole cloud.
-  `lidar.topic` naming the LiDAR itself still works; empty: no lidar scans.
+  `perception/cloud_preview`: every cloud lidar_sector_node reads, thinned to perception's
+  `preview.max_points` (4000) points spread evenly over the scan, in the LiDAR's frame. The app
+  draws the same scan as from the LiDAR topic (the same frame, self filter and range, and
+  `lidar.max_points` points as long as that is at most `preview.max_points`: a scan never has
+  more points than the preview, so raise both together), from any LiDAR perception reads (Livox
+  and LaserScan too), and the bridge never takes the whole cloud. `lidar.topic` naming the LiDAR
+  itself still works; empty: no lidar scans.
 - A new session wants nothing until its session open's `streams` ask; a stream selection
   (`C_SS_NA_1`) changes what the session wants. Values of the wrong type are ignored, an unknown
   `camera_name` is the first camera and `camera_fps` is clamped to 0.5..`video.jpeg_max_fps`.
@@ -428,7 +430,7 @@ profile (limits, kinematics, frames, `driver.namespace`).
 | `video.jpeg_max_fps`              | `10.0`                                                                     | highest camera frame rate [Hz]                                    |
 | `lidar.topic`                     | `perception/cloud_preview`                                                 | `sensor_msgs/PointCloud2` topic; empty: no lidar scan             |
 | `lidar.hz`                        | `5.0`                                                                      | lidar scans sent at most [Hz]                                     |
-| `lidar.max_points`                | `1500`                                                                     | points of a scan at most, spread evenly over the cloud            |
+| `lidar.max_points`                | `1500`                                                                     | points of a scan at most; the preview has `preview.max_points`    |
 | `lidar.range_m`                   | `30.0`                                                                     | points farther from the lidar are left out [m]                    |
 | `lidar.self_margin`               | `0.05`                                                                     | points inside `robot.footprint` grown by this are left out [m]    |
 
