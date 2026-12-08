@@ -40,7 +40,14 @@ class _StopRequest:
             raise KeyboardInterrupt
 
 
-def run(node_factory, *, threads: int = 1, args=None, exit_deadline_sec=EXIT_DEADLINE_SEC):
+def run(
+    node_factory,
+    *,
+    threads: int = 1,
+    args=None,
+    exit_deadline_sec=EXIT_DEADLINE_SEC,
+    events: bool = False,
+):
     """Create the node, spin it and stop it cleanly on Ctrl-C or SIGTERM."""
     compat.init(args=args)
     stop = _StopRequest(exit_deadline_sec)
@@ -49,7 +56,10 @@ def run(node_factory, *, threads: int = 1, args=None, exit_deadline_sec=EXIT_DEA
     node = executor = None
     try:
         node = node_factory()
-        executor = compat.make_executor(threads)
+        # events: rclpy's EventsExecutor where it exists (DHARMA_EVENTS_EXECUTOR overrides)
+        executor = compat.make_executor(threads, events=compat.events_wanted(events))
+        if compat.is_events_executor(executor):
+            node.log.info('spinning on the events executor', disable=f'{compat.EVENTS_ENV}=0')
         executor.add_node(node)
         stop.interrupt = False
         # Wake up regularly so the signal handler runs even for nodes without timers.

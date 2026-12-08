@@ -68,8 +68,12 @@ the group \code{dharma_health.checks} and named in \param{extra_checks}
 \code{std_msgs/String} that nothing acted on. The report (\code{core/report.py}) takes the worst
 level of all findings and the lowest speed scale any finding asks for: an error asks for 0, a
 warning for the lowest matching \param{degradation.rules} entry (\code{<pattern>=<scale>},
-fnmatch on the item name) or \param{warn_scale} (1). The defaults halve the speed while the LiDAR
-or the estimator is slow or late, or a TF edge is late:
+fnmatch on the item name) or \param{warn_scale} (1). Advisory findings ask for 1, among them a
+protective field \code{STALE} on \code{state:control}: the mux acts on a stale scan by itself
+(AUTO stops, REMOTE stops with \param{field.in_remote} and creeps without it), and a 0 from health
+would hold the robot up to a health period after a blip of one scan. A field \code{BLIND} still
+asks for 0: on a partly blind scan the mux lets AUTO drive away from the sectors without data. The
+defaults halve the speed while the LiDAR or the estimator is slow or late, or a TF edge is late:
 \code{sensor:/livox/lidar=0.5}, \code{sensor:/Odometry=0.5}, \code{tf:*=0.5}. The control mux
 multiplies its commands by the scale when \param{use_health_limit} is set; a health status older
 than \param{health_timeout_sec} (3~s) is ignored (scale 1). Health is a diagnostic aid, not a

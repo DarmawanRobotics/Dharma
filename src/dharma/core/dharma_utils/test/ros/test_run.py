@@ -9,6 +9,8 @@ import time
 
 import pytest
 
+from dharma_utils.ros import compat
+
 NODE = textwrap.dedent(
     """
     import sys
@@ -22,19 +24,20 @@ NODE = textwrap.dedent(
         print('ready', flush=True)
         return node
 
-    run(make, threads=int(sys.argv[1]))
+    run(make, threads=int(sys.argv[1]), events=sys.argv[2] == 'events')
     """
 )
 
 
-@pytest.mark.parametrize('threads', [1, 4])
+@pytest.mark.parametrize(('threads', 'kind'), [(1, 'plain'), (4, 'plain'), (1, 'events')])
 @pytest.mark.parametrize('sig', [signal.SIGINT, signal.SIGTERM])
-def test_node_without_timers_stops_on_signal(sig, threads):
+def test_node_without_timers_stops_on_signal(sig, threads, kind):
+    env = {k: v for k, v in os.environ.items() if k != compat.EVENTS_ENV}
     proc = subprocess.Popen(
-        [sys.executable, '-c', NODE, str(threads)],
+        [sys.executable, '-c', NODE, str(threads), kind],
         stdout=subprocess.PIPE,
         text=True,
-        env=dict(os.environ),
+        env=env,
     )
     try:
         # Foxy's Fast DDS may log shared memory port warnings to stdout first.

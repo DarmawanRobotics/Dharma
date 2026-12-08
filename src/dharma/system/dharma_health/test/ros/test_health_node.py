@@ -10,7 +10,6 @@ from geometry_msgs.msg import TransformStamped, Twist, TwistStamped
 from nav_msgs.msg import Odometry
 import pytest
 import rclpy
-from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from rclpy.serialization import serialize_message
@@ -69,7 +68,7 @@ class Rig:
         )
         self.control = self.helper.create_publisher(ControlStatus, 'control/status', LATCHED)
         self.scan = self.helper.create_publisher(SectorScan, 'perception/safety_scan', 10)
-        self.executor = SingleThreadedExecutor()
+        self.executor = compat.make_executor(1, events=True)  # as main() runs it
         self.executor.add_node(self.node)
         self.executor.add_node(self.helper)
 
@@ -287,6 +286,8 @@ def test_driver_contract_names_topic_type_and_qos():
         stamped = rig.helper.create_subscription(TwistStamped, topic, lambda _: None, 10)
         assert rig.spin_until(lambda: says('uses geometry_msgs/msg/TwistStamped'))
         rig.helper.destroy_subscription(stamped)
+        # the events executor lets go of it on its next spin; a Twist publisher needs it gone
+        assert rig.spin_until(lambda: not rig.helper.get_subscriptions_info_by_topic(topic))
         best_effort = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
         mux = rig.helper.create_publisher(Twist, topic, best_effort)
         rig.helper.create_subscription(Twist, topic, lambda _: None, 10)

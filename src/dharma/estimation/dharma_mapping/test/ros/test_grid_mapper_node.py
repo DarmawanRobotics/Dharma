@@ -7,7 +7,6 @@ import itertools
 from nav_msgs.msg import OccupancyGrid
 import numpy as np
 import pytest
-from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
 from sensor_msgs.msg import PointCloud2
 from std_msgs.msg import Header
@@ -78,7 +77,7 @@ class Rig:
             clouds.publish(xyz_cloud(header, points))
 
         self.helper.create_timer(0.1, publish)
-        executor = SingleThreadedExecutor()
+        executor = compat.make_executor(1, events=True)  # as main() runs it
         executor.add_node(self.node)
         executor.add_node(self.helper)
         self.spinner = Spinner(executor)

@@ -21,7 +21,7 @@ from dharma_navigation.utils import conversions as conv
 from dharma_navigation.utils.clients import AsyncCall, call_and_wait
 from dharma_navigation.utils.pose_wait import wait_for_pose
 from dharma_utils.math import Pose2D
-from dharma_utils.ros import LATCHED, SENSOR, DharmaNode, run_or_exit
+from dharma_utils.ros import LATCHED, SENSOR_LATEST, DharmaNode, run_or_exit
 from dharma_utils.ros.time import monotonic
 from dharma_utils.safety import stopping_distance
 
@@ -53,7 +53,7 @@ class PlannerNode(DharmaNode):
         for msg_type, topic, callback, qos in (
             (OccupancyGrid, 'map', self.on_map, LATCHED),
             (NavigationStatus, 'navigation/status', self.on_nav, LATCHED),
-            (SectorScan, 'perception/safety_scan', self.on_scan, SENSOR),
+            (SectorScan, 'perception/safety_scan', self.on_scan, SENSOR_LATEST),
         ):
             self.create_subscription(
                 msg_type,

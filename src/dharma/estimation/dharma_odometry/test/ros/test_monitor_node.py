@@ -9,7 +9,6 @@ import time
 from nav_msgs.msg import Odometry
 import numpy as np
 import rclpy
-from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
 from sensor_msgs.msg import Imu
 from std_msgs.msg import Empty
@@ -42,7 +41,7 @@ class Rig:
         self.trip = Collector(self.helper, TripStatus, 'odometry/trip', LATCHED)
         self.restarts = Collector(self.helper, Empty, 'odometry/restarted', 10)
         self.pub = self.helper.create_publisher(Odometry, '/Odometry', 10)
-        self.executor = SingleThreadedExecutor()
+        self.executor = compat.make_executor(1, events=True)  # as main() runs it
         self.executor.add_node(self.node)
         self.executor.add_node(self.helper)
         self.t = 1000.0
@@ -183,6 +182,8 @@ def test_pitched_imu_rotated_into_the_body_leaves_odom_level():
         assert np.allclose(samples[-1][2], (0.0, 0.0, 9.81))  # body <- IMU, not IMU <- body
         last = rig.status.last
         assert last.state == OdometryStatus.OK, last.message
+        topics = {s.topic_name for s in rig.node.subscriptions}
+        assert '/tf_static' in topics and '/tf' not in topics  # the URDF only: no /tf listener
     finally:
         rig.close()
         compat.try_shutdown()
@@ -212,7 +213,7 @@ def test_empty_odom_topic_is_lost_and_names_the_parameter():
     )
     helper = rclpy.create_node('monitor_no_topic_helper')
     status = Collector(helper, OdometryStatus, 'odometry/status', LATCHED)
-    executor = SingleThreadedExecutor()
+    executor = compat.make_executor(1, events=True)
     executor.add_node(node)
     executor.add_node(helper)
     try:

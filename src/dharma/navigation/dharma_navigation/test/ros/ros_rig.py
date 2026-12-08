@@ -70,9 +70,12 @@ def measured_args() -> list[str]:
     return [arg for p in measured_robot() for arg in ('-p', f'{p.name}:={p.value}')]
 
 
-def spin(*nodes, threads: int = 4) -> Spinner:
-    """Spin nodes on a multi-threaded executor in the background."""
-    executor = MultiThreadedExecutor(num_threads=threads)
+def spin(*nodes, threads: int = 4, events: bool = False) -> Spinner:
+    """Spin nodes in the background: multi-threaded, or on the events executor of main()."""
+    if events:  # rclpy's events executor where it has one (Jazzy), else single-threaded
+        executor = compat.make_executor(1, events=True)
+    else:
+        executor = MultiThreadedExecutor(num_threads=threads)
     for node in nodes:
         executor.add_node(node)
     return Spinner(executor)

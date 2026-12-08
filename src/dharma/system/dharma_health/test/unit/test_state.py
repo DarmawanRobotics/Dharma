@@ -21,7 +21,8 @@ from dharma_health.core.checks.state import (
     localization_issue,
     odometry_issue,
 )
-from dharma_health.core.config import NodesConfig, StateConfig
+from dharma_health.core.config import DegradationConfig, NodesConfig, StateConfig
+from dharma_health.core.report import aggregate
 
 
 def test_odometry_states():
@@ -47,10 +48,29 @@ def test_not_localized_is_a_warning():
 def test_control_states():
     estop = control_issue(ControlInput(True, ('hw button', 'remote')))
     assert estop.level is Level.ERROR and 'hw button, remote' in estop.message
-    assert control_issue(ControlInput(False, (), Field.STALE)).level is Level.ERROR
-    assert control_issue(ControlInput(False, (), Field.BLIND)).level is Level.ERROR
+    assert not estop.advisory
+    stale = control_issue(ControlInput(False, (), Field.STALE))
+    assert stale.level is Level.ERROR and stale.advisory
+    blind = control_issue(ControlInput(False, (), Field.BLIND))
+    assert blind.level is Level.ERROR and not blind.advisory
     for field in (Field.OFF, Field.CLEAR, Field.LIMITED, Field.STOP):
         assert control_issue(ControlInput(False, (), field)).level is Level.OK
+
+
+def test_a_stale_field_reports_an_error_but_keeps_the_speed():
+    """The mux holds a stale field itself; health 0 held the robot a whole period after a blip."""
+    stale = control_issue(ControlInput(False, (), Field.STALE))
+    report = aggregate([stale], DegradationConfig())
+    assert report.level is Level.ERROR and report.speed_scale == 1.0
+    assert report.lines() == [stale.message]
+
+
+def test_a_blind_field_and_the_estop_still_stop():
+    """On a partly blind scan the mux lets AUTO drive away from the unseen side: health holds."""
+    blind = control_issue(ControlInput(False, (), Field.BLIND))
+    assert aggregate([blind], DegradationConfig()).speed_scale == 0.0
+    estop = control_issue(ControlInput(True, ('hw button',), Field.STALE))
+    assert aggregate([estop], DegradationConfig()).speed_scale == 0.0
 
 
 def test_missing_stale_and_disabled_statuses():

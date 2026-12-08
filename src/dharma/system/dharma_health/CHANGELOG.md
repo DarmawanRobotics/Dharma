@@ -5,6 +5,16 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- A protective field `STALE` in `control/status` stays an ERROR on `state:control` (status,
+  issue line and diagnostic) but is advisory: it no longer lowers `speed_scale`. The mux acts on
+  a stale scan by itself at once (AUTO stops, REMOTE stops with `field.in_remote` and creeps at
+  `field.remote_degraded_speed` without it); health's 0 held the robot until the next status, up
+  to `period_sec` (1 s), after a blip of one scan. A field `BLIND` and the e-stop still ask for 0.
+- health_monitor_node spins on rclpy's events executor where rclpy has one (Jazzy;
+  `DHARMA_EVENTS_EXECUTOR=0` turns it off).
+
 ## [0.4.0] - 2026-12-08
 
 ### Added

@@ -5,6 +5,11 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- control_mux_node reads `perception/safety_scan` with `SENSOR_LATEST` (a queue of one, was
+  five): after a busy moment the field is checked against the newest scan, not an older one.
+
 ## [0.4.0] - 2026-12-08
 
 ### Changed

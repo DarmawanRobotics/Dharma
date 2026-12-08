@@ -12,6 +12,10 @@ follow [SemVer](https://semver.org).
   obstacle memory finds its cells by one int64 key and the nearest and second-nearest range of a
   sector come without a sort: about a quarter less CPU, safety scans 0.2 s old at 10 Hz instead
   of 0.7 s at 7.5 Hz.
+- lidar_sector_node reads the LiDAR and the depth cloud with `SENSOR_LATEST` (a queue of one,
+  was five): a cloud that takes longer than the scan period is followed by the newest one, never
+  by an older one from the queue. On the S10 Pro the queued clouds made safety scans reach the mux
+  0.5 to 0.68 s old (its `scan_max_age_sec` is 0.5) and the field went STALE.
 
 ## [0.4.0] - 2026-12-08
 
