@@ -38,7 +38,9 @@ jobs:
       - name: Shell syntax
         run: for f in scripts/*.sh docker/entrypoint.sh; do bash -n "$f"; done
       - name: Scripts tests
-        run: if [ -d scripts/test ]; then python -m pytest -q scripts/test; fi
+        run: python -m pytest -q scripts/test
+      - name: The example robot config folder (scripts/check_robot.py)
+        run: python scripts/check_robot.py --structural robots/example
       - name: Compose file (and with the layer cache of the job dev-image)
         run: |
           docker compose --profile foxy --profile humble --profile jazzy config -q
@@ -46,7 +48,6 @@ jobs:
 
   # The manual's tables, the diagram exports and the PDFs are built on a laptop and committed (the
   # guide, the READMEs and the documentation site show them). These jobs fail when one is stale.
-  # A product made from the template drops the docs (scripts/init_project.py): the steps skip.
   docs-check:
     runs-on: ubuntu-24.04
     steps:
@@ -57,12 +58,10 @@ jobs:
         with:
           python-version: "3.12"
       - name: Generated tables match the code (docs/manual/generated)
-        if: hashFiles('docs/manual/tools/reference.py') != ''
         run: |
           pip install numpy pyyaml
           python docs/manual/tools/reference.py --check
       - name: No diagram export or PDF older than its sources
-        if: hashFiles('scripts/docs_fresh.py') != ''
         run: python scripts/docs_fresh.py
 
   docs-pdf:
@@ -70,13 +69,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: LaTeX
-        if: hashFiles('docs/Makefile') != ''
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends latexmk texlive-latex-recommended \
             texlive-latex-extra texlive-fonts-recommended texlive-publishers
       - name: Manual and paper (fails on a LaTeX error or an undefined reference)
-        if: hashFiles('docs/Makefile') != ''
         run: |
           make -C docs manual paper > latex.log 2>&1 || {
             cat latex.log
@@ -89,7 +86,6 @@ jobs:
             exit 1
           fi
       - uses: actions/upload-artifact@v4
-        if: hashFiles('docs/Makefile') != ''
         with:
           name: docs-pdf
           path: |
@@ -156,6 +152,7 @@ jobs:
           fi
       - name: Build
         run: |
+          # shellcheck disable=SC1090,SC1091 # the ROS setup of the image
           source "/opt/ros/$ROS_DISTRO/setup.bash"
           colcon build --event-handlers console_cohesion+ > build.log 2>&1 || {
             cat build.log
@@ -165,6 +162,7 @@ jobs:
           cat build.log
       - name: Test
         run: |
+          # shellcheck disable=SC1090,SC1091 # the ROS setup of the image
           source "/opt/ros/$ROS_DISTRO/setup.bash"
           source install/setup.bash
           status=0
@@ -198,13 +196,13 @@ jobs:
             bash .github/report.sh "Dev image failed (jazzy)" "$RUNNER_TEMP/up.log"
             exit 1
           }
-      - name: Build of the stack, the vendor packages and the bringup (scripts/dev.sh build)
+      - name: Build of the stack and the vendor packages (scripts/dev.sh build)
         run: |
           scripts/dev.sh --distro jazzy build 2>&1 | tee "$RUNNER_TEMP/build.log" || {
             bash .github/report.sh "Build failed (dev image, jazzy)" "$RUNNER_TEMP/build.log"
             exit 1
           }
-      - name: Tests of the stack and the bringup (scripts/dev.sh test)
+      - name: Tests of the stack (scripts/dev.sh test)
         # non-blocking: timed ROS tests of the stack still flake under load (see the README)
         continue-on-error: true
         run: |
