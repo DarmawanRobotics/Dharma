@@ -83,6 +83,11 @@ Two ways to pass obstacles (`avoidance_mode`):
 `off` passes nothing. The modes are plugins: a product adds its own (a local planner, for
 example) through the `dharma.avoidance_modes` entry point group, see the package README.
 
+A mode takes its parameters like a controller or a policy: its `Config` dataclass appears on
+`path_follower_node` as `<mode>.*`, and changing them restarts the selected mode on the same
+route and progress. The built-in modes have none of their own: `path_shift` uses the follower's
+`path_shift.*`, `reactive` the avoidance node's `policy` and `shared.*`.
+
 Every command (following, joining, approach) also passes the **motion guard**: limited along its
 direction by the 360° safety scan with the footprint and the braking model.
 

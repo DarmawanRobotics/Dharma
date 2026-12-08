@@ -84,7 +84,7 @@ The nodes are thin: parameters, topics, services, conversions. Everything else i
 A product adds a controller or an avoidance policy without forking: subclass `PathController`
 or `AvoidancePolicy` (with a `Config` dataclass) and register it under the entry point group
 `dharma.controllers` / `dharma.avoidance` in its `setup.py`; its parameters appear as
-`<name>.*` on the follower.
+`<name>.*` on the follower (a controller) or on `obstacle_avoidance_node` (a policy).
 
 The `avoidance_mode` of the follower is a plugin too: subclass `AvoidanceMode`
 (`core/avoidance_modes/base.py`, with a `Config` dataclass if it has parameters) and register it

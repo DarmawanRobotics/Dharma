@@ -16,8 +16,9 @@ ros2 param dump /path_follower_node > follower.yaml
 In RViz (_Panels → Add New Panel → dharma_rviz/TuningPanel_): pick a node, **Load**, edit, then
 **Apply** (_Apply on change_ is off by default; the mouse wheel changes a value only when the box
 has focus). Ranges come from the node's descriptors, read-only parameters are disabled, and
-`controller` / `policy` show only the section of the selected implementation. **Save YAML**
-writes every shown value at full precision, ready for the product's parameter file.
+`controller`, `avoidance_mode` and `policy` show only the section of the selected
+implementation. **Save YAML** writes every shown value at full precision, ready for the
+product's parameter file.
 
 ## Where the values go
 
@@ -39,7 +40,7 @@ does not declare.
 | 2     | perception height band   | `lidar_sector_node`: `filter.height_min` / `height_max` (floor not seen, low obstacles seen), `filter.self_margin`                                               |
 | 3     | protective field margins | `control_mux_node`: `field.margin`, `field.remote_margin`, `field.lateral_margin`, `field.yaw_margin`                                                            |
 | 4     | follower speed           | `path_follower_node`: `speed.cruise`, `speed.approach_speed`, `speed.lateral_accel`                                                                              |
-| 5     | passing obstacles        | `avoidance_mode`; `path_shift.max_offset`, `path_shift.clearance`; or the avoidance node's `policy` and `shared.safe_distance`                                   |
+| 5     | passing obstacles        | `avoidance_mode` (a plugin mode: its `<mode>.*`); `path_shift.max_offset`, `path_shift.clearance`; or the avoidance node's `policy` and `shared.safe_distance`   |
 | 6     | controller               | `controller` and its `<name>.*` section                                                                                                                          |
 | 7     | localization noise       | `localization_node`: `estimator.sigma_xy_per_sqrt_m`, the yaw noise, `tag.max_distance_m`                                                                        |
 | 8     | health                   | `health_monitor_node`: `sensors.topics`, `nodes.expected`, `degradation.rules`                                                                                   |
