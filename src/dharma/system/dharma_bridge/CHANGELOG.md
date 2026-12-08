@@ -5,6 +5,18 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- Robot commands: the parameter `commands.robot_commands` (string array, default `[]`) lists the
+  robot driver's own `std_srvs/Trigger` services (`stand_up`, `sit_down`, gaits, ...), sent in
+  the welcome as `robot_commands`. The new command `robot_command {name}` calls
+  `<robot.driver.namespace>/<name>` for a listed name only (`not a robot command: <name>`
+  otherwise) and answers with the service's `success` and `message`, `data: {name}` when
+  positive; `commands.robot_call_timeout_sec` (10 s) bounds the call. `robot_command` is offered
+  only while the list is not empty. A name must be one ROS name, listed once, or the node does
+  not start. A listed `emergency_stop` first requests Dharma's own e-stop as `estop` does
+  (unanswered), then calls the driver, and is accepted while `control/status` is stale.
+
 ## [0.4.0] - 2026-12-08
 
 ### Changed

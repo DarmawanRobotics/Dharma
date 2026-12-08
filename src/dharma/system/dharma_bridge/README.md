@@ -13,8 +13,9 @@ DharmaController app, as one remote source of the control mux.**
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 [Node](#node) · [Session](#session) · [Driving](#driving) · [Navigation](#navigation) ·
-[Routes](#routes) · [Localization](#localization) · [E-stop](#e-stop) · [Security](#security) ·
-[Parameters](#parameters) · [Launch](#launch) · [Build](#build)
+[Routes](#routes) · [Localization](#localization) · [Robot commands](#robot-commands) ·
+[E-stop](#e-stop) · [Security](#security) · [Parameters](#parameters) · [Launch](#launch) ·
+[Build](#build)
 
 </div>
 
@@ -52,6 +53,7 @@ sends the robot state to the live session at `telemetry.state_hz` (10 Hz).
 | `navigation/load_path`                                      | `dharma_interfaces/LoadPath`               | `load_route` (client)                                 |
 | `localization/start`, `localization/record_tags`            | `std_srvs/Trigger`                         | `localize`, `record_tags` (client)                    |
 | `odometry/trip_reset`                                       | `std_srvs/Trigger`                         | `trip_reset` (client)                                 |
+| `<robot.driver.namespace>/<name>`                           | `std_srvs/Trigger`                         | `robot_command`, listed names only (client)           |
 
 State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav_msg`,
 `localization`, `battery`, `cmd`, `health`, `speed`, `trip`, `recording`. Added for a later app:
@@ -82,7 +84,8 @@ State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav
 - **Session open.** A waiting channel becomes the live session when its session open carries
   the password (compared in constant time); a wrong password is answered `denied`. Another IP
   address is answered `busy` while the driver was heard in the last 3 s; the same IP address (an
-  app restart) replaces its session. The welcome lists the commands the bridge offers, the
+  app restart) replaces its session. The welcome lists the commands the bridge offers
+  (`commands`), the robot's own commands (`robot_commands`, from `commands.robot_commands`), the
   robot's speed limits and no video. A new session then gets the loaded route.
 - **Keep-alive.** The live session ends after `link.session_timeout_sec` (3 s) without an
   authentic APDU, on a STOPDT act, or when the node stops (it sends a STOPDT act first).
@@ -90,11 +93,12 @@ State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav
 - **Commands.** Answered once per id and cached for the session (200 answers); a repeat of a
   running command is answered "running" again and never runs it twice. An unknown command fails
   with `unknown command`, and a command whose code raises fails with `internal error` (the
-  error goes to the log). Every command except `estop` is refused while `control/status` is
-  missing or stale. Offered today: `estop`, `estop_release`, `set_mode`, `nav_start`, `nav_stop`,
-  `nav_pause`, `nav_resume`, `nav_speed`, `record_start`, `record_stop`, `mark_stop`,
-  `list_routes`, `route_info`, `load_route`, `get_route`, `localize`, `record_tags`, and
-  `trip_reset` while the trip meter publishes `odometry/trip`.
+  error goes to the log). Every command except `estop` (and `robot_command` `emergency_stop`) is
+  refused while `control/status` is missing or stale. Offered today: `estop`, `estop_release`,
+  `set_mode`, `nav_start`, `nav_stop`, `nav_pause`, `nav_resume`, `nav_speed`, `record_start`,
+  `record_stop`, `mark_stop`, `list_routes`, `route_info`, `load_route`, `get_route`, `localize`,
+  `record_tags`, `trip_reset` while the trip meter publishes `odometry/trip`, and
+  `robot_command` while `commands.robot_commands` lists a name.
 - **Discovery.** `{"t":"discover"}` is answered with a clear-text beacon (name, model, battery,
   mode, who drives; `auto` while `control/status` is missing or stale) while `link.discovery`
   is true. A v1 `hello` is answered with the v1 `denied`, at most once per second per address.
@@ -171,6 +175,37 @@ loader.
   has received `odometry/trip`, that is when the trip meter of the odometry monitor is on; the
   app then shows the reset.
 
+## Robot commands
+
+The robot driver's own services (stand up, sit down, gaits, speed gears; the
+[driver contract](../../../../docs/guide/Driver-Contract.md#services)) are offered as one command,
+`robot_command`, for the names in `commands.robot_commands` only. Set the list in the robot
+folder's `stack.yaml` and start the bridge with it as `params_file`:
+
+```yaml
+/**/bridge_node:
+  ros__parameters:
+    commands.robot_commands: [stand_up, sit_down, emergency_stop, control_right]
+```
+
+- The welcome carries the list as `robot_commands` (empty: none, and `robot_command` is not in
+  `commands`). The app shows one button per name.
+- The app sends `{"id": 7, "name": "robot_command", "args": {"name": "stand_up"}}`. The bridge
+  answers "running", calls `std_srvs/srv/Trigger` at `<robot.driver.namespace>/<name>`
+  (`/robot/stand_up` for the default namespace) and ends with the driver's answer:
+  `{"id": 7, "msg": "<the driver's message>", "data": {"name": "stand_up"}}`, positive when
+  `success` is true, negative (no `data`) when it is false.
+- Refused before any call, negative: a name that is not listed
+  (`not a robot command: <name>`), a missing name (`robot_command needs args.name`). A missing
+  service answers `<service> is not available`, no answer within
+  `commands.robot_call_timeout_sec` (10 s) `<service> did not answer`.
+- A listed name must be one ROS name (letters, digits, `_`; no slash, so a call never leaves the
+  driver namespace) and listed once; anything else stops the node at start.
+- `emergency_stop` is the driver's soft stop and never replaces Dharma's e-stop: the bridge
+  first does what `estop` does (one zero, the request on `control/estop_request`, the engage
+  service when it is not confirmed in 0.2 s), unanswered, then calls the driver. It is accepted
+  while `control/status` is missing or stale, like `estop`. Use `estop_release` afterwards.
+
 ## E-stop
 
 `estop` is accepted on the live session in any mode, also while `control/status` is stale. In
@@ -220,36 +255,38 @@ e-stop's job.
 Defaults in the dataclasses (`dharma_bridge/core/config.py`);
 [config/bridge_params.yaml](config/bridge_params.yaml) holds only the values that differ (the
 key and password files). Every value is read at start; the node also reads the shared `robot.*`
-profile (limits, kinematics, frames).
+profile (limits, kinematics, frames, `driver.namespace`).
 
 <details>
 <summary><b>bridge_node</b></summary>
 
-| Parameter                        | Default                     |                                                                   |
-| -------------------------------- | --------------------------- | ----------------------------------------------------------------- |
-| `link.port`                      | `9870`                      | UDP port                                                          |
-| `link.bind_address`              | `0.0.0.0`                   | address to listen on                                              |
-| `link.station_address`           | `1`                         | common address of this robot (1..65534)                           |
-| `link.key_file`                  | `~/.dharma/bridge/key`      | 32-byte key as 64 hex digits, mode 0600, required                 |
-| `link.password_file`             | `~/.dharma/bridge/password` | session password, mode 0600, required                             |
-| `link.session_timeout_sec`       | `3.0`                       | the live session ends after this silence [s]                      |
-| `link.busy_window_sec`           | `3.0`                       | another handheld is told busy while the driver was heard [s]      |
-| `link.handshake_waiting_max`     | `8`                         | handshakes kept waiting for their session open                    |
-| `link.handshake_patience_sec`    | `10.0`                      | how long a handshake waits [s]                                    |
-| `link.discovery`                 | `true`                      | answer discovery broadcasts with a beacon                         |
-| `link.robot_name`                | `''`                        | name in the beacon and welcome; empty: `robot.name`               |
-| `link.robot_kind`                | `''`                        | robot model the app shows; empty: none                            |
-| `drive.source`                   | `handheld`                  | remote source name; must be in the mux `remote_sources`           |
-| `drive.joy_timeout_sec`          | `0.3`                       | one zero after this stick silence [s]                             |
-| `drive.status_timeout_sec`       | `1.5`                       | an older `control/status` is stale [s]                            |
-| `drive.reorder_grace_sec`        | `0.25`                      | late APDUs are taken this long [s]                                |
-| `drive.preempt_sources`          | `[]`                        | remote sources the handheld may take the robot from               |
-| `telemetry.state_hz`             | `10.0`                      | robot state rate [Hz]                                             |
-| `telemetry.route_max_points`     | `600`                       | route points sent; stop points always kept                        |
-| `commands.sites_dir`             | `~/dharma/map`              | one directory per site (routes)                                   |
-| `commands.follower_node`         | `path_follower_node`        | node whose `speed.cruise` `nav_speed` sets                        |
-| `commands.call_timeout_sec`      | `2.0`                       | a service answer is awaited this long [s]                         |
-| `commands.long_call_timeout_sec` | `65.0`                      | the same for `record_tags`, which answers after its recording [s] |
+| Parameter                         | Default                     |                                                                   |
+| --------------------------------- | --------------------------- | ----------------------------------------------------------------- |
+| `link.port`                       | `9870`                      | UDP port                                                          |
+| `link.bind_address`               | `0.0.0.0`                   | address to listen on                                              |
+| `link.station_address`            | `1`                         | common address of this robot (1..65534)                           |
+| `link.key_file`                   | `~/.dharma/bridge/key`      | 32-byte key as 64 hex digits, mode 0600, required                 |
+| `link.password_file`              | `~/.dharma/bridge/password` | session password, mode 0600, required                             |
+| `link.session_timeout_sec`        | `3.0`                       | the live session ends after this silence [s]                      |
+| `link.busy_window_sec`            | `3.0`                       | another handheld is told busy while the driver was heard [s]      |
+| `link.handshake_waiting_max`      | `8`                         | handshakes kept waiting for their session open                    |
+| `link.handshake_patience_sec`     | `10.0`                      | how long a handshake waits [s]                                    |
+| `link.discovery`                  | `true`                      | answer discovery broadcasts with a beacon                         |
+| `link.robot_name`                 | `''`                        | name in the beacon and welcome; empty: `robot.name`               |
+| `link.robot_kind`                 | `''`                        | robot model the app shows; empty: none                            |
+| `drive.source`                    | `handheld`                  | remote source name; must be in the mux `remote_sources`           |
+| `drive.joy_timeout_sec`           | `0.3`                       | one zero after this stick silence [s]                             |
+| `drive.status_timeout_sec`        | `1.5`                       | an older `control/status` is stale [s]                            |
+| `drive.reorder_grace_sec`         | `0.25`                      | late APDUs are taken this long [s]                                |
+| `drive.preempt_sources`           | `[]`                        | remote sources the handheld may take the robot from               |
+| `telemetry.state_hz`              | `10.0`                      | robot state rate [Hz]                                             |
+| `telemetry.route_max_points`      | `600`                       | route points sent; stop points always kept                        |
+| `commands.sites_dir`              | `~/dharma/map`              | one directory per site (routes)                                   |
+| `commands.follower_node`          | `path_follower_node`        | node whose `speed.cruise` `nav_speed` sets                        |
+| `commands.call_timeout_sec`       | `2.0`                       | a service answer is awaited this long [s]                         |
+| `commands.long_call_timeout_sec`  | `65.0`                      | the same for `record_tags`, which answers after its recording [s] |
+| `commands.robot_commands`         | `[]`                        | driver Trigger services `robot_command` may call (by name)        |
+| `commands.robot_call_timeout_sec` | `10.0`                      | a `robot_command` answer of the driver is awaited this long [s]   |
 
 </details>
 
