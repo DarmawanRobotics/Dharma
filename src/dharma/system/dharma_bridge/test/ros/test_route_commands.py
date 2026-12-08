@@ -1,16 +1,16 @@
-"""Route commands: record, mark, list, info, load, get, and the route stream."""
+"""Route commands: record, mark, list, info, load, get, delete, and the route stream."""
 
 from __future__ import annotations
 
 import pytest
-from rig import FakeMux, FakeRoutes
+from rig import LAST_ROUTE, FakeMux, FakeRoutes
 
 from dharma_bridge.core.elements import decode_json, join_segments, parse_segment
 from dharma_bridge.core.types import Cause, TypeId
 from dharma_utils.testing import wait_for
 
 NAMES = ('record_start', 'record_stop', 'mark_stop', 'list_routes', 'route_info')
-NAMES += ('load_route', 'get_route')
+NAMES += ('load_route', 'get_route', 'delete_route')
 
 
 @pytest.fixture
@@ -106,7 +106,7 @@ def test_route_info_too_large(rig, stack):
     }
 
 
-@pytest.mark.parametrize('name', ['route_info', 'load_route'])
+@pytest.mark.parametrize('name', ['route_info', 'load_route', 'delete_route'])
 def test_paths_are_refused(rig, stack, name):
     pad, _ = rig.connect()
     result = run(rig, pad, 8, name, {'file': '../../etc/passwd'})
@@ -120,7 +120,7 @@ def test_load_route_inside_the_site(rig, stack):
     assert result['ok'] and stack.calls == [('load', 'yard/routes/a.csv')]
 
 
-@pytest.mark.parametrize('name', ['list_routes', 'load_route'])
+@pytest.mark.parametrize('name', ['list_routes', 'load_route', 'delete_route'])
 def test_without_a_site(rig, tmp_path, name):
     FakeMux(rig)
     FakeRoutes(rig, tmp_path, site='')
@@ -148,3 +148,113 @@ def test_get_route(rig, stack):
     route(rig, pad, Cause.SPONTANEOUS)
     rig.send(pad.command(12, 'get_route'))
     assert route(rig, pad, Cause.REQUEST) == [[0.0, 0.0, 0.0], [1.0, 1.0, 0.0]]
+
+
+def test_delete_route_moves_it_to_deleted(rig, stack):
+    stack.write('a.csv', [(0, 0, 0), (1, 0, 0)], mtime=1000.0)
+    stack.write('b.csv', [(0, 0, 0), (2, 0, 0)], mtime=2000.0)
+    kept = (stack.routes / 'a.csv').read_text()
+    pad, _ = rig.connect()
+    assert run(rig, pad, 13, 'delete_route', {'file': 'a.csv'}) == {
+        'ok': True,
+        'id': 13,
+        'msg': 'deleted a.csv',
+        'data': {'file': 'a.csv'},
+    }
+    assert not (stack.routes / 'a.csv').exists()
+    assert (stack.routes / '.deleted' / 'a.csv').read_text() == kept
+    result = run(rig, pad, 14, 'list_routes')
+    assert result['msg'] == '1 routes in yard'
+    assert result['data'] == [{'file': 'b.csv', 'created': 2000.0}]
+
+
+def test_delete_route_keeps_a_deleted_route_of_the_same_name(rig, stack):
+    pad, _ = rig.connect()
+    for cid, x in ((15, 1), (16, 2)):
+        stack.write('a.csv', [(0, 0, 0), (x, 0, 0)])
+        assert run(rig, pad, cid, 'delete_route', {'file': 'a.csv'})['msg'] == 'deleted a.csv'
+    last = {p.name: p.read_text().splitlines()[-1] for p in (stack.routes / '.deleted').iterdir()}
+    assert last == {'a.csv': '1,0,0,0', 'a-1.csv': '2,0,0,0'}
+
+
+@pytest.mark.parametrize(
+    'file', ['../../etc/passwd', 'a/b.csv', '.a.csv', '.deleted', 'A.csv', None]
+)
+def test_delete_route_takes_a_route_name_only(rig, stack, file):
+    stack.write('a.csv', [(0, 0, 0), (1, 0, 0)])
+    pad, _ = rig.connect()
+    result = run(rig, pad, 17, 'delete_route', {'file': file})
+    assert not result['ok'] and result['msg'].startswith('file must be a route name')
+    assert sorted(p.name for p in stack.routes.iterdir()) == ['a.csv']
+
+
+def test_delete_route_of_an_unknown_file(rig, stack):
+    pad, _ = rig.connect()
+    assert run(rig, pad, 18, 'delete_route', {'file': 'none.csv'}) == {
+        'ok': False,
+        'id': 18,
+        'msg': 'no route none.csv in yard',
+    }
+    assert not (stack.routes / '.deleted').exists()
+
+
+def test_delete_route_refuses_the_route_being_recorded(rig, stack):
+    stack.write('a.csv', [(0, 0, 0), (1, 0, 0)])
+    pad, _ = rig.connect()
+    assert run(rig, pad, 19, 'record_start')['ok']
+    stack.write('x.csv', [(0, 0, 0)])  # the recorder's first flush
+    assert run(rig, pad, 20, 'delete_route', {'file': 'x.csv'}) == {
+        'ok': False,
+        'id': 20,
+        'msg': 'x.csv is being recorded: stop the recording first',
+    }
+    assert run(rig, pad, 21, 'delete_route', {'file': 'a.csv'})['ok']
+    assert run(rig, pad, 22, 'record_stop')['ok']
+    assert run(rig, pad, 23, 'delete_route', {'file': 'x.csv'})['ok']
+
+
+def test_delete_route_refuses_all_while_the_recording_names_no_file(rig, stack):
+    stack.write('a.csv', [(0, 0, 0), (1, 0, 0)])
+    pad, _ = rig.connect()
+    assert run(rig, pad, 24, 'record_start')['ok']
+    rig.node._commands.routes.recorded = None  # a recorder answer without 'recording <path>'
+    refused = run(rig, pad, 25, 'delete_route', {'file': 'a.csv'})
+    assert refused['msg'] == 'a route is being recorded: stop the recording first'
+    assert (stack.routes / 'a.csv').exists()
+
+
+def test_delete_route_refuses_the_loaded_route(rig, stack):
+    for name in ('a.csv', 'b.csv', 'c.csv'):
+        stack.write(name, [(0, 0, 0), (1, 0, 0)])
+    pad, _ = rig.connect()
+    assert run(rig, pad, 26, 'load_route', {'file': 'a.csv'})['ok']
+    assert run(rig, pad, 27, 'delete_route', {'file': 'a.csv'}) == {
+        'ok': False,
+        'id': 27,
+        'msg': 'a.csv is the loaded route: load another route first',
+    }
+    stack.load_elsewhere('b.csv')  # another client loads b: the path loader names it
+    refused = run(rig, pad, 28, 'delete_route', {'file': 'b.csv'})
+    assert refused['msg'] == 'b.csv is the loaded route: load another route first'
+    assert run(rig, pad, 29, 'delete_route', {'file': 'a.csv'})['ok']
+    assert run(rig, pad, 30, 'delete_route', {'file': 'c.csv'})['ok']
+    assert (stack.routes / 'b.csv').exists()
+
+
+def test_delete_route_compares_whole_paths_with_the_loaded_route(rig, stack, tmp_path):
+    stack.write('a.csv', [(0, 0, 0), (1, 0, 0)])
+    other = tmp_path / 'sites' / 'lab' / 'routes' / 'a.csv'  # loaded: a.csv of another site
+    (tmp_path / LAST_ROUTE).write_text(f'{other}\n')
+    pad, _ = rig.connect()
+    assert run(rig, pad, 31, 'delete_route', {'file': 'a.csv'})['ok']
+
+
+def test_delete_route_without_the_remember_file_keeps_its_own_load(rig, tmp_path):
+    FakeMux(rig)
+    stack = FakeRoutes(rig, tmp_path, remember=False)
+    stack.write('a.csv', [(0, 0, 0), (1, 0, 0)])
+    pad, _ = rig.connect()
+    assert run(rig, pad, 32, 'load_route', {'file': 'a.csv'})['ok']
+    refused = run(rig, pad, 33, 'delete_route', {'file': 'a.csv'})
+    assert refused['msg'] == 'a.csv is the loaded route: load another route first'
+    assert (stack.routes / 'a.csv').exists()

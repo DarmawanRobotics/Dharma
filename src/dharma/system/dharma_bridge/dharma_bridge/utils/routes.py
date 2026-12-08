@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import math
+import os
 
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
 
 from dharma_bridge.core.routes import (
+    DELETED,
     RouteError,
     RouteTooLargeError,
+    delete_route,
     file_refusal,
     list_routes,
+    recorded_file,
+    remembered_route,
     route_info,
     site_path,
 )
@@ -39,9 +44,12 @@ class Routes:
     def __init__(self, node, commands, link, config):
         self._node, self._commands, self._link = node, commands, link
         self._sites_dir = config.commands.sites_dir
+        self._loaded_route_file = config.commands.loaded_route_file
         self._max_points = config.telemetry.route_max_points
         self.site = ''
         self.recording = False  # the recorder has no status topic: tracked here
+        self.recorded: str | None = None  # the file of that recording, from route/start's answer
+        self.loaded = ('', '')  # (site, file) of the bridge's last load_route
         self.points: list | None = None  # the loaded route, (x, y, dwell)
         self._frames = FrameCounter()
         guard = node.guarded
@@ -60,6 +68,7 @@ class Routes:
             'route_info': self._info,
             'load_route': self._load,
             'get_route': self._get,
+            'delete_route': self._delete,
         }
 
     def send_route(self, cause: int) -> bool:
@@ -96,8 +105,9 @@ class Routes:
             return None
 
     def _record_start(self, command, now: float):
-        def done(ok: bool, _response):
-            self.recording = self.recording or ok
+        def done(ok: bool, response):
+            if ok:  # the answer names the new route: 'recording <path>'
+                self.recording, self.recorded = True, recorded_file(response.message)
 
         step = Step(Trigger, 'route/start', Trigger.Request())
         self._commands.chain(command.id, [step], now, done=done)
@@ -150,12 +160,59 @@ class Routes:
         if refusal is not None or self._routes_dir() is None:
             self._commands.finish(command.id, False, refusal or NO_SITE)
             return
-        request = LoadPath.Request(path=site_path(self.site, file))
+        site = self.site
+
+        def done(ok: bool, _response):
+            if ok:
+                self.loaded = (site, file)
+
+        request = LoadPath.Request(path=site_path(site, file))
         step = Step(LoadPath, 'navigation/load_path', request)
-        self._commands.chain(command.id, [step], now, {'file': file})
+        self._commands.chain(command.id, [step], now, {'file': file}, done=done)
 
     def _get(self, command, now: float):
         if not self.send_route(Cause.REQUEST):
             self._commands.finish(command.id, False, 'no route loaded')
             return
         self._commands.finish(command.id, True, 'route sent')
+
+    def _delete(self, command, now: float):
+        file = command.args.get('file')
+        refusal = file_refusal(file)
+        directory = self._routes_dir()
+        if refusal is None and directory is not None:
+            refusal = self._in_use(directory, file)
+        if refusal is not None or directory is None:
+            self._commands.finish(command.id, False, refusal or NO_SITE)
+            return
+        try:
+            kept = delete_route(directory, file)
+        except FileNotFoundError:
+            self._commands.finish(command.id, False, f'no route {file} in {self.site}')
+            return
+        except OSError as error:
+            self._node.log.warning('route not deleted', file=file, error=str(error))
+            self._commands.finish(command.id, False, f'{file} could not be deleted')
+            return
+        self._node.log.info('route deleted', site=self.site, file=file, kept=f'{DELETED}/{kept}')
+        self._commands.finish(command.id, True, f'deleted {file}', {'file': file})
+
+    def _in_use(self, directory: str, file: str) -> str | None:
+        """Return why the route may not be deleted now (recorded or loaded), or None."""
+        if self.recording and self.recorded is None:
+            return 'a route is being recorded: stop the recording first'
+        if self.recording and file == self.recorded:
+            return f'{file} is being recorded: stop the recording first'
+        if os.path.realpath(os.path.join(directory, file)) == self._loaded_path(directory):
+            return f'{file} is the loaded route: load another route first'
+        return None
+
+    def _loaded_path(self, directory: str) -> str | None:
+        """Return the real path of the loaded route, or None when the bridge cannot tell."""
+        remembered = remembered_route(self._loaded_route_file)
+        if remembered is not None:
+            return remembered
+        site, file = self.loaded  # without the path loader's file: the bridge's own load_route
+        if not file or site != self.site:
+            return None
+        return os.path.realpath(os.path.join(directory, file))

@@ -1,4 +1,4 @@
-"""Routes of the active site on disk (<sites_dir>/<site>/routes/*.csv), as the app lists them."""
+"""Routes of the active site on disk (<sites_dir>/<site>/routes/*.csv): listed, read, deleted."""
 
 from __future__ import annotations
 
@@ -7,13 +7,17 @@ import os
 from dharma_bridge.core.elements import encode_json
 from dharma_bridge.core.streams import route_rows
 from dharma_bridge.core.types import MAX_JSON
-from dharma_utils.io import RouteError, read_route, valid_name
+from dharma_utils.io import RouteError, expand, fsync_dir, read_route, valid_name
 
 __all__ = [
+    'DELETED',
     'RouteError',
     'RouteTooLargeError',
+    'delete_route',
     'file_refusal',
     'list_routes',
+    'recorded_file',
+    'remembered_route',
     'route_info',
     'route_rows',
     'site_path',
@@ -21,6 +25,8 @@ __all__ = [
 
 ANSWER_ROOM = MAX_JSON - 512  # the data of one answer; the rest is its id and message
 INFO_POINTS = 400  # the most points route_info sends; halved until the answer fits
+DELETED = '.deleted'  # <routes>/.deleted: where delete_route moves a route, to restore by hand
+SUFFIXES = 1000  # names tried in .deleted: <file>, then <stem>-1.csv, ... (as the recorder does)
 
 
 class RouteTooLargeError(RouteError):
@@ -80,3 +86,49 @@ def route_info(directory: str, file: str) -> dict:
     if not fits(info):
         raise RouteTooLargeError(f'{file}: too large for one answer')
     return info
+
+
+def deleted_name(trash: str, file: str) -> str:
+    """Return a name for file that trash does not hold yet: file, else <stem>-<n>.csv."""
+    stem = file[:-4]
+    for n in range(SUFFIXES):
+        name = file if n == 0 else f'{stem}-{n}.csv'
+        if not os.path.lexists(os.path.join(trash, name)):
+            return name
+    raise OSError(f'{trash}: no free name for {file}')
+
+
+def delete_route(directory: str, file: str) -> str:
+    """Move a route into directory/.deleted by one rename, never a copy; return its name there."""
+    refusal = file_refusal(file)
+    if refusal is not None:
+        raise ValueError(refusal)
+    source = os.path.join(directory, file)
+    if not os.path.isfile(source):
+        raise FileNotFoundError(f'{source}: no such route')
+    trash = os.path.join(directory, DELETED)
+    os.makedirs(trash, exist_ok=True)
+    name = deleted_name(trash, file)  # the bridge is the only writer of .deleted
+    os.rename(source, os.path.join(trash, name))
+    fsync_dir(trash)
+    fsync_dir(directory)
+    return name
+
+
+def recorded_file(message) -> str | None:
+    """Return the route file that a route/start answer names ('recording <path>'), or None."""
+    word, _, path = message.partition(' ') if isinstance(message, str) else ('', '', '')
+    name = os.path.basename(path.strip())
+    return name if word == 'recording' and file_refusal(name) is None else None
+
+
+def remembered_route(path: str) -> str | None:
+    """Return the real path of the route the path loader remembers in path, or None."""
+    if not path:
+        return None
+    try:
+        with open(expand(path), encoding='utf-8') as f:
+            text = f.read().strip()
+    except (OSError, ValueError):  # no file yet, unreadable, not text: no route known
+        return None
+    return os.path.realpath(expand(text)) if text else None
