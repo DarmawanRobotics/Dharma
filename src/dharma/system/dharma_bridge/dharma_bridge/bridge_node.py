@@ -232,6 +232,7 @@ class BridgeNode(DharmaNode):
             speed=commands.speed.speed,
             recording=commands.routes.recording,
             load=self._load.latest,
+            docking=commands.docking.view(time.monotonic()),
         )
         self._send(TypeId.M_RS_NA_1, Cause.PERIODIC, encode_json(state_json(snapshot)))
         self._flush()

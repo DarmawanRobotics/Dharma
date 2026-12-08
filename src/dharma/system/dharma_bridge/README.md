@@ -38,7 +38,7 @@ the lidar scan while the session wants them ([Streams](#streams)).
 | `odometry/trip`                                             | `dharma_interfaces/TripStatus`             | `trip` (input)                                        |
 | `battery`                                                   | `sensor_msgs/BatteryState`                 | `battery` (input, percent = `percentage` x 100)       |
 | `cmd_vel`                                                   | `geometry_msgs/Twist`                      | `cmd`, the mux output (input)                         |
-| TF                                                          | `robot.frames.map` -> `robot.frames.base`  | `pose` (input)                                        |
+| TF                                                          | `robot.frames.map` -> `robot.frames.base`  | `pose`, `mark_dock` (input)                           |
 | `control/remote/<drive.source>/cmd_vel`                     | `geometry_msgs/Twist`                      | sticks and zeros (output)                             |
 | `control/estop_request`                                     | `std_msgs/String`                          | reason `<drive.source>` on `estop` (output)           |
 | `control/estop/engage`                                      | `std_srvs/Trigger`                         | when the request is not confirmed in 0.2 s (client)   |
@@ -56,14 +56,18 @@ the lidar scan while the session wants them ([Streams](#streams)).
 | `localization/start`, `localization/record_tags`            | `std_srvs/Trigger`                         | `localize`, `record_tags` (client)                    |
 | `odometry/trip_reset`                                       | `std_srvs/Trigger`                         | `trip_reset` (client)                                 |
 | `<robot.driver.namespace>/<name>`                           | `std_srvs/Trigger`                         | `robot_command`, listed names only (client)           |
+| `docking/status`                                            | `dharma_interfaces/DockingStatus`, latched | `docking`; offers the docking commands (input)        |
+| `docking/dock`, `docking/undock`, `docking/cancel`          | `std_srvs/Trigger`                         | `dock_start`, `dock_stop`, `dock_cancel` (client)     |
+| `site/set_charging_point`                                   | `dharma_interfaces/SetChargingPoint`       | `mark_dock` (client)                                  |
 | `<lidar.topic>`                                             | `sensor_msgs/PointCloud2`                  | lidar scan, while the session wants it (input)        |
 | TF                                                          | `robot.frames.base` -> the cloud's frame   | the lidar's mount, static (input)                     |
 | `ffmpeg`, a child process                                   | RTSP of `video.host` -> JPEG               | camera frames, while the session wants them           |
 | `/proc/stat`, `/proc/meminfo`, thermal zones, GPU devfreq   | read every `telemetry.load_period_sec`     | the computer's load in `health`, in a session (input) |
 
 State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav_msg`,
-`localization`, `battery`, `cmd`, `health`, `speed`, `trip`, `recording`. Added for a later app:
-`remote_source`, `armed`, `estop_reasons`, `docking_source`, `control`.
+`localization`, `battery`, `cmd`, `health`, `speed`, `trip`, `recording`, `docking` (while
+docking_node reports, [Docking](#docking)). Added for a later app: `remote_source`, `armed`,
+`estop_reasons`, `docking_source`, `control`.
 
 - `control` is `ok`, `stale` (older than `drive.status_timeout_sec`; the other fields keep the
   last values) or `unknown` (no `control/status` yet). While it is `unknown`, `mode` is `auto`,
@@ -126,7 +130,9 @@ State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav
   `set_mode`, `remote_avoidance`, `nav_start`, `nav_stop`, `nav_pause`, `nav_resume`,
   `nav_speed`, `record_start`, `record_stop`, `mark_stop`, `list_routes`, `route_info`,
   `load_route`, `get_route`, `localize`, `record_tags`, `trip_reset` while the trip meter
-  publishes `odometry/trip`, and `robot_command` while `commands.robot_commands` lists a name.
+  publishes `odometry/trip`, `robot_command` while `commands.robot_commands` lists a name, and
+  `mark_dock`, `dock_start`, `dock_stop`, `dock_cancel` once docking_node has published
+  `docking/status`.
 - **Discovery.** `{"t":"discover"}` is answered with a clear-text beacon (name, model, battery,
   mode, who drives; `auto` while `control/status` is missing or stale) while `link.discovery`
   is true. A v1 `hello` is answered with the v1 `denied`, at most once per second per address.
@@ -283,6 +289,32 @@ loader.
   has received `odometry/trip`, that is when the trip meter of the odometry monitor is on; the
   app then shows the reset.
 
+## Docking
+
+The docking commands drive [docking_node](../../navigation/dharma_navigation/README.md#docking)
+and are offered, all four, once the bridge has heard `docking/status`: the app shows docking only
+when the welcome's `commands` has `dock_start`.
+
+- `mark_dock {}` stores the robot's pose in the map as the active site's charging point
+  (`site/set_charging_point` of site_manager_node, written to the site's
+  `charging_point.json`). Positive: `charging point set`, `data: {x, y, yaw}` (m, m, rad, map
+  frame). Refused before any call: no active site (`no active site: load a site first`), not
+  localized (`not localized: the charging point is a map pose`), no map pose younger than
+  `docking.pose_max_age_sec` (`no robot pose in the map: <why>`); the site manager's own refusal
+  is passed on.
+- `dock_start {}` calls `docking/dock`, `dock_stop {}` `docking/undock`, `dock_cancel {}`
+  `docking/cancel`, and answers with docking_node's `success` and one-line `message` (for
+  example `docking started: going to the charging point (3.2 m)`, or a refusal such as
+  `site yard has no charging point: mark_dock sets it`). docking_node chooses the dock tag or the
+  charging point; `dock_cancel` stops going and aligning but never the robot's own charging
+  program (its refusal says to use `dock_stop`).
+- The state's `docking` is `{state, message, charging}`: `state` one of `idle`, `going`,
+  `aligning`, `program`, `docked`, `undocking`, `failed`, the message of docking_node, and
+  whether the robot charges. A tag docking's phases are folded in: `searching`, `centering`,
+  `settling`, `engaging` are sent as `aligning`, `approaching` and `backing_off` as `going`, the
+  charge hooks (`charging`) as `program`. `docking` is left out while `docking/status` is older
+  than `docking.status_timeout_sec` (3 s; docking_node publishes it at its `status_hz`, 2 Hz).
+
 ## Robot commands
 
 The robot driver's own services (stand up, sit down, gaits, speed gears; the
@@ -422,6 +454,8 @@ profile (limits, kinematics, frames, `driver.namespace`).
 | `lidar.max_points`                | `1500`                                                                     | points of a scan at most, spread evenly over the cloud            |
 | `lidar.range_m`                   | `30.0`                                                                     | points farther from the lidar are left out [m]                    |
 | `lidar.self_margin`               | `0.05`                                                                     | points inside `robot.footprint` grown by this are left out [m]    |
+| `docking.status_timeout_sec`      | `3.0`                                                                      | the state's `docking` is left out when older [s]                  |
+| `docking.pose_max_age_sec`        | `1.0`                                                                      | `mark_dock` refuses an older map pose [s]                         |
 
 </details>
 

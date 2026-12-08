@@ -68,6 +68,14 @@ class Inputs:
         pose = result.pose2d
         return (pose.x, pose.y, pose.yaw)
 
+    def map_pose(self, max_age: float):
+        """Return (the base's Pose2D in the map frame, '') or (None, why) when not fresh."""
+        tf = self._node.tf
+        result = tf.fresh(self._frames.map, self._frames.base, max_age)
+        if result is None:
+            return None, tf.error or 'no transform'
+        return result.pose2d, ''
+
     def snapshot(self, seq: int, source: str, **extra) -> Snapshot:
         """Return everything the next state reports."""
         stale = self.control is not None and not self._drive.status_fresh(time.monotonic())

@@ -12,6 +12,8 @@ from dharma_bridge.core.estop import DONE, ENGAGE, FAILED, EstopJob, release_ref
 from dharma_bridge.utils import estimation, navigation
 from dharma_bridge.utils.avoidance import RemoteAvoidance
 from dharma_bridge.utils.clients import Chain, Clients, Step
+from dharma_bridge.utils.docking import NAMES as DOCK_COMMANDS
+from dharma_bridge.utils.docking import DockCommands
 from dharma_bridge.utils.robot import ROBOT_COMMAND, RobotCommands
 from dharma_bridge.utils.routes import Routes
 from dharma_interfaces.srv import SetMode
@@ -60,10 +62,14 @@ class Commands:
             cmd_cfg.robot_call_timeout_sec,
         )
         self._handlers.update(self.robot.handlers())
+        self.docking = DockCommands(node, self, inputs, config)
+        self._handlers.update(self.docking.handlers())
 
     def offered(self) -> list:
-        """Return the command names for the welcome; trip_reset only with a trip meter."""
+        """Return the command names for the welcome; trip_reset, docking only when they run."""
         hidden = () if self._inputs.trip is not None else (estimation.TRIP_RESET,)
+        if not self.docking.available:
+            hidden += DOCK_COMMANDS
         return [name for name in self._handlers if name not in hidden]
 
     def reset(self):
