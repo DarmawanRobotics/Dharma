@@ -35,6 +35,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "srv/LoadSite.srv"
   "srv/MarkStopPoint.srv"
   "srv/PlanPath.srv"
+  "srv/SetChargingPoint.srv"
   "srv/SetMode.srv"
   "srv/SetPath.srv"
   "srv/StartMapping.srv"

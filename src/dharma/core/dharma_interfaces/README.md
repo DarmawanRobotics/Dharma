@@ -35,10 +35,10 @@ ros2 interface show dharma_interfaces/msg/ControlStatus
 | `TripStatus`         | `odometry/trip`       | distance, moving time, current, average and top speed since `odometry/trip_reset`                       |
 | `LocalizationStatus` | `localization/status` | NONE, LOCALIZED, UNCERTAIN; source of the last correction, 1-sigma uncertainty                          |
 | `MappingStatus`      | `mapping/status`      | integrated and rejected scans, grid size, known area                                                    |
-| `SiteStatus`         | `site/status`         | active site, sites on the robot, map, fiducials, routes                                                 |
+| `SiteStatus`         | `site/status`         | active site, sites on the robot, map, fiducials, routes, charging point (map pose)                      |
 | `PlannerStatus`      | `planner/status`      | IDLE ... ARRIVED / FAILED / CANCELLED, goal, path length, remaining, replans                            |
 | `NavigationStatus`   | `navigation/status`   | INACTIVE ... GOAL_REACHED / FAILED, pause reasons, progress, cross-track error                          |
-| `DockingStatus`      | `docking/status`      | IDLE, SEARCHING ... DOCKED / FAILED, tag visibility, errors to the dock, attempt, charging              |
+| `DockingStatus`      | `docking/status`      | IDLE, SEARCHING ... GOING, ALIGNING, PROGRAM ... DOCKED / FAILED, mode, errors, charging, charge_state  |
 | `ControlStatus`      | `control/status`      | AUTO / REMOTE, docking source, e-stop and its reasons, re-arm, protective field, clearance, speed scale |
 | `HealthStatus`       | `health/status`       | OK / WARN / ERROR, issues, speed scale requested from the control mux                                   |
 
@@ -61,6 +61,7 @@ ros2 interface show dharma_interfaces/msg/ControlStatus
 | `MarkStopPoint`                         | `route/mark_stop_point`                       | stop point at the current pose while teaching a route |
 | `SetMode`                               | `control/set_mode`                            | `auto` or `remote` with the operator source           |
 | `ListSites`, `LoadSite`, `StartMapping` | `site/list`, `site/load`, `mapping/start`     | sites and mapping sessions                            |
+| `SetChargingPoint`                      | `site/set_charging_point`                     | a map pose as the active site's charging point        |
 | `LoadFile`                              | `localization/load_tags`                      | switch to a file inside the sites directory           |
 
 ## Conventions

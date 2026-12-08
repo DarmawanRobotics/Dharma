@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import math
 
 from dharma_bridge.core.charge import charge_task
+from dharma_bridge.core.docking import DockingView, docking_fields
 
 FIELD_WORDS = {'blind': 'stale'}  # the app has no word for a blind field: show it as no scan
 LOAD_FIGURES = ('cpu', 'gpu', 'ram', 'ram_used', 'ram_total', 'temp')  # SystemLoad of the app
@@ -112,6 +113,7 @@ class Snapshot:
     control_stale: bool = False  # control/status older than drive.status_timeout_sec
     load: Load | None = None  # the robot computer; None while not sampled
     charge: str = ''  # the driver's charge_state; '' when not read
+    docking: DockingView | None = None  # docking/status; None: no docking_node or stale
 
 
 def known(value) -> bool:
@@ -210,6 +212,8 @@ def state_json(snap: Snapshot) -> dict:
             trip['since'] = float(snap.trip.since)
         state['trip'] = trip
     state['recording'] = snap.recording
+    if snap.docking is not None:
+        state['docking'] = docking_fields(snap.docking)
     return state
 
 

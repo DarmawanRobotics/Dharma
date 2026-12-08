@@ -73,12 +73,17 @@ def planner(msg: Any) -> list[Line]:
 
 
 def docking(msg: Any) -> list[Line]:
-    """Return the docking state and the dock tag, nothing while idle."""
+    """Return the docking state and the dock tag or the charging point, nothing while idle."""
     label = enum_label(msg, 'state', msg.state)
     if label == 'IDLE':
         return []
-    tag = 'tag visible' if msg.tag_visible else f'tag seen {fmt(msg.tag_age, 1)} s ago'
-    detail = f'{tag}, {fmt(msg.remaining)} m, lateral {fmt(msg.lateral)} m'
+    if getattr(msg, 'mode', '') == 'charging_point':
+        word = msg.charge_state or 'unknown'
+        detail = f'charging point {fmt(msg.remaining)} m, yaw error {degrees(msg.yaw_error)} deg'
+        detail += f', charge_state {word}'
+    else:
+        tag = 'tag visible' if msg.tag_visible else f'tag seen {fmt(msg.tag_age, 1)} s ago'
+        detail = f'{tag}, {fmt(msg.remaining)} m, lateral {fmt(msg.lateral)} m'
     return [state_line(msg, title='Docking'), Line(detail), *message_line(msg)]
 
 

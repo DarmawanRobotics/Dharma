@@ -460,6 +460,55 @@ services and a battery from dock to \code{DOCKED} and back to \code{IDLE}. On th
 (Chapter~\ref{ch:sim}) with perception and the real control mux, the robot docked
 1.7~cm from the charging contacts in about 17~s.
 
+\subsection{Charging point}
+\label{sec:docking-point}
+
+A robot whose own program docks it (the Deep Robotics S10's auto-charge, started by the
+driver's \code{dock} service) needs no tag: the site's charging point is enough, a map pose in
+front of the charger stored with the app's \code{mark_dock} (Chapter~\ref{ch:mapping}).
+\param{mode} chooses the docking: \code{tag}, \code{charging_point}, or \code{auto} (default),
+the site's dock tag when it declares one and the charging point otherwise. The states are
+\code{GOING}, \code{ALIGNING}, \code{PROGRAM}, \code{DOCKED} and, leaving, \code{UNDOCKING}.
+
+\begin{enumerate}
+  \item \textbf{Going} uses the normal navigation, with the protective field and avoidance:
+    \topic{planner/go_to} when the site has a map (\param{charging_point.navigation}
+    \code{auto} or \code{planner}), otherwise straight legs through the follower
+    (\topic{navigation/set_path}, source \code{docking}, at most
+    \param{charging_point.direct_max_distance}) whose last one runs onto the point along its
+    heading from \param{charging_point.staging_distance} behind it. Navigation must end within
+    \param{charging_point.position_tolerance} of the point.
+  \item \textbf{Aligning} waits \param{charging_point.settle_sec} (longer than the mux's
+    \param{nav_timeout_sec}, so the mux hands the robot to the docking source), turns in place
+    on \topic{control/dock_cmd_vel} at $\omega = \mathrm{clamp}(k\,e_\psi)$ with
+    $|\omega| \in [\omega_{\min}, \omega_{\max}]$ until $|e_\psi|$ is within
+    \param{charging_point.yaw_tolerance_deg}, and waits again.
+  \item \textbf{Program}: the \param{hooks.start_charge} services run (S10:
+    \code{/s10/dock}); from then on the node publishes nothing, not even a zero, and only follows
+    the driver's \code{charge_state} (Driver Contract): \code{DOCKED} on \code{charging},
+    \code{FAILED} when it stays \code{idle} for \param{charging_point.program_start_sec}, falls
+    back to \code{idle}, reports \code{error} for \param{charging_point.error_timeout_sec}, or
+    no charging is reported within \param{charging_point.program_timeout_sec}. The word decides:
+    a battery that reports charging or full counts only without a \code{charge_state}. A failed
+    answer of the hooks fails unless \code{charge_state} has already left \code{idle}. Without a
+    \param{hooks.start_charge} service (a robot without a charging command) the robot is
+    \code{DOCKED} once aligned.
+  \item \textbf{Undocking} runs \param{hooks.stop_charge} (S10: \code{/s10/undock}) and waits,
+    again without a command, until \code{charge_state} is \code{idle};
+    \param{charging_point.undock_distance} above 0 then backs straight away. It is never refused
+    for Dharma's e-stop, which does not stop the robot's own program (the back-off fails on it);
+    without \param{hooks.stop_charge} and without a \code{charge_state} the robot is undocked at
+    once.
+\end{enumerate}
+
+\topic{docking/cancel} stops going and aligning but never the robot's program, which only
+\topic{docking/undock} ends. A \code{charge_state} other than \code{idle} heard first or
+changed (the node restarted on the dock, the driver's \code{dock} called directly) is taken
+over without a call. \textbf{Tests.} \code{test/unit/test_docking_point.py} and
+\code{test_docking_point_charge.py} run the core against a fake navigation, planner and robot
+program; \code{test/ros/test_docking_point_node.py} runs the node through going, the turn, the
+program and undocking, and checks that nothing is published while the program runs.
+
 \section{Interfaces}
 
 \begin{center}
@@ -481,6 +530,9 @@ services and a battery from dock to \code{DOCKED} and back to \code{IDLE}. On th
   \topic{docking/dock}, \topic{undock}, \topic{cancel} & Trigger & dock and charge, leave, stop \\
   \topic{docking/status}, \topic{docking/goal} & DockingStatus (latched), PoseStamped & state,
     errors to the dock, attempt, charging; docked pose \\
+  docking at a charging point, in: \topic{site/status}, \topic{localization/pose},
+    \topic{planner/status}, \code{<driver>/charge_state} & String (charge\_state) & the point,
+    the map pose, the robot's program \\
   in: \topic{/map}, \topic{perception/safety_scan}, \topic{perception/sector_scan},
     \topic{control/status}, \topic{localization/status}, battery, odom & & \\
   \bottomrule

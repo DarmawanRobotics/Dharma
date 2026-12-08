@@ -16,6 +16,19 @@ follow [SemVer](https://semver.org).
   calls `<robot.driver.namespace>/emergency_stop` after Dharma's e-stop and answers with its
   result (the driver forwards nothing during the task, zeros neither). The log says when a task
   begins and ends.
+- Docking commands for the app's charging point: `mark_dock` stores the robot's map pose as the
+  active site's charging point (`site/set_charging_point`; positive `charging point set` with
+  `data: {x, y, yaw}`; refused without an active site, while not localized, while docking
+  reports the robot on or at the dock (its program runs, docked, leaving, or a `charge_state`
+  other than `idle`; also the bridge's own `charge_state` of `drive.charge_state_topic`: the
+  point is the pose in front of the dock) or without a map pose
+  younger than `docking.pose_max_age_sec`), `dock_start`, `dock_stop` and `dock_cancel` call
+  `docking/dock`, `docking/undock` and `docking/cancel` and answer with docking_node's result.
+  The four are offered only once `docking/status` was heard. The state carries
+  `docking: {state, message, charging}` (`idle`, `going`, `aligning`, `program`, `docked`,
+  `undocking`, `failed`; a tag docking's phases folded in) while `docking/status` is younger
+  than `docking.status_timeout_sec` (3 s). New parameters `docking.status_timeout_sec` and
+  `docking.pose_max_age_sec`.
 - Robot commands: the parameter `commands.robot_commands` (string array, default `[]`) lists the
   robot driver's own `std_srvs/Trigger` services (`stand_up`, `sit_down`, gaits, ...), sent in
   the welcome as `robot_commands`. The new command `robot_command {name}` calls

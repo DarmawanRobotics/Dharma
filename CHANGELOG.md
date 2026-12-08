@@ -14,6 +14,20 @@ versions follow [SemVer](https://semver.org).
   output grows back from the robot's estimated speed at its acceleration). `check_robot.py`
   refuses swept lanes inside the LiDAR self-filter band and a path shift closer than the follower
   guard.
+- Docking at a charging point, for a robot whose own program docks it (the S10's auto-charge).
+  The app's `mark_dock` stores the robot's map pose as the active site's charging point
+  (`site/set_charging_point`, `<site>/charging_point.json`, in `site/status`); `dock_start`
+  makes `docking_node` drive there with the normal navigation and its safety, turn in place to
+  the point's heading, call `hooks.start_charge` (S10: `/s10/dock`) and then leave the robot
+  alone, sending nothing, until the driver's `charge_state` reports `charging`; `dock_stop` calls
+  `hooks.stop_charge` (S10: `/s10/undock`) and waits, again without a command, for `idle`, and
+  is not refused for the e-stop (Dharma's e-stop does not stop the robot's program);
+  `dock_cancel` stops going and aligning, never the robot's program. A robot without a charging
+  command (the M20) is docked once aligned. `mark_dock` is refused while the robot is on or at
+  the dock. `docking_node` `mode` `auto` (default) keeps the tag docking for a site that
+  declares a dock tag. dharma_bridge offers the four commands while docking_node runs and
+  reports `docking: {state, message, charging}` in the state. See docs/guide/Navigation.md
+  (Docking at a charging point) and the Driver Contract.
 - The robot driver contract, version 1: `docs/guide/Driver-Contract.md` (on the site under Guide)
   names the topics, services, behaviour and parameters every robot driver gives Dharma, the known
   drivers (l1w_ros2, s10_ros2, m20s_ros2), and that the vendor's navigation and remote are

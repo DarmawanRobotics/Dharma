@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from dharma_navigation.core.config.charging_point import ChargingPointConfig
 from dharma_utils.config import nested, param
 
 DIRECTIONS = ('forward', 'backward')
+MODES = ('auto', 'tag', 'charging_point')
 TAG_AXES = ('x', 'y', 'z')
 RENAMED = {
     'hooks.sit': 'hooks.engage',
@@ -211,6 +213,12 @@ class ChargeConfig:
     battery_timeout_sec: float = param(
         5.0, min=0.1, max=120.0, unit='s', doc='an older battery state counts as unknown'
     )
+    state_topic: str = param(
+        'charge_state',
+        live=False,
+        doc='std_msgs/String charge_state of the driver (Driver Contract): idle, docking,'
+        ' charging, undocking, error; relative: under robot.driver.namespace; "": none',
+    )
 
 
 @dataclass(frozen=True)
@@ -228,7 +236,21 @@ class UndockConfig:
 class DockingConfig:
     """docking_node parameters."""
 
+    mode: str = param(
+        'auto',
+        choices=MODES,
+        live=False,
+        doc="auto: the site's one dock tag, else its charging point; tag; charging_point",
+    )
     control_rate: float = param(20.0, min=1.0, max=200.0, unit='Hz', live=False, doc='loop rate')
+    status_hz: float = param(
+        2.0,
+        min=0.5,
+        max=50.0,
+        unit='Hz',
+        doc='docking/status while docking does not drive (every tick while it does); more often'
+        " than dharma_bridge's docking.status_timeout_sec (3 s), which drops the app's docking",
+    )
     control_node: str = param(
         'control_mux_node', live=False, doc='mux whose field is checked against the goal ("": no)'
     )
@@ -242,6 +264,7 @@ class DockingConfig:
     hooks: DockHookConfig = nested(DockHookConfig)
     charge: ChargeConfig = nested(ChargeConfig)
     undock: UndockConfig = nested(UndockConfig)
+    charging_point: ChargingPointConfig = nested(ChargingPointConfig)
 
     def validate(self) -> list[str]:
         """Return cross-field problems."""
