@@ -5,10 +5,8 @@ from __future__ import annotations
 from dataclasses import replace
 import math
 import os
-import zlib
 
 import numpy as np
-import yaml
 
 from dharma_sim.core.world import World
 from dharma_utils.grid import GridSpec
@@ -18,8 +16,10 @@ from dharma_utils.io import (
     RoutePoint,
     SiteLayout,
     SiteTag,
+    encode_map,
     read_site_tags,
     valid_name,
+    write_bytes_atomic,
     write_json_atomic,
     write_route,
     write_text_atomic,
@@ -28,7 +28,6 @@ from dharma_utils.io import (
 WALL_THICKNESS = 0.10  # m, drawn around every wall segment
 MARGIN = 0.5  # m of unknown around the walls
 FREE, OCCUPIED, UNKNOWN = 0, 100, -1
-PIXELS = {FREE: 254, OCCUPIED: 0, UNKNOWN: 205}  # map_server trinary shades
 
 
 def rasterize(world: World, resolution: float = 0.05, margin: float = MARGIN):
@@ -56,38 +55,13 @@ def rasterize(world: World, resolution: float = 0.05, margin: float = MARGIN):
     return spec, data
 
 
-def encode_map(spec: GridSpec, data: np.ndarray) -> tuple[bytes, str]:
-    """Return (PGM bytes, YAML text) of a grid for map.pgm / map.yaml."""
-    image = np.full(data.shape, PIXELS[UNKNOWN], dtype=np.uint8)
-    image[data == FREE] = PIXELS[FREE]
-    image[data >= 65] = PIXELS[OCCUPIED]
-    image = np.ascontiguousarray(np.flipud(image))  # images start at the top row
-    pgm = f'P5\n# dharma_sim {spec.resolution:.3f} m/pix\n{spec.width} {spec.height}\n255\n'
-    pgm = pgm.encode() + image.tobytes()
-    meta = {
-        'image': 'map.pgm',
-        'mode': 'trinary',
-        'resolution': float(spec.resolution),
-        'origin': [spec.origin_x, spec.origin_y, 0.0],
-        'negate': 0,
-        'occupied_thresh': 0.65,
-        'free_thresh': 0.196,
-        'image_size': [spec.width, spec.height],
-        'image_crc32': zlib.crc32(pgm),
-    }
-    return pgm, yaml.safe_dump(meta, default_flow_style=None, sort_keys=False)
-
-
 def write_map(layout: SiteLayout, spec: GridSpec, data: np.ndarray):
     """Write map.pgm, then map.yaml (a reader never sees a YAML without its image)."""
-    pgm, text = encode_map(spec, data)
-    os.makedirs(layout.root, exist_ok=True)
-    tmp = layout.map_image + '.tmp'
-    with open(tmp, 'wb') as f:
-        f.write(pgm)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, layout.map_image)
+    origin = (spec.origin_x, spec.origin_y, 0.0)
+    pgm, text = encode_map(
+        data, spec.resolution, origin, f'dharma_sim {spec.resolution:.3f} m/pix'
+    )
+    write_bytes_atomic(layout.map_image, pgm)
     write_text_atomic(layout.map_yaml, text)
 
 

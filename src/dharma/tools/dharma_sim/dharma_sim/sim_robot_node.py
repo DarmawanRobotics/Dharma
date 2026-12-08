@@ -102,10 +102,6 @@ class SimRobotNode(DharmaNode):
         if self.camera_on:
             self.every(1.0 / cfg.camera.rate_hz, self.publish_tags)
 
-    def now(self) -> float:
-        """Return the node clock in seconds."""
-        return self.get_clock().now().nanoseconds * 1e-9
-
     @property
     def camera_on(self) -> bool:
         """Return True when the tag camera runs and the world has tags for it."""
@@ -115,7 +111,7 @@ class SimRobotNode(DharmaNode):
 
     def on_cmd(self, msg: Twist):
         """Take a velocity command like the robot driver does."""
-        self.sim.command(self.now(), conv.twist_from_msg(msg))
+        self.sim.command(self.now_sec(), conv.twist_from_msg(msg))
 
     def on_cmd_stamped(self, msg: TwistStamped):
         """Take a stamped velocity command (robot.driver.cmd_vel_type twist_stamped)."""
@@ -153,7 +149,7 @@ class SimRobotNode(DharmaNode):
 
     def step(self):
         """Advance the simulation by the time that really passed."""
-        now = self.now()
+        now = self.now_sec()
         self.sim.step(now)
         self._truth_pub.publish(conv.pose_stamped(now, self.frames.map, self.sim.body.pose))
         collided = self.sim.body.collided
@@ -165,7 +161,7 @@ class SimRobotNode(DharmaNode):
 
     def publish_odometry(self):
         """Publish FAST-LIO's odometry and TF, and the driver's odometry (twist)."""
-        sample = self.sim.odometry_sample(self.now())
+        sample = self.sim.odometry_sample(self.now_sec())
         if sample is None:
             return
         lio = lio_transform(sample.odom_base.to_matrix(), self.base_imu)
@@ -183,7 +179,7 @@ class SimRobotNode(DharmaNode):
 
     def publish_cloud(self):
         """Ray-cast the LiDAR and publish the scan in the FAST-LIO body (IMU) frame."""
-        scan = self.sim.scan(self.now())
+        scan = self.sim.scan(self.now_sec())
         if scan is None:
             return
         points = scan.points - self.cfg.lidar.imu_xyz  # livox_frame -> IMU: a pure offset
@@ -192,7 +188,7 @@ class SimRobotNode(DharmaNode):
 
     def publish_imu(self):
         """Publish the IMU (in g, like the Livox driver)."""
-        now = self.now()
+        now = self.now_sec()
         sample = self.sim.imu(now)
         if sample is not None:
             self._imu_pub.publish(conv.imu_msg(now, self.io.imu_frame, *sample))
@@ -202,11 +198,11 @@ class SimRobotNode(DharmaNode):
         if self._battery_pub is None:
             return
         charging = self.sim.station.charging
-        self._battery_pub.publish(conv.battery_msg(self.now(), self.sim.battery, charging))
+        self._battery_pub.publish(conv.battery_msg(self.now_sec(), self.sim.battery, charging))
 
     def publish_tags(self):
         """Publish the dock tags in view as TF camera -> tag, stamped like their image."""
-        sample = self.sim.tag_detections(self.now())
+        sample = self.sim.tag_detections(self.now_sec())
         if sample is None:
             return
         stamp = to_stamp(sample.stamp)
@@ -218,7 +214,7 @@ class SimRobotNode(DharmaNode):
         if self.localization not in (None, LocalizationStatus.NONE):
             return
         pose = self.sim.body.pose
-        self._initial_pub.publish(conv.initial_pose(self.now(), self.frames.map, pose))
+        self._initial_pub.publish(conv.initial_pose(self.now_sec(), self.frames.map, pose))
 
     def _publish_static(self):
         """Publish the URDF transforms: base_link -> livox_frame -> IMU, base_link -> camera."""

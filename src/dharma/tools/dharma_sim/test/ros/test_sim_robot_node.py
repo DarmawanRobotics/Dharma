@@ -39,7 +39,7 @@ from dharma_utils.testing import Collector, Spinner, wait_for
 
 WORLD = str(Path(__file__).resolve().parents[2] / 'config' / 'worlds' / 'mall_loop.yaml')
 ROBOT = str(Path(__file__).resolve().parents[2] / 'config' / 'robot.yaml')
-CAMERA = 'camera_color_optical_frame'  # dharma_localization's tag.camera_frame
+CAMERA = 'camera_color_optical_frame'  # the TF parent of every tag, as under a detector
 NAMES = itertools.count()
 
 

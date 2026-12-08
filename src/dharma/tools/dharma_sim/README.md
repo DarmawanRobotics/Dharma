@@ -73,10 +73,10 @@ are declared but not simulated: the scan is the estimator's cloud.
 The tag camera publishes what a detector on a real camera does (dharma_perception's
 `aruco_detector_node`, apriltag_ros): each tag under the optical frame of the camera
 (`camera.frame`: z ahead, x right, y down) with the stamp of its image, and the camera on the
-URDF (`camera.mount_xyz`, `camera.yaw_deg`). dharma_localization's tag input
-(`tag.camera_frame`) and dharma_navigation's `docking_node` find the tags there. A detection
-arrives `latency.camera_sec` after its image; keep that above the odometry period plus
-`latency.odometry_sec`, so the odometry of the image time is out before the detection.
+URDF (`camera.mount_xyz`, `camera.yaw_deg`). dharma_localization's tag input (the camera of a
+detection is the TF parent of its tag) and dharma_navigation's `docking_node` find them there.
+A detection arrives `latency.camera_sec` after its image; keep that above the odometry period
+plus `latency.odometry_sec`, so the odometry of the image time is out before the detection.
 
 The simulator does not tell localization where the robot is: the stack localizes as on the
 robot, from a tag in view, `localization/start` or a 2D Pose Estimate. In mall_loop the tag
