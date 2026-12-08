@@ -13,7 +13,7 @@ from dock_rig import DOCKED, ODOM, Rig, rigs  # noqa: E402
 
 from dharma_interfaces.msg import LocalizationStatus  # noqa: E402
 from dharma_interfaces.srv import LoadFile  # noqa: E402
-from dharma_localization.core.dock import not_docked  # noqa: E402
+from dharma_localization.core.dock_plan import not_docked  # noqa: E402
 from dharma_localization.utils.dock_input import dock_input  # noqa: E402
 from dharma_utils.math import Pose2D  # noqa: E402
 from dharma_utils.testing import wait_for  # noqa: E402

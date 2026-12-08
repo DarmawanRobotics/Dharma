@@ -8,18 +8,13 @@ from std_msgs.msg import String
 
 from dharma_interfaces.msg import SiteStatus
 from dharma_localization.core.carry import RESTART_ERROR, Carry, CarryOver
-from dharma_localization.core.dock import (
-    CHARGING,
-    DockView,
-    Facts,
-    Pile,
+from dharma_localization.core.dock import CHARGING, DockView, Facts, Pile, charge_word, site_of
+from dharma_localization.core.dock_plan import (
     Start,
-    charge_word,
     plan_fix,
     plan_start,
     record_refusal,
     should_record,
-    site_of,
 )
 from dharma_localization.core.sources import DockSource
 from dharma_localization.utils.dock_record import DockRecorder
