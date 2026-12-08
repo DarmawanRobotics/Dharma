@@ -63,6 +63,27 @@ def parse_topics(specs) -> list[TopicSpec]:
     return out
 
 
+def parse_relay(spec: str) -> tuple[str, str]:
+    """Parse 'topic=relay' into (topic, relay); raise ValueError."""
+    topic, sep, relay = (part.strip() for part in spec.partition('='))
+    if not sep or not topic or not relay or '=' in relay:
+        raise ValueError(f'relay {spec!r}: expected "topic=relay"')
+    return topic, relay
+
+
+def parse_relays(specs) -> dict:
+    """Parse every relay entry (empty entries skipped) into topic -> relay; raise ValueError."""
+    out = {}
+    for spec in specs:
+        if not spec.strip():
+            continue
+        topic, relay = parse_relay(spec)
+        if topic in out:
+            raise ValueError(f'relay of {topic} listed twice')
+        out[topic] = relay
+    return out
+
+
 def parse_rule(spec: str) -> Rule:
     """Parse '<issue name pattern>=<speed scale 0..1>'; raise ValueError."""
     pattern, sep, scale = spec.rpartition('=')
@@ -88,8 +109,8 @@ def parse_edge(spec: str) -> tuple[str, str]:
     return parent, child
 
 
-def collect_problems(parse, specs) -> list[str]:
-    """Return the ValueError messages of parsing every entry with parse."""
+def collect_problems(parse, specs, whole=None) -> list[str]:
+    """Return the ValueError messages of parse on every entry, then of whole on the list."""
     problems = []
     for spec in specs:
         if not spec.strip():
@@ -97,5 +118,10 @@ def collect_problems(parse, specs) -> list[str]:
         try:
             parse(spec)
         except ValueError as error:
+            problems.append(str(error))
+    if whole is not None and not problems:
+        try:
+            whole(specs)
+        except ValueError as error:  # e.g. a topic listed twice
             problems.append(str(error))
     return problems

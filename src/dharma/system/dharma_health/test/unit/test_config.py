@@ -5,7 +5,14 @@ from __future__ import annotations
 import pytest
 
 from dharma_health.core.config import HealthConfig
-from dharma_health.core.specs import parse_edge, parse_rule, parse_topic, parse_topics
+from dharma_health.core.specs import (
+    parse_edge,
+    parse_relay,
+    parse_relays,
+    parse_rule,
+    parse_topic,
+    parse_topics,
+)
 from dharma_utils.config import ConfigError, build
 
 
@@ -30,6 +37,16 @@ def test_duplicate_topics():
         parse_topics(['/a:1', '/a:2'])
 
 
+def test_relay_entries():
+    relays = parse_relays([' /LIDAR/POINTS = perception/cloud_preview ', ''])
+    assert relays == {'/LIDAR/POINTS': 'perception/cloud_preview'}
+    for bad in ('/a', '=b', '/a=', '/a=b=c'):
+        with pytest.raises(ValueError, match='topic=relay'):
+            parse_relay(bad)
+    with pytest.raises(ValueError, match='twice'):
+        parse_relays(['/a=b', '/a=c'])
+
+
 def test_rules_and_edges():
     rule = parse_rule('sensor:/livox/*=0.5')
     assert rule.scale == 0.5 and rule.matches('sensor:/livox/lidar')
@@ -50,7 +67,7 @@ def test_defaults_build():
     assert not config.clock.enabled  # chrony is optional
     assert not config.driver.enabled  # on once the bringup takes driver topics from robot.driver
     assert config.nodes.expected == ()
-    assert config.sensors.topics == ()  # the launch sets them
+    assert config.sensors.topics == () and config.sensors.relays == ()  # the launch sets them
     assert config.degradation.rules == ('tf:*=0.5',)  # no sensor names in the defaults
 
 
@@ -59,6 +76,8 @@ def test_defaults_build():
     [
         ('sensors.topics', ['/a:x'], 'sensors.topics'),
         ('sensors.topics', ['/a:1', '/a:2'], 'twice'),
+        ('sensors.relays', ['/a'], 'sensors.relays'),
+        ('sensors.relays', ['/a=b', '/a=c'], 'twice'),
         ('degradation.rules', ['x=3'], 'degradation.rules'),
         ('tf.edges', ['map'], 'tf.edges'),
         ('nodes.expected', ['control_mux_node'], 'fully qualified'),

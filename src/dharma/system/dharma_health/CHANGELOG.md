@@ -5,6 +5,18 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- `sensors.relays` (`"<topic>=<relay>"`): a watched topic's rate and header stamps read on a
+  light topic that repeats its headers, so the node never takes the topic itself. The finding
+  keeps the topic's name and texts (`sensor:<topic>`); its diagnostic values name the relay
+  (`via`), and a relay nobody publishes reads `<topic> not seen: <relay> not published`. A relay
+  of a topic `sensors.topics` does not list is ignored with a start-up warning; a relay listed
+  twice or without `=` stops the node. Under dharma_bringup the LiDAR is read on
+  dharma_perception's `perception/cloud_preview` (needs dharma_perception with the preview): the
+  node no longer copies the S10's 2.5 MB clouds at 10 Hz. `"<topic>=<topic>"` in the product's
+  stack file is the old behaviour.
+
 ## [0.4.0] - 2026-12-08
 
 ### Added
