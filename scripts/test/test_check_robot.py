@@ -61,12 +61,14 @@ def test_missing_and_broken_files(tmp_path):
     [
         ({'kinematics': 'legged'}, 'robot.kinematics'),
         ({'driver': {'namespace': '1x', 'cmd_vel_topic': 'cmd_vel'}}, 'driver.namespace'),
-        ({'driver': {'namespace': 'm20'}}, 'cmd_vel_topic must be set'),
+        ({'driver': {'namespace': 'm20', 'cmd_vel_topic': ''}}, 'cmd_vel_topic is empty'),
+        ({'driver': {'namespace': 'm20/', 'cmd_vel_topic': None}}, 'cmd_vel_topic is empty'),
+        ({'driver': {'namespace': 'a//b'}}, 'driver.namespace'),
         ({'driver': {'namespace': 'm20', 'cmd_vel_topic': 'c', 'cmd_vel_type': 'x'}}, 'type'),
         ({'base_height': 'tall'}, 'not a number'),
         ({'base_height': 0}, 'must be above 0'),
         ({'kinematics': 'diff'}, 'max_vy must be 0'),
-        ({'sensors': {'lidars': []}}, 'names no LiDAR'),
+        ({'sensors': {'lidars': ['front', 'rear']}}, 'the stack reads one LiDAR'),
         ({'odometry': {'mode': 'odom'}}, 'robot.odometry.mode'),
     ],
 )
@@ -77,6 +79,26 @@ def test_a_wrong_value_is_a_problem(tmp_path, change, problem):
     write_robot(folder, robot)
     problems, _ = structural(folder)
     assert len(problems) == 1 and problem in problems[0], problems
+
+
+@pytest.mark.parametrize('namespace', [None, '', '/', 'm20/', '/m20', 'fleet/m20'])
+def test_a_namespace_may_be_empty_or_carry_slashes(tmp_path, namespace):
+    folder = measured(tmp_path)
+    robot = robot_block(folder)
+    robot['driver'] = {'namespace': namespace}  # no cmd_vel_topic: the default
+    write_robot(folder, robot)
+    assert structural(folder) == ([], [])
+
+
+def test_no_lidar_is_pending(tmp_path):
+    folder = measured(tmp_path)
+    robot = robot_block(folder)
+    robot['sensors'] = {'lidars': ['']}
+    write_robot(folder, robot)
+    assert structural(folder) == ([], ['robot.sensors.lidars'])
+    del robot['sensors']
+    write_robot(folder, robot)
+    assert structural(folder) == ([], ['robot.sensors.lidars'])
 
 
 def test_a_preset_or_an_unwatched_odometry_leaves_nothing_pending(tmp_path):
