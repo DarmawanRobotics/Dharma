@@ -1,6 +1,7 @@
 """The whole stack on the simulator: sim.launch.py comes up and its outputs flow end to end."""
 
-# One launch of dharma_bringup's sim.launch.py on robots/example, headless, shared by the tests below (in file order).
+# One launch of dharma_bringup's sim.launch.py on robots/example, headless, shared by the tests
+# below (in file order).
 # Each test waits for its condition with a bounded deadline; none sleeps a fixed time. The launch
 # runs in its own session (killed as a group in the teardown) with HOME, the ROS logs and the
 # sites in a temporary directory, on the ROS_DOMAIN_ID the caller gives.
