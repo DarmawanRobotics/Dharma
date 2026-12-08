@@ -21,12 +21,32 @@ CONFIG_TEXT = (
 
 def config_folder(value: str) -> str:
     """Return the robot config folder config:= names: absolute, a package name, or ''."""
+    # A folder with robot.yaml wins; then a bare name that is a built package (a folder of that
+    # name without robot.yaml, e.g. the package's source in the working directory, does not
+    # hide it); then any folder (sim needs no robot.yaml). Else the error names both meanings.
     value = os.path.expanduser(str(value).strip())
-    if not value or os.path.isdir(value):
-        return os.path.abspath(value) if value else ''
-    if os.sep not in value and not value.startswith('.'):
+    if not value:
+        return ''
+    path = os.path.abspath(value)
+    if os.path.isfile(os.path.join(path, 'robot.yaml')):
+        return path
+    bare = os.sep not in value and not value.startswith('.')
+    if bare and _built(value):
         return value
-    raise BringupError(f'{CONFIG}:={value} is not a folder (the robot config folder)')
+    if os.path.isdir(path):
+        return path
+    package = f' and package {value!r} is not built in this workspace' if bare else ''
+    raise BringupError(f'{CONFIG}:={value}: no robot config folder {path}{package}')
+
+
+def _built(package: str) -> bool:
+    """Return whether package is installed (its share directory exists)."""
+    from dharma_bringup import launch_utils  # its share(), which the tests replace
+
+    try:
+        return os.path.isdir(launch_utils.share(package))
+    except BringupError:
+        return False
 
 
 def config_file(config: str, name: str) -> str:

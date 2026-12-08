@@ -46,7 +46,7 @@ def test_a_package_name_reads_its_share_config(packages):
 def test_the_robot_launch_needs_a_folder_with_a_robot_file(robot_folder):
     with pytest.raises(bringup.BringupError, match='DHARMA_ROBOT_CONFIG'):
         run(product_launch.robot())
-    with pytest.raises(bringup.BringupError, match='is not a folder'):
+    with pytest.raises(bringup.BringupError, match='no robot config folder'):
         run(product_launch.robot(), config=str(robot_folder / 'nowhere'))
     (robot_folder / 'robot.yaml').unlink()
     with pytest.raises(bringup.BringupError, match=r'has no robot\.yaml'):
@@ -94,3 +94,30 @@ def test_the_includes_do_not_see_the_config_argument():
     unset = [a for a in scope if isinstance(a, UnsetLaunchConfiguration)]
     assert folder.CONFIG in {text(a.name) for a in unset}
     assert 'config' not in stack.Options.__dataclass_fields__  # no argument of the stack
+
+
+def test_a_folder_without_a_robot_file_does_not_hide_the_package(packages, tmp_path, monkeypatch):
+    # an old product launch robot('my_bringup') run where its source folder is the cwd's
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / PRODUCT).mkdir()
+    assert folder.config_folder(PRODUCT) == PRODUCT
+    assert notes(run(product_launch.robot(PRODUCT)))[0].startswith(f'{PRODUCT}: robot ')
+    shutil.copy(PRODUCT_ROOT / 'config' / 'robot.yaml', tmp_path / PRODUCT)
+    assert folder.config_folder(PRODUCT) == str(tmp_path / PRODUCT)  # a robot folder wins
+
+
+def test_a_folder_without_a_robot_file_is_a_folder_for_sim(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / 'sim_only').mkdir()
+    assert folder.config_folder('sim_only') == str(tmp_path / 'sim_only')  # no such package
+
+
+def test_a_name_that_is_neither_names_both_meanings(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(bringup.BringupError) as error:
+        folder.config_folder('acme_robto')
+    assert str(tmp_path / 'acme_robto') in str(error.value)
+    assert "package 'acme_robto' is not built" in str(error.value)
+    with pytest.raises(bringup.BringupError, match='no robot config folder') as error:
+        folder.config_folder('./acme_robto')
+    assert 'package' not in str(error.value)  # a path names no package
