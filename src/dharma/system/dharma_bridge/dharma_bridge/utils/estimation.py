@@ -1,4 +1,4 @@
-"""Estimation commands of the handheld: localize, record the tags, reset the trip meter."""
+"""Estimation commands of the handheld: localize, record the tags and the docked pose, trip."""
 
 from __future__ import annotations
 
@@ -7,12 +7,15 @@ from std_srvs.srv import Trigger
 from dharma_bridge.utils.clients import Step
 
 TRIP_RESET = 'trip_reset'  # offered only while the trip meter publishes odometry/trip
+DOCK_POSE = ('record_dock_pose', 'clear_dock_pose')  # offered while localization records it
 SERVICES = {
     'localize': 'localization/start',
     'record_tags': 'localization/record_tags',
     TRIP_RESET: 'odometry/trip_reset',
+    'record_dock_pose': 'localization/record_dock_pose',
+    'clear_dock_pose': 'site/clear_dock_pose',
 }
-LONG = ('record_tags',)  # answered only after the recording: the long call timeout
+LONG = ('record_tags', 'record_dock_pose')  # answered after their recording: the long timeout
 
 
 def handlers(commands, long_timeout: float) -> dict:

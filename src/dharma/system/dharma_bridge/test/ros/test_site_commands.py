@@ -279,6 +279,8 @@ def test_a_site_change_runs(make):
         ('rename_route', {'file': 'a.csv', 'to': 'b'}),
         ('record_start', None),
         ('record_tags', None),
+        ('record_dock_pose', None),
+        ('clear_dock_pose', None),
     ]
     for cid, (name, args) in enumerate(refused, 2):
         assert stack.run(pad, cid, name, args) == {'ok': False, 'id': cid, 'msg': CHANGING}

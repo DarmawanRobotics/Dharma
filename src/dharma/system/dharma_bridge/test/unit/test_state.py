@@ -122,6 +122,10 @@ def test_nav_message():
         ('localized', 'origin', 'origin'),
         ('uncertain', 'scan_match', 'scan_match'),
         ('localized', 'pose_estimate', 'Pose Estimate'),
+        ('localized', 'dock', 'Dock'),
+        ('localized', 'carried_over', 'Carried over'),
+        ('uncertain', 'carried_over', 'Carried over'),
+        ('none', 'dock', 'none'),
         ('localized', '', 'localized'),
     ],
 )

@@ -10,6 +10,7 @@ from dharma_bridge.core.docking import DockingView, docking_fields
 from dharma_bridge.core.sites import SiteView, site_fields
 
 FIELD_WORDS = {'blind': 'stale'}  # the app has no word for a blind field: show it as no scan
+SOURCE_WORDS = {'pose_estimate': 'Pose Estimate', 'dock': 'Dock', 'carried_over': 'Carried over'}
 LOAD_FIGURES = ('cpu', 'gpu', 'ram', 'ram_used', 'ram_total', 'temp')  # SystemLoad of the app
 
 
@@ -141,12 +142,10 @@ def nav_word(nav: NavView) -> str:
 
 
 def localization_word(view: LocalizationView) -> str:
-    """Return the app's text for localization: none, the source, or 'Pose Estimate'."""
+    """Return the app's text for localization: none, the source, or its SOURCE_WORDS word."""
     if view.state == 'none':
         return 'none'
-    if view.source == 'pose_estimate':
-        return 'Pose Estimate'
-    return view.source or 'localized'
+    return SOURCE_WORDS.get(view.source, view.source or 'localized')
 
 
 def control_fields(control: ControlView | None, source: str, stale: bool = False) -> dict:

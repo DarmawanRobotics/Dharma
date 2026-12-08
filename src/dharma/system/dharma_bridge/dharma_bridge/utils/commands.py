@@ -73,12 +73,16 @@ class Commands:
         if DRIVER_ESTOP in self.robot.names or config.drive.charge_state_topic:
             # made at start: a STOP creates no entity and waits for no discovery
             self._clients.client(Trigger, self.robot.service(DRIVER_ESTOP))
+        # made at start: the welcome offers the docked pose while localization records it
+        self._dock_pose = self._clients.client(Trigger, estimation.SERVICES['record_dock_pose'])
 
     def offered(self) -> list:
-        """Return the command names for the welcome; trip_reset, docking only when they run."""
+        """Return the command names for the welcome; trip_reset, docking, dock pose if they run."""
         hidden = () if self._inputs.trip is not None else (estimation.TRIP_RESET,)
         if not self.docking.available:
             hidden += DOCK_COMMANDS
+        if not self._dock_pose.service_is_ready():  # localization runs without dock.enabled
+            hidden += estimation.DOCK_POSE
         return [name for name in self._handlers if name not in hidden]
 
     def reset(self):
