@@ -108,19 +108,21 @@ versions follow [SemVer](https://semver.org).
   executor on Jazzy (`DHARMA_EVENTS_EXECUTOR=0` turns it off). The bridge's camera `ffmpeg`
   decodes without the deblocking filter and scales with `fast_bilinear`: 42 % instead of 51 % of
   an A55 core per stream.
-- Less CPU on a slow robot computer (S10 Pro, RK3588), third round: nodes let go of what they
-  do not use while idle. The path follower drops its TF listener and `odom` 10 s after it last
-  wanted the robot pose with no run, the planner its TF listener, the safety scan and its
-  monitor 10 s after the last goal; both take them again for a route, a start or a plan, which
-  waits up to `pose_wait_sec` for the pose as before. localization_node in mode `topic` looks up
-  its own `odom -> base_link` without a TF listener and polls tags only while one is looked
-  for. An idle follower sends `navigation/status` once a second (every tick during a run and
-  for 1 s after a change or a request), and the follower and avoidance markers are built only
-  for a subscriber. lidar_sector_node reads, self-filters and bins each cloud once (the same
-  scans, bit for bit), odometry_monitor_node reads its odometry once when the estimator's and
-  the robot's are one topic (the S10's `/s10/odom`), `DharmaNode` publishers carry no QoS event
-  handlers (two per publisher on Jazzy, walked at every executor wake-up), and `run()` wakes an
-  idle node once a second, not ten times.
+- Less CPU on a slow robot computer (S10 Pro, RK3588), third round: nodes let go of what they do
+  not use while idle. The path follower drops its TF listener and `odom` 10 s after it last
+  wanted the robot pose with no run, the planner its TF listener, the safety scan and its monitor
+  10 s after the last goal; both take them again for a route, a start or a plan, which waits up
+  to `pose_wait_sec` for the pose as before. Their multi-threaded executor
+  (`compat.MultiThreadedExecutor`) skips a message of an input dropped meanwhile, as Jazzy does:
+  on Foxy and Humble rclpy raised `InvalidHandle` there and the node exited. localization_node in
+  mode `topic` looks up its own `odom -> base_link` without a TF listener and polls tags only
+  while one is looked for. An idle follower sends `navigation/status` once a second (every tick
+  during a run and for 1 s after a change or a request), and the follower and avoidance markers
+  are built only for a subscriber. lidar_sector_node reads, self-filters and bins each cloud once
+  (the same scans, bit for bit), odometry_monitor_node reads its odometry once when the
+  estimator's and the robot's are one topic (the S10's `/s10/odom`), `DharmaNode` publishers
+  carry no QoS event handlers (two per publisher on Jazzy, walked at every executor wake-up), and
+  `run()` wakes an idle node once a second, not ten times.
 - dharma_health: a protective field `STALE` stays an error on `state:control` but no longer
   lowers `speed_scale`. The mux acts on a stale scan by itself at once (AUTO stops, REMOTE stops
   with `field.in_remote` and creeps at `field.remote_degraded_speed` without it); health's 0 held

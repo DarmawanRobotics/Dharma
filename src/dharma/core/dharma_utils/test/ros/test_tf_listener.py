@@ -6,7 +6,7 @@ import time
 import numpy as np
 import pytest
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
-from rclpy.executors import MultiThreadedExecutor, SingleThreadedExecutor
+from rclpy.executors import SingleThreadedExecutor
 from rclpy.time import Time
 import tf2_ros
 
@@ -22,8 +22,8 @@ from dharma_utils.testing import Spinner, wait_for
 MAX_WAKEUPS_PER_SEC = 1500.0
 
 
-class CountingExecutor(MultiThreadedExecutor):
-    """A MultiThreadedExecutor that counts its wait loops (each one asks for the nodes)."""
+class CountingExecutor(compat.MultiThreadedExecutor):
+    """The MultiThreadedExecutor of run(), counting its wait loops (each asks for the nodes)."""
 
     loops = 0
 
@@ -158,7 +158,7 @@ def test_release_tf_unsubscribes_and_the_next_lookup_subscribes_again(ros):
     broadcaster = DharmaNode('tf_release_broadcaster')
     odom = make_transform((1.0, 2.0, 0.0), quat_from_rpy(0.0, 0.0, 0.3))
     broadcaster.create_timer(0.02, lambda: broadcaster.tf_out.send(odom, 'odom', 'base_link'))
-    executor = MultiThreadedExecutor(num_threads=2)
+    executor = compat.make_executor(2)  # as run() spins a node with threads=2
     executor.add_node(node)
     executor.add_node(broadcaster)
     spinner = Spinner(executor)
@@ -185,7 +185,8 @@ def test_a_release_during_lookups_on_another_thread_does_not_raise(ros):
     broadcaster = DharmaNode('tf_release_race_broadcaster')
     odom = make_transform((1.0, 0.0, 0.0), quat_from_rpy(0.0, 0.0, 0.0))
     broadcaster.create_timer(0.01, lambda: broadcaster.tf_out.send(odom, 'odom', 'base_link'))
-    executor = MultiThreadedExecutor(num_threads=3)
+    # run()'s: a /tf message the wait found just before a release is skipped (Foxy, Humble too)
+    executor = compat.make_executor(3)
     executor.add_node(node)
     executor.add_node(broadcaster)
     spinner = Spinner(executor)

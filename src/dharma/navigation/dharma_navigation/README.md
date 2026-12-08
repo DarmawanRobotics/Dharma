@@ -363,6 +363,9 @@ An idle follower (no run, not even a paused one, and no `hooks.start`) drops its
 (`utils.pose_source.TF_IDLE_SEC`). A route change subscribes `odom` again and a start both, and
 the start waits up to `pose_wait_sec` for the first pose as before. The control loop looks the
 pose up only during a run. The scan, avoidance, status, battery and route inputs always stay.
+The follower and the planner spin on dharma_utils' `compat.MultiThreadedExecutor` (`run()`): a
+message of a dropped input that the executor had already found is skipped, where rclpy on Foxy
+and Humble raises `InvalidHandle` and the node exits.
 
 `navigation/status` (latched) goes out every control tick during a run (moving, paused or
 blocked), every tick for 1 s (`utils.outputs.STATUS_HOLD_SEC`) after its content changed or a

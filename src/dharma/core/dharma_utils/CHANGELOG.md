@@ -13,6 +13,13 @@ versions follow [SemVer](https://semver.org).
 - `DharmaNode.release_tf()`: destroys the TF listener (the `/tf` and `/tf_static` readers) and
   its buffer; the next `tf` builds a new one. `tf` and `release_tf()` share a lock, so a lookup
   on another thread finishes on the cache it holds.
+- `compat.MultiThreadedExecutor`, the executor of `run(threads=n)` and `compat.make_executor(n)`
+  for `n > 1`: rclpy's, except that a subscription destroyed after the wait found it ready gives
+  no message, as on Jazzy. Foxy and Humble raised `InvalidHandle` from that take in a worker
+  thread, outside the handler's `try`/`finally`: the callback group stayed busy and `spin_once`
+  raised the error, which ended the node (a `release_tf()`, or an input dropped while idle, while
+  its messages arrive). `compat.InvalidHandle` is rclpy's `InvalidHandle` on every distro
+  (`rclpy.handle` on Foxy); the Python 3.8 check reports an import from `rclpy.exceptions`.
 - `SENSOR_LATEST` in `dharma_utils.ros` (and `ros.qos`): best effort, keep last 1, volatile, for
   an input that is only worth its newest sample. It matches reliable, best-effort and
   transient-local publishers alike.

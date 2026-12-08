@@ -26,7 +26,7 @@ parameter file only when a node starts. It reads `ROS_DISTRO` and, when that is 
 (a systemd unit or cron job that does not source `setup.bash`), falls back to the launch
 features of the installed distro.
 
-rclpy keeps three things to itself that the stack needs. They are taken in
+rclpy keeps four things to itself that the stack needs. They are taken in
 `dharma_utils/ros/compat.py` and nowhere else:
 
 | Helper                                        | What it takes from rclpy                                                                                                                                                  |
@@ -34,6 +34,7 @@ rclpy keeps three things to itself that the stack needs. They are taken in
 | `compat.parameter_overrides(node)`            | the parameters a node was given at start (files, command line, constructor), declared or not. `DharmaNode` warns once about the ones it never declared (a typo in a file) |
 | `compat.wrap_publish(publisher, wrap)`        | replaces `publish` on the publisher (Foxy's `create_publisher` takes no `publisher_class`). `DharmaNode` uses it to drop publications after `destroy_node()`              |
 | `compat.stop_executor(executor, timeout_sec)` | the thread pool of a multi-threaded executor and its worker threads, to wait a bounded time for the running callbacks                                                     |
+| `compat.MultiThreadedExecutor`                | its `_take_subscription`, overridden: a subscription destroyed after the wait gives no message, as on Jazzy, not an `InvalidHandle` that ends the node (Executors)        |
 
 `test/ros/test_rclpy_internals.py` fails when an rclpy release moves one of them, and when a
 module other than `compat.py` reads an underscore name it does not define itself.
@@ -309,6 +310,17 @@ marks the executor experimental, and the nodes that drive the robot stay on the 
 distro tests. Use `compat.make_executor(threads, events=...)` in tests, and
 `compat.stop_executor(executor, timeout_sec)` to stop any of them (the events executor's
 `shutdown` is a C++ method without a Python signature).
+
+With `threads > 1`, `run()` spins on `compat.MultiThreadedExecutor`, which
+`compat.make_executor()` returns too: rclpy's, except for a subscription that one thread
+destroys after the wait found it ready and before a worker takes its message (`release_tf()`,
+an input a node drops while idle: the path follower, the planner). Jazzy skips that message.
+rclpy on Foxy and Humble raises `InvalidHandle` in the worker, outside the handler's
+`try`/`finally`: the callback group stays busy and the next `spin_once` raises the error, which
+ends the node. `compat.MultiThreadedExecutor` skips it on every distro. It covers subscriptions
+only: on Foxy and Humble a timer, client or service destroyed that way still raises. Tests that
+spin a multi-threaded node use it too. `compat.InvalidHandle` is rclpy's exception on every
+distro (`rclpy.handle` on Foxy).
 
 ## Launch files
 

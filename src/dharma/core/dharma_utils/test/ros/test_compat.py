@@ -107,6 +107,8 @@ def test_timers_on_steady_and_ros_clocks(ros):
 def test_make_executor_kinds(ros):
     assert isinstance(compat.make_executor(1), SingleThreadedExecutor)
     assert isinstance(compat.make_executor(3), MultiThreadedExecutor)
+    # rclpy's with the take of Jazzy on Foxy and Humble too (test_rclpy_internals)
+    assert isinstance(compat.make_executor(3), compat.MultiThreadedExecutor)
 
 
 def test_run_returns_on_external_shutdown():

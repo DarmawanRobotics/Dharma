@@ -14,6 +14,7 @@ NEW_FUNCTIONS = {
     ('typing', 'get_type_hints'): 'dharma_utils.config.type_hints',
     ('rclpy.signals', 'SignalHandlerOptions'): 'dharma_utils.ros.compat.init',
     ('rclpy.exceptions', 'ParameterUninitializedException'): 'dharma_utils.ros.compat',
+    ('rclpy.exceptions', 'InvalidHandle'): 'dharma_utils.ros.compat.InvalidHandle',
     ('rclpy', 'try_shutdown'): 'dharma_utils.ros.compat.try_shutdown (Foxy cannot init after it)',
     ('importlib.resources', 'files'): 'ament_index_python / os.path',
     ('ast', 'unparse'): 'source segments (ast.get_source_segment)',

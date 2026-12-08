@@ -11,7 +11,7 @@ import rclpy
 from rclpy.duration import Duration
 import rclpy.exceptions
 import rclpy.executors
-from rclpy.executors import MultiThreadedExecutor, SingleThreadedExecutor
+from rclpy.executors import SingleThreadedExecutor
 import rclpy.utilities
 from tf2_ros import Buffer
 
@@ -51,6 +51,27 @@ try:
     from rclpy.experimental import EventsExecutor  # Jazzy (rclpy 7.1.4+) and later
 except ImportError:  # Foxy, Humble: no events executor
     EventsExecutor = None
+
+try:
+    from rclpy.exceptions import InvalidHandle  # foxy: ok
+except ImportError:  # Foxy
+    from rclpy.handle import InvalidHandle
+
+
+class MultiThreadedExecutor(rclpy.executors.MultiThreadedExecutor):
+    """rclpy's MultiThreadedExecutor; a subscription destroyed after the wait gives no message."""
+
+    def _take_subscription(self, sub):
+        # A node may destroy a subscription on one thread (release_tf(), an input it holds only
+        # while needed) after the wait found it ready and before a worker takes its message.
+        # Foxy and Humble then raise InvalidHandle here, outside the handler's try/finally: the
+        # callback group stays busy and spin_once raises the error, which ends the node. Jazzy
+        # catches it and runs no callback; this does the same on every distro.
+        try:
+            return super()._take_subscription(sub)
+        except InvalidHandle:
+            return None  # Foxy, Humble: no message, no callback; Jazzy: no work
+
 
 EVENTS_ENV = 'DHARMA_EVENTS_EXECUTOR'
 """Environment override of run(events=...): 1 for every single-threaded node, 0 for none."""
@@ -103,7 +124,7 @@ def events_wanted(requested: bool = False) -> bool:
 
 def make_executor(threads: int = 1, context=None, events: bool = False):
     """Return a single-threaded executor (events: rclpy's EventsExecutor if it has one) or more."""
-    if threads > 1:
+    if threads > 1:  # this module's MultiThreadedExecutor
         return MultiThreadedExecutor(num_threads=threads, context=context)
     if events and EventsExecutor is not None:
         # experimental in rclpy: callbacks from C++ without the wait set rebuilt for each one
@@ -249,6 +270,8 @@ __all__ = [
     'TYPED_PARAMETERS',
     'EventsExecutor',
     'ExternalShutdownException',
+    'InvalidHandle',
+    'MultiThreadedExecutor',
     'ParameterUninitializedException',
     'SignalHandlerOptions',
     'create_timer',
