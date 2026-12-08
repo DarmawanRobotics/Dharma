@@ -42,7 +42,7 @@ module other than `compat.py` reads an underscore name it does not define itself
 
 | Module    |                                                                                                                                                                                                                                                                                                                   |
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `math`    | angles, quaternions (x, y, z, w), SE(3) 4x4 transforms, `Pose2D` (SE(2), compose with `@`), filters (`Ema`, `SlewLimiter`, `RateMeter`, `Cusum`, `Hold`), `clamp` (NaN-safe), chi-square gates, `default_rng` / `default_rngs` (numpy 1.14+)                                                                      |
+| `math`    | angles, quaternions (x, y, z, w), SE(3) 4x4 transforms, `Pose2D` (SE(2), compose with `@`), filters (`Ema`, `SlewLimiter`, `RateMeter`, `Cusum`), `clamp` (NaN-safe), chi-square gates, `default_rng` / `default_rngs` (numpy 1.14+)                                                                      |
 | `config`  | configuration as frozen dataclasses: `param(default, doc=, unit=, min=, max=, choices=, live=)`, `nested(...)`, `build()` validates and raises `ConfigError`                                                                                                                                                      |
 | `robot`   | `RobotProfile`: kinematics, base height, footprint, motion limits, frames, sensor names, odometry source and driver topics, shared by every node as the `robot.*` parameters, read at start and read-only afterwards; `robot.sensors`: one section per LiDAR and IMU (see Robot description)                      |
 | `safety`  | one braking model `d = v t_r + v^2 / 2a`, speed and separation with a walking person (ISO/TS 15066: `protective_distance`, `separation_speed`), the exact swept footprint along any direction (`swept_clearance`) and around a rotation (`rotation_room`), `SectorScan` semantics (blocked sectors are obstacles) |
@@ -195,8 +195,6 @@ pose in the map:
 - `io.read_site_tags(path)` returns every entry as a `SiteTag` (undeclared fields: `id` -1,
   `family` and `role` empty, `size` 0; `pose` None when not surveyed) and the problems it found
   (unknown family or role, a wrong type, a partial pose); a bad field is left undeclared.
-- `io.read_tags(path)` returns the poses of the surveyed tags only; an entry without pose is
-  skipped without a problem.
 - `io.write_tags(path, tags)` takes poses or `SiteTag`s and writes the given poses. Every key
   that is not a pose key stays, also for entries it was not given, so a writer of poses never
   erases a declaration. The previous file is kept as `tags.json.bak`.

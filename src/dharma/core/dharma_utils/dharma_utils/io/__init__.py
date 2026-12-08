@@ -7,8 +7,8 @@ from dharma_utils.io.files import (
     write_json_atomic,
     write_text_atomic,
 )
-from dharma_utils.io.paths import NAME_RE, PathError, expand, resolve_inside, valid_name
-from dharma_utils.io.routes import RouteError, RoutePoint, format_route, read_route, write_route
+from dharma_utils.io.paths import PathError, expand, resolve_inside, valid_name
+from dharma_utils.io.routes import RouteError, RoutePoint, read_route, write_route
 from dharma_utils.io.sites import (
     SITES_DIR,
     TAG_KEYS,
@@ -17,12 +17,10 @@ from dharma_utils.io.sites import (
     SiteTag,
     list_sites,
     read_site_tags,
-    read_tags,
     write_tags,
 )
 
 __all__ = [
-    'NAME_RE',
     'SITES_DIR',
     'TAG_KEYS',
     'TAG_ROLE_DOCK',
@@ -33,12 +31,10 @@ __all__ = [
     'SiteTag',
     'backup_file',
     'expand',
-    'format_route',
     'list_sites',
     'read_json',
     'read_route',
     'read_site_tags',
-    'read_tags',
     'resolve_inside',
     'unique_dir',
     'valid_name',

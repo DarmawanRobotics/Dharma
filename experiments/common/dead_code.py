@@ -34,15 +34,7 @@ ALLOWED = {
 # name: the list only shrinks, and an entry has to go when its name leaves __all__.
 REMOVE = {
     'log.get_logger': 'T9, no caller (node.get_logger() is rclpy)',
-    'math.finite': 'T9, no caller',
-    'math.Hold': 'T9, no caller',
-    'math.flatten': 'T9, no caller',
     'math.tilt_of': 'T9, no caller',
-    'io.NAME_RE': 'T9, no caller outside io (valid_name is the public rule)',
-    'io.format_route': 'T9, no caller',
-    'io.read_tags': 'A9, no caller since localization reads read_site_tags',
-    'config.resolve_annotation': 'T9, used only inside config',
-    'ros.TfResult': 'T9, used only inside ros.tf',
     'safety.box_distance': 'T9, used only inside safety.sweep',
     'safety.entry_distances': 'T9, used only inside safety.sweep',
     'safety.rounded_entry_distances': 'T9, used only inside safety.sweep',

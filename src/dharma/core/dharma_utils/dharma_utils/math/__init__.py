@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 from dharma_utils.math.angles import angle_diff, circular_std, wrap_angle, wrap_angles
-from dharma_utils.math.filters import Cusum, Ema, Hold, RateMeter, SlewLimiter
+from dharma_utils.math.filters import Cusum, Ema, RateMeter, SlewLimiter
 from dharma_utils.math.geometry import (
     arc_lengths,
     clamp,
     clamp_abs,
-    finite,
     polar_to_xy,
 )
 from dharma_utils.math.quaternion import (
@@ -23,7 +22,6 @@ from dharma_utils.math.se2 import Pose2D
 from dharma_utils.math.stats import chi2_threshold
 from dharma_utils.math.transforms import (
     compose,
-    flatten,
     inverse,
     make_transform,
     planar_transform,
@@ -37,7 +35,6 @@ from dharma_utils.math.transforms import (
 __all__ = [
     'Cusum',
     'Ema',
-    'Hold',
     'LegacyGenerator',
     'Pose2D',
     'RateMeter',
@@ -51,8 +48,6 @@ __all__ = [
     'compose',
     'default_rng',
     'default_rngs',
-    'finite',
-    'flatten',
     'inverse',
     'make_transform',
     'planar_transform',

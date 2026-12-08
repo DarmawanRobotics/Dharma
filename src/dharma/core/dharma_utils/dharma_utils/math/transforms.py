@@ -59,11 +59,6 @@ def tilt_of(m: np.ndarray) -> tuple[float, float]:
     return roll, pitch
 
 
-def flatten(m: np.ndarray) -> np.ndarray:
-    """Return the planar part (x, y, yaw) of a transform, with z, roll and pitch dropped."""
-    return planar_transform(float(m[0, 3]), float(m[1, 3]), yaw_of(m))
-
-
 def transform_points(m: np.ndarray, points: np.ndarray) -> np.ndarray:
     """Apply a transform to an (N, 3) array of points."""
     points = np.asarray(points, dtype=float)

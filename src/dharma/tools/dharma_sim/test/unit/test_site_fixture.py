@@ -13,7 +13,7 @@ import yaml
 
 from dharma_sim.core.site_fixture import rasterize, write_site
 from dharma_sim.core.world import World
-from dharma_utils.io import PathError, SiteLayout, read_route, read_site_tags, read_tags
+from dharma_utils.io import PathError, SiteLayout, read_route, read_site_tags
 
 ROOT = Path(__file__).resolve().parents[2]
 WORLD = World.from_yaml(str(ROOT / 'config' / 'worlds' / 'mall_loop.yaml'))
@@ -73,8 +73,9 @@ def test_written_site_loads(tmp_path):
     spec, data = rasterize(WORLD)
     assert np.array_equal(np.flipud(image) == 0, data == 100)  # occupied black, row 0 at bottom
     assert meta['origin'][:2] == pytest.approx([spec.origin_x, spec.origin_y])
-    tags, problems = read_tags(layout.tags)
-    assert not problems and set(tags) == {'base_map', 'charging_dock', 'patrol_start'}
+    tags, problems = read_site_tags(layout.tags)
+    surveyed = {frame for frame, tag in tags.items() if tag.pose}
+    assert not problems and surveyed == {'base_map', 'charging_dock', 'patrol_start'}
     written = read_route(str(Path(layout.routes) / 'loop.csv'))
     assert as_array(written) == pytest.approx(as_array(ROUTE), abs=1e-3)
     assert not (Path(layout.root) / 'pois.json').exists()
@@ -134,7 +135,7 @@ def test_site_is_written_once(tmp_path):
     assert not write_site(WORLD, layout)
     assert Path(layout.map_yaml).read_text() == 'edited'
     assert write_site(WORLD, layout, overwrite=True)
-    assert 'base_map' in read_tags(layout.tags)[0]
+    assert read_site_tags(layout.tags)[0]['base_map'].pose
 
 
 def test_bad_route_name_is_refused(tmp_path):

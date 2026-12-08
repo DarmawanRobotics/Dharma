@@ -9,9 +9,9 @@ from dharma_utils.safety import SectorPoints
 # Every name here has a caller in the stack (tests of other repositories count); names without
 # one were removed (worklist T9).
 MATH_EXPORTS = {
-    'Cusum', 'Ema', 'Hold', 'LegacyGenerator', 'Pose2D', 'RateMeter', 'SlewLimiter',
+    'Cusum', 'Ema', 'LegacyGenerator', 'Pose2D', 'RateMeter', 'SlewLimiter',
     'angle_diff', 'arc_lengths', 'chi2_threshold', 'circular_std', 'clamp', 'clamp_abs',
-    'compose', 'default_rng', 'default_rngs', 'finite', 'flatten', 'inverse', 'make_transform',
+    'compose', 'default_rng', 'default_rngs', 'inverse', 'make_transform',
     'planar_transform', 'polar_to_xy', 'quat_from_matrix', 'quat_from_rpy', 'quat_from_yaw',
     'quat_normalize', 'quat_to_matrix', 'rotation_aligning', 'rpy_from_quat', 'tilt_of',
     'transform_parts', 'transform_points', 'wrap_angle', 'wrap_angles', 'yaw_from_quat', 'yaw_of',

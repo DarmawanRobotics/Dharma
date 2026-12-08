@@ -5,8 +5,8 @@ import typing
 
 import pytest
 
-from dharma_utils.config import build, entries, nested, param, resolve_annotation, type_hints
-from dharma_utils.config.hints import _resolved_hints
+from dharma_utils.config import build, entries, nested, param, type_hints
+from dharma_utils.config.hints import _resolved_hints, resolve_annotation
 
 
 @dataclass(frozen=True)

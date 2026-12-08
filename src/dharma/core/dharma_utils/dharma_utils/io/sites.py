@@ -184,25 +184,6 @@ def read_site_tags(path: str) -> tuple[dict[str, SiteTag], list[str]]:
     return tags, problems
 
 
-def read_tags(path: str) -> tuple[dict[str, tuple], list[str]]:
-    """Return ({frame: (x, y, z, qx, qy, qz, qw)}, problems) of the surveyed tags."""
-    data, problems = _load(path)
-    tags = {}
-    for frame, value in data.items():
-        if isinstance(value, dict) and not any(k in value for k in TAG_KEYS):
-            continue  # declared, not surveyed yet
-        try:
-            pose = tuple(float(value[k]) for k in TAG_KEYS)
-        except (KeyError, TypeError, ValueError):
-            problems.append(f'{path}: tag {frame!r} skipped (needs {", ".join(TAG_KEYS)})')
-            continue
-        if not all(math.isfinite(v) for v in pose):
-            problems.append(f'{path}: tag {frame!r} skipped (non-finite)')
-            continue
-        tags[str(frame)] = pose
-    return tags, problems
-
-
 def write_tags(path: str, tags: dict[str, tuple | SiteTag]):
     """Write the surveyed poses atomically (.bak kept); every declaration in the file stays."""
     old, _ = _load(path)  # an unreadable file has nothing to keep; its .bak keeps it

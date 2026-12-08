@@ -13,7 +13,7 @@ import rclpy
 import yaml
 
 from dharma_sim.utils import files
-from dharma_utils.io import SiteLayout, read_route, read_tags
+from dharma_utils.io import SiteLayout, read_route, read_site_tags
 from dharma_utils.ros import compat
 import dharma_utils.ros.launch as dl
 
@@ -161,7 +161,7 @@ def test_draw_site_writes_map_tags_and_route(tmp_path):
     assert launch.draw_site(world, str(tmp_path), 'mall')
     layout = SiteLayout(str(tmp_path), 'mall')
     assert Path(layout.map_yaml).is_file()
-    assert 'base_map' in read_tags(layout.tags)[0]
+    assert read_site_tags(layout.tags)[0]['base_map'].pose
     assert len(read_route(str(Path(layout.routes) / 'mall_loop.csv'))) > 100
     assert not launch.draw_site(world, str(tmp_path), 'mall')  # left alone the second time
 

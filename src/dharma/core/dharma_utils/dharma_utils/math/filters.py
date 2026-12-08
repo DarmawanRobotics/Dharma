@@ -96,23 +96,3 @@ class Cusum:
     def reset(self):
         """Clear the statistic."""
         self.value = 0.0
-
-
-class Hold:
-    """Debounced boolean: True after on_sec of True input, False after off_sec of False."""
-
-    def __init__(self, on_sec: float, off_sec: float = 0.0):
-        self.on_sec, self.off_sec = on_sec, off_sec
-        self.state = False
-        self._since: float | None = None
-
-    def update(self, value: bool, t: float) -> bool:
-        """Feed the raw input at time t and return the debounced state."""
-        if value == self.state:
-            self._since = None
-            return self.state
-        if self._since is None:
-            self._since = t
-        if t - self._since >= (self.on_sec if value else self.off_sec):
-            self.state, self._since = value, None
-        return self.state

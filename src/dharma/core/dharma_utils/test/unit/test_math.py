@@ -8,7 +8,6 @@ import pytest
 from dharma_utils.math import (
     Cusum,
     Ema,
-    Hold,
     LegacyGenerator,
     Pose2D,
     RateMeter,
@@ -20,7 +19,6 @@ from dharma_utils.math import (
     compose,
     default_rng,
     default_rngs,
-    flatten,
     inverse,
     make_transform,
     quat_from_matrix,
@@ -31,7 +29,6 @@ from dharma_utils.math import (
     tilt_of,
     transform_points,
     wrap_angle,
-    yaw_of,
 )
 
 
@@ -61,12 +58,9 @@ def test_transform_inverse_and_compose():
     )
 
 
-def test_flatten_keeps_xy_yaw():
-    m = make_transform((1.0, 2.0, 3.0), quat_from_rpy(0.2, -0.1, 0.7))
-    f = flatten(m)
-    assert f[2, 3] == 0.0
-    assert yaw_of(f) == pytest.approx(yaw_of(m))
-    assert tilt_of(f) == pytest.approx((0.0, 0.0), abs=1e-12)
+def test_tilt_of_is_roll_and_pitch():
+    level = make_transform((1.0, 2.0, 3.0), quat_from_rpy(0.0, 0.0, 0.7))
+    assert tilt_of(level) == pytest.approx((0.0, 0.0), abs=1e-12)
     tilted = make_transform(quat=quat_from_rpy(0.1, -0.2, 0.3))
     assert tilt_of(tilted) == pytest.approx((0.1, -0.2))
 
@@ -119,11 +113,6 @@ def test_ema_rate_cusum_hold():
     cusum = Cusum(drift=1.0, threshold=3.0)
     assert not any(cusum.update(1.5) for _ in range(6))
     assert cusum.update(1.5)
-    hold = Hold(on_sec=1.0, off_sec=0.5)
-    assert not hold.update(True, 0.0)
-    assert hold.update(True, 1.0)
-    assert hold.update(False, 1.2)
-    assert not hold.update(False, 1.7)
 
 
 def test_stats():

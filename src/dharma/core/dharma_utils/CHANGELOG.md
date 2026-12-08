@@ -27,6 +27,11 @@ versions follow [SemVer](https://semver.org).
   tags file is checked inside `io` (`read_site_tags`, `write_tags`), and the detector maps the
   neutral family names itself. The known families are listed in the README; `io.TAG_ROLE_DOCK`
   stays public.
+- **BREAKING** Names without a caller outside dharma_utils (worklist T9): `math.Hold`,
+  `math.flatten` and `io.read_tags` are gone (`io.read_site_tags` returns every entry, its
+  `pose` None when not surveyed). `math.finite`, `io.NAME_RE`, `io.format_route`,
+  `config.resolve_annotation` and `ros.TfResult` stay in their modules but leave the subpackage
+  exports.
 
 ### Fixed
 

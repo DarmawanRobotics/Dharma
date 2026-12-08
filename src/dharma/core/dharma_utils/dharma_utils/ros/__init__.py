@@ -6,7 +6,7 @@ from dharma_utils.ros.node import DharmaNode
 from dharma_utils.ros.params import LiveConfig, ParamBinder
 from dharma_utils.ros.qos import COMMAND, EVENTS, LATCHED, SENSOR
 from dharma_utils.ros.run import run
-from dharma_utils.ros.tf import TfCache, TfPublisher, TfResult
+from dharma_utils.ros.tf import TfCache, TfPublisher
 
 __all__ = [
     'COMMAND',
@@ -18,6 +18,5 @@ __all__ = [
     'ParamBinder',
     'TfCache',
     'TfPublisher',
-    'TfResult',
     'run',
 ]

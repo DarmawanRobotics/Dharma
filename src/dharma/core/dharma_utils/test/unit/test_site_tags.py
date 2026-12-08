@@ -11,7 +11,6 @@ from dharma_utils.io import (
     SiteLayout,
     SiteTag,
     read_site_tags,
-    read_tags,
     write_tags,
 )
 
@@ -36,7 +35,6 @@ def test_a_round_trip_keeps_the_declarations(tmp_path):
     tags, problems = read_site_tags(path)
     assert not problems
     assert tags == {'dock_7': tag}
-    assert read_tags(path) == ({'dock_7': POSE}, [])
 
 
 def test_writing_poses_only_keeps_the_declarations(tmp_path):
@@ -75,7 +73,6 @@ def test_a_file_with_poses_only_still_reads(tmp_path):
     assert not problems
     assert tags == {'base_map': SiteTag('base_map', pose=POSE)}
     assert tags['base_map'].id == -1 and tags['base_map'].family == ''
-    assert read_tags(path) == ({'base_map': POSE}, [])
 
 
 def test_an_unsurveyed_entry_is_declared_with_no_pose_and_no_problem(tmp_path):
@@ -84,7 +81,6 @@ def test_an_unsurveyed_entry_is_declared_with_no_pose_and_no_problem(tmp_path):
     tags, problems = read_site_tags(path)
     assert tags == {'dock_7': SiteTag('dock_7', **DECLARED)}
     assert tags['dock_7'].pose is None and not problems
-    assert read_tags(path) == ({}, [])
 
 
 def test_an_unknown_family_is_a_problem(tmp_path):
@@ -124,13 +120,6 @@ def test_invalid_fields_are_named_problems(tmp_path, entry, word):
     write_file(path, {'a': entry})
     _, problems = read_site_tags(path)
     assert len(problems) == 1 and word in problems[0] and "'a'" in problems[0]
-
-
-def test_a_partial_pose_is_still_a_problem_for_read_tags(tmp_path):
-    path = str(tmp_path / 'tags.json')
-    write_file(path, {'a': {'x': 1.0, 'id': 3}})
-    tags, problems = read_tags(path)
-    assert tags == {} and len(problems) == 1
 
 
 def test_write_tags_rejects_a_bad_site_tag(tmp_path):
