@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import functools
 import math
+import os
 import time
 
 from rclpy.qos import QoSDurabilityPolicy, QoSHistoryPolicy, QoSProfile, QoSReliabilityPolicy
@@ -13,7 +15,7 @@ from dharma_bridge.core.lidar import Cloud, CloudError, scan
 from dharma_bridge.core.streams import FrameCounter, next_due, selection, stream_asdus
 from dharma_bridge.core.types import TypeId
 from dharma_bridge.core.video import ffmpeg_command, rtsp_url, video_offer
-from dharma_bridge.utils.media import JpegFeed, Source
+from dharma_bridge.utils.media import JpegFeed, Source, popen
 from dharma_utils.ros import compat
 
 CAMERA_TICK_SEC = 0.05  # a new JPEG waits this long at most (less for a high jpeg_max_fps)
@@ -49,7 +51,12 @@ class Streams:
         self._jpeg_due = self._scan_due = -math.inf
         self.camera = None
         if self.cameras:
-            self.camera = JpegFeed(self._command, node.log, secrets=(video_token,))
+            cpus = video.ffmpeg_cpus
+            spawn = functools.partial(popen, cpus=cpus) if cpus else popen
+            self.camera = JpegFeed(self._command, node.log, secrets=(video_token,), spawn=spawn)
+            missing = ','.join(str(c) for c in sorted(set(cpus) - set(range(os.cpu_count() or 0))))
+            if missing:
+                node.log.warning('video.ffmpeg_cpus: no such CPU', cpus=missing)
             node.every(min(CAMERA_TICK_SEC, 0.5 / video.jpeg_max_fps), self._tick, steady=True)
         # resolved now: a bad name stops the node at its start, not at the first session
         topic = self._lidar.topic

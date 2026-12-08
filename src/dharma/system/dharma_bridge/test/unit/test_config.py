@@ -90,6 +90,12 @@ def test_only_the_load_period_is_live():
     assert live == {'telemetry.load_period_sec'}
 
 
+@pytest.mark.parametrize('cpus', [[-1], [0, 1024], ['0'], [0.5]])
+def test_ffmpeg_cpus_are_cpu_numbers(cpus):
+    with pytest.raises(ConfigError, match=r'video\.ffmpeg_cpus'):
+        build(BridgeConfig, {'video.ffmpeg_cpus': cpus})
+
+
 @pytest.mark.parametrize('value', [1.0, 0.0, 0.5, 60.0])
 def test_load_period(value):
     assert build(BridgeConfig).telemetry.load_period_sec == 1.0

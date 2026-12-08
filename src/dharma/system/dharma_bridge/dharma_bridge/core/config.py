@@ -194,6 +194,9 @@ class VideoConfig:
     jpeg_max_fps: float = param(
         10.0, min=0.5, max=30.0, unit='Hz', live=False, doc='highest JPEG frame rate'
     )
+    ffmpeg_cpus: tuple[int, ...] = param(
+        (), min=0, max=1023, live=False, doc="CPUs ffmpeg runs on; empty: the bridge's"
+    )
 
     def validate(self) -> list[str]:
         """Return cross-field problems."""
