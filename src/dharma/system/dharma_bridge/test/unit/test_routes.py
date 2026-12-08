@@ -42,7 +42,7 @@ def test_valid_files(name):
 
 
 @pytest.mark.parametrize(
-    'name', ['', '../x.csv', 'a/b.csv', 'x.txt', 'X.csv', '.csv', None, 3, 'a.csv/']
+    'name', ['', '../x.csv', 'a/b.csv', 'x.txt', 'X.csv', '.csv', None, 3, 'a.csv/', 'a\n.csv']
 )
 def test_invalid_files(name):
     assert file_refusal(name) == 'file must be a route name like 20261015_093012.csv'
@@ -57,6 +57,7 @@ def test_list_newest_first(tmp_path):
     write(tmp_path, 'new.csv', [(0, 0, 0)], mtime=2000.0)
     write(tmp_path, 'notes.txt', [], mtime=3000.0)
     write(tmp_path, 'Bad Name.csv', [], mtime=3000.0)
+    write(tmp_path, 'bad\n.csv', [], mtime=3000.0)
     assert list_routes(str(tmp_path)) == [
         {'file': 'new.csv', 'created': 2000.0},
         {'file': 'old.csv', 'created': 1000.0},
@@ -149,10 +150,13 @@ def test_delete_of_a_missing_route(tmp_path):
     assert not (tmp_path / DELETED).exists()
 
 
-@pytest.mark.parametrize('name', ['../outside.csv', 'a/../../outside.csv', '.deleted', None])
+@pytest.mark.parametrize(
+    'name', ['../outside.csv', 'a/../../outside.csv', '.deleted', 'a\n.csv', None]
+)
 def test_delete_takes_a_route_name_only(tmp_path, name):
     routes = tmp_path / 'routes'
     write(routes, 'a.csv', [(0, 0, 0)])
+    write(routes, 'a\n.csv', [(0, 0, 0)])  # a file of that name is still no route
     write(tmp_path, 'outside.csv', [(0, 0, 0)])
     with pytest.raises(ValueError):
         delete_route(str(routes), name)

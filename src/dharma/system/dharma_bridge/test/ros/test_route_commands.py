@@ -178,7 +178,7 @@ def test_delete_route_keeps_a_deleted_route_of_the_same_name(rig, stack):
 
 
 @pytest.mark.parametrize(
-    'file', ['../../etc/passwd', 'a/b.csv', '.a.csv', '.deleted', 'A.csv', None]
+    'file', ['../../etc/passwd', 'a/b.csv', '.a.csv', '.deleted', 'A.csv', 'a\n.csv', None]
 )
 def test_delete_route_takes_a_route_name_only(rig, stack, file):
     stack.write('a.csv', [(0, 0, 0), (1, 0, 0)])
