@@ -56,7 +56,14 @@ first message arrived.
      turning next to a wall);
    - **combined motion:** the footprint is checked along the commanded arc until standstill.
 
-   The field is on in AUTO and, by default, in REMOTE (with its own margin).
+   The field is on in AUTO and, by default, in REMOTE (with its own margin). Three options for
+   narrow aisles, all off by default
+   ([dharma_control](../../src/dharma/navigation/dharma_control/README.md)):
+   `field.arc_extension: straight` checks the gap beyond a curved command's stop straight on
+   instead of along its arc, `field.remote_creep_speed` lets a REMOTE operator creep closer to an
+   obstacle (the person allowance shrinks below that speed), and `field.release_ramp` lets the
+   output grow back from the robot's estimated speed at its acceleration after a cut instead of
+   at once.
 
 ## Fail-safe sensing
 

@@ -16,6 +16,7 @@ from dharma_control.core.scan import ScanState, ScanView
 from dharma_utils.robot import Footprint, RobotProfile
 from dharma_utils.safety import (
     TURN_MARGIN_M,
+    person_share,
     rotation_room,
     separation_speed,
     stopping_yaw_rate,
@@ -54,7 +55,9 @@ class ProtectiveField:
         self.limits = robot.limits
         self.config = config
         self.turn_margin = turn_margin  # m a turn may swing the body into unseen sectors (AUTO)
-        self.arc = ArcCheck(robot.footprint, robot.limits, config.lateral_margin)
+        straight = config.arc_extension == 'straight'
+        lateral = config.lateral_margin
+        self.arc = ArcCheck(robot.footprint, robot.limits, lateral, straight=straight)
 
     def limit(self, cmd: Command, view: ScanView, remote: bool) -> FieldResult:
         """Return the command limited for the scan view; remote selects REMOTE behaviour."""
@@ -64,8 +67,12 @@ class ProtectiveField:
         if remote and not self.config.in_remote:
             return FieldResult(cmd, FieldState.OFF, clearance)
         margin = self.config.remote_margin if remote else self.config.margin
-        out = self.apply(cmd, view.points, margin)
+        out = self.apply(cmd, view.points, margin, self.creep_speed(remote))
         return FieldResult(out, _state(cmd, out), clearance, speed_ratio(cmd, out))
+
+    def creep_speed(self, remote: bool) -> float:
+        """Return the speed (m/s) below which the person allowance shrinks (0: never, AUTO)."""
+        return self.config.remote_creep_speed if remote else 0.0
 
     def clearance(self, cmd: Command, points: np.ndarray) -> float:
         """Free distance (m) of the footprint along the commanded translation (inf: none)."""
@@ -75,12 +82,15 @@ class ProtectiveField:
         ux, uy = cmd.vx / speed, cmd.vy / speed
         return swept_clearance(self.footprint, ux, uy, points, self.config.lateral_margin)
 
-    def apply(self, cmd: Command, points: np.ndarray, margin: float) -> Command:
+    def apply(
+        self, cmd: Command, points: np.ndarray, margin: float, creep: float = 0.0
+    ) -> Command:
         """Limit translation, rotation and their combination for obstacle points (robot frame)."""
-        vx, vy = self._translation(cmd, points, margin)
+        vx, vy = self._translation(cmd, points, margin, creep)
         out = Command(vx, vy, self._rotation(cmd.wz, points))
         lim = self.limits
         person = self.config.human_speed * (lim.reaction_time + self.arc.braking_time(out))
+        person *= person_share(out.speed, creep)
         scale = self.arc.scale(out, points, margin + person, self.config.yaw_margin)
         if scale >= 1.0:
             return out
@@ -99,13 +109,14 @@ class ProtectiveField:
             return cmd
         return cmd.scaled(speed / fastest)
 
-    def _translation(self, cmd: Command, points: np.ndarray, margin: float) -> tuple:
+    def _translation(self, cmd: Command, points: np.ndarray, margin: float, creep: float) -> tuple:
         speed = cmd.speed
         if speed <= EPS:
             return cmd.vx, cmd.vy
         room = self.clearance(cmd, points) - margin
         lim = self.limits
-        allowed = separation_speed(room, lim.max_decel, lim.reaction_time, self.config.human_speed)
+        human = self.config.human_speed
+        allowed = separation_speed(room, lim.max_decel, lim.reaction_time, human, creep)
         if allowed >= speed:
             return cmd.vx, cmd.vy
         if allowed < self.config.min_speed:
@@ -138,7 +149,8 @@ class ProtectiveField:
         out = self.capped(cmd, self.config.remote_degraded_speed)
         if self.config.in_remote:
             if state is FieldState.BLIND:
-                out = self.apply(out, view.points, self.config.remote_margin)
+                creep = self.creep_speed(True)
+                out = self.apply(out, view.points, self.config.remote_margin, creep)
             if _toward_unseen(out, view):
                 out = Command(0.0, 0.0, out.wz)
             unseen = _unseen_ring(self.footprint, view)

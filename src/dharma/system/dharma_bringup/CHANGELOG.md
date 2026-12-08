@@ -7,6 +7,13 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- `check.margin_problems(files)`, run by `check_folder` (and so `scripts/check_robot.py`) on the
+  robot folder's `stack.yaml`: the swept lanes (control_mux_node `field.lateral_margin`,
+  path_follower_node `safety.lateral_margin`) must reach 0.01 m beyond lidar_sector_node
+  `filter.self_margin`, or a wall closer than that ahead is not seen in the lane (in a sim of a
+  narrow-aisle profile the field let the robot on toward it), and `path_shift.clearance` must
+  not be below `safety.lateral_margin`. The package defaults and every robot folder in
+  dharma_robots pass.
 - `stack.SEPARATE` names `bridge_node` (dharma_bridge), which is started on its own with the robot
   folder's `stack.yaml` as `params_file`: a `bridge_node` section there (its
   `commands.robot_commands`) is no longer reported as a typo by the launch and `check_robot.py`.

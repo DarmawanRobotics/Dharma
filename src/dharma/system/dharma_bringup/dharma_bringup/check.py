@@ -19,6 +19,15 @@ from dharma_utils.robot import MEASURED
 
 ROBOT, BRINGUP, STACK, SIM = 'robot.yaml', 'bringup.yaml', 'stack.yaml', 'sim.yaml'
 RETIRED_TAG_KEYS = ('tag.frame', 'tag.frames', 'ids')  # a site's tags.json names the tags
+# A swept lane no wider than the LiDAR self-filter band does not see a wall inside the band ahead
+# (a sim of the narrow-aisle profile drove into one): every lane reaches this far beyond it.
+SELF_FILTER_GAP = 0.01
+SELF_MARGIN = ('lidar_sector_node', 'filter.self_margin')
+LANES = (
+    ('control_mux_node', 'field.lateral_margin'),
+    ('path_follower_node', 'safety.lateral_margin'),
+)
+SHIFT, GUARD = ('path_follower_node', 'path_shift.clearance'), LANES[1]
 
 
 def console_entries() -> list[dict]:
@@ -74,6 +83,31 @@ def restated(path: str, below=(), allowed=(), entries=None) -> list[str]:
     found = [f'{e} restates the default' for e in testing.restated(overrides, defaults, allowed)]
     stale = sorted(set(allowed) - set(testing.restated(overrides, defaults)))
     return found + [f'{e} is allowed to restate the default but no longer does' for e in stale]
+
+
+def margin_problems(files: list[str], entries=None) -> list[str]:
+    """Return the lane margins of the files (merged, on the defaults) that do not hold."""
+    defaults = package_defaults([f for f in files if f], entries)
+
+    def value(node: str, name: str):
+        entry = defaults.get(node, {}).get(name)
+        return None if entry is None else entry.default
+
+    band, problems = value(*SELF_MARGIN), []
+    for node, name in LANES:
+        lane = value(node, name)
+        if band is not None and lane is not None and lane < band + SELF_FILTER_GAP - 1e-9:
+            problems.append(
+                f'{node} {name} {lane:g} m must be {SELF_FILTER_GAP:g} m beyond'
+                f' {SELF_MARGIN[0]} {SELF_MARGIN[1]} {band:g} m: a wall in the band is not seen'
+            )
+    shift, guard = value(*SHIFT), value(*GUARD)
+    if shift is not None and guard is not None and shift < guard - 1e-9:
+        problems.append(
+            f'{SHIFT[0]} {SHIFT[1]} {shift:g} m is below {GUARD[1]} {guard:g} m: the path shift'
+            ' plans passes the guard refuses'
+        )
+    return problems
 
 
 def retired_tag_keys(path: str) -> list[str]:
@@ -213,6 +247,10 @@ def _check(folder: str, strict: bool, allowed) -> list[str]:
         problems += [f'{name}: {key} (a site\'s tags.json names the tags)'
                      for key in retired_tag_keys(path)]  # fmt: skip
         problems += [f'{name}: {key} is renamed' for key in old_docking_names(path)]
+    if entries:
+        problems += [
+            f'{STACK}: {p}' for p in margin_problems([folder_file(folder, STACK)], entries)
+        ]
     merged = bringup.merge_files(sim or [folder_file(folder, STACK)])
     problems += [
         f'no node is called "{n}" (typo?)'
