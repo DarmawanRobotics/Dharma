@@ -158,7 +158,7 @@ value at $t$ ($\epsilon = 1$~ms), and periodic samples are strictly increasing i
 
 \section{Fiducial tags}
 
-\code{record_tags} averages the map pose of the visible \param{tag.frames} over
+\code{record_tags} averages the map pose of the visible tags the tags file declares over
 \param{tag.record_duration_sec} and merges them into the tags file. It writes the anchors of a
 site, so it refuses unless the state is \code{LOCALIZED} and never records the tag the current
 \frm{map}$\to$\frm{odom} was derived from (circular, review \#2). Recordings with fewer than
