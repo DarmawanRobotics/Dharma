@@ -11,6 +11,7 @@ from dharma_bridge.core.routes import (
     RouteTooLargeError,
     file_refusal,
     list_routes,
+    remembered_route,
     route_info,
 )
 from dharma_bridge.core.sites import (
@@ -18,12 +19,12 @@ from dharma_bridge.core.sites import (
     MISSING,
     NOT_ACTIVE,
     name_refusal,
-    read_remembered,
     route_refusal,
     site_dir,
 )
 from dharma_bridge.utils import estimation
 from dharma_bridge.utils.clients import Step
+from dharma_bridge.utils.site_jobs import HOLD_TAGS
 
 READERS = ('list_routes', 'route_info')  # with another site: read here, read-only
 WRITERS = ('load_route', 'delete_route', 'rename_route')  # the active site's routes only
@@ -60,8 +61,10 @@ class SiteGuards:
                 return
             directory = os.path.join(site_dir(self._sites_dir, site), 'routes')
             if name == 'list_routes':
-                routes = list_routes(directory)
-                self._commands.finish(command.id, True, f'{len(routes)} routes in {site}', routes)
+                live = self._link.live
+                with self._node.lock.unlocked():  # the directory and the JSON outside the lock
+                    routes = list_routes(directory)
+                self._finish(live, command.id, True, f'{len(routes)} routes in {site}', routes)
             else:
                 self._info(command, directory)
 
@@ -74,21 +77,23 @@ class SiteGuards:
         if refusal is not None:
             self._refuse(command, refusal)
             return
+        info, msg, live = None, file, self._link.live
         try:
-            info = route_info(directory, file)
+            with self._node.lock.unlocked():  # the file, its parse and the JSON outside the lock
+                info = route_info(directory, file)
         except RouteTooLargeError:
-            self._refuse(command, 'route too large for one answer')
-            return
+            msg = 'route too large for one answer'
         except RouteError as error:
             self._node.log.warning('route_info', file=file, error=str(error))
-            self._refuse(command, f'{file} cannot be read')
-            return
-        self._commands.finish(command.id, True, file, info)
+            msg = f'{file} cannot be read'
+        self._finish(live, command.id, info is not None, msg, info)
 
     def _writer(self, name: str, handler):
         def run(command, now: float):
             site = command.args.get('site')
-            refusal = CHANGING if name == 'load_route' and self.changing(now) else None
+            # the routes directory follows site/status, which the site manager publishes inside
+            # site/load, before load_site answers: a route without site could be another site's
+            refusal = CHANGING if self.changing(now) else None
             if refusal is None and site is not None:
                 refusal = name_refusal('site', site)
                 active = site == self.site and site == self._commands.routes.site
@@ -111,7 +116,7 @@ class SiteGuards:
 
     def _driving(self, _name: str, handler):
         def run(command, now: float):
-            remembered = read_remembered(self._remember_file)
+            remembered = remembered_route(self._remember_file)
             refusal = route_refusal(self.site, self._sites_dir, remembered, self._loaded_in)
             if refusal is not None:
                 self._refuse(command, refusal)
@@ -127,10 +132,11 @@ class SiteGuards:
         if self.changing(now):
             self._refuse(command, CHANGING)
             return
-        self._tags_until = now + self._long + 1.0  # a session end drops the answer
+        token = self._holds.begin(HOLD_TAGS, now, self._long + 1.0)
 
-        def done(_ok: bool, _response):
-            self._tags_until = 0.0
+        def done(_ok: bool, _response=None):
+            self._holds.end(HOLD_TAGS, token)
 
         step = Step(Trigger, estimation.SERVICES['record_tags'], Trigger.Request())
-        self._commands.chain(command.id, [step], now, done=done, timeout=self._long)
+        job = self._commands.chain(command.id, [step], now, done=done, timeout=self._long)
+        self._holds.track(token, job, done)

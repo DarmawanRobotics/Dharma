@@ -22,6 +22,8 @@ SITE_COMMANDS = (
 )
 # navigation states of a route that runs (OFF_PATH, GOAL_REACHED, FAILED, INACTIVE do not)
 ROUTE_RUNNING = frozenset(('JOINING', 'FOLLOWING', 'APPROACHING', 'DWELLING', 'PAUSED', 'BLOCKED'))
+# docking/status words (core/docking.py) of a docking under way or on the dock; idle, failed not
+DOCKING_STATES = frozenset(('going', 'aligning', 'program', 'docked', 'undocking'))
 TRASH = '.deleted'  # <sites_dir>/.deleted: where delete_site moves a site, restored by hand
 SUFFIXES = 1000  # names tried in the trash: <site>, then <site>-1 ... <site>-999
 DOCK_FILE = 'charging_point.json'  # a site's charging point (mark_dock)
@@ -94,6 +96,7 @@ def _last_part(match) -> str:
 def busy_refusal(
     nav: str,
     recording: bool,
+    docking: str,
     docking_source: str,
     charge: str,
     mapping: str | None,
@@ -101,11 +104,14 @@ def busy_refusal(
     tags: bool,
 ) -> str | None:
     """Return why the active site may not change now (the first rule that matches), or None."""
+    # docking: the docking/status word ('' stale or not heard), which names every phase;
+    # docking_source (control/status) and charge (the driver's charge_state) see some phases
+    # only, and stand in for a docking/status that is not heard
     charging = charge_refusal(charge)
     rules = (
         (nav in ROUTE_RUNNING, ROUTE),
         (recording, RECORDING),
-        (bool(docking_source), DOCKING),
+        (docking in DOCKING_STATES or bool(docking_source), DOCKING),
         (charging is not None, charging),
         (mapping is not None, MAPPING.format(mapping)),
         (changing, CHANGING),
@@ -175,33 +181,21 @@ def trash_path(sites_dir: str, site: str) -> str | None:
     return None
 
 
-def read_remembered(path: str) -> str | None:
-    """Return the route the path loader remembers in the file path, or None when it names none."""
-    if not path:
-        return None
-    try:
-        with open(expand(path), encoding='utf-8') as f:
-            text = f.read().strip()
-    except (OSError, ValueError):  # no file yet, unreadable or not text: no route known
-        return None
-    return text if text and '\x00' not in text else None
-
-
 def route_refusal(site: str, sites_dir: str, remembered, loaded_in) -> str | None:
-    """Return why nav_start and nav_resume may not run the loaded route in site, or None."""
+    """Return why nav_start and nav_resume may not run the follower's route in site, or None."""
+    # loaded_in: the active site when navigation/waypoints last came; '' once the site changed
+    # since (the follower holds a route of another map, maybe one that navigation/set_path gave
+    # it: docking, the planner), None before any came. remembered: the real path of the route
+    # the path loader remembers (core/routes.remembered_route), or None.
     if not site:
         return None
-    if remembered:  # the path loader's own word: a route file of the site's routes/
-        routes = os.path.realpath(os.path.join(site_dir(sites_dir, site), 'routes'))
-        try:
-            path = os.path.realpath(expand(remembered))
-        except ValueError:
-            path = ''
-        inside = path.startswith(routes + os.sep) and os.path.isfile(path)
-        return None if inside else OTHER_ROUTE.format(site)
-    if loaded_in is not None and loaded_in != site:  # loaded before the site changed
+    if loaded_in is not None and loaded_in != site:  # no route of this site loaded since
         return OTHER_ROUTE.format(site)
-    return None
+    if remembered is None:
+        return None
+    routes = os.path.realpath(os.path.join(site_dir(sites_dir, site), 'routes'))
+    inside = remembered.startswith(routes + os.sep) and os.path.isfile(remembered)
+    return None if inside else OTHER_ROUTE.format(site)
 
 
 def site_fields(view: SiteView) -> dict:

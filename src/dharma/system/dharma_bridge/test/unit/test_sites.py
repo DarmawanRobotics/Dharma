@@ -6,11 +6,13 @@ import os
 
 import pytest
 
+from dharma_bridge.core.docking import STATES, WORDS
 from dharma_bridge.core.elements import encode_json
-from dharma_bridge.core.routes import ANSWER_ROOM
+from dharma_bridge.core.routes import ANSWER_ROOM, remembered_route
 from dharma_bridge.core.sites import (
     CHANGING,
     DOCKING,
+    DOCKING_STATES,
     RECORDING,
     ROUTE,
     SITE_COMMANDS,
@@ -22,7 +24,6 @@ from dharma_bridge.core.sites import (
     clean,
     flag_refusal,
     name_refusal,
-    read_remembered,
     route_refusal,
     site_fields,
     site_list,
@@ -83,20 +84,21 @@ def test_clean(message, cleaned):
     'nav', ['JOINING', 'FOLLOWING', 'APPROACHING', 'DWELLING', 'PAUSED', 'BLOCKED']
 )
 def test_a_running_route_is_busy(nav):
-    assert busy_refusal(nav, False, '', '', None, False, False) == ROUTE
+    assert busy_refusal(nav, False, '', '', '', None, False, False) == ROUTE
 
 
 @pytest.mark.parametrize('nav', ['OFF_PATH', 'GOAL_REACHED', 'FAILED', 'INACTIVE', 'NO_PATH', ''])
 def test_a_route_that_does_not_run_is_not(nav):
-    assert busy_refusal(nav, False, '', 'idle', None, False, False) is None
+    assert busy_refusal(nav, False, 'idle', '', 'idle', None, False, False) is None
 
 
 def test_busy_rule_order():
-    everything = ('FOLLOWING', True, 'dock', 'docking', 'mall_b', True, True)
+    everything = ('FOLLOWING', True, 'going', 'dock', 'docking', 'mall_b', True, True)
     expected = [
         ROUTE,
         RECORDING,
-        DOCKING,
+        DOCKING,  # docking/status
+        DOCKING,  # the docking source of control/status alone
         "the robot's charge task runs (docking)",
         'mapping mall_b: stop mapping first',
         CHANGING,
@@ -105,9 +107,22 @@ def test_busy_rule_order():
     ]
     for step, refusal in enumerate(expected):  # clear the rules one by one, in order
         args = list(everything)
-        for index, value in enumerate(('', False, '', 'idle', None, False, False)[:step]):
+        for index, value in enumerate(('', False, 'idle', '', 'idle', None, False, False)[:step]):
             args[index] = value
         assert busy_refusal(*args) == refusal
+
+
+@pytest.mark.parametrize('name', sorted(WORDS))
+def test_every_docking_phase_is_busy(name):
+    # docking/status names phases that neither control/status nor charge_state shows: the
+    # planner planning, the settles, an engage or charge hook, the robot's program
+    word = WORDS[name]
+    busy = busy_refusal('GOAL_REACHED', False, word, '', '', None, False, False)
+    assert busy == (None if word in ('idle', 'failed') else DOCKING)
+
+
+def test_docking_states_are_words_of_docking_status():
+    assert set(STATES) - {'idle', 'failed'} == DOCKING_STATES
 
 
 @pytest.mark.parametrize('value', ['mall_a', 'b-2', '0', 'a' * 48])
@@ -195,26 +210,6 @@ def test_trash_path_full(tmp_path, monkeypatch):
     assert trash_path(str(tmp_path), 'mall_a') is None
 
 
-@pytest.mark.parametrize(
-    ('text', 'remembered'),
-    [('/a/b.csv\n', '/a/b.csv'), ('  ~/x.csv ', '~/x.csv'), ('', None), ('\n', None)],
-)
-def test_read_remembered(tmp_path, text, remembered):
-    path = tmp_path / 'last_route'
-    path.write_text(text)
-    assert read_remembered(str(path)) == remembered
-
-
-def test_read_remembered_names_nothing(tmp_path):
-    assert read_remembered('') is None
-    assert read_remembered(str(tmp_path / 'missing')) is None
-    (tmp_path / 'nul').write_text('/a/b\x00.csv')
-    (tmp_path / 'binary').write_bytes(b'\xff\xfe/a.csv')
-    assert read_remembered(str(tmp_path / 'nul')) is None
-    assert read_remembered(str(tmp_path / 'binary')) is None
-    assert read_remembered(str(tmp_path)) is None  # a directory
-
-
 @pytest.fixture
 def two_sites(tmp_path):
     root = tmp_path / 'sites'
@@ -223,31 +218,39 @@ def two_sites(tmp_path):
     return root
 
 
-def test_route_of_the_active_site(two_sites):
-    remembered = str(two_sites / 'mall_a' / 'routes' / 'r.csv')
-    assert route_refusal('mall_a', str(two_sites), remembered, 'mall_b') is None
-    assert route_refusal('', str(two_sites), remembered, None) is None  # no active site
+def remember(tmp_path, path) -> str | None:
+    """Return the route as the bridge reads it from the path loader's remember file."""
+    memory = tmp_path / 'last_route'
+    memory.write_text(f'{path}\n')
+    return remembered_route(str(memory))
 
 
-def test_route_of_another_site(two_sites):
-    remembered = str(two_sites / 'mall_b' / 'routes' / 's.csv')
+def test_route_of_the_active_site(two_sites, tmp_path):
+    remembered = remember(tmp_path, two_sites / 'mall_a' / 'routes' / 'r.csv')
+    assert route_refusal('mall_a', str(two_sites), remembered, None) is None
+    assert route_refusal('mall_a', str(two_sites), remembered, 'mall_a') is None
+    assert route_refusal('', str(two_sites), remembered, '') is None  # no active site
+
+
+def test_route_of_another_site(two_sites, tmp_path):
+    remembered = remember(tmp_path, two_sites / 'mall_b' / 'routes' / 's.csv')
     assert route_refusal('mall_a', str(two_sites), remembered, 'mall_a') == OTHER
-    outside = str(two_sites / 'r.csv')
+    outside = remember(tmp_path, two_sites / 'r.csv')
     assert route_refusal('mall_a', str(two_sites), outside, None) == OTHER
 
 
-def test_route_that_escapes_by_a_link(two_sites):
+def test_route_that_escapes_by_a_link(two_sites, tmp_path):
     link = two_sites / 'mall_a' / 'routes' / 'link.csv'
     os.symlink(str(two_sites / 'mall_b' / 'routes' / 's.csv'), str(link))
-    assert route_refusal('mall_a', str(two_sites), str(link), None) == OTHER
-    dots = str(two_sites / 'mall_a' / 'routes' / '..' / '..' / 'mall_b' / 'routes' / 's.csv')
-    assert route_refusal('mall_a', str(two_sites), dots, None) == OTHER
+    assert route_refusal('mall_a', str(two_sites), remember(tmp_path, link), None) == OTHER
+    dots = two_sites / 'mall_a' / 'routes' / '..' / '..' / 'mall_b' / 'routes' / 's.csv'
+    assert route_refusal('mall_a', str(two_sites), remember(tmp_path, dots), None) == OTHER
 
 
-def test_route_file_missing(two_sites):
-    missing = str(two_sites / 'mall_a' / 'routes' / 'gone.csv')
+def test_route_file_missing(two_sites, tmp_path):
+    missing = remember(tmp_path, two_sites / 'mall_a' / 'routes' / 'gone.csv')
     assert route_refusal('mall_a', str(two_sites), missing, 'mall_a') == OTHER
-    routes = str(two_sites / 'mall_a' / 'routes')
+    routes = remember(tmp_path, two_sites / 'mall_a' / 'routes')
     assert route_refusal('mall_a', str(two_sites), routes, None) == OTHER  # not a file in it
 
 
@@ -255,6 +258,14 @@ def test_route_without_the_remember_file(two_sites):
     assert route_refusal('mall_a', str(two_sites), None, None) is None  # nothing loaded seen
     assert route_refusal('mall_a', str(two_sites), None, 'mall_a') is None
     assert route_refusal('mall_a', str(two_sites), None, 'mall_b') == OTHER
+
+
+def test_route_after_a_site_change(two_sites, tmp_path):
+    # the site changed since the last navigation/waypoints: the follower may hold a route of
+    # another map, one that navigation/set_path gave it (docking, the planner) too, whatever
+    # the remember file says
+    remembered = remember(tmp_path, two_sites / 'mall_a' / 'routes' / 'r.csv')
+    assert route_refusal('mall_a', str(two_sites), remembered, '') == OTHER
     assert route_refusal('mall_a', str(two_sites), None, '') == OTHER
 
 

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import os
+import time
 
 import pytest
+from rclpy.parameter import Parameter
 from site_fakes import RULE, SiteStack
 
 from dharma_bridge.core.sites import NOT_MAPPING
@@ -111,6 +113,32 @@ def test_mapping_stop_after_a_failed_save(stack, tmp_path):
     msg = 'cannot save in mall_c: [Errno 28] No space left on device'
     assert result == {'ok': False, 'id': 2, 'msg': msg}
     assert stack.manager.calls[1:] == [('mapping/save',)] and stack.manager.mapping
+
+
+def test_a_slow_save_and_stop_are_waited_for(ros, request, tmp_path):
+    # the site manager may take its service_timeout_sec (5 s) + 2 s for mapping/save or
+    # mapping/stop; here commands.call_timeout_sec is 0.3 s and each answer comes after 1 s
+    quick = Parameter('commands.call_timeout_sec', value=0.3)
+    stack = SiteStack(f's{abs(hash(request.node.name)) % 10**8}', tmp_path, params=[quick])
+    try:
+        manager, pad = stack.manager, stack.connect()
+        assert start(stack, pad, 1)['ok']
+        for name in ('mapping/save', 'mapping/stop'):
+            manager.hold(name)
+        stack.rig.send(pad.command(2, 'mapping_save'))
+        time.sleep(1.0)
+        manager.release('mapping/save')
+        assert not stack.rig.result(pad, 2).negative
+        manager.hold('mapping/save')
+        stack.rig.send(pad.command(3, 'mapping_stop', {'save': True}))
+        for name in ('mapping/save', 'mapping/stop'):
+            time.sleep(1.0)
+            manager.release(name)
+        done = stack.rig.result(pad, 3)
+        assert not done.negative and not manager.mapping
+        assert manager.calls[1:] == [('mapping/save',), ('mapping/save',), ('mapping/stop',)]
+    finally:
+        stack.close()
 
 
 def test_mapping_stop_without_save(stack):

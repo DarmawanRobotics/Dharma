@@ -166,6 +166,7 @@ class SiteStack:
                 Parameter('robot.driver.namespace', value=f'{name}_dog'),
                 Parameter('drive.charge_state_topic', value='charge_state'),
                 Parameter('commands.loaded_route_file', value=str(tmp_path / 'last_route')),
+                *options.get('params', ()),
             ],
         )
         with self.rig.paused():

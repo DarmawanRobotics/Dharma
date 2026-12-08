@@ -58,7 +58,7 @@ class Commands:
         self.routes = Routes(node, self, link, config)
         self._handlers.update(self.routes.handlers())
         self._handlers.update(estimation.handlers(self, cmd_cfg.long_call_timeout_sec))
-        self.sites = Sites(node, self, inputs, config)
+        self.sites = Sites(node, self, link, inputs, config)
         self._handlers.update(self.sites.handlers(self._handlers))
         self.robot = RobotCommands(
             self,
@@ -90,6 +90,7 @@ class Commands:
             if isinstance(job, EstopJob)
         ]
         self.routes.loads.abandon()  # a load_route chain dropped here never sees its answer
+        self.sites.abandon()  # a site change or record_tags runs on unanswered, to lift its hold
         self.avoidance.restore()
 
     def zero(self):
@@ -166,6 +167,10 @@ class Commands:
         self.ledger.begin(cid)
         self._link.send(self.ledger.answer(cid))
         self._jobs.append((cid, job, poll))
+
+    def unanswered(self, job, poll):
+        """Poll job until poll(job, now) returns True, answering nothing: its session ended."""
+        self._jobs.append((None, job, poll))
 
     def finish(self, cid: int, ok: bool, msg: str, data=None):
         """Send and remember the termination of a command."""

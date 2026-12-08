@@ -1,4 +1,4 @@
-"""Site commands that call the stack in stages: load_site and mapping_stop."""
+"""Site commands that call the stack in stages (load_site, mapping_stop), and the holds of jobs."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from dharma_bridge.utils.clients import Chain, Step
 from dharma_interfaces.srv import LoadSite
 
 LOAD = 'site/load'
+HOLD_CHANGE, HOLD_TAGS = 'change', 'tags'  # the holds: a load_site or mapping_start, a record_tags
 ORIGIN = 'localization/assume_origin'
 SAVE = 'mapping/save'
 STOP = 'mapping/stop'
@@ -81,7 +82,8 @@ class StopJob:
         self.saving = save and site is not None  # nothing to save while not mapping
         steps = [Step(Trigger, SAVE, Trigger.Request(), judge=clean_judge)] if self.saving else []
         steps.append(Step(Trigger, STOP, Trigger.Request(), judge=clean_judge))
-        self._chain = Chain(clients, steps, timeout, now)
+        # the calls share timeout: the whole job ends within it, as the app waits for it
+        self._chain = Chain(clients, steps, timeout / len(steps), now)
 
     def poll(self, now: float) -> tuple | None:
         """Return None while it runs, then the answer (ok, message, data)."""
@@ -94,3 +96,53 @@ class StopJob:
         if self.saving:
             message = f'map of {self.site} saved, mapping stopped'
         return True, message, {'site': self.site, 'saved': self.saving}
+
+
+class Holds:
+    """What this bridge's own jobs hold: a site change (HOLD_CHANGE), a record_tags (HOLD_TAGS)."""
+
+    # A hold lasts from begin() until its job ends (end()), at the latest until its deadline. A
+    # session end drops a job's answer, not the job: jobs() are the ones still running, polled
+    # on unanswered (quietly) so that their end lifts the hold.
+
+    def __init__(self):
+        self._held: dict = {}  # kind -> (token, deadline) of the newest hold of that kind
+        self._jobs: dict = {}  # token -> (job, end(ok)) while the job runs
+
+    def begin(self, kind: str, now: float, sec: float) -> object:
+        """Hold kind for sec at most; return the token that end() takes."""
+        token = object()
+        self._held[kind] = (token, now + sec)
+        return token
+
+    def track(self, token, job, end):
+        """Note the job of token and what its end does, end(ok), for jobs()."""
+        self._jobs[token] = (job, end)
+
+    def end(self, kind: str, token):
+        """Lift the hold of token's job, which ended (a newer hold of kind stays)."""
+        self._jobs.pop(token, None)
+        held = self._held.get(kind)
+        if held is not None and held[0] is token:
+            del self._held[kind]
+
+    def held(self, kind: str, now: float) -> bool:
+        """Return True while kind is held."""
+        held = self._held.get(kind)
+        return held is not None and now < held[1]
+
+    def jobs(self) -> list:
+        """Return (job, end) of every job that has not ended."""
+        return list(self._jobs.values())
+
+
+def quietly(end):
+    """Return the poll of a job whose session ended: end(ok) once it ends, no answer."""
+
+    def poll(job, now: float) -> bool:
+        result = job.poll(now)
+        if result is not None:
+            end(result[0])
+        return result is not None
+
+    return poll

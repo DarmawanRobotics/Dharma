@@ -1,11 +1,11 @@
-"""load_site and mapping_stop jobs: their stages and answers, with fake clients (no ROS graph)."""
+"""load_site and mapping_stop jobs, the holds of jobs: with fake clients (no ROS graph)."""
 
 from __future__ import annotations
 
 from types import SimpleNamespace
 
 from dharma_bridge.utils.clients import Clients
-from dharma_bridge.utils.site_jobs import LoadJob, StopJob
+from dharma_bridge.utils.site_jobs import HOLD_CHANGE, HOLD_TAGS, Holds, LoadJob, StopJob, quietly
 
 TIMEOUTS = (65.0, 2.0)
 
@@ -191,3 +191,61 @@ def test_stop_while_not_mapping():
     assert node.called() == ['mapping/stop']
     job = StopJob(Clients(Node('mapping/stop')), None, False, 2.0, 0.0)
     assert job.poll(0.0) == (False, 'mapping/stop is not available', None)
+
+
+def test_stop_waits_as_long_as_it_is_told():
+    node = Node()
+    job = StopJob(Clients(node), 'mall_b', True, 65.0, 0.0)  # the site manager may be slow
+    assert job.poll(10.0) is None  # past commands.call_timeout_sec
+    node.answer('mapping/save', True, 'saved')
+    assert job.poll(20.0) is None
+    node.answer('mapping/stop', True, 'mapping stopped')
+    assert job.poll(30.0)[1] == 'map of mall_b saved, mapping stopped'
+
+
+def test_a_stop_with_save_ends_within_its_timeout():
+    node = Node()
+    job = StopJob(Clients(node), 'mall_b', True, 65.0, 0.0)
+    node.answer('mapping/save', True, 'saved')
+    assert job.poll(30.0) is None and node.called() == ['mapping/save', 'mapping/stop']
+    assert job.poll(62.0) is None
+    assert job.poll(62.6) == (False, 'mapping/stop did not answer', None)
+    alone = StopJob(Clients(Node()), 'mall_b', False, 65.0, 0.0)
+    assert alone.poll(64.0) is None and alone.poll(65.1)[0] is False
+
+
+def test_a_hold_lasts_until_its_job_ends_or_its_deadline():
+    holds = Holds()
+    token = holds.begin(HOLD_CHANGE, 0.0, 68.0)
+    assert holds.held(HOLD_CHANGE, 1.0) and not holds.held(HOLD_TAGS, 1.0)
+    assert not holds.held(HOLD_CHANGE, 68.0)  # a job that never ends holds no longer
+    holds.end(HOLD_CHANGE, token)
+    assert not holds.held(HOLD_CHANGE, 1.0)
+
+
+def test_an_older_job_lifts_no_newer_hold():
+    holds = Holds()
+    older = holds.begin(HOLD_TAGS, 0.0, 66.0)
+    newer = holds.begin(HOLD_TAGS, 1.0, 66.0)
+    holds.end(HOLD_TAGS, older)
+    assert holds.held(HOLD_TAGS, 2.0)
+    holds.end(HOLD_TAGS, newer)
+    assert not holds.held(HOLD_TAGS, 2.0)
+
+
+def test_a_job_polled_quietly_lifts_its_hold_when_it_ends():
+    node, holds, ended = Node(), Holds(), []
+    token = holds.begin(HOLD_CHANGE, 0.0, 68.0)
+    job = load(node)
+
+    def end(ok: bool):
+        ended.append(ok)
+        holds.end(HOLD_CHANGE, token)
+
+    holds.track(token, job, end)
+    ((kept, kept_end),) = holds.jobs()  # what a session end hands on, unanswered
+    poll = quietly(kept_end)
+    assert kept is job and poll(kept, 1.0) is False and holds.held(HOLD_CHANGE, 1.0)
+    node.answer('site/load', True, 'loaded mall_b')
+    assert poll(kept, 2.0) is True
+    assert ended == [True] and not holds.held(HOLD_CHANGE, 2.0) and holds.jobs() == []

@@ -9,37 +9,40 @@ from std_srvs.srv import Trigger
 
 from dharma_bridge.core.sites import (
     ACTIVE,
-    EXISTS,
     MISSING,
     NO_STATUS,
     NOT_MAPPING,
     REMAP,
-    SAME_NAME,
-    TRASH,
     MappingView,
     SiteView,
     busy_refusal,
     flag_refusal,
     name_refusal,
     site_dir,
-    site_list,
-    trash_path,
 )
 from dharma_bridge.utils.clients import Clients, Step
+from dharma_bridge.utils.site_files import SiteFiles
 from dharma_bridge.utils.site_guards import SiteGuards
-from dharma_bridge.utils.site_jobs import LoadJob, StopJob, clean_judge
+from dharma_bridge.utils.site_jobs import (
+    HOLD_CHANGE,
+    HOLD_TAGS,
+    Holds,
+    LoadJob,
+    StopJob,
+    clean_judge,
+    quietly,
+)
 from dharma_interfaces.msg import MappingStatus, SiteStatus, WaypointPath
 from dharma_interfaces.srv import StartMapping
-from dharma_utils.io import expand, fsync_dir
 from dharma_utils.ros import LATCHED
 
 
-class Sites(SiteGuards):
+class Sites(SiteGuards, SiteFiles):
     """Follow the active site and its mapping; answer the site commands, guard the routes."""
 
-    def __init__(self, node, commands, inputs, config):
+    def __init__(self, node, commands, link, inputs, config):
         cfg = config.commands
-        self._node, self._commands, self._inputs = node, commands, inputs
+        self._node, self._commands, self._link, self._inputs = node, commands, link, inputs
         self._sites_dir, self._remember_file = cfg.sites_dir, cfg.loaded_route_file
         self._long, self._short = cfg.long_call_timeout_sec, cfg.call_timeout_sec
         self._clients = Clients(node)
@@ -47,10 +50,11 @@ class Sites(SiteGuards):
         self.mapping_site: str | None = None  # the site being mapped, None while not mapping
         self._heard = False  # a site/status arrived: the site manager runs (or ran)
         self._figures: dict = {}  # site -> MappingView of its last active mapping/status
-        self._loaded_in: str | None = None  # the active site when navigation/waypoints came
+        # the active site when navigation/waypoints came; '' once the site (or its map) changed
+        # since: the follower holds no route of this map then, as far as the bridge knows
+        self._loaded_in: str | None = None
         self._early = False  # navigation/waypoints came before the first site/status
-        self._change: tuple | None = None  # (token, deadline) of a load_site or mapping_start
-        self._tags_until = 0.0  # record_tags runs until it answers, at most until then
+        self._holds = Holds()  # a site change or a record_tags of this bridge, until it ends
         self._view = SiteView()
         guard, sub = node.guarded, node.create_subscription
         sub(SiteStatus, 'site/status', guard(self._on_status), LATCHED)
@@ -77,25 +81,34 @@ class Sites(SiteGuards):
 
     def changing(self, now: float) -> bool:
         """Return True while a load_site or mapping_start of this bridge runs."""
-        return self._change is not None and now < self._change[1]
+        return self._holds.held(HOLD_CHANGE, now)
 
     def busy(self, now: float) -> str | None:
         """Return why the active site may not change now (the busy rule), or None."""
         nav, control = self._inputs.nav, self._inputs.control
+        docking = self._commands.docking.view(now)  # None: docking/status stale or not heard
         return busy_refusal(
             nav.state if nav is not None else '',
             self._commands.routes.recording,
+            docking.state if docking is not None else '',
             control.docking_source if control is not None else '',
             self._inputs.charge,
             self.mapping_site,
             self.changing(now),
-            now < self._tags_until,
+            self._holds.held(HOLD_TAGS, now),
         )
+
+    def abandon(self):
+        """Poll on, unanswered, the jobs of the ended session that lift a hold when they end."""
+        for job, end in self._holds.jobs():
+            self._commands.unanswered(job, quietly(end))
 
     # topics -------------------------------------------------------------------------------
 
     def _on_status(self, msg: SiteStatus):
         was_mapping = self.mapping_site is not None
+        if self._heard and msg.site != self.site:
+            self._loaded_in = ''  # a route of the new site is loaded next
         self._heard, self.site = True, msg.site
         self.mapping_site = msg.site if msg.mapping else None
         if self.mapping_site is not None:  # the figures of this site only
@@ -125,18 +138,16 @@ class Sites(SiteGuards):
         mapping = None if mapped is None else self._figures.get(mapped, MappingView(mapped))
         self._view = SiteView(self.site, mapping)
 
-    def _set_site(self, site: str, mapping: bool = False):
-        """Take site as the active one (and mapped) at once: its site/status follows."""
+    def _set_site(self, site: str, mapping: bool = False, new_map: bool = False):
+        """Take site as the active one (mapped; from the start) at once: site/status follows."""
+        if site != self.site or new_map:
+            self._loaded_in = ''  # another map: a route of it is loaded next
         self.site = site
         if mapping:
             self.mapping_site = site
         self._rebuild()
 
     # site commands ------------------------------------------------------------------------
-
-    def _list_sites(self, command, now: float):
-        count, entries = site_list(self._sites_dir, self.site)
-        self._commands.finish(command.id, True, f'{count} sites', entries)
 
     def _load_site(self, command, now: float):
         site, origin = command.args.get('site'), command.args.get('origin', False)
@@ -166,17 +177,17 @@ class Sites(SiteGuards):
             return
         token = self._begin(now)
 
-        def done(ok: bool, _response):
-            self._end(token)
+        def done(ok: bool, _response=None):
+            self._holds.end(HOLD_CHANGE, token)
             if ok:
-                self._set_site(site, mapping=True)
+                self._set_site(site, mapping=True, new_map=reset)
 
         request = StartMapping.Request(site=site, reset=reset)
         step = Step(StartMapping, 'mapping/start', request, judge=clean_judge)
         self._node.log.info('mapping_start', site=site, reset=reset, id=command.id)
-        self._commands.chain(
-            command.id, [step], now, {'site': site}, done=done, timeout=self._long
-        )
+        data, long = {'site': site}, self._long
+        job = self._commands.chain(command.id, [step], now, data, done=done, timeout=long)
+        self._holds.track(token, job, done)
 
     def _mapping_save(self, command, now: float):
         site = self.mapping_site
@@ -189,7 +200,7 @@ class Sites(SiteGuards):
             return ok, f'map of {site} saved' if ok else message
 
         step = Step(Trigger, 'mapping/save', Trigger.Request(), judge=judge)
-        self._commands.chain(command.id, [step], now, {'site': site})
+        self._commands.chain(command.id, [step], now, {'site': site}, timeout=self._long)
 
     def _mapping_stop(self, command, now: float):
         save = command.args.get('save', False)
@@ -197,57 +208,17 @@ class Sites(SiteGuards):
         if refusal is not None:
             self._refuse(command, refusal)
             return
-        self._run(command.id, StopJob(self._clients, self.mapping_site, save, self._short, now))
-
-    def _rename_site(self, command, now: float):
-        site, to = command.args.get('site'), command.args.get('to')
-        refusal = name_refusal('site', site) or name_refusal('to', to) or self._other(site)
-        if refusal is None and to == site:
-            refusal = SAME_NAME.format(site)
-        if refusal is None and os.path.lexists(site_dir(self._sites_dir, to)):
-            refusal = EXISTS.format(to)
-        refusal = refusal or self.busy(now)
-        if refusal is not None:
-            self._refuse(command, refusal)
-            return
-        root = expand(self._sites_dir)
-        try:  # rebased onto the route commands: core/routes.rename_no_replace instead
-            os.rename(os.path.join(root, site), os.path.join(root, to))
-            fsync_dir(root)
-        except OSError as error:
-            self._node.log.warning('site not renamed', site=site, to=to, error=str(error))
-            self._refuse(command, f'{site} could not be renamed')
-            return
-        self._node.log.info('site renamed', site=site, to=to)
-        self._commands.finish(command.id, True, f'renamed {site} to {to}', {'site': to})
-
-    def _delete_site(self, command, now: float):
-        site = command.args.get('site')
-        refusal = name_refusal('site', site) or self._other(site) or self.busy(now)
-        if refusal is not None:
-            self._refuse(command, refusal)
-            return
-        root = expand(self._sites_dir)
-        try:
-            os.makedirs(os.path.join(root, TRASH), exist_ok=True)
-            target = trash_path(self._sites_dir, site)  # the bridge alone writes the trash
-            if target is None:
-                raise OSError(f'no free name for {site} in {TRASH}')
-            os.rename(os.path.join(root, site), target)
-            fsync_dir(os.path.dirname(target))
-            fsync_dir(root)
-        except OSError as error:
-            self._node.log.warning('site not deleted', site=site, error=str(error))
-            self._refuse(command, f'{site} could not be deleted')
-            return
-        kept = os.path.relpath(target, root)
-        self._node.log.info('site deleted', site=site, kept=kept)
-        self._commands.finish(command.id, True, f'deleted {site}', {'site': site})
+        self._run(command.id, StopJob(self._clients, self.mapping_site, save, self._long, now))
 
     # helpers ------------------------------------------------------------------------------
 
     def _refuse(self, command, refusal: str):
         self._commands.finish(command.id, False, refusal)
+
+    def _finish(self, live, cid: int, ok: bool, msg: str, data=None):
+        """Answer the session that asked: not a newer one, opened while the lock was let go."""
+        if self._link.live is live:
+            self._commands.finish(cid, ok, msg, data)
 
     def _exists(self, site: str) -> bool:
         return os.path.isdir(site_dir(self._sites_dir, site))
@@ -264,23 +235,23 @@ class Sites(SiteGuards):
         return ACTIVE.format(site) if refusal is None and site == self.site else refusal
 
     def _begin(self, now: float) -> object:
-        """Note a site change of this bridge; return its token for _end."""
-        token = object()
-        self._change = (token, now + self._long + self._short + 1.0)  # a session end drops it
-        return token
-
-    def _end(self, token):
-        if self._change is not None and self._change[0] is token:
-            self._change = None
+        """Hold a site change of this bridge (until it ends); return its token."""
+        return self._holds.begin(HOLD_CHANGE, now, self._long + self._short + 1.0)
 
     def _run(self, cid: int, job, token=None):
         """Answer running and poll job until it answers; token: the site change it ends."""
+
+        def end(_ok: bool = True):
+            self._holds.end(HOLD_CHANGE, token)
+
+        if token is not None:
+            self._holds.track(token, job, end)
 
         def poll(running, now: float) -> bool:
             result = running.poll(now)
             if result is None:
                 return False
-            self._end(token)
+            end()
             self._commands.finish(cid, *result)
             return True
 

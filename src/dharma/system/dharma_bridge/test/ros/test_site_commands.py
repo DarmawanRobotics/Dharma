@@ -275,17 +275,19 @@ def test_a_site_change_runs(make):
         ('rename_site', {'site': 'mall_b', 'to': 'mall_c'}),
         ('mapping_start', {'site': 'mall_c'}),
         ('load_route', {'file': 'a.csv'}),
+        ('delete_route', {'file': 'a.csv'}),  # its site may be the next one already
+        ('rename_route', {'file': 'a.csv', 'to': 'b'}),
         ('record_start', None),
         ('record_tags', None),
     ]
     for cid, (name, args) in enumerate(refused, 2):
         assert stack.run(pad, cid, name, args) == {'ok': False, 'id': cid, 'msg': CHANGING}
-    assert stack.run(pad, 10, 'mapping_stop')['msg'] == 'not mapping'  # never blocked
-    assert stack.run(pad, 11, 'estop') == {'ok': True, 'id': 11, 'msg': 'e-stop engaged'}
+    assert stack.run(pad, 20, 'mapping_stop')['msg'] == 'not mapping'  # never blocked
+    assert stack.run(pad, 21, 'estop') == {'ok': True, 'id': 21, 'msg': 'e-stop engaged'}
     manager.release('site/load')
     done = stack.run(pad, 1, 'load_site', {'site': 'mall_b'})  # the cached answer
     assert done == {'ok': True, 'id': 1, 'msg': 'loaded mall_b', 'data': LOADED}
-    assert stack.run(pad, 12, 'delete_site', {'site': 'mall_a'})['msg'] == 'deleted mall_a'
+    assert stack.run(pad, 22, 'delete_site', {'site': 'mall_a'})['msg'] == 'deleted mall_a'
 
 
 def test_recording_tags_blocks_a_site_change(make):
