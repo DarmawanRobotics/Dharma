@@ -62,6 +62,16 @@ versions follow [SemVer](https://semver.org).
   and reports the field `off` and the task as `charge` while the charge state is not `idle`; the
   handheld's `estop` then also calls the driver's `emergency_stop`, the one stop that reaches the
   robot. The driver contract says what a driver does meanwhile.
+- dharma_bridge sites for the handheld, one site per mall: `list_sites`,
+  `load_site {site, origin}` (`origin`: the robot was switched on at the site's start point and
+  is localized there), `mapping_start {site, reset}`, `mapping_save`, `mapping_stop {save}`,
+  `rename_site {site, to}` and `delete_site {site}` (moved into `<sites_dir>/.deleted/`,
+  restored by hand). A site never changes while a route runs or is recorded, the robot docks or
+  charges, a site is mapped or tags are recorded. `list_routes` and `route_info` read another
+  site's routes, `nav_start` and `nav_resume` refuse a route that is not of the active site (the
+  path loader's remember file, `commands.loaded_route_file`, names the loaded route), and the
+  state carries `site` and, while mapping, `mapping` with its scans and area. The guide's
+  Mapping and Sites shows the app's way.
 - dharma_utils: `SENSOR_LATEST`, a best-effort QoS that keeps only the newest sample;
   `run(..., events=True)`, rclpy's events executor where rclpy has it (Jazzy; Foxy and Humble
   keep the single-threaded executor), overridden for every node of a process by

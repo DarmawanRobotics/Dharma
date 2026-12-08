@@ -48,8 +48,13 @@ the lidar scan while the session wants them ([Streams](#streams)).
 | `<commands.mux_node>/get_parameters`, `set_parameters`      | `rcl_interfaces`                           | `remote_avoidance`, `field.in_remote` only (client)   |
 | `navigation/start`, `stop`, `pause`, `resume`               | `std_srvs/Trigger`                         | `nav_*`; `pause` also before entering REMOTE (client) |
 | `<commands.follower_node>/get_parameters`, `set_parameters` | `rcl_interfaces`                           | `speed` and `nav_speed`, `speed.cruise` only (client) |
-| `site/status`                                               | `dharma_interfaces/SiteStatus`, latched    | active site of the route commands (input)             |
+| `site/status`                                               | `dharma_interfaces/SiteStatus`, latched    | active site: routes, `site`, `mapping` (input)        |
 | `navigation/waypoints`                                      | `dharma_interfaces/WaypointPath`, latched  | the route stream (input)                              |
+| `mapping/status`                                            | `dharma_interfaces/MappingStatus`, latched | `mapping` of the site being mapped (input)            |
+| `site/load`                                                 | `dharma_interfaces/LoadSite`               | `load_site` (client)                                  |
+| `localization/assume_origin`                                | `std_srvs/Trigger`                         | `load_site` with `origin` (client)                    |
+| `mapping/start`                                             | `dharma_interfaces/StartMapping`           | `mapping_start` (client)                              |
+| `mapping/save`, `mapping/stop`                              | `std_srvs/Trigger`                         | `mapping_save`, `mapping_stop` (client)               |
 | `route/saved`                                               | `std_msgs/String`                          | ends `recording` (input)                              |
 | `route/start`, `route/stop`                                 | `std_srvs/Trigger`                         | `record_start`, `record_stop` (client)                |
 | `route/mark_stop_point`                                     | `dharma_interfaces/MarkStopPoint`          | `mark_stop` (client)                                  |
@@ -397,6 +402,106 @@ loader.
   `navigation/waypoints`: to a new session, on every change, and on `get_route`.
 - Not reported yet: `mission` (route name and laps), which `navigation/status` does not carry.
 
+## Sites
+
+A site is one place the robot works, one site per mall: the directory
+`<commands.sites_dir>/<site>` with its map (`map.yaml`), tag poses, charging point
+(`charging_point.json`) and `routes/*.csv`
+([Mapping and Sites](../../../../docs/guide/Mapping-and-Sites.md#from-the-app)). One site is
+active, the one `site/status` names: routes are recorded into, listed from and loaded from it
+only. A site name is 1-48 of `a-z`, `0-9`, `_` and `-`, the first `a-z` or `0-9` (a route name
+without `.csv`).
+
+- The welcome's `commands` always has `list_sites`, `load_site`, `mapping_start`,
+  `mapping_save`, `mapping_stop`, `rename_site` and `delete_site`. A stack part that does not
+  run makes a command fail (`<service> is not available`, `<service> did not answer`, or
+  `no site status: the site manager does not run` while no `site/status` was heard); it never
+  leaves the list.
+- Every answer is one line without a path, and a negative one carries no data. A message of the
+  stack is passed on as its first line with each path cut to its last part
+  (`saved /home/u/dharma/map/b/map.yaml: 812x640, 1234 m2` becomes
+  `saved map.yaml: 812x640, 1234 m2`); service names such as `mapping/stop` stay.
+- Refused before any call, first: a `site` that is not a site name
+  (`site must be a site name: a-z 0-9 _ -, 1-48, starting with a-z or 0-9`, with `to` for the
+  new name of `rename_site`) and an `origin`, `reset` or `save` that is not `true` or `false`
+  (`<flag> must be true or false`); then each command's own refusals and the busy rule. Like
+  every command but `estop`, all seven need a fresh `control/status`.
+- `list_sites {}` answers `<n> sites` (all of them) and
+  `[{site, active, map, mapped, routes, dock}]`, sorted by name: `active` as `site/status` says
+  (all false before it is heard), `map` whether `map.yaml` exists, `mapped` its time (s since
+  the epoch, only with `map`), `routes` the routes as `list_routes` counts them (never thinned),
+  `dock` whether `charging_point.json` exists. The list is thinned to fit one answer, the active
+  site always kept; the trash and names that are not site names are never listed.
+- `load_site {site, origin}` makes `site` the active site: it answers "running", calls
+  `site/load` (awaited `commands.long_call_timeout_sec`), which restarts localization with the
+  site's map, tags and charging point, and, with `origin` true, `localization/assume_origin`.
+  Positive: `loaded <site>`, `loaded <site>, localized at its start point`, or
+  `loaded <site>, not localized: <why>` (the site is loaded all the same), with
+  `data: {site, localized}`: `localized` says that this command set the pose at the start
+  point; the state's `localization` stays the truth. Refused: `no site <site>`. The active site
+  again answers `<site> is already the active site` without a call; with `origin` true it only
+  calls `localization/assume_origin` (`<site> localized at its start point`, else negative).
+- `origin` true is the operator's word that the robot was switched on at the site's start point.
+  On the S10, which localizes with `assume_start_origin`, a site mapped from the boot pose has
+  its map frame there, so `assume_origin` localizes it; a site with tags localizes from a tag
+  instead.
+- `mapping_start {site, reset}` maps `site`, which becomes the active site: it answers
+  "running", calls `mapping/start` (awaited `commands.long_call_timeout_sec`) and answers with
+  the site manager's message and `data: {site}`. A new name maps a new site from where the robot
+  stands (on the S10 its frame is where the robot was switched on). The active site with `reset`
+  false continues its map where the site manager can (on the S10 only in the same run). `reset`
+  true archives the site's map, tag poses, charging point and all its routes, then maps it from
+  the start. Another existing site without `reset` is refused:
+  `<site> is not the active site: load it first, or map it again from the start`.
+- `mapping_save {}` calls `mapping/save`: `map of <site> saved` with `data: {site}`. Refused
+  while not mapping: `not mapping: start mapping first`.
+- `mapping_stop {save}`: with `save` true while mapping it calls `mapping/save`, then
+  `mapping/stop` (a failed save ends it negative and mapping goes on), and answers
+  `map of <site> saved, mapping stopped`; otherwise it calls `mapping/stop` and passes on its
+  `mapping stopped` or `not mapping`. `data: {site, saved}`, `site` empty while not mapping.
+  Without a save the map since the last save is lost; the site stays the active site.
+- `rename_site {site, to}` renames a site that is not the active one, never over another:
+  `renamed <site> to <to>` with `data: {site}`, the new name. Refused: `no site <site>`,
+  `<site> is the active site: load another site first`, `<site> already has that name`,
+  `<to> already exists` (a file or a folder).
+- `delete_site {site}` moves a site that is not the active one into the robot's trash,
+  `<commands.sites_dir>/.deleted/<site>` (`<site>-1`, `<site>-2`, ... when taken), by one
+  rename: `deleted <site>` with `data: {site}`. It is never listed again and comes back only by
+  hand on the robot, moved back. Refused: `no site <site>`,
+  `<site> is the active site: load another site first`.
+- A rename or move that fails answers `<site> could not be renamed` or
+  `<site> could not be deleted`; the reason goes to the log.
+- **Busy rule.** `load_site`, `mapping_start`, `rename_site` and `delete_site` are refused while
+  the robot is busy, the first of these answering: a route runs (`nav` `JOINING`, `FOLLOWING`,
+  `APPROACHING`, `DWELLING`, `PAUSED` or `BLOCKED`: `a route is running: stop it first`), a
+  route is being recorded (`a route is being recorded: stop the recording first`), docking
+  (`the robot is docking: wait for it or stop docking first` while `control/status` names a
+  docking source, `the robot's charge task runs (<state>)` while the driver's `charge_state` is
+  not `idle`), mapping (`mapping <site>: stop mapping first`), a `load_site` or `mapping_start`
+  of this bridge (`a site change is running: wait for it`) and `record_tags`
+  (`tags are being recorded: wait for record_tags`). Never blocked: `estop`, REMOTE driving,
+  `list_sites`, `mapping_save` and `mapping_stop`; not being localized blocks nothing.
+- While a site change of this bridge runs, `load_route`, `record_start` and `record_tags` are
+  refused as well: `a site change is running: wait for it`.
+- `list_routes {site}` and `route_info {file, site}` read another site's routes, read-only
+  (`<n> routes in <site>`, the same data); without `site`, or with the active one, as in
+  [Routes](#routes); `no site <site>` when there is none. A command that loads or changes a
+  route (`load_route`; `delete_route` and `rename_route` where offered) with a `site` that is
+  not the active one is refused: `<site> is not the active site: load it first`.
+- A site change leaves the follower its route: `nav_start` and `nav_resume` are refused,
+  `the loaded route is not of <site>: load one of its routes first`, while the route the path
+  loader holds is not a file of the active site's `routes/`. The bridge reads it from the file
+  `commands.loaded_route_file` names (the path loader's `remember_file`: the bridge must run as
+  the same user); without that file, it takes the active site at the last change of
+  `navigation/waypoints`. `nav_stop` and `nav_pause` are never refused by it.
+- The state's `site` is the active site, `""` when there is none or before `site/status` is
+  heard. `mapping: {site, scans, rejected, area}` is there only while the active site is being
+  mapped: `scans`, `rejected` (scans the mapper refused) and `area` (m², rounded to 0.1) from
+  `mapping/status` of that site, each left out until it is heard.
+- `load_site` and `mapping_start` end within `commands.long_call_timeout_sec` +
+  `commands.call_timeout_sec` (67 s; the app waits 90 s after "running"), the other site
+  commands at once or within `commands.call_timeout_sec`.
+
 ## Localization
 
 - `localize` calls `localization/start`: localize from a tag in view.
@@ -622,7 +727,7 @@ profile (limits, kinematics, frames, `driver.namespace`).
 | `commands.follower_node`          | `path_follower_node`                                                       | node whose `speed.cruise` `nav_speed` sets                        |
 | `commands.mux_node`               | `control_mux_node`                                                         | control mux whose `field.in_remote` `remote_avoidance` sets       |
 | `commands.call_timeout_sec`       | `2.0`                                                                      | a service answer is awaited this long [s]                         |
-| `commands.long_call_timeout_sec`  | `65.0`                                                                     | the same for `record_tags`, which answers after its recording [s] |
+| `commands.long_call_timeout_sec`  | `65.0`                                                                     | `record_tags`, `load_site`, `mapping_start` awaited this long [s] |
 | `commands.robot_commands`         | `[]`                                                                       | driver Trigger services `robot_command` may call (by name)        |
 | `commands.robot_call_timeout_sec` | `10.0`                                                                     | a `robot_command` answer of the driver is awaited this long [s]   |
 | `video.host`                      | `''`                                                                       | MediaMTX address (IPv4 or host name); empty: no video, no camera  |

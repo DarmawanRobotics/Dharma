@@ -7,6 +7,29 @@ follow [SemVer](https://semver.org).
 
 ### Added
 
+- Sites: seven new commands, always in the welcome's `commands`, every answer one line without
+  a path (a message of the stack is passed on as its first line, each path cut to its last
+  part). `list_sites` answers `<n> sites` and `[{site, active, map, mapped, routes, dock}]`.
+  `load_site {site, origin}` answers "running", calls `site/load` and, with `origin` true (the
+  robot was switched on at the site's start point), `localization/assume_origin`: positive
+  `loaded <site>`, `loaded <site>, localized at its start point` or
+  `loaded <site>, not localized: <why>`, with `data: {site, localized}`.
+  `mapping_start {site, reset}` answers "running" and calls `mapping/start` (another existing
+  site only with `reset`); both are awaited `commands.long_call_timeout_sec`. `mapping_save`
+  and `mapping_stop {save}` call `mapping/save` and `mapping/stop` (a failed save stops
+  nothing). `rename_site {site, to}` renames a site that is not the active one, never over
+  another; `delete_site {site}` moves one into the robot's trash, `<sites_dir>/.deleted/<site>`
+  (`-1`, `-2`, ... when taken). `load_site`, `mapping_start`, `rename_site` and `delete_site`
+  are refused while the robot is busy, the first match answering: a route runs, a route is
+  being recorded, docking or the robot's charge task, a site is mapped, a site change of this
+  bridge runs, `record_tags` runs. `list_routes {site}` and `route_info {file, site}` read
+  another site's routes; `load_route` refuses another site and, with `record_start` and
+  `record_tags`, a running site change. `nav_start` and `nav_resume` refuse a route that is not
+  of the active site (`the loaded route is not of <site>: load one of its routes first`), as
+  the path loader's remember file names it: the new parameter `commands.loaded_route_file`
+  (`~/.dharma/last_route`); without the file, the active site at the last route change. The
+  state carries `site` (`""` before `site/status`) and, while the active site is mapped,
+  `mapping: {site, scans, rejected, area}` from `mapping/status`.
 - The robot's own charge task: the parameter `drive.charge_state_topic` (string, default `''`:
   not read; relative names are under `robot.driver.namespace`) names the driver's latched
   `charge_state`. While it is not `idle` the bridge stands down: sticks are dropped,
