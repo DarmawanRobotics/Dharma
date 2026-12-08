@@ -67,3 +67,107 @@ def test_the_robot_config_folder_of_the_environment_file_is_checked(tmp_path):
     assert bash(f'config_problem "{env}"') == ''
     env.write_text('DHARMA_ROBOT_CONFIG=~/robots/m20\n')  # systemd expands no ~
     assert 'an absolute path' in bash(f'config_problem "{env}"', home=str(tmp_path))
+
+
+def test_vendor_setup_is_empty_or_an_absolute_file(tmp_path):
+    folder = tmp_path / 'm20'
+    folder.mkdir()
+    (folder / 'robot.yaml').write_text('')
+    setup = tmp_path / 'vendor_ws' / 'install' / 'setup.bash'
+    env = tmp_path / 'robot.env'
+    for vendor, ok in (('', True), ('vendor_ws/setup.bash', False), (setup, False)):
+        env.write_text(f'DHARMA_ROBOT_CONFIG={folder}\nVENDOR_SETUP={vendor}\n')
+        problem = bash(f'config_problem "{env}"')
+        assert (problem == '') == ok, (vendor, problem)
+        assert ok or 'VENDOR_SETUP' in problem
+    setup.parent.mkdir(parents=True)
+    setup.write_text('')
+    assert bash(f'config_problem "{env}"') == ''
+
+
+def lines(text: str) -> dict:
+    """Return name -> value of the VAR=value lines (comments left out)."""
+    return dict(line.split('=', 1) for line in text.splitlines() if '=' in line and line[0] != '#')
+
+
+def test_paths_given_at_install_are_written_absolute(tmp_path):
+    (tmp_path / 'robots' / 'm20').mkdir(parents=True)
+    script = (
+        f'cd "{tmp_path}" && DHARMA_ROBOT_CONFIG=robots/m20/ '
+        "VENDOR_SETUP='~/ws/install/setup.bash' env_template"
+    )
+    values = lines(bash(script, home=str(tmp_path / 'home')))
+    assert values['DHARMA_ROBOT_CONFIG'] == f'{tmp_path}/robots/m20'
+    assert values['VENDOR_SETUP'] == f'{tmp_path}/home/ws/install/setup.bash'
+    assert lines(bash('env_template'))['VENDOR_SETUP'] == ''
+
+
+def test_a_new_environment_file_keeps_the_values_of_the_old_service(tmp_path):
+    old = tmp_path / 'old.env'
+    old.write_text(
+        'ROS_DISTRO=humble\nROS_DOMAIN_ID=7\nROBOT_DRIVER=m20_driver\nSITE="plant"\n'
+        '# ODOMETRY=fast_lio\nexport ROBOT_NS=m20\nCUSTOM=1\nDHARMA_ROBOT_CONFIG=/old\n'
+    )
+    text = bash(f'DHARMA_ROBOT_CONFIG=/robots/m20 env_template "{old}"')
+    values = lines(text)
+    assert values['ROS_DISTRO'] == 'jazzy'  # this computer's
+    assert values['ROS_DOMAIN_ID'] == '7'
+    assert values['ROBOT_DRIVER'] == 'm20_driver'
+    assert values['SITE'] == 'plant'
+    assert values['DHARMA_ROBOT_CONFIG'] == '/robots/m20'  # given at install
+    assert values['export ROBOT_NS'] == 'm20' and values['CUSTOM'] == '1'
+    assert f'# from {old}' in text
+    assert 'ODOMETRY' not in values
+    seeded = lines(bash(f'env_template "{old}"'))
+    assert seeded['DHARMA_ROBOT_CONFIG'] == '/old'  # none given: the old file's
+
+
+STUBS = {
+    'systemctl': 'printf "systemctl %s\\n" "$*" >> "$FAKE/calls.log"\n',
+    'sudo': '"$@"\n',
+    'id': 'if [ "$1" = -u ]; then echo 1000; else /usr/bin/id "$@"; fi\n',  # not root: sudo
+}
+
+
+def install_service(tmp_path: Path, legacy: bool) -> str:
+    """Run install_service with SERVICE_ROOT=tmp_path/root, systemctl and sudo stubbed."""
+    stubs = tmp_path / 'bin'
+    stubs.mkdir()
+    for name, body in STUBS.items():
+        (stubs / name).write_text('#!/usr/bin/env bash\n' + body)
+        (stubs / name).chmod(0o755)
+    root = tmp_path / 'root'
+    (root / 'etc' / 'systemd' / 'system').mkdir(parents=True)
+    if legacy:
+        (root / 'etc' / 'systemd' / 'system' / 'robot_bringup.service').write_text('[Unit]\n')
+        (root / 'etc' / 'robot_bringup').mkdir()
+        (root / 'etc' / 'robot_bringup' / 'robot.env').write_text('ROBOT_DRIVER=m20\nSITE=a\n')
+    script = f'SERVICE_ROOT="{root}" && source "{PROVISION}" && install_service'
+    subprocess.run(
+        ['bash', '-c', script],
+        capture_output=True,
+        text=True,
+        env={'HOME': str(tmp_path), 'PATH': f'{stubs}:/usr/bin:/bin', 'FAKE': str(tmp_path),
+             'ROS_DISTRO': 'jazzy', 'SERVICE_ROOT': str(root)},
+        check=True,
+    )  # fmt: skip
+    calls = tmp_path / 'calls.log'
+    return calls.read_text() if calls.exists() else ''
+
+
+def test_install_service_replaces_the_robot_bringup_service(tmp_path):
+    calls = install_service(tmp_path, legacy=True)
+    assert 'systemctl disable --now robot_bringup.service' in calls.splitlines()
+    assert 'systemctl enable dharma.service' in calls.splitlines()
+    root = tmp_path / 'root' / 'etc'
+    values = lines((root / 'dharma' / 'robot.env').read_text())
+    assert values['ROBOT_DRIVER'] == 'm20' and values['SITE'] == 'a'
+    unit = (root / 'systemd' / 'system' / 'dharma.service').read_text()
+    assert 'dharma_bringup robot.launch.py' in unit
+
+
+def test_install_service_without_an_old_service(tmp_path):
+    calls = install_service(tmp_path, legacy=False)
+    assert 'robot_bringup' not in calls
+    text = (tmp_path / 'root' / 'etc' / 'dharma' / 'robot.env').read_text()
+    assert '# from' not in text and lines(text)['ROBOT_DRIVER'] == ''

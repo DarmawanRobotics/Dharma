@@ -14,7 +14,8 @@
 #   tools    colcon, rosdep, vcstool, git, cmake, tmux, the Python packages of the stack
 #   livox    Livox-SDK2 (for livox_ros_driver2); not in the default install: a Livox LiDAR only
 #   service  a systemd unit running `ros2 launch dharma_bringup robot.launch.py config:=<folder>`
-#            at boot, the folder from DHARMA_ROBOT_CONFIG of /etc/$SERVICE_NAME/robot.env
+#            at boot, the folder from DHARMA_ROBOT_CONFIG of /etc/$SERVICE_NAME/robot.env; it
+#            disables an old robot_bringup.service and starts its file from that service's
 #   timesync chrony: the system clock follows TIME_SERVERS and serves the robot's computers in
 #            TIME_ALLOW (scripts/timesync.sh)
 #   ptp      the LiDAR (LIDAR_IP or PTP_IFACE) stamps with this computer's clock over PTP
@@ -46,8 +47,13 @@ ROS_SETUP="${ROS_SETUP:-/opt/ros/$ROS_DISTRO/setup.bash}"
 LIVOX_SDK_REPO="${LIVOX_SDK_REPO:-https://github.com/Livox-SDK/Livox-SDK2.git}"
 LIVOX_SDK_REF="${LIVOX_SDK_REF:-c0796f04c143143899c87a773d9f6b7136453c0b}" # master, 2026-12-07
 SERVICE_NAME="${SERVICE_NAME:-dharma}"
-SERVICE_FILE="/etc/systemd/system/$SERVICE_NAME.service"
-ENV_FILE="/etc/$SERVICE_NAME/robot.env"
+SERVICE_ETC="${SERVICE_ROOT:-}/etc" # SERVICE_ROOT: write into a test directory
+SERVICE_FILE="$SERVICE_ETC/systemd/system/$SERVICE_NAME.service"
+ENV_FILE="$SERVICE_ETC/$SERVICE_NAME/robot.env"
+# The service of the template's robot_bringup package before 0.5: replaced by this one.
+LEGACY_SERVICE=robot_bringup
+LEGACY_SERVICE_FILE="$SERVICE_ETC/systemd/system/$LEGACY_SERVICE.service"
+LEGACY_ENV_FILE="$SERVICE_ETC/$LEGACY_SERVICE/robot.env"
 
 ALL=(ros tools livox service timesync ptp)
 DEFAULT_INSTALL=(tools)
@@ -139,22 +145,54 @@ install_livox() {
 
 # DHARMA_ROBOT_CONFIG: the robot config folder the service launches (robot.yaml, bringup.yaml,
 # stack.yaml, sim.yaml, sites/; scripts/new_robot.py writes one). VENDOR_SETUP: the setup.bash of
-# the workspace with the vendor's packages, sourced before the stack (empty: none). Both are
-# written into a new environment file when set at install (DHARMA_ROBOT_CONFIG=... install service).
+# the workspace with the vendor's packages, sourced before the stack, so the stack's packages win
+# (empty: none). Both are written, as absolute paths, into a new environment file when set at
+# install (DHARMA_ROBOT_CONFIG=... install service). A new file takes the values of the old
+# service's file (LEGACY_ENV_FILE) when there is one.
 # A set variable wins over the launch default of its argument (robot_ns, robot_driver, odometry,
 # site, sites_dir). The namespace, the odometry and the sites directory are left to the launch
 # (the folder's robot.yaml, bringup.yaml and sites/, then dharma_bringup), so the file only
 # shows them.
 LAUNCH_DEFAULTS=(ROBOT_NS ODOMETRY SITES_DIR)
-env_template() {
-    printf '%s\n' \
+# An absolute path (~ expanded, relative to the current folder); empty stays empty.
+abs_path() { # abs_path <path>
+    local path="${1/#\~/$HOME}"
+    [[ -n "$path" ]] || return 0
+    [[ "$path" == /* ]] || path="$PWD/$path"
+    realpath -m -- "$path" 2> /dev/null || echo "$path"
+}
+env_template() { # env_template [old environment file whose values it keeps]
+    local old="${1:-}" line name names=() value
+    while IFS= read -r line; do
+        name="${line%%=*}"
+        if [[ "$line" != \#* && "$line" == *=* ]]; then
+            names+=("$name")
+            # the old value, but the distro of this computer and a path given at install win
+            if [[ -n "$old" && "$name" != ROS_DISTRO ]] \
+                && [[ "$line" == *= || ( "$name" != DHARMA_ROBOT_CONFIG && "$name" != VENDOR_SETUP ) ]] \
+                && grep -Eq "^[[:space:]]*(export[[:space:]]+)?$name=" "$old"; then
+                value=$(env_value "$old" "$name")
+                line="$name=$value"
+            fi
+        fi
+        echo "$line"
+    done < <(printf '%s\n' \
         "# $SERVICE_NAME.service environment (also read by bash): no comments after values" \
         "ROS_DISTRO=$ROS_DISTRO" 'ROS_DOMAIN_ID=0' 'RMW_IMPLEMENTATION=rmw_fastrtps_cpp' \
-        "DHARMA_ROBOT_CONFIG=${DHARMA_ROBOT_CONFIG:-}" "VENDOR_SETUP=${VENDOR_SETUP:-}" \
+        "DHARMA_ROBOT_CONFIG=$(abs_path "${DHARMA_ROBOT_CONFIG:-}")" \
+        "VENDOR_SETUP=$(abs_path "${VENDOR_SETUP:-}")" \
         'ROBOT_DRIVER=' 'SITE=' \
         '# Unset: the launch default (the folder). Set one only on purpose, e.g.' \
         '# ROBOT_NS=robot' '# ODOMETRY=fast_lio' '# SITES_DIR=~/dharma/map' \
-        'OPENBLAS_NUM_THREADS=1' 'OMP_NUM_THREADS=1'
+        'OPENBLAS_NUM_THREADS=1' 'OMP_NUM_THREADS=1')
+    [[ -n "$old" ]] || return 0
+    # what else the old file sets (e.g. ROBOT_NS on purpose), as it was
+    echo "# from $old"
+    while IFS= read -r line; do
+        name="${line#export }"
+        name="${name%%=*}"
+        [[ " ${names[*]} " == *" $name "* ]] || echo "$line"
+    done < <(grep -E '^[[:space:]]*(export[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*=' "$old" | sed -E 's/^[[:space:]]+//')
 }
 # The variables of LAUNCH_DEFAULTS that an environment file sets (a non-empty value).
 env_launch_defaults() { # env_launch_defaults <file>
@@ -170,9 +208,15 @@ env_value() { # env_value <file> <name>
     [[ -f "$1" ]] || return 0
     sed -nE "s/^[[:space:]]*(export[[:space:]]+)?$2=[\"']?([^\"']*)[\"']?[[:space:]]*$/\\2/p" "$1" | tail -n1
 }
-# Why the robot config folder of an environment file cannot be launched; nothing when it can.
+# Why the robot config folder or the vendor setup of an environment file cannot be launched;
+# nothing when they can.
 config_problem() { # config_problem <env file>
-    local folder
+    local folder vendor
+    vendor=$(env_value "$1" VENDOR_SETUP)
+    if [[ -n "$vendor" && ( "$vendor" != /* || ! -f "$vendor" ) ]]; then
+        echo "VENDOR_SETUP=$vendor in $1: empty or the absolute path of a setup.bash"
+        return 0
+    fi
     folder=$(env_value "$1" DHARMA_ROBOT_CONFIG) # systemd expands no ~: an absolute path
     if [[ -z "$folder" ]]; then
         echo "set DHARMA_ROBOT_CONFIG in $1 (the robot config folder)"
@@ -225,9 +269,15 @@ check_service() {
     echo "$SERVICE_NAME.service enabled ($(systemctl is-active "$SERVICE_NAME.service"))$note"
 }
 install_service() {
+    local old=""
+    if [[ "$SERVICE_NAME" != "$LEGACY_SERVICE" && -f "$LEGACY_SERVICE_FILE" ]]; then
+        $SUDO systemctl disable --now "$LEGACY_SERVICE.service" || true
+        log "disabled $LEGACY_SERVICE.service (replaced by $SERVICE_NAME.service; delete $LEGACY_SERVICE_FILE when done)"
+    fi
     if [[ ! -f "$ENV_FILE" ]]; then
-        env_template | $SUDO install -D -m 640 -g "$(id -gn)" /dev/stdin "$ENV_FILE"
-        log "created $ENV_FILE: set DHARMA_ROBOT_CONFIG (the robot config folder), ROBOT_DRIVER and SITE"
+        [[ "$SERVICE_NAME" == "$LEGACY_SERVICE" || ! -f "$LEGACY_ENV_FILE" ]] || old="$LEGACY_ENV_FILE"
+        env_template "$old" | $SUDO install -D -m 640 -g "$(id -gn)" /dev/stdin "$ENV_FILE"
+        log "created $ENV_FILE${old:+ from $old}: set DHARMA_ROBOT_CONFIG (the robot config folder), ROBOT_DRIVER and SITE"
     fi
     service_unit | $SUDO tee "$SERVICE_FILE" > /dev/null
     $SUDO systemctl daemon-reload
