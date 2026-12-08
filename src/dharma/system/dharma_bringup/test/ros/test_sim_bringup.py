@@ -127,7 +127,11 @@ class Stack:
         """Return the launch log lines of nodes that exited."""
         return [m.group(0) for m in ENDED.finditer(self.log.read_text(errors='replace'))]
 
-    def wait(self, what: str, condition) -> None:
+    def seen(self) -> str:
+        """Return the topics the probe has seen, for a failure message."""
+        return f'seen {sorted(self.probe.last)}'
+
+    def wait(self, what: str, condition, lacking=None) -> None:
         """Spin the probe until condition() holds; fail on a dead launch or the deadline."""
         deadline = time.monotonic() + STARTUP_SEC
         while not condition():
@@ -137,10 +141,18 @@ class Stack:
             dead = self.ended()
             assert not dead, f'a node exited waiting for {what}: {dead}\n{self.tail()}'
             assert time.monotonic() < deadline, (
-                f'no {what} within {STARTUP_SEC:.0f} s; seen {sorted(self.probe.last)}; '
+                f'no {what} within {STARTUP_SEC:.0f} s; {(lacking or self.seen)()}; '
                 f'log {self.log}:\n{self.tail()}'
             )
             rclpy.spin_once(self.probe.node, timeout_sec=0.1)
+
+    def wait_nodes(self, what: str, names: set[str]) -> None:
+        """Spin the probe until every node of names is in the graph; fail with the missing ones."""
+        self.wait(
+            what,
+            lambda: names <= self.probe.running(),
+            lambda: f'not in the graph: {sorted(names - self.probe.running())}',
+        )
 
 
 @pytest.fixture(scope='module')
@@ -184,8 +196,7 @@ def stop(process: subprocess.Popen) -> None:
 
 
 def test_every_node_of_the_stack_runs(sim_stack):
-    wanted = sim_stack.topics['nodes']
-    sim_stack.wait('every node in the graph', lambda: wanted <= sim_stack.probe.running())
+    sim_stack.wait_nodes('every node in the graph', sim_stack.topics['nodes'])
 
 
 def test_the_odometry_reaches_the_stack(sim_stack):
@@ -251,9 +262,10 @@ def test_the_mux_publishes_on_the_driver_cmd_vel(sim_stack):
 
 
 def test_no_node_exited(sim_stack):
-    started = set(STARTED.findall(sim_stack.log.read_text(errors='replace')))
+    started = {f'/{n}' for n in STARTED.findall(sim_stack.log.read_text(errors='replace'))}
     assert started, f'the launch started no node:\n{sim_stack.tail()}'
     assert sim_stack.ended() == [], sim_stack.tail()
     assert sim_stack.process.poll() is None, sim_stack.tail()
-    missing = {f'/{n}' for n in started} - sim_stack.probe.running()
-    assert not missing, f'started, not in the graph: {sorted(missing)}'
+    # a node outside the always-running set (docking_node) may join the graph only now on a busy
+    # computer: wait for it as for the others, never a single look at the graph
+    sim_stack.wait_nodes('every started node in the graph', started)

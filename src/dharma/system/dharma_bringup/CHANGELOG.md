@@ -26,6 +26,11 @@ versions follow [SemVer](https://semver.org).
 - odometry_monitor_node gets the driver's odom when `robot.odometry.topic` is empty, as health and
   localization already did. Without it the monitor reported "odometry lost", health made that an
   error with speed scale 0, and no command moved the robot (S10 Pro).
+- `test_sim_bringup.py::test_no_node_exited` waits, spinning its probe up to the module's
+  `STARTUP_SEC`, until every node the launch started is in the graph, and names the ones still
+  missing: it looked at the graph once and failed on a busy CI runner with
+  `started, not in the graph: ['/docking_node']` when that node registered late.
+  `test_every_node_of_the_stack_runs` names the missing nodes too.
 
 ## [0.4.0] - 2026-12-08
 
