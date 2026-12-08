@@ -60,6 +60,10 @@ follow [SemVer](https://semver.org).
   welcome's `robot_commands`) answered `unknown command`, so no stand, sit or gait button of the
   app worked: a listed name is now the same as `robot_command {name}` (a bridge command of the
   same name stays the bridge's), `emergency_stop` included.
+- A `file` that ends in a line break (`"a\n.csv"`) was a route name: `route_info` and
+  `load_route` took it, and their refusals ran over two lines. dharma_utils `valid_name` now
+  matches the whole name, so it is refused as any other bad name, and `list_routes` does not
+  list such a file.
 
 ## [0.4.0] - 2026-12-08
 

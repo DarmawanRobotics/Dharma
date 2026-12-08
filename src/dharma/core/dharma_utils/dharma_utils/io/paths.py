@@ -21,7 +21,7 @@ def expand(path: str) -> str:
 
 def valid_name(name: str) -> bool:
     """Return True for a site, route or file stem name: 1-48 of a-z, 0-9, _ and -."""
-    return bool(NAME_RE.match(name or ''))
+    return bool(NAME_RE.fullmatch(name or ''))  # with match, '$' takes a final '\n'
 
 
 def resolve_inside(root: str, path: str) -> str:

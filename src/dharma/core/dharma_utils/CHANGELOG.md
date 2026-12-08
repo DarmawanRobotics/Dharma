@@ -10,6 +10,11 @@ versions follow [SemVer](https://semver.org).
 - `TfCache.edge_ages` parses the TF buffer with libyaml (`CSafeLoader`) when PyYAML has it: the
   pure-Python loader cost most of a core at 10 Hz on an ARM robot computer.
 
+### Fixed
+
+- `io.valid_name` took a name that ends in a line break (`"lab\n"`): with `re.match`, the `$` of
+  the name pattern matches before a final `\n`. It uses `fullmatch` now; the pattern is the same.
+
 ## [0.4.0] - 2026-12-08
 
 ### Added

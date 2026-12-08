@@ -271,3 +271,12 @@ def test_a_route_gone_meanwhile_is_no_route(bridge, tmp_path, monkeypatch):
     monkeypatch.setattr(os, 'link', gone)
     assert rename(bridge, 9, 'a.csv', 'b') == (9, False, 'no route a.csv in yard', None)
     assert os.listdir(routes) == []
+
+
+def test_a_file_name_with_a_line_break_is_no_route(bridge, tmp_path):
+    routes = tmp_path / 'yard' / 'routes'
+    write(routes, 'a\n.csv')
+    assert list_routes(str(routes)) == []
+    refusal = 'file must be a route name like 20261015_093012.csv'
+    assert rename(bridge, 23, 'a\n.csv', 'c') == (23, False, refusal, None)  # one line
+    assert os.listdir(routes) == ['a\n.csv']

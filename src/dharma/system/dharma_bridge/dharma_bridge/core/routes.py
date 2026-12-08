@@ -114,7 +114,7 @@ def remembered_route(path: str) -> str | None:
 
 def route_file(name) -> str | None:
     """Return the route file of a new name, 'x' or 'x.csv' -> 'x.csv'; None for no name."""
-    if not isinstance(name, str) or '\n' in name:  # valid_name's $ takes a final newline
+    if not isinstance(name, str):
         return None
     stem = name[:-4] if name.endswith('.csv') else name
     return f'{stem}.csv' if valid_name(stem) else None

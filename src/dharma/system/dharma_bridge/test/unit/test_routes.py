@@ -39,7 +39,7 @@ def test_valid_files(name):
 
 
 @pytest.mark.parametrize(
-    'name', ['', '../x.csv', 'a/b.csv', 'x.txt', 'X.csv', '.csv', None, 3, 'a.csv/']
+    'name', ['', '../x.csv', 'a/b.csv', 'x.txt', 'X.csv', '.csv', None, 3, 'a.csv/', 'a\n.csv']
 )
 def test_invalid_files(name):
     assert file_refusal(name) == 'file must be a route name like 20261015_093012.csv'

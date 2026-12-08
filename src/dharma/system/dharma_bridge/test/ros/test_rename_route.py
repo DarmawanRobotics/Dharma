@@ -12,7 +12,7 @@ from dharma_bridge.core.elements import decode_json
 NAME_RULE = 'to must be a route name: 1-48 of a-z, 0-9, _ and -, first a-z or 0-9'
 RECORDED = 'x.csv is being recorded: stop the recording first'
 MISSING = object()  # args without this key
-BAD_FILES = ('../../etc/passwd', 'a/b.csv', 'a', 'A.csv', '.csv', None, MISSING)
+BAD_FILES = ('../../etc/passwd', 'a/b.csv', 'a', 'A.csv', '.csv', 'a\n.csv', None, MISSING)
 BAD_NAMES = (MISSING, None, 3, '', '.csv', 'Gate', 'gate loop', '../b', 'b/c', 'b.txt')
 BAD_NAMES += ('b.csv.csv', '-b', 'b' * 49, 'b\n')
 

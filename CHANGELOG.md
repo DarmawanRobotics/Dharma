@@ -53,6 +53,9 @@ versions follow [SemVer](https://semver.org).
 - dharma_bringup gives odometry_monitor_node the driver's odom when `robot.odometry.topic` is
   empty, as health and localization already did. Without it the monitor reported "odometry lost",
   health made that an error with speed scale 0, and no command moved the robot (S10 Pro).
+- dharma_utils `io.valid_name` took a name that ends in a line break (`"lab\n"`): `re.match`
+  lets `$` match before a final `\n`. It matches the whole name now, so such a site or route name
+  is refused everywhere (the bridge's route commands took `"a\n.csv"` as a route).
 
 ## [0.4.0] - 2026-12-08
 
