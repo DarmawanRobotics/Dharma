@@ -9,20 +9,12 @@ from std_srvs.srv import Trigger
 from dharma_bridge.core.commands import speed_refusal
 from dharma_bridge.core.state import Speed
 from dharma_bridge.utils.clients import Step
+from dharma_utils.ros.convert import parameter_number
 
 SPEED_NAMES = ('speed.cruise', 'speed.min_speed', 'speed.approach_speed')
 PERIOD_SEC = 1.0  # how often the follower's speed parameters are read
 STALE_SEC = 3.0  # no answer for this long: the speed is unknown
 ACTIONS = ('start', 'stop', 'pause', 'resume')
-
-
-def number(value: ParameterValue) -> float | None:
-    """Return a double or integer parameter value, None for any other type."""
-    if value.type == ParameterType.PARAMETER_DOUBLE:
-        return value.double_value
-    if value.type == ParameterType.PARAMETER_INTEGER:
-        return float(value.integer_value)
-    return None
 
 
 class SpeedWatch:
@@ -56,7 +48,7 @@ class SpeedWatch:
         self._next = 0.0
 
     def _take(self, response, now: float):
-        values = [number(v) for v in response.values] if response is not None else []
+        values = [parameter_number(v) for v in response.values] if response is not None else []
         if len(values) != len(SPEED_NAMES) or None in values:
             return
         cruise, min_speed, approach = values

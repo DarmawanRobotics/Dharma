@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dharma_utils.ros.convert import response_success
+
 
 class Call:
     """One service call in flight."""
@@ -45,7 +47,7 @@ class Step:
 
     def __init__(self, srv_type, name: str, request, required: bool = True, judge=None):
         self.srv_type, self.name, self.request, self.required = srv_type, name, request, required
-        self.judge = judge or success  # response -> (ok, message)
+        self.judge = judge or response_success  # response -> (ok, message)
 
 
 class Chain:
@@ -91,8 +93,3 @@ class Chain:
             self._result = (ok, message, response)
             return
         self._start(now)
-
-
-def success(response) -> tuple:
-    """Return (success, message) of a response with those fields (std_srvs/Trigger and alike)."""
-    return bool(getattr(response, 'success', True)), getattr(response, 'message', '')
