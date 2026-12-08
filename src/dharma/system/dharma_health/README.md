@@ -49,7 +49,7 @@ The control mux scales every command by `speed_scale` with `use_health_limit: tr
 | `state:odometry`                                             | `INITIALIZING`, `DEGRADED`; no or stale status                                                                                            | `LOST`                                                                                        |
 | `odometry:<topic>`                                           | silent longer than `odometry.stale_warn_sec`; none received during the start-up grace                                                     | silent longer than `odometry.stale_error_sec`: the robot holds; none received after the grace |
 | `state:localization`                                         | `NONE` (not localized), `UNCERTAIN`; no or stale status                                                                                   |                                                                                               |
-| `state:control`                                              | no or stale status                                                                                                                        | e-stop engaged; field `STALE` or `BLIND`                                                      |
+| `state:control`                                              | no or stale status                                                                                                                        | e-stop engaged; field `BLIND`; field `STALE` (advisory: keeps the speed)                      |
 | `state:safety_scan`                                          | some sectors blocked; none received during the start-up grace                                                                             | stale, blind (every sector blocked)                                                           |
 | `node:<fully qualified name>`                                | not running yet (start-up grace); running twice                                                                                           | not running                                                                                   |
 | `tf:<parent>-><child>`                                       | late (cause: `clock`, `load`), ahead of the clock; a required edge stopped, gone or missing                                               |                                                                                               |
@@ -117,8 +117,19 @@ The example's `stack.yaml` (`robots/example`) lists none of these. When no watch
 speed while late (no topic at all, or only topics without a `sensor:<topic>` rule below 1, such
 as the driver battery), the node logs a warning at start-up and reports `sensor:none` as a
 warning. That warning never lowers the speed: no `degradation.rules` entry (not even `sensor:*`
-or `*`) and no `warn_scale` applies to it. A launch without the Dharma bringup sets the lists
-itself, for example:
+or `*`) and no `warn_scale` applies to it.
+
+A protective field `STALE` in `control/status` (no fresh safety scan at the mux) is an error on
+`state:control` (level, issue line and diagnostic stay ERROR) that does not lower `speed_scale`
+either. The control mux acts on it by itself at once (AUTO stops, and so does REMOTE with
+`field.in_remote`; REMOTE without it creeps at `field.remote_degraded_speed`) and drives normally
+with the next good scan; a scale of 0 from health would hold the robot for up to a whole
+`period_sec` after a blip of one scan, because the status is published once per period. A field
+`BLIND` still asks for 0: on a scan with some sectors blocked the mux lets AUTO drive away from
+them, and health's 0 holds the robot. The e-stop stays an error with scale 0, and a blind or
+stale `perception/safety_scan` itself (`state:safety_scan`) still asks for 0.
+
+A launch without the Dharma bringup sets the lists itself, for example:
 
 ```yaml
 sensors:

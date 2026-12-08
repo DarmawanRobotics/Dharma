@@ -83,7 +83,11 @@ A scan that says nothing is never read as free:
   its session with the bridge command `remote_avoidance`, and the bridge sets the value from
   before back when the session ends
   ([dharma_bridge](../../src/dharma/system/dharma_bridge/README.md#remote-obstacle-avoidance));
-- an exception in any mux callback engages the e-stop; on shutdown it publishes zero.
+- an exception in any mux callback engages the e-stop; on shutdown it publishes zero;
+- [health](Health.md) reports a `STALE` field as an error on `state:control` but does not lower
+  its speed scale for it: the mux has already acted on the stale scan (AUTO and REMOTE with
+  `field.in_remote` stop, REMOTE without it creeps), and a health scale of 0 would hold the robot
+  up to a second after the scans are good again. A `BLIND` field still asks health for 0.
 
 ## Navigation's own guards
 
