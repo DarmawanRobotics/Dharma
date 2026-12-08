@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from importlib.metadata import entry_points
 import importlib.util
 import os
 from pathlib import Path
@@ -16,6 +15,8 @@ import yaml
 
 from dharma_bringup import bringup, launch, stack, testing, wiring
 from dharma_bringup.params import node_sections
+from dharma_bringup.product import product_defaults
+from dharma_utils.plugins import entry_points
 from dharma_utils.robot import MEASURED
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -43,13 +44,7 @@ def argument_names(description) -> list[str]:
 
 def console_entries() -> list[dict]:
     """Return the nodes() dictionary of every dharma.console entry point of the built stack."""
-    found = entry_points()
-    group = (
-        found.select(group='dharma.console')
-        if hasattr(found, 'select')
-        else found.get('dharma.console', [])
-    )
-    return [point.load()() for point in group]
+    return [point.load()() for point in entry_points('dharma.console')]
 
 
 def console_nodes() -> dict[str, list[str]]:
@@ -68,10 +63,7 @@ def sim_stack_file() -> str:
         share = Path(packages.get_package_share_directory(stack.SIM[0]))
     except LookupError:  # a robot-only workspace: the simulator checks do not apply
         pytest.skip(f'{stack.SIM[0]} is not installed: the simulator checks need it')
-    found = share / 'config' / 'stack.yaml'
-    if not found.is_file():
-        pytest.skip(f'{stack.SIM[0]} ships no config/stack.yaml: build a newer {stack.SIM[0]}')
-    return str(found)
+    return str(share / 'config' / 'stack.yaml')
 
 
 def sim_files() -> list[str]:
@@ -185,14 +177,6 @@ def test_without_dharma_sim_the_robot_checks_run_and_the_simulator_checks_skip(m
             check()
 
 
-def test_a_dharma_sim_without_its_stack_file_skips_the_simulator_checks(monkeypatch, tmp_path):
-    from ament_index_python import packages
-
-    monkeypatch.setattr(packages, 'get_package_share_directory', lambda name: str(tmp_path))
-    with pytest.raises(pytest.skip.Exception, match=r'config/stack\.yaml'):
-        sim_files()  # an older dharma_sim: its share has no config/stack.yaml
-
-
 def test_the_package_declares_the_simulator_its_tests_read():
     root = ET.parse(ROOT / 'package.xml').getroot()
     assert stack.SIM[0] in {e.text for e in root.iter('test_depend')}
@@ -240,10 +224,6 @@ def test_the_tag_check_finds_a_file_that_sets_them(tmp_path, values):
 
 def sim_docking(bringup_file: Path) -> bool:
     """Return whether sim.launch.py starts docking_node with bringup_file, as sim() resolves it."""
-    try:
-        from dharma_bringup.product import product_defaults
-    except ImportError:  # dharma_bringup before product.py
-        from dharma_bringup.bringup import product_defaults
     sim_own = {name: type(default) for name, (default, _) in launch.SIM_OWN.items()}
     shared, block = product_defaults(str(bringup_file), launch.SIM_ARGUMENTS, sim_own)
     value = {**shared, **block}.get('docking', stack.Options().docking)

@@ -57,17 +57,13 @@ def test_without_robot_odometry_the_outputs_are_the_simulators_own(tmp_path):
 
 def test_a_parameter_file_that_renames_the_simulators_outputs_names_them(tmp_path):
     # A product sim.yaml renames what the simulator publishes; the bringup follows it.
-    from dharma_sim.core.config import SimConfig
-    from dharma_utils.config import entries
-
     robot = tmp_path / 'robot.yaml'
     robot.write_text(SIMULATED_ROBOT)
-    names = {entry.name for entry in entries(SimConfig)}
     outputs = ('lio_topic', 'lio_cloud_topic', 'imu_topic')
-    renamed = {n: f'renamed/{n}' for n in outputs if n in names}  # an older dharma_sim: the IMU
+    renamed = {n: f'renamed/{n}' for n in outputs}
     sim = {'sim_robot_node': {'ros__parameters': renamed}}
     own = simulators_own(str(robot), _written(tmp_path, sim))
-    assert own == tuple(renamed.get(n, topic) for n, topic in zip(outputs, own))
+    assert own == tuple(renamed[n] for n in outputs)
     assert product_launch.sim_outputs(str(robot), sim) == own
 
 

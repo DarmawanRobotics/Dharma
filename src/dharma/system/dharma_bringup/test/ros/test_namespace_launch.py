@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from importlib import metadata
 import os
 import signal
 import subprocess
@@ -17,6 +16,7 @@ from rclpy.parameter import Parameter
 from stub_product import PRODUCT, PRODUCT_ROOT
 
 from dharma_bringup import bringup, driver, launch, stack, testing
+from dharma_utils.plugins import entry_points
 from dharma_utils.ros import compat
 
 NS = 'ns_test/r1'
@@ -49,14 +49,6 @@ def generate_launch_description():
 """
 
 
-def entry_points() -> list:
-    """Return the dharma.console entry points of the installed stack."""
-    found = metadata.entry_points()
-    if hasattr(found, 'select'):
-        return list(found.select(group='dharma.console'))
-    return list(found.get('dharma.console', []))  # Python 3.8 (Foxy)
-
-
 def configured(arguments: dict[str, dict]) -> dict[str, dict]:
     """Return node -> {parameter: value}: package files, the product's, launch arguments."""
     simulated = os.path.join(get_package_share_directory(stack.SIM[0]), 'config', 'stack.yaml')
@@ -66,7 +58,7 @@ def configured(arguments: dict[str, dict]) -> dict[str, dict]:
     estimator = launch.sim_estimator(robot, bringup.merge_files(merged))
     product.insert(1, {f'/**/{node}': section for node, section in estimator.items()})
     out = {}
-    for ep in entry_points():
+    for ep in entry_points('dharma.console'):
         info = ep.load()()
         share = get_package_share_directory(info['package'])
         files = [bringup.load_params(os.path.join(share, f)) for f in info['defaults']]
