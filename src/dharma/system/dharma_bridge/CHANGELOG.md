@@ -146,9 +146,6 @@ follow [SemVer](https://semver.org).
   read their files and fit their answers outside the lock; a session that replaced the asking
   one meanwhile gets neither their answers nor the rest of a route. A STOP that arrives
   meanwhile waits for one segment, not for a whole JPEG or route.
-
-### Changed
-
 - The camera `ffmpeg` decodes cheaply for the fallback view, without the deblocking filter and
   with the decoder's shortcuts (`-skip_loop_filter all -flags2 fast`), and scales with
   `fast_bilinear`: 42 % instead of 51 % of an A55 core per stream on the S10 Pro, for slightly
