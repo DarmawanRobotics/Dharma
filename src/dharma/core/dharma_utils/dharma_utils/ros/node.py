@@ -109,7 +109,11 @@ class DharmaNode(Node):
         return self._destroyed
 
     def create_publisher(self, *args, **kwargs):
-        """Create a publisher whose publish() is a no-op once the node is destroyed."""
+        """Create a publisher without QoS event handlers, publishing nothing once destroyed."""
+        # Two default handlers per publisher (Humble+) are waitables every executor wake-up walks;
+        # rclpy's Node.__init__ (/parameter_events) and tf2_ros broadcasters come through here too.
+        if kwargs.get('event_callbacks') is None:
+            kwargs['event_callbacks'] = compat.no_publisher_event_handlers()
         publisher = super().create_publisher(*args, **kwargs)
         return compat.wrap_publish(publisher, self._guarded_publish)
 

@@ -26,6 +26,11 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- `DharmaNode.create_publisher` gives a publisher no QoS event handlers unless `event_callbacks`
+  is given (`compat.no_publisher_event_handlers()`, new): rclpy added two to every publisher on
+  Jazzy (incompatible QoS and type), waitables that every executor wake-up walks. rclpy's
+  `/parameter_events` publisher and the tf2_ros broadcasters of `tf_out` are created through it
+  too.
 - `TfCache.edge_ages` parses the TF buffer with libyaml (`CSafeLoader`) when PyYAML has it: the
   pure-Python loader cost most of a core at 10 Hz on an ARM robot computer.
 - A TF listener keeps the newest `TF_DEPTH` (10) messages of `/tf` (was 100): one that falls

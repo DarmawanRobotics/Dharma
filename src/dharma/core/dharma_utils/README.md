@@ -173,6 +173,11 @@ makes a `MultiThreadedExecutor` wake 7,000 to 17,000 times a second once a publi
 holds the GIL and delays every other callback. `DharmaNode.create_subscription` therefore adds no
 event handlers unless `event_callbacks` is given; a plain rclpy node spun by a multi-threaded
 executor needs `event_callbacks=compat.no_event_handlers()` (`tf2_ros.TransformListener` has them).
+`DharmaNode.create_publisher` does the same for publishers
+(`compat.no_publisher_event_handlers()`): rclpy gives each publisher two handlers on Jazzy
+(incompatible QoS and type), waitables that every wake-up of any executor walks. rclpy's own
+`/parameter_events` publisher and the broadcasters of `tf_out` are created through it too; pass
+`event_callbacks` to keep handlers you want.
 
 `/tf` keeps the newest `TF_DEPTH` (10) messages: a listener that falls behind skips older
 transforms instead of working through them (tf2 interpolates between the ones it keeps).

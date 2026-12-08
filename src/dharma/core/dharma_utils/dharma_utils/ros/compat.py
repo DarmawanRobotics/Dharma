@@ -38,9 +38,9 @@ ParameterUninitializedException = getattr(
 """Raised when reading a statically typed parameter without a value (Humble+)."""
 
 try:
-    from rclpy.event_handler import SubscriptionEventCallbacks  # Iron+
+    from rclpy.event_handler import PublisherEventCallbacks, SubscriptionEventCallbacks  # Iron+
 except ImportError:  # Foxy, Humble
-    from rclpy.qos_event import SubscriptionEventCallbacks
+    from rclpy.qos_event import PublisherEventCallbacks, SubscriptionEventCallbacks
 
 try:
     from rclpy.signals import SignalHandlerOptions  # foxy: ok
@@ -157,6 +157,15 @@ def no_event_handlers() -> SubscriptionEventCallbacks:
     return SubscriptionEventCallbacks()
 
 
+def no_publisher_event_handlers() -> PublisherEventCallbacks:
+    """Return event_callbacks for create_publisher that add no QoS event handler."""
+    # Humble+ give every publisher an incompatible QoS handler (Jazzy also incompatible type):
+    # waitables that every wake-up of the executor walks. Foxy adds none that are not set.
+    if 'use_default_callbacks' in inspect.signature(PublisherEventCallbacks).parameters:
+        return PublisherEventCallbacks(use_default_callbacks=False)
+    return PublisherEventCallbacks()
+
+
 def create_timer(node, period: float, callback, *, group=None, clock=None):
     """Create a timer on clock (None: the node clock, ROS time); same call on every distro."""
     return node.create_timer(period, callback, callback_group=group, clock=clock)
@@ -249,6 +258,7 @@ __all__ = [
     'is_events_executor',
     'make_executor',
     'no_event_handlers',
+    'no_publisher_event_handlers',
     'parameter_descriptor',
     'parameter_overrides',
     'parameter_value',
