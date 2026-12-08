@@ -147,7 +147,7 @@ class LocalizationNode(DharmaNode):
         if odom_base is None:
             self.log.error('pose estimate ignored: odometry not ready')
             return
-        pose, cov, _ = initial_pose(msg)
+        pose, cov = initial_pose(msg)
         measurement = PoseEstimateSource().measure(pose, cov, self.now())
         if isinstance(measurement, str):
             self.log.error('pose estimate ignored', reason=measurement)

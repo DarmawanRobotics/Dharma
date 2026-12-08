@@ -9,7 +9,7 @@ from typing import List, Tuple
 import numpy as np
 
 from dharma_localization.core.config import TagConfig
-from dharma_localization.core.estimator import MapOdomEstimator, State
+from dharma_localization.core.estimator import MapOdomEstimator, State, floor_variances
 from dharma_localization.core.motion import MotionCounter
 from dharma_localization.core.sources.base import Measurement
 from dharma_localization.core.sources.tag import TagNoise, TagSource, map_tag_from_base
@@ -112,8 +112,7 @@ class Localizer:
 
     def assume_origin(self, now: float) -> Samples:
         """Take odom as the map: map->odom = identity, well known."""
-        cfg = self.estimator.config
-        cov = np.diag([cfg.min_sigma_xy**2] * 2 + [math.radians(cfg.min_sigma_yaw_deg) ** 2])
+        cov = np.diag(floor_variances(self.estimator.config))
         odom_base = self.estimator.odom_base
         return self.localize(Measurement(odom_base, cov, now, 'origin'), odom_base, now)
 

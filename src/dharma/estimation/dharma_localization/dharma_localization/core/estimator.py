@@ -9,7 +9,7 @@ import math
 import numpy as np
 
 from dharma_localization.core.config import EstimatorConfig
-from dharma_localization.core.sources.base import Measurement
+from dharma_localization.core.sources.base import Measurement, symmetric
 from dharma_utils.math import Pose2D, angle_diff, chi2_threshold, wrap_angle
 
 DOF = 3
@@ -49,15 +49,16 @@ def jacobian(map_odom: Pose2D, odom_base: Pose2D) -> np.ndarray:
     return np.array([[1.0, 0.0, -arm_y], [0.0, 1.0, arm_x], [0.0, 0.0, 1.0]])
 
 
+def floor_variances(config: EstimatorConfig) -> np.ndarray:
+    """Return the smallest variances (x, y, yaw) of the robot pose the estimator keeps."""
+    xy, yaw = config.min_sigma_xy**2, math.radians(config.min_sigma_yaw_deg) ** 2
+    return np.array([xy, xy, yaw])
+
+
 def base_to_state(map_odom: Pose2D, odom_base: Pose2D, cov_base: np.ndarray) -> np.ndarray:
     """Map a covariance of map->base onto the map->odom state (inverse of H P H^T)."""
     h_inv = np.linalg.inv(jacobian(map_odom, odom_base))
     return h_inv @ np.asarray(cov_base, dtype=float) @ h_inv.T
-
-
-def symmetric(m: np.ndarray) -> np.ndarray:
-    """Return the symmetric part of a matrix (removes rounding asymmetry)."""
-    return 0.5 * (m + m.T)
 
 
 class MapOdomEstimator:
@@ -130,10 +131,11 @@ class MapOdomEstimator:
         p, r = self.covariance, measurement.covariance
         s = h @ p @ h.T + r
         distance2 = float(nu @ np.linalg.solve(s, nu))
+        gate = self.gate() if gated else math.inf
         result = Update(
-            distance2 <= self.gate() or not gated,
+            not gated or distance2 <= gate,
             distance2,
-            self.gate() if gated else math.inf,
+            gate,
             Pose2D(float(nu[0]), float(nu[1]), float(nu[2])),
         )
         if not result.accepted:
@@ -176,10 +178,6 @@ class MapOdomEstimator:
 
     def _apply_floor(self):
         """Keep the robot pose covariance above the configured minimum (no overconfidence)."""
-        cfg = self.config
         cov = self.base_covariance()
-        floor = np.array(
-            [cfg.min_sigma_xy**2, cfg.min_sigma_xy**2, math.radians(cfg.min_sigma_yaw_deg) ** 2]
-        )
-        cov = cov + np.diag(np.maximum(0.0, floor - np.diag(cov)))
+        cov = cov + np.diag(np.maximum(0.0, floor_variances(self.config) - np.diag(cov)))
         self.covariance = symmetric(base_to_state(self.map_odom, self.odom_base, cov))

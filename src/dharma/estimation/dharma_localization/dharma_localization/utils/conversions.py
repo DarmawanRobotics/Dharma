@@ -22,7 +22,6 @@ from dharma_utils.ros.convert import (
 from dharma_utils.ros.time import to_sec
 
 PLANAR = [0, 1, 5]
-STATIC_QOS = LATCHED  # /tf_static
 
 
 def status_msg(status: Status, stamp, frame: str) -> LocalizationStatus:
@@ -51,10 +50,10 @@ def pose_msg(pose: Pose2D, cov3: np.ndarray, stamp, frame: str) -> PoseWithCovar
     return msg
 
 
-def initial_pose(msg: PoseWithCovarianceStamped) -> tuple[Pose2D, np.ndarray, float]:
-    """Return (pose, 3x3 covariance, stamp) of an RViz 2D Pose Estimate."""
+def initial_pose(msg: PoseWithCovarianceStamped) -> tuple[Pose2D, np.ndarray]:
+    """Return (pose, 3x3 covariance) of an RViz 2D Pose Estimate."""
     cov6 = np.asarray(msg.pose.covariance, dtype=float).reshape(6, 6)
-    return pose_to_pose2d(msg.pose.pose), cov6[np.ix_(PLANAR, PLANAR)], to_sec(msg.header.stamp)
+    return pose_to_pose2d(msg.pose.pose), cov6[np.ix_(PLANAR, PLANAR)]
 
 
 def imu_vectors(msg, rotation: np.ndarray) -> tuple[float, np.ndarray, np.ndarray]:
@@ -88,7 +87,7 @@ class StaticTransforms:
 
     def __init__(self, node):
         self.node = node
-        self.publisher = node.create_publisher(TFMessage, '/tf_static', STATIC_QOS)
+        self.publisher = node.create_publisher(TFMessage, '/tf_static', LATCHED)
 
     def send(self, transforms: list[tuple[np.ndarray, str, str]]):
         """Publish (matrix, parent, child) transforms as the complete static set."""

@@ -10,6 +10,11 @@ import numpy as np
 from dharma_utils.math import Pose2D
 
 
+def symmetric(m: np.ndarray) -> np.ndarray:
+    """Return the symmetric part of a matrix (removes rounding asymmetry)."""
+    return 0.5 * (m + m.T)
+
+
 @dataclass(frozen=True)
 class Measurement:
     """map->base observed at stamp (s); covariance 3x3 over (x, y, yaw) in map axes."""
@@ -21,7 +26,7 @@ class Measurement:
 
     def __post_init__(self):
         cov = np.array(self.covariance, dtype=float).reshape(3, 3)
-        object.__setattr__(self, 'covariance', 0.5 * (cov + cov.T))
+        object.__setattr__(self, 'covariance', symmetric(cov))
 
 
 class Source(ABC):

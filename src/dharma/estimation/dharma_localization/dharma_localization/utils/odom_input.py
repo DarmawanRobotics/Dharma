@@ -14,9 +14,9 @@ from dharma_localization.core.tags import describe
 from dharma_localization.utils.conversions import StaticTransforms, imu_vectors
 from dharma_utils.config import ConfigError
 from dharma_utils.math import make_transform
+from dharma_utils.robot import ODOMETRY_MODES
 from dharma_utils.ros import SENSOR
 
-MODES = ('bridge', 'tf', 'topic')
 BRIDGE_FRAMES = ('lio_odom_frame', 'lio_body_frame', 'imu_frame')  # mode bridge needs all three
 STALE_PERIODS = 5  # mode topic: odometry older than this many robot.odometry.rate_hz periods
 STALE_SEC = 1.0  # mode topic: the age limit when robot.odometry.rate_hz is 0
@@ -242,5 +242,6 @@ def odom_input(node, group) -> BridgeInput | TfInput:
     if mode == 'topic':
         return TopicInput(node, group)
     if mode != 'bridge':
-        raise ConfigError([f'robot.odometry.mode: {mode!r} is not supported, use {MODES}'])
+        supported = f'use {ODOMETRY_MODES}'
+        raise ConfigError([f'robot.odometry.mode: {mode!r} is not supported, {supported}'])
     return BridgeInput(node, group)
