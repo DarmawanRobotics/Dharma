@@ -11,6 +11,12 @@ follow [SemVer](https://semver.org).
   the removed `docs/README.md`.
 - The short `docs/README.md` is removed: it repeated this README, whose header no longer links it.
 
+### Fixed
+
+- A handshake that arrives after the live session went silent now reports that
+  session's timeout. Before, the end was lost: no zero command was sent, the running commands
+  were not reset and "session ended" was never logged.
+
 ## [0.3.0] - 2026-12-07
 
 ### Fixed

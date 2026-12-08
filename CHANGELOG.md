@@ -136,6 +136,9 @@ versions follow [SemVer](https://semver.org).
 
 ### Fixed
 
+- Bridge: a handshake that arrives after the live session went silent now reports that
+  session's timeout. Before, the end was lost: no zero command was sent, the running commands
+  were not reset and "session ended" was never logged.
 - Parameter examples in the manual, the guide (Health) and the dharma_navigation README key their
   node sections `/**/<node>`, as the stack's files do, so they reach the node under any namespace.
 - Manual and guide match the fiducial code: the ArUco detector's tag frames (an AprilTag gets the

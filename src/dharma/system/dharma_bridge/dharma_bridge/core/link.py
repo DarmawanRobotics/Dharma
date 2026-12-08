@@ -202,7 +202,11 @@ class Link:
         if apci.version != VERSION:
             self._reject(apci.session, address, Reject.VERSION)
             return [Refused(address, 'version')]
-        self.tick(now)
+        ended = self.tick(now)  # a silent live session ends here: the node sees it end
+        return ended + self._answer(data, apci, address, now)
+
+    def _answer(self, data: bytes, apci: Apci, address: tuple, now: float) -> list:
+        """Answer a STARTDT act of this version: a waiting channel, or a refusal."""
         known = self.waiting.get((address, apci.session))
         if known is not None and known.request == data:
             self._outbox.append((known.reply, address))  # the same request: the same answer

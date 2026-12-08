@@ -179,6 +179,15 @@ def test_session_times_out_after_three_seconds(link):
     assert link.live is None
 
 
+def test_a_handshake_after_a_silent_session_reports_its_timeout(link):
+    """The handshake expires the silent session: its end must reach the node (zero, reset)."""
+    connect(link)
+    other = Handheld(KEY, OTHER)
+    assert link.receive(other.startdt(), OTHER, 3.01) == [Ended('pad', 'timeout')]
+    assert link.live is None
+    assert link.tick(3.02) == []  # reported once
+
+
 def test_stopdt_ends_the_session(link):
     pad = connect(link)
     assert link.receive(pad.stop(), PAD, 0.5) == [Ended('pad', 'stop')]
