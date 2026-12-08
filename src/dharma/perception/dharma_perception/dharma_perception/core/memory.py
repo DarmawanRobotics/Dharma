@@ -9,7 +9,6 @@ import numpy as np
 
 from dharma_utils.math import Pose2D
 
-
 # cell key packing: row * _SPAN + (column mod _SPAN), exact for |row|, |column| < 2**31
 _SPAN = 1 << 32
 

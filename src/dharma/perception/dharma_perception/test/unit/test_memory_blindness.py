@@ -100,7 +100,6 @@ def test_blind_when_a_region_is_covered():
     assert not check_blind(covered, 100, regions=4, min_region_points=0).blind
 
 
-
 @pytest.mark.parametrize('pose', [Pose2D(-1.0, 0.5, 0.8), Pose2D(-123.4, 56.7, -2.1)])
 def test_memory_cells_are_those_of_a_row_unique(pose):
     """The packed cell keys give the cells, heights and order np.unique(axis=0) gave."""
