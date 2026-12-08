@@ -160,7 +160,10 @@ def test_goes_aligns_runs_the_program_and_undocks(ros):
         assert wait_for(lambda: docking.io.site is not None and docking.io.pose is not None, 5.0)
         reply = call(spinner, node, Trigger, 'docking/dock')
         assert reply.success and reply.message.startswith('docking started: going'), reply
-        assert wait_for(lambda: status.last.state == S.PROGRAM, 30.0), status.last
+        # the first docking/status may still be on its way when the call returns
+        assert wait_for(
+            lambda: status.last is not None and status.last.state == S.PROGRAM, 30.0
+        ), status.last
         program = time.monotonic()
         assert wait_for(lambda: status.last.state == S.DOCKED, 20.0), status.last
         last = status.last

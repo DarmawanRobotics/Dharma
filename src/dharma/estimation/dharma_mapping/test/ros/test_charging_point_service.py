@@ -45,7 +45,9 @@ def test_marked_point_is_written_and_published(make_rig):  # noqa: F811
     with open(os.path.join(root, 'charging_point.json'), encoding='utf-8') as f:
         data = json.load(f)
     assert (data['x'], data['y'], data['yaw'], data['frame']) == (1.5, -0.25, 1.0, 'map')
-    assert wait_for(lambda: rig.status.last.has_charging_point, 3.0)
+    assert wait_for(
+        lambda: rig.status.last is not None and rig.status.last.has_charging_point, 3.0
+    )
     last = rig.status.last
     assert (last.charging_x, last.charging_y, last.charging_yaw) == (1.5, -0.25, 1.0)
     os.remove(os.path.join(root, 'charging_point.json'))  # followed like tags.json
