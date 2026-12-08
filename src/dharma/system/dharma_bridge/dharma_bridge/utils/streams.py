@@ -125,7 +125,7 @@ class Streams:
             self._subscription = None
 
     def _on_cloud(self, msg: PointCloud2):
-        """Send the cloud as a scan when lidar.hz allows one; the others are dropped unread."""
+        """Send the cloud as a scan when lidar.hz allows one; rclpy converts every cloud anyway."""
         now = time.monotonic()
         if now < self._scan_due:
             return

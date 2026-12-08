@@ -160,7 +160,8 @@ CPU: WebRTC costs the robot computer nothing, the app reads MediaMTX on the came
 runs, `ffmpeg` decodes the camera's H.264 and encodes JPEGs, niced (10) on the CPUs the bridge
 may use: lower `video.jpeg_max_fps` or `video.jpeg_width` where the CPU is short. A lidar scan
 reads only the points it may keep (four candidates per point sent) from the cloud's buffer,
-without copying it; clouds that come faster than `lidar.hz` are dropped unread.
+without copying it. While the bridge subscribes, rclpy still takes and converts every cloud (on
+the S10 2.4 MB, 10 times a second): `lidar.hz` limits the scans built and sent, not that cost.
 
 ## Driving
 
