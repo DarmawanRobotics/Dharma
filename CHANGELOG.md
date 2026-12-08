@@ -30,9 +30,9 @@ versions follow [SemVer](https://semver.org).
   when the session ends.
 - dharma_bridge `rename_route {file, to}`: the handheld renames a route of the active site
   (`renamed <file> to <new file>`, `data: {file}`); it never replaces a file, not even one made
-  while it runs. The route being recorded and the loaded route keep their names; the bridge
-  reads the loaded route from the path loader's remember file, which the new parameter
-  `commands.loaded_route_file` names (`~/.dharma/last_route`).
+  while it runs. The route being recorded, the loaded route and a route still being loaded keep
+  their names; the bridge reads the loaded route from the path loader's remember file, which the
+  new parameter `commands.loaded_route_file` names (`~/.dharma/last_route`).
 
 ### Changed
 

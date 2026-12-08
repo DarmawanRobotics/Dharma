@@ -135,8 +135,8 @@ def test_remembered_route(tmp_path, monkeypatch):
     memory.write_text(f'{tmp_path / "link" / "a.csv"}\n')  # what the path loader wrote
     monkeypatch.setenv('HOME', str(tmp_path))
     assert remembered_route('~/.dharma/last_route') == os.path.realpath(route)
-    for text in (b'\n', b'\xff\xfe'):
+    for text in (b'\n', b'\xff\xfe', b'\x00', b'/sites/yard/routes/a\x00.csv\n'):
         memory.write_bytes(text)
-        assert remembered_route(str(memory)) is None
+        assert remembered_route(str(memory)) is None  # a NUL: realpath raised ValueError
     assert remembered_route(str(tmp_path / 'none')) is None
     assert remembered_route('') is None

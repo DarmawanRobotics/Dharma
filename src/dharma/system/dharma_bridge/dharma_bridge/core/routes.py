@@ -107,9 +107,9 @@ def remembered_route(path: str) -> str | None:
     try:
         with open(expand(path), encoding='utf-8') as f:
             text = f.read().strip()
-    except (OSError, ValueError):  # no file yet, unreadable, not text: no route known
+        return os.path.realpath(expand(text)) if text else None
+    except (OSError, ValueError):  # no file yet, unreadable, not text, a NUL: no route known
         return None
-    return os.path.realpath(expand(text)) if text else None
 
 
 def route_file(name) -> str | None:

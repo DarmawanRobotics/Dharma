@@ -261,15 +261,18 @@ loader.
   (`to must be a route name: 1-48 of a-z, 0-9, _ and -, first a-z or 0-9`), the same name
   (`<file> already has that name`), no active site, `no route <file> in <site>`,
   `<new file> already exists` (a file or a folder), and a route in use, as `file` or as the new
-  name: the route being recorded (`<file> is being recorded: stop the recording first`) and the
-  loaded route (`<file> is the loaded route: load another route first`). A rename that fails
-  answers `<file> could not be renamed`; the reason goes to the log.
+  name: the route being recorded (`<file> is being recorded: stop the recording first`), the
+  loaded route (`<file> is the loaded route: load another route first`) and a route that a
+  `load_route` of this bridge is loading (`<file> is being loaded: wait for the load to finish`).
+  A rename that fails answers `<file> could not be renamed`; the reason goes to the log.
 - The loaded route keeps its name whether navigation drives it or not, and no other route takes
   its name: the path loader loads the route of that name again at its next start. No topic
   names it, so the bridge reads the file in which the path loader remembers it,
   `commands.loaded_route_file` (the path loader's `remember_file`, `~/.dharma/last_route`: the
-  bridge must run as the same user); without that file, the route the bridge loaded last in
-  this site.
+  bridge must run as the same user); without that file, or when it holds no path, the route the
+  bridge loaded last in this site. The path loader names a route there only once it has read and
+  processed it, so from `load_route` until its answer, or `commands.call_timeout_sec` without
+  one, the route counts as being loaded.
 - The route being recorded is the file that the answer of `route/start` names
   (`recording <path>`), so only a recording this bridge started is known; while one runs whose
   answer named no file, every route is refused. No route takes its name either: the recorder
