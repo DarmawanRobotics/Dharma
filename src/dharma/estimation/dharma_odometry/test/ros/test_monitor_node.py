@@ -64,12 +64,13 @@ class Rig:
         ):
             self.spin(0.05)
 
-    def odom(self, x: float, yaw: float = 0.0, dt: float = 0.1):
+    def odom(self, x: float, yaw: float = 0.0, dt: float = 0.1, vx: float = 0.0):
         self.t += dt
         msg = Odometry()
         msg.header.stamp.sec = int(self.t)
         msg.header.stamp.nanosec = round((self.t % 1.0) * 1e9) % 1_000_000_000
         msg.pose.pose.position.x = x
+        msg.twist.twist.linear.x = vx
         msg.pose.pose.orientation.z = math.sin(yaw / 2.0)
         msg.pose.pose.orientation.w = math.cos(yaw / 2.0)
         self.pub.publish(msg)
@@ -89,10 +90,18 @@ class Rig:
         self.node.destroy_node()
 
 
+def readers(node, topic: str) -> int:
+    """Return the subscriptions of node on topic."""
+    return sum((getattr(s, 'topic_name', None) or s.topic) == topic for s in node.subscriptions)
+
+
 def test_status_is_typed_and_restart_needs_gap_and_origin():
     compat.init()
     rig = Rig('monitor_restart')
     try:
+        assert (
+            readers(rig.node, '/Odometry') == readers(rig.node, '/monitor_restart/leg_odom') == 1
+        )
         rig.wait_matched()
         rig.spin(0.3)
         assert rig.status.last.state == OdometryStatus.INITIALIZING
@@ -107,6 +116,25 @@ def test_status_is_typed_and_restart_needs_gap_and_origin():
         assert rig.restarts.wait(1, timeout=2.0)
         assert rig.status.last.state == OdometryStatus.LOST
         assert rig.status.last.message.startswith('restarted')
+    finally:
+        rig.close()
+        compat.try_shutdown()
+
+
+def test_one_topic_for_the_estimator_and_the_robot_is_read_once():
+    """The S10: both topics name the robot odometry; one reader feeds the pose and speed checks."""
+    compat.init()
+    rig = Rig('monitor_same', extra=(Parameter('leg_odom_topic', value='Odometry'),))
+    try:
+        assert readers(rig.node, '/Odometry') == 1 and len(list(rig.node.subscriptions)) == 1
+        rig.wait_matched()
+        for k in range(10):  # the poses move at 0.5 m/s, the twist says 1 m/s
+            rig.odom(x=0.05 * k, vx=1.0)
+        last = rig.status.last
+        assert last.state == OdometryStatus.DEGRADED and 0.3 < last.speed < 0.7
+        assert 'robot 1.00 m/s' in last.message  # the twist of the same messages
+        rig.spin(1.0)  # stale_sec 0.5 without odometry
+        assert rig.status.last.state == OdometryStatus.LOST
     finally:
         rig.close()
         compat.try_shutdown()

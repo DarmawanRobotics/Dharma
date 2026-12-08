@@ -88,7 +88,9 @@ robot file and the estimator preset, which the bringup hands to the nodes.
 - **Speed test.** `r = v_lio − v_leg` (planar speeds), `χ² = r² / (σ_lio² + σ_leg²)`, one-sided
   CUSUM `s = max(0, s + χ² − κ)`, alarm while `s > h`. σ are the sensor standard deviations
   (`speed.sigma_*`), κ and h `speed.cusum_drift` / `speed.cusum_threshold`; no per-robot speed
-  thresholds. Off without `leg_odom_topic` or while it is silent.
+  thresholds. Off without `leg_odom_topic` or while it is silent. When `odom_topic` and
+  `leg_odom_topic` resolve to one topic (the S10's own odometry), one subscription feeds both
+  checks, the pose first.
 - **Tilt.** While the IMU is still, `tilt` is the roll / pitch of the body in odom. The gravity
   measured by the IMU, rotated into odom, gives the tilt of odom itself: above `tilt.max_deg`
   the estimator started tilted and z drifts with distance. A robot standing on a ramp tilts its

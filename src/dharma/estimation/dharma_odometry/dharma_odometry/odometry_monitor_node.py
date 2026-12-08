@@ -24,7 +24,7 @@ from dharma_odometry.core.trip import TripMeter, TripTotals
 from dharma_odometry.imu_axes import ImuAxes
 from dharma_utils.io import read_json, write_json_atomic
 from dharma_utils.io.paths import expand
-from dharma_utils.ros import EVENTS, SENSOR, DharmaNode, run
+from dharma_utils.ros import EVENTS, SENSOR, DharmaNode, compat, run
 from dharma_utils.ros.time import to_sec
 
 UNSET = 'odom_topic is not set: no odometry to watch'
@@ -53,11 +53,14 @@ class OdometryMonitorNode(DharmaNode):
         c = self.config
         self.status_pub = self.latched(OdometryStatus, 'odometry/status')
         self.restart_pub = self.create_publisher(Empty, 'odometry/restarted', EVENTS)
+        names = [compat.resolve_topic_name(self, t) for t in (c.odom_topic, c.leg_odom_topic) if t]
+        same = len(names) == 2 and names[0] == names[1]  # one reader for both (the S10)
         if c.odom_topic:
-            self.create_subscription(Odometry, c.odom_topic, self.on_odometry, 20)
+            on_odometry = self.on_both if same else self.on_odometry
+            self.create_subscription(Odometry, c.odom_topic, on_odometry, 20)
         else:
             self.log.error(f'{UNSET}: set it to the estimator odometry topic')
-        if c.leg_odom_topic:
+        if c.leg_odom_topic and not same:
             self.create_subscription(Odometry, c.leg_odom_topic, self.on_leg_odometry, 20)
         if c.imu_topic:
             self.create_subscription(Imu, c.imu_topic, self.on_imu, SENSOR)
@@ -101,6 +104,11 @@ class OdometryMonitorNode(DharmaNode):
         """Feed the robot's own planar speed (twist in the base frame)."""
         v = msg.twist.twist.linear
         self.monitor.on_leg(time.monotonic(), v.x, v.y)
+
+    def on_both(self, msg: Odometry):
+        """Odometry that is the estimator's and the robot's alike: its pose, then its speed."""
+        self.on_odometry(msg)
+        self.on_leg_odometry(msg)
 
     def on_odometry(self, msg: Odometry):
         """Check every estimator pose for jumps and restarts."""
