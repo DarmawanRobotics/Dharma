@@ -106,3 +106,10 @@ def test_step_with_its_own_judgement():
     chain = Chain(Clients(node), [Step(object, 'a', None, judge=judge)], 1, 0)
     node.clients['a'].futures[-1].value = SimpleNamespace(value=0)
     assert chain.poll(0.1)[:2] == (False, 'value 0')
+
+
+def test_chain_tells_whether_a_call_went_out():
+    node = Node(a=False)
+    assert not Chain(Clients(node), [Step(object, 'a', None)], 1, 0).sent
+    optional = Step(object, 'a', None, required=False)
+    assert Chain(Clients(node), [optional, Step(object, 'b', None)], 1, 0).sent

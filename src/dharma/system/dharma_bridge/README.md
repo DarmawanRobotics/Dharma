@@ -283,6 +283,15 @@ loader.
   start. No topic names it, so the bridge reads the file in which the path loader remembers it,
   `commands.loaded_route_file` (the path loader's `remember_file`, `~/.dharma/last_route`: the
   bridge must run as the same user); without that file, the route the bridge loaded last.
+- The path loader names a route in that file only once it has loaded it, so a route that a
+  `load_route` of this bridge is loading is refused as well:
+  `<file> is being loaded: wait for load_route` until the call answers. After a call that got
+  no answer (`navigation/load_path did not answer`, or its session ended first) the path loader
+  may still load and remember the route, so it stays refused,
+  `<file> may still be loading: load another route first`, until a later `load_route` has
+  loaded a route (the path loader answers its calls in turn). A call that never went out
+  (`navigation/load_path is not available`) refuses nothing; a load that another client started
+  is not known.
 - The route being recorded is the file that the answer of `route/start` names
   (`recording <path>`), so only a recording this bridge started is known; while one runs whose
   answer named no file, every route is refused. A recording started elsewhere, or before the

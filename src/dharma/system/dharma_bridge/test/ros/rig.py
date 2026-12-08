@@ -288,7 +288,9 @@ class FakeNavigation:
 class FakeRoutes:
     """Route recorder, path loader and site status as the bridge sees them."""
 
-    def __init__(self, rig: Rig, tmp_path, site: str = 'yard', remember: bool = True):
+    def __init__(
+        self, rig: Rig, tmp_path, site: str = 'yard', remember: bool = True, loader: bool = True
+    ):
         from std_msgs.msg import String
         from std_srvs.srv import Trigger
 
@@ -310,7 +312,8 @@ class FakeRoutes:
             h.create_service(Trigger, 'route/start', self._on_start)
             h.create_service(Trigger, 'route/stop', self._on_stop)
             h.create_service(MarkStopPoint, 'route/mark_stop_point', self._on_mark)
-            h.create_service(LoadPath, 'navigation/load_path', self._on_load)
+            if loader:  # else no path loader, or the test's own
+                h.create_service(LoadPath, 'navigation/load_path', self._on_load)
         self.site(site)
 
     def site(self, name: str):

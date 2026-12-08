@@ -57,6 +57,7 @@ class Chain:
         self._clients, self._steps, self._timeout = clients, list(steps), timeout
         self._call: Call | None = None
         self._result = None
+        self.sent = False  # a call went out (none to a service that was not available)
         self._start(now)
 
     def poll(self, now: float):
@@ -75,6 +76,7 @@ class Chain:
                 step.srv_type, step.name, step.request, self._timeout, now
             )
             if self._call is not None:
+                self.sent = True
                 return
             self._steps.pop(0)
             if step.required:

@@ -64,7 +64,11 @@ follow [SemVer](https://semver.org).
   whether navigation drives it or not. The loaded route is the one the path loader remembers in
   the file that the new parameter `commands.loaded_route_file` names (default
   `~/.dharma/last_route`, the path loader's `remember_file`), else the route the bridge loaded
-  last. It is always in the welcome's `commands`, like the other route commands.
+  last. The path loader writes that file only once a route is loaded, so a route that this
+  bridge's `load_route` is loading is refused too (`<file> is being loaded: wait for load_route`)
+  and, after a call that got no answer, until a later `load_route` has loaded a route
+  (`<file> may still be loading: load another route first`). It is always in the welcome's
+  `commands`, like the other route commands.
 
 ### Fixed
 

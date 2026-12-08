@@ -1,4 +1,4 @@
-"""Routes of the active site on disk: names, the list, one route's points, deleting one."""
+"""Routes of the active site on disk: names, the list, points, deleting one, loads running."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import pytest
 from dharma_bridge.core.elements import encode_json
 from dharma_bridge.core.routes import (
     DELETED,
+    LoadCalls,
     RouteError,
     RouteTooLargeError,
     delete_route,
@@ -208,3 +209,53 @@ def test_remembered_route(tmp_path, monkeypatch):
         assert remembered_route(str(memory)) is None
     assert remembered_route(str(tmp_path / 'none')) is None
     assert remembered_route('') is None
+
+
+LOADING = 'a.csv is being loaded: wait for load_route'
+UNANSWERED = 'a.csv may still be loading: load another route first'
+
+
+def test_load_calls_refuse_a_route_while_a_call_loads_it():
+    loads = LoadCalls()
+    one, two = loads.begin('/r/a.csv'), loads.begin('/r/a.csv')
+    assert loads.refusal('/r/a.csv', 'a.csv') == LOADING
+    assert loads.refusal('/r/b.csv', 'b.csv') is None
+    loads.end(one, ok=False, answered=True)  # refused by the path loader: two still runs
+    assert loads.refusal('/r/a.csv', 'a.csv') == LOADING
+    loads.end(two, ok=True, answered=True)  # loaded: the remember file names it from now on
+    assert loads.refusal('/r/a.csv', 'a.csv') is None
+
+
+def test_load_calls_keep_an_unanswered_call_until_a_later_call_loads():
+    loads = LoadCalls()
+    call = loads.begin('/r/a.csv')
+    loads.end(call, ok=False, answered=False)  # timed out: the path loader may go on with it
+    assert loads.refusal('/r/a.csv', 'a.csv') == UNANSWERED
+    failed, loaded = loads.begin('/r/b.csv'), loads.begin('/r/c.csv')
+    loads.end(failed, ok=False, answered=True)  # a failed load leaves the route unknown
+    assert loads.refusal('/r/a.csv', 'a.csv') == UNANSWERED
+    loads.end(loaded, ok=True, answered=True)  # answered in turn: the path loader is past a
+    assert loads.refusal('/r/a.csv', 'a.csv') is None
+
+
+def test_load_calls_a_load_ends_no_unanswered_call_sent_after_it():
+    loads = LoadCalls()
+    first, second = loads.begin('/r/b.csv'), loads.begin('/r/a.csv')
+    loads.end(second, ok=False, answered=False)
+    loads.end(first, ok=True, answered=True)
+    assert loads.refusal('/r/a.csv', 'a.csv') == UNANSWERED
+
+
+def test_load_calls_forget_a_call_that_never_went_out():
+    loads = LoadCalls()
+    call = loads.begin('/r/a.csv')
+    loads.forget(call)
+    loads.end(call, ok=False, answered=False)  # its chain still ends, without an answer
+    assert loads.refusal('/r/a.csv', 'a.csv') is None
+
+
+def test_load_calls_abandoned_with_the_session_stay_unanswered():
+    loads = LoadCalls()
+    loads.begin('/r/a.csv')
+    loads.abandon()  # the session ended: its chains, and their answers, are dropped
+    assert loads.refusal('/r/a.csv', 'a.csv') == UNANSWERED

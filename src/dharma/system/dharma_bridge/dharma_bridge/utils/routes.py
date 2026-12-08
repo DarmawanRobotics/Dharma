@@ -10,6 +10,7 @@ from std_srvs.srv import Trigger
 
 from dharma_bridge.core.routes import (
     DELETED,
+    LoadCalls,
     RouteError,
     RouteTooLargeError,
     delete_route,
@@ -50,6 +51,7 @@ class Routes:
         self.recording = False  # the recorder has no status topic: tracked here
         self.recorded: str | None = None  # the file of that recording, from route/start's answer
         self.loaded = ('', '')  # (site, file) of the bridge's last load_route
+        self.loads = LoadCalls()  # its load_route calls that the path loader may still work on
         self.points: list | None = None  # the loaded route, (x, y, dwell)
         self._frames = FrameCounter()
         guard = node.guarded
@@ -157,18 +159,22 @@ class Routes:
     def _load(self, command, now: float):
         file = command.args.get('file')
         refusal = file_refusal(file)
-        if refusal is not None or self._routes_dir() is None:
+        directory = self._routes_dir()
+        if refusal is not None or directory is None:
             self._commands.finish(command.id, False, refusal or NO_SITE)
             return
         site = self.site
+        call = self.loads.begin(os.path.realpath(os.path.join(directory, file)))
 
-        def done(ok: bool, _response):
+        def done(ok: bool, response):
+            self.loads.end(call, ok, answered=response is not None)
             if ok:
                 self.loaded = (site, file)
 
         request = LoadPath.Request(path=site_path(site, file))
         step = Step(LoadPath, 'navigation/load_path', request)
-        self._commands.chain(command.id, [step], now, {'file': file}, done=done)
+        if not self._commands.chain(command.id, [step], now, {'file': file}, done=done).sent:
+            self.loads.forget(call)  # navigation/load_path is not available
 
     def _get(self, command, now: float):
         if not self.send_route(Cause.REQUEST):
@@ -198,14 +204,15 @@ class Routes:
         self._commands.finish(command.id, True, f'deleted {file}', {'file': file})
 
     def _in_use(self, directory: str, file: str) -> str | None:
-        """Return why the route may not be deleted now (recorded or loaded), or None."""
+        """Return why the route may not be deleted now (recorded, loaded or loading), or None."""
         if self.recording and self.recorded is None:
             return 'a route is being recorded: stop the recording first'
         if self.recording and file == self.recorded:
             return f'{file} is being recorded: stop the recording first'
-        if os.path.realpath(os.path.join(directory, file)) == self._loaded_path(directory):
+        path = os.path.realpath(os.path.join(directory, file))
+        if path == self._loaded_path(directory):
             return f'{file} is the loaded route: load another route first'
-        return None
+        return self.loads.refusal(path, file)  # the path loader remembers it only once loaded
 
     def _loaded_path(self, directory: str) -> str | None:
         """Return the real path of the loaded route, or None when the bridge cannot tell."""
