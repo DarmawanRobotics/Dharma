@@ -88,11 +88,16 @@ class TelemetryConfig:
 
 @dataclass(frozen=True)
 class CommandConfig:
-    """Named commands: where routes live, the follower and call timeouts."""
+    """Named commands: where routes live, the follower, the mux and call timeouts."""
 
     sites_dir: str = param(SITES_DIR, live=False, doc='one directory per site (routes)')
     follower_node: str = param(
         'path_follower_node', live=False, doc='node whose speed.cruise nav_speed sets'
+    )
+    mux_node: str = param(
+        'control_mux_node',
+        live=False,
+        doc='control mux whose field.in_remote remote_avoidance sets',
     )
     call_timeout_sec: float = param(
         2.0, min=0.1, max=60.0, unit='s', live=False, doc='a service answer is awaited this long'

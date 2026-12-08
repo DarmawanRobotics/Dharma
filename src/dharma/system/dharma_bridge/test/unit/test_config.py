@@ -24,6 +24,7 @@ def test_defaults():
     assert config.drive.source == 'handheld' and config.drive.joy_timeout_sec == 0.3
     assert config.drive.preempt_sources == ()
     assert config.telemetry.state_hz == 10.0
+    assert config.commands.mux_node == 'control_mux_node'
     assert config.commands.call_timeout_sec == 2.0
     assert config.commands.long_call_timeout_sec == 65.0
     assert config.commands.robot_commands == ()

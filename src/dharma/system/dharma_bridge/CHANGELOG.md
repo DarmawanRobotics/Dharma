@@ -28,6 +28,16 @@ follow [SemVer](https://semver.org).
   0.05 m, left out as perception's self filter does: no wheels or LiDAR guards in the app). New parameters `video.*` and `lidar.*`; a new session wants nothing until it asks.
   The camera frames need `ffmpeg` on the robot computer; the package now depends on
   `python3-numpy`.
+- REMOTE obstacle avoidance per session: the new command `remote_avoidance {on}` reads
+  `field.in_remote` of the control mux (`<commands.mux_node>/get_parameters`), sets it
+  (`set_parameters`) and answers `remote obstacle avoidance on` or `off` with `data: {on}`. An
+  `on` that is not `true` or `false` is refused before any call
+  (`remote_avoidance needs args.on (true or false)`); a missing mux, no answer or a refused set
+  is negative. It is always in the welcome's `commands` and, like the other commands, needs a
+  fresh `control/status`. Switching off is logged at WARN. When the session ends or the node
+  stops, the bridge sets the value from before the session's first change back (fire and
+  forget) and logs `remote obstacle avoidance restored`; a session that changed nothing changes
+  nothing. The new parameter `commands.mux_node` (default `control_mux_node`) names the mux.
 
 ### Fixed
 

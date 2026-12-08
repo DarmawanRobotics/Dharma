@@ -13,9 +13,9 @@ DharmaController app, as one remote source of the control mux.**
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 [Node](#node) · [Session](#session) · [Streams](#streams) · [Driving](#driving) ·
-[Navigation](#navigation) · [Routes](#routes) · [Localization](#localization) ·
-[Robot commands](#robot-commands) · [E-stop](#e-stop) · [Security](#security) ·
-[Parameters](#parameters) · [Launch](#launch) · [Build](#build)
+[REMOTE avoidance](#remote-obstacle-avoidance) · [Navigation](#navigation) · [Routes](#routes) ·
+[Localization](#localization) · [Robot commands](#robot-commands) · [E-stop](#e-stop) ·
+[Security](#security) · [Parameters](#parameters) · [Launch](#launch) · [Build](#build)
 
 </div>
 
@@ -44,6 +44,7 @@ the lidar scan while the session wants them ([Streams](#streams)).
 | `control/estop/engage`                                      | `std_srvs/Trigger`                         | when the request is not confirmed in 0.2 s (client)   |
 | `control/estop/release`                                     | `std_srvs/Trigger`                         | `estop_release`, own e-stop only (client)             |
 | `control/set_mode`                                          | `dharma_interfaces/SetMode`                | `set_mode` (client)                                   |
+| `<commands.mux_node>/get_parameters`, `set_parameters`      | `rcl_interfaces`                           | `remote_avoidance`, `field.in_remote` only (client)   |
 | `navigation/start`, `stop`, `pause`, `resume`               | `std_srvs/Trigger`                         | `nav_*`; `pause` also before entering REMOTE (client) |
 | `<commands.follower_node>/get_parameters`, `set_parameters` | `rcl_interfaces`                           | `speed` and `nav_speed`, `speed.cruise` only (client) |
 | `site/status`                                               | `dharma_interfaces/SiteStatus`, latched    | active site of the route commands (input)             |
@@ -102,10 +103,10 @@ State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav
   with `unknown command`, and a command whose code raises fails with `internal error` (the
   error goes to the log). Every command except `estop` (and `robot_command` `emergency_stop`) is
   refused while `control/status` is missing or stale. Offered today: `estop`, `estop_release`,
-  `set_mode`, `nav_start`, `nav_stop`, `nav_pause`, `nav_resume`, `nav_speed`, `record_start`,
-  `record_stop`, `mark_stop`, `list_routes`, `route_info`, `load_route`, `get_route`, `localize`,
-  `record_tags`, `trip_reset` while the trip meter publishes `odometry/trip`, and
-  `robot_command` while `commands.robot_commands` lists a name.
+  `set_mode`, `remote_avoidance`, `nav_start`, `nav_stop`, `nav_pause`, `nav_resume`,
+  `nav_speed`, `record_start`, `record_stop`, `mark_stop`, `list_routes`, `route_info`,
+  `load_route`, `get_route`, `localize`, `record_tags`, `trip_reset` while the trip meter
+  publishes `odometry/trip`, and `robot_command` while `commands.robot_commands` lists a name.
 - **Discovery.** `{"t":"discover"}` is answered with a clear-text beacon (name, model, battery,
   mode, who drives; `auto` while `control/status` is missing or stale) while `link.discovery`
   is true. A v1 `hello` is answered with the v1 `denied`, at most once per second per address.
@@ -190,14 +191,42 @@ envelope, protective field, watchdog and e-stop latch.
   paused patrol with nobody watching) and never engages the e-stop. The mux also zeroes the
   robot on its own 0.3 s after the last command, so this holds when the bridge crashes too.
 
+## REMOTE obstacle avoidance
+
+`remote_avoidance {on}` switches obstacle avoidance in REMOTE (`field.in_remote` of the control
+mux, see [Safety](../../../../docs/guide/Safety.md)) for the live session. Off, REMOTE ignores the
+safety scan and the state's `field` reads `off`; the e-stop and the speed limits stay, and AUTO is
+unchanged. The command is always offered: every stack runs the mux.
+
+- The app sends `{"id": 9, "name": "remote_avoidance", "args": {"on": false}}`. The bridge
+  answers "running", reads the parameter (`rcl_interfaces/srv/GetParameters` at
+  `<commands.mux_node>/get_parameters`), sets it (`SetParameters` at
+  `<commands.mux_node>/set_parameters`) and ends with
+  `{"id": 9, "msg": "remote obstacle avoidance off", "data": {"on": false}}`, or
+  `remote obstacle avoidance on` and `{"on": true}`. Switching off is logged at WARN, on at INFO.
+- Refused before any call, negative: `on` missing or not `true` or `false`
+  (`remote_avoidance needs args.on (true or false)`), or a missing or stale `control/status`, as
+  for every command but `estop`. A missing mux answers `<service> is not available`, no answer
+  within `commands.call_timeout_sec` `<service> did not answer`, a mux without the parameter
+  `<commands.mux_node> has no field.in_remote`, and a set the mux refuses its reason.
+- Session scope: when the session ends (3 s without the handheld, a STOPDT act, an app restart
+  that replaces it) or the node stops, the bridge sets the value from before the session's first
+  change back, once and without waiting for the answer, and logs
+  `remote obstacle avoidance restored`. Later changes in the same session keep that value; a
+  session that changed nothing changes nothing. A change whose answer never came counts as made
+  (setting the old value back is harmless).
+- A bridge that dies without stopping (a crash, SIGKILL) restores nothing: the mux keeps the
+  value, and while it is off its `diagnostics` say so at WARN once a second.
+
 ## Navigation
 
 - `nav_start`, `nav_stop`, `nav_pause`, `nav_resume` call `navigation/start`, `stop`, `pause`,
   `resume` and answer with their result; a missing service answers
   `navigation/<name> is not available`.
-- `nav_speed {speed}` sets `speed.cruise` of `commands.follower_node`, the only parameter the
-  bridge ever sets, and only inside the `speed` range of the state. Anything else, or a follower
-  that does not answer, is refused.
+- `nav_speed {speed}` sets `speed.cruise` of `commands.follower_node`, and only inside the
+  `speed` range of the state. Anything else, or a follower that does not answer, is refused.
+  Besides it the bridge sets only `field.in_remote` of the mux
+  ([REMOTE obstacle avoidance](#remote-obstacle-avoidance)).
 
 ## Routes
 
@@ -350,6 +379,7 @@ profile (limits, kinematics, frames, `driver.namespace`).
 | `telemetry.route_max_points`      | `600`                       | route points sent; stop points always kept                        |
 | `commands.sites_dir`              | `~/dharma/map`              | one directory per site (routes)                                   |
 | `commands.follower_node`          | `path_follower_node`        | node whose `speed.cruise` `nav_speed` sets                        |
+| `commands.mux_node`               | `control_mux_node`          | control mux whose `field.in_remote` `remote_avoidance` sets       |
 | `commands.call_timeout_sec`       | `2.0`                       | a service answer is awaited this long [s]                         |
 | `commands.long_call_timeout_sec`  | `65.0`                      | the same for `record_tags`, which answers after its recording [s] |
 | `commands.robot_commands`         | `[]`                        | driver Trigger services `robot_command` may call (by name)        |

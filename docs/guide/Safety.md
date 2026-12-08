@@ -79,7 +79,10 @@ A scan that says nothing is never read as free:
   REMOTE. Off, REMOTE ignores the safety scan (obstacles and sectors without data); the e-stop
   and the speed limits stay, a stale or blind scan still caps the creep speed, and AUTO is
   unchanged. Every change is logged as a warning, and while it is off `diagnostics` carries
-  `control_mux: remote obstacle avoidance` at WARN once a second;
+  `control_mux: remote obstacle avoidance` at WARN once a second. The handheld can switch it for
+  its session with the bridge command `remote_avoidance`, and the bridge sets the value from
+  before back when the session ends
+  ([dharma_bridge](../../src/dharma/system/dharma_bridge/README.md#remote-obstacle-avoidance));
 - an exception in any mux callback engages the e-stop; on shutdown it publishes zero.
 
 ## Navigation's own guards
