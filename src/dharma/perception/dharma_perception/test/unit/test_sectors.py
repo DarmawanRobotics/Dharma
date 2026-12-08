@@ -92,3 +92,37 @@ def test_wide_front_fov_keeps_points_beyond_90_deg(fov_deg):
     rows, idx, _ = layout.locate(xy)
     assert rows.tolist() == [0, 1, 2, 3, 4]
     assert idx[2] == 35 and idx[4] == 0
+
+
+@pytest.mark.parametrize('k', [1, 2, 3])
+def test_kth_ranges_equal_a_full_sort(k):
+    """The sort-free k = 1, 2 path gives what sorting every point by (sector, range) gives."""
+    rng = np.random.default_rng(11)
+    xy = rng.uniform(-12.0, 12.0, size=(20000, 2))
+    xy[::5] = np.round(xy[::5], 1)  # ties: the same range twice in a sector
+    xy[:40] = [1.0, 1.0]  # one sector holds the same point many times
+    layout = SectorLayout.circle(72, 0.1, 10.0)
+    _, idx, r = layout.locate(xy)
+    expected = layout.free()
+    order = np.lexsort((r, idx))
+    idx, r = idx[order], r[order]
+    counts = np.bincount(idx, minlength=layout.num_sectors)
+    starts = np.concatenate(([0], np.cumsum(counts)[:-1]))
+    hit = counts >= k
+    expected[hit] = r[starts[hit] + k - 1].astype(np.float32)
+    assert np.array_equal(kth_ranges(layout, xy, k), expected)
+    # one point ahead, two to the left, three behind-left (two at the same range)
+    c = math.cos(math.radians(135.0))
+    few = np.array(
+        [
+            [3.0, 0.0],
+            [0.0, 4.0],
+            [0.0, 5.0],
+            [6.0 * c, -6.0 * c],
+            [6.0 * c, -6.0 * c],
+            [7.0 * c, -7.0 * c],
+        ]
+    )
+    got = kth_ranges(layout, few, k)
+    nearer = sorted(got[got < np.float32(10.0)].tolist())
+    assert nearer == pytest.approx({1: [3.0, 4.0, 6.0], 2: [5.0, 6.0], 3: [7.0]}[k])
