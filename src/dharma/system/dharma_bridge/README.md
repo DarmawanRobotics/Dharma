@@ -164,12 +164,13 @@ commands. It also reads the socket, as before the thread, with `link.ingress_thr
 after the thread failed (logged as an error). One lock guards the session. The state, the camera
 frames, the lidar scan and the route are built outside it and sent one datagram per hold;
 `list_routes` and `route_info` read the files and fit their answer outside it too (a session
-that replaced the asking one meanwhile gets neither the answer nor the rest of the route). A
-loop that lets the lock go between two holds (the segments of a frame, the executor's share of
-a batch) waits until a waiting ingress thread has it: Python's lock would let the loop take it
-again first. While the thread runs, Python switches threads every 0.5 ms instead of every 5 ms
-(the GIL switch interval), so the thread runs soon after a datagram; with
-`link.ingress_thread: false` the interval stays Python's.
+that replaced the asking one meanwhile gets neither the answer nor the rest of the route).
+`delete_route` and `rename_route` keep it: their checks and the move are a few file-system calls
+that must see one state. A loop that lets the lock go between two holds (the segments of a
+frame, the executor's share of a batch) waits until a waiting ingress thread has it: Python's
+lock would let the loop take it again first. While the thread runs, Python switches threads
+every 0.5 ms instead of every 5 ms (the GIL switch interval), so the thread runs soon after a
+datagram; with `link.ingress_thread: false` the interval stays Python's.
 
 While datagrams arrive the bridge logs every 10 s how fast it was, and 1 s after each STOP what
 that STOP took:

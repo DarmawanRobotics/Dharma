@@ -153,7 +153,7 @@ class Node:
 
     def __init__(self, lock):
         self.lock, self.subscriptions, self.flushes = lock, {}, 0
-        self.log = SimpleNamespace(warning=lambda *_, **__: None)
+        self.log = SimpleNamespace(info=lambda *_, **__: None, warning=lambda *_, **__: None)
 
     def guarded(self, callback):
         return callback
@@ -260,6 +260,21 @@ def test_get_route_answers_on_the_same_session(routes):
     with routes.lock:
         routes.routes._get(Command(4, 'get_route', {}), 0.0)
     assert routes.out.answers == [(True, True, 'route sent', None)]
+
+
+def test_rename_and_delete_check_and_move_under_the_lock(routes, monkeypatch):
+    for name in ('rename_route', 'delete_route'):  # no load_route may start in between
+        work = outside(routes.out.outside, routes.lock, name, getattr(routes_module, name))
+        monkeypatch.setattr(routes_module, name, work)
+    file = '20261015_093012.csv'
+    with routes.lock:
+        routes.routes._rename(Command(5, 'rename_route', {'file': file, 'to': 'gate'}), 0.0)
+        routes.routes._delete(Command(6, 'delete_route', {'file': 'gate.csv'}), 0.0)
+    assert routes.out.outside == [('rename_route', True), ('delete_route', True)]
+    assert [answer[:3] for answer in routes.out.answers] == [
+        (True, True, f'renamed {file} to gate.csv'),
+        (True, True, 'deleted gate.csv'),
+    ]
 
 
 # the GIL ------------------------------------------------------------------------------------
