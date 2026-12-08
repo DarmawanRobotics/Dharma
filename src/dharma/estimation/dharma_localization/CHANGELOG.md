@@ -7,6 +7,9 @@ follow [SemVer](https://semver.org).
 
 ### Changed
 
+- `estimator.motion_step_m`, `estimator.motion_step_deg` and every `scan_match.*` and `leveling.*`
+  parameter are read-only after start. The node read them only once, so `ros2 param set`
+  accepted a change that did nothing; it now refuses it. Set them in a params file instead.
 - README: the Parameters section names `core/config.py` as the reference of every parameter (from
   the removed `docs/README.md`).
 - The short `docs/README.md` is removed: it repeated this README, whose header no longer links it.

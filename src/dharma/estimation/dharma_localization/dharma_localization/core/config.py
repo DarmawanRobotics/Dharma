@@ -39,10 +39,15 @@ class EstimatorConfig:
         0.25, min=0.0, max=10.0, unit='deg', doc='heading floor after a correction'
     )
     motion_step_m: float = param(
-        0.05, min=0.001, max=1.0, unit='m', doc='odometry motion counted in steps (jitter-free)'
+        0.05,
+        min=0.001,
+        max=1.0,
+        unit='m',
+        live=False,
+        doc='odometry motion counted in steps (jitter-free)',
     )
     motion_step_deg: float = param(
-        2.0, min=0.01, max=45.0, unit='deg', doc='odometry rotation counted in steps'
+        2.0, min=0.01, max=45.0, unit='deg', live=False, doc='odometry rotation counted in steps'
     )
 
     def validate(self) -> list[str]:
@@ -94,17 +99,33 @@ class ScanMatchConfig:
     cloud_topic: str = param(
         '', live=False, doc='deskewed cloud in the LIO body frame (empty: no scan matching)'
     )
-    rate_hz: float = param(1.0, min=0.05, max=10.0, unit='Hz', doc='matches per second, at most')
-    min_height_m: float = param(0.1, min=-1.0, max=5.0, unit='m', doc='band above the floor')
-    max_height_m: float = param(1.5, min=0.0, max=10.0, unit='m', doc='band above the floor')
-    max_range_m: float = param(15.0, min=0.5, max=200.0, unit='m', doc='farther points ignored')
-    xy_window_m: float = param(0.3, min=0.05, max=5.0, unit='m', doc='search window')
-    yaw_window_deg: float = param(6.0, min=0.5, max=45.0, unit='deg', doc='search window')
-    min_score: float = param(0.5, min=0.0, max=1.0, doc='mean likelihood needed')
-    covariance_scale: float = param(
-        4.0, min=1.0, max=1000.0, doc='inflates the match covariance (correlated points)'
+    rate_hz: float = param(
+        1.0, min=0.05, max=10.0, unit='Hz', live=False, doc='matches per second, at most'
     )
-    occupied_threshold: int = param(65, min=1, max=100, doc='occupancy value of an obstacle')
+    min_height_m: float = param(
+        0.1, min=-1.0, max=5.0, unit='m', live=False, doc='band above the floor'
+    )
+    max_height_m: float = param(
+        1.5, min=0.0, max=10.0, unit='m', live=False, doc='band above the floor'
+    )
+    max_range_m: float = param(
+        15.0, min=0.5, max=200.0, unit='m', live=False, doc='farther points ignored'
+    )
+    xy_window_m: float = param(0.3, min=0.05, max=5.0, unit='m', live=False, doc='search window')
+    yaw_window_deg: float = param(
+        6.0, min=0.5, max=45.0, unit='deg', live=False, doc='search window'
+    )
+    min_score: float = param(0.5, min=0.0, max=1.0, live=False, doc='mean likelihood needed')
+    covariance_scale: float = param(
+        4.0,
+        min=1.0,
+        max=1000.0,
+        live=False,
+        doc='inflates the match covariance (correlated points)',
+    )
+    occupied_threshold: int = param(
+        65, min=1, max=100, live=False, doc='occupancy value of an obstacle'
+    )
 
     def validate(self) -> list[str]:
         """Return cross-field problems."""
@@ -119,18 +140,28 @@ class LevelingConfig:
 
     enabled: bool = param(True, live=False, doc='level odom with the IMU (off: odom = base)')
     imu_topic: str = param('', live=False, doc='IMU, turned into imu_frame by TF; empty: no level')
-    window_sec: float = param(1.0, min=0.1, max=10.0, unit='s', doc='still window')
+    window_sec: float = param(1.0, min=0.1, max=10.0, unit='s', live=False, doc='still window')
     max_rate_deg_s: float = param(
-        3.0, min=0.1, max=90.0, unit='deg/s', doc='still: gyro rate below this'
+        3.0, min=0.1, max=90.0, unit='deg/s', live=False, doc='still: gyro rate below this'
     )
     max_accel_spread: float = param(
-        0.03, min=0.001, max=0.5, doc='still: accelerometer std / mean norm below this'
+        0.03, min=0.001, max=0.5, live=False, doc='still: accelerometer std / mean norm below this'
     )
     max_tilt_deg: float = param(
-        20.0, min=1.0, max=60.0, unit='deg', doc='larger start tilts are refused (wrong frame?)'
+        20.0,
+        min=1.0,
+        max=60.0,
+        unit='deg',
+        live=False,
+        doc='larger start tilts are refused (wrong frame?)',
     )
     timeout_sec: float = param(
-        15.0, min=0.0, max=600.0, unit='s', doc='then the bridge goes up unleveled; 0: wait'
+        15.0,
+        min=0.0,
+        max=600.0,
+        unit='s',
+        live=False,
+        doc='then the bridge goes up unleveled; 0: wait',
     )
 
 

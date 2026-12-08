@@ -24,8 +24,8 @@ Parameter & Default & Unit & Range & Description \\
 \code{estimator.max_sigma_yaw_deg} & 10 & deg & 0.1..180 & above: state UNCERTAIN (heading) \\
 \code{estimator.min_sigma_xy} & 0.01 & m & 0..1 & floor after a correction (no overconfidence) \\
 \code{estimator.min_sigma_yaw_deg} & 0.25 & deg & 0..10 & heading floor after a correction \\
-\code{estimator.motion_step_m} & 0.05 & m & 0.001..1 & odometry motion counted in steps (jitter-free) \\
-\code{estimator.motion_step_deg} & 2 & deg & 0.01..45 & odometry rotation counted in steps \\
+\code{estimator.motion_step_m}$^\dagger$ & 0.05 & m & 0.001..1 & odometry motion counted in steps (jitter-free) \\
+\code{estimator.motion_step_deg}$^\dagger$ & 2 & deg & 0.01..45 & odometry rotation counted in steps \\
 \code{tag.max_age_sec} & 0.5 & s & 0.01..10 & older detections ignored \\
 \code{tag.max_distance_m} & 4 & m & 0.1..50 & farther tags ignored \\
 \code{tag.max_view_angle_deg} & 60 & deg & 1..89 & tags seen more obliquely are ignored \\
@@ -41,21 +41,21 @@ Parameter & Default & Unit & Range & Description \\
 \code{tag.record_max_std_deg} & 3 & deg & 0.01..45 & noisier recordings are refused (heading) \\
 \code{scan_match.enabled}$^\dagger$ & false &  &  & match the registered cloud against the map \\
 \code{scan_match.cloud_topic}$^\dagger$ & \code{""} &  &  & deskewed cloud in the LIO body frame (empty: no scan matching) \\
-\code{scan_match.rate_hz} & 1 & Hz & 0.05..10 & matches per second, at most \\
-\code{scan_match.min_height_m} & 0.1 & m & -1..5 & band above the floor \\
-\code{scan_match.max_height_m} & 1.5 & m & 0..10 & band above the floor \\
-\code{scan_match.max_range_m} & 15 & m & 0.5..200 & farther points ignored \\
-\code{scan_match.xy_window_m} & 0.3 & m & 0.05..5 & search window \\
-\code{scan_match.yaw_window_deg} & 6 & deg & 0.5..45 & search window \\
-\code{scan_match.min_score} & 0.5 &  & 0..1 & mean likelihood needed \\
-\code{scan_match.covariance_scale} & 4 &  & 1..1000 & inflates the match covariance (correlated points) \\
-\code{scan_match.occupied_threshold} & 65 &  & 1..100 & occupancy value of an obstacle \\
+\code{scan_match.rate_hz}$^\dagger$ & 1 & Hz & 0.05..10 & matches per second, at most \\
+\code{scan_match.min_height_m}$^\dagger$ & 0.1 & m & -1..5 & band above the floor \\
+\code{scan_match.max_height_m}$^\dagger$ & 1.5 & m & 0..10 & band above the floor \\
+\code{scan_match.max_range_m}$^\dagger$ & 15 & m & 0.5..200 & farther points ignored \\
+\code{scan_match.xy_window_m}$^\dagger$ & 0.3 & m & 0.05..5 & search window \\
+\code{scan_match.yaw_window_deg}$^\dagger$ & 6 & deg & 0.5..45 & search window \\
+\code{scan_match.min_score}$^\dagger$ & 0.5 &  & 0..1 & mean likelihood needed \\
+\code{scan_match.covariance_scale}$^\dagger$ & 4 &  & 1..1000 & inflates the match covariance (correlated points) \\
+\code{scan_match.occupied_threshold}$^\dagger$ & 65 &  & 1..100 & occupancy value of an obstacle \\
 \code{leveling.enabled}$^\dagger$ & true &  &  & level odom with the IMU (off: odom = base) \\
 \code{leveling.imu_topic}$^\dagger$ & \code{""} &  &  & IMU, turned into imu\_\allowbreak{}frame by TF; empty: no level \\
-\code{leveling.window_sec} & 1 & s & 0.1..10 & still window \\
-\code{leveling.max_rate_deg_s} & 3 & deg/\allowbreak{}s & 0.1..90 & still: gyro rate below this \\
-\code{leveling.max_accel_spread} & 0.03 &  & 0.001..0.5 & still: accelerometer std / mean norm below this \\
-\code{leveling.max_tilt_deg} & 20 & deg & 1..60 & larger start tilts are refused (wrong frame?) \\
-\code{leveling.timeout_sec} & 15 & s & 0..600 & then the bridge goes up unleveled; 0: wait \\
+\code{leveling.window_sec}$^\dagger$ & 1 & s & 0.1..10 & still window \\
+\code{leveling.max_rate_deg_s}$^\dagger$ & 3 & deg/\allowbreak{}s & 0.1..90 & still: gyro rate below this \\
+\code{leveling.max_accel_spread}$^\dagger$ & 0.03 &  & 0.001..0.5 & still: accelerometer std / mean norm below this \\
+\code{leveling.max_tilt_deg}$^\dagger$ & 20 & deg & 1..60 & larger start tilts are refused (wrong frame?) \\
+\code{leveling.timeout_sec}$^\dagger$ & 15 & s & 0..600 & then the bridge goes up unleveled; 0: wait \\
 \end{longtable}
 \end{small}
