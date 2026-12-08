@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from stub_product import PRODUCT
-from test_launch import declared, merged_parameters, robot
+from test_launch import merged_parameters, resolved, robot
 
 from dharma_bringup import launch as product_launch
 from dharma_bringup import stack
@@ -23,11 +23,11 @@ def test_the_options_start_no_fiducials():
 
 
 def test_robot_starts_no_fiducials_and_health_expects_no_detector(packages):
-    assert declared(product_launch.robot(PRODUCT))['fiducials'] == 'false'
+    assert resolved(product_launch.robot(PRODUCT))['fiducials'] == 'false'
     assert not TAG_NODES & expected_nodes(robot())
 
 
 def test_the_product_file_turns_fiducials_on(product_file):
     product_file({'fiducials': True})
-    assert declared(product_launch.robot(PRODUCT))['fiducials'] == 'true'
+    assert resolved(product_launch.robot(PRODUCT))['fiducials'] == 'true'
     assert {'/apriltag_throttle', '/aruco_detector_node'} <= expected_nodes(robot())

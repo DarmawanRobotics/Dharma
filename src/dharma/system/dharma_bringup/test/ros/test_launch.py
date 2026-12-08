@@ -23,13 +23,28 @@ def declared(description) -> dict:
     return {a.name: text(a.default_value) for a in description.get_launch_arguments()}
 
 
-def run(description, **arguments) -> list:
-    """Return the actions of a launch description for its declared defaults and arguments."""
+def resolved(description, **arguments) -> dict:
+    """Return the declared arguments as the setup sees them (as ros2 launch has them)."""
+    # the folder's bringup.yaml is read when the launch runs: the declared defaults do not show it
     ctx = LaunchContext()
-    ctx.launch_configurations.update({**declared(description), **arguments})
-    setup = [e for e in description.entities if isinstance(e, OpaqueFunction)]
-    assert len(setup) == 1
-    return setup[0].execute(ctx)
+    ctx.launch_configurations.update(arguments)
+    for entity in description.entities[:-1]:  # the last one is the setup
+        entity.visit(ctx)
+    return {a.name: ctx.launch_configurations[a.name] for a in description.get_launch_arguments()}
+
+
+def run(description, **arguments) -> list:
+    """Return the actions of a launch description run with arguments (as on the command line)."""
+    # In order, as ros2 launch does: the config argument, the folder's defaults, the declared
+    # defaults, then the setup, whose actions are returned.
+    ctx = LaunchContext()
+    ctx.launch_configurations.update(arguments)
+    actions = []
+    for entity in description.entities:
+        result = entity.visit(ctx)
+        if isinstance(entity, OpaqueFunction):
+            actions = result or []
+    return actions
 
 
 def robot(**arguments) -> list:
@@ -122,7 +137,9 @@ def test_argument_defaults_come_from_options(packages):
         e.name: stack.flag(e.default) if e.kind is bool else str(e.default)
         for e in entries(stack.Options)
     }
-    assert declared(product_launch.robot(PRODUCT)) == defaults
+    robot_args = declared(product_launch.robot(PRODUCT))
+    assert robot_args.pop('config') == PRODUCT  # robot(config): the folder argument
+    assert robot_args == defaults
     sim_args = declared(product_launch.sim(PRODUCT))
     for name in product_launch.SIM_ARGUMENTS:
         assert sim_args[name] == product_launch.sim_defaults().get(name, defaults[name]), name
@@ -221,40 +238,40 @@ def test_sim_launch_adds_the_simulator(packages):
 
 def test_product_file_sets_the_namespace(product_file):
     product_file({'robot_ns': 'acme', 'log_level': 'debug', 'sim': {'site': 'hall'}})
-    robot_args = declared(product_launch.robot(PRODUCT))
+    robot_args = resolved(product_launch.robot(PRODUCT))
     assert (robot_args['robot_ns'], robot_args['log_level']) == ('acme', 'debug')
     assert robot_args['site'] == ''
-    sim_args = declared(product_launch.sim(PRODUCT))
+    sim_args = resolved(product_launch.sim(PRODUCT))
     assert (sim_args['robot_ns'], sim_args['site']) == ('acme', 'hall')
     assert '/acme/battery:0.5:0' in health_topics(robot())
-    assert declared(product_launch.robot(PRODUCT, robot_ns='kw'))['robot_ns'] == 'kw'
+    assert resolved(product_launch.robot(PRODUCT, robot_ns='kw'))['robot_ns'] == 'kw'
 
 
 def test_unknown_key_stops_the_launch(product_file):
     product_file({'robot_nss': 'acme'})
     with pytest.raises(bringup.BringupError, match=r'bringup\.yaml.*robot_nss'):
-        product_launch.robot(PRODUCT)
+        resolved(product_launch.robot(PRODUCT))
     product_file({'sim': {'odometry': 'fast_lio'}})
     with pytest.raises(bringup.BringupError, match=r'bringup\.yaml.*sim.*odometry'):
-        product_launch.sim(PRODUCT)
+        resolved(product_launch.sim(PRODUCT))
     product_file({'fiducials': 'yes'})
     with pytest.raises(bringup.BringupError, match=r'bringup\.yaml.*fiducials'):
-        product_launch.robot(PRODUCT)
+        resolved(product_launch.robot(PRODUCT))
 
 
 def test_set_environment_wins_over_the_file(product_file, monkeypatch):
     product_file({'robot_ns': 'acme', 'odometry': 'external'})
     monkeypatch.setenv('ROBOT_NS', 'r2')
-    robot_args = declared(product_launch.robot(PRODUCT))
+    robot_args = resolved(product_launch.robot(PRODUCT))
     assert (robot_args['robot_ns'], robot_args['odometry']) == ('r2', 'external')
-    assert declared(product_launch.sim(PRODUCT))['robot_ns'] == 'acme'
+    assert resolved(product_launch.sim(PRODUCT))['robot_ns'] == 'acme'
 
 
 def test_the_simulator_keeps_its_own_site(product_file):
     product_file({'site': 'lobby', 'sites_dir': '~/dharma/map', 'fiducials': True})
-    robot_args = declared(product_launch.robot(PRODUCT))
+    robot_args = resolved(product_launch.robot(PRODUCT))
     assert (robot_args['site'], robot_args['sites_dir']) == ('lobby', '~/dharma/map')
-    sim_args, simulator = declared(product_launch.sim(PRODUCT)), product_launch.sim_defaults()
+    sim_args, simulator = resolved(product_launch.sim(PRODUCT)), product_launch.sim_defaults()
     assert all(sim_args[n] == simulator[n] for n in ('site', 'sites_dir', 'fiducials'))
 
 
@@ -262,7 +279,7 @@ def test_empty_environment_keeps_the_file_value(product_file, monkeypatch):
     product_file({'robot_driver': 'acme_driver', 'site': 'lobby'})
     monkeypatch.setenv('ROBOT_DRIVER', '')
     monkeypatch.setenv('SITE', '')
-    robot_args = declared(product_launch.robot(PRODUCT))
+    robot_args = resolved(product_launch.robot(PRODUCT))
     assert (robot_args['robot_driver'], robot_args['site']) == ('acme_driver', 'lobby')
 
 

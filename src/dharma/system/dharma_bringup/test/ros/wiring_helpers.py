@@ -49,12 +49,17 @@ def text(value) -> str:
 
 
 def run(description, **arguments) -> list:
-    """Return the actions of a launch description for its declared defaults and arguments."""
+    """Return the actions of a launch description run with arguments (as on the command line)."""
+    # In order, as ros2 launch does: the config argument, the folder's defaults, the declared
+    # defaults, then the setup, whose actions are returned.
     ctx = LaunchContext()
-    declared = {a.name: text(a.default_value) for a in description.get_launch_arguments()}
-    ctx.launch_configurations.update({**declared, **arguments})
-    setup = [e for e in description.entities if isinstance(e, OpaqueFunction)]
-    return setup[0].execute(ctx)
+    ctx.launch_configurations.update(arguments)
+    actions = []
+    for entity in description.entities:
+        result = entity.visit(ctx)
+        if isinstance(entity, OpaqueFunction):
+            actions = result or []
+    return actions
 
 
 def robot(**arguments) -> list:

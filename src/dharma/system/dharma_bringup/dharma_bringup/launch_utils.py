@@ -20,7 +20,7 @@ from launch.launch_description_sources import (
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import PushRosNamespace, SetRemap
 
-from dharma_bringup import bringup, driver, params, stack, wiring
+from dharma_bringup import bringup, driver, folder, params, stack, wiring
 from dharma_utils.config import entries
 from dharma_utils.ros.launch import group
 
@@ -74,24 +74,15 @@ def declare(names, defaults: dict | None = None, env: bool = True) -> list:
     return actions
 
 
-def default_robot_params(package: str, sim: bool) -> str:
-    """Return the robot file without robot_params: the product's, or the simulated robot's."""
-    # dharma_sim's simulated robot has every measured field, so the simulator runs on it before
-    # the product's robot is measured.
-    if sim:
-        return share(stack.SIM[0], 'config', 'robot.yaml')
-    return share(package, 'config', 'robot.yaml')
-
-
-def resolve(arg, package: str, sim: bool = False, outputs=None, estimator=None):
-    """Validate the arguments and merge the product's files; return (Options, Wired, notes)."""
+def resolve(arg, config: str, sim: bool = False, outputs=None, estimator=None):
+    """Validate the arguments and merge the folder's files; return (Options, Wired, notes)."""
     # outputs(robot_params, params): the simulator's odometry, cloud and IMU topics, which stay
     # at the root (sim only; launch.sim_outputs). estimator(robot_params, params): the stack's
     # estimator names for them, laid over dharma_sim's stack.yaml (launch.sim_estimator)
     robot_params = bringup.existing_file('robot_params', arg('robot_params'))
-    robot_params = robot_params or default_robot_params(package, sim)
+    robot_params = robot_params or folder.robot_file(config, sim)
     profile, sensors = bringup.robot_description(robot_params)
-    files, written = merged_files(arg, package, sim, robot_params, estimator)
+    files, written = merged_files(arg, config, sim, robot_params, estimator)
     namespace, wired = driver.topics(arg('robot_ns'), profile.driver)
     method = bringup.described_method(robot_params)
     options = replace(_options(arg, robot_params, sim, method), robot_ns=namespace)
@@ -122,7 +113,8 @@ def resolve(arg, package: str, sim: bool = False, outputs=None, estimator=None):
           for n in bringup.shared_parameters(data)),
     ]  # fmt: skip
     summary = (
-        f'{package}: robot {profile.name} ({profile.kinematics}), ns /{options.robot_ns}, '
+        f'{config or "no config folder"}: robot {profile.name} ({profile.kinematics}), '
+        f'ns /{options.robot_ns}, '
         f'stack /{options.stack_ns}, '
         f'lidars {", ".join(name for name, _ in sensors.lidars) or "none"}, '
         f'described odometry {profile.odometry.method or "none"}, '
@@ -133,14 +125,14 @@ def resolve(arg, package: str, sim: bool = False, outputs=None, estimator=None):
     return options, wired, notes
 
 
-def merged_files(arg, package: str, sim: bool, robot_params: str, estimator) -> tuple:
-    """Return the parameter files in merge order and their merged node sections."""
-    files = [share(package, 'config', 'stack.yaml')]
-    if sim:  # the simulated robot's stack parameters, then the product's simulator overrides
+def merged_files(arg, config: str, sim: bool, robot_params: str, estimator) -> tuple:
+    """Return the parameter files in merge order ('': absent) and their merged node sections."""
+    files = [folder.config_file(config, 'stack.yaml')]
+    if sim:  # the simulated robot's stack parameters, then the folder's simulator overrides
         files.append(share(stack.SIM[0], 'config', 'stack.yaml'))
-    derived_at = len(files)  # the simulator's estimator names go here: the product's win
+    derived_at = len(files)  # the simulator's estimator names go here: the folder's win
     if sim:
-        files.append(share(package, 'config', 'sim.yaml'))
+        files.append(folder.config_file(config, 'sim.yaml'))
     files.append(bringup.existing_file('params_file', arg('params_file')))
     written = bringup.merge_files(files)
     if estimator is None:
@@ -259,7 +251,7 @@ def isolated(actions: list) -> GroupAction:
     """Return actions in their own scope that the bringup's own arguments never reach."""
     # Humble+ drops every caller configuration (forwarding=False); Foxy cannot, so the bringup's
     # argument names are unset inside the scope too: an include sees only its own arguments.
-    hidden = [UnsetLaunchConfiguration(name) for name in (*ARGUMENTS, *SIM_ONLY)]
+    hidden = [UnsetLaunchConfiguration(name) for name in (*ARGUMENTS, *SIM_ONLY, folder.CONFIG)]
     return group([*hidden, *actions], scoped=True, forwarding=False)
 
 

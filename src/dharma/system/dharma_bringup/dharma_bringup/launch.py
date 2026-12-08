@@ -1,11 +1,11 @@
-"""One launch for every product: robot(package) and sim(package) start the stack for it."""
+"""One launch for every robot: robot() and sim() start the stack for a robot config folder."""
 
-# A product's launch/robot.launch.py:
-#     from dharma_bringup.launch import robot
-#
-#     def generate_launch_description():
-#         return robot('my_robot_bringup')
-# Its config/robot.yaml (robot() only), stack.yaml and sim.yaml are read from its share.
+# ros2 launch dharma_bringup robot.launch.py config:=<folder>   (launch/robot.launch.py: robot())
+# ros2 launch dharma_bringup sim.launch.py config:=<folder>     (launch/sim.launch.py: sim())
+# The folder (config:=, default DHARMA_ROBOT_CONFIG) holds robot.yaml (robot() only), bringup.yaml,
+# stack.yaml, sim.yaml and sites/; every file but robot.yaml is optional. robot(config) and
+# sim(config) take the folder as the default of config:=; a package name instead of a folder
+# reads that package's share config/ (a product made from the former robot_bringup template).
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import os
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 
-from dharma_bringup import bringup, params, product, stack
+from dharma_bringup import bringup, folder, params, product, stack
 from dharma_bringup import launch_utils as lu
 from dharma_utils.config import build, dotted, entries
 
@@ -27,41 +27,59 @@ SIM_OWN = {
     'scenario': ('', 'scenario file or name; empty: none'),
     'rviz': (False, 'RViz (dharma_rviz)'),
 }
-PRODUCT_FILE = ('config', 'bringup.yaml')  # the product's argument defaults
+FOLDER_FILE = 'bringup.yaml'  # the robot's argument defaults, in its config folder
 
 
-def robot(package: str, **defaults) -> LaunchDescription:
-    """Return the whole robot: the driver (robot_driver) and the stack with package's files."""
+def robot(config: str = '', **defaults) -> LaunchDescription:
+    """Return the whole robot: the driver (robot_driver) and the stack with the folder's files."""
     _check_defaults('robot', ROBOT_ARGUMENTS, defaults)
-    defaults = {**_product_defaults(package)[0], **defaults}
     return LaunchDescription(
         [
+            config_argument(config),
+            OpaqueFunction(function=_folder_defaults, kwargs={'sim': False, 'keywords': defaults}),
             *lu.declare(ROBOT_ARGUMENTS, defaults),
-            OpaqueFunction(function=_robot_setup, kwargs={'package': package}),
+            OpaqueFunction(function=_robot_setup),
         ]
     )
 
 
-def sim(package: str, **defaults) -> LaunchDescription:
-    """Return the stack with package's files on the simulated robot of dharma_sim."""
+def sim(config: str = '', **defaults) -> LaunchDescription:
+    """Return the stack with the folder's files on the simulated robot of dharma_sim."""
     _check_defaults('sim', [*SIM_ARGUMENTS, *SIM_OWN], defaults)
-    shared, block = _product_defaults(package)
-    shared = {k: v for k, v in shared.items() if k in SIM_ARGUMENTS}
-    # The simulator's own defaults (site, sites_dir) beat the robot's top-level keys.
-    defaults = {**shared, **sim_defaults(), **block, **defaults}
+    declared = {**sim_defaults(), **defaults}
     own = [
         DeclareLaunchArgument(
-            name, default_value=defaults.get(name, lu.launch_text(default)), description=text
+            name, default_value=declared.get(name, lu.launch_text(default)), description=text
         )
         for name, (default, text) in SIM_OWN.items()
     ]
     return LaunchDescription(
         [
-            *lu.declare(SIM_ARGUMENTS, defaults, env=False),
+            config_argument(config),
+            OpaqueFunction(function=_folder_defaults, kwargs={'sim': True, 'keywords': defaults}),
+            *lu.declare(SIM_ARGUMENTS, declared, env=False),
             *own,
-            OpaqueFunction(function=_sim_setup, kwargs={'package': package}),
+            OpaqueFunction(function=_sim_setup),
         ]
     )
+
+
+def config_argument(config: str = '') -> DeclareLaunchArgument:
+    """Return the config argument: the robot config folder (default: config, else the variable)."""
+    default = config or os.environ.get(folder.CONFIG_ENV, '')
+    return DeclareLaunchArgument(
+        folder.CONFIG, default_value=default, description=folder.CONFIG_TEXT
+    )
+
+
+def folder_defaults(config: str, sim: bool) -> dict:
+    """Return the launch argument defaults of a robot config folder (bringup.yaml, sites/)."""
+    shared, block = _product_defaults(config)
+    if sim:  # the simulator's own defaults (site, sites_dir) beat the robot's top-level keys
+        shared = {k: v for k, v in shared.items() if k in SIM_ARGUMENTS}
+        return {**shared, **sim_defaults(), **block}
+    sites = folder.config_sites(config)  # the folder's sites/, unless bringup.yaml names another
+    return {**({'sites_dir': sites} if sites else {}), **shared}
 
 
 def sim_defaults() -> dict:
@@ -114,17 +132,32 @@ def _check_defaults(launch: str, names: list, defaults: dict) -> None:
         )
 
 
-def _product_defaults(package: str) -> tuple[dict, dict]:
-    """Return the product's config/bringup.yaml (defaults, sim: block); empty when absent."""
+def _product_defaults(config: str) -> tuple[dict, dict]:
+    """Return the folder's bringup.yaml (defaults, sim: block); empty when absent."""
     sim_own = {name: type(default) for name, (default, _) in SIM_OWN.items()}
-    path = lu.share(package, *PRODUCT_FILE)
-    return product.product_defaults(path, SIM_ARGUMENTS, sim_own)
+    path = folder.config_file(config, FOLDER_FILE)
+    return product.product_defaults(path, SIM_ARGUMENTS, sim_own) if path else ({}, {})
 
 
-def _robot_setup(context, package: str) -> list:
+def _folder_defaults(context, sim: bool, keywords: dict) -> list:
+    """Set the folder's defaults of the arguments that nothing set before them."""
+    # Runs before the declarations: what is set here came from the command line or an including
+    # launch. Precedence, first wins: the command line, a set environment variable (robot()
+    # only), a keyword of robot() or sim(), the folder's bringup.yaml, the default of Options.
+    given = context.launch_configurations
+    config = folder.config_folder(lu.performer(context)(folder.CONFIG))
+    for name, value in folder_defaults(config, sim).items():
+        variable = None if sim else lu.ARGUMENTS.get(name, (None,))[0]
+        if name in given or name in keywords or (variable and os.environ.get(variable)):
+            continue
+        given[name] = value
+    return []
+
+
+def _robot_setup(context) -> list:
     """Validate the arguments and build the robot driver and the stack."""
     arg = lu.performer(context)
-    options, wired, notes = lu.resolve(arg, package)
+    options, wired, notes = lu.resolve(arg, folder.config_folder(arg(folder.CONFIG)))
     driver = lu.driver_action(options)
     actions = [*notes] + ([driver] if driver is not None else [])
     return actions + [
@@ -132,11 +165,12 @@ def _robot_setup(context, package: str) -> list:
     ]
 
 
-def _sim_setup(context, package: str) -> list:
+def _sim_setup(context) -> list:
     """Start the simulated robot, then the stack against it."""
     arg = lu.performer(context)
+    config = folder.config_folder(arg(folder.CONFIG))
     options, wired, notes = lu.resolve(
-        arg, package, sim=True, outputs=sim_outputs, estimator=sim_estimator
+        arg, config, sim=True, outputs=sim_outputs, estimator=sim_estimator
     )
     rviz = bringup.truthy(arg('rviz'))
     simulator = stack.sim_include(options, arg('world'), arg('scenario'), rviz)
