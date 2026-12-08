@@ -88,7 +88,7 @@ class TagServices:
         node = self.node
         with node.lock:
             self.done.clear()
-            reason = node.localizer.start_record(node.now())
+            reason = node.localizer.start_record(node.now_sec())
         if reason:
             response.success, response.message = False, f'record_tags refused: {reason}'
             node.log.error(response.message)

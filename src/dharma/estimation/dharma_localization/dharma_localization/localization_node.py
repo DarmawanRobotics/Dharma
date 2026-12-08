@@ -72,10 +72,6 @@ class LocalizationNode(DharmaNode):
 
     # ---------------------------------------------------------------- odometry and TF
 
-    def now(self) -> float:
-        """Return the node clock in seconds."""
-        return self.get_clock().now().nanoseconds * 1e-9
-
     def odom_base(self, stamp=None) -> Pose2D | None:
         """Return odom->base (latest, or at stamp), or None."""
         matrix = self.odometry.odom_base(stamp)
@@ -89,13 +85,13 @@ class LocalizationNode(DharmaNode):
         """Bring odometry up, follow it, publish map->odom, end recordings."""
         if self.odometry.poll() and self.config.value.assume_start_origin:
             with self.lock:  # first start only, never after an odometry restart
-                self.send(self.localizer.assume_origin(self.now()))
+                self.send(self.localizer.assume_origin(self.now_sec()))
             self.publish_status()
         if not self.odometry.ready:
             return
         odom_base = self.odom_base()
         with self.lock:
-            now = self.now()
+            now = self.now_sec()
             samples = (
                 self.localizer.tick(now)
                 if odom_base is None
@@ -112,7 +108,7 @@ class LocalizationNode(DharmaNode):
     def on_restart(self, _msg: Empty):
         """Forget map->odom and the level: the odometry restarted at a new origin."""
         with self.lock:
-            self.send(self.localizer.reset(self.now(), 'odometry restarted: localize again'))
+            self.send(self.localizer.reset(self.now_sec(), 'odometry restarted: localize again'))
         self.odometry.restart()  # bridge: level again; the old bridge stays up meanwhile
         self.log.error('odometry restarted, map->odom invalid: show a tag or set a pose estimate')
         self.publish_status()
@@ -133,7 +129,7 @@ class LocalizationNode(DharmaNode):
         with self.lock:
             if not self.is_localized():
                 return
-            result, samples = self.localizer.correct(measurement, odom_base, self.now())
+            result, samples = self.localizer.correct(measurement, odom_base, self.now_sec())
             self.send(samples)
         if not result.accepted:
             self.log.info('scan match ' + result.describe(), throttle=10.0)
@@ -148,12 +144,12 @@ class LocalizationNode(DharmaNode):
             self.log.error('pose estimate ignored: odometry not ready')
             return
         pose, cov = initial_pose(msg)
-        measurement = PoseEstimateSource().measure(pose, cov, self.now())
+        measurement = PoseEstimateSource().measure(pose, cov, self.now_sec())
         if isinstance(measurement, str):
             self.log.error('pose estimate ignored', reason=measurement)
             return
         with self.lock:
-            self.send(self.localizer.localize(measurement, odom_base, self.now()))
+            self.send(self.localizer.localize(measurement, odom_base, self.now_sec()))
         self.log.event('pose_estimate', x=pose.x, y=pose.y, yaw=pose.yaw)
         self.publish_status()
 
@@ -176,7 +172,7 @@ class LocalizationNode(DharmaNode):
         """Forget map->odom; tags in view localize again (auto_localize)."""
         with self.lock:
             was = self.localizer.estimator.source or 'none'
-            self.send(self.localizer.reset(self.now(), 'reset: localize again'))
+            self.send(self.localizer.reset(self.now_sec(), 'reset: localize again'))
         response.success, response.message = True, f'localization reset (was {was})'
         self.log.event('reset', was=was)
         self.publish_status()
@@ -189,7 +185,7 @@ class LocalizationNode(DharmaNode):
             response.message = 'odometry not ready (URDF, odometry or leveling)'
             return response
         with self.lock:
-            self.send(self.localizer.assume_origin(self.now()))
+            self.send(self.localizer.assume_origin(self.now_sec()))
         response.success, response.message = True, 'map->odom = identity: the map starts here'
         self.publish_status()
         return response
@@ -200,7 +196,7 @@ class LocalizationNode(DharmaNode):
         """Publish localization/status (latched; also once a second); stale odometry shows."""
         problem = self.odometry.problem()
         with self.lock:  # publish inside: an older state never lands after a newer one
-            status = self.localizer.status(self.now(), problem)
+            status = self.localizer.status(self.now_sec(), problem)
             self.status_pub.publish(status_msg(status, self.get_clock().now().to_msg(), self.map))
 
     def publish_pose(self):

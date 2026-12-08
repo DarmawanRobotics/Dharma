@@ -50,7 +50,7 @@ class TagInput:
     def detections(self, frames) -> list[Detection]:
         """Return every fresh detection among frames, each under the camera that published it."""
         max_age = self.node.config.tag.max_age_sec
-        now = self.node.now()
+        now = self.node.now_sec()
         edges = self.node.tf.edge_ages()
         out = []
         for frame in sorted(frames):
@@ -95,10 +95,10 @@ class TagInput:
                     node.log.debug('tag not used', reason=measurement)
                     continue
                 was = loc.estimator.localized
-                samples = loc.on_tag(measurement, Pose2D.from_matrix(m_odom_base), node.now())
+                samples = loc.on_tag(measurement, Pose2D.from_matrix(m_odom_base), node.now_sec())
                 node.send(samples)
             if samples:
-                news = self.announce(frame, not was, node.now())
+                news = self.announce(frame, not was, node.now_sec())
                 (node.log.info if news else node.log.debug)(
                     'map->odom from a tag', tag=frame, auto_start=not was
                 )
@@ -133,5 +133,5 @@ class TagInput:
             seen = '; '.join(reasons) or f'none of {sorted(loc.tags)} in view'
             return False, f'no usable tag: {seen}'
         with node.lock:
-            node.send(loc.localize(best[0], best[1], node.now()))
+            node.send(loc.localize(best[0], best[1], node.now_sec()))
         return True, f'map->odom set from {best[0].source}'

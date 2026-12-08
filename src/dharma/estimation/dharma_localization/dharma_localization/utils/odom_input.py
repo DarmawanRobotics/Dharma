@@ -81,7 +81,7 @@ class BridgeInput:
                 'waiting for the URDF and the odometry', error=node.tf.error, throttle=10.0
             )
             return False
-        level, decided, reason = self.leveler.level(base_imu, lio.matrix, node.now())
+        level, decided, reason = self.leveler.level(base_imu, lio.matrix, node.now_sec())
         if reason and self.no_tf:
             reason = f'{reason}; IMU frame {self.no_tf!r} has no TF to {cfg.imu_frame!r}'
         if not decided:
@@ -196,7 +196,7 @@ class TopicInput(TfInput):
     def problem(self) -> str:
         """Return why the odometry is stale (no valid message for max_age), or ''."""
         last = self.last
-        age = 0.0 if last is None else self.node.now() - last
+        age = 0.0 if last is None else self.node.now_sec() - last
         if age <= self.max_age:
             return ''
         return f'odometry stale: nothing valid on {self.topic} for {age:.1f} s'
@@ -219,7 +219,7 @@ class TopicInput(TfInput):
         matrix = make_transform(position, quaternion)
         stamp = header.stamp if header.stamp.sec or header.stamp.nanosec else None
         node.tf_out.send(matrix, node.odom, node.base, stamp)
-        self.last = node.now()
+        self.last = node.now_sec()
 
 
 def pose_problem(position, quaternion) -> str:
