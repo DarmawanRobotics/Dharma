@@ -5,6 +5,17 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- The robot driver contract, version 1: `docs/guide/Driver-Contract.md` (on the site under Guide)
+  names the topics, services, behaviour and parameters every robot driver gives Dharma, the known
+  drivers (l1w_ros2, s10_ros2, m20s_ros2), and that the vendor's navigation and remote are
+  disabled while the hardware e-stop stays. New Robot and the README link it.
+- `scripts/check_driver.py --namespace NS [--timeout S] [--no-motion-check]` checks a running
+  driver against the contract: every required topic with its type and minimum rate, the
+  diagnostics status `<ns>/driver` and its keys, the Trigger services, and `cmd_timeout` with one
+  zero Twist (never a non-zero command). Prints a table, exits 0 or 1.
+
 ## [0.4.0] - 2026-12-08
 
 ### Added
