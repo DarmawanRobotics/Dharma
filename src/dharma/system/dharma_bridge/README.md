@@ -12,10 +12,10 @@ DharmaController app, as one remote source of the control mux.**
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-[Node](#node) · [Session](#session) · [Driving](#driving) · [Navigation](#navigation) ·
-[Routes](#routes) · [Localization](#localization) · [Robot commands](#robot-commands) ·
-[E-stop](#e-stop) · [Security](#security) · [Parameters](#parameters) · [Launch](#launch) ·
-[Build](#build)
+[Node](#node) · [Session](#session) · [Streams](#streams) · [Driving](#driving) ·
+[Navigation](#navigation) · [Routes](#routes) · [Localization](#localization) ·
+[Robot commands](#robot-commands) · [E-stop](#e-stop) · [Security](#security) ·
+[Parameters](#parameters) · [Launch](#launch) · [Build](#build)
 
 </div>
 
@@ -25,7 +25,8 @@ DharmaController app, as one remote source of the control mux.**
 
 `bridge_node` serves one handheld (the DharmaController app) over UDP with the teleop protocol
 v2: sealed sessions keyed by a shared key and a password. It reads the stack's status topics and
-sends the robot state to the live session at `telemetry.state_hz` (10 Hz).
+sends the robot state to the live session at `telemetry.state_hz` (10 Hz), and camera frames and
+the lidar scan while the session wants them ([Streams](#streams)).
 
 | Interface                                                   | Type                                       |                                                       |
 | ----------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------- |
@@ -54,6 +55,9 @@ sends the robot state to the live session at `telemetry.state_hz` (10 Hz).
 | `localization/start`, `localization/record_tags`            | `std_srvs/Trigger`                         | `localize`, `record_tags` (client)                    |
 | `odometry/trip_reset`                                       | `std_srvs/Trigger`                         | `trip_reset` (client)                                 |
 | `<robot.driver.namespace>/<name>`                           | `std_srvs/Trigger`                         | `robot_command`, listed names only (client)           |
+| `<lidar.topic>`                                             | `sensor_msgs/PointCloud2`                  | lidar scan, while the session wants it (input)        |
+| TF                                                          | `robot.frames.base` -> the cloud's frame   | the lidar's mount, static (input)                     |
+| `ffmpeg`, a child process                                   | RTSP of `video.host` -> JPEG               | camera frames, while the session wants them           |
 
 State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav_msg`,
 `localization`, `battery`, `cmd`, `health`, `speed`, `trip`, `recording`. Added for a later app:
@@ -86,7 +90,10 @@ State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav
   address is answered `busy` while the driver was heard in the last 3 s; the same IP address (an
   app restart) replaces its session. The welcome lists the commands the bridge offers
   (`commands`), the robot's own commands (`robot_commands`, from `commands.robot_commands`), the
-  robot's speed limits and no video. A new session then gets the loaded route.
+  robot's speed limits, its cameras (`cameras`) and, with `video.host` set, where the app plays
+  them over WebRTC (`video`). A new session then gets the loaded route. The session open's
+  `streams` and later stream selections choose the camera frames and the lidar scan
+  ([Streams](#streams)).
 - **Keep-alive.** The live session ends after `link.session_timeout_sec` (3 s) without an
   authentic APDU, on a STOPDT act, or when the node stops (it sends a STOPDT act first).
 - **Test.** A test ASDU is echoed with the handheld's time.
@@ -105,6 +112,55 @@ State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav
   The bridge speaks v2 only.
 - Station: ASDUs for another common address than `link.station_address` (or `0xFFFF`) are
   dropped and do not keep the session alive.
+
+## Streams
+
+The app plays the cameras over WebRTC straight from MediaMTX: the bridge only tells it where
+(`video` in the welcome) and never touches that video. In the session the bridge sends two
+streams of its own, each only while the live session wants it:
+
+- **Camera frames** (`M_CF_NA_1`), the app's fallback while WebRTC does not play: JPEGs of one
+  camera at the session's `camera_fps`, at most `video.jpeg_max_fps`. While the session wants
+  `camera`, the bridge runs one `ffmpeg` for that camera, reading
+  `rtsp://<video.host>:<video.rtsp_port>/<path>` and writing JPEGs `video.jpeg_width` wide.
+  Another camera or rate restarts it; no camera or no session stops it (SIGTERM, SIGKILL after
+  2 s). A failing `ffmpeg` (missing, refused, ended, no frame for 10 s) starts again after 1 s,
+  doubling up to 30 s. The log tells when the camera starts, streams, fails and stops, not every
+  retry, and never with the credentials.
+- **Lidar scan** (`M_LS_NA_1`): at most `lidar.max_points` points of the newest cloud on
+  `lidar.topic`, spread evenly over it and within `lidar.range_m` of the lidar, as int16 x, y, z
+  in centimetres in `robot.frames.base`, at most `lidar.hz` times a second. The bridge subscribes
+  only while the session wants `lidar`. A cloud in another frame waits for the static TF of the
+  lidar's mount (a warning every 5 s).
+- A new session wants nothing until its session open's `streams` ask; a stream selection
+  (`C_SS_NA_1`) changes what the session wants. Values of the wrong type are ignored, an unknown
+  `camera_name` is the first camera and `camera_fps` is cut to `video.jpeg_max_fps`.
+
+The welcome lists the cameras by id (`cameras`, in `video.cameras` order). With `video.host`
+set, `video` gives the app MediaMTX's WebRTC (WHEP) address: `host`, `port`
+(`video.webrtc_port`), `path` (the first camera's) and `paths` (camera id to MediaMTX path),
+with `"auth": "none"` when MediaMTX reads without credentials, or `user` and `token` (the
+password in `video.password_file`) when it needs them. Without `video.host` there is no camera
+and no `video`.
+
+The Lynx S10 Pro: MediaMTX on the motion host reads without credentials, and the lidar publishes
+`/LIDAR/POINTS` (about 98 000 points at 10 Hz). In the robot folder's `stack.yaml`:
+
+```yaml
+/**/bridge_node:
+  ros__parameters:
+    link.robot_kind: s10
+    video.host: 10.21.33.103
+    video.cameras: [front, rear, left, right]
+    video.paths: [video4, video0, video2, video6]
+    lidar.topic: /LIDAR/POINTS
+```
+
+CPU: WebRTC costs the robot computer nothing, the app reads MediaMTX on the camera host. While it
+runs, `ffmpeg` decodes the camera's H.264 and encodes JPEGs, niced (10) on the CPUs the bridge
+may use: lower `video.jpeg_max_fps` or `video.jpeg_width` where the CPU is short. A lidar scan
+reads only the points it may keep (four candidates per point sent) from the cloud's buffer,
+without copying it; clouds that come faster than `lidar.hz` are dropped unread.
 
 ## Driving
 
@@ -246,6 +302,12 @@ e-stop's job.
 
 - The cryptography protects the radio link only. The ROS graph behind the bridge is open: any
   node on the robot's network can publish the same topics and call the same services.
+- The camera frames and the lidar scan travel in the sealed session. WebRTC does not: the app
+  asks MediaMTX on `video.host` over plain HTTP (WHEP), so with `"auth": "none"` anyone on that
+  network can watch the cameras. With `video.user` set, its password is a file of mode 0600
+  (`video.password_file`, read like the key), sent to the app only in the sealed welcome; use a
+  MediaMTX user that may only read. `ffmpeg` gets it in its RTSP address, which other users of
+  the robot computer can read in the process list.
 - An APDU that arrives below the highest counter is taken only within
   `drive.reorder_grace_sec` (0.25 s) of the first higher one, so a held-back datagram does not
   stay valid. New key agreements are limited to one per IP address every 0.2 s.
@@ -287,6 +349,20 @@ profile (limits, kinematics, frames, `driver.namespace`).
 | `commands.long_call_timeout_sec`  | `65.0`                      | the same for `record_tags`, which answers after its recording [s] |
 | `commands.robot_commands`         | `[]`                        | driver Trigger services `robot_command` may call (by name)        |
 | `commands.robot_call_timeout_sec` | `10.0`                      | a `robot_command` answer of the driver is awaited this long [s]   |
+| `video.host`                      | `''`                        | MediaMTX address (IPv4 or host name); empty: no video, no camera  |
+| `video.cameras`                   | `[]`                        | camera ids the app shows, the first one by default                |
+| `video.paths`                     | `[]`                        | MediaMTX path of each camera, in `video.cameras` order            |
+| `video.webrtc_port`               | `8889`                      | MediaMTX WebRTC (WHEP) port, for the app                          |
+| `video.rtsp_port`                 | `8554`                      | MediaMTX RTSP port, for `ffmpeg`                                  |
+| `video.user`                      | `''`                        | MediaMTX read user; empty: no credentials needed                  |
+| `video.password_file`             | `''`                        | password of `video.user`, mode 0600; set with `video.user` only   |
+| `video.jpeg_width`                | `640`                       | camera frame width [px]                                           |
+| `video.jpeg_quality`              | `8`                         | `ffmpeg -q:v` of the camera frames (2 best, 31 smallest)          |
+| `video.jpeg_max_fps`              | `10.0`                      | highest camera frame rate [Hz]                                    |
+| `lidar.topic`                     | `''`                        | `sensor_msgs/PointCloud2` topic; empty: no lidar scan             |
+| `lidar.hz`                        | `5.0`                       | lidar scans sent at most [Hz]                                     |
+| `lidar.max_points`                | `1500`                      | points of a scan at most, spread evenly over the cloud            |
+| `lidar.range_m`                   | `30.0`                      | points farther from the lidar are left out [m]                    |
 
 </details>
 
@@ -334,6 +410,9 @@ rosdep install --from-paths src --ignore-src -y
 colcon build --packages-up-to dharma_bridge
 colcon test --packages-select dharma_bridge
 ```
+
+The camera frames need `ffmpeg` on the robot computer (`sudo apt install ffmpeg`), which no ROS
+package provides; without it they fail (logged) and the rest of the bridge runs on.
 
 Code: `dharma_bridge/core/` is pure Python (the protocol codec, the session and the policies),
 the node is a thin `DharmaNode` wrapper.

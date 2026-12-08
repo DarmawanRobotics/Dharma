@@ -16,6 +16,16 @@ follow [SemVer](https://semver.org).
   only while the list is not empty. A name must be one ROS name, listed once, or the node does
   not start. A listed `emergency_stop` first requests Dharma's own e-stop as `estop` does
   (unanswered), then calls the driver, and is accepted while `control/status` is stale.
+- Video and lidar for the app. The welcome lists the cameras (`video.cameras`) and, with
+  `video.host` set, gives MediaMTX's WebRTC address of each (`video`: `host`, `port`, `path`,
+  `paths`, and `"auth": "none"` or `user` and `token` from `video.password_file`, mode 0600).
+  The session open's `streams` and the stream selection `C_SS_NA_1` choose what the session
+  gets: camera frames (`M_CF_NA_1`, JPEGs of the chosen camera from one `ffmpeg` that runs only
+  while they are wanted, restarted with a back-off of 1 s doubling to 30 s when it fails) and
+  the lidar scan (`M_LS_NA_1`, at most `lidar.max_points` points of `lidar.topic` as int16
+  centimetres in `robot.frames.base`, at most `lidar.hz`; subscribed only while wanted). New
+  parameters `video.*` and `lidar.*`; a new session wants nothing until it asks. The camera
+  frames need `ffmpeg` on the robot computer; the package now depends on `python3-numpy`.
 
 ## [0.4.0] - 2026-12-08
 
