@@ -295,5 +295,7 @@ def test_what_a_method_publishes_goes_under_the_robot_file():
 
 
 def test_no_odometry_topic_anywhere_leaves_the_monitor_without_one(tmp_path):
-    out = derive(tmp_path, robot(odometry__method='', odometry__rate_hz=50.0, driver__odom_topic=''))
+    out = derive(
+        tmp_path, robot(odometry__method='', odometry__rate_hz=50.0, driver__odom_topic='')
+    )
     assert 'odom_topic' not in node(out, 'odometry_monitor_node')
