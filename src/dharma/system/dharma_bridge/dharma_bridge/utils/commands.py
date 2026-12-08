@@ -195,6 +195,7 @@ class Commands:
     # estop --------------------------------------------------------------------------------
 
     def _estop(self, command, now: float):
+        self._drive.on_estop(now)  # first: sticks go out zero until control/status shows it
         if charge_task(self._inputs.charge):
             # the driver forwards nothing while the robot's own charge task drives, zeros neither:
             # its emergency_stop is the one stop that reaches the robot (it ends the task)
@@ -211,6 +212,7 @@ class Commands:
 
     def estop_alongside(self, cid: int, now: float):
         """Request Dharma's e-stop, unanswered: the driver's emergency_stop answers its command."""
+        self._drive.on_estop(now)
         self.zero()
         self._estop_pub.publish(String(data=self.source))
         self._node.log.error('E-STOP requested with the driver emergency_stop', id=cid)
@@ -241,6 +243,7 @@ class Commands:
     def _estop_release(self, command, now: float):
         control = self._inputs.control  # fresh: checked before every handler but estop
         if not control.estop:
+            self._drive.release_estop()  # a STOP that never latched holds the sticks no more
             self.finish(command.id, True, 'e-stop was not engaged')
             return
         refusal = release_refusal(control.estop_reasons, self.source)

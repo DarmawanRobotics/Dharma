@@ -1,4 +1,4 @@
-"""Sticks to velocity commands: the forwarding gate, order, clamp and the single zero."""
+"""Sticks to velocity commands: the gate, order, clamp, the single zero and the STOP hold."""
 
 from __future__ import annotations
 
@@ -39,10 +39,13 @@ class Drive:
         self.charge = ''  # the driver's charge_state; '' when not read
         self._last_counter = -1
         self._last_stick: float | None = None  # when the newest forwarded stick arrived
+        self.estop_pending = False  # a STOP not yet shown by control/status: sticks go out zero
 
     def on_status(self, control: Control):
-        """Take a new control/status."""
+        """Take a new control/status; one that shows the e-stop ends the STOP hold."""
         self.control = control
+        if control.estop:
+            self.estop_pending = False
 
     def on_charge(self, state: str):
         """Take the driver's charge_state: while a charge task runs no stick is forwarded."""
@@ -69,12 +72,24 @@ class Drive:
         return 'e-stop' if c.estop else charge_refusal(self.charge)
 
     def on_joystick(self, values: tuple, counter: int, now: float, live: bool) -> tuple | None:
-        """Return the command for one stick ASDU, or None when it is dropped."""
+        """Return the command for one stick ASDU (zero while a STOP is held), None if dropped."""
         if counter <= self._last_counter or self.blocked(now, live) is not None:
             return None
         self._last_counter = counter
         self._last_stick = now
+        if self.estop_pending:
+            return ZERO
         return tuple(clamp(v, limit) for v, limit in zip(values, self.limits))
+
+    def on_estop(self, now: float):
+        """Hold the sticks at zero after a STOP, unless a fresh status shows the e-stop already."""
+        shown = self.control is not None and self.control.estop and self.status_fresh(now)
+        if not shown:  # no timeout: only the status, release_estop() or end() lift it
+            self.estop_pending = True
+
+    def release_estop(self):
+        """End the STOP hold: estop_release found nothing engaged, the handheld drives again."""
+        self.estop_pending = False
 
     def tick(self, now: float) -> tuple | None:
         """Return one zero when no stick was forwarded for joy_timeout_sec, else None."""
@@ -84,9 +99,10 @@ class Drive:
         return ZERO
 
     def end(self) -> tuple:
-        """End the session: return one zero and start the order again."""
+        """End the session: return one zero, start the order again and end a STOP hold."""
         self._last_counter = -1
         self._last_stick = None
+        self.estop_pending = False
         return ZERO
 
 
