@@ -5,6 +5,15 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- `perception/cloud_preview`: lidar_sector_node republishes every cloud it reads, thinned to
+  `preview.max_points` (4000) points spread evenly over the scan, float32 x, y, z in the sensor
+  frame with the cloud's frame and stamp, only while something subscribes. dharma_bridge (the
+  app's lidar view) and dharma_health (the LiDAR's rate and stamps) take it instead of the whole
+  cloud, so lidar_sector_node is the only reader of the S10's 2.5 MB clouds at 10 Hz. A message
+  the node cannot read gives no preview.
+
 ### Changed
 
 - lidar_sector_node keeps up on a slow computer (S10 Pro, RK3588): it takes TF on a thread of its

@@ -63,6 +63,11 @@
       confirm_radius: 0.15 # m, and such a cell this close in the previous cloud too
       floor_fit: true # heights above the floor the camera sees, not the mount's nominal one
       memory_sec: 6.0 # s, its obstacles out of its view (a box beside the robot) stay this long
+    preview:
+      # perception/cloud_preview: every cloud read, thinned, in its frame and with its stamp,
+      # built only while subscribed. dharma_bridge draws the app's lidar view from it and
+      # dharma_health reads the LiDAR's rate and stamps there, so neither takes the whole cloud.
+      max_points: 4000 # spread evenly over the scan; 0: the header alone
 
 /**/apriltag_throttle:
   ros__parameters:
