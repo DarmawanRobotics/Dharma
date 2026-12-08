@@ -169,8 +169,6 @@ class Link:
 
     def _entry(self, apci: Apci, address: tuple) -> Waiting | None:
         """Return the live session or the waiting channel a datagram belongs to."""
-        if apci.version != VERSION:
-            return None
         live = self.live
         if live is not None and (live.channel.session, live.address) == (apci.session, address):
             return live

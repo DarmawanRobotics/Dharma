@@ -5,6 +5,7 @@ from __future__ import annotations
 import socket
 
 MAX_DATAGRAM = 65535
+MAX_BATCH = 256  # datagrams one drain reads at most
 
 
 class Udp:
@@ -20,10 +21,10 @@ class Udp:
         """The bound port."""
         return self.sock.getsockname()[1]
 
-    def receive(self, limit: int = 256) -> list:
-        """Return up to limit waiting (data, address) pairs."""
+    def receive(self) -> list:
+        """Return up to MAX_BATCH waiting (data, address) pairs."""
         out = []
-        while len(out) < limit:
+        while len(out) < MAX_BATCH:
             try:
                 out.append(self.sock.recvfrom(MAX_DATAGRAM))
             except OSError:  # nothing waiting, or an ICMP error of an earlier send

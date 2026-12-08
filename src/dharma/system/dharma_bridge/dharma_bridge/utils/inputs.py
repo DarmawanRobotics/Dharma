@@ -68,12 +68,9 @@ class Inputs:
         pose = result.pose2d
         return (pose.x, pose.y, pose.yaw)
 
-    def snapshot(self, seq: int, source: str, issues=(), **extra) -> Snapshot:
+    def snapshot(self, seq: int, source: str, **extra) -> Snapshot:
         """Return everything the next state reports."""
-        issues = list(issues)
         stale = self.control is not None and not self._drive.status_fresh(time.monotonic())
-        if stale:
-            issues.insert(0, STALE_CONTROL)
         return Snapshot(
             seq=seq,
             source=source,
@@ -85,7 +82,7 @@ class Inputs:
             cmd=self.cmd,
             health=self.health,
             trip=self.trip,
-            issues=tuple(issues),
+            issues=(STALE_CONTROL,) if stale else (),
             control_stale=stale,
             **extra,
         )

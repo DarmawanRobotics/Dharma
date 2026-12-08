@@ -7,7 +7,7 @@ from std_msgs.msg import String
 from std_srvs.srv import Trigger
 
 from dharma_bridge.core.commands import Ledger
-from dharma_bridge.core.drive import mode_refusal
+from dharma_bridge.core.drive import ZERO, mode_refusal
 from dharma_bridge.core.estop import DONE, ENGAGE, FAILED, EstopJob, release_refusal
 from dharma_bridge.utils import estimation, navigation
 from dharma_bridge.utils.clients import Chain, Clients, Step
@@ -63,7 +63,7 @@ class Commands:
 
     def zero(self):
         """Publish one zero command for this bridge's source."""
-        self.drive((0.0, 0.0, 0.0))
+        self.drive(ZERO)
 
     def drive(self, cmd: tuple):
         """Publish one command (vx, vy, wz) for this bridge's source."""

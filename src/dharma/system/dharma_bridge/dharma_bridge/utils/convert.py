@@ -82,13 +82,13 @@ def health_view(msg: HealthStatus) -> HealthView:
 
 
 def battery(msg) -> Battery:
-    """Return a sensor_msgs/BatteryState in the app's units (percent)."""
+    """Return the Battery of a sensor_msgs/BatteryState, in the app's units (percent)."""
     pct = msg.percentage * 100.0 if math.isfinite(msg.percentage) else None
     return Battery(pct, msg.voltage, msg.current, msg.temperature)
 
 
 def trip(msg) -> Trip:
-    """Return dharma_interfaces/TripStatus."""
+    """Return the Trip of a dharma_interfaces/TripStatus."""
     since = to_sec(msg.since)
     return Trip(msg.distance, msg.moving_sec, msg.speed, msg.average, msg.max_speed, since)
 

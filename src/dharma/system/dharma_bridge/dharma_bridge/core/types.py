@@ -10,7 +10,6 @@ APCI_SIZE = 16
 TAG_SIZE = 16
 KEY_SIZE = 32
 MAX_COUNTER = 1 << 63  # a counter at or above this is not an APDU
-MAX_APDU = 65507  # one UDP datagram
 SEGMENT_SIZE = 1200  # stream bytes in one segment
 MAX_JSON = 8192  # largest JSON element the robot reads
 
