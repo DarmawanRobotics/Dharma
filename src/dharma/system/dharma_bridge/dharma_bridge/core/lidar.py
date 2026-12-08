@@ -64,15 +64,20 @@ def spread(count: int, keep: int) -> np.ndarray:
     return np.arange(keep, dtype=np.int64) * (count - 1) // (keep - 1)
 
 
-def pick(points: np.ndarray, keep: int, range_m: float) -> np.ndarray:
-    """Return at most keep finite points within range_m of the lidar, spread evenly, (n, 3)."""
+def candidates(points: np.ndarray, keep: int, range_m: float) -> np.ndarray:
+    """Return the finite points within range_m of the lidar among keep * OVERSAMPLE, (n, 3)."""
     rows, cols = np.divmod(spread(points.size, keep * OVERSAMPLE), max(points.shape[1], 1))
     chosen = points[rows, cols]  # only the candidates are read from the buffer
     xyz = np.stack([chosen[name].astype(np.float64) for name in XYZ], axis=1)
     xyz = xyz[np.isfinite(xyz).all(axis=1)]
     with np.errstate(over='ignore'):
         distance2 = np.einsum('ij,ij->i', xyz, xyz)
-    xyz = xyz[(distance2 > NEAR_M**2) & (distance2 <= range_m**2)]
+    return xyz[(distance2 > NEAR_M**2) & (distance2 <= range_m**2)]
+
+
+def pick(points: np.ndarray, keep: int, range_m: float) -> np.ndarray:
+    """Return at most keep finite points within range_m of the lidar, spread evenly, (n, 3)."""
+    xyz = candidates(points, keep, range_m)
     return xyz[spread(len(xyz), keep)]
 
 
@@ -82,10 +87,14 @@ def scan_payload(xyz: np.ndarray) -> bytes:
     return centimetres.astype('<i2').tobytes()
 
 
-def scan(cloud: Cloud, mount: np.ndarray | None, keep: int, range_m: float) -> bytes:
+def scan(cloud: Cloud, mount: np.ndarray | None, keep: int, range_m: float, body=None) -> bytes:
     """Return the scan of a cloud; mount is base <- lidar (4 x 4), None when they are one."""
-    xyz = pick(xyz_view(cloud), keep, range_m)
+    # body(xy) is True for base frame points on the robot itself (its footprint grown by a
+    # margin: wheels, legs, LiDAR guards): left out, so the app draws the surroundings only
+    xyz = candidates(xyz_view(cloud), keep, range_m)
     if mount is not None:
         matrix = np.asarray(mount, dtype=np.float64)
         xyz = xyz @ matrix[:3, :3].T + matrix[:3, 3]
-    return scan_payload(xyz)
+    if body is not None and len(xyz):
+        xyz = xyz[~np.asarray(body(xyz[:, :2]), dtype=bool)]
+    return scan_payload(xyz[spread(len(xyz), keep)])

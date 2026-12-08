@@ -129,7 +129,9 @@ streams of its own, each only while the live session wants it:
   retry, and never with the credentials.
 - **Lidar scan** (`M_LS_NA_1`): at most `lidar.max_points` points of the newest cloud on
   `lidar.topic`, spread evenly over it and within `lidar.range_m` of the lidar, as int16 x, y, z
-  in centimetres in `robot.frames.base`, at most `lidar.hz` times a second. The bridge subscribes
+  in centimetres in `robot.frames.base`, at most `lidar.hz` times a second. Points inside
+  `robot.footprint` grown by `lidar.self_margin` are the robot itself (wheels, legs, LiDAR guards)
+  and left out, as perception's self filter does. The bridge subscribes
   only while the session wants `lidar`. A cloud in another frame waits for the static TF of the
   lidar's mount (a warning every 5 s).
 - A new session wants nothing until its session open's `streams` ask; a stream selection
@@ -364,6 +366,7 @@ profile (limits, kinematics, frames, `driver.namespace`).
 | `lidar.hz`                        | `5.0`                       | lidar scans sent at most [Hz]                                     |
 | `lidar.max_points`                | `1500`                      | points of a scan at most, spread evenly over the cloud            |
 | `lidar.range_m`                   | `30.0`                      | points farther from the lidar are left out [m]                    |
+| `lidar.self_margin`               | `0.05`                      | points inside `robot.footprint` grown by this are left out [m]    |
 
 </details>
 

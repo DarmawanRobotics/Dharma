@@ -29,10 +29,15 @@ NEWEST = QoSProfile(
 class Streams:
     """Run ffmpeg and the lidar subscription only while the live session wants their stream."""
 
-    def __init__(self, node, link, config, base_frame: str, video_token: str = '', flush=None):
+    def __init__(
+        self, node, link, config, base_frame: str, video_token: str = '', flush=None,
+        footprint=None,
+    ):  # fmt: skip
         self._node, self._link, self._base = node, link, base_frame
         self._video, self._lidar, self._token = config.video, config.lidar, video_token
         self._flush = flush or (lambda: None)  # sends the sealed datagrams now
+        margin = config.lidar.self_margin  # the robot's own points: wheels, legs, LiDAR guards
+        self._body = None if footprint is None else (lambda xy: footprint.contains(xy, margin))
         video = self._video
         self.cameras = video.cameras if video.host else ()  # no host: no video and no camera
         self.video = video_offer(
@@ -151,7 +156,7 @@ class Streams:
             bool(msg.is_bigendian),
         )  # fmt: skip
         try:
-            return scan(cloud, mount, self._lidar.max_points, self._lidar.range_m)
+            return scan(cloud, mount, self._lidar.max_points, self._lidar.range_m, self._body)
         except CloudError as error:
             self._node.log.warning('lidar cloud not sent', reason=str(error), throttle=5.0)
             return None

@@ -219,6 +219,10 @@ class LidarConfig:
     range_m: float = param(
         30.0, min=1.0, max=300.0, unit='m', live=False, doc='farther from the lidar: left out'
     )
+    self_margin: float = param(
+        0.05, min=0.0, max=1.0, unit='m', live=False,
+        doc='inside robot.footprint grown by this: the robot itself, left out',
+    )  # fmt: skip
 
 
 @dataclass(frozen=True)

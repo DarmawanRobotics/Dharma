@@ -24,7 +24,8 @@ follow [SemVer](https://semver.org).
   from one `ffmpeg` that runs only while they are wanted, restarted with a back-off of 1 s doubling
   to 30 s when it fails) and the lidar scan (`M_LS_NA_1`, at most `lidar.max_points` points of
   `lidar.topic` as int16 centimetres in `robot.frames.base`, at most `lidar.hz`; subscribed only
-  while wanted). New parameters `video.*` and `lidar.*`; a new session wants nothing until it asks.
+  while wanted; the robot's own points inside `robot.footprint` grown by `lidar.self_margin`,
+  0.05 m, left out as perception's self filter does: no wheels or LiDAR guards in the app). New parameters `video.*` and `lidar.*`; a new session wants nothing until it asks.
   The camera frames need `ffmpeg` on the robot computer; the package now depends on
   `python3-numpy`.
 

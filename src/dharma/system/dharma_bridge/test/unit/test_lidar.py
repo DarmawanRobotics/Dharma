@@ -88,6 +88,31 @@ def test_the_mount_moves_points_into_the_base_frame():
     assert points.tolist() == [[0.1, 2.0, 0.3]]
 
 
+def test_the_robot_itself_is_left_out():
+    # S10: the LiDAR guards and the wheels lie inside the footprint (0.42, 0.42, 0.23) + 0.05
+    guards = [[0.27, 0.0, -0.3], [-0.28, 0.1, -0.3]]
+    xyz = [*guards, [0.45, 0.2, 0.0], [0.6, 0.0, 0.0], [0.0, 0.3, 0.0]]
+
+    def body(xy):
+        return (np.abs(xy[:, 0]) <= 0.47) & (np.abs(xy[:, 1]) <= 0.28)
+
+    points = decode(scan(s10_cloud(xyz), None, 100, 30.0, body))
+    assert points.tolist() == [[0.6, 0.0, 0.0], [0.0, 0.3, 0.0]]
+
+
+def test_the_body_is_tested_in_the_base_frame_and_max_points_still_hold():
+    mount = np.eye(4)
+    mount[0, 3] = 0.224  # the S10 front LiDAR, 0.224 m ahead of base_link
+    x = np.linspace(0.0, 5.0, 5001)  # lidar frame: base x 0.224 .. 5.224
+    cloud = s10_cloud(np.column_stack((x, np.zeros_like(x), np.zeros_like(x))))
+
+    def body(xy):
+        return np.abs(xy[:, 0]) <= 0.47
+
+    points = decode(scan(cloud, mount, 100, 30.0, body))
+    assert len(points) == 100 and points[:, 0].min() >= 0.47  # cm: 0.4703 sends 47
+
+
 def test_payload_is_int16_centimetres_little_endian_clipped():
     payload = scan_payload(np.array([[1.234, -0.006, 400.0], [-500.0, 0.0, 0.004]]))
     assert payload == struct.pack('<6h', 123, -1, 32767, -32768, 0, 0)

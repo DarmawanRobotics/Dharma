@@ -58,7 +58,9 @@ class BridgeNode(DharmaNode):
             self, self._link, self._inputs, self._drive, self._cfg, self._robot.driver.namespace
         )
         base = self._robot.frames.base
-        self._streams = Streams(self, self._link, self._cfg, base, token, self._flush)
+        self._streams = Streams(
+            self, self._link, self._cfg, base, token, self._flush, self._robot.footprint
+        )
         self._udp = Udp(link_cfg.bind_address, link_cfg.port)
         self.every(DRAIN_PERIOD_SEC, self._drain, steady=True)
         self.every(1.0 / self._cfg.telemetry.state_hz, self._send_state, steady=True)
