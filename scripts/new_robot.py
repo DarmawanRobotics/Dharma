@@ -2,8 +2,9 @@
 """Write a robot config folder: a copy of robots/example with the driver namespace set."""
 
 # scripts/new_robot.py <name> --namespace <ns> [--out DIR] [--example DIR]
-# Writes DIR/<name> (default: ./<name>) with robot.yaml, bringup.yaml, stack.yaml, sim.yaml and
-# sites/ of the example, and robot.driver.namespace of robot.yaml set to <ns>. Then measure the
+# Writes DIR/<name> (default: ./<name>) with robot.yaml, bringup.yaml, stack.yaml and sim.yaml of
+# the example, robot.driver.namespace of robot.yaml set to <ns>, and sites/ (the example's, else an
+# empty one with a .gitkeep so git keeps it). Then measure the
 # robot and fill in robot.yaml (scripts/check_robot.py names what is missing), and start it:
 #   ros2 launch dharma_bringup robot.launch.py config:=DIR/<name>
 # The folder belongs in the robot config repository (dharma_robots), not in the hub.
@@ -77,6 +78,10 @@ def new_robot(name: str, namespace: str, out: Path, example: Path = EXAMPLE) -> 
     out.mkdir(parents=True, exist_ok=True)
     shutil.copytree(str(example), str(target), ignore=SKIP)
     (target / 'robot.yaml').write_text(robot_file, encoding='utf-8')
+    sites = target / 'sites'
+    if not sites.is_dir():
+        sites.mkdir()
+        (sites / '.gitkeep').write_text('')
     return target
 
 

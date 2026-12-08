@@ -55,6 +55,14 @@ def test_writes_the_folder(tmp_path):
     assert robot_block(source)['driver']['namespace'] == 'robot'  # the example is untouched
 
 
+def test_an_example_without_sites_gives_an_empty_sites_folder(tmp_path):
+    source = example(tmp_path / 'hub')
+    (source / 'sites' / '.gitkeep').unlink()
+    (source / 'sites').rmdir()
+    target = new.new_robot('m20', 'm20', tmp_path / 'robots', source)
+    assert sorted(p.name for p in (target / 'sites').iterdir()) == ['.gitkeep']
+
+
 def test_an_existing_folder_and_a_missing_example_are_refused(tmp_path):
     source = example(tmp_path / 'hub')
     new.new_robot('m20', 'm20', tmp_path, source)
@@ -86,5 +94,5 @@ def test_the_command_line(tmp_path):
 def test_the_hub_example_takes_a_namespace(tmp_path):
     target = new.new_robot('m20', 'm20', tmp_path)
     assert robot_block(target)['driver']['namespace'] == 'm20'
-    for name in ('robot.yaml', 'bringup.yaml', 'stack.yaml'):
+    for name in ('robot.yaml', 'bringup.yaml', 'stack.yaml', 'sim.yaml', 'sites/.gitkeep'):
         assert (target / name).is_file(), name

@@ -41,7 +41,7 @@ MAY_BE_ZERO = ('limits.max_vy',)  # diff: no lateral motion
 KINEMATICS = ('omni', 'diff')
 ODOMETRY_MODES = ('bridge', 'tf', 'topic')
 CMD_VEL_TYPES = ('twist', 'twist_stamped')
-NAMESPACE_RE = re.compile(r'^/?[A-Za-z][A-Za-z0-9_]*(/[A-Za-z][A-Za-z0-9_]*)*$')
+NAMESPACE_RE = re.compile(r'^[A-Za-z][A-Za-z0-9_]*(/[A-Za-z][A-Za-z0-9_]*)*$')
 
 
 def ros_check():
@@ -108,11 +108,13 @@ def check_driver(robot: dict) -> list[str]:
         problems.append(f'robot.yaml: robot.kinematics {kinematics!r}: one of {KINEMATICS}')
     driver = robot.get('driver')
     driver = driver if isinstance(driver, dict) else {}
-    namespace = driver.get('namespace')
-    if not isinstance(namespace, str) or not NAMESPACE_RE.match(namespace):
+    namespace = driver.get('namespace')  # none or empty: the driver runs without one
+    name = namespace.strip('/') if isinstance(namespace, str) else namespace
+    if name not in (None, '') and not (isinstance(name, str) and NAMESPACE_RE.match(name)):
         problems.append(f'robot.yaml: robot.driver.namespace {namespace!r}: a ROS namespace')
-    if not driver.get('cmd_vel_topic'):
-        problems.append('robot.yaml: robot.driver.cmd_vel_topic must be set')
+    cmd_vel = driver.get('cmd_vel_topic', 'cmd_vel')  # unset: the default of the stack
+    if not isinstance(cmd_vel, str) or not cmd_vel.strip():
+        problems.append("robot.yaml: robot.driver.cmd_vel_topic is empty: the driver's topic")
     cmd_vel_type = driver.get('cmd_vel_type', 'twist')
     if cmd_vel_type not in CMD_VEL_TYPES:
         problems.append(
@@ -122,10 +124,16 @@ def check_driver(robot: dict) -> list[str]:
 
 
 def check_lidars(robot: dict) -> tuple[list[str], list[str]]:
-    """Return (problems, pending) of the LiDARs: pending are the empty topics and frames."""
+    """Return (problems, pending) of the LiDARs: pending are an unnamed one, its topic, frame."""
     lidars = [n for n in get(robot, 'sensors.lidars') or [] if n]
     if not lidars:
-        return ['robot.yaml: robot.sensors.lidars names no LiDAR (the stack reads one cloud)'], []
+        return [], ['robot.sensors.lidars']  # the robot launch stops, naming it
+    if len(lidars) > 1:
+        names = ', '.join(str(n) for n in lidars)
+        return [
+            f'robot.yaml: robot.sensors.lidars [{names}]: the stack reads one LiDAR; merge '
+            'the clouds into one topic on the robot side'
+        ], []
     pending = [
         f'robot.sensors.lidar.{name}.{field}'
         for name in lidars
