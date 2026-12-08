@@ -16,12 +16,9 @@ NavigationBox::NavigationBox(QWidget * parent) : QGroupBox("Navigation", parent)
   stop_button_ = new QPushButton("Stop");
   pause_button_ = new QPushButton("Pause");
   resume_button_ = new QPushButton("Resume");
-  state_label_ = new QLabel("no navigation status");
-  state_label_->setWordWrap(true);
-  message_label_ = new QLabel;
-  message_label_->setWordWrap(true);
-  reply_label_ = new QLabel;
-  reply_label_->setWordWrap(true);
+  state_label_ = RosPanel::wrappedLabel("no navigation status");
+  message_label_ = RosPanel::wrappedLabel();
+  reply_label_ = RosPanel::wrappedLabel();
 
   auto * buttons = new QGridLayout;
   buttons->addWidget(start_button_, 0, 0);
@@ -76,9 +73,7 @@ void NavigationBox::onStatus(const dharma_interfaces::msg::NavigationStatus & ms
 
 void NavigationBox::tick(double now_sec)
 {
-  if (staleness_.seen() && staleness_.stale(now_sec)) {
-    RosPanel::showStale(state_label_, summary_, *staleness_.age(now_sec));
-  }
+  RosPanel::showIfStale(state_label_, summary_, staleness_, now_sec);
 }
 
 void NavigationBox::updateButtons()

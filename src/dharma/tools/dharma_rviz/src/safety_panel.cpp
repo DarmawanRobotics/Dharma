@@ -30,8 +30,7 @@ SafetyPanel::SafetyPanel(QWidget * parent) : RosPanel("safety", 280, parent)
   estop_button_->setToolTip("control/estop/engage: latch the e-stop (always available)");
   release_button_ = new QPushButton("Release");
   release_button_->setToolTip("control/estop/release: the source must send a neutral command");
-  estop_label_ = new QLabel("no control status");
-  estop_label_->setWordWrap(true);
+  estop_label_ = wrappedLabel("no control status");
 
   auto_button_ = new QPushButton("AUTO");
   auto_button_->setToolTip("control/set_mode auto: navigation drives");
@@ -39,12 +38,9 @@ SafetyPanel::SafetyPanel(QWidget * parent) : RosPanel("safety", 280, parent)
   remote_button_->setToolTip("control/set_mode remote: the operator source drives");
   source_edit_ = new QLineEdit;
   source_edit_->setPlaceholderText("remote source (empty: first configured)");
-  mode_label_ = new QLabel("--");
-  mode_label_->setWordWrap(true);
-  field_label_ = new QLabel("--");
-  field_label_->setWordWrap(true);
-  reply_label_ = new QLabel;
-  reply_label_->setWordWrap(true);
+  mode_label_ = wrappedLabel("--");
+  field_label_ = wrappedLabel("--");
+  reply_label_ = wrappedLabel();
 
   auto * estop_layout = new QVBoxLayout;
   estop_layout->addWidget(estop_button_);

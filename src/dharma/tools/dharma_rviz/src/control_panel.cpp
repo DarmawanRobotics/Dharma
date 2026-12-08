@@ -17,16 +17,13 @@ const char kControlUnknown[] = "control status unknown: the e-stop state is not 
 
 ControlPanel::ControlPanel(QWidget * parent) : RosPanel("mission", 280, parent)
 {
-  estop_label_ = new QLabel;
-  estop_label_->setWordWrap(true);
+  estop_label_ = wrappedLabel();
   setStatus(estop_label_, kControlUnknown, Tone::Stale);  // until control/status arrives
 
   localize_button_ = new QPushButton("Localize from Tag");
   localize_button_->setToolTip("localization/start: localize from a tag in view");
-  localization_label_ = new QLabel("no localization status");
-  localization_label_->setWordWrap(true);
-  localize_reply_label_ = new QLabel;
-  localize_reply_label_->setWordWrap(true);
+  localization_label_ = wrappedLabel("no localization status");
+  localize_reply_label_ = wrappedLabel();
   auto * localization_layout = new QVBoxLayout;
   localization_layout->addWidget(localize_button_);
   localization_layout->addWidget(localization_label_);
@@ -117,9 +114,7 @@ void ControlPanel::onTick()
       Tone::Stale);
     estop_label_->setVisible(true);
   }
-  if (localization_staleness_.seen() && localization_staleness_.stale(now)) {
-    showStale(localization_label_, localization_summary_, *localization_staleness_.age(now));
-  }
+  showIfStale(localization_label_, localization_summary_, localization_staleness_, now);
   navigation_box_->tick(now);
   goal_box_->tick(now);
 }

@@ -14,27 +14,17 @@
 namespace dharma_rviz
 {
 
-namespace
-{
-QLabel * wrapped(const QString & text)
-{
-  auto * label = new QLabel(text);
-  label->setWordWrap(true);
-  return label;
-}
-}  // namespace
-
 StatusPanel::StatusPanel(QWidget * parent) : RosPanel("status", 280, parent)
 {
   battery_bar_ = new QProgressBar;
   battery_bar_->setRange(0, 100);
   battery_bar_->setTextVisible(false);
   battery_bar_->setFixedSize(60, 12);
-  battery_label_ = wrapped("battery: no data");
-  motor_label_ = wrapped("motors: no data");
-  diagnostics_label_ = wrapped("no diagnostics");
-  health_label_ = wrapped("no health status");
-  odometry_label_ = wrapped("no odometry status");
+  battery_label_ = wrappedLabel("battery: no data");
+  motor_label_ = wrappedLabel("motors: no data");
+  diagnostics_label_ = wrappedLabel("no diagnostics");
+  health_label_ = wrappedLabel("no health status");
+  odometry_label_ = wrappedLabel("no odometry status");
   cmd_vel_widget_ = new CmdVelWidget;
   cmd_vel_label_ = new QLabel("no cmd_vel");
 
@@ -175,18 +165,12 @@ void StatusPanel::onCmdVel(const geometry_msgs::msg::Twist & msg)
 void StatusPanel::onTick()
 {
   const double now = nowSec();
-  auto grey = [now](const Staleness & staleness, QLabel * label, const std::string & text) {
-    if (staleness.seen() && staleness.stale(now)) {
-      showStale(label, text, *staleness.age(now));
-    }
-  };
-  grey(battery_staleness_, battery_label_, battery_text_);
-  grey(motor_staleness_, motor_label_, motor_text_);
-  grey(health_staleness_, health_label_, health_text_);
-  grey(odometry_staleness_, odometry_label_, odometry_text_);
-  if (cmd_vel_staleness_.seen() && cmd_vel_staleness_.stale(now)) {
+  showIfStale(battery_label_, battery_text_, battery_staleness_, now);
+  showIfStale(motor_label_, motor_text_, motor_staleness_, now);
+  showIfStale(health_label_, health_text_, health_staleness_, now);
+  showIfStale(odometry_label_, odometry_text_, odometry_staleness_, now);
+  if (showIfStale(cmd_vel_label_, cmd_vel_text_, cmd_vel_staleness_, now)) {
     cmd_vel_widget_->setValues(0.0, 0.0, 0.0);
-    grey(cmd_vel_staleness_, cmd_vel_label_, cmd_vel_text_);
   }
   showDiagnostics(now);
 }

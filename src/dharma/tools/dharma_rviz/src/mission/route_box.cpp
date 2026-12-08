@@ -28,16 +28,14 @@ RouteBox::RouteBox(QWidget * parent) : QGroupBox("Route", parent)
   dwell_spin_->setSuffix(" s");
   dwell_spin_->setToolTip("Dwell time at the stop point");
   mark_button_ = new QPushButton("Mark Stop Point");
-  record_label_ = new QLabel("not recording");
-  record_label_->setWordWrap(true);
+  record_label_ = RosPanel::wrappedLabel("not recording");
 
   file_edit_ = new QLineEdit;
   file_edit_->setPlaceholderText("<site>/routes/<route>.csv (inside the sites dir)");
   browse_button_ = new QPushButton("...");
   browse_button_->setToolTip("Pick a route file (when RViz runs on the robot)");
   load_button_ = new QPushButton("Load Route");
-  load_label_ = new QLabel("no route loaded");
-  load_label_->setWordWrap(true);
+  load_label_ = RosPanel::wrappedLabel("no route loaded");
 
   auto * record_row = new QHBoxLayout;
   record_row->addWidget(start_button_);

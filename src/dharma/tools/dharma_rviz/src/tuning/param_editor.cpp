@@ -23,6 +23,9 @@ namespace
 {
 using Type = rclcpp::ParameterType;
 
+/// Widest a number editor grows: room for the value, the form keeps its name column.
+constexpr int kSpinWidth = 170;
+
 /// Range used when a double has no declared range: wide, but the value always fits.
 double openLimit(double value) { return std::max(1e12, 10.0 * std::abs(value)); }
 
@@ -44,7 +47,7 @@ QWidget * doubleEditor(const ParamInfo & info, WheelGuard * guard, std::function
   spin->setSingleStep(step);
   spin->setValue(value);
   spin->setKeyboardTracking(false);
-  spin->setMaximumWidth(170);
+  spin->setMaximumWidth(kSpinWidth);
   guard->guard(spin);
   QObject::connect(
     spin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), spin,
@@ -74,7 +77,7 @@ QWidget * integerEditor(const ParamInfo & info, WheelGuard * guard, std::functio
   spin->setSingleStep(step);
   spin->setValue(static_cast<int>(value));
   spin->setKeyboardTracking(false);
-  spin->setMaximumWidth(170);
+  spin->setMaximumWidth(kSpinWidth);
   guard->guard(spin);
   QObject::connect(
     spin, QOverload<int>::of(&QSpinBox::valueChanged), spin, [on_edit](int) { on_edit(); });
@@ -90,14 +93,7 @@ QWidget * stringEditor(const ParamInfo & info, WheelGuard * guard, std::function
     QObject::connect(line, &QLineEdit::textEdited, line, [on_edit](const QString &) { on_edit(); });
     return line;
   }
-  auto * combo = new QComboBox;
-  for (const auto & choice : choices) {
-    combo->addItem(QString::fromStdString(choice));
-  }
-  if (combo->findText(QString::fromStdString(value)) < 0) {
-    combo->addItem(QString::fromStdString(value));
-  }
-  combo->setCurrentText(QString::fromStdString(value));
+  auto * combo = choiceBox(choices, value);
   guard->guard(combo);
   QObject::connect(
     combo, QOverload<int>::of(&QComboBox::activated), combo, [on_edit](int) { on_edit(); });
@@ -281,6 +277,20 @@ QString describe(const ParamInfo & info)
     text += "\nread-only: set it in the parameter file and restart the node";
   }
   return text.trimmed();
+}
+
+QComboBox * choiceBox(const std::vector<std::string> & choices, const std::string & current)
+{
+  auto * combo = new QComboBox;
+  for (const auto & choice : choices) {
+    combo->addItem(QString::fromStdString(choice));
+  }
+  const QString shown = QString::fromStdString(current);
+  if (combo->findText(shown) < 0) {
+    combo->addItem(shown);
+  }
+  combo->setCurrentText(shown);
+  return combo;
 }
 
 }  // namespace dharma_rviz

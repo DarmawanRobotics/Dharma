@@ -11,6 +11,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <rviz_common/panel.hpp>
 
+#include "dharma_rviz/common/staleness.hpp"
 #include "dharma_rviz/common/tones.hpp"
 #include "dharma_rviz/service_caller.hpp"
 
@@ -36,6 +37,13 @@ public:
 
   /// Grey out a label whose value stopped arriving, with its age.
   static void showStale(QLabel * label, const std::string & last_text, double age_sec);
+
+  /// showStale() when a value was seen and stopped arriving; true when it did.
+  static bool showIfStale(
+    QLabel * label, const std::string & last_text, const Staleness & staleness, double now_sec);
+
+  /// A label that wraps its text.
+  static QLabel * wrappedLabel(const QString & text = QString());
 
   /// Wrap a layout in a compact titled group box.
   static QGroupBox * makeGroup(const QString & title, QLayout * layout);

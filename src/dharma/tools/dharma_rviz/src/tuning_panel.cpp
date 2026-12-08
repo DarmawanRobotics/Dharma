@@ -46,8 +46,7 @@ TuningPanel::TuningPanel(QWidget * parent) : RosPanel("tuning", 380, parent)
   auto * action_row = new QHBoxLayout;
   action_row->addWidget(apply_button_);
   action_row->addWidget(save_button_);
-  status_label_ = new QLabel("pick a node and press Load");
-  status_label_->setWordWrap(true);
+  status_label_ = wrappedLabel("pick a node and press Load");
 
   auto * layout = new QVBoxLayout;
   layout->addLayout(node_row);
@@ -155,15 +154,8 @@ void TuningPanel::render()
   clearSelectors();
   for (const auto & name : names) {
     const ParamInfo & info = params_.at(name);
-    auto * combo = new QComboBox;
-    for (const auto & choice : selectorChoices(name, parseChoices(info.descriptor.description))) {
-      combo->addItem(QString::fromStdString(choice));
-    }
-    const QString current = QString::fromStdString(info.value.as_string());
-    if (combo->findText(current) < 0) {
-      combo->addItem(current);
-    }
-    combo->setCurrentText(current);
+    const auto choices = selectorChoices(name, parseChoices(info.descriptor.description));
+    auto * combo = choiceBox(choices, info.value.as_string());
     combo->setEnabled(!info.descriptor.read_only);
     combo->setToolTip(describe(info));
     connect(combo, QOverload<int>::of(&QComboBox::activated), this, [this, name, combo](int index) {

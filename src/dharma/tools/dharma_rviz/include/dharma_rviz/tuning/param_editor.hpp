@@ -3,7 +3,9 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
+#include <QComboBox>
 #include <QWidget>
 
 #include <rcl_interfaces/msg/parameter_descriptor.hpp>
@@ -32,5 +34,8 @@ std::optional<rclcpp::Parameter> readEditor(
 
 /// Tooltip of a parameter: description, range, read-only.
 QString describe(const ParamInfo & info);
+
+/// A combo box of the choices showing current, added at the end when it is none of them.
+QComboBox * choiceBox(const std::vector<std::string> & choices, const std::string & current);
 
 }  // namespace dharma_rviz

@@ -43,10 +43,8 @@ GoalBox::GoalBox(QWidget * parent) : QGroupBox("Go To", parent)
   yaw_spin_ = makeSpin(180.0, 1, " °");
   go_button_ = new QPushButton("Go");
   cancel_button_ = new QPushButton("Cancel");
-  status_label_ = new QLabel("no planner status");
-  status_label_->setWordWrap(true);
-  reply_label_ = new QLabel("2D Goal Pose fills in the pose, Go sends it");
-  reply_label_->setWordWrap(true);
+  status_label_ = RosPanel::wrappedLabel("no planner status");
+  reply_label_ = RosPanel::wrappedLabel("2D Goal Pose fills in the pose, Go sends it");
 
   auto * pose_row = new QHBoxLayout;
   pose_row->addWidget(x_spin_);
@@ -131,9 +129,7 @@ void GoalBox::onGoalPose(const geometry_msgs::msg::PoseStamped & msg)
 
 void GoalBox::tick(double now_sec)
 {
-  if (staleness_.seen() && staleness_.stale(now_sec)) {
-    RosPanel::showStale(status_label_, summary_, *staleness_.age(now_sec));
-  }
+  RosPanel::showIfStale(status_label_, summary_, staleness_, now_sec);
 }
 
 void GoalBox::onGo()

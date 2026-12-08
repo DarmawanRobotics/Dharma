@@ -23,10 +23,8 @@ TagPanel::TagPanel(QWidget * parent) : RosPanel("tags", 300, parent)
     "Average the map pose of every visible tag for a few seconds and save it to the tag file. "
     "Do this while teaching, with the robot standing still.");
   localize_button_ = new QPushButton("Localize from Tag");
-  localization_label_ = new QLabel("no localization status");
-  localization_label_->setWordWrap(true);
-  result_label_ = new QLabel("Stand still in view of a tag, then record.");
-  result_label_->setWordWrap(true);
+  localization_label_ = wrappedLabel("no localization status");
+  result_label_ = wrappedLabel("Stand still in view of a tag, then record.");
   result_label_->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
   auto * layout = new QVBoxLayout;
@@ -89,10 +87,7 @@ void TagPanel::callTrigger(
 
 void TagPanel::onTick()
 {
-  const double now = nowSec();
-  if (staleness_.seen() && staleness_.stale(now)) {
-    showStale(localization_label_, localization_text_, *staleness_.age(now));
-  }
+  showIfStale(localization_label_, localization_text_, staleness_, nowSec());
 }
 
 }  // namespace dharma_rviz
