@@ -21,6 +21,12 @@ WORDS = {  # DockingStatus state name -> the app's word; a tag docking's phases 
     'UNDOCKING': 'undocking',
     'FAILED': 'failed',
 }
+ON_DOCK = {  # the app's word -> why the robot stands on or at the dock, past its charging point
+    'program': "the robot's charging program runs",
+    'docked': 'the robot is docked',
+    'undocking': 'the robot leaves the dock',
+}
+IDLE_WORDS = ('', 'idle')  # charge_state unknown or idle
 
 
 @dataclass(frozen=True)
@@ -30,11 +36,27 @@ class DockingView:
     state: str
     message: str
     charging: bool
+    charge_state: str = ''  # the driver's charge_state ('' unknown); not in state.docking
 
 
-def docking_view(name: str, message: str, charging: bool) -> DockingView:
+def docking_view(name: str, message: str, charging: bool, charge_state: str = '') -> DockingView:
     """Return the view of a DockingStatus state name (an unknown name: idle)."""
-    return DockingView(WORDS.get(name, 'idle'), message, bool(charging))
+    return DockingView(WORDS.get(name, 'idle'), message, bool(charging), charge_state)
+
+
+def mark_refusal(view: DockingView | None) -> str:
+    """Return why mark_dock is refused while the robot is on or at the dock, or ''."""
+    # The charging point is the pose in front of the dock, where the robot's own program takes
+    # over: marked on the dock, dock_start would drive Dharma's navigation onto the dock itself.
+    if view is None:
+        return ''
+    why = ON_DOCK.get(view.state, '')
+    if not why and view.charge_state not in IDLE_WORDS:
+        why = f'the robot reports charge_state {view.charge_state}'
+    if not why:
+        return ''
+    then = 'wait for idle' if view.state == 'undocking' else 'dock_stop first'
+    return f'{why}: {then}, then mark the point in front of the dock'
 
 
 def docking_fields(view: DockingView) -> dict:

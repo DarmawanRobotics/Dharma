@@ -299,15 +299,20 @@ when the welcome's `commands` has `dock_start`.
   (`site/set_charging_point` of site_manager_node, written to the site's
   `charging_point.json`). Positive: `charging point set`, `data: {x, y, yaw}` (m, m, rad, map
   frame). Refused before any call: no active site (`no active site: load a site first`), not
-  localized (`not localized: the charging point is a map pose`), no map pose younger than
-  `docking.pose_max_age_sec` (`no robot pose in the map: <why>`); the site manager's own refusal
-  is passed on.
+  localized (`not localized: the charging point is a map pose`), the robot on or at the dock
+  while `docking/status` is fresh (its charging program runs, docked, leaving the dock, or a
+  `charge_state` other than `idle`; for example
+  `the robot is docked: dock_stop first, then mark the point in front of the dock`: the point
+  is the pose in front of the dock, not the dock), no map pose younger than
+  `docking.pose_max_age_sec` (`no robot pose in the map: <why>`); the site manager's own
+  refusal is passed on.
 - `dock_start {}` calls `docking/dock`, `dock_stop {}` `docking/undock`, `dock_cancel {}`
   `docking/cancel`, and answers with docking_node's `success` and one-line `message` (for
   example `docking started: going to the charging point (3.2 m)`, or a refusal such as
   `site yard has no charging point: mark_dock sets it`). docking_node chooses the dock tag or the
   charging point; `dock_cancel` stops going and aligning but never the robot's own charging
-  program (its refusal says to use `dock_stop`).
+  program (its refusal says to use `dock_stop`). `dock_stop` is not refused for the e-stop:
+  Dharma's e-stop does not stop the robot's own program, `dock_stop` does.
 - The state's `docking` is `{state, message, charging}`: `state` one of `idle`, `going`,
   `aligning`, `program`, `docked`, `undocking`, `failed`, the message of docking_node, and
   whether the robot charges. A tag docking's phases are folded in: `searching`, `centering`,

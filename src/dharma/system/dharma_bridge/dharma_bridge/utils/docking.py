@@ -6,7 +6,7 @@ import time
 
 from std_srvs.srv import Trigger
 
-from dharma_bridge.core.docking import WORDS, DockingView, docking_view
+from dharma_bridge.core.docking import WORDS, DockingView, docking_view, mark_refusal
 from dharma_bridge.utils.clients import Step
 from dharma_bridge.utils.routes import NO_SITE
 from dharma_interfaces.msg import DockingStatus
@@ -57,7 +57,8 @@ class DockCommands:
 
     def _on_status(self, msg: DockingStatus):
         name = STATE_NAMES.get(msg.state, '')
-        self._status = (docking_view(name, msg.message, msg.charging), time.monotonic())
+        view = docking_view(name, msg.message, msg.charging, msg.charge_state)
+        self._status = (view, time.monotonic())
 
     def _trigger(self, service: str):
         def run(command, now: float):
@@ -75,6 +76,8 @@ class DockCommands:
             refusal = NO_SITE
         elif loc is None or loc.state == 'none':
             refusal = NOT_LOCALIZED
+        else:
+            refusal = mark_refusal(self.view(now))  # not on the dock: in front of it
         pose, why = (None, '') if refusal else self._inputs.map_pose(self._cfg.pose_max_age_sec)
         if not refusal and pose is None:
             refusal = f'no robot pose in the map: {why}'

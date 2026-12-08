@@ -5,7 +5,14 @@ from __future__ import annotations
 import pytest
 
 from dharma_bridge.core.config import BridgeConfig
-from dharma_bridge.core.docking import STATES, WORDS, DockingView, docking_fields, docking_view
+from dharma_bridge.core.docking import (
+    STATES,
+    WORDS,
+    DockingView,
+    docking_fields,
+    docking_view,
+    mark_refusal,
+)
 from dharma_bridge.core.state import Snapshot, state_json
 from dharma_utils.config import ConfigError, build
 
@@ -45,6 +52,39 @@ def test_state_has_docking_only_while_docking_node_reports():
     assert state['docking'] == {'state': 'docked', 'message': 'docked: charging', 'charging': True}
     assert docking_fields(docking_view('FAILED', 'no charging point', 0)) == {
         'state': 'failed', 'message': 'no charging point', 'charging': False}  # fmt: skip
+
+
+THEN = 'dock_stop first, then mark the point in front of the dock'
+
+
+@pytest.mark.parametrize(
+    ('name', 'charge_state', 'refusal'),
+    [
+        ('IDLE', '', ''),
+        ('IDLE', 'idle', ''),
+        ('GOING', 'idle', ''),
+        ('ALIGNING', '', ''),
+        ('FAILED', 'idle', ''),
+        ('PROGRAM', 'docking', f"the robot's charging program runs: {THEN}"),
+        ('CHARGING', '', f"the robot's charging program runs: {THEN}"),  # tag: charge hooks
+        ('DOCKED', 'charging', f'the robot is docked: {THEN}'),
+        ('DOCKED', '', f'the robot is docked: {THEN}'),  # charge_state unknown (tag, M20)
+        ('UNDOCKING', 'undocking',
+         'the robot leaves the dock: wait for idle, then mark the point in front of the dock'),
+        ('FAILED', 'error', f'the robot reports charge_state error: {THEN}'),
+        ('IDLE', 'charging', f'the robot reports charge_state charging: {THEN}'),
+    ],
+)  # fmt: skip
+def test_mark_dock_is_refused_on_or_at_the_dock(name, charge_state, refusal):
+    """The charging point is the pose in front of the dock, not the dock itself."""
+    assert mark_refusal(docking_view(name, 'm', False, charge_state)) == refusal
+
+
+def test_mark_dock_without_a_fresh_docking_status_is_not_refused():
+    assert mark_refusal(None) == ''
+    view = docking_view('DOCKED', 'docked: charging', True, 'charging')
+    assert docking_fields(view) == {'state': 'docked', 'message': 'docked: charging',
+                                    'charging': True}  # fmt: skip
 
 
 def test_docking_parameters():

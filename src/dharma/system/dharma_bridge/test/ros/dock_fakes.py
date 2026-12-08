@@ -31,8 +31,10 @@ class FakeDocking:
             h.create_timer(1.0 / hz, self.publish)
         self.publish()
 
-    def set(self, state: int, message: str = '', charging: bool = False):
-        self.status = DockingStatus(state=state, message=message, charging=charging)
+    def set(self, state: int, message: str = '', charging: bool = False, charge_state: str = ''):
+        self.status = DockingStatus(
+            state=state, message=message, charging=charging, charge_state=charge_state
+        )
         self.publish()
 
     def publish(self):

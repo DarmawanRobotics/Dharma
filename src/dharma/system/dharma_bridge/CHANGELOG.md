@@ -9,7 +9,9 @@ follow [SemVer](https://semver.org).
 
 - Docking commands for the app's charging point: `mark_dock` stores the robot's map pose as the
   active site's charging point (`site/set_charging_point`; positive `charging point set` with
-  `data: {x, y, yaw}`; refused without an active site, while not localized or without a map pose
+  `data: {x, y, yaw}`; refused without an active site, while not localized, while docking
+  reports the robot on or at the dock (its program runs, docked, leaving, or a `charge_state`
+  other than `idle`: the point is the pose in front of the dock) or without a map pose
   younger than `docking.pose_max_age_sec`), `dock_start`, `dock_stop` and `dock_cancel` call
   `docking/dock`, `docking/undock` and `docking/cancel` and answer with docking_node's result.
   The four are offered only once `docking/status` was heard. The state carries

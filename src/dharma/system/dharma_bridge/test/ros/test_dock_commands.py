@@ -111,3 +111,39 @@ def test_mark_dock_stores_the_map_pose_of_a_localized_robot(rig, tmp_path):
     assert wait_for(lambda: rig.node._commands.routes.site == '', 2.0)
     assert run(rig, pad, 5, 'mark_dock')['msg'] == 'no active site: load a site first'
     assert len(point.requests) == 2
+
+
+ON_THE_DOCK = 'dock_stop first, then mark the point in front of the dock'
+
+
+@pytest.mark.parametrize(
+    ('state', 'charging', 'charge_state', 'refusal'),
+    [
+        (S.DOCKED, True, 'charging', f'the robot is docked: {ON_THE_DOCK}'),
+        (S.PROGRAM, False, 'docking', f"the robot's charging program runs: {ON_THE_DOCK}"),
+        (S.UNDOCKING, False, 'undocking',
+         'the robot leaves the dock: wait for idle, then mark the point in front of the dock'),
+        (S.FAILED, False, 'error', f'the robot reports charge_state error: {ON_THE_DOCK}'),
+    ],
+    ids=['docked', 'program', 'undocking', 'charge_state_error'],
+)  # fmt: skip
+def test_mark_dock_is_refused_while_the_robot_is_on_or_at_the_dock(
+    rig, tmp_path, state, charging, charge_state, refusal
+):
+    """The charging point is the pose in front of the dock, not the dock itself."""
+    # marked on the dock, dock_start would drive the robot onto it with Dharma's navigation
+    FakeMux(rig)
+    docking = FakeDocking(rig, hz=10.0)
+    point = FakeChargingPoint(rig)
+    FakeRoutes(rig, tmp_path)
+    pad, _ = rig.connect()
+    rig.localization.publish(LocalizationStatus(state=LocalizationStatus.LOCALIZED, source='tag'))
+    docking.set(state, 'on the dock', charging=charging, charge_state=charge_state)
+    rig.state(pad, where=lambda s: s['localization'] != 'none' and 'pose' in s
+              and s.get('docking', {}).get('message') == 'on the dock')  # fmt: skip
+    assert run(rig, pad, 1, 'mark_dock') == refused(1, refusal)
+    assert point.requests == []
+    docking.set(S.IDLE, 'undocked', charge_state='idle')  # in front of the dock again
+    rig.state(pad, where=lambda s: s.get('docking', {}).get('message') == 'undocked')
+    assert run(rig, pad, 2, 'mark_dock')['msg'] == 'charging point set'
+    assert len(point.requests) == 1
