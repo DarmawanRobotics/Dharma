@@ -190,7 +190,9 @@ folder's `stack.yaml` and start the bridge with it as `params_file`:
 
 - The welcome carries the list as `robot_commands` (empty: none, and `robot_command` is not in
   `commands`). The app shows one button per name.
-- The app sends `{"id": 7, "name": "robot_command", "args": {"name": "stand_up"}}`. The bridge
+- The app sends `{"id": 7, "name": "robot_command", "args": {"name": "stand_up"}}`, or the listed
+  name as the command itself, `{"id": 7, "name": "stand_up"}` (what DharmaController sends): the
+  same command, unless the bridge has a command of that name, which stays the bridge's. The bridge
   answers "running", calls `std_srvs/srv/Trigger` at `<robot.driver.namespace>/<name>`
   (`/robot/stand_up` for the default namespace) and ends with the driver's answer:
   `{"id": 7, "msg": "<the driver's message>", "data": {"name": "stand_up"}}`, positive when

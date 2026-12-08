@@ -33,6 +33,9 @@ versions follow [SemVer](https://semver.org).
 
 ### Fixed
 
+- dharma_bridge: a robot command sent by its own name (`{"name": "stand_up"}`, as
+  DharmaController sends it) answered `unknown command`, so the app's stand, sit and gait buttons
+  did nothing; a listed name now runs as `robot_command {name}`.
 - The driver contract named the robot commands' list `teleop_udp_node.robot_commands`, a node
   that no longer exists: it is `bridge_node` `commands.robot_commands`.
 - dharma_bringup gives odometry_monitor_node the driver's odom when `robot.odometry.topic` is
