@@ -25,6 +25,7 @@ with its map, the fiducials that anchor it and its routes) and route teaching.**
 ├── map.yaml, map.pgm           occupancy map (map_server format)
 ├── map.yaml.bak, map.pgm.bak   the previous map (a loadable pair)
 ├── tags.json                   declared tags (id, family, size, role) and their map poses
+├── charging_point.json         where docking_node docks without a tag (x, y, yaw in the map)
 ├── routes/<date>_<time>.csv    taught routes (x, y, yaw_deg, dwell_sec > 0: stop point)
 └── backup-<time>[-n]/          what a mapping reset archived (tag declarations stay)
 ```
@@ -48,6 +49,15 @@ written before declarations existed needs one edit per tag. A tag whose id is ab
 (int32) or whose size is beyond float32 is a note and is left out of `site/tags`. A mapping reset
 archives the tag poses and keeps the declarations in `tags.json`.
 
+`charging_point.json` (`{"x", "y", "yaw", "frame": "map", "marked"}`, metres and radians) is
+the pose in front of the charger from which a robot that docks itself starts its own charging
+program (docking_node, `mode` `auto` or `charging_point`). `site/set_charging_point` (the app's
+`mark_dock`) writes it, atomically with a `.bak`, refused with a one-line reason when no site is
+loaded, while localization is not localized or for a non-finite value. `site/status` carries it
+(`has_charging_point`, `charging_x`, `charging_y`, `charging_yaw`); the file is followed like
+`tags.json` (an edit or a removal is published within `refresh_sec`, a broken file is a note in
+`site/status` and no point). A mapping reset archives it with the map: a new map has a new frame.
+
 ## Nodes
 
 | Node                  | Role                                                                                                                  |
@@ -70,6 +80,7 @@ error at start; saving, loading and the other nodes work as before.
 | `mapping/grid`                 | `nav_msgs/OccupancyGrid`, latched | the live grid                                      |
 | `mapping/status`               | `MappingStatus`, latched          | scans, `rejected` (jumps, corrections), area       |
 | `site/status`                  | `SiteStatus`, latched             | site, sites, has_map, mapping, tags, routes, notes |
+| `site/set_charging_point`      | `SetChargingPoint`                | the site's charging point, while localized         |
 | `site/tags`                    | `SiteTags`, latched               | every tag the active site declares                 |
 | `route/saved`                  | `std_msgs/String`                 | path of a saved route                              |
 | `site/list`, `site/load`       | `ListSites`, `LoadSite`           | another site resets localization                   |

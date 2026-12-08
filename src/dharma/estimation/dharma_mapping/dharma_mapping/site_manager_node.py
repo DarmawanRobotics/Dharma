@@ -1,4 +1,4 @@
-"""site_manager_node: the active site (map, fiducials, routes), map and mapping sessions."""
+"""site_manager_node: the active site (map, fiducials, routes, charging point) and mapping."""
 
 from __future__ import annotations
 
@@ -7,18 +7,19 @@ from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from std_srvs.srv import Trigger
 
 from dharma_interfaces.msg import LocalizationStatus, SiteStatus, SiteTags
-from dharma_interfaces.srv import ListSites, LoadFile, LoadSite, StartMapping
+from dharma_interfaces.srv import ListSites, LoadFile, LoadSite, SetChargingPoint, StartMapping
 from dharma_mapping.core.config import SiteConfig
 from dharma_mapping.core.session import Localization
 from dharma_mapping.core.site_store import SiteStore, SiteSummary, surveyed, valid_name
 from dharma_mapping.utils.calls import Caller
+from dharma_mapping.utils.charging_point import ChargingPointService
 from dharma_mapping.utils.conversions import grid_msg, localization, site_tags_msg
 from dharma_mapping.utils.mapping_services import MappingServices
 from dharma_utils.io import expand, write_text_atomic
 from dharma_utils.ros import LATCHED, DharmaNode, run
 
 
-class SiteManagerNode(MappingServices, DharmaNode):
+class SiteManagerNode(ChargingPointService, MappingServices, DharmaNode):
     """Own the active site and every file of it; orchestrate mapping sessions."""
 
     def __init__(self, **kwargs):
@@ -52,6 +53,7 @@ class SiteManagerNode(MappingServices, DharmaNode):
             (StartMapping, 'mapping/start', self._on_mapping_start),
             (Trigger, 'mapping/stop', self._on_mapping_stop),
             (Trigger, 'mapping/save', self._on_mapping_save),
+            (SetChargingPoint, 'site/set_charging_point', self._on_set_charging_point),
         ):
             self.create_service(srv_type, name, callback, callback_group=group)
         self._startup = self.every(0.1, self._on_startup, group=group)
@@ -131,6 +133,8 @@ class SiteManagerNode(MappingServices, DharmaNode):
         s = self.summary
         message = f'{verb} {self.site}: {"map" if s.map is not None else "no map yet"}'
         message += f', {s.tags} tags, {len(s.routes)} routes'
+        if s.charging_point is not None:
+            message += ', charging point'
         if notes:
             message += ' (' + '; '.join(notes) + ')'
         self.message = message
@@ -167,12 +171,16 @@ class SiteManagerNode(MappingServices, DharmaNode):
             self.summary.tags,
             len(self.summary.routes),
             self.message,
+            self.summary.charging_point,
         )
         if values == self._last_status and not force:
             return
         self._last_status = values
         msg = SiteStatus(site=values[0], sites=list(values[1]), has_map=values[2])
-        msg.mapping, msg.tags, msg.routes, msg.message = values[3:]
+        msg.mapping, msg.tags, msg.routes, msg.message, point = values[3:]
+        if point is not None:
+            msg.has_charging_point = True
+            msg.charging_x, msg.charging_y, msg.charging_yaw = point.x, point.y, point.yaw
         msg.header.stamp = self.get_clock().now().to_msg()
         self._status_pub.publish(msg)
 
@@ -225,6 +233,7 @@ class SiteManagerNode(MappingServices, DharmaNode):
         if self.site:
             self.summary.routes = self.store.routes(self.site)
             self._refresh_tags()
+            self._refresh_point()
         self.publish_tags()
         self.publish_status()
 
