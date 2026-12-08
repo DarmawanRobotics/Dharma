@@ -120,15 +120,22 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   that speed the person's distance shrinks in proportion to the speed. With the Lynx S10 Pro's
   limits and 5 cm margins, at 0.1 m/s the robot moves on until 0.115 m from a wall ahead, where
   AUTO keeps 0.33 m. A person walking into the robot may then meet it while it still moves at
-  up to that speed; AUTO always keeps the whole allowance. Not to be confused with
-  `field.remote_degraded_speed`, the cap on a stale or blind scan.
+  up to that speed (faster when the scan comes later than `reaction_time` covers); AUTO always
+  keeps the whole allowance. Not to be confused with `field.remote_degraded_speed`, the cap on a
+  stale or blind scan.
 
   `field.release_ramp`: after the field cut a command (LIMITED, STOP) or the mux published a
-  zero itself (watchdog, e-stop, mode switch), the output grows back by at most
-  `robot.limits.max_accel` and `max_yaw_accel` per second, keeping its direction and curvature;
-  every reduction still passes at once. A point flickering in and out of the swept lane no
-  longer gives the whole command back at every scan (a jerk each time). `control/status`
-  reports the growing output in `speed_scale`.
+  zero itself (watchdog, e-stop, mode switch, a dropped command), the output grows back from the
+  speed the robot is estimated to have (the published outputs followed at
+  `robot.limits.max_accel` up, `max_decel` down, `max_yaw_accel` for the yaw rate): at most one
+  step of `max_accel` and `max_yaw_accel` above it (the time since the last command, at most
+  0.1 s), never below the last output, keeping its direction and curvature. A brief cut (a
+  point flickering in the lane, a stale scan) gives the speed back almost at once; after a stop
+  the robot starts again from standstill, also after the neutral commands that re-arm a source.
+  Every reduction passes at once, and the field checks the grown command again (straight on, a
+  slower curve is not always clear). `control/status` reports the growing output in
+  `speed_scale`, and the field state of the whole command (of the grown one when the field cuts
+  that).
 
 - **Scan validation.** `perception/safety_scan` is accepted only in `robot.frames.base` with
   full-circle coverage; it is STALE when invalid, not received for `field.scan_timeout_sec`
@@ -212,7 +219,7 @@ lists them too (`console.py`, entry point `dharma.console`).
 | `field.human_speed`                                                                  | 0.5 m/s                 | assumed speed of a person walking toward the robot (ISO/TS 15066 separation)                                                            |
 | `field.arc_extension`                                                                | `arc`                   | the gap beyond a curved command's stop: along its arc or `straight` on (narrow aisles)                                                  |
 | `field.remote_creep_speed`                                                           | 0 m/s (off)             | REMOTE below this speed: the person allowance shrinks with the speed (creeping up to an obstacle)                                       |
-| `field.release_ramp`                                                                 | false                   | after a field cut or a stop of the mux the output grows back at `max_accel`, `max_yaw_accel`                                            |
+| `field.release_ramp`                                                                 | false                   | after a field cut or a stop of the mux the output grows back from the robot's speed at `max_accel`, `max_yaw_accel`                     |
 | `field.min_speed`, `field.min_yaw_rate`                                              | 0.02 m/s, 0.05 rad/s    | slower allowed motion stops                                                                                                             |
 | `field.remote_degraded_speed`                                                        | 0.15 m/s                | REMOTE with a stale or blind scan                                                                                                       |
 | `field.scan_timeout_sec`, `field.scan_max_age_sec`, `field.scan_clock_tolerance_sec` | 0.5, 0.5, 0.1 s         | scan freshness                                                                                                                          |

@@ -136,7 +136,7 @@ class FieldConfig:
     release_ramp: bool = param(
         False,
         live=False,
-        doc='after a cut or a stop the output grows at max_accel, max_yaw_accel (false: at once)',
+        doc='after a cut the output grows from the robot speed at max_accel (false: at once)',
     )
     min_speed: float = param(
         0.02, min=0.0, max=0.5, unit='m/s', live=False, doc='a slower allowed speed stops instead'

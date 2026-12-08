@@ -53,13 +53,22 @@ class Gate:
         """Return the command that may reach the robot (monotonic and node-clock times)."""
         env = self.envelope.apply(cmd)
         if not env.finite:
+            self.ramp.stopped(received_now)  # the robot gets a zero for the dropped command
             return GateResult(ZERO, FieldState.STOP, 0.0, 0.0, finite=False)
         health = self.health.scale(received_now)
         limited = env.command.scaled(health) if health < 1.0 else env.command
-        result: FieldResult = self.field.limit(limited, self.view(received_now, now), remote)
-        out = self.ramp.apply(limited, result.command, received_now)
+        view = self.view(received_now, now)
+        result: FieldResult = self.field.limit(limited, view, remote)
+        out, state = self.ramp.limit(result.command, received_now), result.state
+        if out != result.command:
+            # slower is not always clear: with field.arc_extension straight the gap beyond the
+            # stop runs along the heading reached there, and a slower curve stops at another one
+            again = self.field.limit(out, view, remote)
+            if again.command != out:  # the field holds the robot: report it
+                out, state = again.command, again.state
+        self.ramp.sent(limited, out, received_now)
         scale = speed_ratio(cmd, out)
-        return GateResult(out, result.state, result.clearance, scale, True, env.clipped)
+        return GateResult(out, state, result.clearance, scale, True, env.clipped)
 
     def idle_state(self, remote: bool, received_now: float, now: float) -> FieldResult:
         """Return the field state for a robot standing still (status while nothing drives)."""
