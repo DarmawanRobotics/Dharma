@@ -39,10 +39,6 @@ class Twist:
     vy: float = 0.0
     wz: float = 0.0
 
-    def is_zero(self) -> bool:
-        """Return True when every component is zero."""
-        return self.vx == 0.0 and self.vy == 0.0 and self.wz == 0.0
-
 
 def _toward(value: float, target: float, accel: float, decel: float, dt: float) -> float:
     """Move value toward target: accel while the magnitude grows, decel while it shrinks."""

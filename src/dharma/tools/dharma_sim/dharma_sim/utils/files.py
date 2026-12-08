@@ -8,7 +8,7 @@ from ament_index_python.packages import get_package_share_directory
 import yaml
 
 from dharma_sim.core.config import SimConfig
-from dharma_utils.config import build
+from dharma_utils.config import build, dotted
 from dharma_utils.io import expand
 
 PACKAGE = 'dharma_sim'
@@ -38,15 +38,6 @@ def world_file(value: str) -> str:
 def scenario_file(value: str) -> str:
     """Return the scenario file, '' when there is none."""
     return resolve(value, 'scenarios') if value.strip() else ''
-
-
-def _dotted(values: dict, prefix: str = '') -> dict:
-    """Return nested parameters as dotted names (lidar.frame: livox_frame)."""
-    out = {}
-    for key, value in values.items():
-        name = f'{prefix}{key}'
-        out.update(_dotted(value, f'{name}.') if isinstance(value, dict) else {name: value})
-    return out
 
 
 def node_sections(data, prefix: str = '') -> dict:
@@ -82,5 +73,5 @@ def sim_config(files=(), namespace: str = '') -> SimConfig:
             sections = node_sections(yaml.safe_load(f))
         for name, section in sections.items():
             if matches([t for t in name.split('/') if t], node):
-                values.update(_dotted(section['ros__parameters'] or {}))
+                values.update(dotted(section['ros__parameters'] or {}))
     return build(SimConfig, values)
