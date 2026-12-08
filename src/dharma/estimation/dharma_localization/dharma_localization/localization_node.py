@@ -44,9 +44,8 @@ class LocalizationNode(DharmaNode):
         self.markers_pub = self.latched(MarkerArray, 'localization/tag_markers')
         main, services = MutuallyExclusiveCallbackGroup(), MutuallyExclusiveCallbackGroup()
         self.odometry = odom_input(self, main)  # robot.odometry.mode
-        self.tag_input = TagInput(self)
+        self.tag_input = TagInput(self, cfg.tag.update_hz, main)  # polls with a tag to look for
         self.every(1.0 / cfg.publish_hz, self.tick, group=main)
-        self.every(1.0 / cfg.tag.update_hz, self.tag_input.poll, group=main)
         self.every(1.0, self.publish_status, group=main)
         if cfg.pose_hz > 0.0:
             self.every(1.0 / cfg.pose_hz, self.publish_pose, group=main)

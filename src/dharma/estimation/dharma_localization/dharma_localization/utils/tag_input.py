@@ -35,9 +35,26 @@ class Detection:
 class TagInput:
     """Polls the tag frames under their camera (TF parent) and hands them to the localizer."""
 
-    def __init__(self, node):
+    def __init__(self, node, poll_hz: float = 0.0, group=None):
         self.node = node
         self.logged = ('', -math.inf)  # (tag, time) of the last INFO about a tag correction
+        self.timer = None  # the poll timer: runs only while a tag is looked for (watch)
+        if poll_hz > 0.0:
+            self.timer = node.every(1.0 / poll_hz, self.poll, group=group)
+            self.timer.cancel()
+
+    def watch(self):
+        """Run the poll only while a tag is looked for: a surveyed tag, or a recording."""
+        node, timer = self.node, self.timer
+        with node.lock:
+            loc = node.localizer
+            wanted = bool(loc.tags) or loc.session is not None
+            if timer is None or wanted == (not timer.is_canceled()):
+                return
+            if wanted:
+                timer.reset()  # first poll a period later; the tick timer wakes the executor
+            else:
+                timer.cancel()  # no TF is read for tags until one is looked for again
 
     def announce(self, frame: str, auto_start: bool, now: float) -> bool:
         """Return True when a tag correction is news: a start, another tag or a quiet while."""

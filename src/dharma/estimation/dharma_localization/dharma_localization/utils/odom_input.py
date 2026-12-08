@@ -7,6 +7,7 @@ import math
 from nav_msgs.msg import Odometry
 import numpy as np
 from sensor_msgs.msg import Imu
+from tf2_ros import TransformException
 
 from dharma_localization.core.bridge import Bridge, make_bridge
 from dharma_localization.core.leveling import Leveler, StillLimits
@@ -15,7 +16,8 @@ from dharma_localization.utils.conversions import StaticTransforms, imu_vectors
 from dharma_utils.config import ConfigError
 from dharma_utils.math import make_transform
 from dharma_utils.robot import ODOMETRY_MODES
-from dharma_utils.ros import SENSOR
+from dharma_utils.ros import SENSOR, compat
+from dharma_utils.ros.tf import CACHE_SEC, lookup_in
 
 BRIDGE_FRAMES = ('lio_odom_frame', 'lio_body_frame', 'imu_frame')  # mode bridge needs all three
 STALE_PERIODS = 5  # mode topic: odometry older than this many robot.odometry.rate_hz periods
@@ -146,6 +148,11 @@ class TfInput:
         found = self.node.tf.lookup(self.node.odom, self.node.base, stamp)
         return None if found is None else found.matrix
 
+    @property
+    def error(self) -> str:
+        """Return why the last odom->base lookup failed."""
+        return self.node.tf.error
+
     def problem(self) -> str:
         """Return '': TF holds the robot's own odom->base, whose age TF lookups judge."""
         return ''
@@ -155,7 +162,7 @@ class TfInput:
         if self.seen:
             return False
         if self.odom_base() is None:
-            self.node.log.info(self.waiting, error=self.node.tf.error, throttle=10.0)
+            self.node.log.info(self.waiting, error=self.error, throttle=10.0)
             return False
         self.seen = True
         self.node.log.event('odometry_up', mode=self.mode)
@@ -166,7 +173,7 @@ class TfInput:
 
 
 class TopicInput(TfInput):
-    """Mode topic: broadcast odom->base from a nav_msgs/Odometry topic, then read it like tf."""
+    """Mode topic: broadcast odom->base from a nav_msgs/Odometry topic and keep it for lookups."""
 
     mode = 'topic'
 
@@ -179,6 +186,9 @@ class TopicInput(TfInput):
         self.waiting = f'waiting for nav_msgs/Odometry on {self.topic}'
         self.max_age = STALE_PERIODS / odometry.rate_hz if odometry.rate_hz > 0.0 else STALE_SEC
         self.last: float | None = None  # node clock of the last message broadcast
+        # what the node broadcasts, looked up here: no /tf listener reads its own odom->base back
+        self.buffer = compat.tf_buffer(CACHE_SEC)
+        self.lookup_error = ''
         node.create_subscription(Odometry, self.topic, self.on_odometry, SENSOR,
                                  callback_group=group)  # fmt: skip
 
@@ -191,7 +201,17 @@ class TopicInput(TfInput):
             if problem:
                 self.node.log.error(f'{problem}: no tracking until it resumes', throttle=5.0)
                 return None
-        return super().odom_base(stamp)
+        now = self.node.get_clock().now().nanoseconds * 1e-9
+        try:  # tf2's interpolation and errors, as a TF lookup of the broadcast had them
+            return lookup_in(self.buffer, self.node.odom, self.node.base, stamp, now).matrix
+        except TransformException as error:
+            self.lookup_error = str(error)
+            return None
+
+    @property
+    def error(self) -> str:
+        """Return why the last odom->base lookup failed."""
+        return self.lookup_error
 
     def problem(self) -> str:
         """Return why the odometry is stale (no valid message for max_age), or ''."""
@@ -218,7 +238,9 @@ class TopicInput(TfInput):
             return
         matrix = make_transform(position, quaternion)
         stamp = header.stamp if header.stamp.sec or header.stamp.nanosec else None
-        node.tf_out.send(matrix, node.odom, node.base, stamp)
+        self.buffer.set_transform(
+            node.tf_out.send(matrix, node.odom, node.base, stamp), 'odometry'
+        )
         self.last = node.now_sec()
 
 

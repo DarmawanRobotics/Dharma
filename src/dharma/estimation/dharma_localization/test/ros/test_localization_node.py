@@ -81,6 +81,7 @@ def test_record_tags_keeps_tf_flowing_and_relocalizes(loc, tmp_path):
     request = LoadFile.Request(path='site/tags.json', create=True)
     loaded = loc.call(LoadFile, 'localization/load_tags', request)
     assert loaded.success and '0 tag(s) surveyed of 1' in loaded.message, loaded.message
+    assert loc.node.tag_input.timer.is_canceled()  # declared, none surveyed: no tag poll
     assert loc.bridge_up()
     refused = loc.call(Trigger, 'localization/record_tags', Trigger.Request())
     assert not refused.success and 'not localized' in refused.message
@@ -107,7 +108,8 @@ def test_record_tags_keeps_tf_flowing_and_relocalizes(loc, tmp_path):
     for msg in list(tf.messages):
         stamps += [t.header.stamp for t in msg.transforms if t.child_frame_id == 'odom']
     result = future.result()
-    assert result.success, result.message
+    assert result.success, result.message  # the recording polled the declared tag
+    assert not loc.node.tag_input.timer.is_canceled()  # now surveyed: polled for good
     assert time.monotonic() - started >= 0.9
     assert len(stamps) >= 10, 'map->odom stopped while recording'
     saved = json.loads(path.read_text())['base_map']

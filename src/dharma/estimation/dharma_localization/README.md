@@ -71,6 +71,12 @@ has arrived for 5 periods of `robot.odometry.rate_hz` (1 s when it is `0`), the 
 stale: the node logs an error, stops tracking until messages resume, and `localization/status`
 reports `UNCERTAIN` (`NONE` while not localized) with a message that names the topic.
 
+In mode `topic` the node looks up its own `odom → base_link` in a buffer of its own (10 s, like
+its TF listener) that keeps what it broadcasts, so it reads `/tf` and `/tf_static` only when
+another frame is needed: tag detections and scan matching (modes `tf` and `bridge` always read
+them). Tag detections are polled at `tag.update_hz` only while a tag is looked for: with surveyed
+tags, or while `record_tags` records.
+
 | Interface                      | Type                                            |                                                                                            |
 | ------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | `localization/start`           | `std_srvs/Trigger`                              | localize from a tag in view, **explicitly** (no gate)                                      |

@@ -82,8 +82,8 @@ def test_an_invalid_pose_never_reaches_tf(topic_mode, spoil, monkeypatch):
     """A zero quaternion or a NaN position is dropped, not broadcast as odom -> base_link."""
     node, robot, _ = topic_mode
     robot.silent = True
-    sent = []
-    monkeypatch.setattr(node.tf_out, 'send', lambda *args: sent.append(args))
+    sent, send = [], node.tf_out.send
+    monkeypatch.setattr(node.tf_out, 'send', lambda *args: sent.append(args) or send(*args))
     node.odometry.on_odometry(message(spoil))
     node.odometry.on_odometry(message())  # a valid message still goes out
     xs = [args[0][0, 3] for args in sent if args[1:3] == ('odom', 'base_link')]
