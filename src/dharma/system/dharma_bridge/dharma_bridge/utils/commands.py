@@ -86,6 +86,7 @@ class Commands:
         if repeat is not None:
             self._link.send(repeat)
             return
+        command = self.robot.by_name(command, self._handlers)
         handler = self._handlers.get(command.name)
         if handler is None:
             self.finish(command.id, False, 'unknown command')

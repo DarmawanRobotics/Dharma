@@ -130,6 +130,34 @@ def test_only_listed_names(driven, args, msg):
     assert driver.calls == []
 
 
+def test_a_listed_name_as_the_command(driven):
+    # the app sends the name itself: {"name": "stand_up"}, the same as robot_command {name}
+    rig, fake_driver = driven
+    FakeMux(rig)
+    driver = fake_driver()
+    pad, _ = rig.connect()
+    rig.send(pad.command(9, 'stand_up'))
+    done = rig.result(pad, 9)
+    assert not done.negative
+    body = decode_json(done.element)
+    assert body == {'id': 9, 'msg': 'stand_up done', 'data': {'name': 'stand_up'}}
+    assert driver.calls == ['stand_up']
+    rig.send(pad.command(10, 'jump'))
+    done = rig.result(pad, 10)
+    assert done.negative and decode_json(done.element) == {'id': 10, 'msg': 'unknown command'}
+    assert driver.calls == ['stand_up']
+
+
+def test_a_listed_emergency_stop_as_the_command_without_control_status(driven):
+    rig, fake_driver = driven
+    driver = fake_driver()
+    pad, _ = rig.connect()
+    rig.send(pad.command(11, 'emergency_stop'))
+    done = rig.result(pad, 11)
+    assert not done.negative and driver.calls == ['emergency_stop']
+    assert wait_for(lambda: rig.remote_cmd.messages, 1.0), 'no zero command'
+
+
 def test_a_missing_service(driven):
     rig, _ = driven
     FakeMux(rig)

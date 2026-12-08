@@ -29,6 +29,13 @@ follow [SemVer](https://semver.org).
   The camera frames need `ffmpeg` on the robot computer; the package now depends on
   `python3-numpy`.
 
+### Fixed
+
+- A robot command sent by its own name (`{"name": "stand_up"}`, as DharmaController sends the
+  welcome's `robot_commands`) answered `unknown command`, so no stand, sit or gait button of the
+  app worked: a listed name is now the same as `robot_command {name}` (a bridge command of the
+  same name stays the bridge's), `emergency_stop` included.
+
 ## [0.4.0] - 2026-12-08
 
 ### Changed
