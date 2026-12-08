@@ -92,6 +92,23 @@ follow [SemVer](https://semver.org).
   and, after a call that got no answer, until a later `load_route` has loaded a route
   (`<file> may still be loading: load another route first`). It is always in the welcome's
   `commands`, like the other route commands.
+- Renaming a route: the new command `rename_route {file, to}` gives a route of the active site
+  the name `<to>.csv` (`to` is 1-48 of `a-z`, `0-9`, `_` and `-`; a trailing `.csv` is taken)
+  and answers `renamed <file> to <new file>` with `data: {file}`, the new file; the route keeps
+  its time, so its place in `list_routes`. It never replaces a file, not even one made while it
+  runs: a hard link and an unlink, or `renameat2` with `RENAME_NOREPLACE` where the file system
+  has no hard links. Refused before anything is renamed, in one line without a path: a `file`
+  that is not a route name, a `to` that is not a name
+  (`to must be a route name: 1-48 of a-z, 0-9, _ and -, first a-z or 0-9`), the same name, no
+  active site, a missing route (`no route <file> in <site>`), a name another file holds
+  (`<new file> already exists`), and, as `file` or as the new name, the route this bridge is
+  recording, the loaded route, whether navigation drives it or not, a route that a
+  `load_route` of this bridge is still loading (`<file> is being loaded: wait for load_route`)
+  and, after a call that got no answer, until a later `load_route` has loaded a route
+  (`<file> may still be loading: load another route first`). The loaded route is the one the path
+  loader remembers in `commands.loaded_route_file`, as for `delete_route` (a file that cannot be
+  read or holds no path names none), else the route the bridge loaded last in this site. It is
+  always in the welcome's `commands`, like the other route commands.
 
 ### Fixed
 
@@ -99,6 +116,10 @@ follow [SemVer](https://semver.org).
   welcome's `robot_commands`) answered `unknown command`, so no stand, sit or gait button of the
   app worked: a listed name is now the same as `robot_command {name}` (a bridge command of the
   same name stays the bridge's), `emergency_stop` included.
+- A `file` that ends in a line break (`"a\n.csv"`) was a route name: `route_info` and
+  `load_route` took it, and their refusals ran over two lines. dharma_utils `valid_name` now
+  matches the whole name, so it is refused as any other bad name, and `list_routes` does not
+  list such a file.
 
 ## [0.4.0] - 2026-12-08
 

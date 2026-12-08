@@ -130,9 +130,9 @@ State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav
   refused while `control/status` is missing or stale. Offered today: `estop`, `estop_release`,
   `set_mode`, `remote_avoidance`, `nav_start`, `nav_stop`, `nav_pause`, `nav_resume`,
   `nav_speed`, `record_start`, `record_stop`, `mark_stop`, `list_routes`, `route_info`,
-  `load_route`, `get_route`, `delete_route`, `localize`, `record_tags`, `trip_reset` while the
-  trip meter publishes `odometry/trip`, and `robot_command` while `commands.robot_commands` lists
-  a name.
+  `load_route`, `get_route`, `delete_route`, `rename_route`, `localize`, `record_tags`,
+  `trip_reset` while the trip meter publishes `odometry/trip`, and `robot_command` while
+  `commands.robot_commands` lists a name.
 - **Discovery.** `{"t":"discover"}` is answered with a clear-text beacon (name, model, battery,
   mode, who drives; `auto` while `control/status` is missing or stale) while `link.discovery`
   is true. A v1 `hello` is answered with the v1 `denied`, at most once per second per address.
@@ -296,11 +296,30 @@ loader.
   route being recorded (`<file> is being recorded: stop the recording first`) and the loaded
   route (`<file> is the loaded route: load another route first`). A move that fails answers
   `<file> could not be deleted`; the reason goes to the log.
-- The loaded route is refused whether navigation drives it or not: the follower would still
-  drive a route that is no longer listed, and the path loader would not find it at its next
-  start. No topic names it, so the bridge reads the file in which the path loader remembers it,
+- `rename_route {file, to}` gives a route of the active site the name `to`: 1-48 of `a-z`,
+  `0-9`, `_` and `-`, the first `a-z` or `0-9`; a trailing `.csv` is taken, and the bridge adds
+  it. It answers `renamed <file> to <new file>` with `data: {file}`, the new file. The route
+  keeps its time, so `list_routes` lists it in the same place. No file is ever replaced, not
+  even one made while the command runs: the new name is taken in one step that fails when the
+  name exists (a hard link, then the old name unlinked; `renameat2` with `RENAME_NOREPLACE`
+  where the file system has no hard links).
+- `rename_route` is refused before anything is renamed, negative, in one line that never holds
+  a path: a `file` that is not a route name, a `to` that is not a name
+  (`to must be a route name: 1-48 of a-z, 0-9, _ and -, first a-z or 0-9`), the same name
+  (`<file> already has that name`), no active site, `no route <file> in <site>`,
+  `<new file> already exists` (a file or a folder), and a route in use, as `file` or as the new
+  name: the route being recorded (`<file> is being recorded: stop the recording first`), the
+  loaded route (`<file> is the loaded route: load another route first`), a route that a
+  `load_route` of this bridge is loading (`<file> is being loaded: wait for load_route`) and one
+  whose `load_route` got no answer (`<file> may still be loading: load another route first`).
+  A rename that fails answers `<file> could not be renamed`; the reason goes to the log.
+- The loaded route is neither deleted nor renamed, whether navigation drives it or not, and no
+  route is renamed to its name: the follower would still drive a route that is no longer
+  listed, and the path loader loads the route of its name again at its next start. No topic
+  names it, so the bridge reads the file in which the path loader remembers it,
   `commands.loaded_route_file` (the path loader's `remember_file`, `~/.dharma/last_route`: the
-  bridge must run as the same user); without that file, the route the bridge loaded last.
+  bridge must run as the same user); without that file, or when it holds no path, the route the
+  bridge loaded last in this site.
 - The path loader names a route in that file only once it has loaded it, so a route that a
   `load_route` of this bridge is loading is refused as well:
   `<file> is being loaded: wait for load_route` until the call answers. After a call that got
@@ -312,9 +331,10 @@ loader.
   is not known.
 - The route being recorded is the file that the answer of `route/start` names
   (`recording <path>`), so only a recording this bridge started is known; while one runs whose
-  answer named no file, every route is refused. A recording started elsewhere, or before the
-  bridge restarted, is not known: its file moves, and the recorder writes it again with its
-  next waypoint.
+  answer named no file, every route is refused. No route is renamed to its name either: the
+  recorder would write over it. A recording started elsewhere, or before the bridge restarted,
+  is not known: its file moves or gets the new name, and the recorder writes the old name again
+  with its next waypoint.
 - The route stream (`M_RP_NA_1`, `{"t":"route","points":[[x, y, dwell], ...]}`, map frame,
   at most `telemetry.route_max_points` with every stop point kept) is sent from
   `navigation/waypoints`: to a new session, on every change, and on `get_route`.

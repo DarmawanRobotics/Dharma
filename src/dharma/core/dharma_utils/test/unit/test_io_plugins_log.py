@@ -49,7 +49,9 @@ def test_resolve_inside_blocks_traversal(tmp_path):
     assert valid_name('lobby_2') and not valid_name('../x') and not valid_name('')
 
 
-@pytest.mark.parametrize('name', ['lobby\n', 'lobby\nx', '\nlobby', 'lobby\r'])
+@pytest.mark.parametrize(
+    'name', ['lobby\n', 'lobby\n\n', 'lobby\nx', '\nlobby', 'lob\nby', 'lobby\r', 'a' * 48 + '\n']
+)
 def test_valid_name_refuses_a_line_break(name):
     assert not valid_name(name)  # '$' matched before a final '\n': 'lobby\n' was valid
 

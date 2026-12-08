@@ -46,6 +46,11 @@ versions follow [SemVer](https://semver.org).
   the loaded route and a route that the bridge's `load_route` may still be loading are refused;
   the bridge reads the loaded route from the path loader's remember file, which the new
   parameter `commands.loaded_route_file` names (`~/.dharma/last_route`).
+- dharma_bridge `rename_route {file, to}`: the handheld renames a route of the active site
+  (`renamed <file> to <new file>`, `data: {file}`); it never replaces a file, not even one made
+  while it runs. The route being recorded, the loaded route (read from
+  `commands.loaded_route_file`, as `delete_route` does) and a route that the bridge's
+  `load_route` may still be loading keep their names.
 
 ### Changed
 
@@ -84,7 +89,9 @@ versions follow [SemVer](https://semver.org).
   empty, as health and localization already did. Without it the monitor reported "odometry lost",
   health made that an error with speed scale 0, and no command moved the robot (S10 Pro).
 - dharma_utils `valid_name` took a name that ends in a newline (`lobby\n`) for a valid site or
-  route name: its pattern ended in `$`, which also matches before a final newline.
+  route name: its pattern ended in `$`, which also matches before a final newline. It ends in
+  `\Z` now, so such a name is refused everywhere (the bridge's route commands took `"a\n.csv"`
+  as a route).
 
 ## [0.4.0] - 2026-12-08
 

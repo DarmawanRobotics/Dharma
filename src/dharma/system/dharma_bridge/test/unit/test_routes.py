@@ -204,11 +204,19 @@ def test_remembered_route(tmp_path, monkeypatch):
     memory.write_text(f'{tmp_path / "link" / "a.csv"}\n')  # what the path loader wrote
     monkeypatch.setenv('HOME', str(tmp_path))
     assert remembered_route('~/.dharma/last_route') == os.path.realpath(route)
-    for text in (b'\n', b'\xff\xfe', b'\x00' * 8):  # NULs: a file zero-filled by a power cut
+    nuls = (b'\x00' * 8, b'/sites/yard/routes/a\x00.csv\n')  # zero-filled by a power cut, a path
+    for text in (b'\n', b'\xff\xfe', *nuls):
         memory.write_bytes(text)
         assert remembered_route(str(memory)) is None
     assert remembered_route(str(tmp_path / 'none')) is None
     assert remembered_route('') is None
+
+
+def test_remembered_route_with_a_nul_on_every_python(tmp_path, monkeypatch):
+    memory = tmp_path / 'last_route'
+    memory.write_bytes(b'/sites/yard/routes/a\x00.csv\n')
+    monkeypatch.setattr(os.path, 'realpath', lambda path: path)  # Python 3.8: no ValueError
+    assert remembered_route(str(memory)) is None
 
 
 LOADING = 'a.csv is being loaded: wait for load_route'

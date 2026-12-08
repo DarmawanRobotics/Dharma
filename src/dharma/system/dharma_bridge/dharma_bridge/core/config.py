@@ -119,7 +119,7 @@ class CommandConfig:
     loaded_route_file: str = param(
         '~/.dharma/last_route',
         live=False,
-        doc="the path loader's remember_file, naming the loaded route (delete_route keeps it)",
+        doc="the path loader's remember_file, naming the loaded route (delete and rename keep it)",
     )
     follower_node: str = param(
         'path_follower_node', live=False, doc='node whose speed.cruise nav_speed sets'

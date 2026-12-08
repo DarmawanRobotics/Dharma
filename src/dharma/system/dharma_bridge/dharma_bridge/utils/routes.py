@@ -10,6 +10,7 @@ from std_srvs.srv import Trigger
 
 from dharma_bridge.core.routes import (
     DELETED,
+    NAME_RULE,
     LoadCalls,
     RouteError,
     RouteTooLargeError,
@@ -18,6 +19,8 @@ from dharma_bridge.core.routes import (
     list_routes,
     recorded_file,
     remembered_route,
+    rename_route,
+    route_file,
     route_info,
     site_path,
 )
@@ -71,6 +74,7 @@ class Routes:
             'load_route': self._load,
             'get_route': self._get,
             'delete_route': self._delete,
+            'rename_route': self._rename,
         }
 
     def send_route(self, cause: int) -> bool:
@@ -203,8 +207,45 @@ class Routes:
         self._node.log.info('route deleted', site=self.site, file=file, kept=f'{DELETED}/{kept}')
         self._commands.finish(command.id, True, f'deleted {file}', {'file': file})
 
+    def _rename(self, command, now: float):
+        file, new = command.args.get('file'), route_file(command.args.get('to'))
+        refusal = file_refusal(file) or (NAME_RULE if new is None else None)
+        if refusal is None and new == file:
+            refusal = f'{file} already has that name'
+        directory = self._routes_dir()
+        if refusal is None and directory is not None:
+            refusal = self._rename_refusal(directory, file, new)
+        if refusal is not None or directory is None:
+            self._commands.finish(command.id, False, refusal or NO_SITE)
+            return
+        try:
+            rename_route(directory, file, new)
+        except FileNotFoundError:
+            self._commands.finish(command.id, False, f'no route {file} in {self.site}')
+            return
+        except FileExistsError:
+            self._commands.finish(command.id, False, f'{new} already exists')
+            return
+        except OSError as error:
+            self._node.log.warning('route not renamed', file=file, to=new, error=str(error))
+            self._commands.finish(command.id, False, f'{file} could not be renamed')
+            return
+        self._node.log.info('route renamed', site=self.site, file=file, to=new)
+        self._commands.finish(command.id, True, f'renamed {file} to {new}', {'file': new})
+
+    def _rename_refusal(self, directory: str, file: str, new: str) -> str | None:
+        """Return why file may not get the name new now, or None; the rename checks it again."""
+        in_use = self._in_use(directory, file)
+        if in_use is not None:
+            return in_use
+        if not os.path.isfile(os.path.join(directory, file)):
+            return f'no route {file} in {self.site}'
+        if os.path.lexists(os.path.join(directory, new)):
+            return f'{new} already exists'
+        return self._in_use(directory, new)
+
     def _in_use(self, directory: str, file: str) -> str | None:
-        """Return why the route may not be deleted now (recorded, loaded or loading), or None."""
+        """Return why the route file may not change now (recorded, loaded, loading), or None."""
         if self.recording and self.recorded is None:
             return 'a route is being recorded: stop the recording first'
         if self.recording and file == self.recorded:

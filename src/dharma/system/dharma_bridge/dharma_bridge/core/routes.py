@@ -1,7 +1,10 @@
-"""Routes of the active site on disk (<sites_dir>/<site>/routes/*.csv): listed, read, deleted."""
+"""Routes of the active site (<sites_dir>/<site>/routes/*.csv): listed, read, renamed, deleted."""
 
 from __future__ import annotations
 
+import contextlib
+import ctypes
+import errno
 import os
 
 from dharma_bridge.core.elements import encode_json
@@ -11,6 +14,7 @@ from dharma_utils.io import RouteError, expand, fsync_dir, read_route, valid_nam
 
 __all__ = [
     'DELETED',
+    'NAME_RULE',
     'LoadCalls',
     'RouteError',
     'RouteTooLargeError',
@@ -19,6 +23,8 @@ __all__ = [
     'list_routes',
     'recorded_file',
     'remembered_route',
+    'rename_route',
+    'route_file',
     'route_info',
     'route_rows',
     'site_path',
@@ -28,6 +34,9 @@ ANSWER_ROOM = MAX_JSON - 512  # the data of one answer; the rest is its id and m
 INFO_POINTS = 400  # the most points route_info sends; halved until the answer fits
 DELETED = '.deleted'  # <routes>/.deleted: where delete_route moves a route, to restore by hand
 SUFFIXES = 1000  # names tried in .deleted: <file>, then <stem>-1.csv, ... (as the recorder does)
+NAME_RULE = 'to must be a route name: 1-48 of a-z, 0-9, _ and -, first a-z or 0-9'
+NO_LINKS = (errno.EPERM, errno.EOPNOTSUPP, errno.ENOTSUP, errno.ENOSYS)  # link(2) refused
+AT_FDCWD, RENAME_NOREPLACE = -100, 1  # renameat2(2), Linux
 
 
 class RouteTooLargeError(RouteError):
@@ -137,6 +146,57 @@ def remembered_route(path: str) -> str | None:
         return None
 
 
+def route_file(name) -> str | None:
+    """Return the route file of a new name, 'x' or 'x.csv' -> 'x.csv'; None for no name."""
+    if not isinstance(name, str):
+        return None
+    stem = name[:-4] if name.endswith('.csv') else name
+    return f'{stem}.csv' if valid_name(stem) else None
+
+
+def rename_route(directory: str, file: str, new: str):
+    """Rename a route of directory to the file new; FileExistsError when new exists."""
+    refusal = file_refusal(file) or (None if new and route_file(new) == new else NAME_RULE)
+    if refusal is not None:
+        raise ValueError(refusal)
+    source = os.path.join(directory, file)
+    if not os.path.isfile(source):
+        raise FileNotFoundError(f'{source}: no such route')
+    rename_no_replace(source, os.path.join(directory, new))
+    fsync_dir(directory)
+
+
+def rename_no_replace(source: str, target: str):
+    """Rename source to target of the same directory; never replace target (FileExistsError)."""
+    try:
+        os.link(source, target, follow_symlinks=False)  # atomic: refused when target exists
+    except OSError as error:
+        if error.errno not in NO_LINKS:
+            raise
+        renameat2_no_replace(source, target)  # a file system without hard links
+        return
+    try:
+        os.unlink(source)
+    except FileNotFoundError:  # removed meanwhile: target holds the route
+        return
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.unlink(target)  # source is still there: back to one name
+        raise
+
+
+def renameat2_no_replace(source: str, target: str):
+    """Rename by renameat2(2) with RENAME_NOREPLACE; FileExistsError when target exists."""
+    try:
+        call = ctypes.CDLL(None, use_errno=True).renameat2
+    except AttributeError:  # not Linux, or a C library older than glibc 2.28
+        raise OSError(errno.ENOSYS, 'no renameat2 to rename without replacing') from None
+    call.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+    if call(AT_FDCWD, os.fsencode(source), AT_FDCWD, os.fsencode(target), RENAME_NOREPLACE):
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code), source, None, target)
+
+
 class LoadCalls:
     """The bridge's load_route calls that the path loader may still be working on."""
 
@@ -169,7 +229,7 @@ class LoadCalls:
         self._running.clear()
 
     def refusal(self, path: str, file: str) -> str | None:
-        """Return why the route at path (file) may not be deleted while it may load, or None."""
+        """Return why the route at path (file) may not change while it may load, or None."""
         if path in self._running.values():
             return f'{file} is being loaded: wait for load_route'
         if path in self._unanswered.values():
