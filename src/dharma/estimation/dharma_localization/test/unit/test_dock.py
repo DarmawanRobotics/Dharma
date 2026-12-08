@@ -82,13 +82,55 @@ def test_moving_restarts_the_window_and_a_nudge_settles_a_second_one():
     assert second.settled and not second.first
 
 
-def test_stale_odometry_ends_the_stay():
+STALE = 'odometry stale: nothing valid on /s10/odom for 0.2 s'
+
+
+def test_odometry_stale_longer_than_the_pause_ends_the_stay():
     pile = Pile()
     run(pile, (0.0, 1.0))
-    stale = 'odometry stale: nothing valid on /s10/odom for 0.6 s'
-    assert pile.step(1.5, facts(odometry=stale), None, CFG).ended == stale
-    assert pile.episode is None
-    assert run(pile, (2.0, 3.0))[-1].first  # a new stay once it is fresh again
+    assert pile.step(1.5, facts(odometry=STALE), None, CFG) == Step()  # a pause
+    assert pile.step(2.5, facts(odometry=STALE), None, CFG) == Step()  # 1.0 s: still one
+    assert pile.step(2.55, facts(odometry=STALE), None, CFG).ended == STALE
+    assert pile.episode is None and pile.moved == STALE
+    assert run(pile, (3.0, 4.0))[-1].first  # a new stay once it is fresh again
+
+
+def test_a_short_stall_pauses_the_window_without_counting():
+    pile = Pile()
+    run(pile, (0.0, 0.4))
+    ep = pile.episode
+    assert pile.step(0.5, facts(odometry=STALE), None, CFG) == Step()
+    assert pile.step(1.2, facts(odometry=STALE), None, CFG) == Step()
+    assert pile.step(1.3, facts(), None, CFG) == Step()  # no odometry yet: still the pause
+    assert run(pile, (1.35, 1.8)) == [Step(), Step()]  # 0.85 s of pause do not count
+    (edge,) = run(pile, (1.86,))
+    assert edge.settled and edge.first and pile.episode is ep
+    pile.step(2.0, facts(odometry=STALE), None, CFG)
+    moved = Pose2D(1.1, 2.0, 0.5)  # back 10 cm away: a new window of the same stay
+    assert pile.step(2.3, facts(), moved, CFG) == Step() and not pile.settled
+    assert pile.episode is ep and pile.moved == 'the robot moved on the pile'
+    second = run(pile, (3.3,), pose=moved)[0]
+    assert second.settled and not second.first
+
+
+def test_an_explicit_pose_holds_until_charge_state_leaves_charging():
+    pile = Pile()
+    run(pile, (0.0, 1.0))
+    pile.overridden = True
+    for t in (1.1, 2.0, 2.2):  # a stall longer than the pause ends the stay, not the hold
+        pile.step(t, facts(odometry=STALE), None, CFG)
+    assert pile.episode is None and pile.overridden
+    run(pile, (3.0, 4.0))
+    assert pile.overridden
+    pile.step(4.1, facts(alive=False), HERE, CFG)  # nobody behind charging: off the pile
+    assert not pile.overridden
+    pile.overridden = True
+    pile.step(4.2, facts(word='idle'), HERE, CFG)
+    assert not pile.overridden
+    run(pile, (5.0, 6.0))
+    pile.overridden = True
+    pile.end('localization reset')
+    assert not pile.overridden
 
 
 def test_reset_restart_site_and_pose_changes_rearm_a_cleared_pose_does_not():

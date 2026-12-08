@@ -131,6 +131,10 @@ class DockInput:
         plan = plan_start(now - self.pending, cfg.start_wait_sec, facts, self.pile.settled, left,
                           self.topic)  # fmt: skip
         if plan.action is Start.WAIT:
+            if self.pile.moved:  # why the settle on the pile started over: the start waits on
+                node.log.info('dock: the start waits for a still rest on the pile',
+                              reason=self.pile.moved, throttle=5.0)  # fmt: skip
+                self.pile.moved = ''
             if loc.message != plan.message:
                 loc.message = plan.message
                 node.publish_status()
@@ -158,7 +162,7 @@ class DockInput:
         """At a settled window: apply the docked pose unless overridden or refused."""
         node, cfg, ep = self.node, self.node.config.value.dock, self.pile.episode
         pose = facts.pose
-        if pose is None or odom_base is None or ep is None or ep.overridden or ep.refused:
+        if pose is None or odom_base is None or ep is None or self.pile.overridden or ep.refused:
             return
         est = node.localizer.estimator
         plan = plan_fix(pose, est.base_pose(), est.sigma_xy, est.sigma_yaw, cfg)
@@ -196,8 +200,8 @@ class DockInput:
         """Take an explicit localization: no start decision, no fix until the robot leaves."""
         with self.node.lock:
             self.pending = None
-            if self.pile.episode is not None:
-                self.pile.episode.overridden = True
+            if self.word == CHARGING:  # on the pile: it holds until charge_state leaves charging
+                self.pile.overridden = True
 
     def end(self, reason: str):
         """End the stay (reset, odometry restart): the next settled window fixes again."""

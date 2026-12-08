@@ -118,10 +118,13 @@ the site's **docked pose** (`<site>/dock_pose.json`, kept by site_manager_node, 
 (`dock.charge_state_topic`, under `robot.driver.namespace`: `/robot/charge_state` by default) and
 `site/status`. The robot **rests on the pile** while the word is `charging`, a publisher is still
 behind it and the odometry is fresh and has stayed within `dock.still_m` and `dock.still_deg` for
-`dock.settle_sec`; a nudge starts a new settle window. A docked pose applies only while
-`site/status` names the site of the active tags file (another site's pose never applies, and
-until the site manager has handed over the tags file of a new site, nothing does). The node
-never commands motion.
+`dock.settle_sec`; a nudge starts a new settle window. An odometry silence of up to 1 s (a late
+message, a stall of the driver's link) pauses the window: the time does not count and the stay
+goes on, unless the odometry comes back moved (a new window); a longer silence ends the stay.
+While the start waits on the pile, why a window started over is logged. A docked pose applies
+only while `site/status` names the site of the active tags file (another site's pose never
+applies, and until the site manager has handed over the tags file of a new site, nothing does).
+The node never commands motion.
 
 - **Fix.** Each settled window applies the docked pose as an explicit localization (source
   `dock`, sigmas `dock.sigma_xy` and `dock.sigma_yaw_deg`): always while `NONE`, and while
@@ -130,7 +133,8 @@ never commands motion.
   `dock.warn_deg` it warns. A larger correction is refused, once per stay, with an error and a
   status message (cable charging on another spot? another dock?): a pose estimate, or
   `localization/reset` on the pile, localizes again. A pose estimate, `localization/start` or
-  `assume_origin` on the pile holds until the robot leaves the pile and docks again.
+  `assume_origin` while `charge_state` is `charging` holds until it is no longer `charging` (the
+  robot left the pile), whatever the odometry does meanwhile.
 - **Record.** The first time the robot rests on its pile localized (`LOCALIZED`, any source) at
   a site without a docked pose, the node asks `site/set_dock_pose` to store its pose, once per
   stay (`dock.auto_record`). `localization/record_dock_pose` records explicitly and overwrites

@@ -12,13 +12,14 @@ follow [SemVer](https://semver.org).
   site_manager_node). The node reads the driver's `charge_state` (`dock.charge_state_topic`) and
   `site/status`; the robot rests on the pile while the word is `charging`, a publisher is behind
   it and the odometry is fresh and still for `dock.settle_sec` (`dock.still_m`,
-  `dock.still_deg`). Each settled window localizes explicitly from the docked pose (source
-  `dock`), always while `NONE` and while localized within `dock.max_correction_m` and
+  `dock.still_deg`); an odometry silence of up to 1 s pauses the settle window without ending
+  the stay, a longer one ends it. Each settled window localizes explicitly from the docked pose
+  (source `dock`), always while `NONE` and while localized within `dock.max_correction_m` and
   `dock.max_correction_deg` (or 3 sigma); a larger correction is refused once per stay with an
   error and a status message, one above `dock.warn_m` or `dock.warn_deg` warns. The docked pose
   applies only while `site/status` names the site of the active tags file. A pose estimate,
-  `localization/start` or `assume_origin` on the pile holds until the robot docks again;
-  `localization/reset` on the pile localizes from it again.
+  `localization/start` or `assume_origin` while `charge_state` is `charging` holds until it is no
+  longer `charging`; `localization/reset` on the pile localizes from it again.
 - The docked pose is recorded through `site/set_dock_pose` the first time the robot rests on its
   pile localized at a site without one (`dock.auto_record`), and by
   `localization/record_dock_pose` (refused with a reason away from the pile, while settling, not

@@ -12,6 +12,7 @@ from dharma_utils.math import Pose2D
 
 WORDS = ('idle', 'docking', 'charging', 'undocking', 'error')  # the Driver Contract's charge_state
 CHARGING = 'charging'
+STALE_PAUSE_SEC = 1.0  # odometry stale this long pauses a stay on the pile; longer ends it
 
 
 def charge_word(data: str) -> str | None:
@@ -62,12 +63,16 @@ class Facts:
         """Return the docked pose that applies now, or None."""
         return self.view.pose if self.site else None
 
-    def off_pile(self) -> str:
-        """Return why the robot is not on its pile now ('' : charging, alive and fresh)."""
+    def charge_off(self) -> str:
+        """Return why charge_state does not put the robot on its pile ('' : charging, alive)."""
         if self.word != CHARGING or not self.alive:
             word = self.word if self.word != CHARGING else None
             return f'charge_state is {word or "unknown"}'
-        return self.odometry
+        return ''
+
+    def off_pile(self) -> str:
+        """Return why the robot is not on its pile now ('' : charging, alive and fresh)."""
+        return self.charge_off() or self.odometry
 
 
 @dataclass
@@ -80,9 +85,9 @@ class Episode:
     since: float  # start of the settle window
     windows: int = 0  # settled windows so far
     settled: bool = False  # the current window settled
-    overridden: bool = False  # an explicit localization meanwhile: no fix until it leaves
     refused: bool = False  # a fix was refused: no other try in this stay
     recorded: bool = False  # a record of the docked pose was tried
+    stale_since: float | None = None  # the odometry went stale then: a pause of the window
 
 
 @dataclass(frozen=True)
@@ -99,6 +104,8 @@ class Pile:
 
     def __init__(self):
         self.episode: Episode | None = None
+        self.overridden = False  # an explicit localization on the pile: no fix until it leaves
+        self.moved = ''  # why the last window started over (the start logs it)
 
     @property
     def settled(self) -> bool:
@@ -113,23 +120,34 @@ class Pile:
         return 0.0 if ep.settled else max(0.0, cfg.settle_sec - (now - ep.since))
 
     def step(self, now: float, facts: Facts, odom_base: Pose2D | None, cfg: DockConfig) -> Step:
-        """Follow one tick: start, settle, restart a window or end the stay."""
+        """Follow one tick: start, settle, pause, restart a window or end the stay."""
         sites = (facts.view.site if facts.view else None, facts.tags_site)
         pose = facts.view.pose if facts.view else None
-        off, ended = facts.off_pile(), ''
+        off, ended = facts.charge_off(), ''
+        if off:
+            self.overridden = False  # off the pile, or nobody says it is on it
+        stale = facts.odometry or ('odometry not ready' if odom_base is None else '')
         ep = self.episode
         if ep is not None:
             why = off or changed(ep, sites, pose)
             if why:
                 ended, ep = self.end(why), None
-        if off or odom_base is None:
+            elif stalled(ep, now, stale):  # the robot did not leave: an explicit pose holds
+                overridden = self.overridden
+                ended, ep, self.overridden = self.end(stale), None, overridden
+                self.moved = stale
+        if off or stale:
             return Step(ended=ended)
         if ep is None:
             ep = self.episode = Episode(sites, pose, odom_base, now)
         if pose is not None:
             ep.pose = pose
+        if ep.stale_since is not None:  # back within STALE_PAUSE_SEC: the pause does not count
+            ep.since += 0.0 if ep.settled else now - ep.stale_since
+            ep.stale_since = None
         if not still(ep.anchor, odom_base, cfg):
             ep.anchor, ep.since, ep.settled = odom_base, now, False
+            self.moved = 'the robot moved on the pile'
             return Step(ended=ended)
         if ep.settled or now - ep.since < cfg.settle_sec:
             return Step(ended=ended)
@@ -138,8 +156,17 @@ class Pile:
 
     def end(self, reason: str) -> str:
         """End the stay (reset, restart); return reason when a window had settled, else ''."""
-        ep, self.episode = self.episode, None
+        ep, self.episode, self.overridden = self.episode, None, False
         return reason if ep is not None and ep.windows > 0 else ''
+
+
+def stalled(ep: Episode, now: float, stale: str) -> bool:
+    """Return True once the odometry has been stale longer than STALE_PAUSE_SEC (else a pause)."""
+    if not stale:
+        return False
+    if ep.stale_since is None:
+        ep.stale_since = now
+    return now - ep.stale_since > STALE_PAUSE_SEC
 
 
 def still(anchor: Pose2D, odom_base: Pose2D, cfg: DockConfig) -> bool:

@@ -235,3 +235,19 @@ def test_a_pose_estimate_on_the_pile_holds_until_it_docks_again(rig):
     assert stays(lambda: r.source() == 'pose_estimate', 1.5)
     leave_and_return(r)
     assert r.wait_source('dock') and r.base().distance(DOCKED) < 0.06
+
+
+def test_a_short_stall_on_the_pile_keeps_the_stay_and_a_pose_estimate(rig):
+    """A late odometry message (0.4 s) is no departure: the operator's estimate holds."""
+    r = rig(pose=DOCKED)
+    assert r.wait_source('dock')
+    estimate = Pose2D(2.4, 1.0, 0.4)  # the docked pose is 0.4 m off: the operator corrects it
+    r.estimate(estimate)
+    assert r.wait_source('pose_estimate')
+    r.driver.silent = True
+    time.sleep(0.4)
+    r.driver.silent = False
+    assert stays(lambda: r.source() == 'pose_estimate', 1.5)  # settle_sec 0.5: no snap back
+    assert not r.records.find('dock: left the pile') and r.at(estimate, 1e-3)
+    reply = r.trigger('/localization/record_dock_pose')
+    assert reply.success, reply.message
