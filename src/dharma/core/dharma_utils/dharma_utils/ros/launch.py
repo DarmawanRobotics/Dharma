@@ -40,6 +40,7 @@ def _wildcard_sections(distro: str, respawn: bool) -> bool:
 WILDCARD_SECTIONS = _wildcard_sections(os.environ.get('ROS_DISTRO', '').strip(), RESPAWN)
 """A '/**/<node>' section reaches the node (Galactic+; Foxy matches '/**' or the full name)."""
 WILDCARD = '/**/'
+ALL = '/**'  # the section every node reads
 
 
 def node(
@@ -191,18 +192,17 @@ def _node_files(paths: list, node: str, namespace: str = '') -> list:
 
 
 def _loaded(path: str) -> dict:
+    """Return the sections of a parameter file by their names as text."""
     with open(path) as f:
         return {str(key): section for key, section in (yaml.safe_load(f) or {}).items()}
 
 
 def _written(path: str, sections: dict) -> str:
+    """Write sections to a temporary copy named after path; return its path."""
     stem = os.path.splitext(os.path.basename(path))[0]
     with tempfile.NamedTemporaryFile('w', prefix=f'{stem}_', suffix='.yaml', delete=False) as f:
         yaml.dump(sections, f, Dumper=_NoAliases, sort_keys=False)
     return f.name
-
-
-ALL = '/**'
 
 
 def _merged(base, over):
@@ -223,6 +223,7 @@ class _NoAliases(yaml.SafeDumper):
 
 
 def _stripped(value):
+    """Return a text value without surrounding blanks; other values as they are."""
     return value.strip() if isinstance(value, str) else value
 
 
