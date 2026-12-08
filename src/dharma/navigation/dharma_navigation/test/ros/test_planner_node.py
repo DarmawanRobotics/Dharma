@@ -7,6 +7,7 @@ import time
 
 from nav_msgs.msg import OccupancyGrid
 import numpy as np
+import pytest
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
 from rclpy.parameter import Parameter
 from ros_rig import World, call, spin
@@ -16,6 +17,7 @@ from dharma_interfaces.msg import NavigationStatus, PlannerStatus
 from dharma_interfaces.srv import GoTo, PlanPath, SetPath
 from dharma_navigation import planner_node
 from dharma_navigation.planner_node import PlannerNode
+from dharma_navigation.utils import goal_inputs
 from dharma_utils.ros import LATCHED
 from dharma_utils.testing import Collector, wait_for
 
@@ -262,5 +264,86 @@ def test_plan_refused_after_the_pose_wait_and_cancel_ends_the_wait(ros):
         assert wait_for(future.done, 2.0) and not future.result().success
         assert time.monotonic() - began < 2.0 and last(status) == P.CANCELLED
         assert not follower.paths and 'start' not in follower.calls
+    finally:
+        stop_rig(planner, world, spinner)
+
+
+def topics(node) -> set:
+    return {getattr(s, 'topic_name', None) or s.topic for s in node.subscriptions}
+
+
+def idle(planner) -> bool:
+    return not {'/tf', '/tf_static', '/perception/safety_scan'} & topics(planner)
+
+
+def test_an_idle_planner_holds_no_tf_scan_or_monitor_until_a_goal(ros, monkeypatch):
+    """IDLE_SEC after the last goal: no /tf, no safety scan, no monitor; go_to takes them."""
+    monkeypatch.setattr(goal_inputs, 'IDLE_SEC', 0.5)
+    planner = PlannerNode()
+    try:
+        assert '/tf' not in topics(planner)  # no listener built at the start
+        assert planner.goal_inputs.monitor.is_canceled()
+    finally:
+        planner.destroy_node()
+    planner, world, follower, status, spinner = start_rig('planner_world_idle')
+    try:
+        node = world.node
+        assert wait_for(lambda: idle(planner), 3.0)
+        began = time.monotonic()
+        result = call(spinner, node, GoTo, 'planner/go_to', x=8.0, y=4.0, yaw=0.0)
+        assert result.success, result.message
+        assert {'/tf', '/perception/safety_scan'} <= topics(planner)
+        assert not planner.goal_inputs.monitor.is_canceled()
+        follower.state = NavigationStatus.BLOCKED
+        assert wait_for(lambda: len(follower.paths) == 2, 6.0), status.last.message
+        assert planner.scan[3] > began  # the replan read a scan received after go_to
+        assert last(status) == P.FOLLOWING and not idle(planner)
+        assert call(spinner, node, Trigger, 'planner/cancel').success
+        assert wait_for(planner.goal_inputs.monitor.is_canceled, 1.0)
+        assert wait_for(lambda: idle(planner), 3.0)
+    finally:
+        stop_rig(planner, world, spinner)
+
+
+def test_a_plan_after_the_release_waits_for_the_pose(ros, monkeypatch):
+    """planner/plan builds the listener again: no pose within pose_wait_sec fails, one is used."""
+    monkeypatch.setattr(goal_inputs, 'IDLE_SEC', 0.5)
+    planner, world, follower, _, spinner = start_rig('planner_world_idle_e', hidden=True)
+    try:
+        assert planner.set_parameters([Parameter('pose_wait_sec', value=0.5)])[0].successful
+        assert wait_for(lambda: idle(planner), 3.0)
+        began = time.monotonic()
+        plan = call(spinner, world.node, PlanPath, 'planner/plan', x=8.0, y=4.0, yaw=0.0)
+        assert 0.45 <= time.monotonic() - began < 3.0
+        assert not plan.success and 'robot pose unknown' in plan.message
+        assert wait_for(lambda: idle(planner), 3.0)
+        world.hidden = False
+        assert planner.set_parameters([Parameter('pose_wait_sec', value=5.0)])[0].successful
+        plan = call(spinner, world.node, PlanPath, 'planner/plan', x=8.0, y=4.0, yaw=0.0)
+        assert plan.success, plan.message
+        assert not follower.paths and wait_for(lambda: idle(planner), 3.0)
+    finally:
+        stop_rig(planner, world, spinner)
+
+
+def test_status_at_status_hz_with_the_remaining_length_from_the_pose_during_a_goal(ros):
+    planner, world, _, status, spinner = start_rig('planner_world_status')
+    try:
+        count = len(status.messages)
+        time.sleep(2.0)
+        assert 3 <= len(status.messages) - count <= 6  # status_hz 2
+        assert last(status) == P.IDLE and status.last.remaining == 0.0
+        assert call(spinner, world.node, GoTo, 'planner/go_to', x=8.0, y=4.0, yaw=0.0).success
+        assert wait_for(lambda: last(status) == P.FOLLOWING, 2.0)
+        full = status.last.path_length
+        assert status.last.remaining == pytest.approx(full, abs=0.3)
+        world.pose = (5.0, 1.1, 0.0)  # in the door, about half way
+        assert wait_for(lambda: status.last.remaining < full - 2.0, 3.0)
+        assert call(spinner, world.node, Trigger, 'planner/cancel').success
+        assert wait_for(lambda: last(status) == P.CANCELLED, 2.0)
+        world.pose = (8.0, 4.0, 0.0)
+        count = len(status.messages)
+        assert wait_for(lambda: len(status.messages) >= count + 2, 3.0)
+        assert status.last.remaining == status.last.path_length  # no pose after the goal
     finally:
         stop_rig(planner, world, spinner)

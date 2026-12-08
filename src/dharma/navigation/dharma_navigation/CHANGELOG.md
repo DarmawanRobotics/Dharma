@@ -52,6 +52,13 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
   `pose_wait_sec` for the pose as before. On the S10, /tf (78 messages/s with the 10 Hz leg
   transforms) and odom (48/s) cost an estimated 13 to 17 % of an A76 core while the follower
   waited for a route.
+- planner_node holds the safety scan, the 10 Hz monitor and TF only around goals:
+  `perception/safety_scan` is subscribed when a goal begins and dropped 10 s after it ends, the
+  monitor timer runs only during a goal, and the TF listener goes 10 s after the last goal or
+  plan. `planner/status` reads the pose only during a goal (`remaining` is the plan's length
+  otherwise, as before), so no listener is built at the start. A plan waits up to
+  `pose_wait_sec` for the pose as before. On the S10, an estimated 11 % of an A76 core while no
+  goal is active.
 
 ## [0.4.0] - 2026-12-08
 

@@ -19,9 +19,10 @@ from dharma_navigation.core.planning.planner import Plan, Planner
 from dharma_navigation.core.planning.session import Action, GoalSession, PlannerState
 from dharma_navigation.utils import conversions as conv
 from dharma_navigation.utils.clients import AsyncCall, call_and_wait
+from dharma_navigation.utils.goal_inputs import GoalInputs
 from dharma_navigation.utils.pose_wait import wait_for_pose
 from dharma_utils.math import Pose2D
-from dharma_utils.ros import LATCHED, SENSOR_LATEST, DharmaNode, run_or_exit
+from dharma_utils.ros import LATCHED, DharmaNode, run_or_exit
 from dharma_utils.ros.time import monotonic
 from dharma_utils.safety import stopping_distance
 
@@ -53,7 +54,6 @@ class PlannerNode(DharmaNode):
         for msg_type, topic, callback, qos in (
             (OccupancyGrid, 'map', self.on_map, LATCHED),
             (NavigationStatus, 'navigation/status', self.on_nav, LATCHED),
-            (SectorScan, 'perception/safety_scan', self.on_scan, SENSOR_LATEST),
         ):
             self.create_subscription(
                 msg_type,
@@ -65,8 +65,9 @@ class PlannerNode(DharmaNode):
         self.create_service(PlanPath, 'planner/plan', self.on_plan, callback_group=work)
         self.create_service(GoTo, 'planner/go_to', self.on_go_to, callback_group=work)
         self.create_service(Trigger, 'planner/cancel', self.on_cancel, callback_group=cancel)
-        self.every(0.1, self.monitor, group=work)
-        self.every(1.0 / self.config.status_hz, self.publish_status, group=cancel)
+        monitor = self.every(0.1, self.monitor, group=work)
+        self.goal_inputs = GoalInputs(self, self.on_scan, monitor)  # the scan and TF when needed
+        self.every(1.0 / self.config.status_hz, self.on_status_timer, group=cancel)
         self.publish_status()
 
     def on_map(self, msg: OccupancyGrid):
@@ -108,6 +109,7 @@ class PlannerNode(DharmaNode):
 
     def robot_pose(self) -> Pose2D | None:
         """Return the robot pose in the map, None when unknown or older than tf_timeout_sec."""
+        self.goal_inputs.pose_wanted()
         frames = self.robot.frames
         result = self.tf.fresh(frames.map, frames.base, self.config.tf_timeout_sec)
         return None if result is None else result.pose2d
@@ -187,7 +189,8 @@ class PlannerNode(DharmaNode):
 
     def walk(self, live: bool, reason: str = '', wait: bool = False) -> bool:
         """Plan to the session goal and send it; on failure end the goal and stop."""
-        plan = self.plan(self.session.goal, live, wait, self.session_cancelled)
+        with self.goal_inputs.planning():
+            plan = self.plan(self.session.goal, live, wait, self.session_cancelled)
         if self.session.cancel_requested:
             return False
         if not plan.ok:
@@ -219,7 +222,8 @@ class PlannerNode(DharmaNode):
         if not goal.is_finite():
             response.success, response.message = False, 'goal x, y and yaw must be finite'
             return response
-        plan = self.plan(goal, live=False, wait=True)
+        with self.goal_inputs.planning():
+            plan = self.plan(goal, live=False, wait=True)
         response.success, response.message = plan.ok, plan.message
         response.waypoints, response.length = conv.waypoints(plan.waypoints), float(plan.length)
         return response
@@ -230,7 +234,7 @@ class PlannerNode(DharmaNode):
         if not goal.is_finite():
             response.success, response.message = False, 'goal x, y and yaw must be finite'
             return response
-        self.session.begin(goal)
+        self.goal_inputs.begin(self.session, goal)  # the scan and the monitor for this goal
         self.publish_status()
         response.success = self.walk(live=False, wait=True)
         response.message = self.session.message
@@ -250,6 +254,8 @@ class PlannerNode(DharmaNode):
     def monitor(self):
         """Follow the follower: arrival, blockage, failure, being stopped."""
         if self.session.state is not PlannerState.FOLLOWING:
+            if not self.session.active:
+                self.goal_inputs.monitor.cancel()  # until the next goal begins
             return
         nav, received = self.nav or (None, -math.inf)
         step = self.session.monitor(nav, received, monotonic(), self.robot_pose())
@@ -272,9 +278,15 @@ class PlannerNode(DharmaNode):
         if session.goal is not None:
             msg.goal_x, msg.goal_y, msg.goal_yaw = session.goal.x, session.goal.y, session.goal.yaw
         msg.path_length = float(session.plan.length) if session.plan else 0.0
-        msg.remaining = float(session.remaining(self.robot_pose()))
+        pose = self.robot_pose() if session.active else None  # remaining() ignores it then
+        msg.remaining = float(session.remaining(pose))
         msg.replans = session.replans
         self.status_pub.publish(msg)
+
+    def on_status_timer(self):
+        """Publish planner/status; drop the scan and TF IDLE_SEC after the last goal."""
+        self.publish_status()
+        self.goal_inputs.tidy(self.session.active)
 
 
 def main(args=None):
