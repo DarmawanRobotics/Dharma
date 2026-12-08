@@ -38,6 +38,8 @@ def robot_speed_limit(robot) -> float:
 class OdometryMonitorNode(DharmaNode):
     """odometry/status, odometry/restarted and odometry/trip from the odometry of odom_topic."""
 
+    TF_DYNAMIC = False  # ImuAxes looks up the IMU mount in the URDF only: no /tf listener
+
     def __init__(self, **kwargs):
         super().__init__('odometry_monitor_node', **kwargs)
         self.config = self.declare_config(MonitorConfig)

@@ -183,6 +183,8 @@ def test_pitched_imu_rotated_into_the_body_leaves_odom_level():
         assert np.allclose(samples[-1][2], (0.0, 0.0, 9.81))  # body <- IMU, not IMU <- body
         last = rig.status.last
         assert last.state == OdometryStatus.OK, last.message
+        topics = {s.topic_name for s in rig.node.subscriptions}
+        assert '/tf_static' in topics and '/tf' not in topics  # the URDF only: no /tf listener
     finally:
         rig.close()
         compat.try_shutdown()

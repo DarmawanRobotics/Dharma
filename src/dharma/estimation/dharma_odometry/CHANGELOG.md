@@ -5,6 +5,12 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- odometry_monitor_node listens to `/tf_static` only (`TF_DYNAMIC = False`): the IMU mount it
+  rotates by is a URDF transform, and with `robot.odometry.urdf_frame` empty it creates no TF
+  listener at all.
+
 ## [0.4.0] - 2026-12-08
 
 ### Breaking
