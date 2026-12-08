@@ -17,6 +17,7 @@ ON_DOCK = {
     'error': 'docked: the robot reports error (on the dock without current?)',
     IDLE_WORD: 'docked: the robot reports idle',
 }
+LEAVING = ('undocking', IDLE_WORD)  # charge_state of a robot that leaves or has left the dock
 
 
 class ChargePhases:
@@ -37,24 +38,37 @@ class ChargePhases:
     # ------------------------------------------------------------------ PROGRAM
 
     def _program(self, inputs: PointInputs):
-        cp, now, word = self.cp, inputs.now, inputs.word
-        if self.step == 'start_charge':
-            if not self._answered('starting the charging program'):
-                return
-            if cp.program_timeout_sec <= 0.0:
-                self._docked_now('docked (charging not confirmed: program_timeout_sec 0)', now)
-                return
-            self._step('wait', now)
-            self.moved_on, self.error_since = False, None
+        now, word = inputs.now, inputs.word
+        if self.step == 'start_charge' and not self._program_started(inputs):
+            return
         if self.step != 'wait':
             return
-        if word == 'charging' or inputs.charging:
+        if word == 'charging' or (word is None and inputs.charging):  # the word decides
             self._docked_now('docked: charging', now)
         elif word == 'undocking':
             self._go(D.UNDOCKING, 'leaving the dock', now)
             self._undock_wait(now)
         else:
             self._program_wait(inputs)
+
+    def _program_started(self, inputs: PointInputs) -> bool:
+        """Take the start_charge answer; True once the robot's program is to be followed."""
+        answer, self.answer = self.answer, None
+        if answer is None:
+            return False
+        (ok, message), word = answer, inputs.word
+        if not ok and word in (None, IDLE_WORD):  # a later start is taken over (_watch_word)
+            self._fail(f'starting the charging program failed: {message or "no reason given"}')
+            return False
+        if not ok:  # e.g. the driver's answer timed out, yet the robot started
+            self.notes.append(f'start_charge failed ({message}), charge_state {word}: followed')
+        elif self.cp.program_timeout_sec <= 0.0:
+            message = 'docked (charging not confirmed: program_timeout_sec 0)'
+            self._docked_now(message, inputs.now)
+            return False
+        self._step('wait', inputs.now)
+        self.moved_on, self.error_since = False, None
+        return True
 
     def _program_wait(self, inputs: PointInputs):
         """Wait for charging; fail on an error, an early end, a start that never comes."""
@@ -67,7 +81,7 @@ class ChargePhases:
             self._fail('the charging program ended without charging')
         elif word == IDLE_WORD and waited > cp.program_start_sec:
             self._fail('the robot did not start its charging program (charge_state idle)')
-        elif waited > cp.program_timeout_sec:
+        elif cp.program_timeout_sec > 0.0 and waited > cp.program_timeout_sec:
             self._fail(
                 f'no charging reported within {cp.program_timeout_sec:.0f} s'
                 f' (charge_state {word or "unknown"})'
@@ -114,10 +128,23 @@ class ChargePhases:
         self.moved_on, self.error_since = False, None
         self.message = 'leaving the dock'
 
+    def _charge_stopped(self, inputs: PointInputs) -> bool:
+        """Take the stop_charge answer; True once the robot's leaving is to be followed."""
+        answer, self.answer = self.answer, None
+        if answer is None:
+            return False
+        (ok, message), word = answer, inputs.word
+        if not ok and word not in LEAVING:  # a later undocking is taken over (_watch_word)
+            self._fail(f'stopping the charge failed: {message or "no reason given"}')
+            return False
+        if not ok:  # e.g. the driver's answer timed out, yet the robot leaves
+            self.notes.append(f'stop_charge failed ({message}), charge_state {word}: followed')
+        return True
+
     def _undocking(self, inputs: PointInputs):
         cp, now, word = self.cp, inputs.now, inputs.word
         if self.step == 'stop_charge':
-            if self._answered('stopping the charge'):
+            if self._charge_stopped(inputs):
                 self._undock_wait(now)
             return
         if self.step != 'leave':

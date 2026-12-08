@@ -71,7 +71,7 @@
 \code{lateral} & \code{float32} & m, robot beside the approach line (+left of the line); charging \\
 \code{yaw_error} & \code{float32} & rad, robot heading minus the goal heading (charging point: its yaw) \\
 \code{attempt} & \code{uint32} & 1 for the first approach, +1 for every retry (tag mode) \\
-\code{charging} & \code{bool} & the battery reports charging (or full), or charge\_\allowbreak{}state charging \\
+\code{charging} & \code{bool} & the robot charges: charge\_\allowbreak{}state charging, else the battery's status \\
 \code{charge_state} & \code{string} & the driver's charge\_\allowbreak{}state (Driver Contract): idle, docking, charging, \\
 \code{message} & \code{string} &  \\
 \bottomrule

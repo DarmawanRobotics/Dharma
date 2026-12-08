@@ -184,6 +184,11 @@ def test_estop_fails_docking_and_zero_is_published(ros):
         assert 'e-stop' in status.last.message
         # the status and the zero go out on two topics: either may arrive first
         assert wait_for(lambda: is_zero(cmds.last), 2.0), cmds.last
+        # FAILED still reports the tag (what went wrong): the status at status_hz after it
+        count = len(status.messages)
+        assert wait_for(lambda: len(status.messages) >= count + 2, 3.0)
+        last = status.last
+        assert last.state == S.FAILED and last.tag_visible and math.isfinite(last.tag_age), last
         assert call(spinner, node, Trigger, 'docking/cancel').success
         assert wait_for(lambda: status.last.state == S.IDLE, 2.0)
     finally:

@@ -515,11 +515,20 @@ UNDOCKING: hooks.stop_charge ─► the robot reports charge_state idle ─► I
   `charge_state` (`charge.state_topic`, `charge_state` under `robot.driver.namespace`; idle,
   docking, charging, undocking, error): DOCKED on `charging`, FAILED when it stays `idle` for
   `program_start_sec`, falls back to `idle`, reports `error` for `error_timeout_sec`, or no
-  charging comes within `program_timeout_sec` (0: docked when the hooks answer). Without a
-  `charge_state` the battery's charging status decides.
+  charging comes within `program_timeout_sec` (0: docked once the hooks succeed, no limit for a
+  program taken over). A driver that reports `charge_state` decides by it alone: a battery that
+  reports charging or full (contacts touching, a cable) docks nothing, and `charging` in
+  `docking/status` is `charge_state` `charging`; only without a `charge_state` the battery's
+  charging status decides. A failed answer of the hooks (the S10's driver: its robot did not
+  answer in time, "the robot may have started") fails docking unless `charge_state` already
+  left `idle`; a start after it is followed (below).
 - **Undocking** (`docking/undock`): `hooks.stop_charge` (S10: `/s10/undock`), then nothing sent
   until the robot reports `idle` (`undock_timeout_sec`, FAILED otherwise); `undock_distance`
-  above 0 then backs straight away at `undock.speed` (default 0: Dharma does not move).
+  above 0 then backs straight away at `undock.speed` (default 0: Dharma does not move). Never
+  refused for Dharma's e-stop, which does not stop the robot's program (`stop_charge` does;
+  Dharma's own back-off fails on the e-stop). A failed answer of `stop_charge` is followed when
+  `charge_state` already shows the robot leaving (`undocking`, `idle`). Without `stop_charge`
+  hooks and without a `charge_state` (the M20) nothing ends a charge: undocked at once.
 - **Cancel** (`docking/cancel`) stops going and aligning (navigation stopped, one zero). It never
   interrupts the robot's program: `the robot's charging program runs: dock_stop stops it`.
 - **A program started elsewhere is followed.** A `charge_state` other than `idle` heard first,
@@ -531,7 +540,8 @@ UNDOCKING: hooks.stop_charge ─► the robot reports charge_state idle ─► I
   `direct_max_distance` for straight legs.
 - `docking/status` reports `mode` (`tag` or `charging_point`) and `charge_state`;
   `docking/goal` is the point in the map frame. Status goes out every tick while docking
-  drives, otherwise on a change and at `status_hz` (2 Hz).
+  drives, otherwise on a change and at `status_hz` (2 Hz; at least 0.5 Hz: dharma_bridge drops
+  the app's `docking` after `docking.status_timeout_sec`, 3 s, without one).
 
 | `docking_node`                                                                 | Default         |                                 |
 | ------------------------------------------------------------------------------ | --------------- | ------------------------------- |

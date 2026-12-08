@@ -78,7 +78,8 @@ class ChargingPointConfig:
         min=0.0,
         max=3600.0,
         unit='s',
-        doc='the robot reports charging within this; 0: docked when the hooks answer',
+        doc='the robot reports charging within this; 0: docked once the hooks succeed (no limit'
+        ' for a program taken over or started despite a failed answer)',
     )
     error_timeout_sec: float = param(
         30.0, min=0.0, max=600.0, unit='s', doc='charge_state error this long: failed'

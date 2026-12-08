@@ -101,9 +101,9 @@ class PointDocking(GoingPhase, AlignPhase, ChargePhases, PointBase):
         return True, f'docking started: going to the charging point ({distance:.1f} m)'
 
     def undock(self, inputs: PointInputs) -> tuple[bool, str]:
-        """Stop the charge and wait until the robot's program has left the dock."""
-        if inputs.estop:
-            return False, 'e-stop engaged: release it first'
+        """Stop the charge, wait for the robot's program to leave the dock (e-stop or not)."""
+        # Not refused on the e-stop: the robot's own program moves it, and the stop_charge hooks
+        # are what ends that program; Dharma's own back-off (undock_distance) fails on it.
         if self.state in (D.GOING, D.ALIGNING):
             return False, 'docking drives to the charging point: dock_cancel stops it'
         if self.state is D.UNDOCKING:
@@ -113,9 +113,11 @@ class PointDocking(GoingPhase, AlignPhase, ChargePhases, PointBase):
         if self._has('stop_charge'):
             self._request('stop_charge')
             self.message = 'leaving the dock: stopping the charge'
+        elif inputs.word is None:
+            self._leave(inputs.now)  # nothing to stop and nothing that reports leaving (M20)
         else:
             self._undock_wait(inputs.now)
-        return True, 'undocking started'
+        return True, 'undocked' if self.state is D.IDLE else 'undocking started'
 
     def cancel(self, reason: str = 'cancelled') -> tuple[bool, str]:
         """Stop going or aligning; the robot's own program is never interrupted from here."""
@@ -187,10 +189,10 @@ class PointDocking(GoingPhase, AlignPhase, ChargePhases, PointBase):
         errors = NO_ERRORS
         if pose is not None and self.point is not None and not self.resting():
             errors = point_errors(pose, self.point)
-        word = inputs.word or ''
-        charging = word == 'charging' or bool(inputs.charging)
+        word = inputs.word  # a driver that reports charge_state decides; else the battery
+        charging = word == 'charging' if word is not None else bool(inputs.charging)
         paused = self.paused if self.driving() or self.state is D.GOING else ()
         return DockReport(
             self.state, self.message, paused, False, math.inf, errors, 0, charging,
-            CHARGING_POINT, word,
+            CHARGING_POINT, word or '',
         )  # fmt: skip

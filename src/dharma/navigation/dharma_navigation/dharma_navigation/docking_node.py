@@ -129,9 +129,9 @@ class DockingNode(DockServices, DharmaNode):
         return self.battery[0] if fresh else None
 
     def inputs(self, now: float) -> DockInputs:
-        """Collect the tag docking's inputs; TF is read only while it runs."""
+        """Collect the tag docking's inputs; TF is read unless it is idle."""
         estop, remote, armed = self.control
-        if self.tag.state in RESTING:
+        if self.tag.state is D.IDLE:  # FAILED still reports the tag (what went wrong)
             return DockInputs(now, None, None, estop, remote, armed, self.charging(now))
         pose = self.pose_input()
         frame, axis = self.tag.frame, self.config.tag.normal_axis

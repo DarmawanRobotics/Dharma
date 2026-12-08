@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 
-from point_rig import S10, PointRig, charging_point
+from point_rig import BASE, S10, PointRig, charging_point
 import pytest
 
 from dharma_navigation.core.docking.state import D
@@ -92,13 +92,57 @@ def test_program_timeout_zero_is_docked_when_the_hooks_answer():
     assert rig.decisions[-1].report.message == message
 
 
-def test_failing_hooks_fail_with_their_message():
+def test_program_timeout_zero_sets_no_limit_for_a_program_taken_over():
+    rig = PointRig(START, config=charging_point(S10, program_timeout_sec=0.0))
+    rig.program.word = 'docking'  # started outside docking (or before a restart)
+    decision = rig.run(5.0)
+    assert decision.report.state is D.PROGRAM, decision.report.message
+    rig.program.word = 'charging'
+    assert rig.run(0.2).report.state is D.DOCKED
+
+
+def test_charge_state_decides_over_the_battery():
+    """A battery that reports charging or full (contacts, a cable) does not dock the robot."""
+    rig = PointRig(START)
+    rig.battery = True  # is_charging: CHARGING or FULL
+    assert not rig.tick().report.charging  # charge_state idle
+    rig.dock()
+    rig.until_state(D.PROGRAM)
+    decision = rig.run(3.0)  # docking from +1 s, charging from +4 s
+    assert decision.report.state is D.PROGRAM and not decision.report.charging
+    decision = rig.until_state(D.DOCKED, D.FAILED)
+    assert decision.report.state is D.DOCKED and decision.report.charging
+    rig.program.run(rig.now, [(0.0, 'error')])
+    decision = rig.run(0.5)
+    assert decision.report.state is D.DOCKED and not decision.report.charging
+
+
+def test_failing_hooks_fail_with_their_message_and_a_late_start_is_followed():
     rig = PointRig(START)
     rig.hook_answers['start_charge'] = (False, 'robot/dock: not sent: busy')
     rig.dock()
     decision = rig.until_state(D.FAILED, D.DOCKED)
     message = 'starting the charging program failed: robot/dock: not sent: busy'
-    assert decision.report.message == message
+    assert decision.report.message == message  # charge_state idle: the robot did not start
+    rig.program.run(rig.now, [(0.5, 'docking'), (1.0, 'charging')])  # it starts after all
+    assert rig.until_state(D.DOCKED, seconds=5.0).report.state is D.DOCKED
+
+
+def test_a_failed_start_answer_is_followed_when_the_robot_started_anyway():
+    """The driver's answer timed out ("the robot may have started"), charge_state shows it."""
+    rig = PointRig(START)
+    rig.hook_answers['start_charge'] = (False, 'robot/dock: timeout (the robot may have started)')
+    rig.dock()
+    assert rig.until_state(D.PROGRAM).hooks is not None  # answered within this tick
+    rig.program.run(rig.now, [(0.0, 'docking'), (3.0, 'charging')])  # yet the robot started
+    start = len(rig.decisions)
+    decision = rig.run(2.0)
+    assert decision.report.state is D.PROGRAM, decision.report.message
+    assert decision.report.message == 'the robot docks (its own program)'
+    notes = [n for d in rig.decisions for n in d.notes]
+    assert any(n.startswith('start_charge failed (robot/dock: timeout') for n in notes)
+    assert rig.until_state(D.DOCKED, D.FAILED).report.message == 'docked: charging'
+    assert silent(rig, start)
 
 
 def test_docked_says_what_the_robot_reports_and_stays_docked():
@@ -158,14 +202,75 @@ def test_cancel_while_backing_away_sends_one_zero():
     assert decision.report.state is D.IDLE and decision.command.vx == 0.0
 
 
-def test_undock_refused_on_estop_and_from_idle_it_stops_the_charge():
+def test_undock_from_idle_stops_the_charge():
     rig = PointRig(START)
-    rig.estop = True
-    assert rig.undock() == (False, 'e-stop engaged: release it first')
-    rig.estop = False
     assert rig.undock()[0]
     assert rig.until_state(D.IDLE, D.FAILED).report.message == 'undocked'
     assert rig.hooks == ['stop_charge']
+
+
+@pytest.mark.parametrize('phase', [D.PROGRAM, D.DOCKED])
+def test_dock_stop_is_not_refused_on_the_estop(phase):
+    """Dharma's e-stop does not stop the robot's own program; stop_charge does: never refused."""
+    rig = PointRig(START)
+    rig.dock()
+    rig.until_state(phase)
+    rig.run(1.5 if phase is D.PROGRAM else 0.5)  # the program reports docking / charging
+    assert rig.docking.state is phase
+    rig.estop = True
+    rig.run(0.5)
+    assert not rig.docking.cancel()[0]  # "dock_stop stops it"
+    start = len(rig.decisions)
+    assert rig.undock() == (True, 'undocking started')
+    decision = rig.until_state(D.IDLE, D.FAILED)
+    assert decision.report.message == 'undocked' and rig.hooks[-1] == 'stop_charge'
+    assert silent(rig, start)
+
+
+def test_the_back_off_does_not_move_on_the_estop():
+    """undock_distance: the robot's program left the dock, then Dharma's own move fails."""
+    rig = docked_rig(charging_point(S10, undock_distance=0.5))
+    rig.estop = True
+    start = len(rig.commands)
+    assert rig.undock()[0]
+    decision = rig.until_state(D.IDLE, D.FAILED)
+    assert decision.report.message == 'e-stop engaged' and rig.hooks[-1] == 'stop_charge'
+    assert all(c.vx == c.vy == c.wz == 0.0 for _, c in rig.commands[start:])
+
+
+def test_without_stop_hooks_and_charge_state_undock_is_done_at_once():
+    """M20: nothing ends a charge and nothing reports leaving: no wait for the battery."""
+    rig = PointRig(START, config=BASE)
+    rig.reports_word = False
+    rig.dock()
+    assert rig.until_state(D.DOCKED, D.FAILED).report.message == 'at the charging point'
+    rig.battery = True  # it charges at the point
+    assert rig.undock() == (True, 'undocked')
+    assert rig.tick().report.state is D.IDLE and rig.hooks == [] and rig.commands == []
+    rig = PointRig(START, config=charging_point(BASE, undock_distance=0.3))
+    rig.reports_word = False
+    assert rig.undock() == (True, 'undocking started')  # backs away undock_distance
+    assert rig.until_state(D.IDLE, D.FAILED).report.message == 'undocked'
+
+
+def test_a_failed_stop_answer_is_followed_while_the_robot_leaves():
+    """The driver's answer failed, yet charge_state shows the robot leaving: UNDOCKING ends."""
+    rig = docked_rig()
+    rig.hook_answers['stop_charge'] = (False, 'robot/undock: timeout')
+    assert rig.undock()[0]
+    rig.program.run(rig.now, [(0.0, 'undocking'), (3.0, 'idle')])
+    decision = rig.until_state(D.IDLE, D.FAILED, seconds=10.0)
+    assert decision.report.state is D.IDLE and decision.report.message == 'undocked'
+
+
+def test_a_failed_stop_answer_while_charging_fails_and_a_late_exit_is_followed():
+    rig = docked_rig()
+    rig.hook_answers['stop_charge'] = (False, 'robot/undock: not sent')
+    rig.undock()
+    decision = rig.until_state(D.IDLE, D.FAILED, seconds=5.0)
+    assert decision.report.message == 'stopping the charge failed: robot/undock: not sent'
+    rig.program.run(rig.now, [(0.5, 'undocking'), (1.5, 'idle')])  # its own remote, say
+    assert rig.until_state(D.IDLE, seconds=5.0).report.message == 'undocked'
 
 
 @pytest.mark.parametrize(

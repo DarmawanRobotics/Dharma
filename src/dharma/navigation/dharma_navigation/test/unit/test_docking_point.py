@@ -295,3 +295,7 @@ def test_config_validation():
     with pytest.raises(ConfigError, match='mode'):
         build(DockingConfig, {'mode': 'waypoint'})
     assert build(DockingConfig, {'mode': 'charging_point'}).mode == 'charging_point'
+    # below 0.5 Hz the bridge's state.docking (docking.status_timeout_sec 3 s) would drop out
+    with pytest.raises(ConfigError, match='status_hz'):
+        build(DockingConfig, {'status_hz': 0.3})
+    assert build(DockingConfig, {'status_hz': 0.5}).status_hz == 0.5

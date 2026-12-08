@@ -35,7 +35,9 @@ float32 lateral           # m, robot beside the approach line (+left of the line
                           # point: beside the line along its heading (+left)
 float32 yaw_error         # rad, robot heading minus the goal heading (charging point: its yaw)
 uint32 attempt            # 1 for the first approach, +1 for every retry (tag mode)
-bool charging             # the battery reports charging (or full), or charge_state charging
+bool charging             # the robot charges: charge_state charging, else the battery's status
+                          # (charging or full); the battery alone in tag mode or without a
+                          # charge_state
 string charge_state       # the driver's charge_state (Driver Contract): idle, docking, charging,
                           # undocking, error; '' unknown
 string message

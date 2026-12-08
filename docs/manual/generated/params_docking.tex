@@ -10,7 +10,7 @@ Parameter & Default & Unit & Range & Description \\
 \multicolumn{5}{@{}l}{\textbf{docking\_\allowbreak{}node}} \\
 \code{mode}$^\dagger$ & \code{auto} &  & auto, tag, charging\_\allowbreak{}point & auto: the site's one dock tag, else its charging point; tag; charging\_\allowbreak{}point \\
 \code{control_rate}$^\dagger$ & 20 & Hz & 1..200 & loop rate \\
-\code{status_hz} & 2 & Hz & 0.2..50 & docking/status while docking does not drive (every tick while it does) \\
+\code{status_hz} & 2 & Hz & 0.5..50 & docking/status while docking does not drive (every tick while it does); more often than dharma\_\allowbreak{}bridge's docking.status\_\allowbreak{}timeout\_\allowbreak{}sec (3 s), which drops the app's docking \\
 \code{control_node}$^\dagger$ & \code{control_mux_node} &  &  & mux whose field is checked against the goal ("": no) \\
 \code{tag.normal_axis} & \code{z} &  & x, y, z & tag axis along the plate normal (its sign is found) \\
 \code{tag.timeout_sec} & 0.5 & s & 0.05..5 & an older detection is not in view \\
@@ -80,7 +80,7 @@ Parameter & Default & Unit & Range & Description \\
 \code{charging_point.align_timeout_sec} & 30 & s & 1..600 & aligning takes at most this \\
 \code{charging_point.pose_timeout_sec} & 1 & s & 0.05..10 & an older localization/pose: not localized \\
 \code{charging_point.program_start_sec} & 20 & s & 1..600 & after the start\_\allowbreak{}charge hooks the robot leaves charge\_\allowbreak{}state idle within this \\
-\code{charging_point.program_timeout_sec} & 300 & s & 0..3600 & the robot reports charging within this; 0: docked when the hooks answer \\
+\code{charging_point.program_timeout_sec} & 300 & s & 0..3600 & the robot reports charging within this; 0: docked once the hooks succeed (no limit for a program taken over or started despite a failed answer) \\
 \code{charging_point.error_timeout_sec} & 30 & s & 0..600 & charge\_\allowbreak{}state error this long: failed \\
 \code{charging_point.undock_timeout_sec} & 120 & s & 1..3600 & after the stop\_\allowbreak{}charge hooks the robot reports idle within this \\
 \code{charging_point.undock_distance} & 0 & m & 0..3 & then back straight away this far at undock.speed; 0: Dharma does not move (the robot's program leaves the dock) \\

@@ -245,10 +245,11 @@ class DockingConfig:
     control_rate: float = param(20.0, min=1.0, max=200.0, unit='Hz', live=False, doc='loop rate')
     status_hz: float = param(
         2.0,
-        min=0.2,
+        min=0.5,
         max=50.0,
         unit='Hz',
-        doc='docking/status while docking does not drive (every tick while it does)',
+        doc='docking/status while docking does not drive (every tick while it does); more often'
+        " than dharma_bridge's docking.status_timeout_sec (3 s), which drops the app's docking",
     )
     control_node: str = param(
         'control_mux_node', live=False, doc='mux whose field is checked against the goal ("": no)'
