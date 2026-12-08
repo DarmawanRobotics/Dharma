@@ -13,6 +13,7 @@ from dharma_bridge.core.state import Load
 from dharma_utils.testing import wait_for
 
 PERIOD = 'telemetry.load_period_sec'
+ZONES = 'telemetry.load_thermal_zones'
 FIGURES = {'cpu', 'gpu', 'ram', 'ram_used', 'ram_total', 'temp'}
 
 
@@ -33,11 +34,16 @@ class Reader:
         pass
 
 
+def bridge(request, tmp_path, *overrides) -> Rig:
+    """A bridge that reads the load every 0.5 s; a silent handheld keeps its session 30 s."""
+    params = [Parameter(PERIOD, value=0.5), Parameter('link.session_timeout_sec', value=30.0)]
+    return Rig(f'l{abs(hash(request.node.name)) % 10**8}', tmp_path, [*params, *overrides])
+
+
 @pytest.fixture
 def sampled(ros, request, tmp_path):
-    """A bridge that reads the load every 0.5 s; a silent handheld keeps its session 30 s."""
-    overrides = [Parameter(PERIOD, value=0.5), Parameter('link.session_timeout_sec', value=30.0)]
-    made = Rig(f'l{abs(hash(request.node.name)) % 10**8}', tmp_path, overrides)
+    """The bridge above, closed after the test."""
+    made = bridge(request, tmp_path)
     yield made
     made.close()
 
@@ -105,3 +111,15 @@ def test_period_is_set_live(sampled):
     assert set_period(sampled, 0.5).successful
     sampled.state(pad, where=lambda s: 'cpu' in s['health'], timeout=3.0)
     assert reader.reads > reads
+
+
+def test_temp_only_from_the_zone_types_set(ros, request, tmp_path):
+    """telemetry.load_thermal_zones reaches the reader: a type no zone has leaves temp out."""
+    made = bridge(request, tmp_path, Parameter(ZONES, value=['no-such-zone*']))
+    try:
+        assert made.node._load.reader.zone_types == ()
+        pad, _ = made.connect()
+        health = made.state(pad, where=lambda s: 'ram' in s['health'], timeout=4.0)['health']
+        assert 'temp' not in health
+    finally:
+        made.close()

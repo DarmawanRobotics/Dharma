@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import re
 
+from dharma_bridge.core.load import THERMAL_ZONES
 from dharma_utils.config import nested, param
 from dharma_utils.io import SITES_DIR  # the stack's default, where dharma_mapping saves sites
 
@@ -92,6 +93,11 @@ class TelemetryConfig:
         unit='s',
         doc="the computer's load in health is read this often in a session; 0: off, else >= 0.5",
     )  # live: not a safety value, the node takes a change at once
+    load_thermal_zones: tuple[str, ...] = param(
+        THERMAL_ZONES,
+        live=False,
+        doc='thermal zone types health.temp is read from (fnmatch, any case); others left out',
+    )
 
     def validate(self) -> list[str]:
         """Return cross-field problems."""

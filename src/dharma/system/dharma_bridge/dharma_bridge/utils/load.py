@@ -11,7 +11,7 @@ class LoadSampler:
 
     def __init__(self, node, period_sec: float, active, reader: LoadReader | None = None):
         self._node, self._active = node, active
-        self.reader = reader or LoadReader()  # its files are opened here, not in a callback
+        self.reader = reader or LoadReader()  # its files are opened at start, not in a callback
         self.latest: Load | None = None  # the last read; None while off or without a session
         self._timer = None
         self.period(period_sec)

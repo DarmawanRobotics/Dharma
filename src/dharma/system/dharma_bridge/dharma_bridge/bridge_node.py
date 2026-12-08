@@ -12,6 +12,7 @@ from dharma_bridge.core.config import BridgeConfig
 from dharma_bridge.core.drive import Drive
 from dharma_bridge.core.elements import decode_time, decode_triple, encode_json, encode_time
 from dharma_bridge.core.link import Ended, Link, Message, Opened, Refused
+from dharma_bridge.core.load import LoadReader
 from dharma_bridge.core.secrets import read_key, read_password, read_secret
 from dharma_bridge.core.state import beacon_json, state_json, welcome_json
 from dharma_bridge.core.types import Cause, TypeId
@@ -65,7 +66,8 @@ class BridgeNode(DharmaNode):
         )
         self._udp = Udp(link_cfg.bind_address, link_cfg.port)
         telemetry = self._cfg.telemetry
-        self._load = LoadSampler(self, telemetry.load_period_sec, self._in_session)
+        reader = LoadReader(thermal_zones=telemetry.load_thermal_zones)
+        self._load = LoadSampler(self, telemetry.load_period_sec, self._in_session, reader)
         config.on_change(self._on_config)
         self.every(DRAIN_PERIOD_SEC, self._drain, steady=True)
         self.every(1.0 / telemetry.state_hz, self._send_state, steady=True)
@@ -79,6 +81,7 @@ class BridgeNode(DharmaNode):
             robot_commands=','.join(self._commands.robot.names),
             cameras=','.join(self._streams.cameras),
             lidar=self._streams.topic,
+            thermal_zones=','.join(reader.zone_types),
         )
 
     def _on_config(self, old: BridgeConfig, new: BridgeConfig):

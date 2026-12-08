@@ -13,6 +13,7 @@ from dharma_bridge.core.config import (
     LinkConfig,
     VideoConfig,
 )
+from dharma_bridge.core.load import THERMAL_ZONES
 from dharma_utils.config import ConfigError, build, entries
 from dharma_utils.io import SITES_DIR
 
@@ -97,6 +98,15 @@ def test_load_period(value):
 def test_load_period_is_off_or_at_least_half_a_second(value):
     with pytest.raises(ConfigError, match='load_period_sec'):
         build(BridgeConfig, {'telemetry.load_period_sec': value})
+
+
+def test_load_thermal_zones():
+    """The reader's own default; [''], the empty list of a ROS parameter, reads no zone."""
+    assert build(BridgeConfig).telemetry.load_thermal_zones == THERMAL_ZONES
+    zones = {'telemetry.load_thermal_zones': ['soc*', '']}
+    assert build(BridgeConfig, zones).telemetry.load_thermal_zones == ('soc*',)
+    none = {'telemetry.load_thermal_zones': ['']}
+    assert build(BridgeConfig, none).telemetry.load_thermal_zones == ()
 
 
 @pytest.mark.parametrize(

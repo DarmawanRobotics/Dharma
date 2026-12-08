@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from fnmatch import fnmatchcase
 import glob
 import os
 
@@ -11,15 +12,20 @@ from dharma_bridge.core.state import Load
 KIB_PER_GB = 1048576.0  # /proc/meminfo counts KiB; GB are GiB here, as in dharma_health
 VALID_TEMP_C = (-40.0, 150.0)  # a zone outside this range is a sensor fault, not a temperature
 HEAD_BYTES = 512  # every figure is in the first lines of its file
+# Types of the computer's own thermal zones (fnmatch, any case): those of dharma_health's
+# system.thermal_zones (CPU, GPU, Tj, x86 package) and the RK3588's soc, bigcore0/1, littlecore,
+# center, gpu and npu. Others are not read: a Jetson's PMIC-Die reads 100 degC, and the zone of a
+# device such as a Wi-Fi card (iwlwifi_*) is not the computer's and alone takes 1.5 ms per read.
+THERMAL_ZONES = ('cpu*', 'gpu*', 'tj*', 'x86_pkg_temp', 'soc*', '*core*', 'center*', 'npu*')
 
 
 @dataclass(frozen=True)
 class LoadPaths:
-    """Where the figures are read; thermal and gpu are glob patterns (tests use fake files)."""
+    """Where the figures are read; thermal (the zone folders) and gpu are glob patterns."""
 
     stat: str = '/proc/stat'
     meminfo: str = '/proc/meminfo'
-    thermal: str = '/sys/class/thermal/thermal_zone*/temp'
+    thermal: str = '/sys/class/thermal/thermal_zone*'
     gpu: str = '/sys/class/devfreq/*gpu*/load'
 
 
@@ -45,6 +51,31 @@ def read_fd(fd: int | None) -> str:
         return os.pread(fd, HEAD_BYTES, 0).decode('ascii', 'replace')
     except OSError:
         return ''
+
+
+def read_text(path: str) -> str:
+    """Return the start of a file without surrounding blanks, or '' when it cannot be read."""
+    fd = open_fd(path)
+    text = read_fd(fd)
+    if fd is not None:
+        os.close(fd)
+    return text.strip()
+
+
+def zone_matches(kind: str, types) -> bool:
+    """Return True when a thermal zone type matches one of the fnmatch patterns, in any case."""
+    return bool(kind) and any(fnmatchcase(kind.lower(), wanted.lower()) for wanted in types)
+
+
+def opened_zones(pattern: str, types) -> list[tuple[str, int]]:
+    """Return (type, temp descriptor) of the zone folders whose type matches, in name order."""
+    zones = []
+    for folder in sorted(glob.glob(pattern)):
+        kind = read_text(os.path.join(folder, 'type'))
+        fd = open_fd(os.path.join(folder, 'temp')) if zone_matches(kind, types) else None
+        if fd is not None:
+            zones.append((kind, fd))
+    return zones
 
 
 def cpu_times(text: str) -> tuple[int, int] | None:
@@ -106,10 +137,14 @@ def gpu_percent(texts) -> float | None:
 class LoadReader:
     """Reads the figures from files opened once; the CPU share needs the previous read."""
 
-    def __init__(self, paths: LoadPaths | None = None):
+    def __init__(
+        self, paths: LoadPaths | None = None, thermal_zones: tuple[str, ...] = THERMAL_ZONES
+    ):
         self.paths = paths = paths or LoadPaths()
         self._stat, self._meminfo = open_fd(paths.stat), open_fd(paths.meminfo)
-        self._zones = opened(paths.thermal)
+        zones = opened_zones(paths.thermal, thermal_zones)  # chosen once, by their type
+        self.zone_types = tuple(kind for kind, _ in zones)  # of the zones read, in name order
+        self._zones = [fd for _, fd in zones]
         self._gpus = opened(paths.gpu)
         self._last: tuple[int, int] | None = None  # (idle, total) of the previous read
 
@@ -141,7 +176,7 @@ class LoadReader:
             if fd is not None:
                 os.close(fd)
         self._stat = self._meminfo = None
-        self._zones, self._gpus = [], []
+        self._zones, self._gpus, self.zone_types = [], [], ()
 
     def _cpu(self) -> float | None:
         now = cpu_times(read_fd(self._stat))
