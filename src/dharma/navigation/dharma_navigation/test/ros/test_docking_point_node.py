@@ -146,6 +146,13 @@ def start(name: str, **world):
     return docking, world, status, spin(docking, world.node)
 
 
+def inputs_ready(io) -> bool:
+    """True once the site, localization, the pose and the charge word have all arrived."""
+    loc = io.loc
+    return (io.site is not None and loc is not None and loc.localized
+            and io.pose is not None and io.word == 'idle')  # fmt: skip
+
+
 def stop(docking, world, spinner):
     spinner.stop()
     docking.destroy_node()
@@ -157,7 +164,8 @@ def test_goes_aligns_runs_the_program_and_undocks(ros):
     docking, world, status, spinner = start('point_world_a', end_yaw_error=0.5)
     try:
         node = world.node
-        assert wait_for(lambda: docking.io.site is not None and docking.io.pose is not None, 5.0)
+        # the latched inputs arrive in any order: docking/dock checks each of them
+        assert wait_for(lambda: inputs_ready(docking.io), 5.0)
         reply = call(spinner, node, Trigger, 'docking/dock')
         assert reply.success and reply.message.startswith('docking started: going'), reply
         # the first docking/status may still be on its way when the call returns
