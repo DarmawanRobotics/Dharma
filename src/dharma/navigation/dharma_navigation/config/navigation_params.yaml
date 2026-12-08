@@ -88,3 +88,11 @@
     # [robot/charge/start], hooks.stop_charge: [robot/charge/stop], hooks.release: [robot/stand]
     # charge.confirm_timeout_sec: s to wait for battery power_supply_status CHARGING once
     # docked (default 0: not checked); set it when the driver reports charging.
+    # Charging point (mode auto: when the active site declares no dock tag; mode
+    # charging_point: always; tag: never): mark_dock of the app or site/set_charging_point
+    # stores the robot's map pose in the site. docking/dock drives there with navigation
+    # (charging_point.navigation: auto = the planner when the site has a map, else straight
+    # legs), turns in place to its heading, runs hooks.start_charge (a robot that docks itself,
+    # e.g. hooks.start_charge: [robot/dock], hooks.stop_charge: [robot/undock]) and then sends
+    # nothing until the driver's charge.state_topic (under robot.driver.namespace) reports
+    # charging. No start_charge hook: docked once aligned.

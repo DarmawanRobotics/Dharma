@@ -25,6 +25,9 @@ class DockState(Enum):
     DOCKED = 8
     UNDOCKING = 9
     FAILED = 10
+    GOING = 11  # charging point: navigation drives to it
+    ALIGNING = 12  # charging point: settling, turning in place to its heading
+    PROGRAM = 13  # charging point: the robot's own charging program runs
 
 
 D = DockState
@@ -32,6 +35,9 @@ ATTEMPT = frozenset({D.SEARCHING, D.CENTERING, D.APPROACHING, D.SETTLING, D.BACK
 """States of one docking attempt: the robot is commanded every tick."""
 BUSY = ATTEMPT | {D.ENGAGING, D.CHARGING, D.UNDOCKING}
 """States that only cancel may interrupt."""
+RESTING = frozenset({D.IDLE, D.FAILED})
+"""States in which another docking may start."""
+TAG, CHARGING_POINT = 'tag', 'charging_point'  # DockingStatus.mode
 
 NO_ERRORS = DockErrors(math.nan, math.nan, math.nan)
 
@@ -66,6 +72,15 @@ class HookRequest:
 
 
 @dataclass(frozen=True)
+class NavCall:
+    """A navigation call docking_node makes: go_to, set_path, start, stop or cancel_plan."""
+
+    ticket: int  # answer with on_call(ticket, ...); 0: nothing waits for the answer
+    kind: str
+    payload: tuple = ()  # go_to: (x, y, yaw); set_path: the RoutePoints
+
+
+@dataclass(frozen=True)
 class DockReport:
     """The state as docking/status reports it."""
 
@@ -77,6 +92,8 @@ class DockReport:
     errors: DockErrors = NO_ERRORS
     attempt: int = 0
     charging: bool = False
+    mode: str = ''  # tag | charging_point; '' before the first docking
+    charge_state: str = ''  # the driver's charge_state; '' unknown
 
 
 @dataclass(frozen=True)
@@ -86,9 +103,10 @@ class DockDecision:
     command: Command | None
     report: DockReport
     hooks: HookRequest | None = None
-    goal: Pose2D | None = None  # the docked pose in odom, when known
+    goal: Pose2D | None = None  # the docked pose in odom (charging point: the point in map)
     changed: bool = False  # the state changed in this tick
     notes: tuple[str, ...] = field(default_factory=tuple)  # things worth a log line
+    calls: tuple[NavCall, ...] = ()  # navigation calls to make (charging point)
 
 
 class Stopwatch:
