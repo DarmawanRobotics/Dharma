@@ -38,13 +38,15 @@ a cloud whose header has no frame while `input.frame` is empty blocks every sect
 
 `perception/cloud_preview` (PointCloud2, best effort) is every message the node could read,
 thinned to `preview.max_points` points spread evenly over the scan, as float32 x, y, z in the
-sensor frame with the message's frame and stamp: no filter, no TF, so it also comes while the
-scans are BLOCKED (a missing mount TF) and from Livox or LaserScan input. It is built only while
-something subscribes. dharma_bridge draws the app's lidar view from it and dharma_health reads
-the LiDAR's rate and header stamps there (`sensors.relays`), so this node is the only one that
-takes the whole cloud (2.5 MB at 10 Hz on the S10). A message the node cannot read gives no
-preview. Its rate and stamps are those of the clouds the node read: a node that falls behind
-shows as a late LiDAR.
+sensor frame with the message's frame and stamp (the stamp passes through float seconds: it is
+the message's to within a microsecond, and the same as the scans'): no filter, no TF, so it also
+comes while the scans are BLOCKED (a missing mount TF) and from Livox or LaserScan input. It is
+built only while something subscribes. dharma_bridge draws the app's lidar view from it and
+dharma_health reads the LiDAR's rate and header stamps there (`sensors.relays`), so this node is
+the only one that always takes the whole cloud (2.5 MB at 10 Hz on the S10): grid_mapper_node
+still takes it while mapping, localization_node with `scan_match.enabled`. A message the node
+cannot read gives no preview. Its rate and stamps are those of the clouds the node read: a node
+that falls behind shows as a late LiDAR.
 
 With `depth.enabled`, `lidar_sector_node` also subscribes a depth camera's PointCloud2
 (`depth.topic`, see [Depth camera](#depth-camera)). Both scans are

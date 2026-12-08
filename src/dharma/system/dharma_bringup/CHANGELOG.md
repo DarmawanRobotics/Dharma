@@ -16,10 +16,10 @@ versions follow [SemVer](https://semver.org).
 - Health reads the LiDAR on dharma_perception's `perception/cloud_preview` instead of the LiDAR
   topic: the launch derives health `sensors.relays` `"<lidar topic>=perception/cloud_preview"`
   (`wiring.LIDAR_RELAY`), united with the folder's `sensors.relays` by watched topic (the
-  folder's entry wins). The issue names and texts stay `sensor:<lidar topic>`; only
-  lidar_sector_node takes the whole cloud. `"<lidar topic>=<lidar topic>"` in the folder's
-  `stack.yaml` keeps the old subscription. Needs dharma_health with `sensors.relays` and
-  dharma_perception with the preview. `sim` is unchanged.
+  folder's entry wins). The issue names stay `sensor:<lidar topic>` and health no longer takes
+  the whole cloud. `"<lidar topic>=<lidar topic>"` in the folder's `stack.yaml` keeps the old
+  subscription. Needs dharma_health with `sensors.relays` and dharma_perception with the preview.
+  `sim` is unchanged.
 
 ### Fixed
 

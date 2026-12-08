@@ -11,11 +11,12 @@ from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
 from sensor_msgs.msg import PointCloud2, PointField
 
+from dharma_interfaces.msg import SectorScan
 from dharma_perception.lidar_sector_node import LidarSectorNode
 from dharma_utils.math import make_transform
-from dharma_utils.ros import SENSOR, DharmaNode, compat
+from dharma_utils.ros import COMMAND, SENSOR, DharmaNode, compat
 from dharma_utils.ros.pointcloud import read_xyz
-from dharma_utils.ros.time import to_sec, to_stamp
+from dharma_utils.ros.time import to_stamp
 from dharma_utils.testing import Collector, Spinner, wait_for
 
 NAMES = itertools.count()
@@ -107,9 +108,15 @@ def test_preview_thins_the_cloud_in_its_frame_and_stamp(rig):
     xyz[1::97] = np.nan  # no return
     xyz[2::89] = 0.0  # the missing returns of an organised cloud
     rig.watch()
-    preview = rig.send(s10_cloud(xyz))
+    scans = Collector(rig.helper, SectorScan, 'perception/sector_scan', COMMAND)
+    assert wait_for(lambda: rig.node._front_pub.get_subscription_count() > 0, 5.0)
+    cloud = s10_cloud(xyz)
+    cloud.header.stamp.sec, cloud.header.stamp.nanosec = 1_796_731_691, 123_456_789
+    preview = rig.send(cloud)
     assert preview.header.frame_id == 'lidar_link'
-    assert to_sec(preview.header.stamp) == pytest.approx(STAMP, abs=1e-6)
+    stamp = preview.header.stamp  # through float seconds: the cloud's within a microsecond
+    assert stamp.sec == 1_796_731_691 and abs(stamp.nanosec - 123_456_789) < 1000
+    assert wait_for(lambda: any(s.header.stamp == stamp for s in scans.messages), 3.0)
     assert [(f.name, f.offset, f.datatype) for f in preview.fields] == [
         ('x', 0, PointField.FLOAT32),
         ('y', 4, PointField.FLOAT32),

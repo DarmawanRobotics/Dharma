@@ -16,7 +16,7 @@ DEGRADED_SCALE = 0.5  # speed scale while a watched input is degraded
 # The input types of dharma_perception's lidar_sector_node: the one LiDAR the stack reads.
 LIDAR_TYPES = ('pointcloud2', 'livox_custom', 'laserscan')
 # lidar_sector_node republishes every cloud it reads, thinned, with the cloud's header: health
-# reads the LiDAR's rate and stamps there, so only perception takes the whole cloud.
+# reads the LiDAR's rate and stamps there instead of taking the whole cloud.
 LIDAR_RELAY = 'perception/cloud_preview'
 
 
