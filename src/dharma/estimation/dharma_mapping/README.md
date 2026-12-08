@@ -54,7 +54,14 @@ archives the tag poses and keeps the declarations in `tags.json`.
 | --------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `grid_mapper_node`    | log-odds occupancy grid of one site from the PointCloud2 on `cloud_topic` while mapping                               |
 | `site_manager_node`   | the active site and its files, the only publisher of `map`; hands localization the site's tags file; mapping sessions |
-| `route_recorder_node` | teach a route: samples map->base while localized into the active site's `routes/`                                     |
+| `route_recorder_node` | teach a route: samples map->base (`localization/pose`) while localized into the active site's `routes/`               |
+
+`route_recorder_node` reads the robot pose from `localization/pose` (published at the
+localization's `pose_hz`, 10 Hz by default) and subscribes it only while it records: idle, it
+listens to nothing but the site and localization status, and it never listens to `/tf`. A pose
+older than `max_tf_age_sec` (or ahead of the clock), or in another frame than `robot.frames.map`,
+gives no waypoint; recording without any pose for a second logs a warning (localization with
+`pose_hz` 0 publishes none).
 
 `cloud_topic` has no default: the product's params file names the deskewed scan (for example
 `/cloud_registered_body` with FAST-LIO). While it is empty, blank or not a valid topic name,
@@ -78,7 +85,8 @@ error at start; saving, loading and the other nodes work as before.
 | `route/start`, `route/stop`    | `std_srvs/Trigger`                | start refused unless `LOCALIZED`; stop saves       |
 | `route/mark_stop_point`        | `MarkStopPoint`                   | the current pose waits `dwell_sec`                 |
 
-Used: `localization/status`, `localization/load_tags` (a path inside `sites_dir`),
+Used: `localization/status`, `localization/pose` (while recording a route),
+`localization/load_tags` (a path inside `sites_dir`),
 `localization/start`, `localization/reset`, `localization/assume_origin`. Internal:
 `grid_mapper/start|stop|save|load` (site names only). Parameters:
 [config/mapping_params.yaml](config/mapping_params.yaml) and the descriptors
