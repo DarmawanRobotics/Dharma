@@ -25,6 +25,9 @@ versions follow [SemVer](https://semver.org).
   tells the app where to play the cameras over WebRTC (MediaMTX); while the session asks for
   them the bridge sends JPEG camera frames from one `ffmpeg` (the app's fallback) and a lidar
   scan of `lidar.topic`. The README shows the Lynx S10 Pro values.
+- dharma_bridge `remote_avoidance {on}`: the handheld switches REMOTE obstacle avoidance
+  (`field.in_remote` of control_mux_node) for its session; the bridge restores the earlier value
+  when the session ends.
 
 ### Changed
 
