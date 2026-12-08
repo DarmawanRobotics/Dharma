@@ -187,8 +187,9 @@ def _odometry(profile: RobotProfile, sensors: Sensors, preset: Preset | None, pu
     odometry = profile.odometry
     imu = sensors.imu(odometry.imu) if odometry.imu else None
     arguments = {}
-    if odometry.topic:
-        put('odometry_monitor_node', 'odom_topic', odometry.topic)
+    topic = odometry.topic or profile.driver.topic('odom')  # empty: the driver's odometry
+    if topic:
+        put('odometry_monitor_node', 'odom_topic', topic)
     put('odometry_monitor_node', 'imu_topic', imu.topic if imu else '')
     if imu is None:
         arguments['wait_still'] = 'false'
