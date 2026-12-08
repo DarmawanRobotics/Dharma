@@ -21,6 +21,14 @@ LATCHED = QoSProfile(
 SENSOR = qos_profile_sensor_data
 """Best effort, shallow: high-rate sensor data."""
 
+SENSOR_LATEST = QoSProfile(
+    depth=1,
+    history=QoSHistoryPolicy.KEEP_LAST,
+    reliability=QoSReliabilityPolicy.BEST_EFFORT,
+    durability=QoSDurabilityPolicy.VOLATILE,
+)
+"""Best effort, only the newest sample: a late reader skips old data (clouds, scans)."""
+
 COMMAND = QoSProfile(
     depth=1,
     history=QoSHistoryPolicy.KEEP_LAST,

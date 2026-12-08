@@ -5,10 +5,21 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- `SENSOR_LATEST` in `dharma_utils.ros` (and `ros.qos`): best effort, keep last 1, volatile, for
+  an input that is only worth its newest sample. It matches reliable, best-effort and
+  transient-local publishers alike.
+- `DharmaNode.TF_DYNAMIC` (default `True`): a node that sets it `False` gets a `tf` that listens
+  to `/tf_static` only. `TfCache` and `GlobalTfListener` take `dynamic=`.
+
 ### Changed
 
 - `TfCache.edge_ages` parses the TF buffer with libyaml (`CSafeLoader`) when PyYAML has it: the
   pure-Python loader cost most of a core at 10 Hz on an ARM robot computer.
+- A TF listener keeps the newest `TF_DEPTH` (10) messages of `/tf` (was 100): one that falls
+  behind skips older transforms instead of working through them. `/tf_static` keeps
+  `TF_STATIC_DEPTH` (100), reliable and transient local, as before.
 
 ## [0.4.0] - 2026-12-08
 

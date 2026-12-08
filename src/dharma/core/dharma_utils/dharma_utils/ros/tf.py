@@ -42,34 +42,42 @@ class TfResult:
 GLOBAL_TF = '/tf'
 GLOBAL_TF_STATIC = '/tf_static'
 AUTHORITY = 'default_authority'
+TF_DEPTH = 10
+"""/tf messages kept for a listener that falls behind: the newest win, older ones are skipped."""
+TF_STATIC_DEPTH = 100
+"""/tf_static messages kept (reliable, transient local): every publisher's latched transforms."""
 
 
 class GlobalTfListener:
     """Feed a tf2 buffer from /tf and /tf_static, also for a node in a namespace."""
 
-    def __init__(self, buffer, node, depth: int = 100):
+    def __init__(self, buffer, node, depth: int = TF_DEPTH, dynamic: bool = True):
         self.buffer = buffer
         self.node = node
         # One group of its own, so a long node callback never delays TF; no QoS event handlers,
         # which busy-wake a MultiThreadedExecutor on Jazzy (README, TF).
         self.group = MutuallyExclusiveCallbackGroup()
         events = compat.no_event_handlers()
-        dynamic = QoSProfile(
-            depth=depth, durability=DurabilityPolicy.VOLATILE, history=HistoryPolicy.KEEP_LAST
-        )
         latched = QoSProfile(
-            depth=depth,
+            depth=TF_STATIC_DEPTH,
             durability=DurabilityPolicy.TRANSIENT_LOCAL,
             history=HistoryPolicy.KEEP_LAST,
         )
-        self.tf_sub = node.create_subscription(
-            TFMessage,
-            GLOBAL_TF,
-            self.callback,
-            dynamic,
-            callback_group=self.group,
-            event_callbacks=events,
-        )
+        # A Python listener pays about 1 ms per /tf message: a node that only needs the URDF
+        # (dynamic False) does not subscribe /tf at all.
+        self.tf_sub = None
+        if dynamic:
+            newest = QoSProfile(
+                depth=depth, durability=DurabilityPolicy.VOLATILE, history=HistoryPolicy.KEEP_LAST
+            )
+            self.tf_sub = node.create_subscription(
+                TFMessage,
+                GLOBAL_TF,
+                self.callback,
+                newest,
+                callback_group=self.group,
+                event_callbacks=events,
+            )
         self.tf_static_sub = node.create_subscription(
             TFMessage,
             GLOBAL_TF_STATIC,
@@ -90,18 +98,19 @@ class GlobalTfListener:
             self.buffer.set_transform_static(transform, AUTHORITY)
 
     def unregister(self):
-        """Destroy both subscriptions."""
-        self.node.destroy_subscription(self.tf_sub)
+        """Destroy the subscriptions."""
+        if self.tf_sub is not None:
+            self.node.destroy_subscription(self.tf_sub)
         self.node.destroy_subscription(self.tf_static_sub)
 
 
 class TfCache:
     """TF buffer and listener on a node; static transforms are cached once found."""
 
-    def __init__(self, node, cache_sec: float = 10.0):
+    def __init__(self, node, cache_sec: float = 10.0, dynamic: bool = True):
         self.node = node
         self.buffer = compat.tf_buffer(cache_sec)
-        self.listener = GlobalTfListener(self.buffer, node)
+        self.listener = GlobalTfListener(self.buffer, node, dynamic=dynamic)
         self._static: dict[tuple[str, str], np.ndarray] = {}
         self.error = ''
 
