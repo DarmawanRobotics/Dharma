@@ -130,8 +130,9 @@ State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav
   refused while `control/status` is missing or stale. Offered today: `estop`, `estop_release`,
   `set_mode`, `remote_avoidance`, `nav_start`, `nav_stop`, `nav_pause`, `nav_resume`,
   `nav_speed`, `record_start`, `record_stop`, `mark_stop`, `list_routes`, `route_info`,
-  `load_route`, `get_route`, `localize`, `record_tags`, `trip_reset` while the trip meter
-  publishes `odometry/trip`, and `robot_command` while `commands.robot_commands` lists a name.
+  `load_route`, `get_route`, `delete_route`, `localize`, `record_tags`, `trip_reset` while the
+  trip meter publishes `odometry/trip`, and `robot_command` while `commands.robot_commands` lists
+  a name.
 - **Discovery.** `{"t":"discover"}` is answered with a clear-text beacon (name, model, battery,
   mode, who drives; `auto` while `control/status` is missing or stale) while `link.discovery`
   is true. A v1 `hello` is answered with the v1 `denied`, at most once per second per address.
@@ -286,6 +287,34 @@ loader.
   route name such as `20261015_093012.csv`; a path, or any name outside the site, is refused
   before a file is read. Without an active site both are refused with
   `no active site: load a site first`.
+- `delete_route {file}` moves the route to `<site>/routes/.deleted/<file>` by one rename, never
+  a copy, so it can be restored by moving it back (a name already there gets `-1`, `-2`, ...
+  before `.csv`), and answers `deleted <file>` with `data: {file}`. `list_routes` then leaves
+  it out; it never lists `.deleted`.
+- `delete_route` is refused before anything moves, negative, in one line that never holds a
+  path: a `file` that is not a route name, no active site, `no route <file> in <site>`, the
+  route being recorded (`<file> is being recorded: stop the recording first`) and the loaded
+  route (`<file> is the loaded route: load another route first`). A move that fails answers
+  `<file> could not be deleted`; the reason goes to the log.
+- The loaded route is refused whether navigation drives it or not: the follower would still
+  drive a route that is no longer listed, and the path loader would not find it at its next
+  start. No topic names it, so the bridge reads the file in which the path loader remembers it,
+  `commands.loaded_route_file` (the path loader's `remember_file`, `~/.dharma/last_route`: the
+  bridge must run as the same user); without that file, the route the bridge loaded last.
+- The path loader names a route in that file only once it has loaded it, so a route that a
+  `load_route` of this bridge is loading is refused as well:
+  `<file> is being loaded: wait for load_route` until the call answers. After a call that got
+  no answer (`navigation/load_path did not answer`, or its session ended first) the path loader
+  may still load and remember the route, so it stays refused,
+  `<file> may still be loading: load another route first`, until a later `load_route` has
+  loaded a route (the path loader answers its calls in turn). A call that never went out
+  (`navigation/load_path is not available`) refuses nothing; a load that another client started
+  is not known.
+- The route being recorded is the file that the answer of `route/start` names
+  (`recording <path>`), so only a recording this bridge started is known; while one runs whose
+  answer named no file, every route is refused. A recording started elsewhere, or before the
+  bridge restarted, is not known: its file moves, and the recorder writes it again with its
+  next waypoint.
 - The route stream (`M_RP_NA_1`, `{"t":"route","points":[[x, y, dwell], ...]}`, map frame,
   at most `telemetry.route_max_points` with every stop point kept) is sent from
   `navigation/waypoints`: to a new session, on every change, and on `get_route`.
@@ -460,6 +489,7 @@ profile (limits, kinematics, frames, `driver.namespace`).
 | `telemetry.load_period_sec`       | `1.0`                                                                      | computer's load in `health` read this often [s]; 0: off, >= 0.5   |
 | `telemetry.load_thermal_zones`    | `cpu*`, `gpu*`, `tj*`, `x86_pkg_temp`, `soc*`, `*core*`, `center*`, `npu*` | thermal zone types `temp` is read from (fnmatch, any case)        |
 | `commands.sites_dir`              | `~/dharma/map`                                                             | one directory per site (routes)                                   |
+| `commands.loaded_route_file`      | `~/.dharma/last_route`                                                     | the path loader's `remember_file`, which names the loaded route   |
 | `commands.follower_node`          | `path_follower_node`                                                       | node whose `speed.cruise` `nav_speed` sets                        |
 | `commands.mux_node`               | `control_mux_node`                                                         | control mux whose `field.in_remote` `remote_avoidance` sets       |
 | `commands.call_timeout_sec`       | `2.0`                                                                      | a service answer is awaited this long [s]                         |

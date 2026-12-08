@@ -49,6 +49,11 @@ def test_resolve_inside_blocks_traversal(tmp_path):
     assert valid_name('lobby_2') and not valid_name('../x') and not valid_name('')
 
 
+@pytest.mark.parametrize('name', ['lobby\n', 'lobby\nx', '\nlobby', 'lobby\r'])
+def test_valid_name_refuses_a_line_break(name):
+    assert not valid_name(name)  # '$' matched before a final '\n': 'lobby\n' was valid
+
+
 def test_unique_dir_never_collides(tmp_path):
     a, b = unique_dir(str(tmp_path)), unique_dir(str(tmp_path))
     assert a != b and os.path.isdir(a) and os.path.isdir(b)

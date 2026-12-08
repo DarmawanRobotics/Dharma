@@ -78,6 +78,20 @@ follow [SemVer](https://semver.org).
   figure that cannot be read is left out (never NaN): `cpu` until the second read of a session,
   `gpu` without such a GPU, a zone below -40 or above 150 °C. `telemetry.load_period_sec` is the
   bridge's only live parameter: `ros2 param set` changes it at once.
+- Deleting a route: the new command `delete_route {file}` moves a route of the active site to
+  `<site>/routes/.deleted/<file>` by one rename, never a copy (a name already there gets `-1`,
+  `-2`, ... before `.csv`), so it can be restored by hand, and answers `deleted <file>` with
+  `data: {file}`; `list_routes` never lists `.deleted`. Refused before anything moves, in one
+  line without a path: a `file` that is not a route name, no active site, a missing route
+  (`no route <file> in <site>`), the route this bridge is recording and the loaded route,
+  whether navigation drives it or not. The loaded route is the one the path loader remembers in
+  the file that the new parameter `commands.loaded_route_file` names (default
+  `~/.dharma/last_route`, the path loader's `remember_file`), else the route the bridge loaded
+  last. The path loader writes that file only once a route is loaded, so a route that this
+  bridge's `load_route` is loading is refused too (`<file> is being loaded: wait for load_route`)
+  and, after a call that got no answer, until a later `load_route` has loaded a route
+  (`<file> may still be loading: load another route first`). It is always in the welcome's
+  `commands`, like the other route commands.
 
 ### Fixed
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import re
 
-NAME_RE = re.compile(r'^[a-z0-9][a-z0-9_-]{0,47}$')
+NAME_RE = re.compile(r'^[a-z0-9][a-z0-9_-]{0,47}\Z')  # \Z: '$' also matches before a final \n
 
 
 class PathError(ValueError):

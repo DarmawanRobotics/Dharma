@@ -41,6 +41,11 @@ versions follow [SemVer](https://semver.org).
   and reports the field `off` and the task as `charge` while the charge state is not `idle`; the
   handheld's `estop` then also calls the driver's `emergency_stop`, the one stop that reaches the
   robot. The driver contract says what a driver does meanwhile.
+- dharma_bridge `delete_route {file}`: the handheld deletes a route of the active site, which
+  moves to `<site>/routes/.deleted/` (restored by moving it back). The route being recorded,
+  the loaded route and a route that the bridge's `load_route` may still be loading are refused;
+  the bridge reads the loaded route from the path loader's remember file, which the new
+  parameter `commands.loaded_route_file` names (`~/.dharma/last_route`).
 
 ### Changed
 
@@ -78,6 +83,8 @@ versions follow [SemVer](https://semver.org).
 - dharma_bringup gives odometry_monitor_node the driver's odom when `robot.odometry.topic` is
   empty, as health and localization already did. Without it the monitor reported "odometry lost",
   health made that an error with speed scale 0, and no command moved the robot (S10 Pro).
+- dharma_utils `valid_name` took a name that ends in a newline (`lobby\n`) for a valid site or
+  route name: its pattern ended in `$`, which also matches before a final newline.
 
 ## [0.4.0] - 2026-12-08
 

@@ -113,9 +113,14 @@ class TelemetryConfig:
 
 @dataclass(frozen=True)
 class CommandConfig:
-    """Named commands: where routes live, the follower, the mux and call timeouts."""
+    """Named commands: where routes live, the loaded route, the follower, the mux, timeouts."""
 
     sites_dir: str = param(SITES_DIR, live=False, doc='one directory per site (routes)')
+    loaded_route_file: str = param(
+        '~/.dharma/last_route',
+        live=False,
+        doc="the path loader's remember_file, naming the loaded route (delete_route keeps it)",
+    )
     follower_node: str = param(
         'path_follower_node', live=False, doc='node whose speed.cruise nav_speed sets'
     )
