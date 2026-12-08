@@ -53,6 +53,33 @@ class HealthMonitorNode(DharmaNode):
         self.config = self.declare_config(HealthConfig)
         self.robot = self.declare_robot()
         c = self.config.value
+        self._create_checks(c)
+        self.config.on_change(self.reconfigure)
+        self.raw_subscriptions: dict[str, object] = {}
+        self.last_report: Report | None = None
+
+        self.status_pub = self.latched(HealthStatus, 'health/status')
+        self.diagnostics_pub = self.create_publisher(DiagnosticArray, 'diagnostics', 10)
+        self._subscribe_states()
+        self.every(c.sensors.discover_period_sec, self.discover, steady=True)
+        self.every(c.period_sec, self.publish_report, steady=True)
+        self.discover()
+        self.log.info(
+            'watching',
+            topics=len(self.sensor_check.topics),
+            odometry=self.odometry_check.topic if self.odometry_check else 'off',
+            nodes=len(c.nodes.expected),
+            tf=c.tf.enabled,
+            ntp=c.clock.enabled,
+        )
+        unwatched = self.sensor_check.unwatched()
+        if unwatched:
+            self.log.warning(unwatched)
+        if self.unwatched_check is not None:
+            self.log.warning(self.unwatched_check.message)
+
+    def _create_checks(self, c: HealthConfig) -> None:
+        """Create the checks of the configuration; the start-up grace counts from now."""
         grace_until = time.monotonic() + c.startup_grace_sec
         self.sensor_check = SensorCheck(c.sensors, self._resolve, c.degradation)
         self.system_check = SystemCheck(c.system)
@@ -75,28 +102,6 @@ class HealthMonitorNode(DharmaNode):
         if c.driver.enabled:
             self.driver_check = DriverCheck(contracts(self.robot.driver), grace_until)
         self.extra_checks: list[Check] = [registry.create(name) for name in c.extra_checks]
-        self.config.on_change(self.reconfigure)
-        self.raw_subscriptions: dict[str, object] = {}
-        self.last_report: Report | None = None
-
-        self.status_pub = self.latched(HealthStatus, 'health/status')
-        self.diagnostics_pub = self.create_publisher(DiagnosticArray, 'diagnostics', 10)
-        self._subscribe_states()
-        self.every(c.sensors.discover_period_sec, self.discover, steady=True)
-        self.every(c.period_sec, self.publish_report, steady=True)
-        self.discover()
-        self.log.info(
-            'watching',
-            topics=len(self.sensor_check.topics),
-            odometry=self.odometry_check.topic if self.odometry_check else 'off',
-            nodes=len(c.nodes.expected),
-            tf=c.tf.enabled,
-            ntp=c.clock.enabled,
-        )
-        if self.sensor_check.unwatched():
-            self.log.warning(self.sensor_check.unwatched())
-        if self.unwatched_check is not None:
-            self.log.warning(self.unwatched_check.message)
 
     def _odometry_check(self, grace_until: float) -> OdometryCheck | None:
         c = self.config.value.odometry

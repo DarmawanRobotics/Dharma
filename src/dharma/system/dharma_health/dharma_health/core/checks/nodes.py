@@ -1,4 +1,4 @@
-"""Expected nodes by fully qualified name: '/ns/name' (#13: namespaces count)."""
+"""Expected nodes by fully qualified name: '/ns/name' (namespaces count)."""
 
 from __future__ import annotations
 

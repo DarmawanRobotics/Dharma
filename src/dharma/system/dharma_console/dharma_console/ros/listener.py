@@ -29,14 +29,14 @@ QOS = {'latched': LATCHED, 'sensor': SENSOR, 'default': 10}
 class Listener:
     """Newest message per watched topic, recent /rosout lines and system readings."""
 
-    def __init__(self, watches: list[Watch], namespace: str = '', disk: str = '~'):
+    def __init__(self, watches: list[Watch], namespace: str = ''):
         self.node = Node(f'dharma_console_{os.getpid()}', namespace=namespace or '/')
         self.problems: list[str] = []
         self._lock = threading.Lock()
         self._received: dict[str, Received] = {}
         self._logs: deque = deque(maxlen=LOG_DEPTH)
-        self._system = SystemReader(disk=disk)
-        self._snapshot = self._system.read(processes=False)
+        self._system = SystemReader()
+        self._system.read(processes=False)  # the CPU baseline of the first reading
         for watch in watches:
             self._subscribe(watch)
         self.node.create_subscription(Log, '/rosout', self._on_log, ROSOUT)
@@ -82,8 +82,7 @@ class Listener:
 
     def system(self, processes: bool = True) -> SystemSnapshot:
         """Return a fresh system reading (the process scan only when asked)."""
-        self._snapshot = self._system.read(processes)
-        return self._snapshot
+        return self._system.read(processes)
 
     def close(self) -> None:
         """Stop spinning and destroy the node."""

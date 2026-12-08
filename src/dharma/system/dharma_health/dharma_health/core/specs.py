@@ -38,26 +38,24 @@ def _number(text: str, what: str) -> float:
     return value
 
 
-def parse_topic(spec: str, default_max_age_sec: float | None = None) -> TopicSpec:
+def parse_topic(spec: str) -> TopicSpec:
     """Parse 'topic:min_hz[:max_age_sec]'; raise ValueError."""
     parts = spec.strip().split(':')
     topic = parts[0].strip()
     if not topic or len(parts) > 3:
         raise ValueError(f'topic {spec!r}: expected "topic:min_hz[:max_age_sec]"')
     min_hz = _number(parts[1], f'topic {topic}: min_hz') if len(parts) > 1 else 0.0
-    max_age = (
-        _number(parts[2], f'topic {topic}: max_age_sec') if len(parts) > 2 else default_max_age_sec
-    )
+    max_age = _number(parts[2], f'topic {topic}: max_age_sec') if len(parts) > 2 else None
     return TopicSpec(topic, min_hz, max_age)
 
 
-def parse_topics(specs, default_max_age_sec: float | None = None) -> list[TopicSpec]:
+def parse_topics(specs) -> list[TopicSpec]:
     """Parse every topic entry (empty entries skipped); raise ValueError on duplicates."""
     out, seen = [], set()
     for spec in specs:
         if not spec.strip():
             continue
-        parsed = parse_topic(spec, default_max_age_sec)
+        parsed = parse_topic(spec)
         if parsed.topic in seen:
             raise ValueError(f'topic {parsed.topic} listed twice')
         seen.add(parsed.topic)

@@ -8,6 +8,8 @@ import glob
 import os
 import shutil
 
+from dharma_utils.io import expand
+
 # Readings outside this range are sensor faults, not temperatures.
 VALID_TEMP_C = (-40.0, 150.0)
 
@@ -87,7 +89,7 @@ def memory_kb(path: str) -> tuple[int, int] | None:
 def disk_free_gb(path: str) -> float | None:
     """Return the free space in GB of the file system at path, or None."""
     try:
-        return shutil.disk_usage(os.path.expandvars(os.path.expanduser(path))).free / 1e9
+        return shutil.disk_usage(expand(path)).free / 1e9
     except OSError:
         return None
 

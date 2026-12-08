@@ -24,7 +24,7 @@ def _limit(name: str, value: float, limit: float, text: str, above: bool = True)
 
 
 class SystemCheck(Check):
-    """One finding per reading; an unreadable reading with a limit set is a warning (#17)."""
+    """One finding per reading; an unreadable reading with a limit set is a warning."""
 
     def __init__(self, config: SystemConfig, paths: SystemPaths | None = None, load_reader=None):
         self.config = config

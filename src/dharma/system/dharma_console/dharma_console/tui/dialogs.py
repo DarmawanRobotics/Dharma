@@ -6,7 +6,7 @@ import curses
 import textwrap
 
 from dharma_console.tui import mouse
-from dharma_console.tui.canvas import KEY_BACK, KEY_ENTER, KEY_ESC, Canvas, clip
+from dharma_console.tui.canvas import KEY_BACK, KEY_ENTER, KEY_ESC, KEY_TAB, Canvas, clip
 
 
 def _frame(canvas: Canvas, height: int, width: int, title: str) -> tuple[int, int, int, int]:
@@ -89,7 +89,7 @@ def ask(canvas: Canvas, title: str, lines: list[str], buttons: tuple[str, ...]) 
             return choice
         if key == KEY_ESC:
             return None
-        if key in (curses.KEY_LEFT, curses.KEY_RIGHT, 9):
+        if key in (curses.KEY_LEFT, curses.KEY_RIGHT, KEY_TAB):
             step = -1 if key == curses.KEY_LEFT else 1
             choice = (choice + step) % len(buttons)
         for i, label in enumerate(buttons):
