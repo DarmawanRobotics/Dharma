@@ -7,6 +7,13 @@ follow [SemVer](https://semver.org).
 
 ### Added
 
+- The robot's own charge task: the parameter `drive.charge_state_topic` (string, default `''`:
+  not read; relative names are under `robot.driver.namespace`) names the driver's latched
+  `charge_state`. While it is not `idle` the bridge stands down: sticks are dropped,
+  `navigation/pause` is called once when the task begins (with or without a session),
+  `nav_start` and `nav_resume` are refused (`the robot's charge task runs (<state>)`), the
+  state's `field` is `off`, and the new state field `charge` names the task. The log says when a
+  task begins and ends.
 - Robot commands: the parameter `commands.robot_commands` (string array, default `[]`) lists the
   robot driver's own `std_srvs/Trigger` services (`stand_up`, `sit_down`, gaits, ...), sent in
   the welcome as `robot_commands`. The new command `robot_command {name}` calls

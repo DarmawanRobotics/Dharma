@@ -56,6 +56,13 @@ that says why (no link, no control, wrong state).
 
 `emergency_stop` is a soft stop through the vendor SDK. It does not replace the hardware e-stop.
 
+`dock` hands the robot to the vendor's auto-charge until `charge_state` is `idle` again. The
+vendor's task drives then, and anything else that moves the robot breaks it: the driver forwards
+no `cmd_vel` (zeros neither), takes no control and refuses the other motion services, while
+`emergency_stop` and `undock` always pass (s10_ros2 also waits a few seconds after `idle`).
+dharma_bridge stands down for that time when its `drive.charge_state_topic` names the topic
+([dharma_bridge, Charging](../../src/dharma/system/dharma_bridge/README.md#charging)).
+
 DharmaController calls a driver service through dharma_bridge only, as the command
 `robot_command {name}`, and only for a name in `commands.robot_commands` of `bridge_node`
 (the robot folder's `stack.yaml`, the bridge's `params_file`):

@@ -35,6 +35,11 @@ versions follow [SemVer](https://semver.org).
   read on the RK3588. `temp` is the hottest of the computer's own thermal zones, chosen by type
   (`telemetry.load_thermal_zones`: CPU, GPU, Tj, x86 package and the RK3588's sensors), never a
   Wi-Fi card's zone or a Jetson's PMIC-Die (a constant 100 °C).
+- dharma_bridge stands down while the robot's own auto-charge runs: with
+  `drive.charge_state_topic` (the driver's `charge_state`; empty by default, other robots
+  unchanged) it drops the sticks, pauses navigation once, refuses `nav_start` and `nav_resume`,
+  and reports the field `off` and the task as `charge` while the charge state is not `idle`. The
+  driver contract says what a driver does meanwhile.
 
 ### Changed
 
