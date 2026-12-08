@@ -15,6 +15,17 @@ versions follow [SemVer](https://semver.org).
   driver against the contract: every required topic with its type and minimum rate, the
   diagnostics status `<ns>/driver` and its keys, the Trigger services, and `cmd_timeout` with one
   zero Twist (never a non-zero command). Prints a table, exits 0 or 1.
+- dharma_bridge robot commands: `commands.robot_commands` of `bridge_node` (in the robot folder's
+  `stack.yaml`, commented example in `robots/example/stack.yaml`) lists the driver's own Trigger
+  services; the welcome sends them as `robot_commands` and the command `robot_command {name}`
+  calls `<robot.driver.namespace>/<name>` for a listed name only, answering the service's
+  `success` and `message`. A driver `emergency_stop` also requests Dharma's e-stop. The bringup
+  and `check_robot.py` accept a `bridge_node` section in `stack.yaml`.
+
+### Fixed
+
+- The driver contract named the robot commands' list `teleop_udp_node.robot_commands`, a node
+  that no longer exists: it is `bridge_node` `commands.robot_commands`.
 
 ## [0.4.0] - 2026-12-08
 
