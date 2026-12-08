@@ -33,7 +33,7 @@ def launch_node(context):
     return [
         dl.node(
             package=PACKAGE,
-            executable='localization_node',
+            executable=NODE,
             name=NODE,
             output='screen',
             respawn=True,

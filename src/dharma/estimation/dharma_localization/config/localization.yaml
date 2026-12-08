@@ -1,4 +1,4 @@
-# dharma_localization defaults. Only what differs from the dataclass defaults, plus docs; every
+# dharma_localization defaults: the values a product most often overrides, with notes; every
 # parameter with its unit and range: `ros2 param describe /localization_node <name>`.
 # Frames (map, odom, base_link) and base_height come from the product's robot.* parameters.
 /**/localization_node: # reaches the node in any namespace

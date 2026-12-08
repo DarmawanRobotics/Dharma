@@ -14,6 +14,8 @@ from dharma_utils.math import Pose2D
 from dharma_utils.ros.convert import transform_to_matrix
 from dharma_utils.ros.time import to_sec
 
+REPEAT_LOG_SEC = 30.0  # the same tag correcting again is logged at INFO at most this often
+
 
 @dataclass(frozen=True)
 class Detection:
@@ -28,9 +30,6 @@ class Detection:
     def stamp(self) -> float:
         """Detection time in seconds."""
         return to_sec(self.stamp_msg)
-
-
-REPEAT_LOG_SEC = 30.0  # the same tag correcting again is logged at INFO at most this often
 
 
 class TagInput:

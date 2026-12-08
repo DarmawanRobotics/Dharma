@@ -71,21 +71,21 @@ has arrived for 5 periods of `robot.odometry.rate_hz` (1 s when it is `0`), the 
 stale: the node logs an error, stops tracking until messages resume, and `localization/status`
 reports `UNCERTAIN` (`NONE` while not localized) with a message that names the topic.
 
-| Interface                      | Type                                            |                                                                                   |
-| ------------------------------ | ----------------------------------------------- | --------------------------------------------------------------------------------- |
-| `localization/start`           | `std_srvs/Trigger`                              | localize from a tag in view, **explicitly** (no gate)                             |
-| `localization/reset`           | `std_srvs/Trigger`                              | forget `map → odom`; tags in view localize again                                  |
-| `localization/assume_origin`   | `std_srvs/Trigger`                              | `map → odom` = identity: a new map starts at the odometry origin                  |
-| `localization/record_tags`     | `std_srvs/Trigger`                              | average the map pose of the visible tags the file declares and merge them into it |
-| `localization/load_tags`       | `dharma_interfaces/LoadFile`                    | switch the tags file (inside `sites_dir`); `create` starts an empty one           |
-| `localization/status`          | `dharma_interfaces/LocalizationStatus`, latched | `NONE` / `LOCALIZED` / `UNCERTAIN`, source, sigma_xy, sigma_yaw                   |
-| `localization/pose`            | `geometry_msgs/PoseWithCovarianceStamped`       | `map → base_link` with its planar covariance, while localized                     |
-| `localization/tag_markers`     | `visualization_msgs/MarkerArray`, latched       | the known tags                                                                    |
-| `odometry/restarted`           | `std_msgs/Empty`                                | the odometry started over: `map → odom` and the level are void                    |
-| `initialpose`                  | `geometry_msgs/PoseWithCovarianceStamped`       | RViz 2D Pose Estimate (operator, trusted, no gate)                                |
-| the IMU (`leveling.imu_topic`) | `sensor_msgs/Imu`                               | leveling, mode `bridge` only; an empty topic: no leveling                         |
-| `/robot/odom`                  | `nav_msgs/Odometry`                             | odometry (`robot.odometry.topic`, else the driver's), mode `topic` only           |
-| `map`, the cloud               | `OccupancyGrid`, `PointCloud2`                  | with `scan_match.enabled`, cloud `scan_match.cloud_topic` (empty: off, error)     |
+| Interface                      | Type                                            |                                                                                            |
+| ------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `localization/start`           | `std_srvs/Trigger`                              | localize from a tag in view, **explicitly** (no gate)                                      |
+| `localization/reset`           | `std_srvs/Trigger`                              | forget `map → odom`; tags in view localize again                                           |
+| `localization/assume_origin`   | `std_srvs/Trigger`                              | `map → odom` = identity: a new map starts at the odometry origin                           |
+| `localization/record_tags`     | `std_srvs/Trigger`                              | average the map pose of the visible tags the file declares and merge them into it          |
+| `localization/load_tags`       | `dharma_interfaces/LoadFile`                    | switch the tags file (inside `sites_dir`); `create` starts an empty one                    |
+| `localization/status`          | `dharma_interfaces/LocalizationStatus`, latched | `NONE` / `LOCALIZED` / `UNCERTAIN`, source, sigma_xy, sigma_yaw, since_correction, message |
+| `localization/pose`            | `geometry_msgs/PoseWithCovarianceStamped`       | `map → base_link` with its planar covariance, while localized                              |
+| `localization/tag_markers`     | `visualization_msgs/MarkerArray`, latched       | the known tags                                                                             |
+| `odometry/restarted`           | `std_msgs/Empty`                                | the odometry started over: `map → odom` and the level are void                             |
+| `initialpose`                  | `geometry_msgs/PoseWithCovarianceStamped`       | RViz 2D Pose Estimate (operator, trusted, no gate)                                         |
+| the IMU (`leveling.imu_topic`) | `sensor_msgs/Imu`                               | leveling, mode `bridge` only; an empty topic: no leveling                                  |
+| `/robot/odom`                  | `nav_msgs/Odometry`                             | odometry (`robot.odometry.topic`, else the driver's), mode `topic` only                    |
+| `map`, the cloud               | `OccupancyGrid`, `PointCloud2`                  | with `scan_match.enabled`, cloud `scan_match.cloud_topic` (empty: off, error)              |
 
 `record_tags` writes site anchors, so it refuses unless the state is `LOCALIZED`, and it never
 records a tag the current `map → odom` was derived from (circular). It runs as a session over the
@@ -171,7 +171,7 @@ parameter.
 | `leveling.timeout_sec`                                   | `15`                                         | then the bridge goes up unleveled (warning)             |
 | `scan_match.enabled`, `scan_match.cloud_topic`           | `false`, `""`                                | scan-to-map corrections; empty topic: off (error)       |
 
-Defaults that differ from the code: [config/localization.yaml](config/localization.yaml).
+The values a product most often overrides, with notes: [config/localization.yaml](config/localization.yaml).
 
 </details>
 
