@@ -21,6 +21,10 @@ versions follow [SemVer](https://semver.org).
   calls `<robot.driver.namespace>/<name>` for a listed name only, answering the service's
   `success` and `message`. A driver `emergency_stop` also requests Dharma's e-stop. The bringup
   and `check_robot.py` accept a `bridge_node` section in `stack.yaml`.
+- dharma_bridge video and lidar: with `video.host`, `video.cameras` and `video.paths` the welcome
+  tells the app where to play the cameras over WebRTC (MediaMTX); while the session asks for
+  them the bridge sends JPEG camera frames from one `ffmpeg` (the app's fallback) and a lidar
+  scan of `lidar.topic`. The README shows the Lynx S10 Pro values.
 
 ### Changed
 

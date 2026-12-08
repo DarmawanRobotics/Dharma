@@ -5,7 +5,14 @@ from __future__ import annotations
 import pytest
 
 from dharma_bridge.core import config as config_module
-from dharma_bridge.core.config import BridgeConfig, CommandConfig, DriveConfig, LinkConfig
+from dharma_bridge.core.config import (
+    BridgeConfig,
+    CommandConfig,
+    DriveConfig,
+    LidarConfig,
+    LinkConfig,
+    VideoConfig,
+)
 from dharma_utils.config import ConfigError, build, entries
 from dharma_utils.io import SITES_DIR
 
@@ -21,6 +28,12 @@ def test_defaults():
     assert config.commands.long_call_timeout_sec == 65.0
     assert config.commands.robot_commands == ()
     assert config.commands.robot_call_timeout_sec == 10.0
+    assert config.video.host == '' and config.video.cameras == () and config.video.user == ''
+    assert (config.video.webrtc_port, config.video.rtsp_port) == (8889, 8554)
+    assert (config.video.jpeg_width, config.video.jpeg_quality) == (640, 8)
+    assert config.video.jpeg_max_fps == 10.0
+    assert config.lidar.topic == '' and config.lidar.hz == 5.0
+    assert (config.lidar.max_points, config.lidar.range_m) == (1500, 30.0)
 
 
 def test_robot_commands():
@@ -81,4 +94,72 @@ def test_source_may_not_preempt_itself():
 
 
 def test_sections_exist():
-    assert LinkConfig and DriveConfig and CommandConfig
+    assert LinkConfig and DriveConfig and CommandConfig and VideoConfig and LidarConfig
+
+
+S10_VIDEO = {
+    'video.host': '10.21.33.103',
+    'video.cameras': ['front', 'rear', 'left', 'right'],
+    'video.paths': ['video4', 'video0', 'video2', 'video6'],
+}
+
+
+def test_s10_cameras():
+    video = build(BridgeConfig, S10_VIDEO).video
+    assert video.cameras == ('front', 'rear', 'left', 'right')
+    assert video.paths == ('video4', 'video0', 'video2', 'video6')
+
+
+@pytest.mark.parametrize(
+    'host', ['10.21.33.103', 'mediamtx', 'cam-1.robot.local', '360cam', 'a', '0.0.0.0']
+)
+def test_hosts(host):
+    assert build(BridgeConfig, {**S10_VIDEO, 'video.host': host}).video.host == host
+
+
+@pytest.mark.parametrize(
+    ('values', 'match'),
+    [
+        ({'video.host': 'http://10.21.33.103'}, 'host'),
+        ({'video.host': '10.21.33.103:8889'}, 'host'),
+        ({'video.host': '10.21.33.256'}, 'host'),
+        ({'video.host': '10.21.33'}, 'host'),
+        ({'video.host': '-cam'}, 'host'),
+        ({'video.cameras': []}, 'none listed'),
+        ({'video.paths': ['video4', 'video0', 'video2']}, '3 for 4 cameras'),
+        ({'video.paths': ['video4', '../video0', 'video2', 'video6']}, 'MediaMTX path'),
+        ({'video.paths': ['video4', 'a//b', 'video2', 'video6']}, 'MediaMTX path'),
+        ({'video.paths': ['video4', 'a b', 'video2', 'video6']}, 'MediaMTX path'),
+        ({'video.cameras': ['front', 'front', 'left', 'right']}, 'listed twice'),
+        ({'video.cameras': ['front', 'rear cam', 'left', 'right']}, 'not a camera id'),
+        ({'video.user': 'viewer'}, 'set both or neither'),
+        ({'video.password_file': '~/.dharma/bridge/video'}, 'set both or neither'),
+        ({'video.user': 'a:b', 'video.password_file': 'pw'}, 'colon'),
+    ],
+)
+def test_video_problems(values, match):
+    with pytest.raises(ConfigError, match=match):
+        build(BridgeConfig, {**S10_VIDEO, **values})
+
+
+def test_cameras_without_host_are_checked_but_allowed():
+    video = build(BridgeConfig, {**S10_VIDEO, 'video.host': ''}).video
+    assert video.host == '' and len(video.cameras) == 4
+    with pytest.raises(ConfigError, match='one per camera'):
+        build(BridgeConfig, {'video.cameras': ['front']})
+
+
+@pytest.mark.parametrize(
+    ('name', 'value'),
+    [
+        ('video.jpeg_max_fps', 0.0),
+        ('video.jpeg_quality', 1),
+        ('video.webrtc_port', 0),
+        ('lidar.hz', 0.0),
+        ('lidar.max_points', 0),
+        ('lidar.range_m', 500.0),
+    ],
+)
+def test_stream_ranges(name, value):
+    with pytest.raises(ConfigError):
+        build(BridgeConfig, {name: value})

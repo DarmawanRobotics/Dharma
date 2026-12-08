@@ -12,11 +12,12 @@ from dharma_bridge.core.config import BridgeConfig
 from dharma_bridge.core.drive import Drive
 from dharma_bridge.core.elements import decode_time, decode_triple, encode_json, encode_time
 from dharma_bridge.core.link import Ended, Link, Message, Opened, Refused
-from dharma_bridge.core.secrets import read_key, read_password
+from dharma_bridge.core.secrets import read_key, read_password, read_secret
 from dharma_bridge.core.state import beacon_json, state_json, welcome_json
 from dharma_bridge.core.types import Cause, TypeId
 from dharma_bridge.utils.commands import Commands
 from dharma_bridge.utils.inputs import Inputs
+from dharma_bridge.utils.streams import Streams
 from dharma_bridge.utils.udp import Udp
 from dharma_utils.ros import DharmaNode, run
 
@@ -42,6 +43,8 @@ class BridgeNode(DharmaNode):
             patience_sec=link_cfg.handshake_patience_sec,
             reorder_grace_sec=drive_cfg.reorder_grace_sec,
         )
+        video = self._cfg.video
+        token = read_secret(video.password_file, 'video password') if video.password_file else ''
         lim = self._robot.limits
         self._limits = (lim.max_vx, lim.max_vy if self._robot.can_strafe else 0.0, lim.max_wz)
         self._drive = Drive(
@@ -54,6 +57,10 @@ class BridgeNode(DharmaNode):
         self._commands = Commands(
             self, self._link, self._inputs, self._drive, self._cfg, self._robot.driver.namespace
         )
+        base = self._robot.frames.base
+        self._streams = Streams(
+            self, self._link, self._cfg, base, token, self._flush, self._robot.footprint
+        )
         self._udp = Udp(link_cfg.bind_address, link_cfg.port)
         self.every(DRAIN_PERIOD_SEC, self._drain, steady=True)
         self.every(1.0 / self._cfg.telemetry.state_hz, self._send_state, steady=True)
@@ -65,6 +72,8 @@ class BridgeNode(DharmaNode):
             source=drive_cfg.source,
             discovery=link_cfg.discovery,
             robot_commands=','.join(self._commands.robot.names),
+            cameras=','.join(self._streams.cameras),
+            lidar=self._streams.topic,
         )
 
     def guarded(self, callback):
@@ -146,6 +155,7 @@ class BridgeNode(DharmaNode):
                 'session opened', handheld=event.name, address=self._link.live.address[0]
             )
         self._send(TypeId.C_SO_NA_1, Cause.ACTIVATION_CON, encode_json(self._welcome()))
+        self._streams.open(event.streams, event.fresh)
         if event.fresh:
             self._commands.routes.send_route(Cause.REQUEST)
 
@@ -157,11 +167,14 @@ class BridgeNode(DharmaNode):
             self._commands.robot.names,
             self._limits,
             f'dharma_bridge {__version__}',
+            cameras=self._streams.cameras,
+            video=self._streams.video,
         )
 
     def _on_ended(self, event: Ended):
         self._commands.drive(self._drive.end())  # one zero; the mux mode stays as it is
         self._commands.reset()
+        self._streams.end()
         self.log.info('session ended', handheld=event.name, reason=event.reason)
 
     def _on_message(self, event: Message):
@@ -181,6 +194,8 @@ class BridgeNode(DharmaNode):
             command = parse_command(asdu.element)
             if command is not None:
                 self._commands.on_command(command, time.monotonic())
+        elif asdu.type == TypeId.C_SS_NA_1:
+            self._streams.select(asdu.element)
 
     def _send(self, kind: int, cause: int, element: bytes):
         self._link.send(Asdu(kind, cause, ((0, element),)))
@@ -206,7 +221,8 @@ class BridgeNode(DharmaNode):
         self._flush()
 
     def destroy_node(self):
-        """Close the socket and destroy the node."""
+        """Stop ffmpeg, close the socket and destroy the node."""
+        self._streams.close()
         self._udp.close()
         return super().destroy_node()
 
