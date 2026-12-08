@@ -30,7 +30,8 @@ pick the distro: `.devcontainer/` has one folder each (`foxy/`, `humble/`, `jazz
    and 4+ CPUs (_Settings > Resources_): FAST-LIO and PCL need it to compile.
 2. If the Dharma repository is private to you, give git access: `gh auth login` (or an SSH key
    on GitHub).
-3. `scripts/dev.sh doctor` checks Docker, compose, memory, the architecture and GitHub access.
+3. `scripts/dev.sh doctor` checks Docker, compose, memory, the architecture and whether `import`
+   uses vcstool or plain git.
 4. `scripts/dev.sh up`, `build`, `test`, `shell` as above. The images build natively for
    arm64 (the ROS images are multi-arch): no Rosetta / qemu emulation. vcstool is optional
    (`dev.sh import` of external.repos uses plain git without it), and `dev.sh` runs on the

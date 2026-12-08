@@ -74,7 +74,7 @@ git add -A && git commit -m "chore: init from the Dharma template"
 **Dev container** (Linux / macOS, no local ROS needed):
 
 ```bash
-scripts/dev.sh doctor              # Docker, memory, architecture, GitHub access (macOS: start here)
+scripts/dev.sh doctor              # Docker, memory, architecture, import tool (macOS: start here)
 scripts/dev.sh up                  # builds the image, starts it
 scripts/dev.sh build               # colcon build (humble; --distro foxy|jazzy for the others)
 scripts/dev.sh test

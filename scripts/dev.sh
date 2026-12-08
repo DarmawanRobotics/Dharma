@@ -15,7 +15,7 @@
 #   import [--update]  vcs import external.repos (the opt-in vendor packages) into src/external
 #                  (--update: move existing checkouts to the listed versions too); plain git
 #                  without vcstool. The stack itself is in src/dharma of this repository.
-#   doctor         check Docker, compose, CPU / memory, the architecture and GitHub access
+#   doctor         check Docker, compose, CPU / memory, the architecture and the import tool
 #
 # A linked git worktree inside the hub (e.g. .wt/<name>) runs in its own folder of the mount.
 #
