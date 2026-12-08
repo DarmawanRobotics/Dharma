@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import re
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from rcl_interfaces.msg import ParameterType, ParameterValue
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.parameter import Parameter
 from std_msgs.msg import Header
@@ -15,8 +17,10 @@ from dharma_utils.ros import DharmaNode, compat
 from dharma_utils.ros.convert import (
     matrix_to_pose,
     matrix_to_transform,
+    parameter_number,
     pose2d_to_pose,
     pose_to_pose2d,
+    response_success,
     transform_to_matrix,
 )
 from dharma_utils.ros.pointcloud import CloudError, read_xyz, xyz_cloud
@@ -254,3 +258,20 @@ def test_a_sensor_without_frame_stops_declare_sensors(ros):
             node.declare_sensors()
     finally:
         node.destroy_node()
+
+
+def test_parameter_number_takes_doubles_and_integers_only():
+    double = ParameterValue(type=ParameterType.PARAMETER_DOUBLE, double_value=0.25)
+    integer = ParameterValue(type=ParameterType.PARAMETER_INTEGER, integer_value=3)
+    text = ParameterValue(type=ParameterType.PARAMETER_STRING, string_value='1.0')
+    assert parameter_number(double) == 0.25
+    assert parameter_number(integer) == 3.0 and isinstance(parameter_number(integer), float)
+    assert parameter_number(text) is None
+    assert parameter_number(ParameterValue()) is None  # PARAMETER_NOT_SET
+
+
+def test_response_success_reads_trigger_like_answers():
+    answer = SimpleNamespace(success=False, message='busy')  # std_srvs/Trigger and alike
+    assert response_success(answer) == (False, 'busy')
+    assert response_success(SimpleNamespace(success=1)) == (True, '')
+    assert response_success(object()) == (True, '')  # an answer without the fields

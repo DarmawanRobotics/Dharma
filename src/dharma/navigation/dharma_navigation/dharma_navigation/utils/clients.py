@@ -7,6 +7,8 @@ import threading
 
 from std_srvs.srv import Trigger
 
+from dharma_utils.ros.convert import response_success
+
 
 class AsyncCall:
     """Call a service and report the outcome once: callback(ok, message)."""
@@ -30,7 +32,7 @@ class AsyncCall:
         if result is None:
             self._finish(False, f'{self.client.srv_name} gave no answer')
         else:
-            self._finish(bool(getattr(result, 'success', True)), getattr(result, 'message', ''))
+            self._finish(*response_success(result))
 
     def _on_timeout(self):
         self.future.cancel()

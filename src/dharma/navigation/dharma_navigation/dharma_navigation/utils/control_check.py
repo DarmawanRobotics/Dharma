@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from rcl_interfaces.msg import ParameterType
 from rcl_interfaces.srv import GetParameters
+
+from dharma_utils.ros.convert import parameter_number
 
 FIELD_PARAMETERS = (
     'field.lateral_margin',
@@ -49,7 +50,7 @@ class ControlFieldCheck:
         response = future.result()
         if response is None or len(response.values) != len(FIELD_PARAMETERS):
             return
-        values = [_number(v) for v in response.values]
+        values = [parameter_number(v) for v in response.values]
         if values[0] is None:
             return
         self.timer.cancel()
@@ -59,11 +60,3 @@ class ControlFieldCheck:
             self.node.log.error(self.problem, detail=problem)
         if not problems:
             self.node.log.info(self.fine, lateral_margin=values[0])
-
-
-def _number(value) -> float | None:
-    if value.type == ParameterType.PARAMETER_DOUBLE:
-        return float(value.double_value)
-    if value.type == ParameterType.PARAMETER_INTEGER:
-        return float(value.integer_value)
-    return None

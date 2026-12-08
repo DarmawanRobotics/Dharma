@@ -10,6 +10,9 @@ versions follow [SemVer](https://semver.org).
 - `ros.run_or_exit(node_factory, ...)` and `ros.launch.stop_on_config_error(action)`: a node
   that refuses its configuration at start exits with `ros.run.EXIT_CONFIG` (78) and the launch
   shuts down instead of respawning it. They were copies in dharma_navigation and dharma_control.
+- `ros.convert.parameter_number(value)` (a double or integer `ParameterValue` as a float, else
+  `None`) and `ros.convert.response_success(response)` (`(success, message)` of a Trigger-like
+  answer), for the nodes that read other nodes' parameters and services.
 - `robot.odometry.watch` (bool, default `true`): `false` declares that the robot runs with its
   odometry unwatched, an explicit opt-out the bringup and health read (dharma_bringup lets
   `robot.launch.py` start without the odometry rate, frames and topic; dharma_health reports

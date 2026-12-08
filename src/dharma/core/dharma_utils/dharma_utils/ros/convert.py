@@ -1,9 +1,10 @@
-"""geometry_msgs <-> numpy transforms and planar poses."""
+"""geometry_msgs <-> numpy transforms and planar poses; parameter values and service answers."""
 
 from __future__ import annotations
 
 from geometry_msgs.msg import Point, Pose, Quaternion, Transform, TransformStamped, Vector3
 import numpy as np
+from rcl_interfaces.msg import ParameterType, ParameterValue
 
 from dharma_utils.math import (
     Pose2D,
@@ -74,3 +75,17 @@ def planar_covariance(cov3: np.ndarray) -> list[float]:
     full[np.ix_(index, index)] = np.asarray(cov3, dtype=float)
     full[2, 2] = full[3, 3] = full[4, 4] = 1e6
     return full.ravel().tolist()
+
+
+def parameter_number(value: ParameterValue) -> float | None:
+    """Return a double or integer parameter value as a float, None for any other type."""
+    if value.type == ParameterType.PARAMETER_DOUBLE:
+        return float(value.double_value)
+    if value.type == ParameterType.PARAMETER_INTEGER:
+        return float(value.integer_value)
+    return None
+
+
+def response_success(response) -> tuple[bool, str]:
+    """Return (success, message) of a service answer; one without them counts as a success."""
+    return bool(getattr(response, 'success', True)), getattr(response, 'message', '')
