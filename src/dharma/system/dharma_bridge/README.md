@@ -120,7 +120,7 @@ The app plays the cameras over WebRTC straight from MediaMTX: the bridge only te
 streams of its own, each only while the live session wants it:
 
 - **Camera frames** (`M_CF_NA_1`), the app's fallback while WebRTC does not play: JPEGs of one
-  camera at the session's `camera_fps`, at most `video.jpeg_max_fps`. While the session wants
+  camera at the session's `camera_fps`, from 0.5 to `video.jpeg_max_fps`. While the session wants
   `camera`, the bridge runs one `ffmpeg` for that camera, reading
   `rtsp://<video.host>:<video.rtsp_port>/<path>` and writing JPEGs `video.jpeg_width` wide.
   Another camera or rate restarts it; no camera or no session stops it (SIGTERM, SIGKILL after
@@ -134,7 +134,7 @@ streams of its own, each only while the live session wants it:
   lidar's mount (a warning every 5 s).
 - A new session wants nothing until its session open's `streams` ask; a stream selection
   (`C_SS_NA_1`) changes what the session wants. Values of the wrong type are ignored, an unknown
-  `camera_name` is the first camera and `camera_fps` is cut to `video.jpeg_max_fps`.
+  `camera_name` is the first camera and `camera_fps` is clamped to 0.5..`video.jpeg_max_fps`.
 
 The welcome lists the cameras by id (`cameras`, in `video.cameras` order). With `video.host`
 set, `video` gives the app MediaMTX's WebRTC (WHEP) address: `host`, `port`

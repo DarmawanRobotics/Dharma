@@ -9,6 +9,7 @@ import pytest
 
 from dharma_bridge.core.elements import join_segments, parse_segment
 from dharma_bridge.core.streams import (
+    MIN_FPS,
     FrameCounter,
     Wants,
     next_due,
@@ -80,6 +81,7 @@ def test_the_apps_stream_selection_on_top_of_the_last():
         {'camera_fps': '8'},
         {'camera_fps': math.nan},
         {'camera_fps': math.inf},
+        {'camera_fps': 10**400},  # beyond any float
         {'camera_fps': 0},
         {'camera_fps': -5.0},
         {'camera_name': 5},
@@ -93,9 +95,11 @@ def test_wrong_types_are_ignored(body):
     assert selection(body, CAMERAS, 10.0, before) == before
 
 
-def test_fps_is_clamped_to_the_maximum():
+def test_fps_is_kept_between_the_minimum_and_the_maximum():
     assert selection({'camera_fps': 60}, CAMERAS, 10.0).fps == 10.0
-    assert selection({'camera_fps': 0.25}, CAMERAS, 10.0).fps == 0.25
+    assert selection({'camera_fps': 2.5}, CAMERAS, 10.0).fps == 2.5
+    assert selection({'camera_fps': 0.01}, CAMERAS, 10.0).fps == MIN_FPS
+    assert selection({'camera_fps': 1e-300}, CAMERAS, MIN_FPS).fps == MIN_FPS
 
 
 def test_an_unknown_camera_is_the_default_one():

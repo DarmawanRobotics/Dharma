@@ -8,6 +8,7 @@ import sys
 
 import pytest
 
+from dharma_bridge.core.streams import MIN_FPS
 from dharma_bridge.utils.media import NICE, STALL_SEC, STOP_SEC, Feed, JpegFeed, Source, popen
 from dharma_utils.testing import wait_for
 
@@ -204,6 +205,10 @@ def test_an_ended_ffmpeg_is_logged_without_credentials(feed, spawner, log):
     assert len(spawner.argv) == 1
     feed.poll(4.0)  # the back-off starts over after a stream
     assert len(spawner.argv) == 2 and feed.state is Feed.FAILING
+
+
+def test_the_lowest_camera_fps_is_far_from_a_stall():
+    assert 1.0 / MIN_FPS < STALL_SEC / 2  # ffmpeg at the lowest rate never looks hung
 
 
 def test_a_silent_ffmpeg_is_restarted(feed, spawner):

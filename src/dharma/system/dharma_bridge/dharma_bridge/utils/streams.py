@@ -81,6 +81,8 @@ class Streams:
             source = None
             if wants is not None and wants.camera:
                 source = Source(wants.camera_name, self._paths[wants.camera_name], wants.fps)
+            if source != self.camera.wanted:  # another camera, rate or session: a beat of its own
+                self._jpeg_due = -math.inf
             self.camera.want(source)
         self._subscribe(bool(self.topic) and wants is not None and wants.lidar)
 

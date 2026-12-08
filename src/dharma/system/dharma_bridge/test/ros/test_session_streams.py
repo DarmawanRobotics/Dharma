@@ -6,6 +6,7 @@ import math
 import os
 from pathlib import Path
 import sys
+import time
 
 import numpy as np
 import pytest
@@ -169,6 +170,17 @@ def test_jpeg_frames_of_the_selected_camera_while_wanted(streamed, ffmpeg):
     select(streamed, pad, camera=False)
     assert wait_for(lambda: not alive(pid), 5.0)
     assert len(runs(ffmpeg)) == 1
+
+
+def test_another_camera_sends_its_first_frame_at_once(streamed, ffmpeg):
+    pad, _ = streamed.connect()
+    select(streamed, pad, camera=True, camera_fps=0.5)  # a JPEG every 2 s
+    assert frame(streamed, pad, TypeId.M_CF_NA_1) == JPEG
+    switched = time.monotonic()
+    select(streamed, pad, camera=True, camera_name='rear', camera_fps=0.5)
+    assert frame(streamed, pad, TypeId.M_CF_NA_1) == JPEG
+    assert time.monotonic() - switched < 1.5  # not on the front camera's beat, 2 s after it
+    assert any(' rtsp://127.0.0.1:8554/video0 ' in args for args in runs(ffmpeg).values())
 
 
 def test_ffmpeg_ends_with_the_session(streamed, ffmpeg):
