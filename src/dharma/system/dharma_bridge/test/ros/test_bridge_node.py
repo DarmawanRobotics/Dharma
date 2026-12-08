@@ -127,7 +127,8 @@ def test_state_from_the_status_topics(rig):
     assert state['estop_reasons'] == ['handheld'] and state['field'] == 'stale'
     assert state['nav'] == 'FOLLOWING' and state['nav_msg'] == 'go'
     assert state['localization'] == 'tag:gate'
-    assert state['health'] == {'ok': False, 'issues': ['lidar slow']}
+    health = state['health']  # and the figures of this computer (test_load.py)
+    assert (health['ok'], health['issues']) == (False, ['lidar slow'])
     assert state['battery'] == {'pct': 87.5, 'v': 24.0}
     assert state['trip']['m'] == 12.5 and state['cmd'] == [0.0, 0.0, 0.0]
 

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import math
 
 FIELD_WORDS = {'blind': 'stale'}  # the app has no word for a blind field: show it as no scan
+LOAD_FIGURES = ('cpu', 'gpu', 'ram', 'ram_used', 'ram_total', 'temp')  # SystemLoad of the app
 
 
 @dataclass(frozen=True)
@@ -57,6 +58,18 @@ class HealthView:
 
 
 @dataclass(frozen=True)
+class Load:
+    """The robot computer: busy and used [%], memory [GB], hottest zone [C]; None: unknown."""
+
+    cpu: float | None = None
+    gpu: float | None = None
+    ram: float | None = None
+    ram_used: float | None = None
+    ram_total: float | None = None
+    temp: float | None = None
+
+
+@dataclass(frozen=True)
 class Speed:
     """Patrol speed: target, min and max [m/s]."""
 
@@ -95,6 +108,7 @@ class Snapshot:
     recording: bool = False
     issues: tuple = ()  # the bridge's own problems, e.g. a stale control status
     control_stale: bool = False  # control/status older than drive.status_timeout_sec
+    load: Load | None = None  # the robot computer; None while not sampled
 
 
 def known(value) -> bool:
@@ -102,13 +116,13 @@ def known(value) -> bool:
     return isinstance(value, (int, float)) and math.isfinite(value)
 
 
-def figures(obj, names: tuple) -> dict:
-    """Return the finite numeric attributes of obj, rounded."""
+def figures(obj, names: tuple, digits: int = 3) -> dict:
+    """Return the finite numeric attributes of obj, rounded to digits decimals."""
     out = {}
     for name in names:
         value = getattr(obj, name)
         if known(value):
-            out[name] = round(float(value), 3)
+            out[name] = round(float(value), digits)
     return out
 
 
@@ -155,13 +169,15 @@ def control_fields(control: ControlView | None, source: str, stale: bool = False
 
 
 def health_fields(snap: Snapshot) -> dict:
-    """Return the health object: the bridge's issues first, then those of health/status."""
+    """Return the health object: issues (the bridge's first), then the computer's figures."""
     issues = list(snap.issues)
     if snap.control is None:
         issues.append('no control status')
     health = snap.health
     out = {'ok': bool(health and health.ok) and not issues}
     out['issues'] = issues + list(health.issues if health else ())
+    if snap.load is not None:  # one decimal; a figure that is not known is left out
+        out.update(figures(snap.load, LOAD_FIGURES, 1))
     return out
 
 

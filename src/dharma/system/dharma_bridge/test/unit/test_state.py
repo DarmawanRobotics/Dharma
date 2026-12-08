@@ -6,10 +6,12 @@ import math
 
 import pytest
 
+from dharma_bridge.core.elements import encode_json
 from dharma_bridge.core.state import (
     Battery,
     ControlView,
     HealthView,
+    Load,
     NavView,
     Snapshot,
     beacon_json,
@@ -138,6 +140,38 @@ def test_health_issues_of_the_bridge_come_first():
     health = HealthView(True, ('lidar slow',))
     state = state_json(Snapshot(1, 'handheld', control=CONTROL, health=health, issues=('x',)))
     assert state['health'] == {'ok': False, 'issues': ['x', 'lidar slow']}
+
+
+def test_health_carries_the_computer_load_to_one_decimal():
+    """The keys of the app's SystemLoad.fromJson: cpu, gpu, ram (%), ram_used, ram_total, temp."""
+    load = Load(81.3953, 0.0, 15.7228, 2.40917, 15.32279, 49.0)
+    health = HealthView(True, ())
+    state = state_json(Snapshot(1, 'handheld', control=CONTROL, health=health, load=load))
+    assert state['health'] == {
+        'ok': True,
+        'issues': [],
+        'cpu': 81.4,
+        'gpu': 0.0,
+        'ram': 15.7,
+        'ram_used': 2.4,
+        'ram_total': 15.3,
+        'temp': 49.0,
+    }
+
+
+def test_health_leaves_out_a_figure_that_is_not_known():
+    load = Load(cpu=None, gpu=math.nan, ram=50.04, ram_used=math.inf, ram_total=16.0)
+    state = state_json(Snapshot(1, 'handheld', control=CONTROL, load=load))
+    assert state['health'] == {'ok': False, 'issues': [], 'ram': 50.0, 'ram_total': 16.0}
+    text = encode_json(state).decode()
+    assert 'NaN' not in text and 'Infinity' not in text
+    unknown = state_json(Snapshot(1, 'handheld', control=CONTROL, load=Load()))
+    assert unknown['health'] == {'ok': False, 'issues': []}
+
+
+def test_health_without_a_load_sample_has_no_figures():
+    health = state_json(Snapshot(1, 'handheld', control=CONTROL))['health']
+    assert health == {'ok': False, 'issues': []}
 
 
 def test_speed_trip_recording():

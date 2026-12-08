@@ -17,6 +17,7 @@ from dharma_bridge.core.state import beacon_json, state_json, welcome_json
 from dharma_bridge.core.types import Cause, TypeId
 from dharma_bridge.utils.commands import Commands
 from dharma_bridge.utils.inputs import Inputs
+from dharma_bridge.utils.load import LoadSampler
 from dharma_bridge.utils.streams import Streams
 from dharma_bridge.utils.udp import Udp
 from dharma_utils.ros import DharmaNode, run
@@ -31,7 +32,8 @@ class BridgeNode(DharmaNode):
     def __init__(self, **kwargs):
         super().__init__('bridge_node', **kwargs)
         self._robot = self.declare_robot().value
-        self._cfg = self.declare_config(BridgeConfig).value
+        config = self.declare_config(BridgeConfig)
+        self._cfg = config.value
         link_cfg, drive_cfg = self._cfg.link, self._cfg.drive
         self._link = Link(
             read_key(link_cfg.key_file),
@@ -62,8 +64,11 @@ class BridgeNode(DharmaNode):
             self, self._link, self._cfg, base, token, self._flush, self._robot.footprint
         )
         self._udp = Udp(link_cfg.bind_address, link_cfg.port)
+        telemetry = self._cfg.telemetry
+        self._load = LoadSampler(self, telemetry.load_period_sec, self._in_session)
+        config.on_change(self._on_config)
         self.every(DRAIN_PERIOD_SEC, self._drain, steady=True)
-        self.every(1.0 / self._cfg.telemetry.state_hz, self._send_state, steady=True)
+        self.every(1.0 / telemetry.state_hz, self._send_state, steady=True)
         self.add_shutdown_hook(self._shutdown)
         self.log.info(
             'bridge ready',
@@ -75,6 +80,14 @@ class BridgeNode(DharmaNode):
             cameras=','.join(self._streams.cameras),
             lidar=self._streams.topic,
         )
+
+    def _on_config(self, old: BridgeConfig, new: BridgeConfig):
+        """Take a live change: telemetry.load_period_sec is the only live parameter."""
+        self._cfg = new
+        period = new.telemetry.load_period_sec
+        if period != old.telemetry.load_period_sec:
+            self._load.period(period)
+            self.log.info('computer load period changed', period_sec=period)
 
     def guarded(self, callback):
         """Return callback with its exceptions logged instead of raised."""
@@ -135,6 +148,9 @@ class BridgeNode(DharmaNode):
         )
 
     # session ------------------------------------------------------------------------------
+
+    def _in_session(self) -> bool:
+        return self._link.live is not None
 
     def _on_events(self, events: list):
         for event in events:
@@ -212,6 +228,7 @@ class BridgeNode(DharmaNode):
             self._cfg.drive.source,
             speed=commands.speed.speed,
             recording=commands.routes.recording,
+            load=self._load.latest,
         )
         self._send(TypeId.M_RS_NA_1, Cause.PERIODIC, encode_json(state_json(snapshot)))
         self._flush()
@@ -221,13 +238,14 @@ class BridgeNode(DharmaNode):
         self._flush()
 
     def destroy_node(self):
-        """Restore REMOTE avoidance, stop ffmpeg, close the socket and destroy the node."""
+        """Restore REMOTE avoidance, stop ffmpeg, close the socket and files, destroy the node."""
         try:  # the shutdown hook restored it already unless the node is destroyed without them
             self._commands.avoidance.restore()
         except Exception:
             self.log.exception('remote obstacle avoidance not restored')
         self._streams.close()
         self._udp.close()
+        self._load.close()
         return super().destroy_node()
 
 

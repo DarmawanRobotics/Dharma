@@ -80,6 +80,25 @@ def test_safety_values_are_not_live():
         assert name not in live
 
 
+def test_only_the_load_period_is_live():
+    """bridge_node._on_config takes this one change; another live value needs its own."""
+    live = {e.name for e in entries(BridgeConfig) if e.spec.live}
+    assert live == {'telemetry.load_period_sec'}
+
+
+@pytest.mark.parametrize('value', [1.0, 0.0, 0.5, 60.0])
+def test_load_period(value):
+    assert build(BridgeConfig).telemetry.load_period_sec == 1.0
+    period = build(BridgeConfig, {'telemetry.load_period_sec': value}).telemetry.load_period_sec
+    assert period == value
+
+
+@pytest.mark.parametrize('value', [0.1, 0.49, 61.0, -1.0])
+def test_load_period_is_off_or_at_least_half_a_second(value):
+    with pytest.raises(ConfigError, match='load_period_sec'):
+        build(BridgeConfig, {'telemetry.load_period_sec': value})
+
+
 @pytest.mark.parametrize(
     ('name', 'value'),
     [('link.station_address', 0), ('link.station_address', 65535), ('link.port', 0)],
