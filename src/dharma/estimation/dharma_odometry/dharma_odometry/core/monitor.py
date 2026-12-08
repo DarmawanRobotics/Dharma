@@ -145,6 +145,5 @@ class OdometryMonitor:
         self.tilt = angle_to_up(rotation[:, 2])
         self.frame_tilt = angle_to_up(rotation @ stillness.up)
 
-    def _flag(self, now: float, event: Event) -> Event:
+    def _flag(self, now: float, event: Event):
         self.event = (event, now + self.config.hold_sec)
-        return event
