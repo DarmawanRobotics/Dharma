@@ -147,10 +147,11 @@ was taught in.
   charging point. The app asks whether the robot was switched on at the site's start point. On
   a site without tags that localizes from where the robot boots (the S10's
   `assume_start_origin`), answer yes only when it was: the robot is then localized there
-  (`localization/assume_origin`). Otherwise localize from a tag. The route loaded before is of
-  the old site: Start and Resume are refused
+  (`localization/assume_origin`). Otherwise localize from a tag. The route the robot holds is of
+  the old site (or a docking path): Start and Resume are refused
   (`the loaded route is not of <site>: load one of its routes first`) until a route of the new
-  site is loaded.
+  site is loaded, also when you come back to a site you used before, and after mapping a site
+  again from the start.
 - **Continue or redo a map.** The active site's map can be continued (on the S10 only in the
   same run), or mapped again from the start: that archives the map, the tags, the charging point
   and all the routes of the site into `backup-<time>/`, and its routes are taught again.
@@ -167,7 +168,10 @@ mv ~/dharma/map/.deleted/lobby ~/dharma/map/lobby
 ```
 
 The robot refuses to switch, map, rename or delete a site while it is busy, and says why in one
-line: a route runs or is paused, a route is being recorded, it docks or its charge task runs, a
+line: a route runs or is paused, a route is being recorded, it docks (from setting off to the
+charging point until it has left the dock again, on the dock too) or its charge task runs, a
 site is being mapped, another site change runs, or tags are being recorded. Finish or stop that
 first. STOP (the e-stop) and driving in REMOTE are never blocked, nor are saving and stopping a
-map; not being localized blocks nothing.
+map; not being localized blocks nothing. While a site change runs, routes are neither loaded,
+renamed nor deleted. If the connection drops in the middle of a site change, the robot finishes
+it; the next site change is possible as soon as it has ended.

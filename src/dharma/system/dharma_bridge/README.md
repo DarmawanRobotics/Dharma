@@ -475,32 +475,45 @@ without `.csv`).
   the robot is busy, the first of these answering: a route runs (`nav` `JOINING`, `FOLLOWING`,
   `APPROACHING`, `DWELLING`, `PAUSED` or `BLOCKED`: `a route is running: stop it first`), a
   route is being recorded (`a route is being recorded: stop the recording first`), docking
-  (`the robot is docking: wait for it or stop docking first` while `control/status` names a
-  docking source, `the robot's charge task runs (<state>)` while the driver's `charge_state` is
-  not `idle`), mapping (`mapping <site>: stop mapping first`), a `load_site` or `mapping_start`
-  of this bridge (`a site change is running: wait for it`) and `record_tags`
+  (`the robot is docking: wait for it or stop docking first` while the state's `docking` is
+  `going`, `aligning`, `program`, `docked` or `undocking`, which names every phase, also those
+  in which docking drives nothing; while `docking/status` is not heard, while `control/status`
+  names a docking source; `the robot's charge task runs (<state>)` while the driver's
+  `charge_state` is not `idle`), mapping (`mapping <site>: stop mapping first`), a `load_site`
+  or `mapping_start` of this bridge (`a site change is running: wait for it`) and `record_tags`
   (`tags are being recorded: wait for record_tags`). Never blocked: `estop`, REMOTE driving,
   `list_sites`, `mapping_save` and `mapping_stop`; not being localized blocks nothing.
-- While a site change of this bridge runs, `load_route`, `record_start` and `record_tags` are
-  refused as well: `a site change is running: wait for it`.
+- While a site change of this bridge runs, `load_route`, `delete_route`, `rename_route`,
+  `record_start` and `record_tags` are refused as well: `a site change is running: wait for it`
+  (the routes directory follows `site/status`, which `site/load` publishes before it answers).
+- A site change or `record_tags` whose session ends runs on without an answer: it holds the
+  busy rule until it ends (a `load_site` still calls `localization/assume_origin` when asked),
+  not until its timeout.
 - `list_routes {site}` and `route_info {file, site}` read another site's routes, read-only
   (`<n> routes in <site>`, the same data); without `site`, or with the active one, as in
   [Routes](#routes); `no site <site>` when there is none. A command that loads or changes a
-  route (`load_route`; `delete_route` and `rename_route` where offered) with a `site` that is
-  not the active one is refused: `<site> is not the active site: load it first`.
-- A site change leaves the follower its route: `nav_start` and `nav_resume` are refused,
-  `the loaded route is not of <site>: load one of its routes first`, while the route the path
-  loader holds is not a file of the active site's `routes/`. The bridge reads it from the file
+  route (`load_route`, `delete_route`, `rename_route`) with a `site` that is not the active one
+  is refused: `<site> is not the active site: load it first`. The routes of another site and
+  `list_sites` are read outside the bridge's lock, as `list_routes` is, and answer only the
+  session that asked.
+- A site change leaves the follower its route, and the follower also takes routes the bridge
+  never sees (`navigation/set_path`: docking at the charging point, the planner). So after a
+  site change, or a new map of the active site (`mapping_start` with `reset`), `nav_start` and
+  `nav_resume` are refused, `the loaded route is not of <site>: load one of its routes first`,
+  until `navigation/waypoints` came again, and while the route the path loader holds is not a
+  file of the active site's `routes/`. The bridge reads it from the file
   `commands.loaded_route_file` names (the path loader's `remember_file`: the bridge must run as
-  the same user); without that file, it takes the active site at the last change of
-  `navigation/waypoints`. `nav_stop` and `nav_pause` are never refused by it.
+  the same user); without that file, `navigation/waypoints` after the change is enough.
+  `nav_stop` and `nav_pause` are never refused by it.
 - The state's `site` is the active site, `""` when there is none or before `site/status` is
   heard. `mapping: {site, scans, rejected, area}` is there only while the active site is being
   mapped: `scans`, `rejected` (scans the mapper refused) and `area` (m², rounded to 0.1) from
   `mapping/status` of that site, each left out until it is heard.
 - `load_site` and `mapping_start` end within `commands.long_call_timeout_sec` +
-  `commands.call_timeout_sec` (67 s; the app waits 90 s after "running"), the other site
-  commands at once or within `commands.call_timeout_sec`.
+  `commands.call_timeout_sec` (67 s; the app waits 90 s after "running"), `mapping_save` and
+  `mapping_stop` within `commands.long_call_timeout_sec` (the site manager may take its
+  `service_timeout_sec` + 2 s for each call; a stop with a save gives each call half), the
+  other site commands at once.
 
 ## Localization
 
@@ -727,7 +740,7 @@ profile (limits, kinematics, frames, `driver.namespace`).
 | `commands.follower_node`          | `path_follower_node`                                                       | node whose `speed.cruise` `nav_speed` sets                        |
 | `commands.mux_node`               | `control_mux_node`                                                         | control mux whose `field.in_remote` `remote_avoidance` sets       |
 | `commands.call_timeout_sec`       | `2.0`                                                                      | a service answer is awaited this long [s]                         |
-| `commands.long_call_timeout_sec`  | `65.0`                                                                     | `record_tags`, `load_site`, `mapping_start` awaited this long [s] |
+| `commands.long_call_timeout_sec`  | `65.0`                                                                     | `record_tags`, `load_site`, `mapping_*` awaited this long [s]     |
 | `commands.robot_commands`         | `[]`                                                                       | driver Trigger services `robot_command` may call (by name)        |
 | `commands.robot_call_timeout_sec` | `10.0`                                                                     | a `robot_command` answer of the driver is awaited this long [s]   |
 | `video.host`                      | `''`                                                                       | MediaMTX address (IPv4 or host name); empty: no video, no camera  |
