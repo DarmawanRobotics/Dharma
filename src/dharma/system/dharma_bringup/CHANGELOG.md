@@ -11,6 +11,12 @@ versions follow [SemVer](https://semver.org).
   folder's `stack.yaml` as `params_file`: a `bridge_node` section there (its
   `commands.robot_commands`) is no longer reported as a typo by the launch and `check_robot.py`.
 
+### Fixed
+
+- odometry_monitor_node gets the driver's odom when `robot.odometry.topic` is empty, as health and
+  localization already did. Without it the monitor reported "odometry lost", health made that an
+  error with speed scale 0, and no command moved the robot (S10 Pro).
+
 ## [0.4.0] - 2026-12-08
 
 ### Added

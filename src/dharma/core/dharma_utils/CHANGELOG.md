@@ -5,6 +5,11 @@ versions follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- `TfCache.edge_ages` parses the TF buffer with libyaml (`CSafeLoader`) when PyYAML has it: the
+  pure-Python loader cost most of a core at 10 Hz on an ARM robot computer.
+
 ## [0.4.0] - 2026-12-08
 
 ### Added

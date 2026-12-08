@@ -5,6 +5,14 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- lidar_sector_node keeps up on a slow computer (S10 Pro, RK3588): it takes TF on a thread of its
+  own (every scan was BLOCKED, "no roll/pitch of the base", once /tf fell behind the clouds), the
+  obstacle memory finds its cells by one int64 key and the nearest and second-nearest range of a
+  sector come without a sort: about a quarter less CPU, safety scans 0.2 s old at 10 Hz instead
+  of 0.7 s at 7.5 Hz.
+
 ## [0.4.0] - 2026-12-08
 
 ### Changed
