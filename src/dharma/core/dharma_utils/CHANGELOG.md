@@ -16,6 +16,8 @@ versions follow [SemVer](https://semver.org).
   a plugin offers every registered name, those of installed plugins too. `Spec.choices` is a
   property now; the stored tuple or function is `Spec.allowed`. An empty-string choice is written
   `""` in the description (`which one ("" | a | b)`), which dharma_rviz reads as the empty string.
+- `config.dotted(values)`: nested parameters as dotted names (`{'a': {'b': 1}}` -> `{'a.b': 1}`),
+  one implementation for the packages that read parameter files.
 
 ### Changed
 

@@ -156,3 +156,12 @@ def values_of(config, prefix: str = '') -> dict[str, Any]:
             value = getattr(value, part)
         out[entry.name] = value
     return out
+
+
+def dotted(values: dict, prefix: str = '') -> dict[str, Any]:
+    """Return nested parameters as dotted names: {'a': {'b': 1}} -> {'a.b': 1}."""
+    out = {}
+    for key, value in values.items():
+        name = f'{prefix}{key}'
+        out.update(dotted(value, f'{name}.') if isinstance(value, dict) else {name: value})
+    return out

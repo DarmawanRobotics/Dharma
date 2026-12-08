@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from dharma_utils.config import ConfigError, build, entries, nested, param, values_of
+from dharma_utils.config import ConfigError, build, dotted, entries, nested, param, values_of
 from dharma_utils.robot import RobotProfile
 
 
@@ -35,6 +35,14 @@ def test_build_defaults_and_overrides():
     assert cfg.inner.gain == 2.0 and isinstance(cfg.inner.gain, float)
     assert cfg.topics == ('a', 'b')
     assert values_of(cfg)['inner.gain'] == 2.0
+
+
+def test_dotted_names_nested_parameters():
+    assert dotted({'lidar': {'frame': 'f', 'mount': {'x': 1}}, 'rate': 2}) == {
+        'lidar.frame': 'f',
+        'lidar.mount.x': 1,
+        'rate': 2,
+    }
 
 
 @pytest.mark.parametrize(
