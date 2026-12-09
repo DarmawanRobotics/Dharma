@@ -7,6 +7,14 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- A patrol that starts and ends on the dock: dharma_bridge's `dock_patrol` leaves the dock
+  (`docking/undock`, then the robot stands off it 6 s), runs the loaded route, and docks at the
+  site's charging point when the route is done, the whole sequence in the bridge, so a lost link
+  does not strand the robot halfway. It refuses up front with the reason (no charging point, not
+  localized, no route, docking under way, e-stop, REMOTE, ...), ends at once on a STOP (nothing
+  follows it) or on the app's `nav_stop` / `dock_cancel`, keeps `nav_pause` / `nav_resume`
+  working, and reports `dock_patrol: {phase, message, route}` in the state. See
+  docs/guide/Navigation.md (A patrol from the dock) and the dharma_bridge README (Dock patrol).
 - Narrow aisles (Lynx S10 Pro in a mall): dharma_control's protective field takes three
   read-only options, off by default: `field.arc_extension: straight` (the gap beyond a curved
   command's stop runs straight on, not into the side walls), `field.remote_creep_speed` (a REMOTE
