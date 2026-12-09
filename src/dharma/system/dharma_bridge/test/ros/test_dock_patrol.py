@@ -122,7 +122,8 @@ def make(ros, request, tmp_path):
         stack = SiteStack(name, tmp_path, manager=False, routes=True, active='yard', params=params)
         made.append(stack)
         patrol = Patrol(stack)
-        assert wait_for(lambda: patrol.commands.sites.site == 'yard', 2.0)
+        # the stack starts here: a loaded CI runner takes longer than 2 s (jazzy, main d28aca29)
+        assert wait_for(lambda: patrol.commands.sites.site == 'yard', 10.0)
         stack.navigation('INACTIVE')
         patrol.rest(docked)
         if ready:
