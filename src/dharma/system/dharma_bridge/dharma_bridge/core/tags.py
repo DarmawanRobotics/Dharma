@@ -12,6 +12,8 @@ from dharma_utils.io.tag_catalog import family_problem, id_problem, role_problem
 
 TAG_COMMANDS = ('record_tag', 'edit_tag', 'delete_tag')
 MAX_STATE_TAGS = 50  # the state lists this many tags at most (by name)
+# A tag detected this recently is in view: the front camera gives about 3 images a second
+TAG_SEEN_SEC = 1.0
 TAGS_EVERY_SEC = 1.0  # the state carries the tags this often, and on a change
 TAGS_REPEAT = 3  # states in a row that carry a change (a lost datagram does not hide it)
 NO_SITE = 'no active site: load a site first'
@@ -62,6 +64,21 @@ def tag_entry(tag: TagView, with_z: bool = False) -> dict:
             out['z'] = round(tag.z, 3)
         out['yaw'] = round(tag.yaw, 3)
     return out
+
+
+def tags_seen(tags, age) -> tuple:
+    """Return the names of the tags in view, sorted: never their frames or ids.
+
+    tags are the active site's TagViews; age(frame) the age in s of the frame's newest
+    detection (its TF), None when there is none. A tag counts while its detection is at most
+    TAG_SEEN_SEC old (and not from the future: a clock problem).
+    """
+    names = set()
+    for tag in tags or ():
+        seen = age(tag.frame)
+        if seen is not None and -TAG_SEEN_SEC <= seen <= TAG_SEEN_SEC:
+            names.add(tag.name)
+    return tuple(sorted(names, key=lambda n: (n.casefold(), n)))
 
 
 def tag_fields(tags) -> dict:

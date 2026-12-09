@@ -19,6 +19,7 @@ from dharma_bridge.core.tags import (
     stored_tags,
     tag_fields,
     tag_view,
+    tags_seen,
 )
 from dharma_bridge.utils.clients import Clients
 from dharma_bridge.utils.tags import DECLARE, RECORD, TagRecordJob, tag_judge
@@ -43,6 +44,17 @@ def test_the_state_lists_the_tags_by_name_with_map_poses_of_the_surveyed():
     many = tuple(TagView(f't{i:03d}', f'f{i}', i, 'tag36h11', 0.1) for i in range(80))
     names = [t['name'] for t in tag_fields(many)['tags']]
     assert len(names) == MAX_STATE_TAGS and names[0] == 't000'
+
+
+def test_the_tags_in_view_are_named_never_numbered():
+    ages = {'tag36h11:5': 0.4, 'tag_1': 3.0, 'tag36h11:9': 0.1}  # tag36h11:9: not the site's
+    assert tags_seen((DOOR, OLD), ages.get) == ('Door',)  # its name: never the frame or the id
+    assert tags_seen((DOOR, OLD), {'tag36h11:5': 0.9, 'tag_1': 0.2}.get) == ('Door', 'tag_1')
+    assert tags_seen((DOOR,), {'tag36h11:5': 1.2}.get) == ()  # out of view for 1.2 s
+    assert tags_seen((DOOR,), {}.get) == () and tags_seen(None, ages.get) == ()
+    state = state_json(Snapshot(seq=1, source='handheld', tags_seen=('Door',)))
+    assert state['tags_seen'] == ['Door']
+    assert 'tags_seen' not in state_json(Snapshot(seq=1, source='handheld'))
 
 
 def test_a_tag_without_a_name_goes_by_its_frame():

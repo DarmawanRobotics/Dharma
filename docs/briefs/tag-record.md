@@ -74,6 +74,22 @@ A **Tag** page (or a section of **Sites & routes**) for the active site (state `
 - **Localization source**: the state's `localization` is `tag:<frame>` when localized from a
   tag; show the tag's name instead by looking the frame up in `tags` (`tag:tag36h11:5` ->
   "Tag Lobby door").
+- **Tags in view** (owner 2026-12-09: "label nama tagnya aja, gausah id-nya"): while the
+  state carries `tags_seen` (the names of the tags the camera sees now, e.g. `["Test"]`), show
+  them labelled with the name only: never an id, frame or family. On the map, highlight each
+  surveyed tag of those names (its `x`, `y` from `tags`) with its name beside it; on the drive
+  screen a chip "Tag: Test". Without the field no tag is in view. Everywhere a tag is drawn on
+  the map (surveyed tags), label it with its `name` only as well.
+- **Localize from a tag** (owner 2026-12-09: "kalau diklik aja lokalisasi by tag baru jalan,
+  bukan terus-terusan"): a button **Lokalisasi tag** sends `localize` (no args): the robot
+  localizes once from the most precise known tag in view and answers ok, or refuses with the
+  reason (e.g. `no usable tag: none of [...] in view`): show it as is. Offer it while
+  `tags_seen` is not empty.
+- **Tag localization mode** (Settings): **Manual** (the S10's default) or **Auto**, sent as
+  `tag_localization {"mode": "manual"}` / `{"mode": "auto"}`. Manual: tags localize the robot
+  only on the button. Auto: any tag in view localizes and corrects the robot by itself. Read the
+  mode when the settings open with `tag_localization {}` (answer `data.mode`: `auto`, `manual`
+  or `mixed`); the robot keeps it across restarts.
 
 ## Commands and answers
 
@@ -205,7 +221,10 @@ tags; `x`, `y` (m, map) and `yaw` (rad) only while `surveyed`:
 }
 ```
 
-It comes with a state on a change and once a second (see "When to offer it"). It follows the
+`tags_seen: ["<name>", ...]`, in every state (10 a second) while the camera sees declared tags
+(a detection at most 1 s old): their names, as in `tags`, sorted. Absent when no tag is in view.
+
+`tags` comes with a state on a change and once a second (see "When to offer it"). It follows the
 active site: after `load_site` the list is the new site's. After `edit_tag` and `delete_tag` it
 changes at once; after `record_tag` `surveyed` turns true within 2 s (the answer's `data` has
 the pose at once).

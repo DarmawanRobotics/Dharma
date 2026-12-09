@@ -84,6 +84,11 @@ class Inputs:
         pose = result.pose2d
         return (pose.x, pose.y, pose.yaw)
 
+    def tf_age(self, frame: str) -> float | None:
+        """Return the age in s of the newest transform base <- frame (a tag), None without one."""
+        result = self._node.tf.lookup(self._frames.base, frame)
+        return None if result is None else float(result.age)
+
     def map_pose(self, max_age: float):
         """Return (the base's Pose2D in the map frame, '') or (None, why) when not fresh."""
         tf = self._node.tf

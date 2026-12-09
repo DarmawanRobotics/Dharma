@@ -7,6 +7,13 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- The tags in view, by name, and tag localization on request. dharma_bridge's state carries
+  `tags_seen`, the names of the site's tags the camera sees now (their detection at most 1 s
+  old), for the app to label them by name only, never by id. The command `tag_localization
+{mode}` chooses `manual` (tags localize the robot only on `localize`, the app's button:
+  localization's `tag.auto_localize` and `tag.auto_correct` off) or `auto` (both on), kept in
+  the robot's tuning file like `field_size`; without args it answers the mode. The RViz labels
+  of `localization/tag_markers` show the tag's name too (the frame only for a tag without one).
 - Tags recorded from the app, by name. The operator enters a tag's name, marker id and size in
   DharmaController, then records it: dharma_bridge's `record_tag` declares the tag in the active
   site's `tags.json` through the site manager (`site/declare_tag`; AprilTag `tag36h11` only, TF
@@ -282,6 +289,12 @@ versions follow [SemVer](https://semver.org).
 
 ### Fixed
 
+- dharma_health: a tag out of view held health DEGRADED (speed 0.5 under `tf:*`). Its ended
+  TF edge must drop out (an optional edge may end), but the stamp estimate (the sample's clock
+  minus an age read a few ms later, the buffer's stamp rounded to 1 ms) seemed to move between
+  samples by more than the 1e-6 s allowed, so the edge read as updating and was reported
+  `front_camera_optical_frame->tag36h11:0 N s old, varying (system load?)`. A stamp now moves
+  only by more than 0.02 s.
 - dharma_localization (`dock.enabled`): the charging pile became the map origin of a site that
   only has a start point. Dharma started with the robot charging on a pile while such a site was
   loaded (mapped from its start point, a route taught, no docked pose) put the map at the pile

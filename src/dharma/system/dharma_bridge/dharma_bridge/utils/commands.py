@@ -22,6 +22,7 @@ from dharma_bridge.utils.patrol import DockPatrols
 from dharma_bridge.utils.robot import RobotCommands
 from dharma_bridge.utils.routes import Routes
 from dharma_bridge.utils.sites import Sites
+from dharma_bridge.utils.tag_mode import TagMode
 from dharma_bridge.utils.tags import TagCommands
 from dharma_interfaces.srv import SetMode
 from dharma_utils.ros import COMMAND, EVENTS
@@ -56,6 +57,8 @@ class Commands:
         self._handlers.update(self.avoidance.handlers())
         self.field_size = FieldSize(self, self._clients, node.log, cmd_cfg)
         self._handlers.update(self.field_size.handlers())
+        self.tag_mode = TagMode(self, node.log, cmd_cfg)
+        self._handlers.update(self.tag_mode.handlers())
         self.speed = navigation.SpeedWatch(
             self._clients, cmd_cfg.follower_node, drive.limits[0], cmd_cfg.call_timeout_sec
         )
@@ -150,6 +153,7 @@ class Commands:
             'recording': self.routes.recording,
             'site': self.sites.view(),
             'tags': self.tags.view(now),
+            'tags_seen': self.tags.seen(now),
             'docking': self.docking.view(now),
             'patrol': self.patrol.view(),
         }

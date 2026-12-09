@@ -20,6 +20,7 @@ from dharma_bridge.core.tags import (
     stored_tags,
     tag_entry,
     tag_view,
+    tags_seen,
 )
 from dharma_bridge.utils.clients import Chain, Clients, Step
 from dharma_bridge.utils.site_jobs import HOLD_TAGS
@@ -27,6 +28,8 @@ from dharma_interfaces.msg import SiteTags
 from dharma_interfaces.srv import RecordTag, SetTag
 from dharma_utils.io import tag_catalog as catalog
 from dharma_utils.ros import LATCHED
+
+SEEN_EVERY_SEC = 0.25  # the tags in view are looked up (one TF lookup per tag) this often
 
 DECLARE, EDIT, DELETE = 'site/declare_tag', 'site/edit_tag', 'site/delete_tag'
 RECORD = 'localization/record_tag'
@@ -82,6 +85,7 @@ class TagCommands:
         self._tags: tuple | None = None  # TagView of every tag of site/tags; None: not heard
         self._tags_site = ''  # the site site/tags named
         self._repeat, self._sent = 0, -1e9  # states that still carry a change; when last sent
+        self._seen, self._seen_at = (), -1e9  # the tags in view, looked up every SEEN_EVERY_SEC
         node.create_subscription(SiteTags, 'site/tags', node.guarded(self._on_tags), LATCHED)
 
     def handlers(self) -> dict:
@@ -96,6 +100,12 @@ class TagCommands:
     def tags(self) -> tuple | None:
         """The tags of site/tags (None before it is heard)."""
         return self._tags
+
+    def seen(self, now: float) -> tuple:
+        """Return the names of the tags the camera sees now (their TF fresh), cached briefly."""
+        if now - self._seen_at >= SEEN_EVERY_SEC:
+            self._seen, self._seen_at = tags_seen(self._tags, self._inputs.tf_age), now
+        return self._seen
 
     def view(self, now: float) -> tuple | None:
         """Return the tags for the next state message, or None: the state leaves them out."""

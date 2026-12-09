@@ -112,7 +112,8 @@ def write_tuning(path: str, data: dict):
     try:
         with os.fdopen(fd, 'w', encoding='utf-8') as f:
             f.write(
-                "# Tuned on the robot (the app's field_size): read by dharma_bringup at start.\n"
+                "# Tuned on the robot (the app's field_size, tag_localization): read by"
+                ' dharma_bringup at start.\n'
             )
             yaml.safe_dump(data, f, default_flow_style=False, sort_keys=False)
         os.chmod(temp, 0o644)
