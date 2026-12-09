@@ -28,7 +28,10 @@ def make(name, config=None, limits=LIMITS):
 
 
 def test_every_builtin_is_registered():
-    assert CONTROLLERS.names() == ['holonomic', 'lqr', 'mppi', 'pid', 'pure_pursuit', 'stanley']
+    # other packages of the workspace add theirs (dharma_neupan: neupan)
+    names = CONTROLLERS.names()
+    own = [n for n in names if CONTROLLERS.get(n).__module__.startswith('dharma_navigation.')]
+    assert own == ['holonomic', 'lqr', 'mppi', 'pid', 'pure_pursuit', 'stanley']
 
 
 @pytest.mark.parametrize('name', ['holonomic', 'lqr', 'mppi', 'pid', 'pure_pursuit', 'stanley'])

@@ -31,7 +31,8 @@ On purpose. The operator source must re-arm with neutral commands, and the follo
 **Can I use another controller or avoidance algorithm?**
 Yes, without forking: six controllers and four avoidance policies are built in, and an outside
 package registers its own through the `dharma.controllers` or `dharma.avoidance` entry point groups. See
-[Navigation](Navigation.md) and the manual's development chapter.
+[Navigation](Navigation.md) and the manual's development chapter. `dharma_neupan` adds NeuPAN this
+way (`neupan`, optional: NeuPAN is installed with pip).
 
 **Can I use Nav2 instead?**
 Dharma does not use Nav2. Its follower publishes `control/nav_cmd_vel`; any planner or

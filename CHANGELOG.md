@@ -7,6 +7,17 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- `dharma_neupan` (`src/dharma/navigation`): NeuPAN, a neural proximal MPC on the raw obstacle
+  points, as the path controller `neupan` of the follower for omni robots, first the DEEP
+  Robotics Lynx S10 Pro (its DUNE model is packaged). It drives the route around the safety
+  scan's points itself (a free lane beside the route as NeuPAN's initial path, never backing off
+  along the route, held when a solve fails or is late), plans for the app's controller plan
+  stream and reports `{solve_ms, min_distance, ok}` as the bridge state's `neupan`. NeuPAN
+  (GPL-3.0), PyTorch and cvxpy stay optional and outside the repository: a robot installs them
+  with pip (the package README has the S10 recipe), rosdep and CI do not; without them `neupan`
+  is not offered. The package is Apache-2.0 as the rest of Dharma; a robot image that ships
+  NeuPAN with Dharma is a combined work under the GPL-3.0 (README, License). Its parameters are
+  in the manual's reference.
 - FAST-LIO for a LiDAR that is not a Livox, such as the two RoboSense Airy of the DEEP Robotics
   Lynx S10. `external.repos` pins FAST_LIO at `dc16a04` of the DarmawanRobotics fork (on branch
   `feat/robosense-airy` of the open pull request #1 into its branch `dharma`): a RoboSense input
@@ -24,9 +35,9 @@ versions follow [SemVer](https://semver.org).
   capability (the S10 Pro's: `cap_sys_nice=ep`) runs in secure-execution mode, its loader removes
   `LD_LIBRARY_PATH` from the environment, and a ROS program started by `taskset -c` does not find
   its libraries (dharma_bridge's README, Troubleshooting).
-- Path controllers of other packages can drive straight off the scan points (for the GPL-3.0
-  `dharma_neupan` wrapper of NeuPAN, kept outside this repository): dharma_navigation's
-  controller hooks (`avoids`, `unavailable()`, `planned`, `status`), the follower's
+- Path controllers of other packages can drive straight off the scan points (such as
+  `dharma_neupan`, above): dharma_navigation's controller hooks (`avoids`, `unavailable()`,
+  `planned`, `status`), the follower's
   `navigation/controller` and `navigation/controller_plan`; dharma_bridge's `controllers`,
   `controller` and the controller's status in the welcome and state, the `set_controller {name}`
   command (refused while a route runs) and the controller plan stream `M_NP_NA_1` (type 7).

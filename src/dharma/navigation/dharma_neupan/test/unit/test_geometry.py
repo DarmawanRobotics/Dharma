@@ -1,0 +1,67 @@
+"""Point selection and velocity limits (no NeuPAN needed)."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pytest
+
+from dharma_neupan.geometry import (
+    body_distance,
+    body_vertices,
+    choose_lane,
+    free_lanes,
+    limit_velocity,
+    reachable,
+    select_points,
+    to_body,
+    to_world,
+)
+
+BODY = (0.42, 0.42, 0.23)
+
+
+def test_body_distance():
+    points = np.array([[0.0, 0.0], [1.42, 0.0], [0.0, -0.53], [0.52, 0.33], [-0.5, 0.0]])
+    assert np.allclose(body_distance(points, *BODY), [0.0, 1.0, 0.3, math.hypot(0.1, 0.1), 0.08])
+
+
+def test_vertices_ccw_like_neupan():
+    v = body_vertices(*BODY)
+    assert v.shape == (2, 4)
+    assert np.allclose(v[:, 0], [-0.42, -0.23]) and np.allclose(v[:, 2], [0.42, 0.23])
+
+
+def test_select_keeps_the_nearest_one_per_cell_in_range():
+    points = np.array(
+        [[0.0, 0.0], [0.5, 0.0], [0.51, 0.001], [3.0, 0.0], [9.0, 0.0], [np.nan, 1.0], [0.0, 0.4]]
+    )
+    chosen = select_points(points, 5.0, 0.05, 10, BODY)
+    assert chosen.tolist() == [[0.5, 0.0], [0.0, 0.4], [3.0, 0.0]]
+    assert select_points(points, 5.0, 0.05, 1, BODY).tolist() == [[0.5, 0.0]]
+    assert select_points(np.zeros((0, 2)), 5.0, 0.05, 10, BODY).shape == (0, 2)
+
+
+def test_frames():
+    world = to_world(np.array([[1.0, 0.0]]), 2.0, 3.0, math.pi / 2)
+    assert np.allclose(world, [[2.0, 4.0]])
+    assert np.allclose(to_body(0.0, 1.0, math.pi / 2), (1.0, 0.0))
+
+
+def test_limit_keeps_the_direction():
+    vx, vy = limit_velocity(0.3, 0.6, 1.0, 0.4, 1.0)
+    assert math.isclose(vy, 0.4) and math.isclose(vx, 0.2)
+    vx, vy = limit_velocity(0.6, 0.0, 1.0, 0.4, 0.4)
+    assert math.isclose(vx, 0.4) and vy == 0.0
+
+
+def test_a_lane_beside_a_box_is_free_and_reachable():
+    beside = np.array([-0.6, -0.2, -0.3, 0.6])  # the walls of a 1.2 m corridor, a box
+    free = free_lanes(beside, 0.23, 0.05, 0.5)
+    assert np.allclose(free, [0.1, 0.15, 0.2, 0.25, 0.3])  # 0.28 from a point at least
+    assert choose_lane(free, previous=0.0, here=0.0) == pytest.approx(0.1)
+    assert choose_lane(free, previous=0.25, here=0.1) == 0.25  # keeps its lane
+    wall = np.array([0.6])
+    assert np.allclose(reachable(np.array([0.2, 0.9]), 0.0, wall, 0.23, 0.0), [0.2])
+    assert choose_lane(np.array([]), 0.0, 0.0) is None

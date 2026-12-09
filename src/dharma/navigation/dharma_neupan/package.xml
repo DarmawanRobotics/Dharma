@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>dharma_neupan</name>
+  <version>0.4.0</version>
+  <description>NeuPAN (neural proximal MPC on raw obstacle points) as the path controller 'neupan' of Dharma's path follower, for omni robots. NeuPAN, PyTorch and cvxpy are optional and installed with pip: without them the controller is not offered.</description>
+  <maintainer email="darmawandeveloper@gmail.com">Agus Darmawan</maintainer>
+  <license>Apache-2.0</license>
+  <url type="repository">https://github.com/DarmawanRobotics/Dharma</url>
+
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>dharma_navigation</exec_depend>
+  <exec_depend>dharma_utils</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+    <undeclared_import module="neupan">optional (GPL-3.0, not part of Dharma), rosdep has no key for it: pip install --no-deps -e of a NeuPAN clone, see the README (Install)</undeclared_import>
+    <undeclared_import module="torch">optional (NeuPAN), rosdep has no key for the CPU wheel: pip install torch from download.pytorch.org, see the README (Install)</undeclared_import>
+  </export>
+</package>

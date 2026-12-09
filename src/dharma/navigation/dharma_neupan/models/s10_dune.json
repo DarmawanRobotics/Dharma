@@ -1,0 +1,15 @@
+{
+  "robot": "DEEP Robotics Lynx S10 Pro (dharma_robots s10)",
+  "front": 0.42,
+  "rear": 0.42,
+  "half_width": 0.23,
+  "length": 0.84,
+  "width": 0.46,
+  "kinematics": "omni",
+  "trained_with": "tools/train_dune.py tools/s10_dune_train.yaml (batch_size 128, epoch 1000, lr 1e-4 halved every 400 epochs), CPU, OMP_NUM_THREADS=12",
+  "checkpoint": "model_500.pth: the run stopped at about epoch 520 (torch DataLoader error, see README); 6.4 min",
+  "data_size": 100000,
+  "data_range": [-6, -6, 6, 6],
+  "validate_distance_loss": 9.1e-07,
+  "validate_mu_loss": 1.52e-05
+}

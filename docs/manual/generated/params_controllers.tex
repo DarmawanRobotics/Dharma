@@ -40,5 +40,36 @@ Parameter & Default & Unit & Range & Description \\
 \code{mppi.obstacle_weight} & 5 &  & 0..1000 & cost per m of intrusion \\
 \code{mppi.clearance} & 0.5 & m & 0..5 & rollouts closer to an obstacle pay for it \\
 \code{mppi.seed}$^\dagger$ & 0 &  & 0.. & random seed (reproducible) \\
+\multicolumn{5}{@{}l}{\textbf{path\_\allowbreak{}follower\_\allowbreak{}node: neupan (dharma\_\allowbreak{}neupan)}} \\
+\code{neupan.dune_checkpoint} & \code{""} &  &  & DUNE model (.pth) for robot.footprint; empty: the packaged S10 model \\
+\code{neupan.receding} & 10 &  & 2..50 & MPC steps \\
+\code{neupan.step_time} & 0.1 & s & 0.02..1 & MPC step \\
+\code{neupan.solve_period} & 0.1 & s & 0..1 & NeuPAN solves at most this often (0: every tick) \\
+\code{neupan.iter_num} & 2 &  & 1..10 & proximal iterations per solve \\
+\code{neupan.iter_threshold} & 0.1 &  & 0..10 & stop iterating below this change \\
+\code{neupan.dune_max_num} & 100 &  & 1..1000 & obstacle points into DUNE, nearest \\
+\code{neupan.nrmp_max_num} & 10 &  & 1..100 & obstacle points per step in the MPC \\
+\code{neupan.q_s} & 1 &  & 0..100 & weight of the route (state cost) \\
+\code{neupan.p_u} & 1 &  & 0..100 & weight of the reference speed \\
+\code{neupan.eta} & 1 &  & 0..1000 & weight of the clearance slack \\
+\code{neupan.d_max} & 0.25 & m & 0..5 & clearance it aims for \\
+\code{neupan.d_min} & 0.05 & m & 0..5 & clearance it keeps at least \\
+\code{neupan.ro_obs} & 400 &  & 1..100000 & penalty of a collision constraint \\
+\code{neupan.bk} & 0.1 &  & 0..10 & proximal coefficient \\
+\code{neupan.collision_threshold} & 0.05 & m & 0..1 & a point this close to the body: NeuPAN holds \\
+\code{neupan.range_m} & 5 & m & 0.5..30 & obstacle points this close \\
+\code{neupan.voxel_m} & 0.05 & m & 0..1 & one point per cell (0: all) \\
+\code{neupan.unseen} & true &  &  & directions without scan data count as obstacles \\
+\code{neupan.path_window} & 6 & m & 0.5..50 & route ahead given to NeuPAN as its initial path \\
+\code{neupan.path_spacing} & 0.1 & m & 0.02..1 & initial path spacing \\
+\code{neupan.lane_lookahead} & 2.5 & m & 0..20 & a lane beside the route must be free this far \\
+\code{neupan.lane_margin} & 0.05 & m & 0..1 & gap of a free lane to every point beside the body \\
+\code{neupan.max_lane_offset} & 1 & m & 0..5 & the initial path moves this far beside the route \\
+\code{neupan.heading_lookahead} & 0.6 & m & 0.1..5 & the heading follows the route this far ahead \\
+\code{neupan.kp_yaw} & 1.5 & 1/\allowbreak{}s & 0..10 & yaw rate per rad of error \\
+\code{neupan.max_reverse_speed} & 0 & m/\allowbreak{}s & 0..1 & backward along the route at most this fast \\
+\code{neupan.max_solve_ms} & 250 & ms & 1..5000 & a slower solve holds the robot (ok false) \\
+\code{neupan.threads} & 2 &  & 1..16 & torch threads \\
+\code{neupan.own_avoidance} & true &  &  & it passes obstacles itself; false: the follower's avoidance\_\allowbreak{}mode runs too \\
 \end{longtable}
 \end{small}

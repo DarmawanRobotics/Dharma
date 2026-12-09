@@ -9,6 +9,9 @@ __pycache__/
 # third-party checkouts (vcs import < external.repos, scripts/dev.sh import)
 /src/external/
 
+# NeuPAN's DUNE training output (dharma_neupan README, DUNE model)
+/src/dharma/navigation/dharma_neupan/tools/model/
+
 # local settings
 .env
 *.swp

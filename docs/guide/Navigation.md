@@ -223,3 +223,11 @@ any phase ─► failed (an e-stop, a step that fails) | cancelled (nav_stop, do
 its parameters under `<name>.*`; the controller can be switched at runtime. An outside package adds
 its own through the `dharma.controllers` entry point group (the manual's development chapter has a
 complete example package).
+
+`neupan` ([dharma_neupan](../../src/dharma/navigation/dharma_neupan/README.md), omni robots) is
+NeuPAN, a neural proximal MPC that drives the route around the safety scan's points itself (by
+default no path shift while it drives), with a DUNE model trained for the robot's body (the
+S10's is packaged). It is a controller plugin of its own package, offered only where NeuPAN,
+PyTorch and cvxpy are installed with pip (not rosdep; NeuPAN is GPL-3.0, see the package
+README); the app switches to it with `set_controller` while no route runs. The protective field
+and the guard check its commands as any controller's.

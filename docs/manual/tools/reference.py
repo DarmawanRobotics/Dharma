@@ -28,6 +28,7 @@ PACKAGES = [
     'dharma_perception',
     'dharma_mapping',
     'dharma_navigation',
+    'dharma_neupan',
     'dharma_control',
     'dharma_health',
     'dharma_sim',
@@ -82,6 +83,14 @@ TABLES = {
             ('stanley', 'stanley', 'StanleyConfig'),
             ('mppi', 'mppi', 'MppiConfig'),
         ]
+    ]
+    + [  # a plugin of its own package (NeuPAN is optional, the configuration is not)
+        (
+            'path_follower_node: neupan (dharma_neupan)',
+            'dharma_neupan.config',
+            'NeuPANConfig',
+            'neupan.',
+        )
     ],
     'control': [
         ('control_mux_node', 'dharma_control.core.config', 'MuxConfig', ''),

@@ -175,4 +175,8 @@ the CI of dharma_robots with `scripts/check_robot.py` (structural there: no ROS,
   Conventions for code, commits and releases: [CONTRIBUTING.md](CONTRIBUTING.md); changes:
   [CHANGELOG.md](CHANGELOG.md).
 
-Dharma is released under the [Apache License 2.0](LICENSE).
+Dharma is released under the [Apache License 2.0](LICENSE). The optional NeuPAN controller
+([dharma_neupan](src/dharma/navigation/dharma_neupan/README.md#license)) runs NeuPAN, which is
+GPL-3.0, not part of this repository and installed separately with pip; a robot image that ships
+NeuPAN together with Dharma is a combined work under the terms of the GPL-3.0. Dharma's source
+stays Apache-2.0.
