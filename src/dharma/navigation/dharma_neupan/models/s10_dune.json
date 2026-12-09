@@ -10,6 +10,6 @@
   "checkpoint": "model_500.pth: the run stopped at about epoch 520 (torch DataLoader error, see README); 6.4 min",
   "data_size": 100000,
   "data_range": [-6, -6, 6, 6],
-  "validate_distance_loss": 9.1e-07,
-  "validate_mu_loss": 1.52e-05
+  "validate_distance_loss": 9.1e-7,
+  "validate_mu_loss": 1.52e-5
 }

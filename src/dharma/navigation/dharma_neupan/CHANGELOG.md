@@ -22,3 +22,7 @@ follow [SemVer](https://semver.org).
   the controller available, without them it is not offered and `controller: neupan` is refused
   with the reason. Released under Apache-2.0 as the rest of Dharma; NeuPAN is never copied
   into it (README, License).
+
+## [0.4.0] - 2026-12-08
+
+Not part of this release: the package came after it, at the version of the stack.
