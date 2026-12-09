@@ -50,6 +50,8 @@ versions follow [SemVer](https://semver.org).
   `field.remote_degraded_speed`, obstacles it sees still limit it with `field.in_remote`, and
   health's speed scale applies to AUTO only. `field.remote_unseen_hold: true` brings back the
   hold toward unseen sectors (S9), `health_in_remote: true` the health scale in REMOTE.
+- `field.remote_degraded_speed` goes up to 10 m/s: above the robot's fastest point it caps nothing
+  (REMOTE at full speed through a blind scan).
 - control_mux_node reads `perception/safety_scan` with `SENSOR_LATEST` (a queue of one, was
   five): after a busy moment the field is checked against the newest scan, not an older one.
 
