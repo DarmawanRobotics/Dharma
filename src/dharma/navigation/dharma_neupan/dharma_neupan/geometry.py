@@ -79,13 +79,19 @@ def limit_velocity(
     return vx * scale, vy * scale
 
 
-def limit_along(vx: float, vy: float, heading: float, max_along: float) -> tuple[float, float]:
-    """Scale a map-frame velocity, direction kept, to at most max_along along heading."""
-    along = vx * math.cos(heading) + vy * math.sin(heading)
-    if along <= max_along:
-        return vx, vy
-    scale = max(max_along, 0.0) / along
-    return vx * scale, vy * scale
+def limit_route(
+    vx: float, vy: float, heading: float, max_along: float, max_across: float
+) -> tuple[float, float]:
+    """Cap a map-frame velocity to max_along along heading, then its part across to max_across."""
+    # faster along than allowed: scaled, direction kept (the same path, slower); across: capped
+    # on its own, the part along kept (a swerve the robot cannot strafe does not slow it down)
+    c, s = math.cos(heading), math.sin(heading)
+    along, across = vx * c + vy * s, -vx * s + vy * c
+    if along > max_along:
+        scale = max(max_along, 0.0) / along
+        along, across = along * scale, across * scale
+    across = max(-max_across, min(max_across, across))
+    return along * c - across * s, along * s + across * c
 
 
 def plan_at(plan: np.ndarray, step: float, t: float) -> tuple[np.ndarray, np.ndarray]:

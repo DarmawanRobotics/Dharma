@@ -12,11 +12,14 @@ versions follow [SemVer](https://semver.org).
   Robotics Lynx S10 Pro (its DUNE model is packaged). It drives the route around the safety
   scan's points itself (a free lane beside the route as NeuPAN's initial path, never backing off
   along the route, held when a solve fails or is late), drives along NeuPAN's plan between
-  solves too (its velocity at that moment plus `neupan.plan_gain` per metre off it), caps only
-  its speed along the route to the follower's (a swerve onto the lane comes on top), plans for
-  the app's controller plan stream and reports `{solve_ms, min_distance, ok, lane}` as the
-  bridge state's `neupan`. The follower counts off path from its lane, so passing an obstacle
-  0.6 m or more beside the route no longer slows it to `speed.min_speed`. NeuPAN
+  solves too (its velocity at that moment plus `neupan.plan_gain` per metre off it), caps its
+  speed along the route to the follower's and the part across it on its own to the robot's
+  `max_vy` (on the S10 a swerve at 0.8 m/s cruise keeps 0.62 m/s forward, 0.38 when the whole
+  velocity was scaled into `max_vy`), solves anew after a pause or hold, plans for the app's
+  controller plan stream and reports `{solve_ms, min_distance, ok, lane}` as the bridge state's
+  `neupan`. The follower counts off path and progress from its lane once the robot comes near
+  it (at most `path_shift.max_lead` ahead), so passing an obstacle 0.6 m or more beside the
+  route no longer slows it to `speed.min_speed`, nor does the swerve onto the lane. NeuPAN
   (GPL-3.0), PyTorch and cvxpy stay optional and outside the repository: a robot installs them
   with pip (the package README has the S10 recipe), rosdep and CI do not; without them `neupan`
   is not offered. The package is Apache-2.0 as the rest of Dharma; a robot image that ships
@@ -174,7 +177,8 @@ versions follow [SemVer](https://semver.org).
 
 - Path shift slides out of the way at the slide speed: while an obstacle ahead limits the
   forward speed below the route's, the robot slides toward its committed offset at up to
-  `path_shift.offset_rate` and goes on along the route at the limited speed. Before, the
+  `path_shift.offset_rate` and goes on along the route at the limited speed, never faster than
+  the controller drives along its line (holonomic: at most `lookahead` m/s). Before, the
   holonomic controller's carrot at that limited speed moved it sideways at a few cm/s as it came
   up to a person on the route (S10 sim: 0.17 m beside the route 3 s after a person stepped in
   1 m ahead, then a detour; now 0.5 m and past without one), and the legged S10 seemed unable to

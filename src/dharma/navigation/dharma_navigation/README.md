@@ -109,8 +109,13 @@ controller from another package may use these hooks:
 - `status`: a small dict of JSON values (numbers, text, booleans, None) or None, published in
   `navigation/controller`; the bridge reports it under the controller's name.
 - `lane` (m, +left, default 0): the line beside the route a controller that `avoids` drives on
-  (`neupan`: its lane). The follower's off-path checks and progress count from it, as from path
-  shift's offset, so a controller passing an obstacle on its lane is not slowed as off path.
+  (`neupan`: its lane). The follower's off-path checks and progress count from it as from path
+  shift's committed offset: never more than `path_shift.max_lead` ahead of the robot, so a
+  controller passing an obstacle on its lane is not slowed as off path, and a lane that jumps
+  (0 to 1 m, or across) neither slows the swerve onto it nor makes the progress skip a corner.
+- `idle(seconds)` (default: nothing): the follower did not drive it for that long (a pause,
+  REMOTE, a hold, another phase), told on the first tick it drives it again. `neupan` moves its
+  clock on, so it solves anew instead of driving its plan from before the gap.
 
 The `avoidance_mode` of the follower is a plugin too: subclass `AvoidanceMode`
 (`core/avoidance_modes/base.py`, with a `Config` dataclass if it has parameters) and register it
@@ -206,10 +211,11 @@ follower starts over on a new route from where the robot is.
   reached its offset), the robot still **slides sideways** toward the committed offset; the
   motion guard checks that slide on the 360° scan. While an obstacle ahead only limits the
   forward speed below the route's, it slides toward the offset at the slide speed (up to
-  `path_shift.offset_rate`) and goes on along the route at the limited speed: the slide is no
-  longer scaled down with the forward speed (it slid at a few cm/s toward a person ahead, so a
-  legged robot seemed to stand in front of them, and then detoured). Near a stop point it stays
-  on the route and waits for an obstacle instead of passing it.
+  `path_shift.offset_rate`) and goes on along the route at the limited speed, never faster
+  than the controller drives along its line (holonomic: `lookahead` m/s at most): the slide is
+  no longer scaled down with the forward speed (it slid at a few cm/s toward a person ahead, so
+  a legged robot seemed to stand in front of them, and then detoured). Near a stop point it
+  stays on the route and waits for an obstacle instead of passing it.
 - **Passing parallel** (path shift): something beside the body (a person, a bench, the wall of
   a corridor) only holds the robot when it touches the body: driving on parallel never comes
   closer, which the motion guard and the protective field allow too. With no offset that has

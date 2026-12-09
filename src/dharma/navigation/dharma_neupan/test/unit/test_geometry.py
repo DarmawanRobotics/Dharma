@@ -12,7 +12,7 @@ from dharma_neupan.geometry import (
     body_vertices,
     choose_lane,
     free_lanes,
-    limit_along,
+    limit_route,
     limit_velocity,
     plan_at,
     reachable,
@@ -76,7 +76,12 @@ def test_the_plan_at_a_time_and_the_cap_along_the_route():
     velocity, position = plan_at(plan, 0.1, 0.3)  # past its end: on with the last step
     assert velocity == pytest.approx([2.0, 1.0]) and position == pytest.approx([0.5, 0.2])
     assert plan_at(plan, 0.1, 0.0)[0] == pytest.approx([1.0, 0.0])
-    assert limit_along(0.8, 0.4, 0.0, 0.4) == pytest.approx((0.4, 0.2))
-    assert limit_along(0.2, 0.4, 0.0, 0.4) == (0.2, 0.4), 'sideways is not capped here'
-    assert limit_along(-0.2, 0.1, 0.0, 0.4) == (-0.2, 0.1)
-    assert limit_along(0.0, 0.8, math.pi / 2, 0.4) == pytest.approx((0.0, 0.4))
+    inf = math.inf
+    assert limit_route(0.8, 0.4, 0.0, 0.4, inf) == pytest.approx((0.4, 0.2)), 'direction kept'
+    assert limit_route(0.2, 0.4, 0.0, 0.4, inf) == pytest.approx((0.2, 0.4))
+    assert limit_route(-0.2, 0.1, 0.0, 0.4, inf) == pytest.approx((-0.2, 0.1))
+    assert limit_route(0.0, 0.8, math.pi / 2, 0.4, inf) == pytest.approx((0.0, 0.4))
+    # across on its own, the part along kept: the S10's swerve at 0.8 m/s cruise (max_vy 0.4)
+    assert limit_route(0.62, 0.66, 0.0, 0.8, 0.4) == pytest.approx((0.62, 0.4))
+    assert limit_route(0.66, -0.62, math.pi / 2, 0.8, 0.4) == pytest.approx((0.4, -0.62))
+    assert limit_route(1.0, 1.0, 0.0, 0.5, 0.4) == pytest.approx((0.5, 0.4))

@@ -58,8 +58,8 @@ def planner(monkeypatch):
     return fake
 
 
-def tick(controller, x=0.0, yaw=0.0, speed=0.4, dt=0.1, points=None):
-    pose = Pose2D(x, 0.0, yaw)
+def tick(controller, x=0.0, yaw=0.0, speed=0.4, dt=0.1, points=None, y=0.0):
+    pose = Pose2D(x, y, yaw)
     points = np.zeros((0, 2)) if points is None else np.asarray(points, dtype=float)
     request = TrackRequest(straight_route(8.0), x, pose, speed, dt, 0.0, obstacles=points)
     return controller.update(request)
@@ -121,13 +121,17 @@ def test_it_drives_the_planned_velocity_in_the_body_frame(planner):
 def test_the_follower_speed_caps_only_the_part_along_the_route(planner):
     """A swerve comes on top of the speed: capping the total shrank it (field 2026-12-09)."""
     controller = NeuPANController(NeuPANConfig(), S10)
-    planner.velocity = (0.4, 0.5)  # onto a lane on the left at the follower's 0.4 m/s
-    command = tick(controller)
-    assert command.vy == pytest.approx(S10.max_vy), "the robot's sideways limit only"
-    assert command.vx == pytest.approx(0.4 * S10.max_vy / 0.5)
+    planner.velocity = (0.62, 0.66)  # onto a lane on the left at the follower's 0.8 m/s
+    command = tick(controller, speed=0.8)
+    assert command.vy == pytest.approx(S10.max_vy), "the robot's sideways limit, on its own"
+    assert command.vx == pytest.approx(0.62), 'the forward part kept (0.38 when scaled with it)'
     planner.velocity = (0.8, 0.1)  # faster than the follower along the route
     command = tick(controller, dt=0.2)
-    assert (command.vx, command.vy) == pytest.approx((0.4, 0.05))
+    assert (command.vx, command.vy) == pytest.approx((0.4, 0.05)), 'scaled: the same path'
+    planner.velocity = (0.62, 0.66)
+    command = tick(controller, yaw=math.pi / 2, speed=0.8, dt=0.2)  # the body across the route
+    assert command.vy == pytest.approx(-S10.max_vy), 'in the body frame: within its limits'
+    assert command.vx / command.vy == pytest.approx(0.4 / -0.62), 'there direction kept'
 
 
 def test_between_solves_it_drives_the_plan_and_is_pulled_back_onto_it(planner):
@@ -142,6 +146,20 @@ def test_between_solves_it_drives_the_plan_and_is_pulled_back_onto_it(planner):
     tick(controller, dt=0.1)
     command = tick(controller, dt=0.1)
     assert (command.vx, command.vy) == pytest.approx((0.3, 0.1)), "the plan's velocity only"
+
+
+def test_after_a_pause_it_solves_anew_not_back_toward_the_old_plan(planner):
+    """Its clock stood still while not driven: the old plan pulled the robot back sideways."""
+    controller = NeuPANController(NeuPANConfig(solve_period=0.2), S10)
+    planner.velocity = (0.8, 0.0)
+    tick(controller, x=2.0, speed=0.8)  # solves at (2, 0)
+    controller.idle(3.0)  # paused; moved 0.6 m to the right meanwhile (REMOTE)
+    command = tick(controller, x=2.0, y=-0.6, speed=0.8, dt=0.05)
+    assert len(planner.points) == 2, 'a new solve'
+    assert (command.vx, command.vy) == pytest.approx((0.8, 0.0))
+    controller.idle(0.05)  # one tick held: the plan goes on at its time, no solve
+    tick(controller, x=2.1, y=-0.6, speed=0.8, dt=0.05)
+    assert len(planner.points) == 2
 
 
 def test_it_never_backs_off_along_the_route(planner):

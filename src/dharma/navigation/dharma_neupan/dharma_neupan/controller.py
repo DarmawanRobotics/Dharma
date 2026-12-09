@@ -4,8 +4,9 @@
 # problem with one collision constraint per obstacle point, the distances coming from a small
 # network (DUNE) trained for the robot's body. Here it runs as an omni robot: it plans map-frame
 # poses, this wrapper drives along them (between solves too), caps the speed along the route to
-# the follower's, turns it into the body frame within the robot's limits and steers the heading
-# along the route itself (NeuPAN's omni model keeps the heading).
+# the follower's and the part across it to the robot's max_vy, turns it into the body frame
+# within the robot's limits and steers the heading along the route itself (NeuPAN's omni model
+# keeps the heading, and has one speed limit in every direction).
 
 from __future__ import annotations
 
@@ -26,7 +27,7 @@ from dharma_neupan.geometry import (
     body_distance,
     choose_lane,
     free_lanes,
-    limit_along,
+    limit_route,
     limit_velocity,
     plan_at,
     reachable,
@@ -97,13 +98,21 @@ class NeuPANController(PathController):
             if no_retreat(*planned, heading, cfg.max_reverse_speed) != planned:
                 self.forward_start(heading)  # it planned to back off: start it forward again
         vxw, vyw = no_retreat(*self.track(pose), heading, cfg.max_reverse_speed)
-        # the follower's speed holds along the route only: a sideways swerve onto the lane or
-        # around an obstacle comes on top (capping the total shrank it, and the forward part)
-        vxw, vyw = limit_along(vxw, vyw, heading, request.speed)
-        vx, vy = to_body(vxw, vyw, pose.yaw)
+        # the follower's speed holds along the route only, and the robot's max_vy across it on
+        # its own: NeuPAN plans a swerve at up to hypot(max_vx, max_vy) in any direction, and
+        # scaling the whole velocity into max_vy cut the forward part with it (0.62 to 0.38 m/s
+        # in a 0.66 m/s swerve on the S10). The next solve starts from where the robot is
         lim = self.limits
+        vxw, vyw = limit_route(vxw, vyw, heading, request.speed, lim.max_vy)
+        vx, vy = to_body(vxw, vyw, pose.yaw)
+        # and the robot's limits, direction kept (they bite with the body off the route heading)
         vx, vy = limit_velocity(vx, vy, lim.max_vx, lim.max_vy, math.inf)
         return Command(vx, vy, wz)
+
+    def idle(self, seconds: float):
+        """Not driven for seconds (a pause, a hold): its clock runs on, a long gap solves anew."""
+        # a clock stood still would drive the plan from before the gap toward where the robot was
+        self.clock += max(seconds, 0.0)
 
     def track(self, pose) -> tuple[float, float]:
         """Return the map-frame velocity that drives the last plan from where the robot is."""

@@ -14,8 +14,9 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
   obstacles itself: no path shift, no reactive bending, `navigation/avoidance` not needed; the
   guard, supervisor and the mux's field unchanged), `unavailable()` (not offered and refused as
   `controller` when its library is missing), `planned` (map-frame poses) and `status` (small
-  JSON dict), `lane` (the line beside the route it drives: off path and progress count from
-  it). `ControllerLimits` carries the robot's accelerations and body
+  JSON dict), `lane` (the line beside the route it drives: off path and progress count from it,
+  at most `path_shift.max_lead` ahead of the robot), `idle(seconds)` (ticks without it: a
+  pause, a hold). `ControllerLimits` carries the robot's accelerations and body
   (`ControllerLimits.of(robot, period)`), `TrackRequest.unseen` the points of directions without
   scan data. The follower publishes `navigation/controller` (JSON, latched: controllers offered,
   the active one, its status, `path_shift: {active, offset, target, limit}`: whether path shift
@@ -46,10 +47,10 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
 
 - Path shift: while an obstacle ahead limits the forward speed below the route's, the robot
   slides toward its committed offset at the slide speed (up to `path_shift.offset_rate`) and goes
-  on along the route at the limited speed (`PathShift.update(speed=...)`, the tracker's
-  `slide_command(along=...)`). Before, the slide waited for a held forward motion, and the
-  holonomic carrot at the limited speed moved the robot sideways at a few cm/s toward a person
-  on the route, then detoured.
+  on along the route at the limited speed, at most the controller's own along its line
+  (`PathShift.update(speed=...)`, the tracker's `slide_command(along=...)`). Before, the slide
+  waited for a held forward motion, and the holonomic carrot at the limited speed moved the
+  robot sideways at a few cm/s toward a person on the route, then detoured.
 - Charging-point docking knows `line_charging`, the Driver Contract's word for charging by cable
   (s10_ros2 reports the S10's `Charge` 6 with it, no longer as `charging`): `docking/dock`
   refuses with `the robot charges by cable (charge_state line_charging): unplug it first`, the

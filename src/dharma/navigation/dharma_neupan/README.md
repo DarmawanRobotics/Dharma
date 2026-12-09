@@ -49,21 +49,32 @@ controller
   `plan_gain` (1/s) per metre the robot is off the planned position, so a slow solve (0.2 s
   apart on the S10) no longer leaves it on the first step's velocity, drifting off the plan. It
   turns this into the body frame; wz turns the body along the route;
-- never backs off along the route (`max_reverse_speed` 0), caps only the speed **along the
-  route** to the follower's (0 when the follower holds) and vx, vy to the robot. A swerve onto
-  its lane or around an obstacle comes on top: capping the total speed shrank the swerve and its
-  forward part (a plan of 0.62 m/s along and 0.66 m/s sideways at 0.8 m/s cruise became 0.55
-  and 0.59, at 0.4 m/s 0.23 and 0.50 became 0.17 and 0.36);
+- never backs off along the route (`max_reverse_speed` 0), caps the speed **along the route**
+  to the follower's (0 when the follower holds; a faster plan is scaled: the same path, slower)
+  and the part **across** it on its own to the robot's `max_vy`, the part along kept; then vx,
+  vy to the robot. NeuPAN's omni model has one speed limit in every direction
+  (`hypot(max_vx, max_vy)`), so it plans swerves faster than the robot strafes, and scaling the
+  whole velocity into the limits cut the forward part with the swerve. On the S10 (`max_vy`
+  0.4) a plan of 0.62 m/s along and 0.66 m/s across at 0.8 m/s cruise drove 0.38 and 0.40, now
+  0.62 and 0.40; at 0.4 m/s, 0.23 and 0.50 drove 0.17 and 0.36, now 0.23 and 0.40. The robot
+  then swerves flatter than planned: the next solve starts from where it is, and the guard and
+  the field check the command;
+- keeps its clock running while the follower does not drive it (a pause, REMOTE, a hold: the
+  `idle` hook), so after a gap longer than `solve_period` it solves anew instead of driving the
+  plan from before the gap toward where the robot was then;
 - holds (0, 0) and reports `ok: false` when NeuPAN fails, returns values that are not finite,
   stops itself (closer than `collision_threshold`) or solves slower than `max_solve_ms`.
 
 It uses the follower's controller hooks: `planned` (NeuPAN's states in the map frame, on
 `navigation/controller_plan` and the bridge's controller plan stream), `status`
 `{solve_ms, min_distance, ok, lane}` (in `navigation/controller`, the bridge state's `neupan`;
-`lane`: m, +left of the route) and `lane`: the follower counts off path from the lane, so
-passing an obstacle 0.6 m or more beside the route does not slow it to `speed.min_speed` (and
-beyond 1.5 m stop it as off path). The protective field of `control_mux_node` and the
-follower's guard check its commands as any other controller's.
+`lane`: m, +left of the route), `lane` and `idle`. The follower counts off path and progress
+from the lane once the robot comes near it (at most `path_shift.max_lead`, 0.25 m, ahead of the
+robot, as path shift's offset), so passing an obstacle 0.6 m or more beside the route does not
+slow it to `speed.min_speed` (and beyond 1.5 m stop it as off path), nor does the swerve onto
+the lane or back, and a lane beside a corner does not make the progress skip it. The protective
+field of `control_mux_node` and the follower's guard check its commands as any other
+controller's.
 
 With `own_avoidance: true` (default) the follower's avoidance mode (path shift) does not run
 while NeuPAN drives; `false` keeps it, and NeuPAN follows the shifted route.

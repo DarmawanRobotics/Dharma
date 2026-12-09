@@ -9,7 +9,12 @@ import pytest
 from rig import Rig, S, is_zero, person
 from sim import LOOP, OUT_AND_BACK, block, line, route_of, straight_route
 
-from dharma_navigation.core.config.follower import ApproachConfig, FollowerConfig, SafetyConfig
+from dharma_navigation.core.config.follower import (
+    ApproachConfig,
+    FollowerConfig,
+    SafetyConfig,
+    SpeedConfig,
+)
 from dharma_navigation.core.config.shift import DetourConfig
 from dharma_navigation.core.follower.state import ALLOWED, TransitionError, check_transition
 from dharma_utils.math import Pose2D
@@ -205,6 +210,20 @@ def test_a_person_stepping_in_ahead_is_slid_past_not_crept_up_to():
     assert beside >= 0.5, f'{beside:.2f} m beside the route after 3 s'
     messages = [d.report.message for d in rig.decisions[start:]]
     assert not any('detour' in m for m in messages)
+
+
+def test_sliding_past_a_person_never_drives_faster_than_the_controller():
+    """Review of #82: the slide sped the S10 up from the carrot's 0.60 to 0.69 m/s near them."""
+    config = FollowerConfig(require_localization=False, speed=SpeedConfig(cruise=0.8))
+    rig = Rig(route_of(straight_route(0.0, 14.0)), config)
+    assert rig.follower.start(rig.pose)[0]
+    rig.run(20.0, until=lambda d: rig.pose.x >= 2.0)
+    clear = rig.commands[-1].vx  # the holonomic carrot: lookahead 0.6 m ahead, 0.6 m/s
+    rig.obstacles = person(8.0, 0.0)
+    start = len(rig.commands)
+    rig.run(20.0, until=lambda d: rig.pose.x >= 8.0)
+    assert clear == pytest.approx(0.6, abs=0.01) and abs(rig.pose.y) >= 0.5
+    assert max(c.vx for c in rig.commands[start:]) <= clear + 1e-6
 
 
 def test_guard_held_shift_still_slides_past():

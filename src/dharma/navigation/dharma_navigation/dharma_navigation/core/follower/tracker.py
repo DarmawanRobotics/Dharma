@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import math
 
 import numpy as np
@@ -88,6 +88,8 @@ class Tracker:
         self.regulator = SpeedRegulator(config.regulator)
         self.corner = CornerTurn(config.approach)  # used with directions without data only
         self.mode = AVOIDANCE_MODES.create(config.avoidance_mode, robot, mode_config)
+        self.lane = 0.0  # m, +left: the controller's lane, at most path_shift.max_lead ahead
+        self.stepped_at: float | None = None  # when step() drove the controller last
 
     @property
     def shifting(self) -> bool:
@@ -109,7 +111,14 @@ class Tracker:
         """The lateral offset the robot is meant to be at (m, +left)."""
         # path shift's, or the lane of a controller that avoids itself: NeuPAN on its lane beside
         # the route is not off path
-        return self.controller.lane if self.controller.avoids else self.shift_offset
+        return self.lane if self.controller.avoids else self.shift_offset
+
+    def follow_lane(self, lateral: float):
+        """Move toward the controller's lane, at most path_shift.max_lead ahead of the robot."""
+        # NeuPAN's lane jumps (0 to max_lane_offset, or across) within one solve: counted from at
+        # once, the swerve onto it or back was off path and the progress skipped corners
+        reach = max(self.config.path_shift.max_lead, abs(self.lane - lateral))
+        self.lane = max(lateral - reach, min(lateral + reach, self.controller.lane))
 
     def restart(self, s: float):
         """Put the progress at s, back on the route, controller state cleared."""
@@ -119,11 +128,14 @@ class Tracker:
         self.corner.reset()
         self.mode.reset()
         self.controller.reset()
+        self.lane, self.stepped_at = 0.0, None
 
     def advance(self, pose: Pose2D, dt: float) -> float:
         """Advance the progress (capped per tick) and return it."""
         limits = self.robot.limits
         cap = 2.0 * max(limits.max_vx, limits.max_vy) * max(dt, 0.0) + 0.05
+        if self.controller.avoids:
+            self.follow_lane(self.lateral(pose))
         return self.progress.update(pose, self.offset, cap)
 
     def lateral(self, pose: Pose2D) -> float:
@@ -144,6 +156,9 @@ class Tracker:
         seen_only: bool = False,
     ) -> TrackOut:
         """Return the target command; hold_route keeps the robot on the route (near stops)."""
+        if self.stepped_at is not None and now - self.stepped_at > dt + 1e-3:
+            self.controller.idle(now - self.stepped_at - dt)  # not driven: a pause, a hold
+        self.stepped_at = now
         s = self.progress.s
         speed = speed_at(self.route, self.profile, s) if forward else 0.0
         if slow:
@@ -183,18 +198,22 @@ class Tracker:
     def _slide(self, pose, s: float, dt: float, shift: ShiftOutput, scan, along: float = 0.0):
         """Forward held or limited by path shift: slide toward the offset, keep the heading."""
         command = self.slide_command(pose, shift.slide, dt, scan, along)
-        speed = math.hypot(along, shift.slide)
+        speed = math.hypot(command.vx, command.vy)
         return TrackOut(command, speed, shift, dict(self.controller.debug))
 
     def slide_command(
         self, pose: Pose2D, slide: float, dt: float, scan: ScanInput, along: float = 0.0
     ) -> Command:
-        """Return a slide (m/s, +left of the route), along the route at along, heading control."""
+        """Return a slide (m/s, +left of the route), along the route at up to along, heading."""
+        # the controller on the line the robot is on gives the heading control and its own speed
+        # along the route (holonomic: at most lookahead m/s): the slide never speeds the robot up
         s = self.progress.s
-        wz = self.controller.update(self.request(s, pose, 0.0, dt, scan)).wz
+        request = replace(self.request(s, pose, along, dt, scan), offset=self.lateral(pose))
+        own = self.controller.update(request)
+        along = min(along, max(0.0, self.along(pose, own)))
         yaw = self.route.segment_yaw[self.route.segment_at(s)] - pose.yaw
         c, n = math.cos(yaw), math.sin(yaw)
-        return Command(along * c - slide * n, along * n + slide * c, wz)
+        return Command(along * c - slide * n, along * n + slide * c, own.wz)
 
     def held_slide(self, pose: Pose2D, dt: float, scan: ScanInput) -> Command | None:
         """Return the slide toward the committed offset for a command the guard held (or None)."""

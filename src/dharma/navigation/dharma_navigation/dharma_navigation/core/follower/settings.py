@@ -43,6 +43,8 @@ class Settings:
     def _retrack(self):
         """Rebuild the tracker on the same route and progress (new parameters)."""
         if self.tracker is not None:
-            s = self.tracker.progress.s
-            self.tracker = self._tracker(self.tracker.route)
-            self.tracker.progress.reset(s)
+            old = self.tracker
+            self.tracker = self._tracker(old.route)
+            self.tracker.progress.reset(old.progress.s)
+            # the controller's lane as counted, and a pause going on, carry over
+            self.tracker.lane, self.tracker.stepped_at = old.lane, old.stepped_at
