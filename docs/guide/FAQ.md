@@ -8,7 +8,9 @@ See [Safety](Safety.md).
 
 **Which robots does it support?**
 Any legged or wheeled base with velocity control (`omni`: vx, vy, wz; `diff`: vx, wz), a
-Livox Mid-360 (or any LiDAR as PointCloud2 with another LiDAR-inertial estimator) and an IMU.
+Livox Mid-360 or any LiDAR as PointCloud2 (FAST-LIO also reads RoboSense, Velodyne and Ouster
+clouds, see [Robot Profile](Robot-Profile.md#fast-lio-with-a-lidar-that-is-not-a-livox); or
+another LiDAR-inertial estimator) and an IMU.
 The robot is described by the [robot profile](Robot-Profile.md); the driver is a vendor package.
 
 **Foxy, Humble or Jazzy?**
