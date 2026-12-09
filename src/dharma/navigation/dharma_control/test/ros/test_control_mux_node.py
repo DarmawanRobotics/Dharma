@@ -256,11 +256,22 @@ def test_missing_or_silent_health_stops_navigation(make_rig):
 def test_safety_parameters_are_read_only(make_rig):
     """Finding #5: parameters are not silently ignored at runtime: sets are refused."""
     rig = make_rig()
-    for name, value in (('nav_timeout_sec', 2.0), ('field.margin', 0.0)):
+    for name, value in (('nav_timeout_sec', 2.0), ('field.min_speed', 0.1)):
         result = rig.mux.set_parameters([Parameter(name, value=value)])[0]
         assert not result.successful
     result = rig.mux.set_parameters([Parameter('robot.limits.max_vx', value=3.0)])[0]
     assert not result.successful
+
+
+def test_field_sizes_change_while_running(make_rig):
+    """The field's sizes are changeable (the app's field_size): accepted and applied at once."""
+    rig = make_rig()
+    result = rig.mux.set_parameters([Parameter('field.lateral_margin', value=0.2)])[0]
+    assert result.successful
+    assert rig.mux._gate.field.config.lateral_margin == pytest.approx(0.2)
+    assert rig.mux._gate.field.arc.lateral_margin == pytest.approx(0.2)
+    result = rig.mux.set_parameters([Parameter('field.margin', value=-0.1)])[0]
+    assert not result.successful  # out of range: refused, the old value stays
 
 
 @pytest.mark.parametrize(

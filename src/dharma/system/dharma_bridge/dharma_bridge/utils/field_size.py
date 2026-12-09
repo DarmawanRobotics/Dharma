@@ -60,11 +60,7 @@ def set_judged(response) -> tuple:
 
 
 class FieldSize:
-    """field_size {margin, remote_margin, lateral_margin, yaw_margin}: set for one session.
-
-    Without arguments it only reads them. The answer carries the four sizes after the call. At
-    the session's end the sizes before its first change are set back (fire and forget).
-    """
+    """field_size: read or set the field's sizes for one session, set back at its end."""
 
     def __init__(self, commands, clients, log, mux_node: str, timeout: float):
         self._commands, self._clients, self._log = commands, clients, log
