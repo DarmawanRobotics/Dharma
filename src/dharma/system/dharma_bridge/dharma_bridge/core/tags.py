@@ -67,12 +67,9 @@ def tag_entry(tag: TagView, with_z: bool = False) -> dict:
 
 
 def tags_seen(tags, age) -> tuple:
-    """Return the names of the tags in view, sorted: never their frames or ids.
-
-    tags are the active site's TagViews; age(frame) the age in s of the frame's newest
-    detection (its TF), None when there is none. A tag counts while its detection is at most
-    TAG_SEEN_SEC old (and not from the future: a clock problem).
-    """
+    """Return the names (never frames or ids) of the tags in view, sorted."""
+    # age(frame): s since the frame's newest detection (its TF), None without one; a tag counts
+    # while it is at most TAG_SEEN_SEC old, and not from the future (a clock problem)
     names = set()
     for tag in tags or ():
         seen = age(tag.frame)

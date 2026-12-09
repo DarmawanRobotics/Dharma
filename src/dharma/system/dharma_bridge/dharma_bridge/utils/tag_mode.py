@@ -1,10 +1,9 @@
-"""tag_localization: tags localize the robot whenever seen (auto) or only on localize (manual).
+"""tag_localization: tags localize the robot whenever seen (auto) or only on localize (manual)."""
 
-Manual is localization's tag.auto_localize and tag.auto_correct both off: a tag in view changes
-nothing until the app sends localize (localization/start, the most precise tag in view, once).
-Auto is both on. The mode is kept in the robot's tuning file, like field_size, so it holds
-after a restart.
-"""
+# Manual is localization's tag.auto_localize and tag.auto_correct both off: a tag in view changes
+# nothing until the app sends localize (localization/start, the most precise tag in view, once).
+# Auto is both on. The mode is kept in the robot's tuning file, like field_size, so it holds
+# after a restart.
 
 from __future__ import annotations
 
