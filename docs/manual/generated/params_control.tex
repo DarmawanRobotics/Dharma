@@ -35,7 +35,7 @@ Parameter & Default & Unit & Range & Description \\
 \code{field.release_ramp}$^\dagger$ & false &  &  & after a cut the output grows from the robot speed at max\_\allowbreak{}accel (false: at once) \\
 \code{field.min_speed}$^\dagger$ & 0.02 & m/\allowbreak{}s & 0..0.5 & a slower allowed speed stops instead \\
 \code{field.min_yaw_rate}$^\dagger$ & 0.05 & rad/\allowbreak{}s & 0..1 & a slower allowed turn stops instead \\
-\code{field.remote_degraded_speed}$^\dagger$ & 0.15 & m/\allowbreak{}s & 0..1 & REMOTE with a stale or blind scan: fastest point of the body \\
+\code{field.remote_degraded_speed}$^\dagger$ & 0.15 & m/\allowbreak{}s & 0..10 & REMOTE with a stale or blind scan: fastest point of the body (above it: no cap) \\
 \code{field.remote_unseen_hold}$^\dagger$ & false &  &  & REMOTE never moves toward unseen sectors (false: at remote\_\allowbreak{}degraded\_\allowbreak{}speed) \\
 \code{field.scan_timeout_sec}$^\dagger$ & 0.5 & s & 0.05..5 & scan receive age (monotonic) limit \\
 \code{field.scan_max_age_sec}$^\dagger$ & 0.5 & s & 0.05..5 & scan header stamp age limit \\

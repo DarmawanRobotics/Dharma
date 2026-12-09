@@ -156,7 +156,8 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   follower turns only in place at the corners of the route (owner decision 2026-12-07, option
   b), so the side that leads its translation stays the front and the field lets the route
   finish (dharma_navigation, `test_blind_with_mux.py`). REMOTE: the fastest point of the body is
-  capped at `field.remote_degraded_speed`; obstacles in the sectors it sees still limit it (with
+  capped at `field.remote_degraded_speed` (a value above the robot's fastest point, up to 10 m/s,
+  caps nothing); obstacles in the sectors it sees still limit it (with
   `field.in_remote`), sectors without data do not: a blind or stale scan slows REMOTE, it never
   freezes it (owner, 2026-12-09). With `field.remote_unseen_hold: true` a sector without fresh
   data counts as blocked (S9): the robot translates only toward sectors it sees, it turns in
