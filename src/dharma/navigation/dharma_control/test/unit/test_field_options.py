@@ -176,3 +176,23 @@ def test_steer_straight_keeps_the_wall_ahead_and_the_turn_in_place():
 
 def test_steer_straight_is_off_by_default():
     assert FieldConfig().steer_straight is False
+
+
+def test_sizes_change_while_running():
+    # a new configuration (field.lateral_margin set at run time) reaches the arc check too
+    field = ProtectiveField(ROBOT, FieldConfig(**TIGHT))
+    assert field.arc.lateral_margin == pytest.approx(0.07)
+    wider = FieldConfig(**{**TIGHT, 'lateral_margin': 0.2, 'margin': 0.3})
+    field.config = wider
+    assert field.arc.lateral_margin == pytest.approx(0.2)
+    assert field.settings() == {
+        'margin': 0.3,
+        'remote_margin': 0.05,
+        'lateral_margin': 0.2,
+        'yaw_margin': 0.2,
+        'in_remote': True,
+    }
+    # wider sides: a corridor the tight field drives through now limits the robot
+    cmd = Command(0.4, 0.0, 0.0)
+    assert ARC.limit(cmd, ok(corridor(0.66)), False).command == cmd
+    assert field.limit(cmd, ok(corridor(0.66)), False).command != cmd

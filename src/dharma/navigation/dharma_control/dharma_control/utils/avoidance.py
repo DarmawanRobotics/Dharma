@@ -1,4 +1,4 @@
-"""REMOTE obstacle avoidance (field.in_remote): switched while running, reported while off."""
+"""Changes of the field while running: field.in_remote (reported while off) and its sizes."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ PERIOD_SEC = 1.0
 AVOIDANCE = 'control_mux: remote obstacle avoidance'
 OFF = 'off: REMOTE ignores the safety scan; e-stop, speed limits and AUTO unchanged'
 ON = 'on: the protective field limits REMOTE too'
+SIZES = ('margin', 'remote_margin', 'lateral_margin', 'yaw_margin')  # changeable while running
 
 
 class RemoteAvoidance:
@@ -26,6 +27,10 @@ class RemoteAvoidance:
 
     def _changed(self, old, new):
         self.gate.field.config = new
+        sizes = {n: getattr(new, n) for n in SIZES if getattr(old, n) != getattr(new, n)}
+        if sizes:
+            was = {n: getattr(old, n) for n in sizes}
+            self.log.warning('protective field size changed', **sizes, was=str(was))
         if old.in_remote == new.in_remote:
             return
         word = 'on' if new.in_remote else 'off'

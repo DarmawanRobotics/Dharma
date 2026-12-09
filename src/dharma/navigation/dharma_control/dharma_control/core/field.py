@@ -53,11 +53,25 @@ class ProtectiveField:
     def __init__(self, robot: RobotProfile, config: FieldConfig, turn_margin=TURN_MARGIN_M):
         self.footprint = robot.footprint
         self.limits = robot.limits
-        self.config = config
         self.turn_margin = turn_margin  # m a turn may swing the body into unseen sectors (AUTO)
+        self.config = config
+
+    @property
+    def config(self) -> FieldConfig:
+        """The field configuration; a new one (sizes changed while running) applies at once."""
+        return self._config
+
+    @config.setter
+    def config(self, config: FieldConfig):
         straight = config.arc_extension == 'straight'
-        lateral = config.lateral_margin
-        self.arc = ArcCheck(robot.footprint, robot.limits, lateral, straight=straight)
+        self.arc = ArcCheck(self.footprint, self.limits, config.lateral_margin, straight=straight)
+        self._config = config  # after the arc: a command never sees a width the arc lacks
+
+    def settings(self) -> dict:
+        """Return the sizes the field uses now (field view, the app's field settings)."""
+        cfg = self._config
+        names = ('margin', 'remote_margin', 'lateral_margin', 'yaw_margin')
+        return {**{n: round(float(getattr(cfg, n)), 3) for n in names}, 'in_remote': cfg.in_remote}
 
     def limit(self, cmd: Command, view: ScanView, remote: bool) -> FieldResult:
         """Return the command limited for the scan view; remote selects REMOTE behaviour."""
