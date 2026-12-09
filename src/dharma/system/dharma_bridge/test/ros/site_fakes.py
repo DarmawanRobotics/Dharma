@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import time
+
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.parameter import Parameter
 from rclpy.task import Future
-from rig import FakeMux, FakeRoutes, Rig
+from rig import PASSWORD, FakeMux, FakeRoutes, Rig
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
 
 from dharma_bridge.core.elements import decode_json
+from dharma_bridge.core.types import TypeId
 from dharma_interfaces.msg import ControlStatus, MappingStatus, NavigationStatus, SiteStatus
 from dharma_interfaces.srv import LoadSite, StartMapping
 from dharma_utils.ros import LATCHED
@@ -203,3 +206,22 @@ class SiteStack:
 
     def close(self):
         self.rig.close()
+
+
+def reconnect(stack):
+    """Return a new session of the handheld, back after a Wi-Fi drop: the live one ends."""
+    rig, agreed = stack.rig, []
+    pad = rig.handheld()
+    time.sleep(0.3)  # past the link's gap between two handshakes of one address
+    rig.send(pad.startdt())
+
+    def handshake(datagrams) -> bool:  # the old session's state keeps coming meanwhile
+        agreed.extend(d for d in datagrams if pad.accept(d))
+        datagrams.clear()
+        return bool(agreed)
+
+    rig.receive(2.0, until=handshake)
+    assert agreed, 'no handshake answer'
+    rig.send(pad.session_open(PASSWORD))
+    rig.expect(pad, TypeId.C_SO_NA_1)
+    return pad

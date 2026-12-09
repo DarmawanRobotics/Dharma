@@ -65,6 +65,10 @@ class Chain:
         self.sent = False  # a call went out (none to a service that was not available)
         self._start(now)
 
+    def cut(self):
+        """Make no call after the one in flight: its answer is the result."""
+        del self._steps[1:]
+
     def poll(self, now: float):
         """Return None while running, then (ok, message, response)."""
         while self._result is None and self._call is not None:

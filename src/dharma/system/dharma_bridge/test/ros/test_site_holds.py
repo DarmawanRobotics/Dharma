@@ -6,12 +6,10 @@ import time
 
 from dock_fakes import FakeDocking
 import pytest
-from rig import PASSWORD
-from site_fakes import SiteStack
+from site_fakes import SiteStack, reconnect
 
 from dharma_bridge.core.docking import WORDS
 from dharma_bridge.core.sites import CHANGING, DOCKING, TAGS
-from dharma_bridge.core.types import TypeId
 from dharma_interfaces.msg import DockingStatus
 from dharma_utils.testing import wait_for
 
@@ -58,25 +56,6 @@ def docking_word(stack) -> str:
 def free(stack) -> bool:
     """Return True once the busy rule lets a site change through."""
     return stack.sites.busy(time.monotonic()) is None
-
-
-def reconnect(stack):
-    """Return a new session of the handheld, back after a Wi-Fi drop: the live one ends."""
-    rig, agreed = stack.rig, []
-    pad = rig.handheld()
-    time.sleep(0.3)  # past the link's gap between two handshakes of one address
-    rig.send(pad.startdt())
-
-    def handshake(datagrams) -> bool:  # the old session's state keeps coming meanwhile
-        agreed.extend(d for d in datagrams if pad.accept(d))
-        datagrams.clear()
-        return bool(agreed)
-
-    rig.receive(2.0, until=handshake)
-    assert agreed, 'no handshake answer'
-    rig.send(pad.session_open(PASSWORD))
-    rig.expect(pad, TypeId.C_SO_NA_1)
-    return pad
 
 
 def test_every_docking_phase_holds_the_site(make):

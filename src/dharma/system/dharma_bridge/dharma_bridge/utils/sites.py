@@ -48,6 +48,7 @@ class Sites(SiteGuards, SiteFiles):
         self._clients = Clients(node)
         self.site = ''  # the active site, as site/status names it ('' none)
         self.mapping_site: str | None = None  # the site being mapped, None while not mapping
+        self.has_charging_point = False  # the active site has one (site/status)
         self._heard = False  # a site/status arrived: the site manager runs (or ran)
         self._figures: dict = {}  # site -> MappingView of its last active mapping/status
         # the active site when navigation/waypoints came; '' once the site (or its map) changed
@@ -96,6 +97,7 @@ class Sites(SiteGuards, SiteFiles):
             self.mapping_site,
             self.changing(now),
             self._holds.held(HOLD_TAGS, now),
+            self._commands.patrol.running,
         )
 
     def abandon(self):
@@ -110,6 +112,7 @@ class Sites(SiteGuards, SiteFiles):
         if self._heard and msg.site != self.site:
             self._loaded_in = ''  # a route of the new site is loaded next
         self._heard, self.site = True, msg.site
+        self.has_charging_point = bool(msg.has_charging_point)
         self.mapping_site = msg.site if msg.mapping else None
         if self.mapping_site is not None:  # the figures of this site only
             self._figures = {k: v for k, v in self._figures.items() if k == msg.site}
