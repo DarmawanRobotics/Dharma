@@ -20,9 +20,10 @@ respawned (its launch has no `respawn`); the health monitor reports it.
 
 **Why does the robot stop when the LiDAR is covered?**
 A scan that says nothing is never read as free: perception reports every sector BLOCKED and the
-mux stops in AUTO. In REMOTE, with `field.in_remote` true (the default), a fully blind or stale
-scan allows no motion at all, not even turning in place. With `field.in_remote` false, REMOTE is
-only capped at `field.remote_degraded_speed`. See [Safety](Safety.md#fail-safe-sensing).
+mux stops in AUTO. REMOTE is only capped at `field.remote_degraded_speed` (the operator watches;
+obstacles it does see still limit it with `field.in_remote`); with `field.remote_unseen_hold`
+a fully blind or stale scan allows no REMOTE motion at all. See
+[Safety](Safety.md#fail-safe-sensing).
 
 **Why does a robot not resume after the e-stop is released?**
 On purpose. The operator source must re-arm with neutral commands, and the follower keeps an

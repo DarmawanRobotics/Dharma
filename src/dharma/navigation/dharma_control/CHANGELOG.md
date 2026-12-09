@@ -46,6 +46,10 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- REMOTE is never frozen by a blind or stale scan or by health (owner): unseen sectors cap it at
+  `field.remote_degraded_speed`, obstacles it sees still limit it with `field.in_remote`, and
+  health's speed scale applies to AUTO only. `field.remote_unseen_hold: true` brings back the
+  hold toward unseen sectors (S9), `health_in_remote: true` the health scale in REMOTE.
 - control_mux_node reads `perception/safety_scan` with `SENSOR_LATEST` (a queue of one, was
   five): after a busy moment the field is checked against the newest scan, not an older one.
 

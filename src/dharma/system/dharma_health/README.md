@@ -38,8 +38,8 @@ odometry, localization, control and safety-scan states, expected nodes and the c
 | `odometry.topic`         | `nav_msgs/Odometry`                       | arrival age of one odometry topic, by default the driver's (input)                                   |
 | `robot.driver` topics    | ROS graph                                 | the driver on `cmd_vel`, `odom`, `battery`, their types and QoS (input)                              |
 
-The control mux scales every command by `speed_scale` with `use_health_limit: true`
-(dharma_control). The node spins on rclpy's events executor where rclpy has one (Jazzy; Foxy and
+The control mux scales every AUTO command by `speed_scale` with `use_health_limit: true`
+(REMOTE too with `health_in_remote: true`; dharma_control). The node spins on rclpy's events executor where rclpy has one (Jazzy; Foxy and
 Humble keep the single-threaded executor; `DHARMA_EVENTS_EXECUTOR=0` turns it off, see
 dharma_utils).
 

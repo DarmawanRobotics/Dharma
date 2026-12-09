@@ -16,6 +16,7 @@ from dharma_utils.safety import arc_poses, rotation_room, stopping_distance
 ROBOT = RobotProfile()
 CFG = FieldConfig(human_speed=0.0)  # the braking model alone; the person term: test_separation
 FIELD = ProtectiveField(ROBOT, CFG)
+HOLD = ProtectiveField(ROBOT, FieldConfig(human_speed=0.0, remote_unseen_hold=True))  # S9
 LIM = ROBOT.limits
 FASTEST = ROBOT.footprint.circumscribed_radius  # m/s of the body per rad/s of yaw
 
@@ -132,10 +133,10 @@ def test_blind_scan_stops_auto():
 def test_stale_scan_stops_auto_and_remote():
     """S9: a stale scan has no fresh sector, so every side counts as blocked: nothing moves."""
     view = ScanView(ScanState.STALE, np.empty((0, 2)))
-    assert FIELD.limit(Command(0.4, 0.0, 0.0), view, remote=False).command == ZERO
-    result = FIELD.limit(Command(0.6, 0.0, 1.0), view, remote=True)
+    assert HOLD.limit(Command(0.4, 0.0, 0.0), view, remote=False).command == ZERO
+    result = HOLD.limit(Command(0.6, 0.0, 1.0), view, remote=True)
     assert result.state is FieldState.STALE and result.command == ZERO
-    assert FIELD.limit(Command(0.0, 0.0, -0.3), view, remote=True).command == ZERO
+    assert HOLD.limit(Command(0.0, 0.0, -0.3), view, remote=True).command == ZERO
     capped = ProtectiveField(ROBOT, FieldConfig(in_remote=False))
     out = capped.limit(Command(0.6, 0.0, 1.0), view, remote=True).command
     assert out.wz == pytest.approx(1.0 * CFG.remote_degraded_speed / (0.6 + FASTEST))
@@ -175,19 +176,19 @@ def test_partly_blind_remote_does_not_translate_toward_blocked_sectors():
     """A blocked sector is an obstacle at the robot: REMOTE may move away from it, not toward."""
     width = 2 * math.pi / 72
     view = ScanView(ScanState.BLIND, np.empty((0, 2)), 1, 'x', np.array([0.0]), width)
-    assert FIELD.limit(Command(0.3, 0.0, 0.0), view, remote=True).command.speed == 0.0
-    assert FIELD.limit(Command(0.3, 0.3, 0.0), view, remote=True).command.speed == 0.0
-    back = FIELD.limit(Command(-0.3, 0.0, 0.0), view, remote=True).command
+    assert HOLD.limit(Command(0.3, 0.0, 0.0), view, remote=True).command.speed == 0.0
+    assert HOLD.limit(Command(0.3, 0.3, 0.0), view, remote=True).command.speed == 0.0
+    back = HOLD.limit(Command(-0.3, 0.0, 0.0), view, remote=True).command
     assert back.vx == pytest.approx(-CFG.remote_degraded_speed)
-    side = FIELD.limit(Command(0.0, 0.3, 0.0), view, remote=True).command
+    side = HOLD.limit(Command(0.0, 0.3, 0.0), view, remote=True).command
     assert side.speed == 0.0  # the sector spans +-2.5 deg: exactly sideways still approaches it
-    away = FIELD.limit(Command(-0.1, 0.3, 0.0), view, remote=True).command
+    away = HOLD.limit(Command(-0.1, 0.3, 0.0), view, remote=True).command
     assert away.speed == pytest.approx(CFG.remote_degraded_speed)
     blind = np.array([-math.pi + (i + 0.5) * width for i in range(72)])
     fully = ScanView(ScanState.BLIND, np.empty((0, 2)), 72, 'x', blind, width)
-    assert FIELD.limit(Command(0.3, 0.0, 0.5), fully, remote=True).command == ZERO  # sees no side
+    assert HOLD.limit(Command(0.3, 0.0, 0.5), fully, remote=True).command == ZERO  # sees no side
     unknown = ScanView(ScanState.BLIND, np.empty((0, 2)), blocked=3)  # which sectors: unknown
-    assert FIELD.limit(Command(-0.3, 0.0, 0.0), unknown, remote=True).command.speed == 0.0
+    assert HOLD.limit(Command(-0.3, 0.0, 0.0), unknown, remote=True).command.speed == 0.0
 
 
 def test_remote_creeps_only_toward_what_it_sees_with_one_of_two_lidars_silent():
@@ -199,14 +200,14 @@ def test_remote_creeps_only_toward_what_it_sees_with_one_of_two_lidars_silent():
     assert monitor.update(ScanData('base_link', 0.0, -math.pi, width, 10.0, ranges), 0.0) == ''
     view = monitor.view(0.0, 0.0)
     assert view.state is ScanState.BLIND
-    ahead = FIELD.limit(Command(0.3, 0.0, 0.0), view, remote=True).command
+    ahead = HOLD.limit(Command(0.3, 0.0, 0.0), view, remote=True).command
     assert ahead.vx == pytest.approx(CFG.remote_degraded_speed)
     for vx, vy in ((-0.3, 0.0), (0.0, 0.3), (0.0, -0.3), (-0.2, 0.2)):
-        assert FIELD.limit(Command(vx, vy, 0.0), view, remote=True).command.speed == 0.0
-    assert FIELD.limit(Command(0.3, 0.0, 0.0), view, remote=False).command.vx == 0.3  # AUTO too
+        assert HOLD.limit(Command(vx, vy, 0.0), view, remote=True).command.speed == 0.0
+    assert HOLD.limit(Command(0.3, 0.0, 0.0), view, remote=False).command.vx == 0.3  # AUTO too
     for wz in (0.5, -0.5):  # turning swings a rear corner into the sectors without data
-        assert FIELD.limit(Command(0.0, 0.0, wz), view, remote=True).command == ZERO
-    turning = FIELD.limit(Command(0.3, 0.0, 0.5), view, remote=True).command
+        assert HOLD.limit(Command(0.0, 0.0, wz), view, remote=True).command == ZERO
+    turning = HOLD.limit(Command(0.3, 0.0, 0.5), view, remote=True).command
     assert turning.vx > 0.0 and turning.wz == 0.0
 
 
@@ -214,5 +215,22 @@ def test_remote_turns_away_from_a_sector_without_data_but_not_into_it():
     """S9: a blind sector at +20 deg: turning left moves the body away from it, right into it."""
     width = 2 * math.pi / 72
     view = ScanView(ScanState.BLIND, np.empty((0, 2)), 1, 'x', np.array([math.radians(20)]), width)
-    assert FIELD.limit(Command(0.0, 0.0, 0.3), view, remote=True).command.wz > 0.0
-    assert FIELD.limit(Command(0.0, 0.0, -0.3), view, remote=True).command == ZERO
+    assert HOLD.limit(Command(0.0, 0.0, 0.3), view, remote=True).command.wz > 0.0
+    assert HOLD.limit(Command(0.0, 0.0, -0.3), view, remote=True).command == ZERO
+
+
+def test_remote_drives_through_a_blind_or_stale_scan_by_default():
+    """Owner: nothing but an obstacle holds REMOTE: unseen sectors cap it, they never stop it."""
+    width = 2 * math.pi / 72
+    blind = np.array([-math.pi + (i + 0.5) * width for i in range(72)])
+    fully = ScanView(ScanState.BLIND, np.empty((0, 2)), 72, 'x', blind, width)
+    stale = ScanView(ScanState.STALE, np.empty((0, 2)))
+    for view in (fully, stale):
+        for cmd in (Command(0.6, 0.0, 0.0), Command(0.0, -0.3, 0.0), Command(-0.4, 0.2, 0.0)):
+            out = FIELD.limit(cmd, view, remote=True).command
+            assert out.speed == pytest.approx(CFG.remote_degraded_speed)
+        assert FIELD.limit(Command(0.0, 0.0, 0.5), view, remote=True).command.wz != 0.0
+        assert FIELD.limit(Command(0.6, 0.0, 0.0), view, remote=False).command == ZERO  # AUTO
+    ahead = np.array([(i - 1) * width for i in range(3)])
+    seen_wall = ScanView(ScanState.BLIND, np.array(wall(0.5)), 3, 'x', ahead, width)
+    assert FIELD.limit(Command(0.5, 0.0, 0.0), seen_wall, remote=True).command == ZERO  # obstacle

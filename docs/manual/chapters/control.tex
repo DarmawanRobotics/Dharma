@@ -183,9 +183,13 @@ Any blocked or NaN sector makes it \code{BLIND} (review B1: an all-zero scan was
     arc would take the body into a sector without data $\to$ zero.
   \item REMOTE: the fastest point of the body ($v + |\omega| r_{\mathrm{c}}$) is capped at
     \param{field.remote_degraded_speed}; with a partly blind scan the field still applies to the
-    points it sees, and a sector without fresh data counts as blocked. The robot translates only
-    toward the sectors it sees, and it turns in place only while no corner of the body swings
-    into such a sector. A stale or fully blind scan allows no motion at all.
+    points it sees, and sectors without data do not hold it: a blind or stale scan slows REMOTE,
+    it never freezes it (the operator watches the robot). With
+    \param{field.remote_unseen_hold} a sector without fresh data counts as blocked: the robot
+    translates only toward the sectors it sees, turns in place only while no corner of the body
+    swings into such a sector, and a stale or fully blind scan allows no motion at all. The
+    health speed scale (\param{use_health_limit}) applies to AUTO only unless
+    \param{health_in_remote}.
   \item REMOTE obstacle avoidance is a per-robot switch, \param{field.in_remote} (default true,
     changeable at runtime). Off (robots without rear coverage), REMOTE ignores the safety scan
     and is only capped at \param{field.remote_degraded_speed} on a stale or blind scan; the

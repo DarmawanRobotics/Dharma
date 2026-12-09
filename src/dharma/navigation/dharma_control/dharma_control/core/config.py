@@ -58,6 +58,11 @@ class MuxConfig:
     use_health_limit: bool = param(
         False, live=False, doc='scale every command by health/status speed_scale'
     )
+    health_in_remote: bool = param(
+        False,
+        live=False,
+        doc='the health speed scale limits REMOTE too (false: AUTO only, the operator drives)',
+    )
     health_timeout_sec: float = param(
         3.0, min=0.1, max=60.0, unit='s', live=False, doc='older health/status is stale'
     )
@@ -177,6 +182,11 @@ class FieldConfig:
         unit='m/s',
         live=False,
         doc='REMOTE with a stale or blind scan: fastest point of the body',
+    )
+    remote_unseen_hold: bool = param(
+        False,
+        live=False,
+        doc='REMOTE never moves toward unseen sectors (false: at remote_degraded_speed)',
     )
     scan_timeout_sec: float = param(
         0.5, min=0.05, max=5.0, unit='s', live=False, doc='scan receive age (monotonic) limit'

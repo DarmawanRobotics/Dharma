@@ -32,7 +32,7 @@ def fastest(cmd: Command) -> float:
 
 
 def test_a_late_scan_is_held_by_the_mux_alone():
-    """Health keeps 1 on STALE: AUTO and REMOTE with the field stop, REMOTE without it creeps."""
+    """Health keeps 1 on STALE: AUTO stops, REMOTE goes on at the degraded speed."""
     cmd = Command(0.5, 0.0, 0.5)
     for in_remote in (True, False):
         g = gate(CLEAR, stamp=9.4, health=1.0, in_remote=in_remote)  # 0.6 s old, as on the S10
@@ -40,11 +40,8 @@ def test_a_late_scan_is_held_by_the_mux_alone():
         assert auto.field is FieldState.STALE and auto.command == ZERO
         remote = g.apply(cmd, remote=True, received_now=10.0, now=10.0)
         assert remote.field is FieldState.STALE
-        if in_remote:
-            assert remote.command == ZERO
-        else:
-            creep = fastest(remote.command)
-            assert 0.0 < creep <= FieldConfig().remote_degraded_speed + 1e-9
+        creep = fastest(remote.command)  # REMOTE is never held by a late scan alone
+        assert 0.0 < creep <= FieldConfig().remote_degraded_speed + 1e-9
 
 
 def test_a_partly_blind_scan_lets_auto_drive_away_so_health_holds_it():
@@ -56,3 +53,15 @@ def test_a_partly_blind_scan_lets_auto_drive_away_so_health_holds_it():
     assert alone.field is FieldState.BLIND and alone.command.vx > 0.0
     held = gate(ranges, stamp=10.0, health=0.0).apply(cmd, False, 10.0, 10.0)
     assert held.command == ZERO
+
+
+def test_health_holds_auto_but_not_remote():
+    """Owner: health's 0 stops AUTO; REMOTE drives on unless mux.health_in_remote."""
+    cmd = Command(0.5, 0.0, 0.0)
+    g = gate(CLEAR, stamp=10.0, health=0.0)
+    assert g.apply(cmd, remote=False, received_now=10.0, now=10.0).command == ZERO
+    assert g.apply(cmd, remote=True, received_now=10.0, now=10.0).command.vx > 0.0
+    strict = Gate(ROBOT, MuxConfig(use_health_limit=True, health_in_remote=True), FieldConfig())
+    strict.update_scan(ScanData('base_link', 10.0, -math.pi, 2 * math.pi / N, 4.0, CLEAR), 10.0)
+    strict.health.update(0.0, now=10.0)
+    assert strict.apply(cmd, remote=True, received_now=10.0, now=10.0).command == ZERO

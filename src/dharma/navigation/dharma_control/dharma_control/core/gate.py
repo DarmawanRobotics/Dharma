@@ -37,10 +37,17 @@ class Gate:
         self.health = HealthLimit(
             mux.use_health_limit, mux.health_timeout_sec, mux.health_stale_scale
         )
+        self.health_in_remote = mux.health_in_remote  # false: REMOTE is never health-scaled
         self.scan = ScanMonitor(robot.frames.base, field)
         self.field = ProtectiveField(robot, field, turn_margin)
         self.ramp = ReleaseRamp(robot.limits, field.release_ramp)
         self.last = None  # (the command the field saw, REMOTE, monotonic time): the field view
+
+    def health_scale(self, remote: bool, received_now: float) -> float:
+        """Return health's speed scale for the mode: 1 in REMOTE unless health_in_remote."""
+        if remote and not self.health_in_remote:
+            return 1.0
+        return self.health.scale(received_now)
 
     def update_scan(self, scan: ScanData, received: float) -> str:
         """Store a safety scan (monotonic receive time); return its problem or ''."""
@@ -56,7 +63,7 @@ class Gate:
         if not env.finite:
             self.ramp.stopped(received_now)  # the robot gets a zero for the dropped command
             return GateResult(ZERO, FieldState.STOP, 0.0, 0.0, finite=False)
-        health = self.health.scale(received_now)
+        health = self.health_scale(remote, received_now)
         limited = env.command.scaled(health) if health < 1.0 else env.command
         view = self.view(received_now, now)
         self.last = (limited, remote, received_now)
@@ -75,5 +82,5 @@ class Gate:
     def idle_state(self, remote: bool, received_now: float, now: float) -> FieldResult:
         """Return the field state for a robot standing still (status while nothing drives)."""
         result = self.field.limit(ZERO, self.view(received_now, now), remote)
-        health = self.health.scale(received_now)
+        health = self.health_scale(remote, received_now)
         return replace(result, scale=result.scale * health) if health < 1.0 else result

@@ -175,8 +175,8 @@ def test_field_on_in_remote_by_default(make_rig):
 
 
 def test_blind_scan_stops_auto_and_creeps_remote(make_rig):
-    """Finding B1: an all-zero scan is blind, never clear."""
-    rig = make_rig()
+    """Finding B1: an all-zero scan is blind, never clear (S9 in REMOTE: remote_unseen_hold)."""
+    rig = make_rig(**{'field.remote_unseen_hold': True})
     rig.ranges = [0.0] * N
     assert rig.wait_status(lambda s: s.field == ControlStatus.FIELD_BLIND)
     assert not moving(drive(rig, rig.nav))
@@ -202,8 +202,8 @@ def test_blind_scan_stops_auto_and_creeps_remote(make_rig):
 
 
 def test_invalid_or_stale_scan_is_stale(make_rig):
-    """Finding #7: wrong frame or no scan -> STALE: AUTO does not move, nor does REMOTE (S9)."""
-    rig = make_rig()
+    """Finding #7: wrong frame or no scan -> STALE: AUTO does not move, nor REMOTE with S9."""
+    rig = make_rig(**{'field.remote_unseen_hold': True})
     rig.frame = 'livox_frame'
     assert rig.wait_status(lambda s: s.field == ControlStatus.FIELD_STALE)
     assert not moving(drive(rig, rig.nav))
@@ -215,6 +215,22 @@ def test_invalid_or_stale_scan_is_stale(make_rig):
     rearm(rig, rig.remote['handheld'])
     out = drive(rig, rig.remote['handheld'], twist(0.5, wz=0.5))
     assert out and not moving(out[-1:])  # S9: every side counts as blocked
+
+
+def test_remote_drives_on_through_a_blind_or_stale_scan(make_rig):
+    """Owner: REMOTE is never frozen by a scan without data, only slowed (the operator watches)."""
+    rig = make_rig()
+    rig.ranges = [0.0] * N
+    assert rig.wait_status(lambda s: s.field == ControlStatus.FIELD_BLIND)
+    assert not moving(drive(rig, rig.nav))  # AUTO still holds
+    rig.mode('remote', 'handheld')
+    rearm(rig, rig.remote['handheld'])
+    out = drive(rig, rig.remote['handheld'], twist(0.5))
+    assert out and out[-1].linear.x == pytest.approx(0.15, abs=1e-3)
+    rig.scanning = False
+    assert rig.wait_status(lambda s: s.field == ControlStatus.FIELD_STALE)
+    out = drive(rig, rig.remote['handheld'], twist(-0.5))
+    assert out and out[-1].linear.x == pytest.approx(-0.15, abs=1e-3)
 
 
 def test_non_finite_and_envelope(make_rig):
