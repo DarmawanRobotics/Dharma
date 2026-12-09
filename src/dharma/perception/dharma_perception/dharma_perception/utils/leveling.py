@@ -1,0 +1,171 @@
+"""The roll/pitch of each cloud on the node: odom -> base TF, else the robot's IMU (ROS side)."""
+
+from __future__ import annotations
+
+import threading
+
+from rclpy.node import Node
+from sensor_msgs.msg import Imu
+
+from dharma_perception.core.config import PerceptionConfig
+from dharma_perception.core.tilt import (
+    ImuSample,
+    Level,
+    Leveler,
+    described_imu,
+    needs_pose,
+    roll_pitch_deg,
+    tf_gap,
+)
+from dharma_utils.config import ConfigError
+from dharma_utils.ros import SENSOR, compat
+from dharma_utils.ros.time import to_sec, to_stamp
+
+SOURCE_LOG_SEC = 5.0  # a source change is logged at most this often (per kind of change)
+STOP_SEC = 1.0  # the IMU thread's time to stop
+
+
+class ImuListener:
+    """An IMU topic on a node and executor of its own: 200 Hz never wake the scans' executor."""
+
+    def __init__(self, node, topic: str, callback):
+        self.log = node.log
+        # No global arguments: a launch's __node:= would give this node the main node's name.
+        self.node = Node(
+            f'{node.get_name()}_imu',
+            namespace=node.get_namespace(),
+            context=node.context,
+            use_global_arguments=False,
+            enable_rosout=False,
+            start_parameter_services=False,
+        )
+        self.node.create_subscription(
+            Imu, topic, callback, SENSOR, event_callbacks=compat.no_event_handlers()
+        )
+        # rclpy's EventsExecutor where it has one (DHARMA_EVENTS_EXECUTOR=0: the plain one)
+        self.executor = compat.make_executor(
+            context=node.context, events=compat.events_wanted(True)
+        )
+        self.executor.add_node(self.node)
+        self.thread = threading.Thread(target=self._spin, name='imu', daemon=True)
+        self.thread.start()
+
+    def _spin(self):
+        try:
+            self.executor.spin()
+        except compat.ExternalShutdownException:  # the process stops
+            pass
+        except Exception:
+            if self.node.context.ok():
+                self.log.exception('IMU thread stopped: no leveling with the IMU')
+
+    def close(self):
+        """Stop the thread and destroy the node."""
+        compat.stop_executor(self.executor, STOP_SEC)
+        self.thread.join(STOP_SEC)
+        self.node.destroy_node()
+
+
+class TiltSource:
+    """odom -> base near the cloud stamp; else the profile's IMU at the cloud stamp."""
+
+    def __init__(self, node, config: PerceptionConfig):
+        self.node = node
+        self.config = config
+        self.topic, self.frame, self.why_off = self._imu(node, config)
+        self.leveler = Leveler(config.filter.tilt_max_age, imu=bool(self.topic))
+        self.source: str | None = None  # the source last logged
+        self.tf_error = ''  # why odom -> base did not level the last cloud
+        self.listener = ImuListener(node, self.topic, self.on_imu) if self.topic else None
+
+    @staticmethod
+    def _imu(node, config: PerceptionConfig) -> tuple[str, str, str]:
+        """Return the IMU topic and frame that level without TF, or ('', '', why not)."""
+        f = config.filter
+        if f.level_source != 'tf':
+            return '', '', f'filter.level_source {f.level_source}'
+        if not f.imu_fallback:
+            return '', '', 'filter.imu_fallback false'
+        name = described_imu(node.declare_robot().value)
+        if not name:
+            return '', '', 'no IMU in robot.sensors.imus'
+        memory = needs_pose(config)
+        if memory:
+            return '', '', f'{memory}: the memory needs the odom pose'
+        try:
+            imu = node.declare_sensors().imu(name)
+        except (ConfigError, KeyError) as error:  # the bringup names the problem at launch
+            node.log.error('IMU not used for leveling', imu=name, error=str(error))
+            return '', '', f'robot.sensors.imu.{name}: {error}'
+        return compat.resolve_topic_name(node, imu.topic), imu.frame, ''
+
+    def describe(self) -> str:
+        """Return the leveling sources, for the start log."""
+        if self.config.filter.level_source != 'tf':
+            return 'none (base assumed level without TF)'
+        return f'TF, IMU {self.topic}' if self.topic else f'TF only ({self.why_off})'
+
+    def on_imu(self, msg: Imu):
+        """Keep one IMU orientation with its header stamp (the cloud's clock, as FAST-LIO's)."""
+        o = msg.orientation
+        sample = ImuSample(
+            to_sec(msg.header.stamp),
+            (o.x, o.y, o.z, o.w),
+            float(msg.orientation_covariance[0]),
+            msg.header.frame_id,
+        )
+        self.leveler.add(sample)
+
+    def at(self, stamp: float) -> Level:
+        """Return the leveling of a cloud stamped stamp (s)."""
+        odom_base = self._odom_base(stamp)
+        mount = None if odom_base is not None else self._mount()
+        level = self.leveler.level(odom_base, stamp, mount)
+        self._log(level)
+        return level
+
+    def close(self):
+        """Stop receiving the IMU."""
+        if self.listener is not None:
+            self.listener.close()
+            self.listener = None
+
+    def _odom_base(self, stamp: float):
+        """Return odom <- base at the cloud stamp, else the newest one near it, or None."""
+        tf, base = self.node.tf, self.node.robot.frames.base
+        odom = self.node.robot.frames.odom
+        result = tf.lookup(odom, base, to_stamp(stamp))
+        if result is not None:
+            self.tf_error = ''
+            return result.matrix
+        result = tf.lookup(odom, base)  # the cloud is newer than the odometry: the newest one
+        if result is None:
+            self.tf_error = tf.error
+            return None
+        self.tf_error = tf_gap(result.stamp, stamp, self.config.filter.tilt_max_age)
+        return None if self.tf_error else result.matrix
+
+    def _mount(self):
+        """Return base <- IMU (the URDF), or None; the robot file's frame wins over the header."""
+        sample = self.leveler.newest()
+        frame = self.frame or (sample.frame if sample is not None else '')
+        return self.node.tf.static(self.node.robot.frames.base, frame) if frame else None
+
+    def _log(self, level: Level):
+        """Log the leveling source when it changes (only with an IMU to fall back on)."""
+        if not self.topic or level.source == self.source:
+            return
+        self.source = level.source
+        log, error = self.node.log, self.tf_error
+        if level.source == 'imu':
+            roll, pitch = roll_pitch_deg(level.tilt)
+            log.warning('odom -> base TF unusable: leveling with the IMU', imu=self.topic,
+                        tf=error, roll_deg=roll, pitch_deg=pitch,
+                        throttle=SOURCE_LOG_SEC)  # fmt: skip
+        elif level.source == 'tf':
+            roll, pitch = roll_pitch_deg(level.tilt)
+            log.info('leveling with odom -> base TF', roll_deg=roll, pitch_deg=pitch,
+                     throttle=SOURCE_LOG_SEC)  # fmt: skip
+        else:
+            log.warning('no roll/pitch: odom -> base TF and the IMU unusable',
+                        tf=error, imu=level.reason, throttle=SOURCE_LOG_SEC)  # fmt: skip

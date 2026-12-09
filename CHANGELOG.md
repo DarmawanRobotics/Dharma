@@ -160,6 +160,14 @@ versions follow [SemVer](https://semver.org).
   while it runs. The route being recorded, the loaded route (read from
   `commands.loaded_route_file`, as `delete_route` does) and a route that the bridge's
   `load_route` may still be loading keep their names.
+- lidar_sector_node levels with the robot's IMU when the odometry's odom -> base is late,
+  restarting or missing, instead of blocking every sector: the IMU of the robot profile
+  (`robot.odometry.imu`, else the first of `robot.sensors.imus`), its sample stamped nearest
+  the cloud, turned into the base by the URDF's mount, yaw left out. TF still comes first; with
+  neither, or with an obstacle memory on (a cloud leveled by the IMU has no odom pose), the
+  scans are BLOCKED as before. New parameter `filter.imu_fallback` (true). On the S10 Pro the
+  safety scan stays usable while FAST-LIO restarts or falls 0.5 s behind. dharma_perception's
+  README, Leveling.
 
 ### Changed
 
@@ -246,6 +254,11 @@ versions follow [SemVer](https://semver.org).
   route name: its pattern ended in `$`, which also matches before a final newline. It ends in
   `\Z` now, so such a name is refused everywhere (the bridge's route commands took `"a\n.csv"`
   as a route).
+- lidar_sector_node: every sector BLOCKED ("no roll/pitch of the base") for about half a second
+  whenever FAST-LIO's pose came a little late, even with the S10 Pro standing still. The newest
+  odom -> base was aged against the node's clock, which already holds the 0.13 to 0.2 s the
+  S10's cloud takes to be read; it is aged against the cloud stamp now
+  (`filter.tilt_max_age`: how far the transform may lie from the cloud).
 
 ## [0.4.0] - 2026-12-08
 

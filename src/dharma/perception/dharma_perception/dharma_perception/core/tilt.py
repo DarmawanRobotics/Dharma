@@ -1,0 +1,142 @@
+"""Roll and pitch of the base for leveling: odom -> base TF first, else the robot's IMU (pure)."""
+
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass
+import math
+import threading
+
+import numpy as np
+
+from dharma_perception.core.config import PerceptionConfig
+from dharma_perception.core.filtering import tilt_rotation
+from dharma_utils.math import Pose2D, quat_to_matrix
+from dharma_utils.robot import RobotProfile
+
+IMU_MAX_TILT_DEG = 30.0
+"""A steeper IMU attitude is no robot on its feet: an orientation that is not z-up (REP-145)."""
+QUAT_NORM_TOL = 0.1
+"""An orientation further from unit norm is none (a driver without orientation sends zeros)."""
+NO_ORIENTATION = -1.0
+"""orientation_covariance[0] of an IMU that gives no orientation (sensor_msgs/Imu)."""
+IMU_HISTORY = 512
+"""IMU samples kept to find the one at a cloud's stamp (2.5 s at 200 Hz)."""
+
+
+@dataclass(frozen=True)
+class Level:
+    """How one cloud is leveled: roll/pitch (None: unknown), odom pose (TF only), source, why."""
+
+    tilt: np.ndarray | None
+    pose: Pose2D | None = None
+    source: str = ''  # 'tf' or 'imu'; empty: no roll/pitch (BLOCKED with level_source tf)
+    reason: str = ''  # why the IMU gave none
+
+
+@dataclass(frozen=True)
+class ImuSample:
+    """One IMU orientation: header stamp (s), (x, y, z, w), orientation_covariance[0], frame."""
+
+    stamp: float
+    quat: tuple[float, float, float, float]
+    covariance0: float = 0.0
+    frame: str = ''
+
+
+def tf_gap(tf_stamp: float, cloud_stamp: float, max_age: float) -> str:
+    """Return why odom -> base stamped tf_stamp cannot level the cloud ('': it can)."""
+    # Against the cloud's own stamp, not the clock: how late the node reads the cloud does not
+    # tilt its points (the S10's clouds are 0.13-0.2 s old when read).
+    gap = tf_stamp - cloud_stamp
+    if abs(gap) <= max_age:
+        return ''
+    return f'odom -> base {gap:+.2f} s from the cloud (filter.tilt_max_age {max_age:g})'
+
+
+def imu_tilt(quat, r_base_imu: np.ndarray) -> tuple[np.ndarray | None, str]:
+    """Return the base roll/pitch (3x3, yaw removed) of an IMU orientation, or (None, why)."""
+    q = np.asarray(quat, dtype=float).reshape(4)
+    norm = float(np.linalg.norm(q))
+    if not math.isfinite(norm) or abs(norm - 1.0) > QUAT_NORM_TOL:
+        return None, f'IMU orientation is no rotation (norm {norm:.2f})'
+    # world <- base = world <- imu (the orientation) * imu <- base (the mount, inverted)
+    world_base = quat_to_matrix(q) @ np.asarray(r_base_imu, dtype=float)[:3, :3].T
+    tilt = tilt_rotation(world_base)
+    angle = math.degrees(math.acos(max(-1.0, min(1.0, float(tilt[2, 2])))))
+    if angle > IMU_MAX_TILT_DEG:
+        return None, f'IMU tilt {angle:.0f} deg (max {IMU_MAX_TILT_DEG:.0f}): not z-up?'
+    return tilt, ''
+
+
+def roll_pitch_deg(tilt: np.ndarray) -> tuple[float, float]:
+    """Return roll and pitch (deg, 0.01) of a roll/pitch rotation, for the logs."""
+    r = np.asarray(tilt, dtype=float)
+    roll = math.atan2(r[2, 1], r[2, 2])
+    pitch = -math.asin(max(-1.0, min(1.0, r[2, 0])))
+    return round(math.degrees(roll), 2), round(math.degrees(pitch), 2)
+
+
+def described_imu(robot: RobotProfile) -> str:
+    """Return the IMU robot.odometry.imu names, else the first of robot.sensors.imus ('': none)."""
+    return robot.odometry.imu or next(iter(robot.sensors.imus), '')
+
+
+def needs_pose(config: PerceptionConfig) -> str:
+    """Return the obstacle memory that needs the odom pose of every cloud ('': none)."""
+    # A cloud leveled by the IMU has no odom pose: the memories would be cleared, and the near
+    # field below the lowest beam they cover would look free. Such a robot stays BLOCKED.
+    if config.memory.enabled:
+        return 'memory.enabled'
+    if config.depth.enabled and config.depth.memory_sec > 0.0:
+        return 'depth.memory_sec'
+    return ''
+
+
+class Leveler:
+    """Roll/pitch of each cloud: odom -> base when TF has it, else the IMU at the cloud's stamp."""
+
+    def __init__(self, max_age: float, imu: bool = True, size: int = IMU_HISTORY):
+        self.max_age = max_age
+        self.imu = imu  # False: TF only
+        self._samples: deque[ImuSample] = deque(maxlen=size)
+        self._lock = threading.Lock()  # add() runs on the IMU's own thread
+
+    def add(self, sample: ImuSample):
+        """Keep an IMU sample (the oldest goes)."""
+        with self._lock:
+            self._samples.append(sample)
+
+    def newest(self) -> ImuSample | None:
+        """Return the IMU sample received last, or None before the first."""
+        with self._lock:
+            return self._samples[-1] if self._samples else None
+
+    def nearest(self, stamp: float) -> ImuSample | None:
+        """Return the IMU sample stamped nearest stamp (s), or None before the first."""
+        with self._lock:
+            samples = tuple(self._samples)
+        return min(samples, key=lambda s: abs(s.stamp - stamp), default=None)
+
+    def level(self, odom_base, stamp: float, r_base_imu=None) -> Level:
+        """Return the leveling of a cloud from odom -> base (None: no TF) or the IMU mount."""
+        if odom_base is not None:
+            return Level(tilt_rotation(odom_base), Pose2D.from_matrix(odom_base), 'tf')
+        tilt, reason = self._imu(stamp, r_base_imu)
+        return Level(tilt, None, 'imu' if tilt is not None else '', reason)
+
+    def _imu(self, stamp: float, r_base_imu) -> tuple[np.ndarray | None, str]:
+        """Return the base roll/pitch of the IMU sample at stamp, or (None, why)."""
+        if not self.imu:
+            return None, 'no IMU'
+        sample = self.nearest(stamp)
+        if sample is None:
+            return None, 'no IMU message yet'
+        if sample.covariance0 == NO_ORIENTATION:
+            return None, 'the IMU gives no orientation (orientation_covariance[0] -1)'
+        gap = sample.stamp - stamp
+        if abs(gap) > self.max_age:
+            return None, f'IMU {gap:+.2f} s from the cloud (filter.tilt_max_age {self.max_age:g})'
+        if r_base_imu is None:
+            return None, f'no TF to the IMU frame {sample.frame!r}'
+        return imu_tilt(sample.quat, r_base_imu)
