@@ -115,6 +115,10 @@ class Streams:
                 lidar = 'ok' if fresh else 'waiting'
         return {'lidar': {'state': lidar}, **self.layers.state()}
 
+    def send(self, kind: int, payload: bytes) -> bool:
+        """Send payload as one frame of type kind to the live session; False without one."""
+        return self._send(kind, payload)
+
     def _send(self, kind: int, payload: bytes) -> bool:
         if self._link.live is None:
             return False

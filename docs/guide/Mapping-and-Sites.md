@@ -8,6 +8,8 @@ routes, in one folder under `sites_dir`:
 ├── map.yaml, map.pgm           occupancy map (map_server format, with size and CRC)
 ├── map.yaml.bak, map.pgm.bak   the previous map
 ├── tags.json                   fiducial tags: id, family, size, role, pose in the map frame
+├── charging_point.json         the pose in front of the charging pile (mark_dock)
+├── dock_pose.json              the docked pose: the robot's map pose resting on its pile
 ├── routes/<date>_<time>.csv    taught routes (x, y, yaw_deg, dwell_sec > 0: stop point)
 ├── routes/.deleted/            routes the handheld deleted (dharma_bridge delete_route)
 └── backup-<time>/              what a mapping reset archived
@@ -102,9 +104,46 @@ and publishes it in `site/status`. Marking again replaces it; a mapping reset ar
 the map, because a new map has a new frame. The app's `mark_dock` is refused while docking
 reports the robot on or at the dock (its program runs, docked, leaving, or a `charge_state`
 other than `idle`): the point is in front of the dock, not on it. Like the routes, the point is
-a pose in the map frame: on a site without tags that localizes with `assume_start_origin` the
-map starts where the robot boots, so the point holds only while the robot boots at the same
-place (mark it again after a boot elsewhere or `assume_origin`).
+a pose in the map frame. On a site without tags that localizes with `assume_start_origin` the
+map starts where the robot boots: without a docked pose the point holds only while the robot
+boots at the same place (mark it again after a boot elsewhere or `assume_origin`); with one
+([The docked pose](#the-docked-pose)) the frame comes back whenever the robot rests on its pile.
+
+## The docked pose
+
+The docked pose is the robot's map pose while it lies on its charging pile (the charging point
+is the pose in front of it). The site manager keeps it in `<site>/dock_pose.json` (`x`, `y`,
+`yaw`, `frame: map`, `marked`) and publishes it in `site/status`. With `dock.enabled` (the S10
+profile) localization records it the first time the robot rests on the pile localized, and
+localizes from it whenever the robot rests there again
+([Localization](Localization.md#on-the-dock)): the map frame, the routes and the charging point
+then hold across reboots and driver restarts.
+
+```bash
+ros2 service call /localization/record_dock_pose std_srvs/srv/Trigger  # on the pile, localized
+ros2 service call /site/set_dock_pose dharma_interfaces/srv/SetDockPose \
+  "{site: lab, x: 0.0, y: 0.0, yaw: 0.0}"                              # by hand: map frame, m, rad
+ros2 service call /site/clear_dock_pose std_srvs/srv/Trigger           # kept as dock_pose.json.bak
+```
+
+- **The first time.** Localize, drive in front of the pile, **Mark dock**, dock: the docked pose
+  is recorded by itself when the estimate is tight enough (`dock.record_max_sigma_xy`, 10 cm;
+  `dock.record_max_sigma_yaw_deg`, 3°) and not the cleared docked pose itself or a pose carried
+  over a driver restart; else a warning says why, and a pose estimate on the pile records it.
+  Started on the pile at a site without one, the map starts there and `0, 0, 0` is recorded.
+- **A frame from before.** A site whose routes or charging point date from another frame (a boot
+  elsewhere) gets its docked pose in the current frame at its first docking. Localize it in its
+  own frame first (a tag, a pose estimate, a boot at its start point), or clear the docked pose
+  later, localize and record it again. A frame that was started on the pile by hand (a pose
+  estimate of `0, 0, 0` while the robot lay there) is kept by seeding the docked pose with
+  `0, 0, 0` (`site/set_dock_pose` above).
+- **A new frame.** `assume_origin` (also a site switch whose robot was switched on at the start
+  point) makes a frame on purpose: the next docking moves the robot back onto the docked pose,
+  with a warning, or refuses beyond `dock.max_correction_m`. To start a new frame, clear the
+  docked pose too.
+- `site/set_dock_pose` is refused for another site than the active one; a file written by hand
+  (`{"x": 0.0, "y": 0.0, "yaw": 0.0, "frame": "map"}`) is read the same. A mapping reset archives
+  it with the map: the next docking records a new one in the new frame.
 
 ## Teach a route
 

@@ -68,12 +68,13 @@ def control(msg: ControlStatus, received: float) -> Control:
 
 def nav_view(msg: NavigationStatus) -> NavView:
     """Return navigation/status in words."""
-    return NavView(NAV_STATES.get(msg.state, 'INACTIVE'), int(msg.count), msg.message)
+    state = NAV_STATES.get(msg.state, 'INACTIVE')
+    return NavView(state, int(msg.count), msg.message, tuple(msg.pause_reasons))
 
 
 def localization_view(msg: LocalizationStatus) -> LocalizationView:
-    """Return localization/status in words."""
-    return LocalizationView(LOCALIZATION.get(msg.state, 'none'), msg.source)
+    """Return localization/status in words, with its message."""
+    return LocalizationView(LOCALIZATION.get(msg.state, 'none'), msg.source, msg.message)
 
 
 def health_view(msg: HealthStatus) -> HealthView:

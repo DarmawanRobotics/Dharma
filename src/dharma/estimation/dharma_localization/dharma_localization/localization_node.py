@@ -1,4 +1,4 @@
-"""localization_node: the REP-105 bridge and map->odom from an EKF fed by tags and operators."""
+"""localization_node: the REP-105 bridge and map->odom from an EKF fed by tags, operators, dock."""
 
 from __future__ import annotations
 
@@ -11,11 +11,13 @@ from std_srvs.srv import Trigger
 from visualization_msgs.msg import MarkerArray
 
 from dharma_interfaces.msg import LocalizationStatus
+from dharma_localization.core.carry import RESTART_ERROR
 from dharma_localization.core.config import LocalizationConfig
 from dharma_localization.core.estimator import MapOdomEstimator
 from dharma_localization.core.localizer import Localizer
 from dharma_localization.core.sources import PoseEstimateSource
 from dharma_localization.utils.conversions import initial_pose, pose_msg, status_msg
+from dharma_localization.utils.dock_input import dock_input
 from dharma_localization.utils.markers import tag_markers
 from dharma_localization.utils.odom_input import odom_input
 from dharma_localization.utils.scan_input import ScanInput
@@ -67,6 +69,7 @@ class LocalizationNode(DharmaNode):
             self.create_service(Trigger, f'localization/{name}', callback, callback_group=services)
         self.tag_files = TagServices(self, services)
         self.tag_files.load(expand(cfg.tags_file))
+        self.dock = dock_input(self, main)  # dock.enabled: the charging pile is a known pose
         self.publish_status()
 
     # ---------------------------------------------------------------- odometry and TF
@@ -83,9 +86,12 @@ class LocalizationNode(DharmaNode):
     def tick(self):
         """Bring odometry up, follow it, publish map->odom, end recordings."""
         if self.odometry.poll() and self.config.value.assume_start_origin:
-            with self.lock:  # first start only, never after an odometry restart
-                self.send(self.localizer.assume_origin(self.now_sec()))
-            self.publish_status()
+            if self.dock is not None:  # the pile decides the start
+                self.dock.begin(self.now_sec())
+            else:
+                with self.lock:  # first start only, never after an odometry restart
+                    self.send(self.localizer.assume_origin(self.now_sec()))
+                self.publish_status()
         if not self.odometry.ready:
             return
         odom_base = self.odom_base()
@@ -97,6 +103,8 @@ class LocalizationNode(DharmaNode):
                 else self.localizer.track(odom_base, now)
             )
             self.send(samples)
+        if self.dock is not None:
+            self.dock.tick(odom_base, now)
         self.tag_files.tick(now)
 
     def send(self, samples):
@@ -105,11 +113,13 @@ class LocalizationNode(DharmaNode):
             self.tf_out.send(pose.to_matrix(), self.map, self.odom, to_stamp(stamp))
 
     def on_restart(self, _msg: Empty):
-        """Forget map->odom and the level: the odometry restarted at a new origin."""
-        with self.lock:
-            self.send(self.localizer.reset(self.now_sec(), 'odometry restarted: localize again'))
+        """Forget map->odom and the level (dock.*: or carry the pose over a short gap)."""
+        now = self.now_sec()
+        if self.dock is None or not self.dock.on_restart(now):
+            with self.lock:
+                self.send(self.localizer.reset(now, 'odometry restarted: localize again'))
+            self.log.error(RESTART_ERROR)
         self.odometry.restart()  # bridge: level again; the old bridge stays up meanwhile
-        self.log.error('odometry restarted, map->odom invalid: show a tag or set a pose estimate')
         self.publish_status()
 
     # ---------------------------------------------------------------- sources
@@ -149,8 +159,14 @@ class LocalizationNode(DharmaNode):
             return
         with self.lock:
             self.send(self.localizer.localize(measurement, odom_base, self.now_sec()))
+            self.explicit()
         self.log.event('pose_estimate', x=pose.x, y=pose.y, yaw=pose.yaw)
         self.publish_status()
+
+    def explicit(self):
+        """Tell the dock: an explicit localization, so no start decision and no fix this stay."""
+        if self.dock is not None:
+            self.dock.override()
 
     def on_config(self, _old, new: LocalizationConfig):
         """Apply live parameters."""
@@ -162,7 +178,10 @@ class LocalizationNode(DharmaNode):
 
     def srv_start(self, _request, response):
         """Localize from a tag in view, explicitly (no gate: a far consistent tag relocalizes)."""
-        response.success, response.message = self.tag_input.localize_now()
+        with self.lock:
+            response.success, response.message = self.tag_input.localize_now()
+            if response.success:
+                self.explicit()
         (self.log.info if response.success else self.log.error)(response.message)
         self.publish_status()
         return response
@@ -172,6 +191,8 @@ class LocalizationNode(DharmaNode):
         with self.lock:
             was = self.localizer.estimator.source or 'none'
             self.send(self.localizer.reset(self.now_sec(), 'reset: localize again'))
+            if self.dock is not None:
+                self.dock.end('localization reset')
         response.success, response.message = True, f'localization reset (was {was})'
         self.log.event('reset', was=was)
         self.publish_status()
@@ -185,6 +206,7 @@ class LocalizationNode(DharmaNode):
             return response
         with self.lock:
             self.send(self.localizer.assume_origin(self.now_sec()))
+            self.explicit()
         response.success, response.message = True, 'map->odom = identity: the map starts here'
         self.publish_status()
         return response

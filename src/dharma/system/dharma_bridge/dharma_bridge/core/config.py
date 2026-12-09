@@ -1,10 +1,11 @@
-"""Configuration of bridge_node: link, driving, telemetry, commands, video, lidar and layers."""
+"""Configuration of bridge_node: link, driving, telemetry, commands, video, layers, docking."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 import re
 
+from dharma_bridge.core.docking import DockingConfig
 from dharma_bridge.core.layer_config import FieldViewConfig, LidarConfig, LidarMapConfig
 from dharma_bridge.core.load import THERMAL_ZONES
 from dharma_utils.config import nested, param
@@ -140,7 +141,7 @@ class CommandConfig:
         max=85.0,
         unit='s',
         live=False,
-        doc='the same for record_tags, load_site and the mapping commands, which answer late',
+        doc='the same for record_tags, record_dock_pose, load_site and the mapping commands',
     )
     robot_commands: tuple[str, ...] = param(
         (),
@@ -245,23 +246,6 @@ def host_name(host: str) -> bool:
     if host.replace('.', '').isdigit():  # digits only: an IPv4 address, nothing else
         return len(labels) == 4 and all(len(label) <= 3 and int(label) <= 255 for label in labels)
     return True
-
-
-@dataclass(frozen=True)
-class DockingConfig:
-    """The docking commands: docking_node's status and the pose mark_dock stores."""
-
-    status_timeout_sec: float = param(
-        3.0,
-        min=0.5,
-        max=60.0,
-        unit='s',
-        live=False,
-        doc='state.docking is left out when docking/status is older',
-    )
-    pose_max_age_sec: float = param(
-        1.0, min=0.05, max=10.0, unit='s', live=False, doc='mark_dock refuses an older map pose'
-    )
 
 
 @dataclass(frozen=True)

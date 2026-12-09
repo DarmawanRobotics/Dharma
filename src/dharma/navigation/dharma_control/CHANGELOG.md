@@ -7,6 +7,9 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- `field.steer_straight` (off by default): a steering command, one that moves more than it
+  turns, is checked along its arc only and no longer held by the room to turn in place; when its
+  turn does not fit beside the walls but the lane straight on is clear, it drives straight on.
 - `control/field_view` (`std_msgs/String`, JSON), 2 Hz while someone subscribes (dharma_bridge
   for the app): the stop and limited zones of the newest command (the footprint swept along
   its heading to the distance where an obstacle stops it and where one slows its speed; all

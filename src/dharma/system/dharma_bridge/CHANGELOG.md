@@ -7,6 +7,36 @@ follow [SemVer](https://semver.org).
 
 ### Added
 
+- Path controllers: the welcome and the state carry `controllers` (what the robot can run) and
+  `controller` (the one driving routes), from the follower's `navigation/controller`; a
+  controller with a status of its own adds it under its name (e.g. `neupan: {solve_ms,
+  min_distance, ok}`). `set_controller {name}` sets the follower's `controller`, refused without
+  a name, without a follower, for a name the robot does not offer and while a route runs.
+- Controller plan stream `M_NP_NA_1` (type 7): float32 LE x, y pairs (map frame) of
+  `navigation/controller_plan`, at most 10 Hz while a route runs; an empty frame clears it.
+- A patrol that starts and ends on the dock: the new command `dock_patrol {}`, offered with the
+  docking commands. On the dock (`docking` `docked`, or `charge_state` `charging`) it calls
+  `docking/undock`, waits until the robot stands off the dock for `docking.patrol_settle_sec` (6 s,
+  past the S10 driver's 5 s hands-off) with a fresh `control/status`, AUTO and localization, gives
+  the follower the loaded route again (`navigation/set_path` with the route of
+  `navigation/waypoints`, then `navigation/resume` and `navigation/start`) and, once the route
+  reaches `GOAL_REACHED` (a loop route after its last lap), calls `docking/dock`; off the dock it
+  starts with the route. It answers "running", then after its first call
+  (`dock patrol started: leaving the dock`, `dock patrol started: the route runs, then docking`, or
+  why it failed). Refused before anything moves, with the reason: a dock patrol runs, no fresh
+  `docking/status`, e-stop, REMOTE, no active site, no charging point (`site/status`), mapping, not
+  localized, docking under way, the robot's charge task off the dock, no route, a route runs, a
+  critical battery, the route guard of `nav_start`, a site change. `estop` (the driver's
+  `emergency_stop` and any e-stop in `control/status` too) ends it at once, `failed`, with nothing
+  after it and the route stopped; `nav_stop` and `dock_cancel` end it, `cancelled`, stopping the
+  route and cancelling docking; a call in flight at the end makes no further call (`Chain.cut`) and
+  is undone when it succeeds. It runs on without the session (a lost link drops only its answer).
+  While it runs `nav_start` is refused and the busy rule holds the site
+  (`a dock patrol is running: nav_stop ends it`). The state carries
+  `dock_patrol: {phase, message, route}` (`undocking`, `starting`, `patrolling`, `returning`,
+  `docking`, then `docked`, `failed` or `cancelled`) from the first dock patrol on. New parameters
+  `docking.patrol_settle_sec` and `docking.patrol_wait_sec` (60 s: a wait without an end of its
+  own, and the dock patrol's calls). A bridge restart ends a dock patrol.
 - Two layers for the app besides the live scan, each wanted by the stream selection
   (`map`, `field`; off without a session) and listed in the welcome's new `layers` (`lidar`,
   `map`, `field`, those this robot has). The state's new `layers` reports
@@ -178,6 +208,12 @@ follow [SemVer](https://semver.org).
 - `video.ffmpeg_cpus` (integer list, default `[]`, read at start): the CPUs `ffmpeg` runs on,
   set right after its start next to its nice value; a CPU the computer does not have is logged
   at start. A bridge pinned to one core no longer shares it with `ffmpeg`.
+- The docked pose commands: `record_dock_pose` calls `localization/record_dock_pose` (with the
+  robot resting on its charging pile, its map pose becomes the active site's docked pose;
+  awaited `commands.long_call_timeout_sec`) and `clear_dock_pose` calls `site/clear_dock_pose`.
+  Both take no arguments, answer with the service's result and are offered in the welcome only
+  while `localization/record_dock_pose` exists (localization with `dock.enabled`); like
+  `record_tags` they are refused while a site change of this bridge runs.
 
 ### Changed
 
@@ -206,6 +242,15 @@ follow [SemVer](https://semver.org).
   `preview.max_points` raised with it. Migration: a robot folder that sets `lidar.topic` to its
   LiDAR (the S10's `/LIDAR/POINTS`) drops it; one that wants no lidar view sets
   `lidar.topic: ''`. Needs dharma_perception with the preview.
+- The state's `localization` says `Dock` for the source `dock` (the robot on its charging pile),
+  `Dock origin` for `dock_origin` (the map started on the pile, apart from `origin`: map = odom)
+  and `Carried over` for `carried_over` (the pose kept over a driver restart), as it says
+  `Pose Estimate` for `pose_estimate`; the app shows them as other until it knows them.
+- The state's `loc_msg` is localization's status message, as `nav_msg` is navigation's: why the
+  robot is not localized (dock it, or set a pose estimate), what the start waits for, a refused
+  fix on the pile.
+- `charge` and the stand-down know `line_charging` (charging by cable, the Driver Contract's
+  word since s10_ros2 reports it): a charge task like the others.
 
 ### Fixed
 

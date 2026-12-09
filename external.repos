@@ -1,13 +1,17 @@
 # Sensor driver and LiDAR-inertial odometry, opt-in: vcs import src < external.repos
-# (scripts/setup.sh install external).
+# (scripts/setup.sh install external; FAST_LIO alone, for a LiDAR that is not a Livox:
+# scripts/setup.sh install fast_lio).
 # Livox-SDK2 (needed by livox_ros_driver2) is installed by scripts/setup.sh install livox.
 repositories:
   external/livox_ros_driver2:
     type: git
     url: https://github.com/JasonY85/livox_ros_driver2.git
     version: 92193a962b00fa7ce719f26219aaa182bdb90b27  # branch humble, 2026-12-07
-  # hku-mars/FAST_LIO (branch ROS2) with one change: C++17 from ROS 2 Iron on, which Jazzy needs.
+  # hku-mars/FAST_LIO (branch ROS2) with C++17 from ROS 2 Iron on (Jazzy needs it), a RoboSense
+  # input (preprocess.lidar_type 5) and livox_ros_driver2 optional (built without the Livox input
+  # when it is missing). dc16a04 is on branch feat/robosense-airy of the open pull request #1 into
+  # the fork's branch dharma: the code the S10 runs (the commits after it add CI and a README).
   external/FAST_LIO:
     type: git
     url: https://github.com/DarmawanRobotics/FAST_LIO.git
-    version: 7a70125dfa5235982b66d6a3837cc03d65f92ffb
+    version: dc16a0439718626a942648b8b5dcd18ab528249e

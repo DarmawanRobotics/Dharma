@@ -26,6 +26,7 @@ with its map, the fiducials that anchor it and its routes) and route teaching.**
 ├── map.yaml.bak, map.pgm.bak   the previous map (a loadable pair)
 ├── tags.json                   declared tags (id, family, size, role) and their map poses
 ├── charging_point.json         where docking_node docks without a tag (x, y, yaw in the map)
+├── dock_pose.json              the robot's map pose resting on its charging pile (x, y, yaw)
 ├── routes/<date>_<time>.csv    taught routes (x, y, yaw_deg, dwell_sec > 0: stop point)
 └── backup-<time>[-n]/          what a mapping reset archived (tag declarations stay)
 ```
@@ -58,6 +59,18 @@ loaded, while localization is not localized or for a non-finite value. `site/sta
 `tags.json` (an edit or a removal is published within `refresh_sec`, a broken file is a note in
 `site/status` and no point). A mapping reset archives it with the map: a new map has a new frame.
 
+`dock_pose.json` (the same keys) is the site's docked pose: the robot's map pose while it rests
+on its charging pile (the charging point is the pose in front of the pile). dharma_localization
+with `dock.enabled` records it the first time the robot rests on the pile localized, and takes
+it as a measurement whenever the robot rests there again. `site/set_dock_pose` (`SetDockPose`:
+site, x, y, yaw) writes it, atomically with a `.bak`, refused when no site is loaded, for another
+site than the active one (`the docked pose is for hall, the active site is lab`) and for a
+non-finite value; it does not check localization (localization judges a record itself).
+`site/clear_dock_pose` moves it to `dock_pose.json.bak`. `site/status` carries it
+(`has_dock_pose`, `dock_x`, `dock_y`, `dock_yaw`), the file is followed like
+`charging_point.json` (written by hand without `marked`, it is read the same), and a mapping
+reset archives it with the map and its `.bak`.
+
 ## Nodes
 
 | Node                  | Role                                                                                                                  |
@@ -89,6 +102,8 @@ error at start; saving, loading and the other nodes work as before.
 | `mapping/status`               | `MappingStatus`, latched          | scans, `rejected` (jumps, corrections), area       |
 | `site/status`                  | `SiteStatus`, latched             | site, sites, has_map, mapping, tags, routes, notes |
 | `site/set_charging_point`      | `SetChargingPoint`                | the site's charging point, while localized         |
+| `site/set_dock_pose`           | `SetDockPose`                     | the docked pose of the active site                 |
+| `site/clear_dock_pose`         | `std_srvs/Trigger`                | forget it (kept as `dock_pose.json.bak`)           |
 | `site/tags`                    | `SiteTags`, latched               | every tag the active site declares                 |
 | `route/saved`                  | `std_msgs/String`                 | path of a saved route                              |
 | `site/list`, `site/load`       | `ListSites`, `LoadSite`           | another site resets localization                   |
@@ -114,9 +129,9 @@ Names are relative: under a namespace the map is `<namespace>/map` (RViz, which 
 
 - **Frames.** `mapping/start` on a new site (or with `reset`) maps in the current map frame, or
   takes the current pose as origin when not localized. Continuing a site that has a map or tags
-  needs the robot localized in _its_ frame: on one of its tags or by a pose estimate on its map
-  (an `origin` localization at boot does not count); otherwise `localization/start` must find a
-  tag first.
+  needs the robot localized in _its_ frame: on one of its tags, by a pose estimate on its map or
+  on its charging pile (`dock`); an `origin` localization at boot and a pose `carried_over` an
+  odometry restart do not count, and `localization/start` must find a tag first.
 - **Which scans.** Points between `scan.height_min` and `scan.height_max` above the floor,
   measured in the map frame (floor = base_link minus `robot.base_height`; localization levels
   odom with the IMU, so the band holds while the body pitches), minus the robot footprint. Scans

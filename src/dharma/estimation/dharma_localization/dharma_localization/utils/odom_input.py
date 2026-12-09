@@ -186,6 +186,7 @@ class TopicInput(TfInput):
         self.waiting = f'waiting for nav_msgs/Odometry on {self.topic}'
         self.max_age = STALE_PERIODS / odometry.rate_hz if odometry.rate_hz > 0.0 else STALE_SEC
         self.last: float | None = None  # node clock of the last message broadcast
+        self.pose: np.ndarray | None = None  # its odom->base (4x4), as it came, without TF
         # what the node broadcasts, looked up here: no /tf listener reads its own odom->base back
         self.buffer = compat.tf_buffer(CACHE_SEC)
         self.lookup_error = ''
@@ -241,7 +242,7 @@ class TopicInput(TfInput):
         self.buffer.set_transform(
             node.tf_out.send(matrix, node.odom, node.base, stamp), 'odometry'
         )
-        self.last = node.now_sec()
+        self.last, self.pose = node.now_sec(), matrix
 
 
 def pose_problem(position, quaternion) -> str:

@@ -185,6 +185,38 @@ UNDOCKING: hooks.stop_charge ─► the robot reports charge_state idle ─► I
 followed. The app shows docking (Mark dock, Dock, Undock, Cancel, the state) when the bridge
 offers `dock_start`, that is while docking_node runs.
 
+With localization's `dock.enabled` (the S10 profile) the robot resting on its pile after a
+docking is localized from the site's docked pose, so the charging point and the routes keep
+their frame across reboots and driver restarts ([Localization](Localization.md#on-the-dock)).
+
+### A patrol from the dock
+
+Most patrols start with the robot on its dock and end there. The app's command `dock_patrol`
+(dharma_bridge, [its README](../../src/dharma/system/dharma_bridge/README.md#dock-patrol)) runs
+the loaded route that way, the whole sequence in the bridge:
+
+```
+undocking ─► starting ─► patrolling ─► returning ─► docking ─► docked
+any phase ─► failed (an e-stop, a step that fails) | cancelled (nav_stop, dock_cancel)
+```
+
+- It is refused before anything moves when it cannot work: no charging point, not localized, no
+  route loaded, docking under way, an e-stop, REMOTE, a route running, a critical battery.
+- On the dock it calls `docking/undock`, then waits until the robot has stood off the dock
+  (`docking` `idle`, `charge_state` `idle`) for `docking.patrol_settle_sec` (6 s: the S10
+  driver ignores commands for 5 s after its charge task), then for AUTO and localization. Off
+  the dock the route starts at once.
+- The route is the one the app shows (`navigation/waypoints`), given to the follower again with
+  `navigation/set_path`: since the last docking the follower holds docking's legs.
+- When the route reaches `GOAL_REACHED` (a loop route after its last lap) it calls
+  `docking/dock`, then follows docking to `docked`.
+- An e-stop ends it at once and nothing follows it (the route is stopped too); `nav_stop` (the
+  app's end) or `dock_cancel` ends it as `cancelled`. A route or docking that fails ends it too,
+  and the robot stays where it is: `dock_start` brings it home.
+- It does not need the app: a lost link drops only the command's answer, the robot finishes and
+  docks, and the next session sees the phase in the state (`dock_patrol`). A restart of the
+  bridge ends it.
+
 ## Controllers
 
 `controller`: `holonomic` (default), `pure_pursuit`, `pid`, `lqr`, `stanley`, `mppi`. Each has

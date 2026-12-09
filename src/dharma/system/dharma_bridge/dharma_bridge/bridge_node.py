@@ -21,6 +21,7 @@ from dharma_bridge.ingress import Handlers, Ingress
 from dharma_bridge.utils.commands import Commands
 from dharma_bridge.utils.inputs import Inputs
 from dharma_bridge.utils.load import LoadSampler
+from dharma_bridge.utils.plan import PlanStream
 from dharma_bridge.utils.streams import Streams
 from dharma_bridge.utils.udp import Udp
 from dharma_utils.robot import Driver
@@ -66,6 +67,7 @@ class BridgeNode(DharmaNode):
             self, self._link, self._inputs, self._drive, self._cfg, self._robot.driver.namespace
         )
         self._streams = Streams(self, self._link, self._cfg, self._robot, token, self.flush)
+        self._plan = PlanStream(self, self._streams.send, self._robot.frames.map)
         self._udp = Udp(link_cfg.bind_address, link_cfg.port)
         on = Handlers(
             self._on_events, self._on_message, self._on_stick, self._on_clear_text, self.flush,
@@ -213,6 +215,7 @@ class BridgeNode(DharmaNode):
             cameras=self._streams.cameras,
             video=self._streams.video,
             layers=self._streams.offered,
+            controller=self._inputs.controller,
         )
 
     def _on_ended(self, event: Ended):

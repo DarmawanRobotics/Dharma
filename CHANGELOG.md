@@ -7,6 +7,38 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- FAST-LIO for a LiDAR that is not a Livox, such as the two RoboSense Airy of the DEEP Robotics
+  Lynx S10. `external.repos` pins FAST_LIO at `dc16a04` of the DarmawanRobotics fork (on branch
+  `feat/robosense-airy` of the open pull request #1 into its branch `dharma`): a RoboSense input
+  (`preprocess.lidar_type` 5, which reads the float64 absolute `timestamp` of each point and
+  starts the scan at its earliest point, so a cloud merged from several LiDARs is de-skewed too),
+  livox_ros_driver2 optional (without it FAST-LIO builds without the Livox `CustomMsg` input) and
+  the S10's `config/s10_airy.yaml`. `scripts/setup.sh install fast_lio` imports FAST_LIO of
+  `external.repos` alone, so such a robot needs neither livox_ros_driver2 nor Livox-SDK2. The
+  robot describes its LiDAR as `pointcloud2` and names a FAST-LIO file of its own in
+  `robot.odometry.params_file` (the S10: `fast_lio/config/s10_airy.yaml`): the guide's Robot
+  Profile (FAST-LIO with a LiDAR that is not a Livox), New Robot and dharma_odometry's README say
+  how. On the S10 Pro (RK3588) FAST-LIO publishes `/Odometry` at 10 Hz on about a quarter of an
+  A76 core, and the pose of the docked robot stayed within 1 cm over 45 s.
+- Pin a running process (`taskset -apc <cpus> <pid>`), not its start: a `taskset` with a file
+  capability (the S10 Pro's: `cap_sys_nice=ep`) runs in secure-execution mode, its loader removes
+  `LD_LIBRARY_PATH` from the environment, and a ROS program started by `taskset -c` does not find
+  its libraries (dharma_bridge's README, Troubleshooting).
+- Path controllers of other packages can drive straight off the scan points (for the GPL-3.0
+  `dharma_neupan` wrapper of NeuPAN, kept outside this repository): dharma_navigation's
+  controller hooks (`avoids`, `unavailable()`, `planned`, `status`), the follower's
+  `navigation/controller` and `navigation/controller_plan`; dharma_bridge's `controllers`,
+  `controller` and the controller's status in the welcome and state, the `set_controller {name}`
+  command (refused while a route runs) and the controller plan stream `M_NP_NA_1` (type 7).
+  The protective field and the follower's guard check every controller's commands unchanged.
+- A patrol that starts and ends on the dock: dharma_bridge's `dock_patrol` leaves the dock
+  (`docking/undock`, then the robot stands off it 6 s), runs the loaded route, and docks at the
+  site's charging point when the route is done, the whole sequence in the bridge, so a lost link
+  does not strand the robot halfway. It refuses up front with the reason (no charging point, not
+  localized, no route, docking under way, e-stop, REMOTE, ...), ends at once on a STOP (nothing
+  follows it) or on the app's `nav_stop` / `dock_cancel`, keeps `nav_pause` / `nav_resume`
+  working, and reports `dock_patrol: {phase, message, route}` in the state. See
+  docs/guide/Navigation.md (A patrol from the dock) and the dharma_bridge README (Dock patrol).
 - The app shows a map, the live LiDAR and the protective field together. dharma_bridge streams
   two new layers, each switched by the app's stream selection (`map`, `field`) and listed in
   the welcome's `layers`, with their state in the robot state's `layers`: the lidar map
@@ -84,6 +116,24 @@ versions follow [SemVer](https://semver.org).
   its route, also one from docking or the planner; the path loader's remember file,
   `commands.loaded_route_file`, names the loaded route). The state carries `site` and, while
   mapping, `mapping` with its scans and area. The guide's Mapping and Sites shows the app's way.
+- Dock localization, for a robot whose own program docks it (the S10's auto-charge;
+  dharma_localization `dock.enabled`, off by default): the robot resting on its charging pile
+  (the driver's `charge_state` `charging`, the odometry still for `dock.settle_sec`) is the
+  site's docked pose, `<site>/dock_pose.json`, kept by site_manager (`site/set_dock_pose`,
+  `site/clear_dock_pose`, in `site/status`). It is recorded the first time the robot rests there
+  localized from a tight, verified estimate (`dock.record_max_sigma_xy`), and every rest
+  localizes or re-anchors the robot from it (source `dock`; a warning above `dock.warn_m`,
+  refused above `dock.max_correction_m` unless the pose was carried over). With
+  `assume_start_origin` a start on the pile localizes from it, or starts the map there
+  (`dock_origin`) and records `0, 0, 0` when the site has none; a start away from the pile at a
+  site with one stays `NONE` until it docks or gets a pose estimate. A short driver restart
+  keeps the pose (`carried_over`, `dock.carry_max_gap_sec`). Charging by cable is the Driver
+  Contract's new `charge_state` `line_charging`, never the pile (s10_ros2 reports it; an older
+  s10_ros2 reports a cable as `charging`: see the Driver Contract). New: dharma_interfaces
+  `SetDockPose` and the docked pose in `SiteStatus`; `localization/record_dock_pose`;
+  dharma_bridge `record_dock_pose`, `clear_dock_pose`, the localization words `Dock`,
+  `Dock origin` and `Carried over`, and `loc_msg`, localization's message. The guides'
+  Localization (On the dock) and Mapping and Sites (The docked pose) say how.
 - dharma_utils: `SENSOR_LATEST`, a best-effort QoS that keeps only the newest sample;
   `run(..., events=True)`, rclpy's events executor where rclpy has it (Jazzy; Foxy and Humble
   keep the single-threaded executor), overridden for every node of a process by
@@ -102,6 +152,10 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- `scripts/setup.sh` always skips the rosdep keys of the packages of `external.repos`
+  (`livox_ros_driver2`, `fast_lio`), as CI and the dev image do. Before, it skipped them only
+  while `src/external` was missing, so FAST_LIO checked out alone failed `check rosdep` and
+  `install rosdep` on the `livox_ros_driver2` that its package.xml still declares.
 - lidar_sector_node keeps up on a slow computer (S10 Pro, RK3588): it takes TF on a thread of its
   own (every scan was BLOCKED, "no roll/pitch of the base", once /tf fell behind the clouds), the
   obstacle memory finds its cells by one int64 key and the nearest and second-nearest range of a

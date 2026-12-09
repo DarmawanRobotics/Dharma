@@ -291,6 +291,23 @@ def test_the_robots_own_program_is_taken_over(word, state, message):
     assert decision.changed and rig.calls == [] and rig.hooks == []
 
 
+def test_a_cable_is_no_program_to_take_over():
+    """line_charging: IDLE stays IDLE; plugged in while going, docking fails with the reason."""
+    rig = PointRig(START)
+    rig.program.word = 'line_charging'
+    decision = rig.run(0.5)
+    assert decision.report.state is D.IDLE and rig.calls == [] and rig.hooks == []
+    assert decision.report.charge_state == 'line_charging' and not decision.report.charging
+    rig = PointRig(Pose2D(0.0, 0.0, 0.0))
+    rig.dock()
+    rig.run(1.0)
+    rig.program.word = 'line_charging'
+    decision = rig.until_state(D.FAILED, seconds=0.2)
+    assert decision.report.message == (
+        'the robot charges by cable (charge_state line_charging): unplug it first')  # fmt: skip
+    assert rig.calls[-1] == 'stop'
+
+
 def test_a_standing_word_is_not_taken_over_again():
     rig = PointRig(START)
     rig.program.word = 'error'

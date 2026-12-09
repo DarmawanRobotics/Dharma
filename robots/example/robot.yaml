@@ -60,7 +60,8 @@
         imus: [""] # no IMU; an IMU: [main] and imu: {main: {topic: ..., frame: ...}}
       # Where odometry comes from. external: the robot's own estimator, started outside the
       # stack, publishes it; write its outputs below. fast_lio starts FAST-LIO (an opt-in preset:
-      # scripts/setup.sh install livox external, docs/guide/Robot-Profile.md). With external,
+      # scripts/setup.sh install livox external; a LiDAR that is not a Livox: install fast_lio
+      # and a FAST-LIO params_file of its own, docs/guide/Robot-Profile.md). With external,
       # rate_hz 0, (mode bridge) an empty frame or no topic (empty: the driver's odom_topic)
       # stops robot.launch.py, naming them: health watches the odometry rate and silence from
       # them, localization the frames. watch: false runs without them (an explicit opt-out: the

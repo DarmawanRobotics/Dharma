@@ -133,6 +133,12 @@ class FieldConfig:
         live=False,
         doc='REMOTE below this speed: the person allowance shrinks with the speed (0: off)',
     )
+    steer_straight: bool = param(
+        False,
+        live=False,
+        doc='a steering command (moving more than turning) is not held by the turn-in-place room;'
+        ' when its turn does not fit but the lane straight on is clear it drives straight',
+    )
     release_ramp: bool = param(
         False,
         live=False,

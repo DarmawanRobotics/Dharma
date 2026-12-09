@@ -100,6 +100,7 @@ bash 3.2 of macOS; see
 scripts/setup.sh check                        # what is there, what is missing
 scripts/setup.sh install                      # tools, rosdep, build
 scripts/setup.sh install livox external build # opt-in: Livox-SDK2, external.repos (FAST-LIO)
+scripts/setup.sh install fast_lio build       # opt-in: FAST-LIO for a LiDAR that is not a Livox
 scripts/setup.sh install timesync ptp         # robot computer: one clock (chrony, LiDAR PTP)
 ros2 launch dharma_bringup sim.launch.py config:=robots/example  # the stack on the simulator
 ```
@@ -133,7 +134,7 @@ Details in the [package README](src/dharma/system/dharma_bringup/README.md).
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `scripts/dev.sh`          | dev container: `up`, `shell`, `build`, `test`, `exec`, `vnc`, `down`, `clean`, `import`, `doctor`; `--distro foxy\|humble\|jazzy`                                                                                                                  |
 | `scripts/check.sh`        | before a push: the CI checks on what changed against `main` (`--base REF`, `--all`): pre-commit, `scripts/test`, colcon build and test of the changed packages and their dependents in the dev container (`--distro`, `--domain-id`, `--no-build`) |
-| `scripts/setup.sh`        | robot / dev machine: `check [component]`, `install ros tools livox external rosdep build service` (`livox`, `external` opt-in); the build stamp holds every checkout's commit                                                                      |
+| `scripts/setup.sh`        | robot / dev machine: `check [component]`, `install ros tools livox external fast_lio rosdep build service` (`livox`, `external`, `fast_lio` opt-in); the build stamp holds every checkout's commit                                                 |
 | `scripts/provision.sh`    | the computer only (no workspace): `check`, `install ros tools livox service timesync ptp`; `setup.sh` uses it, the dev image runs it                                                                                                               |
 | `scripts/brake_test.py`   | commissioning: measure the braking limits of the robot profile (`drive` on the robot, `analyze`, `demo`), see [Robot Profile](docs/guide/Robot-Profile.md#measure-the-braking-limits)                                                              |
 | `scripts/check_robot.py`  | check a robot config folder (the launch's check with the stack sourced, else structural): exit 0 no problems, 1 with the reasons; `--strict`: pending fields too                                                                                   |

@@ -33,7 +33,7 @@ the lidar scan while the session wants them ([Streams](#streams)).
 | ----------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------- |
 | UDP `link.port`                                             | protocol v2 APDUs, discovery JSON          | one socket, read as datagrams arrive (ingress thread) |
 | `control/status`                                            | `dharma_interfaces/ControlStatus`, latched | mode, sources, e-stop, armed, field (input)           |
-| `navigation/status`                                         | `dharma_interfaces/NavigationStatus`       | `nav`, `nav_msg` (input)                              |
+| `navigation/status`                                         | `dharma_interfaces/NavigationStatus`       | `nav`, `nav_msg`, `dock_patrol` (input)               |
 | `localization/status`                                       | `dharma_interfaces/LocalizationStatus`     | `localization` (input)                                |
 | `health/status`                                             | `dharma_interfaces/HealthStatus`           | `health.ok`, `health.issues` (input)                  |
 | `odometry/trip`                                             | `dharma_interfaces/TripStatus`             | `trip` (input)                                        |
@@ -48,8 +48,12 @@ the lidar scan while the session wants them ([Streams](#streams)).
 | `<commands.mux_node>/get_parameters`, `set_parameters`      | `rcl_interfaces`                           | `remote_avoidance`, `field.in_remote` only (client)   |
 | `navigation/start`, `stop`, `pause`, `resume`               | `std_srvs/Trigger`                         | `nav_*`; `pause` also before entering REMOTE (client) |
 | `<commands.follower_node>/get_parameters`, `set_parameters` | `rcl_interfaces`                           | `speed` and `nav_speed`, `speed.cruise` only (client) |
-| `site/status`                                               | `dharma_interfaces/SiteStatus`, latched    | active site: routes, `site`, `mapping` (input)        |
-| `navigation/waypoints`                                      | `dharma_interfaces/WaypointPath`, latched  | the route stream (input)                              |
+| `<commands.follower_node>/set_parameters`                   | `rcl_interfaces`                           | `set_controller`, `controller` only (client)          |
+| `navigation/controller`                                     | `std_msgs/String` (JSON), latched          | `controllers`, `controller`, its status (input)       |
+| `navigation/controller_plan`                                | `nav_msgs/Path`, map frame                 | the plan stream `M_NP_NA_1` (input)                   |
+| `site/status`                                               | `dharma_interfaces/SiteStatus`, latched    | active site: routes, `site`, `mapping`, dock (input)  |
+| `navigation/waypoints`                                      | `dharma_interfaces/WaypointPath`, latched  | the route stream, `dock_patrol`'s route (input)       |
+| `navigation/set_path`                                       | `dharma_interfaces/SetPath`                | `dock_patrol`: the loaded route again (client)        |
 | `mapping/status`                                            | `dharma_interfaces/MappingStatus`, latched | `mapping` of the site being mapped (input)            |
 | `site/load`                                                 | `dharma_interfaces/LoadSite`               | `load_site` (client)                                  |
 | `localization/assume_origin`                                | `std_srvs/Trigger`                         | `load_site` with `origin` (client)                    |
@@ -61,10 +65,11 @@ the lidar scan while the session wants them ([Streams](#streams)).
 | `navigation/load_path`                                      | `dharma_interfaces/LoadPath`               | `load_route` (client)                                 |
 | `localization/start`, `localization/record_tags`            | `std_srvs/Trigger`                         | `localize`, `record_tags` (client)                    |
 | `odometry/trip_reset`                                       | `std_srvs/Trigger`                         | `trip_reset` (client)                                 |
+| `localization/record_dock_pose`, `site/clear_dock_pose`     | `std_srvs/Trigger`                         | `record_dock_pose`, `clear_dock_pose` (client)        |
 | `<robot.driver.namespace>/<name>`                           | `std_srvs/Trigger`                         | `robot_command`, listed names only (client)           |
 | `<robot.driver.namespace>/<drive.charge_state_topic>`       | `std_msgs/String`, latched                 | `charge`, the robot's own charge task (input)         |
 | `docking/status`                                            | `dharma_interfaces/DockingStatus`, latched | `docking`; offers the docking commands (input)        |
-| `docking/dock`, `docking/undock`, `docking/cancel`          | `std_srvs/Trigger`                         | `dock_start`, `dock_stop`, `dock_cancel` (client)     |
+| `docking/dock`, `docking/undock`, `docking/cancel`          | `std_srvs/Trigger`                         | the docking commands, `dock_patrol` (client)          |
 | `site/set_charging_point`                                   | `dharma_interfaces/SetChargingPoint`       | `mark_dock` (client)                                  |
 | `<lidar.topic>`, default `perception/cloud_preview`         | `sensor_msgs/PointCloud2`                  | lidar scan, while the session wants it (input)        |
 | TF                                                          | `robot.frames.base` -> the cloud's frame   | the lidar's mount, static (input)                     |
@@ -78,7 +83,9 @@ the lidar scan while the session wants them ([Streams](#streams)).
 State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav_msg`,
 `localization`, `battery`, `cmd`, `health`, `speed`, `trip`, `recording`, `docking` (while
 docking_node reports, [Docking](#docking)). Added for a later app: `remote_source`, `armed`,
-`estop_reasons`, `docking_source`, `control`, `charge`, `layers` ([Streams](#streams)).
+`estop_reasons`, `docking_source`, `control`, `charge`, `loc_msg` (localization's message,
+[Sites](#sites)), `dock_patrol` (once a dock patrol ran, [Dock patrol](#dock-patrol)), `layers`
+([Streams](#streams)).
 
 - `control` is `ok`, `stale` (older than `drive.status_timeout_sec`; the other fields keep the
   last values) or `unknown` (no `control/status` yet). While it is `unknown`, `mode` is `auto`,
@@ -91,9 +98,9 @@ docking_node reports, [Docking](#docking)). Added for a later app: `remote_sourc
   otherwise), as `control/status` reports it.
 - A blind protective field is sent as `stale`: the app has no word for it and would show an
   unknown word as "off".
-- `charge` is the driver's `charge_state` (`idle`, `docking`, `charging`, `undocking`, `error`),
-  only with `drive.charge_state_topic` set and once the driver published it. While it is not
-  `idle`, `field` is `off` ([Charging](#charging)).
+- `charge` is the driver's `charge_state` (`idle`, `docking`, `charging`, `line_charging`,
+  `undocking`, `error`), only with `drive.charge_state_topic` set and once the driver published
+  it. While it is not `idle`, `field` is `off` ([Charging](#charging)).
 - `health.issues` starts with the bridge's own problems: `no control status`, or
   `control status stale` when `control/status` is older than `drive.status_timeout_sec`.
 - `speed` is `{target, min, max}`: the follower's `speed.cruise`, the larger of its
@@ -129,8 +136,9 @@ docking_node reports, [Docking](#docking)). Added for a later app: `remote_sourc
   address is answered `busy` while the driver was heard in the last 3 s; the same IP address (an
   app restart) replaces its session. The welcome lists the commands the bridge offers
   (`commands`), the robot's own commands (`robot_commands`, from `commands.robot_commands`), the
-  robot's speed limits, its cameras (`cameras`) and, with `video.host` set, where the app plays
-  them over WebRTC (`video`). A new session then gets the loaded route. The session open's
+  robot's speed limits, its cameras (`cameras`), the path controllers (`controllers`,
+  `controller`, as in the state, [Navigation](#navigation)) and, with `video.host` set, where the
+  app plays them over WebRTC (`video`). A new session then gets the loaded route. The session open's
   `streams` and later stream selections choose the camera frames and the lidar scan
   ([Streams](#streams)).
 - **Keep-alive.** The live session ends after `link.session_timeout_sec` (3 s) without an
@@ -142,11 +150,12 @@ docking_node reports, [Docking](#docking)). Added for a later app: `remote_sourc
   error goes to the log). Every command except `estop` (and `robot_command` `emergency_stop`) is
   refused while `control/status` is missing or stale. Offered today: `estop`, `estop_release`,
   `set_mode`, `remote_avoidance`, `nav_start`, `nav_stop`, `nav_pause`, `nav_resume`,
-  `nav_speed`, `record_start`, `record_stop`, `mark_stop`, `list_routes`, `route_info`,
+  `nav_speed`, `set_controller`, `record_start`, `record_stop`, `mark_stop`, `list_routes`, `route_info`,
   `load_route`, `get_route`, `delete_route`, `rename_route`, `localize`, `record_tags`,
-  `trip_reset` while the trip meter publishes `odometry/trip`, `robot_command` while
-  `commands.robot_commands` lists a name, and `mark_dock`, `dock_start`, `dock_stop`,
-  `dock_cancel` once docking_node has published `docking/status`.
+  `trip_reset` while the trip meter publishes `odometry/trip`, `record_dock_pose` and
+  `clear_dock_pose` while localization offers `localization/record_dock_pose`, `robot_command`
+  while `commands.robot_commands` lists a name, and `mark_dock`, `dock_start`, `dock_stop`,
+  `dock_cancel`, `dock_patrol` once docking_node has published `docking/status`.
 - **Discovery.** `{"t":"discover"}` is answered with a clear-text beacon (name, model, battery,
   mode, who drives; `auto` while `control/status` is missing or stale) while `link.discovery`
   is true. A v1 `hello` is answered with the v1 `denied`, at most once per second per address.
@@ -261,6 +270,14 @@ streams of its own, each only while the live session wants it:
   `reason`: no cloud yet, a missing TF, not localized) or `unavailable` (this robot has no
   such layer; the map says why). The app's brief:
   [docs/briefs/lidar-map-field.md](../../../../docs/briefs/lidar-map-field.md).
+- **Controller plan** (`M_NP_NA_1`, type 7): the poses the path controller plans to drive next
+  (its horizon, e.g. 10-20 for NeuPAN), as float32 little-endian x, y pairs in metres in
+  `robot.frames.map`, like `pose`; at most 200 pairs. The follower publishes
+  `navigation/controller_plan` only for a controller that plans (`mppi`, an external one such
+  as `neupan`), at most 10 times a second while a route runs; the bridge passes it on at most
+  10 times a second to the live session, whatever it selected. An empty frame clears the line
+  (the run ended or the controller holds without a plan), and always goes at once. Like every
+  stream it is segmented and usable only whole; its segments are best effort (TOS `0x00`).
 - A new session wants nothing until its session open's `streams` ask; a stream selection
   (`C_SS_NA_1`) changes what the session wants: `camera`, `lidar`, `video`, `map` and `field`
   are booleans. Values of the wrong type are ignored, an unknown `camera_name` is the first
@@ -291,7 +308,11 @@ runs, `ffmpeg` decodes the camera's H.264 and encodes JPEGs, niced (10), on the 
 bridge may use: lower `video.jpeg_max_fps` or `video.jpeg_width` where the CPU is short. A
 bridge pinned to one core (`taskset`) would share it with `ffmpeg`: `video.ffmpeg_cpus` sets
 `ffmpeg`'s CPUs instead (the S10 Pro: `[0, 1, 2, 3]`, the RK3588's A55 cores); a CPU the computer
-does not have is logged at start. The bridge seals and sends a camera frame one segment at a
+does not have is logged at start. Pin the running bridge (`taskset -apc <cpus> <pid>`, every
+thread), not its start: a `taskset` with a file capability (the S10 Pro's: `cap_sys_nice=ep`) runs
+in secure-execution mode, its loader removes `LD_LIBRARY_PATH` from the environment, and a ROS
+program started by `taskset -c <cpus> <command>` does not find its libraries. The bridge seals
+and sends a camera frame one segment at a
 time, so a STOP waits for one segment, not for the whole frame. A lidar scan
 reads only the points it may keep (four candidates per point sent) from the cloud's buffer,
 without copying it. While the bridge subscribes, rclpy still takes and converts every cloud,
@@ -375,8 +396,23 @@ unchanged. The command is always offered: every stack runs the mux.
   ([Charging](#charging)).
 - `nav_speed {speed}` sets `speed.cruise` of `commands.follower_node`, and only inside the
   `speed` range of the state. Anything else, or a follower that does not answer, is refused.
-  Besides it the bridge sets only `field.in_remote` of the mux
-  ([REMOTE obstacle avoidance](#remote-obstacle-avoidance)).
+  Besides it the bridge sets only `controller` of the follower (below) and `field.in_remote` of
+  the mux ([REMOTE obstacle avoidance](#remote-obstacle-avoidance)).
+- Path controllers: the state (and the welcome) carry `controllers`, the path controllers this
+  robot can run (built in, and those of other packages such as `dharma_neupan` whose libraries
+  are installed), and `controller`, the one driving routes now, from the follower's latched
+  `navigation/controller`; both are empty (`[]`, `''`) until it is heard. A controller with a
+  status of its own (at most 16 plain values) adds it to the state under its name, e.g.
+  `"neupan": {"solve_ms": 42.0, "min_distance": 0.31, "ok": true}`; the welcome has no status.
+- `set_controller {name}` sets `controller` of `commands.follower_node` and answers with its
+  result (`data: {controller}`); the follower refuses a controller that cannot run there with
+  the reason. Refused first: no `name`, no `navigation/controller` heard
+  (`the path follower is not running`), a name not in `controllers`
+  (`controller <name> is unknown or not installed on this robot (offered: ...)`) and a route in
+  progress (`a route is running: stop it first`: navigation `JOINING`, `FOLLOWING`,
+  `APPROACHING`, `DWELLING`, `PAUSED` or `BLOCKED`). The active name answers
+  `<name> drives already`. The switch lasts until the follower restarts (its `controller`
+  parameter in the robot's configuration is the default).
 
 ## Routes
 
@@ -521,9 +557,11 @@ without `.csv`).
 - A rename or move that fails answers `<site> could not be renamed` or
   `<site> could not be deleted`; the reason goes to the log.
 - **Busy rule.** `load_site`, `mapping_start`, `rename_site` and `delete_site` are refused while
-  the robot is busy, the first of these answering: a route runs (`nav` `JOINING`, `FOLLOWING`,
-  `APPROACHING`, `DWELLING`, `PAUSED` or `BLOCKED`: `a route is running: stop it first`), a
-  route is being recorded (`a route is being recorded: stop the recording first`), docking
+  the robot is busy, the first of these answering: a dock patrol runs, also between its steps
+  (`a dock patrol is running: nav_stop ends it`, [Dock patrol](#dock-patrol)), a route runs
+  (`nav` `JOINING`, `FOLLOWING`, `APPROACHING`, `DWELLING`, `PAUSED` or `BLOCKED`:
+  `a route is running: stop it first`), a route is being recorded
+  (`a route is being recorded: stop the recording first`), docking
   (`the robot is docking: wait for it or stop docking first` while the state's `docking` is
   `going`, `aligning`, `program`, `docked` or `undocking`, which names every phase, also those
   in which docking drives nothing; while `docking/status` is not heard, while `control/status`
@@ -533,8 +571,9 @@ without `.csv`).
   (`tags are being recorded: wait for record_tags`). Never blocked: `estop`, REMOTE driving,
   `list_sites`, `mapping_save` and `mapping_stop`; not being localized blocks nothing.
 - While a site change of this bridge runs, `load_route`, `delete_route`, `rename_route`,
-  `record_start` and `record_tags` are refused as well: `a site change is running: wait for it`
-  (the routes directory follows `site/status`, which `site/load` publishes before it answers).
+  `record_start`, `record_tags`, `record_dock_pose` and `clear_dock_pose` are refused as well:
+  `a site change is running: wait for it` (the routes directory follows `site/status`, which
+  `site/load` publishes before it answers).
 - A site change or `record_tags` whose session ends runs on without an answer: it holds the
   busy rule until it ends (a `load_site` still calls `localization/assume_origin` when asked),
   not until its timeout.
@@ -573,12 +612,33 @@ without `.csv`).
 - `trip_reset` calls `odometry/trip_reset`. It is offered in the welcome only when the bridge
   has received `odometry/trip`, that is when the trip meter of the odometry monitor is on; the
   app then shows the reset.
+- `record_dock_pose` calls `localization/record_dock_pose`: with the robot resting on its
+  charging pile, its map pose becomes the active site's
+  [docked pose](../../estimation/dharma_localization/README.md#on-the-dock). Localization
+  refuses off the pile, while settling, while not localized or uncertain, and when localized
+  from the docked pose itself. It waits at most 5 s for site_manager; the bridge awaits it
+  `commands.long_call_timeout_sec`.
+- `clear_dock_pose` calls `site/clear_dock_pose`: site_manager forgets the active site's docked
+  pose (kept as `dock_pose.json.bak`).
+- Both take no arguments and answer with the service's success and message. They are offered in
+  the welcome only while `localization/record_dock_pose` exists, that is while localization runs
+  with `dock.enabled`; a session opened before localization came up sees them at its next
+  session.
+- The state's `localization` is `none` while not localized, else the source: `tag:<frame>`,
+  `origin` (map = odom), `scan_match`, with the words `Pose Estimate` (`pose_estimate`), `Dock`
+  (`dock`, the robot on its pile), `Dock origin` (`dock_origin`, the map started on the pile)
+  and `Carried over` (`carried_over`, the pose kept over a driver restart); `localized` without
+  a source. The app shows a word it does not know as other. `loc_msg` is localization's own
+  message, as `nav_msg` is navigation's: why it is not localized (the site has a docked pose and
+  the robot is not on its dock: dock it, or set a pose estimate), what the start waits for, a
+  refused fix on the pile.
 
 ## Docking
 
 The docking commands drive [docking_node](../../navigation/dharma_navigation/README.md#docking)
 and are offered, all four, once the bridge has heard `docking/status`: the app shows docking only
-when the welcome's `commands` has `dock_start`.
+when the welcome's `commands` has `dock_start`. `dock_patrol` ([Dock patrol](#dock-patrol)) is
+offered with them.
 
 - `mark_dock {}` stores the robot's pose in the map as the active site's charging point
   (`site/set_charging_point` of site_manager_node, written to the site's
@@ -605,6 +665,72 @@ when the welcome's `commands` has `dock_start`.
   `settling`, `engaging` are sent as `aligning`, `approaching` and `backing_off` as `going`, the
   charge hooks (`charging`) as `program`. `docking` is left out while `docking/status` is older
   than `docking.status_timeout_sec` (3 s; docking_node publishes it at its `status_hz`, 2 Hz).
+
+## Dock patrol
+
+Most patrols start with the robot on its dock and end there. `dock_patrol {}` runs the loaded
+route that way: the robot leaves the dock (when it rests on it: `docking` is `docked`, or the
+driver's `charge_state` is `charging`), runs the route, and docks at the active site's charging
+point once the route is done (a `loop_route` lap after lap until its last). Off the dock it runs
+the route at once.
+
+- **Refused before anything moves**, the first of these answering: a dock patrol runs
+  (`a dock patrol is running: nav_stop ends it`), `docking/status` stale
+  (`no docking status: docking_node does not run`), `e-stop engaged: release it first` (also a
+  STOP not yet shown by `control/status`), `REMOTE mode: switch to AUTO first` (any source),
+  `no active site: load a site first`, no charging point
+  (`the active site has no charging point: mark_dock sets it`, from `site/status`),
+  `mapping <site>: stop mapping first`,
+  `not localized: the route and the charging point are map poses`, docking under way
+  (`the robot is docking: wait for it or stop docking first`: `going`, `aligning`, `program`,
+  `undocking`), the robot's charge task off the dock (`the robot's charge task runs (<state>)`:
+  `docking`, `undocking`, `error` unless docked), no route (`no route loaded: load_route first`:
+  no `navigation/waypoints` heard), a route runs (`a route is running: stop it first`), the
+  follower paused for a critical battery (`the battery is critical: let it charge first`), the
+  route guard of `nav_start` ([Sites](#sites)), a site change of this bridge.
+- **Answer.** "running", then after its first call: `dock patrol started: leaving the dock` or
+  `dock patrol started: the route runs, then docking`, else negative with why
+  (`undocking failed: <docking_node's answer>`, `starting the route failed: <the follower's>`,
+  or how it ended meanwhile).
+- **Steps.** `docking/undock`; then the robot stands off the dock (`docking` `idle`, the
+  driver's `charge_state` `idle` or not read) for `docking.patrol_settle_sec` (6 s: the S10
+  driver keeps its hands off 5 s after `idle`), and waits for a fresh `control/status`, AUTO and
+  localization. The route is given to the follower again, `navigation/set_path` (`source`
+  `dock_patrol`, not processed again) with the route as `navigation/waypoints` last brought it
+  (the route the app shows; since a docking the follower holds docking's legs), then
+  `navigation/resume` (a released e-stop holds the follower; on the dock `nav_resume` is
+  refused) and `navigation/start`. When `nav` is `GOAL_REACHED` after the route ran,
+  `docking/dock`; docking_node drives to the charging point, aligns, and the robot's own program
+  docks it. A wait without an end of its own fails it after `docking.patrol_wait_sec` (60 s):
+  the robot not leaving the dock (docking_node times its own undocking), the route not ready to
+  start or not running after its start, docking not going on, `docking/status` missing. The
+  route itself has no time limit. The bridge's own calls are awaited as long.
+- **State** `dock_patrol: {phase, message, route}`, from the first dock patrol on (the last one
+  stays until the next): `route` is the route's file, `message` what the phase waits for, the
+  docking message while docking drives, or why it ended. `phase`: `undocking`, `starting`,
+  `patrolling`, `returning` (docking `going`), `docking` (`aligning`, `program`), then one of
+  `docked`, `failed`, `cancelled`.
+- **While it runs** `nav_pause` and `nav_resume` work as always, and REMOTE pauses the route as
+  always (back in AUTO, `nav_resume`). `nav_start` and another `dock_patrol` are refused
+  (`a dock patrol is running: nav_stop ends it`) and the busy rule holds the site. A docking
+  started meanwhile (`dock_start`, the robot's own `dock`) is followed to its end.
+- **Ends.** `estop` (also the driver's `emergency_stop`, and any e-stop `control/status`
+  reports) ends it at once, `failed` `e-stop engaged`, from the ingress thread too: nothing
+  follows it, the route is stopped (`navigation/stop`), docking ends its own driving on the
+  e-stop. `nav_stop` and `dock_cancel` end it, `cancelled` `ended by <name>`, and stop the
+  route and cancel docking (`docking/cancel`) besides their own call. A call in flight at the
+  end makes no further call (the start's `navigation/resume` and `navigation/start` stay out),
+  and one that succeeds after the end is undone (`navigation/stop` for the start,
+  `docking/cancel` for the dock). The robot's own program leaving or entering the dock is never
+  interrupted (the e-stop interrupts it through the driver, [Charging](#charging)). A route that
+  ends otherwise (`OFF_PATH`, `FAILED`: `failed`; stopped elsewhere: `cancelled`) and a docking
+  that ends otherwise (`failed`, REMOTE ends docking's driving too; cancelled elsewhere or left
+  with `dock_stop`: `cancelled`) end it without another step: the robot stays where it is, and
+  `dock_start` brings it back.
+- **Without the session.** It runs in the bridge, not in the app: a session that ends (a lost
+  link) only drops its answer; the robot finishes the route and docks, and the next session
+  sees the phase in the state. A restart of the bridge ends it: the follower runs its route on,
+  without the docking after it.
 
 ## Robot commands
 
@@ -648,7 +774,8 @@ A robot with an auto-charge of its own (the S10's `dock` robot command) docks, c
 leaves the dock by itself, and anything else that moves it meanwhile breaks the task. With
 `drive.charge_state_topic` set, the bridge reads the driver's latched `charge_state` (a relative
 name is under `robot.driver.namespace`) and stands down while it is not `idle` (`docking`,
-`charging`, `undocking`, `error`):
+`charging`, `line_charging`, `undocking`, `error`; `line_charging` is charging by cable, where
+the driver keeps its hands off too):
 
 - sticks are dropped, as outside REMOTE (the driver forwards no `cmd_vel` then either);
 - `navigation/pause` is called once when the task begins, with or without a session, so a route
@@ -744,7 +871,7 @@ e-stop's job.
   `drive.reorder_grace_sec` (0.25 s) of the first higher one, so a held-back datagram does not
   stay valid. New key agreements are limited to one per IP address every 0.2 s.
 - Every datagram the bridge sends is marked DSCP EF (IP TOS `0xB8`): the answers, the state,
-  the pong, the welcome, U-frames and discovery. The camera, lidar and route segments are marked
+  the pong, the welcome, U-frames and discovery. The camera, lidar, route and plan segments are marked
   best effort (TOS `0x00`), so a router or access point that honours DSCP (WMM) sends the rest
   first. The marks only order the queues of the robot's own network; they are no protection.
 
@@ -819,6 +946,8 @@ profile (limits, kinematics, frames, `driver.namespace`).
 | `field_view.topic`                | `control/field_view`                                                       | JSON field view of control_mux_node; empty: no field layer        |
 | `docking.status_timeout_sec`      | `3.0`                                                                      | the state's `docking` is left out when older [s]                  |
 | `docking.pose_max_age_sec`        | `1.0`                                                                      | `mark_dock` refuses an older map pose [s]                         |
+| `docking.patrol_settle_sec`       | `6.0`                                                                      | `dock_patrol`: off the dock this long before the route [s]        |
+| `docking.patrol_wait_sec`         | `60.0`                                                                     | `dock_patrol`: a wait without an end of its own, an answer [s]    |
 
 </details>
 

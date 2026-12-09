@@ -91,8 +91,13 @@ class Tracker:
 
     @property
     def shifting(self) -> bool:
-        """True when obstacles are passed by sliding sideways."""
-        return self.mode.shifts(self.controller)
+        """True when obstacles are passed by sliding sideways (never under an avoiding one)."""
+        return not self.controller.avoids and self.mode.shifts(self.controller)
+
+    @property
+    def needs_avoidance(self) -> bool:
+        """True when the robot holds without navigation/avoidance (the mode needs it)."""
+        return self.mode.needs_avoidance and not self.controller.avoids
 
     @property
     def offset(self) -> float:
@@ -150,13 +155,23 @@ class Tracker:
             speed = min(speed, shift.speed_limit)
         if shift is not None and shift.slide:
             return self._slide(pose, s, dt, shift, scan)
-        request = TrackRequest(self.route, s, pose, speed, dt, self.offset, Bias(), scan.points)
-        command = self.mode.command(self.controller, request, avoidance)
+        request = self.request(s, pose, speed, dt, scan)
+        if self.controller.avoids:  # it passes the obstacles itself: no mode bends its command
+            command = self.controller.update(request)
+        else:
+            command = self.mode.command(self.controller, request, avoidance)
         if self.config.regulator.enabled and not self.controller.strafes:
             command = command.scaled(self.regulator.scale(command.wz, dt))
         if not math.isfinite(speed):
             speed = 0.0
         return TrackOut(command, speed, shift, dict(self.controller.debug))
+
+    def request(self, s: float, pose: Pose2D, speed: float, dt: float, scan: ScanInput):
+        """Return the controller's request: the scan points and those without data."""
+        unseen = scan.unseen if scan.unseen is not None else np.zeros((0, 2))
+        return TrackRequest(
+            self.route, s, pose, speed, dt, self.offset, Bias(), scan.points, unseen
+        )
 
     def _slide(self, pose: Pose2D, s: float, dt: float, shift: ShiftOutput, scan: ScanInput):
         """Forward held by path shift: slide sideways toward the offset, keep the heading."""
@@ -166,8 +181,7 @@ class Tracker:
     def slide_command(self, pose: Pose2D, slide: float, dt: float, scan: ScanInput) -> Command:
         """Return a pure sideways slide (m/s, +left of the route) with the heading control."""
         s = self.progress.s
-        request = TrackRequest(self.route, s, pose, 0.0, dt, self.offset, Bias(), scan.points)
-        wz = self.controller.update(request).wz
+        wz = self.controller.update(self.request(s, pose, 0.0, dt, scan)).wz
         normal = self.route.segment_yaw[self.route.segment_at(s)] + math.pi / 2.0 - pose.yaw
         return Command(slide * math.cos(normal), slide * math.sin(normal), wz)
 

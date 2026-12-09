@@ -95,11 +95,13 @@ class Localizer:
             self.timeline.current = Pose2D()
         return self.timeline.tick(now)
 
-    def localize(self, measurement: Measurement, odom_base: Pose2D, now: float) -> Samples:
+    def localize(
+        self, measurement: Measurement, odom_base: Pose2D, now: float, message: str = ''
+    ) -> Samples:
         """Set map->odom from a trusted measurement (no gate)."""
         self.estimator.set(measurement, odom_base)
         self.epoch += 1
-        self.message = f'localized from {measurement.source}'
+        self.message = message or f'localized from {measurement.source}'
         return self.timeline.change(self.estimator.map_odom, now)
 
     def correct(self, measurement: Measurement, odom_base: Pose2D, now: float):
@@ -116,6 +118,22 @@ class Localizer:
         cov = np.diag(floor_variances(self.estimator.config))
         odom_base = self.estimator.odom_base
         return self.localize(Measurement(odom_base, cov, now, 'origin'), odom_base, now)
+
+    def origin_at_robot(self, odom_base: Pose2D, now: float, message: str = '') -> Samples:
+        """Start the map at the robot on its pile: map->base = identity (source dock_origin)."""
+        self.estimator.odom_base = odom_base
+        cov = np.diag(floor_variances(self.estimator.config))
+        origin = Measurement(Pose2D(), cov, now, 'dock_origin')  # not 'origin': map = odom
+        return self.localize(origin, odom_base, now, message)
+
+    def carry_over(
+        self, measurement: Measurement, odom_first: Pose2D, now: float, message: str = ''
+    ) -> Samples:
+        """Keep the pose over an odometry restart: map->odom from it and the new odometry."""
+        self.motion.reset()  # the jump to the new odometry is no motion
+        self.last_fused.clear()
+        self.estimator.odom_base = odom_first
+        return self.localize(measurement, odom_first, now, message)
 
     def reset(self, now: float, reason: str) -> Samples:
         """Forget map->odom (published as identity while not localized)."""

@@ -13,6 +13,7 @@ from dharma_navigation.core.config.plugins import NoConfig
 from dharma_navigation.core.path.route import Route
 from dharma_utils.math import Pose2D, clamp_abs
 from dharma_utils.plugins import Registry
+from dharma_utils.robot import RobotProfile
 
 
 @dataclass(frozen=True)
@@ -43,12 +44,26 @@ class Command:
 
 @dataclass(frozen=True)
 class ControllerLimits:
-    """What the robot can do, from the robot profile, and the control period."""
+    """What the robot can do and its body, from the robot profile, and the control period."""
 
     max_vx: float = 0.8
-    max_vy: float = 0.4
+    max_vy: float = 0.4  # 0: cannot move sideways
     max_wz: float = 1.0
     period_sec: float = 0.05
+    max_accel: float = 0.5
+    max_decel: float = 0.6
+    front: float = 0.40  # body rectangle around base_link (m), as robot.footprint
+    rear: float = 0.40
+    half_width: float = 0.28
+
+    @classmethod
+    def of(cls, robot: RobotProfile, period_sec: float) -> ControllerLimits:
+        """Return the limits and the body of a robot profile (max_vy 0 unless it strafes)."""
+        lim, body = robot.limits, robot.footprint
+        return cls(
+            lim.max_vx, lim.max_vy if robot.can_strafe else 0.0, lim.max_wz, period_sec,
+            lim.max_accel, lim.max_decel, body.front, body.rear, body.half_width,
+        )  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -62,7 +77,9 @@ class TrackRequest:
     dt: float
     offset: float = 0.0
     bias: Bias = Bias()
-    obstacles: np.ndarray = field(default_factory=lambda: np.zeros((0, 2)))
+    obstacles: np.ndarray = field(default_factory=lambda: np.zeros((0, 2)))  # robot frame
+    unseen: np.ndarray = field(default_factory=lambda: np.zeros((0, 2)))
+    """The points of obstacles that stand for directions without scan data (robot frame)."""
 
 
 class PathController(ABC):
@@ -70,15 +87,26 @@ class PathController(ABC):
 
     Config: ClassVar[type] = NoConfig
     strafes: ClassVar[bool] = False
+    # passes obstacles itself (request.obstacles): the tracker runs no path shift and no
+    # reactive bending for it, and needs no navigation/avoidance; the guard and the field stay
+    avoids: ClassVar[bool] = False
 
     def __init__(self, config=None, limits: ControllerLimits | None = None):
         self.config = config if config is not None else self.Config()
         self.limits = limits or ControllerLimits()
         self.debug: dict = {}
+        self.planned: np.ndarray | None = None  # (N, 2) map frame: the poses it drives next
+        self.status: dict | None = None  # small JSON values the robot state reports
+
+    @classmethod
+    def unavailable(cls) -> str | None:
+        """Return why this controller cannot run on this computer (a missing library), or None."""
+        return None
 
     def reset(self):
         """Forget internal state (new route, restart)."""
         self.debug = {}
+        self.planned = None
 
     def update(self, request: TrackRequest) -> Command:
         """Return the command for this tick, avoidance biases applied."""

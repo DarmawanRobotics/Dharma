@@ -294,4 +294,4 @@ def test_state_with_and_without_sites():
     state = state_json(Snapshot(seq=1, source='handheld', site=mapping))
     assert state['site'] == 'mall_b'
     assert state['mapping'] == {'site': 'mall_b', 'scans': 12, 'rejected': 0, 'area': 3.4}
-    assert list(state).index('site') == list(state).index('localization') + 1
+    assert list(state).index('site') == list(state).index('localization') + 2  # loc_msg between

@@ -45,6 +45,7 @@ DOCKING = 'the robot is docking: wait for it or stop docking first'
 MAPPING = 'mapping {}: stop mapping first'
 CHANGING = 'a site change is running: wait for it'
 TAGS = 'tags are being recorded: wait for record_tags'
+PATROL = 'a dock patrol is running: nav_stop ends it'
 
 # a path token: / or ~/ not after a letter, digit, _ or . (so mapping/stop and a.b/c stay)
 _PATH = re.compile(r"(?<![\w.~])~?/[^\s'\",;:()]*")
@@ -102,13 +103,16 @@ def busy_refusal(
     mapping: str | None,
     changing: bool,
     tags: bool,
+    patrol: bool = False,
 ) -> str | None:
     """Return why the active site may not change now (the first rule that matches), or None."""
     # docking: the docking/status word ('' stale or not heard), which names every phase;
     # docking_source (control/status) and charge (the driver's charge_state) see some phases
-    # only, and stand in for a docking/status that is not heard
+    # only, and stand in for a docking/status that is not heard. patrol: a dock patrol runs,
+    # also between its steps (off the dock before the route, the route done before docking)
     charging = charge_refusal(charge)
     rules = (
+        (patrol, PATROL),
         (nav in ROUTE_RUNNING, ROUTE),
         (recording, RECORDING),
         (docking in DOCKING_STATES or bool(docking_source), DOCKING),

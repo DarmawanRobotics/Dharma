@@ -74,7 +74,11 @@ fields: the simulated robot supplies the odometry. The example starts no camera 
 (`fiducials: false` in `bringup.yaml`); a robot with tags sets it to `true`. A Livox LiDAR with
 FAST-LIO is opt-in: `type: livox_custom`, `odometry.method: fast_lio` with `lidars` and `imu`,
 and `scripts/setup.sh install livox external build` in the Dharma workspace
-([Sensors, odometry and driver](Robot-Profile.md#sensors-odometry-and-driver)).
+([Sensors, odometry and driver](Robot-Profile.md#sensors-odometry-and-driver)). Another LiDAR
+(RoboSense, Velodyne, Ouster) runs FAST-LIO as a `pointcloud2` LiDAR with a FAST-LIO file of its
+own in `odometry.params_file`, and `scripts/setup.sh install fast_lio build` builds FAST-LIO
+without the Livox driver or Livox-SDK2
+([FAST-LIO with a LiDAR that is not a Livox](Robot-Profile.md#fast-lio-with-a-lidar-that-is-not-a-livox)).
 
 `stack.yaml` holds only what differs from the package defaults for this robot (e.g. the camera
 topics, the health topics and nodes, the field margins). `sim.launch.py` adds the simulated

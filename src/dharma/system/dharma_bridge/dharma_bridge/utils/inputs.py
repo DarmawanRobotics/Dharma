@@ -8,6 +8,7 @@ from geometry_msgs.msg import Twist
 from sensor_msgs.msg import BatteryState
 from std_msgs.msg import String
 
+from dharma_bridge.core.controller import controller_view
 from dharma_bridge.core.state import Snapshot
 from dharma_bridge.utils import convert
 from dharma_interfaces.msg import (
@@ -30,6 +31,7 @@ class Inputs:
         self.control = self.nav = self.localization = self.health = None
         self.battery = self.trip = self.cmd = None
         self.charge = ''  # the driver's charge_state; '' when not read
+        self.controller = None  # navigation/controller: the path controllers; None: not heard
         guard = node.guarded
         sub = node.create_subscription
         sub(ControlStatus, 'control/status', node.locked(self._on_control), LATCHED)
@@ -39,6 +41,7 @@ class Inputs:
         sub(TripStatus, 'odometry/trip', guard(self._on_trip), LATCHED)
         sub(BatteryState, 'battery', guard(self._on_battery), SENSOR)
         sub(Twist, 'cmd_vel', guard(self._on_cmd), COMMAND)
+        sub(String, 'navigation/controller', guard(self._on_controller), LATCHED)
         if charge_topic:
             sub(String, charge_topic, node.locked(self._on_charge), LATCHED)
 
@@ -63,6 +66,11 @@ class Inputs:
 
     def _on_cmd(self, msg: Twist):
         self.cmd = convert.twist(msg)
+
+    def _on_controller(self, msg: String):
+        view = controller_view(msg.data)
+        if view is not None:  # a broken message keeps the last good one
+            self.controller = view
 
     def _on_charge(self, msg: String):
         self.charge = msg.data
@@ -101,5 +109,6 @@ class Inputs:
             issues=(STALE_CONTROL,) if stale else (),
             control_stale=stale,
             charge=self.charge,
+            controller=self.controller,
             **extra,
         )

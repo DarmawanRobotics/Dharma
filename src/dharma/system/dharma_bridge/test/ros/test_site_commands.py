@@ -79,7 +79,7 @@ def test_state_site(make):
     pad = stack.connect()
     state = stack.rig.state(pad, where=lambda s: s['site'] == 'mall_a')
     assert 'mapping' not in state
-    assert list(state).index('site') == list(state).index('localization') + 1
+    assert list(state).index('site') == list(state).index('localization') + 2  # loc_msg between
 
 
 def test_state_without_a_site_manager(make):
@@ -279,6 +279,8 @@ def test_a_site_change_runs(make):
         ('rename_route', {'file': 'a.csv', 'to': 'b'}),
         ('record_start', None),
         ('record_tags', None),
+        ('record_dock_pose', None),
+        ('clear_dock_pose', None),
     ]
     for cid, (name, args) in enumerate(refused, 2):
         assert stack.run(pad, cid, name, args) == {'ok': False, 'id': cid, 'msg': CHANGING}

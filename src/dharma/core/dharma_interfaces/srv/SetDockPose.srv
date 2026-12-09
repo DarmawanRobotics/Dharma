@@ -1,0 +1,8 @@
+# Store a map pose as a site's docked pose (site_manager_node).
+string site               # refused unless it is the active site
+float64 x                 # m, map frame
+float64 y                 # m
+float64 yaw               # rad
+---
+bool success
+string message
