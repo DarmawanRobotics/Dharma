@@ -126,8 +126,9 @@ class Snapshot:
     load: Load | None = None  # the robot computer; None while not sampled
     charge: str = ''  # the driver's charge_state; '' when not read
     docking: DockingView | None = None  # docking/status; None: no docking_node or stale
-    controller: ControllerView | None = None  # navigation/controller; None: not heard
     patrol: PatrolView | None = None  # the last dock patrol; None: none since the bridge started
+    layers: dict | None = None  # the session's layers: lidar, map, field with their states
+    controller: ControllerView | None = None  # navigation/controller; None: not heard
 
 
 def known(value) -> bool:
@@ -226,16 +227,26 @@ def state_json(snap: Snapshot) -> dict:
             trip['since'] = float(snap.trip.since)
         state['trip'] = trip
     state['recording'] = snap.recording
-    if snap.docking is not None:
-        state['docking'] = docking_fields(snap.docking)
+    state.update(_dock_and_layers(snap))
     state.update(controller_fields(snap.controller))
-    if snap.patrol is not None:
-        state['dock_patrol'] = patrol_fields(snap.patrol)
     return state
+
+
+def _dock_and_layers(snap: Snapshot) -> dict:
+    """Return the docking, dock patrol and layer fields of the state that are known."""
+    out = {}
+    if snap.docking is not None:
+        out['docking'] = docking_fields(snap.docking)
+    if snap.patrol is not None:
+        out['dock_patrol'] = patrol_fields(snap.patrol)
+    if snap.layers is not None:
+        out['layers'] = snap.layers
+    return out
 
 
 def welcome_json(
     name, robot, commands, robot_commands, limits, version: str, cameras=(), video=None,
+    layers=(),
     controller: ControllerView | None = None,
 ) -> dict:  # fmt: skip
     """Return the session open confirmation; video (the WebRTC offer) only when given."""
@@ -249,6 +260,7 @@ def welcome_json(
     }
     if video is not None:
         welcome['video'] = video
+    welcome['layers'] = list(layers)  # what a stream selection may want besides the cameras
     fields = controller_fields(controller)  # the status goes with the state only
     welcome.update(controllers=fields['controllers'], controller=fields['controller'])
     welcome['version'] = version

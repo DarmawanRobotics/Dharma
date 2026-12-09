@@ -17,6 +17,7 @@ from dharma_control.core.field import FieldState
 from dharma_control.core.gate import Gate
 from dharma_control.utils.avoidance import RemoteAvoidance
 from dharma_control.utils.convert import status_msg, to_command, to_scan
+from dharma_control.utils.field_view import FieldView
 from dharma_control.utils.log import node_logger
 from dharma_control.utils.output import CommandPublisher
 from dharma_control.utils.sources import PERIOD_SEC, SourceWatch
@@ -52,6 +53,7 @@ class ControlMuxNode(DharmaNode):
         self._status_pub = self.latched(ControlStatus, 'control/status')
         self._wire()
         self._avoidance = RemoteAvoidance(self, self.log, field_cfg, self._gate, self._fail)
+        self._view = FieldView(self, self._gate, self._arb, self._mux, self._current_field)
         self.add_shutdown_hook(self._stop_on_shutdown)
         self._publish_zero()
         self._publish_status(force=True)

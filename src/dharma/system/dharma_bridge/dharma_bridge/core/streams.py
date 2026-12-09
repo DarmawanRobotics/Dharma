@@ -9,7 +9,7 @@ from dharma_bridge.core.asdu import Asdu
 from dharma_bridge.core.elements import encode_json, split_segments
 from dharma_bridge.core.types import Cause
 
-FLAGS = ('camera', 'lidar', 'video')
+FLAGS = ('camera', 'lidar', 'video', 'map', 'field')
 # the lowest camera_fps, as the lowest video.jpeg_max_fps: a JPEG every 2 s, well inside the 10 s
 # after which a silent ffmpeg counts as failed
 MIN_FPS = 0.5
@@ -56,13 +56,15 @@ def route_payload(points, max_points: int) -> bytes:
 
 @dataclass(frozen=True)
 class Wants:
-    """The live session's stream selection: JPEG frames (camera), lidar scans, WebRTC (video)."""
+    """The live session's stream selection: JPEG frames, lidar scans, WebRTC, map and field."""
 
     camera: bool = False
     lidar: bool = False
     video: bool = False  # WebRTC plays: nothing to do for the bridge
     fps: float = 0.0
     camera_name: str = ''
+    map: bool = False  # the lidar map (M_LM_NA_1)
+    field: bool = False  # the protective field view (M_FV_NA_1)
 
 
 def selection(body, cameras, max_fps: float, before: Wants | None = None) -> Wants:

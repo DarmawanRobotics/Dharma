@@ -73,6 +73,10 @@ the lidar scan while the session wants them ([Streams](#streams)).
 | `site/set_charging_point`                                   | `dharma_interfaces/SetChargingPoint`       | `mark_dock` (client)                                  |
 | `<lidar.topic>`, default `perception/cloud_preview`         | `sensor_msgs/PointCloud2`                  | lidar scan, while the session wants it (input)        |
 | TF                                                          | `robot.frames.base` -> the cloud's frame   | the lidar's mount, static (input)                     |
+| `lidar_map.topic`, default `/cloud_registered`              | `sensor_msgs/PointCloud2`                  | the lidar map's clouds, while wanted (input)          |
+| `odometry/restarted`                                        | `std_msgs/Empty`                           | clears the lidar map (input)                          |
+| TF                                                          | `odom` -> the cloud, `map` -> `odom`       | the lidar map: built in odom, sent in map (input)     |
+| `field_view.topic`, default `control/field_view`            | `std_msgs/String`, JSON                    | control_mux_node's field view, while wanted (input)   |
 | `ffmpeg`, a child process                                   | RTSP of `video.host` -> JPEG               | camera frames, while the session wants them           |
 | `/proc/stat`, `/proc/meminfo`, thermal zones, GPU devfreq   | read every `telemetry.load_period_sec`     | the computer's load in `health`, in a session (input) |
 
@@ -80,7 +84,8 @@ State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav
 `localization`, `battery`, `cmd`, `health`, `speed`, `trip`, `recording`, `docking` (while
 docking_node reports, [Docking](#docking)). Added for a later app: `remote_source`, `armed`,
 `estop_reasons`, `docking_source`, `control`, `charge`, `loc_msg` (localization's message,
-[Sites](#sites)), `dock_patrol` (once a dock patrol ran, [Dock patrol](#dock-patrol)).
+[Sites](#sites)), `dock_patrol` (once a dock patrol ran, [Dock patrol](#dock-patrol)), `layers`
+([Streams](#streams)).
 
 - `control` is `ok`, `stale` (older than `drive.status_timeout_sec`; the other fields keep the
   last values) or `unknown` (no `control/status` yet). While it is `unknown`, `mode` is `auto`,
@@ -232,6 +237,39 @@ streams of its own, each only while the live session wants it:
   more points than the preview, so raise both together), from any LiDAR perception reads (Livox
   and LaserScan too), and the bridge never takes the whole cloud. `lidar.topic` naming the LiDAR
   itself still works; empty: no lidar scans.
+- **Lidar map** (`M_LM_NA_1`, type 5): the surroundings as a map under the live scan, from the
+  odometry's registered clouds. The bridge subscribes `lidar_map.topic` while the session wants
+  `map`; empty, it is FAST-LIO's `/cloud_registered` when `robot.odometry.method` is `fast_lio`
+  (its scan in `camera_init` after its voxel filter, a few thousand points at 10 Hz), and no
+  map otherwise (`method: external`: the welcome's `layers` has no `map`, the state says
+  `unavailable`). At most `lidar_map.integrate_hz` (1) times a second the newest cloud is moved
+  into `odom` (TF `odom` <- the cloud's frame), the points between `lidar_map.min_height_m`
+  (0.1) and `lidar_map.max_height_m` (2.0) above the floor under the robot (`odom` z of
+  `robot.frames.base` minus `robot.base_height`; the floor and the ceiling are left out) are
+  added as voxels of `lidar_map.voxel_m` (0.25 m), and only the voxels within
+  `lidar_map.radius_m` (40 m) of the robot are kept, the nearest `lidar_map.max_points` (12000)
+  of them. Every `lidar_map.period_sec` (2 s) the whole map is sent as the voxel centres, int16
+  x, y, z in centimetres in `robot.frames.map` (the pose's frame), `map` <- `odom` taken then:
+  a new `map -> odom` (localization, a dock) moves the map with the pose and never tears it. An
+  unchanged map under the same `map -> odom` is sent again every fifth period only. Each frame
+  is the whole map: the app replaces the one it shows; an empty frame clears it.
+  `odometry/restarted` clears the map (its `odom` frame is a new one). Points beyond 327 m of
+  the map origin are not sent. Without `map -> odom` (not localized) no map is sent.
+- **Field view** (`M_FV_NA_1`, type 6): the protective field as control_mux_node uses it now,
+  its zones and the points that limit it, as the JSON control_mux_node publishes on
+  `field_view.topic` (`control/field_view`, 2 Hz, built only while someone subscribes; the
+  bridge subscribes while the session wants `field`). The bridge forwards it as it is (up to
+  64 KB): an object with `t` `"field"`, `state`, `speed`, `heading`, `stop`, `limited`,
+  `stop_zone`, `limited_zone`, `points`, `blind` and `sector`, in `robot.frames.base` and
+  metres ([dharma_control](../../navigation/dharma_control/README.md#field-view)).
+- `layers` in the welcome lists what a stream selection may want besides the cameras: `lidar`
+  (with `lidar.topic`), `map` (with a registered cloud) and `field` (with `field_view.topic`).
+  The state's `layers` says what each one does now, `lidar`, `map` and `field` each an object
+  with `state` (the map also `points`, `voxel` and, while waiting, `reason`): `off` (not
+  wanted), `ok` (sent lately), `waiting` (wanted, nothing to send yet; for the map with a
+  `reason`: no cloud yet, a missing TF, not localized) or `unavailable` (this robot has no
+  such layer; the map says why). The app's brief:
+  [docs/briefs/lidar-map-field.md](../../../../docs/briefs/lidar-map-field.md).
 - **Controller plan** (`M_NP_NA_1`, type 7): the poses the path controller plans to drive next
   (its horizon, e.g. 10-20 for NeuPAN), as float32 little-endian x, y pairs in metres in
   `robot.frames.map`, like `pose`; at most 200 pairs. The follower publishes
@@ -241,8 +279,9 @@ streams of its own, each only while the live session wants it:
   (the run ended or the controller holds without a plan), and always goes at once. Like every
   stream it is segmented and usable only whole; its segments are best effort (TOS `0x00`).
 - A new session wants nothing until its session open's `streams` ask; a stream selection
-  (`C_SS_NA_1`) changes what the session wants. Values of the wrong type are ignored, an unknown
-  `camera_name` is the first camera and `camera_fps` is clamped to 0.5..`video.jpeg_max_fps`.
+  (`C_SS_NA_1`) changes what the session wants: `camera`, `lidar`, `video`, `map` and `field`
+  are booleans. Values of the wrong type are ignored, an unknown `camera_name` is the first
+  camera and `camera_fps` is clamped to 0.5..`video.jpeg_max_fps`.
 
 The welcome lists the cameras by id (`cameras`, in `video.cameras` order). With `video.host`
 set, `video` gives the app MediaMTX's WebRTC (WHEP) address: `host`, `port`
@@ -282,6 +321,17 @@ default is the preview (4000 points, 48 KB a cloud): with the S10's 2.5 MB cloud
 spent 3.9 to 4.3 % of a desktop core (Core Ultra 9 285K) while the app showed the lidar, with the
 preview 0.5 to 0.7 % (measured with a synthetic cloud of the S10's size; the RK3588 is about
 three times slower).
+
+Wi-Fi and CPU of the layers on the S10 Pro (figures for the defaults): the live scan 1500
+points x 6 B at 5 Hz, about 45 KB/s; the lidar map at most 12000 points x 6 B = 72 KB every
+2 s while it changes, about 36 KB/s (every 10 s, 7 KB/s, while it does not); the field view
+360 sectors at 2 Hz, at most 6 KB a view, about 11 KB/s: under 100 KB/s for all three. Adding a
+cloud to a full map (12000 voxels, a 4000-point FAST-LIO cloud) takes 0.9 ms and building the
+map frame 0.25 ms on a Core Ultra 9 285K, about 4 and 1 ms on an A55 core of the RK3588: under
+0.5 % of one core at 1 Hz. rclpy still converts every registered cloud while the map is wanted
+(4000 points of 48 B, about 190 KB, 10 times a second): about 1 % of an A55 core more, estimated
+from the lidar scan's figures above. The field view costs control_mux_node 0.4 ms (desktop) per
+view, only while someone listens.
 
 ## Driving
 
@@ -885,6 +935,15 @@ profile (limits, kinematics, frames, `driver.namespace`).
 | `lidar.max_points`                | `1500`                                                                     | points of a scan at most; the preview has `preview.max_points`    |
 | `lidar.range_m`                   | `30.0`                                                                     | points farther from the lidar are left out [m]                    |
 | `lidar.self_margin`               | `0.05`                                                                     | points inside `robot.footprint` grown by this are left out [m]    |
+| `lidar_map.topic`                 | `''`                                                                       | registered cloud; empty: `/cloud_registered` with `fast_lio`      |
+| `lidar_map.voxel_m`               | `0.25`                                                                     | voxel edge of the map [m]                                         |
+| `lidar_map.max_points`            | `12000`                                                                    | voxels kept at most, the nearest the robot                        |
+| `lidar_map.radius_m`              | `40.0`                                                                     | voxels farther from the robot are dropped [m]                     |
+| `lidar_map.min_height_m`          | `0.1`                                                                      | lower above the floor under the robot: left out [m]               |
+| `lidar_map.max_height_m`          | `2.0`                                                                      | higher above the floor under the robot: left out [m]              |
+| `lidar_map.integrate_hz`          | `1.0`                                                                      | clouds added to the map at most [Hz]                              |
+| `lidar_map.period_sec`            | `2.0`                                                                      | the whole map is sent this often while it changes [s]             |
+| `field_view.topic`                | `control/field_view`                                                       | JSON field view of control_mux_node; empty: no field layer        |
 | `docking.status_timeout_sec`      | `3.0`                                                                      | the state's `docking` is left out when older [s]                  |
 | `docking.pose_max_age_sec`        | `1.0`                                                                      | `mark_dock` refuses an older map pose [s]                         |
 | `docking.patrol_settle_sec`       | `6.0`                                                                      | `dock_patrol`: off the dock this long before the route [s]        |

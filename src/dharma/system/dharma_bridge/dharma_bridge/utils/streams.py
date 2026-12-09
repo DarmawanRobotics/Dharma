@@ -1,4 +1,4 @@
-"""The streams the live session selects: the chosen camera's JPEG frames and the lidar scan."""
+"""The streams the live session selects: camera JPEGs, the lidar scan, the map and the field."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from dharma_bridge.core.lidar import Cloud, CloudError, scan
 from dharma_bridge.core.streams import FrameCounter, next_due, selection, stream_asdus
 from dharma_bridge.core.types import TypeId
 from dharma_bridge.core.video import ffmpeg_command, rtsp_url, video_offer
+from dharma_bridge.utils.layers import Layers
 from dharma_bridge.utils.media import JpegFeed, Source, popen
 from dharma_utils.ros import compat
 
@@ -31,11 +32,9 @@ NEWEST = QoSProfile(
 class Streams:
     """Run ffmpeg and the lidar subscription only while the live session wants their stream."""
 
-    def __init__(
-        self, node, link, config, base_frame: str, video_token: str = '', flush=None,
-        footprint=None,
-    ):  # fmt: skip
-        self._node, self._link, self._base = node, link, base_frame
+    def __init__(self, node, link, config, robot, video_token: str = '', flush=None):
+        self._node, self._link, self._base = node, link, robot.frames.base
+        footprint = robot.footprint
         self._lock = node.lock  # the bridge's lock, shared with the ingress thread: seals hold it
         self._video, self._lidar, self._token = config.video, config.lidar, video_token
         self._flush = flush or (lambda: None)  # sends the sealed datagrams now
@@ -49,7 +48,8 @@ class Streams:
         self._paths = dict(zip(video.cameras, video.paths))
         self.wants = None  # the live session's Wants; None without a session
         self._frames = FrameCounter()
-        self._jpeg_due = self._scan_due = -math.inf
+        self._jpeg_due = self._scan_due = self._scan_sent = -math.inf
+        self.layers = Layers(node, config, robot, self._send)  # the map and the field
         self.camera = None
         if self.cameras:
             cpus = video.ffmpeg_cpus
@@ -98,6 +98,22 @@ class Streams:
                 self._jpeg_due = -math.inf
             self.camera.want(source)
         self._subscribe(bool(self.topic) and wants is not None and wants.lidar)
+        self.layers.follow(wants)
+
+    @property
+    def offered(self) -> list:
+        """Return the layers the app may want besides the cameras: lidar, map, field."""
+        return (['lidar'] if self.topic else []) + self.layers.offered
+
+    def state(self) -> dict:
+        """Return state.layers: lidar, map and field, each with its state word."""
+        lidar = 'unavailable'
+        if self.topic:
+            lidar = 'off'
+            if self.wants is not None and self.wants.lidar:
+                fresh = time.monotonic() - self._scan_sent <= max(2.0, 2.0 / self._lidar.hz)
+                lidar = 'ok' if fresh else 'waiting'
+        return {'lidar': {'state': lidar}, **self.layers.state()}
 
     def send(self, kind: int, payload: bytes) -> bool:
         """Send payload as one frame of type kind to the live session; False without one."""
@@ -151,6 +167,7 @@ class Streams:
         payload = self._scan(msg)
         if payload is not None and self._send(TypeId.M_LS_NA_1, payload):
             self._scan_due = next_due(self._scan_due, now, 1.0 / self._lidar.hz)
+            self._scan_sent = now
 
     def _scan(self, msg: PointCloud2) -> bytes | None:
         """Return the scan of a cloud in the base frame; None while its mount TF is missing."""

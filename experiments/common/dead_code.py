@@ -31,8 +31,6 @@ ALLOWED = {
 REMOVE = {
     'log.get_logger': 'T9, no caller (node.get_logger() is rclpy)',
     'math.tilt_of': 'T9, no caller',
-    'safety.box_distance': 'T9, used only inside safety.sweep',
-    'safety.entry_distances': 'T9, used only inside safety.sweep',
     'safety.rounded_entry_distances': 'T9, used only inside safety.sweep',
 }
 

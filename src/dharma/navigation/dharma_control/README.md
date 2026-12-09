@@ -171,6 +171,27 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   Every change is logged as a warning (off at start too). While it is off, `diagnostics`
   carries `control_mux: remote obstacle avoidance` at WARN once a second (OK while on), and
   `control/status` reports `FIELD_OFF` in REMOTE while the scan is fresh.
+- <a id="field-view"></a>**Field view.** `control/field_view` (`std_msgs/String`, one JSON
+  object) shows the field to an operator: the mux builds it at 2 Hz only while someone
+  subscribes (dharma_bridge for the app), from the newest gated command (or a standing robot
+  when none is fresh in this mode) and the newest scan view, and publishes nothing otherwise.
+  A failure there is logged and never engages the e-stop. The field is speed and separation
+  monitoring, not fixed zones, so the view draws its translation part for that command, in
+  `robot.frames.base` and metres (cm precision): `stop` is the distance beyond the footprint
+  where an obstacle stops the motion (the margin plus the protective distance at
+  `field.min_speed`), `limited` where it slows the commanded `speed` (the protective distance
+  at that speed; equal to `stop` while standing). `stop_zone` and `limited_zone` are polygons
+  (counter-clockwise `[x, y]`): the footprint, widened by `field.lateral_margin` across the
+  motion, swept along `heading` (rad, `null` while standing or only turning) by those
+  distances, or, standing, the footprint grown by them all around with rounded corners.
+  `points` are the safety scan's obstacle points `[x, y, level]`: level 2 inside the stop
+  zone, 1 inside the limited zone, 0 elsewhere; while turning, the points in the ring the body
+  sweeps are at least 1. `blind` lists the centres (rad) of the sectors without data and
+  `sector` their width. `state` is the field word of `control/status` (`off`, `clear`,
+  `limited`, `stop`, `stale`, `blind`); while it is `off` or `stale` the zones are empty and
+  every point is level 0. Turns and curved commands are checked by the field as a whole (the
+  arc, the turning room), so a point outside both zones can still slow a curve: the state
+  says what the field did, the levels where the obstacles are.
 - **Command type.** `cmd_vel` is a `geometry_msgs/Twist` by default. With
   `robot.driver.cmd_vel_type: twist_stamped` it is a `geometry_msgs/TwistStamped`, stamped with
   the node clock at publishing and in `robot.frames.base`, for drivers that take only stamped
@@ -186,6 +207,7 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
 | ----------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
 | `cmd_vel`                                       | `geometry_msgs/Twist` or `TwistStamped`    | out: the robot's command (the only publisher), in the type of `robot.driver.cmd_vel_type`                         |
 | `control/status`                                | `dharma_interfaces/ControlStatus`, latched | mode, remote and docking source, e-stop, reasons, armed, field, clearance, speed scale; on change, at `status_hz` |
+| `control/field_view`                            | `std_msgs/String`, JSON                    | out, 2 Hz while subscribed: the field's zones and the points that limit it ([Field view](#field-view))            |
 | `control/nav_cmd_vel`                           | `geometry_msgs/Twist`                      | in: navigation (AUTO)                                                                                             |
 | `control/dock_cmd_vel`                          | `geometry_msgs/Twist`                      | in: docking (AUTO)                                                                                                |
 | `diagnostics`                                   | `diagnostic_msgs/DiagnosticArray`          | out, 1 Hz: `control_mux: cmd_vel publishers`, ERROR with the count when another node publishes on `cmd_vel`       |

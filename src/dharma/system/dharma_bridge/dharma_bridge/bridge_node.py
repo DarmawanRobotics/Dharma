@@ -66,10 +66,7 @@ class BridgeNode(DharmaNode):
         self._commands = Commands(
             self, self._link, self._inputs, self._drive, self._cfg, self._robot.driver.namespace
         )
-        base = self._robot.frames.base
-        self._streams = Streams(
-            self, self._link, self._cfg, base, token, self.flush, self._robot.footprint
-        )
+        self._streams = Streams(self, self._link, self._cfg, self._robot, token, self.flush)
         self._plan = PlanStream(self, self._streams.send, self._robot.frames.map)
         self._udp = Udp(link_cfg.bind_address, link_cfg.port)
         on = Handlers(
@@ -217,6 +214,7 @@ class BridgeNode(DharmaNode):
             f'dharma_bridge {__version__}',
             cameras=self._streams.cameras,
             video=self._streams.video,
+            layers=self._streams.offered,
             controller=self._inputs.controller,
         )
 
@@ -264,6 +262,7 @@ class BridgeNode(DharmaNode):
             self._seq,
             self._cfg.drive.source,
             load=self._load.latest,
+            layers=self._streams.state(),
             **self._commands.state_parts(time.monotonic()),
         )
         element = encode_json(state_json(snapshot))  # the pose (TF) and the JSON outside the lock

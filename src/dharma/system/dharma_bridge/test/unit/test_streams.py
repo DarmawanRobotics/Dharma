@@ -73,6 +73,13 @@ def test_the_apps_stream_selection_on_top_of_the_last():
     )
 
 
+def test_the_map_and_the_field_are_switched_like_the_lidar():
+    wants = selection({'map': True, 'field': True}, CAMERAS, 10.0)
+    assert wants.map and wants.field and not wants.lidar
+    wants = selection({'field': False, 'map': 'yes'}, CAMERAS, 10.0, wants)
+    assert wants.map and not wants.field
+
+
 @pytest.mark.parametrize(
     'body',
     [

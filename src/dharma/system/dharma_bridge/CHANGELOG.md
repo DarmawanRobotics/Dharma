@@ -37,6 +37,22 @@ follow [SemVer](https://semver.org).
   `docking`, then `docked`, `failed` or `cancelled`) from the first dock patrol on. New parameters
   `docking.patrol_settle_sec` and `docking.patrol_wait_sec` (60 s: a wait without an end of its
   own, and the dock patrol's calls). A bridge restart ends a dock patrol.
+- Two layers for the app besides the live scan, each wanted by the stream selection
+  (`map`, `field`; off without a session) and listed in the welcome's new `layers` (`lidar`,
+  `map`, `field`, those this robot has). The state's new `layers` reports
+  `{lidar, map, field}`, each with `state` `off`, `ok`, `waiting` or `unavailable` (the map
+  also `points`, `voxel` and a `reason`).
+  - **Lidar map** (`M_LM_NA_1`, type 5): `lidar_map.topic` (empty: FAST-LIO's
+    `/cloud_registered` when `robot.odometry.method` is `fast_lio`, else no map) added at most
+    `lidar_map.integrate_hz` (1) times a second into a voxel map in `odom`
+    (`lidar_map.voxel_m` 0.25 m; `lidar_map.min_height_m` 0.1 to `max_height_m` 2.0 above the
+    floor under the robot; within `lidar_map.radius_m` 40 m, the nearest
+    `lidar_map.max_points` 12000). Every `lidar_map.period_sec` (2 s) the whole map goes out as
+    int16 cm x, y, z in the map frame with `map <- odom` of that moment (an unchanged map every
+    fifth period only); `odometry/restarted` clears it. 0.9 ms to add a cloud, 0.25 ms to send
+    (desktop), at most 72 KB a frame.
+  - **Field view** (`M_FV_NA_1`, type 6): control_mux_node's `control/field_view` JSON
+    (`field_view.topic`), forwarded as it is.
 - Sites: seven new commands, always in the welcome's `commands`, every answer one line without
   a path (a message of the stack is passed on as its first line, each path cut to its last
   part). `list_sites` answers `<n> sites` and `[{site, active, map, mapped, routes, dock}]`.
