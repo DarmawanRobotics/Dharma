@@ -123,9 +123,22 @@ def _start(threads: int, index: int, events: str = ''):
     )
 
 
+def _ready(proc, restart, procs: list):
+    """Wait for ready; a node that died before it is started again once (Foxy CI, exit -11)."""
+    # This test is about the shutdown: Foxy's rclpy crashed once at start-up in CI (2026-12-09,
+    # main 01a717dd), before any SIGINT. A second death fails with the first one's report.
+    if _wait_ready(proc):
+        return proc
+    proc.wait(timeout=10.0)
+    first = f'died before ready: exit code {proc.returncode}\nstderr:\n{proc.stderr.read()}'
+    again = restart()
+    procs.append(again)
+    assert _wait_ready(again), first
+    return again
+
+
 def _stop(proc, delay: float, twice: bool):
-    """Wait for ready, let it run for delay, send SIGINT (twice: again, as launch does)."""
-    assert _wait_ready(proc)
+    """Let a ready node run for delay, send SIGINT (twice: again, as launch does)."""
     time.sleep(delay)
     proc.send_signal(signal.SIGINT)
     if twice:
@@ -150,7 +163,8 @@ def test_busy_node_stops_cleanly_on_sigint(threads, events):
         for start in range(0, RUNS, BATCH):
             batch = [_start(threads, i, events) for i in range(start, start + BATCH)]
             procs += batch
-            for i, proc in enumerate(batch, start):
+            for i, started in enumerate(batch, start):
+                proc = _ready(started, lambda i=i: _start(threads, i, events), procs)
                 results.append(_stop(proc, 0.4 + 0.15 * i, twice=i % 2 == 1))
     finally:
         _kill(procs)
