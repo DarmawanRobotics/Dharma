@@ -1,4 +1,4 @@
-"""Navigation commands of the handheld and the patrol speed of the path follower."""
+"""Navigation commands of the handheld, the patrol speed and the path controller."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from rcl_interfaces.srv import GetParameters, SetParameters
 from std_srvs.srv import Trigger
 
 from dharma_bridge.core.commands import speed_refusal
+from dharma_bridge.core.controller import controller_refusal
 from dharma_bridge.core.state import Speed
 from dharma_bridge.utils.clients import Step
 from dharma_utils.ros.convert import parameter_number
@@ -56,6 +57,12 @@ class SpeedWatch:
         self.speed = Speed(cruise, max(min_speed, approach, 0.01), self._max_vx)
         self._heard = now
 
+    def set_controller(self, name: str) -> Step:
+        """Return the step that sets the follower's controller (it refuses one it cannot run)."""
+        value_msg = ParameterValue(type=ParameterType.PARAMETER_STRING, string_value=name)
+        request = SetParameters.Request(parameters=[Parameter(name='controller', value=value_msg)])
+        return Step(SetParameters, f'{self._follower}/set_parameters', request, judge=judged)
+
     def set_cruise(self, value: float) -> Step:
         """Return the step that sets speed.cruise."""
         value_msg = ParameterValue(type=ParameterType.PARAMETER_DOUBLE, double_value=float(value))
@@ -73,8 +80,8 @@ def judged(response) -> tuple:
     return bool(results[0].successful), results[0].reason
 
 
-def handlers(commands, watch: SpeedWatch) -> dict:
-    """Return the navigation command handlers."""
+def handlers(commands, watch: SpeedWatch, inputs) -> dict:
+    """Return the navigation command handlers (inputs: the status topics)."""
 
     def action(name: str):
         def run(command, now: float):
@@ -96,6 +103,18 @@ def handlers(commands, watch: SpeedWatch) -> dict:
         watch.refresh()
         commands.chain(command.id, [watch.set_cruise(value)], now, {'speed': float(value)})
 
+    def set_controller(command, now: float):
+        name, view = command.args.get('name'), inputs.controller
+        refusal = controller_refusal(name, view, inputs.nav.state if inputs.nav else None)
+        if refusal is not None:
+            commands.finish(command.id, False, refusal)
+            return
+        if name == view.controller:
+            commands.finish(command.id, True, f'{name} drives already', {'controller': name})
+            return
+        commands.chain(command.id, [watch.set_controller(name)], now, {'controller': name})
+
     table = {f'nav_{name}': action(name) for name in ACTIONS}
     table['nav_speed'] = nav_speed
+    table['set_controller'] = set_controller
     return table

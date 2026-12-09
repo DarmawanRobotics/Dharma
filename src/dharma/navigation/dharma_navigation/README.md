@@ -86,6 +86,28 @@ or `AvoidancePolicy` (with a `Config` dataclass) and register it under the entry
 `dharma.controllers` / `dharma.avoidance` in its `setup.py`; its parameters appear as
 `<name>.*` on the follower (a controller) or on `obstacle_avoidance_node` (a policy).
 
+A controller is built with `ControllerLimits`: the robot's `max_vx`, `max_vy` (0 unless it
+strafes), `max_wz`, `max_accel`, `max_decel`, its body (`front`, `rear`, `half_width` of
+`robot.footprint`) and the control period. Each tick gets a `TrackRequest`: route, progress,
+pose (map frame), the speed of the profile, the path shift offset, `obstacles` (the 360 deg
+safety scan's points in the robot frame, the points standing for directions without data
+included) and `unseen` (those last points alone). Besides `compute(request) -> Command`, a
+controller from another package may use these hooks:
+
+- `avoids` (class attribute, default False): it passes obstacles itself from
+  `request.obstacles`, as a local planner does. The tracker then runs no path shift and no
+  reactive bending for it whatever `avoidance_mode` says, and the follower does not wait for
+  `navigation/avoidance` (an emergency it reports still holds the robot). The follower's guard,
+  the supervisor and the control mux with its protective field check its commands as any.
+- `unavailable()` (class method, default None): why it cannot run on this computer, e.g. a
+  missing library. Such a controller is not offered on `navigation/controller`, and the
+  follower refuses it as `controller` with that reason.
+- `planned`: the poses it plans to drive next, an (N, 2) array in the map frame, or None
+  (cleared by `reset()`); published on `navigation/controller_plan` while a route runs.
+  `mppi` gives its best rollout.
+- `status`: a small dict of JSON values (numbers, text, booleans, None) or None, published in
+  `navigation/controller`; the bridge reports it under the controller's name.
+
 The `avoidance_mode` of the follower is a plugin too: subclass `AvoidanceMode`
 (`core/avoidance_modes/base.py`, with a `Config` dataclass if it has parameters) and register it
 under `dharma.avoidance_modes`; the name is then a valid `avoidance_mode`, and its parameters
@@ -94,8 +116,9 @@ through the same interface:
 
 - `command(controller, request, avoidance) -> Command`: the command for this tick. The default
   is the controller's; `reactive` bends it by `navigation/avoidance`. `request` is the
-  `TrackRequest` (route, progress, pose, speed, offset, `obstacles`: scan points in the map
-  frame), so a local planner can replace the controller here.
+  `TrackRequest` (route, progress, pose, speed, offset, `obstacles`: scan points in the robot
+  frame), so a local planner can replace the controller here (or be a controller that
+  `avoids`, above).
 - `shifts(controller) -> bool`: True when obstacles are passed by path shift (`path_shift`
   with a strafing controller); default False.
 - `reset()`: a new route or a restart.
@@ -595,6 +618,8 @@ UNDOCKING: hooks.stop_charge ─► the robot reports charge_state idle ─► I
 | `navigation/waypoints`, `navigation/path`                                                                                              | `WaypointPath`, `Path` (latched)                   | the loaded route                                             |
 | `navigation/status`                                                                                                                    | `NavigationStatus` (latched)                       | state, pause reasons, index, count, remaining, cross track   |
 | `navigation/stop_point`                                                                                                                | `StopPointEvent`                                   | arrived / inspected / departed / skipped                     |
+| `navigation/controller`                                                                                                                | `std_msgs/String` (JSON, latched)                  | `controllers`, active `controller`, its `status`             |
+| `navigation/controller_plan`                                                                                                           | `nav_msgs/Path` (map frame)                        | the controller's plan, <= 10 Hz in a run                     |
 | `navigation/avoidance`                                                                                                                 | `AvoidanceCommand`                                 | avoidance node -> follower                                   |
 | `control/nav_cmd_vel` (avoidance node in)                                                                                              | `geometry_msgs/Twist`                              | direction of travel: backward while reversing                |
 | `control/nav_cmd_vel`                                                                                                                  | `geometry_msgs/Twist`                              | the follower's command, to the control mux                   |

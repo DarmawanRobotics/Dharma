@@ -99,6 +99,10 @@ class Streams:
             self.camera.want(source)
         self._subscribe(bool(self.topic) and wants is not None and wants.lidar)
 
+    def send(self, kind: int, payload: bytes) -> bool:
+        """Send payload as one frame of type kind to the live session; False without one."""
+        return self._send(kind, payload)
+
     def _send(self, kind: int, payload: bytes) -> bool:
         if self._link.live is None:
             return False

@@ -10,6 +10,16 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
 
 ### Added
 
+- Hooks for path controllers of other packages (e.g. a NeuPAN wrapper): `avoids` (it passes
+  obstacles itself: no path shift, no reactive bending, `navigation/avoidance` not needed; the
+  guard, supervisor and the mux's field unchanged), `unavailable()` (not offered and refused as
+  `controller` when its library is missing), `planned` (map-frame poses) and `status` (small
+  JSON dict). `ControllerLimits` carries the robot's accelerations and body
+  (`ControllerLimits.of(robot, period)`), `TrackRequest.unseen` the points of directions without
+  scan data. The follower publishes `navigation/controller` (JSON, latched: controllers offered,
+  the active one, its status) and `navigation/controller_plan` (`nav_msgs/Path`, map frame,
+  <= 10 Hz in a run, empty when it ends); `mppi` plans its best rollout. A controller that fails
+  to build on a live `controller` change leaves the active one driving (logged).
 - Docking at a charging point (`docking_node`). A site may hold a charging point, a map pose
   stored by the app's `mark_dock` (site manager `site/set_charging_point`). `docking/dock` then
   drives there with the normal navigation and its safety (`planner/go_to` on a site with a map,

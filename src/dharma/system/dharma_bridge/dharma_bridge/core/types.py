@@ -50,6 +50,7 @@ class TypeId(IntEnum):
     M_CF_NA_1 = 2  # camera frame, segment of a JPEG
     M_LS_NA_1 = 3  # lidar scan, segment of int16 x, y, z in cm
     M_RP_NA_1 = 4  # route points, segment of the route JSON
+    M_NP_NA_1 = 7  # controller plan, segment of float32 LE x, y pairs (map frame)
     C_JS_NA_1 = 45  # joystick: vx, vy, wz float32
     C_PT_NA_1 = 46  # pan-tilt-zoom: three float32 in -1..1
     C_NC_NA_1 = 47  # named command, JSON
@@ -69,7 +70,7 @@ class Cause(IntEnum):
     ACTIVATION_TERM = 10
 
 
-BULK = frozenset({TypeId.M_CF_NA_1, TypeId.M_LS_NA_1, TypeId.M_RP_NA_1})
-"""Segments of the camera, lidar and route streams: sent best effort, behind everything else."""
+BULK = frozenset({TypeId.M_CF_NA_1, TypeId.M_LS_NA_1, TypeId.M_RP_NA_1, TypeId.M_NP_NA_1})
+"""Segments of the camera, lidar, route and plan streams: best effort, behind everything else."""
 TOS_EF = 0xB8  # IP TOS of every datagram but a bulk segment: DSCP 46, expedited forwarding
 TOS_BULK = 0x00  # IP TOS of a bulk segment: DSCP 0, best effort

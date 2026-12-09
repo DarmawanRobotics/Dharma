@@ -66,7 +66,8 @@ class MppiController(PathController):
         best = weights @ samples
         self.plan = np.append(best[1:], best[-1])
         k = int(np.argmax(weights))
-        self.debug = {'rollout': np.column_stack((xs[k], ys[k]))}
+        self.planned = np.column_stack((xs[k], ys[k]))
+        self.debug = {'rollout': self.planned}
         return Command(request.speed, 0.0, self.clamp_wz(float(best[0])))
 
     def rollout(self, request: TrackRequest, samples: np.ndarray, speed: float):

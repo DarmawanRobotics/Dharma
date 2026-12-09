@@ -252,8 +252,8 @@ class PathFollowerNode(DharmaNode):
             self.hooks.config = new.hooks
             name = resolved.controller
             if name != self.follower.controller_name:
-                self.follower.set_controller(name, self.make_controller(name))
-            self.log.info('parameters applied', controller=name)
+                self.kinematics.switch(self.follower, name)
+            self.log.info('parameters applied', controller=self.follower.controller_name)
 
     def on_controller_config(self, name: str):
         """Rebuild the controller whose parameters changed."""

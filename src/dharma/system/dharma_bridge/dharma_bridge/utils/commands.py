@@ -56,7 +56,7 @@ class Commands:
             self._clients, cmd_cfg.follower_node, drive.limits[0], cmd_cfg.call_timeout_sec
         )
         self.charge = ChargeWatch(inputs, self._clients, node.log, cmd_cfg.call_timeout_sec)
-        self._handlers.update(navigation.handlers(self, self.speed))
+        self._handlers.update(navigation.handlers(self, self.speed, inputs))
         self.routes = Routes(node, self, link, config)
         self._handlers.update(self.routes.handlers())
         self._handlers.update(estimation.handlers(self, cmd_cfg.long_call_timeout_sec))

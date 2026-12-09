@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import json
 import math
 
-from geometry_msgs.msg import Twist
-from std_msgs.msg import Header
+from geometry_msgs.msg import PoseStamped, Twist
+from nav_msgs.msg import Path
+from std_msgs.msg import Header, String
 from visualization_msgs.msg import MarkerArray
 
 from dharma_interfaces.msg import NavigationStatus, StopPointEvent
+from dharma_navigation.core.config.kinematics import usable_controllers
 from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.utils import conversions as conv
 from dharma_navigation.utils.markers import follower_markers, route_markers
@@ -19,6 +22,10 @@ STATUS_HOLD_SEC = 1.0
 """After a change of the status or a request, navigation/status goes out every tick this long."""
 HEARTBEAT_SEC = 1.0
 """Without a run, a change or a request, the unchanged navigation/status goes out this often."""
+CONTROLLER_PERIOD_SEC = 0.2
+"""navigation/controller goes out at most this often while only the controller status changes."""
+PLAN_PERIOD_SEC = 0.1
+"""navigation/controller_plan goes out at most this often while a run drives on a plan."""
 
 
 class FollowerOutputs:
@@ -31,9 +38,16 @@ class FollowerOutputs:
         self.stop_points = node.create_publisher(StopPointEvent, 'navigation/stop_point', EVENTS)
         self.markers = node.create_publisher(MarkerArray, 'navigation/markers', 1)
         self.route = node.latched(MarkerArray, 'navigation/route_markers')
+        # the path controllers, the active one and its status (JSON); the poses it plans
+        self.controller = node.latched(String, 'navigation/controller')
+        self.plan = node.create_publisher(Path, 'navigation/controller_plan', 1)
+        self.controllers = usable_controllers()
         self.route_key = None
         self.report = None  # the last report published
         self.held_until = self.sent_at = -math.inf
+        self.controller_sent = (None, -math.inf)  # (name, when) of the last controller info
+        self.controller_json = ''
+        self.plan_sent, self.plan_shown = -math.inf, False
 
     def hold(self):
         """Publish navigation/status every tick for STATUS_HOLD_SEC (a request was handled)."""
@@ -59,6 +73,7 @@ class FollowerOutputs:
             self.status.publish(conv.status_msg(decision.report, header.frame_id, header.stamp))
             self.sent_at = now
         self.events(decision.events)
+        self.controller_outputs(follower, header, now)
         if markers:
             if self.markers.get_subscription_count() > 0:  # a drawing per tick for RViz only
                 report = decision.report
@@ -84,3 +99,45 @@ class FollowerOutputs:
         if key != self.route_key:
             self.route_key = key
             self.route.publish(route_markers(header, stops.route, stops.colors()))
+
+    def controller_outputs(self, follower, header: Header, now: float):
+        """Publish the controller info on a change (throttled) and its plan while it drives."""
+        controller, name = follower.controller, follower.controller_name
+        info = {'controllers': self.controllers, 'controller': name, 'status': controller.status}
+        try:
+            text = json.dumps(info, allow_nan=False, default=_number)
+        except (TypeError, ValueError):  # a status JSON cannot carry: reported as none
+            text = json.dumps({**info, 'status': None})
+        last_name, last_at = self.controller_sent
+        if text != self.controller_json and (
+            name != last_name or now - last_at >= CONTROLLER_PERIOD_SEC
+        ):
+            self.controller.publish(String(data=text))
+            self.controller_json, self.controller_sent = text, (name, now)
+        plan = controller.planned if follower.active else None
+        if plan is not None and len(plan):
+            if now - self.plan_sent >= PLAN_PERIOD_SEC:
+                self.plan.publish(plan_msg(header, plan))
+                self.plan_sent, self.plan_shown = now, True
+        elif self.plan_shown:  # an empty path clears it: the run ended or holds on no plan
+            self.plan.publish(Path(header=header))
+            self.plan_sent, self.plan_shown = now, False
+
+
+def _number(value):
+    """Return a numpy scalar as a float for JSON (raise TypeError for anything else)."""
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        raise TypeError(f'not JSON: {value!r}') from None
+
+
+def plan_msg(header: Header, plan) -> Path:
+    """Return the (N, 2) map-frame plan as a nav_msgs/Path."""
+    msg = Path(header=header)
+    for x, y in plan:
+        pose = PoseStamped(header=header)
+        pose.pose.position.x, pose.pose.position.y = float(x), float(y)
+        pose.pose.orientation.w = 1.0
+        msg.poses.append(pose)
+    return msg

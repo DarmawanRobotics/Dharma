@@ -48,6 +48,9 @@ the lidar scan while the session wants them ([Streams](#streams)).
 | `<commands.mux_node>/get_parameters`, `set_parameters`      | `rcl_interfaces`                           | `remote_avoidance`, `field.in_remote` only (client)   |
 | `navigation/start`, `stop`, `pause`, `resume`               | `std_srvs/Trigger`                         | `nav_*`; `pause` also before entering REMOTE (client) |
 | `<commands.follower_node>/get_parameters`, `set_parameters` | `rcl_interfaces`                           | `speed` and `nav_speed`, `speed.cruise` only (client) |
+| `<commands.follower_node>/set_parameters`                   | `rcl_interfaces`                           | `set_controller`, `controller` only (client)          |
+| `navigation/controller`                                     | `std_msgs/String` (JSON), latched          | `controllers`, `controller`, its status (input)       |
+| `navigation/controller_plan`                                | `nav_msgs/Path`, map frame                 | the plan stream `M_NP_NA_1` (input)                   |
 | `site/status`                                               | `dharma_interfaces/SiteStatus`, latched    | active site: routes, `site`, `mapping`, dock (input)  |
 | `navigation/waypoints`                                      | `dharma_interfaces/WaypointPath`, latched  | the route stream, `dock_patrol`'s route (input)       |
 | `navigation/set_path`                                       | `dharma_interfaces/SetPath`                | `dock_patrol`: the loaded route again (client)        |
@@ -128,8 +131,9 @@ docking_node reports, [Docking](#docking)). Added for a later app: `remote_sourc
   address is answered `busy` while the driver was heard in the last 3 s; the same IP address (an
   app restart) replaces its session. The welcome lists the commands the bridge offers
   (`commands`), the robot's own commands (`robot_commands`, from `commands.robot_commands`), the
-  robot's speed limits, its cameras (`cameras`) and, with `video.host` set, where the app plays
-  them over WebRTC (`video`). A new session then gets the loaded route. The session open's
+  robot's speed limits, its cameras (`cameras`), the path controllers (`controllers`,
+  `controller`, as in the state, [Navigation](#navigation)) and, with `video.host` set, where the
+  app plays them over WebRTC (`video`). A new session then gets the loaded route. The session open's
   `streams` and later stream selections choose the camera frames and the lidar scan
   ([Streams](#streams)).
 - **Keep-alive.** The live session ends after `link.session_timeout_sec` (3 s) without an
@@ -141,7 +145,7 @@ docking_node reports, [Docking](#docking)). Added for a later app: `remote_sourc
   error goes to the log). Every command except `estop` (and `robot_command` `emergency_stop`) is
   refused while `control/status` is missing or stale. Offered today: `estop`, `estop_release`,
   `set_mode`, `remote_avoidance`, `nav_start`, `nav_stop`, `nav_pause`, `nav_resume`,
-  `nav_speed`, `record_start`, `record_stop`, `mark_stop`, `list_routes`, `route_info`,
+  `nav_speed`, `set_controller`, `record_start`, `record_stop`, `mark_stop`, `list_routes`, `route_info`,
   `load_route`, `get_route`, `delete_route`, `rename_route`, `localize`, `record_tags`,
   `trip_reset` while the trip meter publishes `odometry/trip`, `record_dock_pose` and
   `clear_dock_pose` while localization offers `localization/record_dock_pose`, `robot_command`
@@ -228,6 +232,14 @@ streams of its own, each only while the live session wants it:
   more points than the preview, so raise both together), from any LiDAR perception reads (Livox
   and LaserScan too), and the bridge never takes the whole cloud. `lidar.topic` naming the LiDAR
   itself still works; empty: no lidar scans.
+- **Controller plan** (`M_NP_NA_1`, type 7): the poses the path controller plans to drive next
+  (its horizon, e.g. 10-20 for NeuPAN), as float32 little-endian x, y pairs in metres in
+  `robot.frames.map`, like `pose`; at most 200 pairs. The follower publishes
+  `navigation/controller_plan` only for a controller that plans (`mppi`, an external one such
+  as `neupan`), at most 10 times a second while a route runs; the bridge passes it on at most
+  10 times a second to the live session, whatever it selected. An empty frame clears the line
+  (the run ended or the controller holds without a plan), and always goes at once. Like every
+  stream it is segmented and usable only whole; its segments are best effort (TOS `0x00`).
 - A new session wants nothing until its session open's `streams` ask; a stream selection
   (`C_SS_NA_1`) changes what the session wants. Values of the wrong type are ignored, an unknown
   `camera_name` is the first camera and `camera_fps` is clamped to 0.5..`video.jpeg_max_fps`.
@@ -334,8 +346,23 @@ unchanged. The command is always offered: every stack runs the mux.
   ([Charging](#charging)).
 - `nav_speed {speed}` sets `speed.cruise` of `commands.follower_node`, and only inside the
   `speed` range of the state. Anything else, or a follower that does not answer, is refused.
-  Besides it the bridge sets only `field.in_remote` of the mux
-  ([REMOTE obstacle avoidance](#remote-obstacle-avoidance)).
+  Besides it the bridge sets only `controller` of the follower (below) and `field.in_remote` of
+  the mux ([REMOTE obstacle avoidance](#remote-obstacle-avoidance)).
+- Path controllers: the state (and the welcome) carry `controllers`, the path controllers this
+  robot can run (built in, and those of other packages such as `dharma_neupan` whose libraries
+  are installed), and `controller`, the one driving routes now, from the follower's latched
+  `navigation/controller`; both are empty (`[]`, `''`) until it is heard. A controller with a
+  status of its own (at most 16 plain values) adds it to the state under its name, e.g.
+  `"neupan": {"solve_ms": 42.0, "min_distance": 0.31, "ok": true}`; the welcome has no status.
+- `set_controller {name}` sets `controller` of `commands.follower_node` and answers with its
+  result (`data: {controller}`); the follower refuses a controller that cannot run there with
+  the reason. Refused first: no `name`, no `navigation/controller` heard
+  (`the path follower is not running`), a name not in `controllers`
+  (`controller <name> is unknown or not installed on this robot (offered: ...)`) and a route in
+  progress (`a route is running: stop it first`: navigation `JOINING`, `FOLLOWING`,
+  `APPROACHING`, `DWELLING`, `PAUSED` or `BLOCKED`). The active name answers
+  `<name> drives already`. The switch lasts until the follower restarts (its `controller`
+  parameter in the robot's configuration is the default).
 
 ## Routes
 
@@ -794,7 +821,7 @@ e-stop's job.
   `drive.reorder_grace_sec` (0.25 s) of the first higher one, so a held-back datagram does not
   stay valid. New key agreements are limited to one per IP address every 0.2 s.
 - Every datagram the bridge sends is marked DSCP EF (IP TOS `0xB8`): the answers, the state,
-  the pong, the welcome, U-frames and discovery. The camera, lidar and route segments are marked
+  the pong, the welcome, U-frames and discovery. The camera, lidar, route and plan segments are marked
   best effort (TOS `0x00`), so a router or access point that honours DSCP (WMM) sends the rest
   first. The marks only order the queues of the robot's own network; they are no protection.
 
