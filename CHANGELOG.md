@@ -7,6 +7,17 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- The app shows a map, the live LiDAR and the protective field together. dharma_bridge streams
+  two new layers, each switched by the app's stream selection (`map`, `field`) and listed in
+  the welcome's `layers`, with their state in the robot state's `layers`: the lidar map
+  (`M_LM_NA_1`), FAST-LIO's `/cloud_registered` kept as 0.25 m voxels in `odom` (floor and
+  ceiling left out, at most 12000 voxels within 40 m) and sent every 2 s in the map frame, so
+  a new `map -> odom` moves it with the pose; cleared on `odometry/restarted`, not offered
+  without FAST-LIO (`method: external`); and the field view (`M_FV_NA_1`), the JSON
+  dharma_control's mux now publishes on `control/field_view` at 2 Hz while someone listens:
+  the stop and limited zones of the current command and the safety scan's points marked by the
+  zone they are in, plus the blind sectors. Under 100 KB/s over Wi-Fi with the live scan. The
+  app's brief: docs/briefs/lidar-map-field.md.
 - Narrow aisles (Lynx S10 Pro in a mall): dharma_control's protective field takes three
   read-only options, off by default: `field.arc_extension: straight` (the gap beyond a curved
   command's stop runs straight on, not into the side walls), `field.remote_creep_speed` (a REMOTE

@@ -65,6 +65,12 @@ first message arrived.
    output grow back from the robot's estimated speed at its acceleration after a cut instead of
    at once.
 
+   The operator sees the field in the app: the mux publishes `control/field_view` (2 Hz, only
+   while someone listens) with the stop and limited zones of the current command and the safety
+   scan's points marked by the zone they are in, and dharma_bridge sends it as the app's field
+   layer ([brief](../briefs/lidar-map-field.md)). It is a view for people: the mux decides on
+   the scan itself, and a failure of the view never stops or moves the robot.
+
 ## The handheld's STOP
 
 The DharmaController app's STOP button reaches the robot through
