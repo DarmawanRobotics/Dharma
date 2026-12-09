@@ -710,12 +710,14 @@ with every argument, answer and refusal:
   size.
 - A surveyed tag in view corrects the robot's position, so localization refuses to record it
   while `map -> odom` comes from it (`circular`). The answer says what to do:
+
   - without `replace` (the pose stays):
     `<name> not recorded again, its previous pose stays: the robot is localized from this tag; record_tag with replace true clears its pose, then localize again (the dock, another tag or a pose estimate) and record it`;
   - with `replace` the pose is cleared first, so the tag corrects nothing any more:
     `<name> declared but not recorded: the robot is localized from this tag; localize again (the dock, another tag or a pose estimate), then record it`.
 
   Once the robot is localized again without it, `record_tag` records it.
+
 - Positive:
   `<name> recorded as <frame> from <n> detections (<cm> cm, <deg> deg)`, with
   `data: {name, frame, id, family, size, role, surveyed, x, y, z, yaw, site}` (map frame, m and
