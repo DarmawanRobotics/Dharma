@@ -173,8 +173,8 @@ exceeds \param{estimator.max_sigma_yaw_deg}.
     map, routes, surveyed tags or charging point in \topic{site/status}) the map starts at the
     robot ($\T{map}{base} = \mathbf{I}$, so $\T{map}{odom} = \T{odom}{base}^{-1}$, source
     \code{dock_origin}) and $(0, 0, 0)$ is recorded; at a site with a frame of its own but no
-    docked pose (set up from its start point: the pile is not its origin) it starts at
-    \frm{map} = \frm{odom} and records nothing until a pose estimate or \code{assume_origin};
+    docked pose (set up from its start point: the pile is not its origin) it stays
+    \code{NONE} until a pose estimate or \code{assume_origin};
     off the pile a site with a docked pose stays \code{NONE}, one without starts at \frm{map} =
     \frm{odom} (source \code{origin}), but never after an odometry restart.
   \item[Carried over] (\param{dock.enabled}, odometry mode \code{topic}). An

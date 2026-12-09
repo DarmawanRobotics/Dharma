@@ -18,8 +18,7 @@ class Start(Enum):
     WAIT = 'wait'
     DOCK = 'dock'  # resting on the pile: the docked pose
     PILE_ORIGIN = 'pile_origin'  # resting on the pile of a new site: the map starts here
-    FRAMED = 'framed'  # resting on the pile, no docked pose, a frame held: map = odom
-    NONE = 'none'  # away from the pile of a site with a docked pose: not localized
+    NONE = 'none'  # not localized: off the pile of a site with a docked pose, or framed()
     ODOM_ORIGIN = 'odom_origin'  # away from the pile, no docked pose: map = odom (as before)
 
 
@@ -54,8 +53,8 @@ def not_docked(site: str) -> str:
 def framed(site: str, frame: str) -> str:
     """Return the status of a start on the pile of a site whose frame is held, no docked pose."""
     return (
-        f'map = odom: {site} has {frame} but no docked pose, so the pile is not its origin '
-        'and is not recorded: set a pose estimate, or assume_origin if map = odom is its frame'
+        f'not localized: {site} has {frame} but no docked pose, so the pile is not its origin: '
+        'set a pose estimate, or assume_origin if the odometry started at its origin'
     )
 
 
@@ -78,7 +77,7 @@ def plan_start(elapsed: float, wait_sec: float, facts: Facts, settled: bool, lef
     if settled and pose is not None:
         return StartPlan(Start.DOCK)
     if settled and view.frame:  # its frame was made elsewhere: the pile is not its origin
-        return StartPlan(Start.FRAMED, framed(view.site, view.frame))
+        return StartPlan(Start.NONE, framed(view.site, view.frame))
     if settled:
         return StartPlan(Start.PILE_ORIGIN)
     if pose is not None:

@@ -73,11 +73,11 @@ def test_the_start_table():
 
 
 def test_the_pile_is_the_origin_only_of_a_new_site():
-    """A site mapped from its start point (a map, a route) and started on a pile: map = odom."""
+    """A site mapped from its start point (a map, a route) and started on a pile: not localized."""
     held = 'a map, 1 route'
     message = framed('lab', held)
-    assert start(facts(view=DockView('lab', None, held)), settled=True) == (Start.FRAMED, message)
-    assert message.startswith('map = odom: lab has a map, 1 route but no docked pose, so the pile')
+    assert start(facts(view=DockView('lab', None, held)), settled=True) == (Start.NONE, message)
+    assert message.startswith('not localized: lab has a map, 1 route but no docked pose, so the')
     assert start(facts(view=DockView('lab', DOCKED, held)), settled=True) == (Start.DOCK, '')
     assert start(facts(view=DockView('lab', None, '')), settled=True) == (Start.PILE_ORIGIN, '')
     idle = facts(word='idle', view=DockView('lab', None, held))

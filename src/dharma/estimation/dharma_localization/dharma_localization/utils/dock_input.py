@@ -54,7 +54,6 @@ class DockInput:
         self.pending: float | None = None  # first odometry of a start that waits for the pile
         self.restarted = False  # the odometry restarted while the start waited: no map = odom
         self.refused: tuple | None = None  # (the status before a refused fix, the refusal)
-        self.unanchored = ''  # why map = odom of a start on the pile may not be recorded
         self.carry = CarryOver() if node.robot.odometry.mode == 'topic' else None
         node.create_subscription(String, topic, self.on_word, LATCHED, callback_group=group)
         node.create_subscription(SiteStatus, 'site/status', self.on_site, LATCHED,
@@ -124,11 +123,9 @@ class DockInput:
     def record(self, site: str, now: float):
         """Record the pose as the docked pose (auto_record), unless its source or sigma forbid."""
         node, ep, est = self.node, self.pile.episode, self.node.localizer.estimator
-        why = self.made_up() or unrecordable(est.source, (est.sigma_xy, est.sigma_yaw),
-                                             node.config.value.dock)  # fmt: skip
-        if not why:
-            ep.recorded = True  # one try per stay
-            self.recorder.send(site, est.base_pose(), 'auto', now)
+        why = unrecordable(est.source, (est.sigma_xy, est.sigma_yaw), node.config.value.dock)
+        if not why:  # one try per stay, once site/set_dock_pose is there
+            ep.recorded = self.recorder.send(site, est.base_pose(), 'auto', now) is not None
         elif not ep.skipped:  # a pose estimate on the pile records it in this stay still
             ep.skipped = True
             node.log.warning('dock: the docked pose is not recorded: set a pose estimate on the '
@@ -165,20 +162,15 @@ class DockInput:
             record = bool(site) and cfg.auto_record
             node.send(loc.origin_at_robot(odom_base, now, origin_message(site, record)))
             node.log.event('dock_origin', site=site, record=record)
-            if record:
-                self.pile.episode.recorded = True
-                self.recorder.send(site, Pose2D(), 'origin', now)
-        elif plan.action in (Start.ODOM_ORIGIN, Start.FRAMED) and self.restarted:  # not new odom
+            if record:  # not sent (no site/set_dock_pose yet): auto_record tries again
+                sent = self.recorder.send(site, Pose2D(), 'origin', now)
+                self.pile.episode.recorded = sent is not None
+        elif plan.action is Start.ODOM_ORIGIN and self.restarted:  # never the new odometry
             loc.message = RESTARTED_START
             node.log.warning(RESTARTED_START, site=site)
         elif plan.action is Start.ODOM_ORIGIN:
             node.send(loc.assume_origin(now))
             node.log.info('dock: started away from the pile: map = odom', site=site)
-        elif plan.action is Start.FRAMED:  # the site's frame came from elsewhere: no record
-            node.send(loc.assume_origin(now))
-            loc.message = self.unanchored = plan.message
-            self.pile.episode.skipped = True  # said once: not again as a skipped record
-            node.log.warning(f'dock: {plan.message}', site=site)
         else:
             loc.message = plan.message
             node.log.warning(plan.message, once=True)
@@ -234,7 +226,7 @@ class DockInput:
     def override(self):
         """Take an explicit localization: no start decision, no fix until the robot leaves."""
         with self.node.lock:
-            self.pending, self.unanchored = None, ''
+            self.pending = None
             if self.word == CHARGING:  # on the pile: it holds until charge_state leaves charging
                 self.pile.overridden = True
 
@@ -285,10 +277,4 @@ class DockInput:
         facts = self.facts(now, node.odom_base())
         return record_refusal(facts, self.pile.settled, self.pile.left(now, cfg), est.state,
                               est.source, (est.sigma_xy, est.sigma_yaw),
-                              self.recorder.busy) or self.made_up()  # fmt: skip
-
-    def made_up(self) -> str:
-        """Return why map = odom of a start on the pile may not be recorded ('' : it may)."""
-        if self.unanchored and self.node.localizer.estimator.source != 'origin':
-            self.unanchored = ''  # localized otherwise since: a pose estimate, a tag, a reset
-        return self.unanchored
+                              self.recorder.busy)  # fmt: skip

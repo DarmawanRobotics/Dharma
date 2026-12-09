@@ -89,9 +89,8 @@ moves the robot.
 - **Record.** The first rest while `LOCALIZED`, at a site without a docked pose, records it
   (`dock.auto_record`), but only a pose that may become an anchor: sigmas at most
   `dock.record_max_sigma_xy` (10 cm) and `dock.record_max_sigma_yaw_deg` (3°), and not from the
-  docked pose itself (after `clear_dock_pose` it would come back), nor carried over, nor map =
-  odom of a start on the pile of a site with a frame of its own (below). Otherwise a warning
-  says why, and a pose estimate on the pile records it.
+  docked pose itself (after `clear_dock_pose` it would come back) nor carried over. Otherwise a
+  warning says why, and a pose estimate on the pile records it.
   `localization/record_dock_pose` records it again on the pile (the app's `record_dock_pose`);
   `site/clear_dock_pose` forgets it (`clear_dock_pose`).
 - **Nothing happens** while the word is `docking`, `undocking`, `error`, `line_charging` (a
@@ -111,18 +110,18 @@ dock without current) for `charging` or another word.
 
 | At start     | The site has a docked pose                    | None, a new site                                                   | None, but a frame (below)                        |
 | ------------ | --------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------ |
-| on the pile  | localized from it (`dock`)                    | the map starts at the robot (`dock_origin`); `0, 0, 0` is recorded | map = odom (`origin`); nothing recorded          |
+| on the pile  | localized from it (`dock`)                    | the map starts at the robot (`dock_origin`); `0, 0, 0` is recorded | `NONE` until a pose estimate or `assume_origin`  |
 | off the pile | `NONE` until it docks or gets a pose estimate | map = odom (`origin`), as without `dock.enabled`                   | map = odom (`origin`), as without `dock.enabled` |
 
 Only a new site (nothing in `site/status` holds its frame yet) starts its map on the pile. Not
 every site has a charging pile: a site with a map, routes, surveyed tags or a charging point but
 no docked pose was set up from its start point, and the pile the robot happens to charge on is
-not its origin. Started on a pile there, the robot takes map = odom, as at the start point,
-records nothing, and says
-`map = odom: office has a map, 1 route but no docked pose, so the pile is not its origin and is not recorded: set a pose estimate, or assume_origin if map = odom is its frame`.
-Until a pose estimate or `assume_origin` says where it is, no rest records the pile in that frame
-and `record_dock_pose` refuses. The pile is always the driver's `charge_state` `charging`, never
-the robot being still or lying down.
+not its origin. Started on a pile there, the robot stays `NONE` (map = odom would put it at the
+site's origin all the same: the odometry starts on the pile too) and says
+`not localized: office has a map, 1 route but no docked pose, so the pile is not its origin: set a pose estimate, or assume_origin if the odometry started at its origin`.
+A pose estimate or a tag localizes it, and a rest on the pile then records the docked pose. The
+pile is always the driver's `charge_state` `charging`, never the robot being still or lying
+down.
 
 The map starting at the robot puts `map -> base_link` at the identity (so `map -> odom` is the
 inverse of `odom -> base_link`); its source `dock_origin` tells it from `origin` (map = odom,

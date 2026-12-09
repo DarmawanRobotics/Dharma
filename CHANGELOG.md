@@ -240,11 +240,13 @@ versions follow [SemVer](https://semver.org).
   (`dock_origin`) and recorded `0, 0, 0` as the site's docked pose, so its map and route no
   longer matched and a later start at the start point stayed `NONE`. Only a new site (nothing in
   `site/status` holds its frame: no map or mapping session, routes, surveyed tags or charging
-  point) starts its map on the pile now. A site with a frame of its own but no docked pose takes
-  map = odom, as at its start point, and records nothing (automatically or by
-  `localization/record_dock_pose`) until a pose estimate or `assume_origin` says where the robot
-  is; the status says so. The pile is still only `charge_state` `charging`, and a site with a
-  docked pose re-anchors on it as before.
+  point) starts its map on the pile now. A site with a frame of its own but no docked pose stays
+  `NONE` there, and so records nothing, until a pose estimate, a tag or `assume_origin` says
+  where the robot is; the status says so. Not map = odom: odometry that starts with the stack
+  (FAST-LIO on the S10) starts on the pile too, so it would give the same made-up pose. The pile
+  is still only `charge_state` `charging`, and a site with a docked pose re-anchors on it as
+  before. While `site/set_dock_pose` is not available, `dock.auto_record` asks again instead of
+  giving up for the stay, so a new site's `0, 0, 0` is not lost to a slow site manager.
 - dharma_bridge: a robot command sent by its own name (`{"name": "stand_up"}`, as
   DharmaController sends it) answered `unknown command`, so the app's stand, sit and gait buttons
   did nothing; a listed name now runs as `robot_command {name}`.

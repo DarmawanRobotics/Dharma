@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import re
 import threading
+import time
 
 from geometry_msgs.msg import PoseWithCovarianceStamped
 from harness import Records
@@ -17,6 +18,7 @@ from std_srvs.srv import Trigger
 
 from dharma_interfaces.msg import LocalizationStatus, SiteStatus
 from dharma_interfaces.srv import SetDockPose
+from dharma_localization.core.carry import RESTART_ERROR
 from dharma_localization.localization_node import LocalizationNode
 from dharma_utils.math import Pose2D, angle_diff
 from dharma_utils.ros import LATCHED, compat
@@ -70,10 +72,15 @@ class Driver(Node):
 class SiteManager(Node):
     """site_manager_node as localization sees it: a latched site/status and site/set_dock_pose."""
 
-    def __init__(self, name: str):
+    def __init__(self, name: str, serve: bool = True):
         super().__init__(name)
         self.requests: list = []
         self.status = self.create_publisher(SiteStatus, '/site/status', LATCHED)
+        if serve:
+            self.serve()
+
+    def serve(self):
+        """Offer /site/set_dock_pose (serve=False: not yet)."""
         self.create_service(SetDockPose, '/site/set_dock_pose', self.on_set)
 
     def publish(self, site: str = 'lab', pose: Pose2D | None = None, **held):
@@ -110,9 +117,9 @@ class Rig:
     """localization_node next to the driver, the site manager and a probe, spinning."""
 
     def __init__(self, tmp_path, name: str, word='charging', site='lab', pose=None, held=None,
-                 **params):  # fmt: skip
+                 serve=True, **params):  # fmt: skip
         compat.init()
-        self.driver, self.site = Driver(f'{name}_driver'), SiteManager(f'{name}_site')
+        self.driver, self.site = Driver(f'{name}_driver'), SiteManager(f'{name}_site', serve)
         if word:
             self.driver.say(word)
         if site is not None:
@@ -165,6 +172,26 @@ class Rig:
         for node in (self.node, self.driver, self.site, self.probe):
             node.destroy_node()
         compat.try_shutdown()
+
+
+def stays(condition, seconds: float) -> bool:
+    """Return True when condition holds for the whole time."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if not condition():
+            return False
+        time.sleep(0.02)
+    return True
+
+
+def restart_odometry(r: Rig):
+    """The driver restarts: a silence, the odometry over at the identity, odometry/restarted."""
+    r.driver.silent = True
+    time.sleep(0.6)
+    r.driver.restart()
+    time.sleep(0.1)
+    r.restarts.publish(Empty())
+    assert wait_for(lambda: r.records.find(RESTART_ERROR), 3.0)
 
 
 @contextlib.contextmanager
