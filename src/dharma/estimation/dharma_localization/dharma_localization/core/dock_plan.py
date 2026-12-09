@@ -30,6 +30,13 @@ class StartPlan:
     message: str = ''
 
 
+ON_OR_ENTERING = ('docking', 'error')  # on or entering the pile, maybe (S10 error: no current)
+RESTARTED_START = (
+    'not localized: the odometry restarted before the start decided (map = odom only from the '
+    'first odometry): set a pose estimate'
+)
+
+
 def not_docked(site: str) -> str:
     """Return the status of a start away from the pile of a site with a docked pose."""
     return (
@@ -53,18 +60,33 @@ def plan_start(elapsed: float, wait_sec: float, facts: Facts, settled: bool, lef
 
 
 def waiting(facts: Facts, late: bool, settled: bool, left: float, topic: str) -> str:
-    """Return what the start waits for ('' : it decides now); the deadline ends most waits."""
-    view, charging = facts.view, facts.word == CHARGING
+    """Return what the start waits for ('' : it decides now); the robot on its pile never late."""
+    return site_wait(facts, late) or pile_wait(facts, late, settled, left, topic)
+
+
+def site_wait(facts: Facts, late: bool) -> str:
+    """Return what the start waits for first: site/status, a site, the tags file of the site."""
+    view = facts.view
     if view is None:
         return 'starting: waiting for site/status (site_manager_node)'
     if not view.site and not late:
         return 'starting: waiting for the site'
     if view.site and view.site != facts.tags_site:
         return f'starting: waiting for the tags file of {view.site}'
-    if settled or late or (facts.heard and not charging):
-        return ''  # resting on the pile, the deadline passed, or another word: away from it
-    if charging and facts.alive:
+    return ''
+
+
+def pile_wait(facts: Facts, late: bool, settled: bool, left: float, topic: str) -> str:
+    """Return what the start waits for on the pile ('' : it decides now)."""
+    word = facts.word
+    if settled:
+        return ''  # resting on the pile
+    if word == CHARGING and facts.alive:  # on the pile: a settled window decides, no deadline
         return f'starting: settling on the dock ({left:.1f} s)'
+    if word in ON_OR_ENTERING:  # the pile, perhaps: never map = odom there
+        return f'starting: charge_state is {word}: waiting for charging (on the dock) or idle'
+    if late or (facts.heard and word != CHARGING):
+        return ''  # the deadline passed, or another word: away from the pile
     return f'starting: waiting for charge_state on {topic}'
 
 

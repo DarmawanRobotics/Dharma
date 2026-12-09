@@ -142,8 +142,11 @@ The node never commands motion.
   while not localized or uncertain, and while localized from the docked pose itself. A new
   docked pose ends the stay: the next settled window localizes from it.
 - **Start.** With `assume_start_origin` the first odometry waits for the pile: for `site/status`
-  and the tags file of its site without a deadline, for `charge_state` and the settle at most
-  `dock.start_wait_sec`. Then, once:
+  and the tags file of its site without a deadline, for `charge_state` at most
+  `dock.start_wait_sec`. A robot on or entering its pile is never late: while the word is
+  `charging` (a publisher behind it) the start waits for a settled window, while it is `docking`
+  or `error` (on the S10 also the dock without current) for `charging` or another word. Then,
+  once:
 
 | At start     | The site has a docked pose                    | It has none                                                   |
 | ------------ | --------------------------------------------- | ------------------------------------------------------------- |
@@ -151,9 +154,12 @@ The node never commands motion.
 | off the pile | `NONE` until it docks or gets a pose estimate | map = odom (`origin`), as without `dock.enabled`              |
 
 The map starting at the robot means `map → base_link` = identity, so `map → odom` is the inverse
-of `odom → base_link`, not identity. Off the pile means another word, or no word, no publisher
-or no still window by `dock.start_wait_sec`. Each fix bumps the localization epoch, so a
-`record_tags` running across it fails.
+of `odom → base_link`, not identity. Off the pile means another word (`idle`, `undocking`,
+`line_charging`, one outside the Driver Contract), or no word or no publisher by
+`dock.start_wait_sec`. An odometry restart before the start decided keeps the decisions on the
+pile, but never takes map = odom from the new odometry: off the pile without a docked pose it
+stays `NONE` (`not localized: the odometry restarted before the start decided ...`). Each fix
+bumps the localization epoch, so a `record_tags` running across it fails.
 
 **Carry-over.** In mode `topic` an `odometry/restarted` after a silence of the odometry (a driver
 restart) keeps the pose when the robot was localized and still before the silence (at most

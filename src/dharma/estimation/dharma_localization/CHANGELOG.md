@@ -25,11 +25,12 @@ follow [SemVer](https://semver.org).
   `localization/record_dock_pose` (refused with a reason away from the pile, while settling, not
   localized or uncertain, or while localized from the docked pose itself).
 - With `assume_start_origin` and `dock.enabled` the start waits for the pile (`site/status` and
-  the site's tags file, then `charge_state` and the settle for at most `dock.start_wait_sec`): on
-  the pile it localizes from the docked pose, or starts the map at the robot (`map → base_link` =
+  the site's tags file, then `charge_state` for at most `dock.start_wait_sec`; without a
+  deadline for a settled window while `charging`, and while `docking` or `error`): on the pile
+  it localizes from the docked pose, or starts the map at the robot (`map → base_link` =
   identity) and records `0, 0, 0` when the site has none; off the pile it stays `NONE` when the
-  site has a docked pose and takes map = odom as before when it has none. An explicit
-  localization meanwhile cancels the decision.
+  site has a docked pose and takes map = odom as before when it has none, but not after an
+  odometry restart. An explicit localization meanwhile cancels the decision.
 - The pose is kept over a short odometry restart (`dock.carry_*`, with `dock.enabled` in mode
   `topic`): an `odometry/restarted` after a silence of 0.5 s to `dock.carry_max_gap_sec` (30 s;
   `0`: off), with the robot localized and still before it (`dock.carry_max_speed`,

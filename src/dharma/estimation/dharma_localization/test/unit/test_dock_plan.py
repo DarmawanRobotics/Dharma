@@ -61,12 +61,24 @@ def test_the_start_table():
     away = (Start.NONE, not_docked('lab'))
     assert start(facts(word='idle', pose=DOCKED)) == away
     assert start(facts(word=None, pose=DOCKED)) == away  # a word outside the contract
-    for late in (facts(word=None, heard=False, pose=DOCKED), facts(alive=False, pose=DOCKED),
-                 facts(pose=DOCKED)):  # fmt: skip
-        assert start(late, elapsed=15.0) == away  # no word, no publisher, never still
-    assert start(facts(word='docking')) == (Start.ODOM_ORIGIN, '')
-    assert start(facts(site='', tags=''), elapsed=15.0) == (Start.ODOM_ORIGIN, '')
+    for late in (facts(word=None, heard=False, pose=DOCKED), facts(alive=False, pose=DOCKED)):
+        assert start(late, elapsed=15.0) == away  # no word, no publisher
+    assert start(facts(word='undocking')) == (Start.ODOM_ORIGIN, '')  # leaving: map = odom
+    assert start(facts(word='idle', site='', tags=''), elapsed=15.0) == (Start.ODOM_ORIGIN, '')
     assert 'lab has a docked pose' in not_docked('lab')
+
+
+@pytest.mark.parametrize('pose', [None, DOCKED])
+def test_the_start_never_gives_up_on_a_robot_on_or_entering_its_pile(pose):
+    """Charging and not settled yet, docking or error (S10: the dock without current): wait."""
+    settling = (Start.WAIT, 'starting: settling on the dock (1.0 s)')
+    assert start(facts(pose=pose), elapsed=15.0) == settling  # stale blips, a late settle
+    assert start(facts(pose=pose, site='', tags=''), elapsed=15.0) == settling
+    for word in ('docking', 'error'):
+        message = f'starting: charge_state is {word}: waiting for charging (on the dock) or idle'
+        assert start(facts(word=word, pose=pose)) == (Start.WAIT, message)
+        assert start(facts(word=word, pose=pose), elapsed=600.0) == (Start.WAIT, message)
+    assert start(facts(pose=pose), elapsed=15.0, settled=True)[0] is not Start.WAIT
 
 
 def test_the_fix_localizes_warns_or_is_refused():

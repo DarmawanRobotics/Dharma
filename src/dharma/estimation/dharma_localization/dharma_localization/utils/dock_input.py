@@ -10,6 +10,7 @@ from dharma_interfaces.msg import SiteStatus
 from dharma_localization.core.carry import RESTART_ERROR, Carry, CarryOver
 from dharma_localization.core.dock import CHARGING, DockView, Facts, Pile, charge_word, site_of
 from dharma_localization.core.dock_plan import (
+    RESTARTED_START,
     Start,
     plan_fix,
     plan_start,
@@ -49,6 +50,7 @@ class DockInput:
         self.tags = ('', '')  # (tags file, its site)
         self.pile = Pile()
         self.pending: float | None = None  # first odometry of a start that waits for the pile
+        self.restarted = False  # the odometry restarted while the start waited: no map = odom
         self.carry = CarryOver() if node.robot.odometry.mode == 'topic' else None
         node.create_subscription(String, topic, self.on_word, LATCHED, callback_group=group)
         node.create_subscription(SiteStatus, 'site/status', self.on_site, LATCHED,
@@ -150,6 +152,9 @@ class DockInput:
             if record:
                 self.pile.episode.recorded = True
                 self.recorder.send(site, Pose2D(), 'origin', now)
+        elif plan.action is Start.ODOM_ORIGIN and self.restarted:  # never the new odometry
+            loc.message = RESTARTED_START
+            node.log.warning(RESTARTED_START, site=site)
         elif plan.action is Start.ODOM_ORIGIN:
             node.send(loc.assume_origin(now))
             node.log.info('dock: started away from the pile: map = odom', site=site)
@@ -213,6 +218,7 @@ class DockInput:
         """End the stay; carry the pose over a short gap (mode topic); False: reset as before."""
         self.end('odometry restarted')
         with self.node.lock:
+            self.restarted = self.restarted or self.pending is not None
             if self.carry is None or self.node.config.value.dock.carry_max_gap_sec <= 0.0:
                 return False
             cfg = self.node.config.value.dock

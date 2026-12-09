@@ -10,10 +10,12 @@ import pytest
 rclpy = pytest.importorskip('rclpy')
 
 from dock_rig import DOCKED, ODOM, Rig, rigs  # noqa: E402
+from std_msgs.msg import Empty  # noqa: E402
 
 from dharma_interfaces.msg import LocalizationStatus  # noqa: E402
 from dharma_interfaces.srv import LoadFile  # noqa: E402
-from dharma_localization.core.dock_plan import not_docked  # noqa: E402
+from dharma_localization.core.carry import RESTART_ERROR  # noqa: E402
+from dharma_localization.core.dock_plan import RESTARTED_START, not_docked  # noqa: E402
 from dharma_localization.utils.dock_input import dock_input  # noqa: E402
 from dharma_utils.math import Pose2D  # noqa: E402
 from dharma_utils.testing import wait_for  # noqa: E402
@@ -104,6 +106,50 @@ def test_started_away_from_the_pile_without_a_docked_pose_map_is_odom(rig):
     map_odom = r.node.localizer.estimator.map_odom
     assert map_odom.distance(Pose2D()) < 1e-9 and abs(map_odom.yaw) < 1e-9 and r.at(ODOM)
     assert r.site.requests == []
+
+
+def test_a_settle_slower_than_the_deadline_still_starts_the_map_on_the_pile(rig):
+    """Charging on the pile: the deadline never makes map = odom there (stalls, a slow settle)."""
+    r = rig(dock__start_wait_sec=1.0, dock__settle_sec=2.0)
+    assert stays(lambda: r.source() == '', 1.5)
+    assert wait_for(lambda: r.site.requests, 3.0) and r.at(Pose2D())
+    assert r.site.requests == [('lab', 0.0, 0.0, 0.0)]
+
+
+def test_started_while_docking_waits_for_the_pile(rig):
+    r = rig(word='docking', dock__start_wait_sec=1.0)
+    docking = 'starting: charge_state is docking: waiting for charging (on the dock) or idle'
+    assert wait_for(lambda: r.message() == docking, 3.0)
+    assert stays(lambda: r.source() == '', 1.5)  # past the deadline: no map = odom
+    r.driver.say('charging')
+    assert wait_for(lambda: r.site.requests, 3.0) and r.at(Pose2D())
+
+
+def restart_odometry(r: Rig):
+    """The driver restarts: a silence, the odometry over at the identity, odometry/restarted."""
+    r.driver.silent = True
+    time.sleep(0.6)
+    r.driver.restart()
+    time.sleep(0.1)
+    r.restarts.publish(Empty())
+    assert wait_for(lambda: r.records.find(RESTART_ERROR), 3.0)
+
+
+def test_an_odometry_restart_before_the_start_decides_takes_no_map_equal_odom(rig):
+    r = rig(word='', dock__start_wait_sec=2.0)  # no charge_state yet
+    waiting = 'starting: waiting for charge_state on /robot/charge_state'
+    assert wait_for(lambda: r.message() == waiting, 3.0)
+    restart_odometry(r)
+    assert wait_for(lambda: r.message() == RESTARTED_START, 4.0)
+    assert stays(lambda: r.source() == '' and r.node.dock.pending is None, 1.0)
+
+
+def test_after_a_restart_the_start_still_takes_the_pile(rig):
+    r = rig(word='', dock__start_wait_sec=3.0)
+    assert wait_for(lambda: r.node.dock.pending is not None, 3.0)
+    restart_odometry(r)
+    r.driver.say('charging')  # the pile is physical: the new odometry is fine for it
+    assert wait_for(lambda: r.site.requests, 3.0) and r.at(Pose2D())
 
 
 def test_started_without_site_status_waits(rig):
