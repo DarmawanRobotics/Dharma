@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 from dharma_navigation.core.docking.hooks import HookTickets
-from dharma_navigation.core.docking.point_inputs import IDLE_WORD, PointInputs, SiteView
+from dharma_navigation.core.docking.point_inputs import (
+    CABLE_WORD,
+    IDLE_WORD,
+    PointInputs,
+    SiteView,
+)
 from dharma_navigation.core.docking.point_path import corners, length
 from dharma_navigation.core.docking.state import D, NavCall
 from dharma_utils.math import Pose2D
@@ -16,6 +21,7 @@ BUSY_ANSWERS = {
     D.UNDOCKING: 'undocking: wait for it',
 }
 ADOPTED = "the robot's charging program runs (started outside docking)"
+CABLE = 'the robot charges by cable (charge_state line_charging): unplug it first'
 
 
 class PointBase(HookTickets):
@@ -47,6 +53,8 @@ class PointBase(HookTickets):
         why = self._pose_why(inputs)
         if why:
             return why
+        if inputs.word == CABLE_WORD:
+            return CABLE
         if inputs.word not in (None, IDLE_WORD):
             return f'the robot reports charge_state {inputs.word}: dock_stop first'
         return self._too_far(inputs.pose.pose, inputs.site)
@@ -95,6 +103,8 @@ class PointBase(HookTickets):
             self.word_known, self.last_word = True, word
         if not new or word == IDLE_WORD:
             return
+        if word == CABLE_WORD and self.state in (D.IDLE, D.FAILED):
+            return  # a cable: no program of the robot's to follow (dock refuses meanwhile)
         if self.state is D.GOING:
             self._stop_navigation()
         elif self.state is D.ALIGNING:
@@ -115,6 +125,8 @@ class PointBase(HookTickets):
         elif word == 'undocking':
             self._go(D.UNDOCKING, 'leaving the dock', now)
             self._undock_wait(now)
+        elif word == CABLE_WORD:  # plugged in while going or aligning
+            self._fail(CABLE)
         else:
             self._fail('the robot reports a charging error')
 
