@@ -17,8 +17,9 @@ versions follow [SemVer](https://semver.org).
   `id_problem`, `size_problem`, `role_problem`, `family_problem`, `tag_frame(id)`
   (`tag36h11:<id>`, the frame apriltag_ros gives a tag without a table) and `facing_yaw(pose)`.
   `declare(..., again=True)` declares a tag anew without a pose also with the same id and size;
-  a pose without declaration under `tag36h11:<id>` becomes the declared tag; a name may not be
-  the frame of another tag.
+  a pose without declaration under `tag36h11:<id>` becomes the declared tag (also after a
+  rename; `edit` gives such an entry a name or role, never an id, size or family alone,
+  `undeclared(tag)`); a name may not be the frame of another tag.
 - `io.write_tag_poses(path, poses, held)`: writes recorded poses in one read and one write, only
   for the tags the file still holds as `held` says (same id, family and size); returns the
   frames left out.

@@ -266,10 +266,11 @@ pose in the map:
   with its pose; `again` (the app's `replace`) declares it anew without a pose, also with the
   same id and size, so a tag that localizes the robot can be surveyed anew. A pose without a
   declaration under `tag36h11:<id>` (a file from before declarations) becomes the declared tag,
-  its pose kept (`again`: cleared). A name may not be the frame of another tag (`tag36h11:9`
-  for id 5, or another tag's frame); a tag without a name goes by its frame, also after its
-  frame followed a new id. `facing_yaw(pose)` is the heading the printed tag faces (its z axis
-  in the floor plane; lying flat, its x axis).
+  its pose kept (`again`: cleared), also when it has a name or role; `undeclared(tag)` tells such
+  an entry, and `edit` gives it a name or role but no id, size or family. A name may not be the
+  frame of another tag (`tag36h11:9` for id 5, or another tag's frame); a tag without a name goes
+  by its frame, also after its frame followed a new id. `facing_yaw(pose)` is the heading the
+  printed tag faces (its z axis in the floor plane; lying flat, its x axis).
 
 ## Example
 

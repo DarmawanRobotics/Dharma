@@ -20,7 +20,8 @@ versions follow [SemVer](https://semver.org).
   `site/tags` now carries each tag's name and map pose. Each site keeps its own tags: loading
   another site shows its tags. `tags.json` takes an optional `name` per tag; a file without
   names loads as before (each tag goes by its frame), and a pose without declaration under
-  `tag36h11:<id>` becomes the tag `record_tag` declares with that id. The site manager and
+  `tag36h11:<id>` becomes the tag `record_tag` declares with that id (`edit_tag` gives such an
+  entry no id or size alone). The site manager and
   localization rewrite `tags.json` under one lock, and a recording never writes a pose back for
   a tag deleted or changed meanwhile. The brief for the app: `docs/briefs/tag-record.md`.
 - `dharma_neupan` (`src/dharma/navigation`): NeuPAN, a neural proximal MPC on the raw obstacle

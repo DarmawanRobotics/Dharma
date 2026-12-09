@@ -153,10 +153,11 @@ A tags file written by hand keeps working: its tags are named after their frames
 families stay usable (they are just not declared from the app). An entry with a pose only (a
 file from before declarations, e.g. `"tag36h11:7": {"x": ..., "qw": ...}`) shows in the app with
 id -1, no family and size 0; recording a tag with id 7 from the app declares that entry and keeps
-its pose (**replace** clears it). The site manager and localization both rewrite `tags.json`:
-each holds a lock on the site directory from its read to its write, and a recording writes a
-pose only for a tag the file still holds as it was when the recording started, so a tag deleted
-or changed meanwhile does not come back.
+its pose (**replace** clears it), also after a rename. Editing gives it a name or the dock role,
+never an id or size (that would declare it half). The site manager and localization both rewrite
+`tags.json`: each holds a lock on the site directory from its read to its write, and a recording
+writes a pose only for a tag the file still holds as it was when the recording started, so a tag
+deleted or changed meanwhile does not come back.
 
 ## Mark the charging point
 

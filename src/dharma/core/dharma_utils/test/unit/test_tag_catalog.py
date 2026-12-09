@@ -140,6 +140,23 @@ def test_a_pose_without_declaration_is_adopted_by_its_id():
     )
 
 
+def test_a_renamed_pose_without_declaration_is_adopted_and_never_half_declared():
+    """A name or role on such an entry: still adopted; an id or size only through record_tag."""
+    bare = tags_of(SiteTag('tag36h11:7', role='dock', pose=POSE, name='Pintu'))
+    adopted = declare(bare, 'Pintu', 7, 0.16)
+    assert adopted.tag == SiteTag('tag36h11:7', 7, 'tag36h11', 0.16, 'dock', POSE, 'Pintu')
+    assert refused(declare, bare, 'Pintu', 8, 0.16) == (
+        'Pintu holds a pose without declaration under tag36h11:7: replace declares it anew'
+    )
+    moved = declare(bare, 'Pintu', 8, 0.16, again=True).tag
+    assert (moved.frame, moved.id, moved.pose) == ('tag36h11:8', 8, None)
+    for change in ({'tag_id': 7}, {'size': 0.16}, {'family': 'tag36h11'}):
+        assert refused(edit, bare, 'Pintu', **change) == (
+            'Pintu holds a pose without declaration: record_tag with its id and size declares it'
+        )
+    assert edit(bare, 'Pintu', to='Pintu lobi', role='').tag.pose == POSE
+
+
 def test_a_name_is_no_frame_of_another_tag():
     old = tags_of(lobby(), SiteTag('tag_1', 1, 'tag36h11', 0.1, name='Lift'))
     assert refused(declare, old, 'tag36h11:9', 3, 0.16) == (

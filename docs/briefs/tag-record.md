@@ -31,7 +31,10 @@ A **Tag** page (or a section of **Sites & routes**) for the active site (state `
   (surveyed, show `x`, `y` in m) or **Belum direkam** (`surveyed` false). Tags written by hand
   on the robot have their frame as name (e.g. `tag_1`); they work the same. An entry from an
   older file with only a pose has `id` -1, `family` `""` and `size` 0: show "-" for id and size;
-  recording a tag with the id in its frame (`tag36h11:7` -> id 7) declares it and keeps its pose.
+  recording a tag with the id in its frame (`tag36h11:7` -> id 7) declares it and keeps its pose
+  (open **Rekam tag** with the row's name and that id). **Ubah** may rename it or set the dock
+  role; another id or size is refused with
+  `<name> holds a pose without declaration: record_tag with its id and size declares it`.
 - **Rekam tag** opens a form:
 
   | Field    | Input                                  | Sent as                               |
@@ -128,6 +131,8 @@ answer usually comes within 15 s (10 s to find the tag, 2 s to record); wait up 
   `id 5 is taken by Lift`,
   `Charger is the dock tag: one per site`,
   `Lobby door is already tag36h11 id 5, 0.16 m: replace declares it anew`,
+  `Pintu holds a pose without declaration under tag36h11:7: replace declares it anew` (a row
+  with id -1 and another id: `replace` declares it under the new id without the old pose),
   `tag36h11:9 is the frame of tag36h11 id 9: choose another name`,
   `tag_1 is the frame of Lift: choose another name`;
 - declared, but the recording failed (the tag stays in the list as **Belum direkam**; offer
@@ -156,8 +161,10 @@ Positive: `Main door changed`, `Main door changed, not surveyed any more: record
 `Lobby door: nothing to change`, with the tag and `site` as `data` (`x`, `y`, `z`, `yaw` only
 while `surveyed`). Refused: `no tag Lobby door`, `Main door is the name of another tag`,
 `id 7 is taken by Lift`, `Charger is the dock tag: one per site`,
-`tag36h11:7 holds a pose without declaration: delete it first`, the name rules of
-`record_tag`, and the busy and site refusals above (localization is not needed).
+`tag36h11:7 holds a pose without declaration: delete it first`,
+`tag36h11:7 holds a pose without declaration: record_tag with its id and size declares it` (an
+`id` or `size` for a row with id -1), the name rules of `record_tag`, and the busy and site
+refusals above (localization is not needed).
 
 ### `delete_tag {name}`
 

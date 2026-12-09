@@ -15,6 +15,7 @@ SAME_SIZE = 1e-6  # m: a size this close is the same size
 FLAT = 0.1  # the z axis this short in the floor plane: the tag lies flat (beyond about 84 deg)
 FRAME_NAME = re.compile(rf'{TAG36H11}:(\d+)')  # a name that reads as a tag's frame
 OTHER_NAME = 'choose another name'
+UNDECLARED = 'holds a pose without declaration'  # an older file's entry: no id, family, size
 
 
 class TagRefusedError(ValueError):
@@ -83,9 +84,9 @@ def declare(
     _check(name=name, tag_id=tag_id, size=size, role=role)
     old, frame = find(tags, name), tag_frame(tag_id)
     bare = tags.get(frame)
-    if bare is not None and not bare.declaration() and old in (None, bare):
-        pose = None if again else bare.pose
-        tag = SiteTag(frame, tag_id, TAG36H11, float(size), role or '', pose, name=name)
+    if bare is not None and undeclared(bare) and old in (None, bare):
+        pose, role = None if again else bare.pose, bare.role if role is None else role
+        tag = SiteTag(frame, tag_id, TAG36H11, float(size), role, pose, name=name)
         _check_free(tags, tag, bare)
         kept = ', its pose kept' if pose is not None else ''
         return TagChange(_put(tags, bare, tag), tag, f'{name} declared as {frame}{kept}')
@@ -94,6 +95,8 @@ def declare(
         _check_free(tags, tag, None)
         return TagChange({**tags, tag.frame: tag}, tag, f'{name} declared as {tag.frame}')
     same = old.id == tag_id and old.family == TAG36H11 and abs(old.size - size) < SAME_SIZE
+    if not same and not again and undeclared(old):
+        raise TagRefusedError(f'{name} {UNDECLARED} under {old.frame}: replace declares it anew')
     if not same and not again:
         raise TagRefusedError(
             f'{name} is already {old.family or "a tag"} id {old.id}, {old.size:g} m: '
@@ -124,6 +127,8 @@ def edit(
     old = find(tags, name)
     if old is None:
         raise TagRefusedError(f'no tag {name}')
+    if undeclared(old) and (tag_id, size, family) != (None, None, None):
+        raise TagRefusedError(f'{name} {UNDECLARED}: record_tag with its id and size declares it')
     new_id = old.id if tag_id is None else tag_id
     new_size = old.size if size is None else float(size)
     new_family = old.family if family is None else family
@@ -172,9 +177,15 @@ def _to_problem(to) -> str | None:
     return problem and 'to' + problem[len('name') :]
 
 
+def undeclared(tag: SiteTag) -> bool:
+    """Return True for an entry that declares no marker (an older file's pose; name, role: any)."""
+    return tag.id < 0 and not tag.family and tag.size <= 0.0
+
+
 def _moved(old: SiteTag, tag_id: int, family: str, size: float, role: str) -> SiteTag:
     """Return old declared anew, unsurveyed; a frame named after its id follows the new id."""
     named = old.family == TAG36H11 and old.frame == tag_frame(old.id)
+    named = named or (undeclared(old) and FRAME_NAME.fullmatch(old.frame) is not None)
     frame = tag_frame(tag_id) if named and family == TAG36H11 else old.frame
     return SiteTag(frame, tag_id, family, size, role, None, name=old.name)  # unnamed: its frame
 
@@ -189,8 +200,8 @@ def _check_free(tags: dict, tag: SiteTag, old: SiteTag | None):
             continue
         if tag.id >= 0 and other.family == tag.family and other.id == tag.id:
             raise TagRefusedError(f'id {tag.id} is taken by {other.label}')
-        if other.frame == tag.frame and not other.declaration():
-            raise TagRefusedError(f'{tag.frame} holds a pose without declaration: delete it first')
+        if other.frame == tag.frame and undeclared(other):
+            raise TagRefusedError(f'{tag.frame} {UNDECLARED}: delete it first')
         if other.frame == tag.frame:
             raise TagRefusedError(f'frame {tag.frame} is taken by {other.label}')
         if tag.name and tag.name == other.frame:

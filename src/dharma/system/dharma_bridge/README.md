@@ -704,10 +704,12 @@ with every argument, answer and refusal:
   own); `family`, when given, must be `tag36h11`. A new tag gets the TF frame `tag36h11:<id>`,
   the frame apriltag_ros gives it without a table; the ArUco detector (the default) takes it
   from `site/tags` at once. A pose without declaration under that frame (a `tags.json` from
-  before declarations) becomes the declared tag, its pose kept. The same name with the same id
-  and size is recorded again (its declaration kept); another id or size is refused unless
-  `replace` is true. `replace` declares the tag anew without its pose, also with the same id and
-  size.
+  before declarations, also renamed) becomes the declared tag, its pose kept; with another id
+  it is refused
+  (`<name> holds a pose without declaration under <frame>: replace declares it anew`). The same
+  name with the same id and size is recorded again (its declaration kept); another id or size
+  is refused unless `replace` is true. `replace` declares the tag anew without its pose, also
+  with the same id and size.
 - A surveyed tag in view corrects the robot's position, so localization refuses to record it
   while `map -> odom` comes from it (`circular`). The answer says what to do:
 
@@ -753,7 +755,9 @@ with every argument, answer and refusal:
   `<name> changed, not surveyed any more: record it again` or `<name>: nothing to change`,
   with the tag and the `site` as `data`. Refused:
   `no tag <name>`, `<to> is the name of another tag`,
-  `tag36h11:<id> holds a pose without declaration: delete it first`, and the rules above.
+  `tag36h11:<id> holds a pose without declaration: delete it first`,
+  `<name> holds a pose without declaration: record_tag with its id and size declares it` (an
+  `id`, `size` or `family` for such an entry; `to` and `role` work), and the rules above.
 - `delete_tag {name}` removes the tag, its declaration and its pose (`site/delete_tag`):
   `<name> deleted` with `data: {name, frame, site}`. Refused: `no tag <name>`.
 - `edit_tag` and `delete_tag` are refused like `record_tag` while a site change or a recording

@@ -60,7 +60,8 @@ and size (and its pose; `set_role` changes its role), and refuses another id or 
 unless `replace` is set, which declares it anew without a pose (also with the same id and size:
 a surveyed tag that localizes the robot is surveyed anew that way). A pose without declaration
 under `tag36h11:<id>` (a file from before declarations) becomes the tag declared with that id,
-its pose kept (`replace`: cleared). `edit_tag` renames (the pose stays) or changes the id, size
+its pose kept (`replace`: cleared), also after a rename; `edit_tag` gives such an entry a name or
+role but no id, size or family. `edit_tag` renames (the pose stays) or changes the id, size
 or family (`tag36h11` only; the pose is cleared, and a frame named after its id follows the new
 id). An id, a name, a frame and the dock role belong to one tag of the site, and a name is never
 the frame of another tag; a `tags.json` with problems is left untouched. The site manager reads,
