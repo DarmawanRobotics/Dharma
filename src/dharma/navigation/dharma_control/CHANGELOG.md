@@ -7,6 +7,9 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- `field.steer_straight` (off by default): a steering command, one that moves more than it
+  turns, is checked along its arc only and no longer held by the room to turn in place; when its
+  turn does not fit beside the walls but the lane straight on is clear, it drives straight on.
 - Three protective field options for narrow aisles, read-only, off by default (no change for a
   robot that does not set them):
 

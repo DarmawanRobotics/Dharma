@@ -144,3 +144,35 @@ def test_remote_creep_on_a_partly_blind_scan_too():
     view = ScanView(ScanState.BLIND, wall_ahead(0.2), 1, 'x', behind, 2 * math.pi / 360)
     assert ARC.limit(Command(0.1, 0.0, 0.0), view, remote=True).command.speed == 0.0
     assert CREEP.limit(Command(0.1, 0.0, 0.0), view, remote=True).command.speed > 0.02
+
+
+S10_NOW = {'lateral_margin': 0.06, 'margin': 0.07, 'remote_margin': 0.05, 'yaw_margin': 0.15}
+STEER = ProtectiveField(
+    ROBOT, FieldConfig(arc_extension='straight', steer_straight=True, **S10_NOW)
+)
+NO_STEER = ProtectiveField(ROBOT, FieldConfig(arc_extension='straight', **S10_NOW))
+
+
+@pytest.mark.parametrize('remote', [False, True])
+def test_steering_in_a_corridor_drives_on(remote):
+    # a 0.66 m corridor, clear ahead: a little steering no longer holds the robot
+    cmd = Command(0.4, 0.0, 0.1)
+    held = NO_STEER.limit(cmd, ok(corridor(0.66)), remote).command
+    out = STEER.limit(cmd, ok(corridor(0.66)), remote)
+    assert held.vx < cmd.vx or held.wz != cmd.wz  # before: limited
+    assert out.command.vx == pytest.approx(0.4) and out.state is not FieldState.STOP
+
+
+def test_steer_straight_keeps_the_wall_ahead_and_the_turn_in_place():
+    # the lane ahead still stops it; a turn in place is still held by the room to turn
+    cmd = Command(0.4, 0.0, 0.1)
+    assert STEER.limit(cmd, ok(wall_ahead(0.05)), False).command.vx == 0.0
+    spin = Command(0.0, 0.0, 0.4)
+    assert (
+        STEER.limit(spin, ok(corridor(0.66)), False).command
+        == NO_STEER.limit(spin, ok(corridor(0.66)), False).command
+    )
+
+
+def test_steer_straight_is_off_by_default():
+    assert FieldConfig().steer_straight is False

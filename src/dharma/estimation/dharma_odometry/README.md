@@ -224,6 +224,17 @@ this to `dharma_utils.ros.launch`, so every Dharma package reads its arguments t
 
 FAST-LIO runs with `extrinsic_est_en: false`: the Mid-360 IMU is built in and factory calibrated.
 
+[config/estimators/fast_lio.yaml](config/estimators/fast_lio.yaml) is FAST-LIO for a Livox
+Mid-360 (`preprocess.lidar_type` 1, the Livox `CustomMsg`), so the preset's `input_type` is
+`livox_custom`. A robot with another LiDAR describes it as `pointcloud2` and gives FAST-LIO a file
+of its own in `robot.odometry.params_file`, which the bringup passes as `fast_lio_params_file`
+(while it is empty the bringup stops, naming it):
+`lidar_type` 5 for RoboSense (a float64 absolute `timestamp` per point; the scan starts at its
+earliest point, so a cloud merged from several LiDARs works too), 2 for Velodyne, 3 for Ouster,
+4 for a Mid-360 that publishes PointCloud2. The DEEP Robotics Lynx S10, two RoboSense Airy merged
+into `/LIDAR/POINTS`, runs `fast_lio/config/s10_airy.yaml` of the FAST_LIO in the hub's
+`external.repos` ([Robot Profile](../../../../docs/guide/Robot-Profile.md#fast-lio-with-a-lidar-that-is-not-a-livox)).
+
 [config/presets/fast_lio.yaml](config/presets/fast_lio.yaml) holds FAST-LIO's facts for a
 bringup: the node and parameters that take the LiDAR and IMU topics, the input type of
 [config/estimators/fast_lio.yaml](config/estimators/fast_lio.yaml), one LiDAR and an IMU needed,
@@ -307,13 +318,15 @@ Needs [`dharma_utils`](../../core/dharma_utils) and
 [`dharma_interfaces`](../../core/dharma_interfaces), in the same
 workspace. No estimator is a dependency (a [method](#methods) only describes how to start it):
 a product that chooses `method:=fast_lio` builds
-`fast_lio` (FAST-LIO2, ROS 2 branch, GPL-2.0) with the Livox driver from source in the same
-workspace; `method:=external` needs neither. Runs on ROS 2 Foxy (Python
+`fast_lio` (FAST-LIO2, ROS 2 branch, GPL-2.0; the fork in the hub's `external.repos`) from source
+in the same workspace, with the Livox driver for a Livox LiDAR (`scripts/setup.sh install livox
+external`) or without it for another (`scripts/setup.sh install fast_lio`); `method:=external`
+needs neither. Runs on ROS 2 Foxy (Python
 3.8), Humble and Jazzy; on Foxy (Ubuntu 20.04) install loguru with `pip3 install loguru`.
 
 ```bash
 cd Dharma                          # the hub workspace: the stack is in src/dharma
-rosdep install --from-paths src --ignore-src -y
+rosdep install --from-paths src --ignore-src -y --skip-keys "livox_ros_driver2 fast_lio"
 colcon build --packages-up-to dharma_odometry
 colcon test --packages-select dharma_odometry
 ```

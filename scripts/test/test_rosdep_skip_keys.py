@@ -29,6 +29,16 @@ def test_skip_keys_are_vendor_packages_only(name):
     assert set(skip_keys(name)) <= VENDOR, name
 
 
+def test_setup_skips_the_vendor_keys_whatever_is_checked_out():
+    """FAST_LIO alone (setup.sh install fast_lio) still declares livox_ros_driver2."""
+    text = (ROOT / 'scripts' / 'setup.sh').read_text(encoding='utf-8')
+    keys = re.search(r'^EXTERNAL_KEYS="([^"]*)"$', text, re.MULTILINE)
+    assert keys and set(keys.group(1).split()) == VENDOR
+    calls = re.findall(r'rosdep (?:check|install) [^\n]*', text.replace('\\\n', ' '))
+    assert len(calls) == 2, calls
+    assert all('--skip-keys "$EXTERNAL_KEYS"' in call for call in calls), calls
+
+
 @pytest.mark.parametrize('name', [*FILES[:2], 'scripts/provision.sh'])
 def test_loguru_is_still_installed(name):
     """dharma_utils imports loguru as an optional undeclared import: it is installed by hand."""

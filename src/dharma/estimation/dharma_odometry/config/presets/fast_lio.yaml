@@ -8,7 +8,10 @@ preset: # read by the bringup only
     lidar_param: common.lid_topic
     imu_param: common.imu_topic
     params_argument: fast_lio_params_file
-    input_type: livox_custom # what config/estimators/fast_lio.yaml expects (preprocess.lidar_type 1)
+    # what config/estimators/fast_lio.yaml expects (preprocess.lidar_type 1). Another LiDAR is a
+    # pointcloud2 LiDAR with a FAST-LIO file of its own in robot.odometry.params_file, e.g.
+    # lidar_type 5 for RoboSense (the S10's two Airy: fast_lio/config/s10_airy.yaml)
+    input_type: livox_custom
     lidars: 1 # FAST-LIO reads one cloud topic
     needs_imu: true # and one IMU topic
 

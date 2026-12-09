@@ -49,6 +49,7 @@ in Docker volumes, so colcon never builds on the slower shared file system. Low 
 scripts/setup.sh check      # what is installed, what is missing
 scripts/setup.sh install    # tools, rosdep, build
 scripts/setup.sh install livox external build  # opt-in: a Livox LiDAR, FAST-LIO (external.repos)
+scripts/setup.sh install fast_lio build        # opt-in: FAST-LIO for a LiDAR that is not a Livox
 source install/setup.bash
 ```
 
