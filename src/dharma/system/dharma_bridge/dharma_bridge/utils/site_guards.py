@@ -115,10 +115,14 @@ class SiteGuards:
 
         return run
 
+    def route_refusal(self) -> str | None:
+        """Return why the follower's route may not run in the active site now, or None."""
+        remembered = remembered_route(self._remember_file)
+        return route_refusal(self.site, self._sites_dir, remembered, self._loaded_in)
+
     def _driving(self, _name: str, handler):
         def run(command, now: float):
-            remembered = remembered_route(self._remember_file)
-            refusal = route_refusal(self.site, self._sites_dir, remembered, self._loaded_in)
+            refusal = self.route_refusal()
             if refusal is not None:
                 self._refuse(command, refusal)
                 return

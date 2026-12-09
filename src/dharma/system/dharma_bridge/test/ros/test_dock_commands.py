@@ -15,7 +15,7 @@ from dharma_interfaces.msg import DockingStatus, LocalizationStatus
 from dharma_utils.ros import LATCHED
 from dharma_utils.testing import wait_for
 
-NAMES = ['mark_dock', 'dock_start', 'dock_stop', 'dock_cancel']
+NAMES = ['mark_dock', 'dock_start', 'dock_stop', 'dock_cancel', 'dock_patrol']
 S = DockingStatus
 
 

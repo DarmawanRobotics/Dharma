@@ -1,10 +1,11 @@
-"""Configuration of bridge_node: link, driving, telemetry, commands, video and lidar."""
+"""Configuration of bridge_node: link, driving, telemetry, commands, video, lidar, docking."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 import re
 
+from dharma_bridge.core.docking import DockingConfig
 from dharma_bridge.core.load import THERMAL_ZONES
 from dharma_utils.config import nested, param
 from dharma_utils.io import SITES_DIR  # the stack's default, where dharma_mapping saves sites
@@ -266,23 +267,6 @@ class LidarConfig:
         0.05, min=0.0, max=1.0, unit='m', live=False,
         doc='inside robot.footprint grown by this: the robot itself, left out',
     )  # fmt: skip
-
-
-@dataclass(frozen=True)
-class DockingConfig:
-    """The docking commands: docking_node's status and the pose mark_dock stores."""
-
-    status_timeout_sec: float = param(
-        3.0,
-        min=0.5,
-        max=60.0,
-        unit='s',
-        live=False,
-        doc='state.docking is left out when docking/status is older',
-    )
-    pose_max_age_sec: float = param(
-        1.0, min=0.05, max=10.0, unit='s', live=False, doc='mark_dock refuses an older map pose'
-    )
 
 
 @dataclass(frozen=True)
