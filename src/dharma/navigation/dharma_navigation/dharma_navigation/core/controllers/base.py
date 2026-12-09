@@ -97,6 +97,10 @@ class PathController(ABC):
         self.debug: dict = {}
         self.planned: np.ndarray | None = None  # (N, 2) map frame: the poses it drives next
         self.status: dict | None = None  # small JSON values the robot state reports
+        # m, +left: the line beside the route a controller that avoids itself drives on; the
+        # follower measures off path and progress from it once the robot comes near it (at most
+        # path_shift.max_lead ahead of the robot, as path shift's offset)
+        self.lane = 0.0
 
     @classmethod
     def unavailable(cls) -> str | None:
@@ -107,6 +111,12 @@ class PathController(ABC):
         """Forget internal state (new route, restart)."""
         self.debug = {}
         self.planned = None
+        self.lane = 0.0
+
+    def idle(self, seconds: float):
+        """Ticks went by without it (a pause, a hold, another phase): seconds of them, > 0."""
+        # a controller that times a plan by its own clock (neupan) moves it on; the rest ignore it
+        return None
 
     def update(self, request: TrackRequest) -> Command:
         """Return the command for this tick, avoidance biases applied."""

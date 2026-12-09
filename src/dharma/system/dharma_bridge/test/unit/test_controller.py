@@ -62,6 +62,28 @@ def test_state_and_welcome_fields():
 def test_a_status_never_overwrites_the_lists():
     view = ControllerView(('controllers',), 'controllers', {'ok': True})
     assert controller_fields(view) == {'controllers': ['controllers'], 'controller': 'controllers'}
+    shift = {'active': True, 'offset': 0.0, 'target': 0.0, 'limit': 0.8}
+    view = ControllerView(('path_shift',), 'path_shift', {'ok': True}, shift)
+    assert controller_fields(view)['path_shift'] == shift
+
+
+def test_path_shift_goes_to_the_state_in_plain_values():
+    """The app sees whether path shift runs, how far it has shifted the robot and its limit."""
+    shift = {'active': True, 'offset': -0.4512, 'target': -0.6, 'limit': 0.8}
+    body = json.loads(info('holonomic'))
+    view = controller_view(json.dumps({**body, 'path_shift': shift}))
+    assert view.path_shift == {'active': True, 'offset': -0.451, 'target': -0.6, 'limit': 0.8}
+    state = state_json(Snapshot(1, 'handheld', controller=view))
+    assert state['path_shift'] == view.path_shift and 'holonomic' not in state
+    odd = {'active': False, 'offset': 'x', 'target': True, 'limit': float('nan')}
+    view = controller_view(json.dumps({**body, 'path_shift': odd}))
+    assert view.path_shift == {'active': False, 'offset': None, 'target': None, 'limit': None}
+    for broken in (None, [], {'offset': 0.2}, {'active': 1}):
+        view = controller_view(json.dumps({**body, 'path_shift': broken}))
+        assert view.path_shift is None
+        assert 'path_shift' not in state_json(Snapshot(1, 'handheld', controller=view))
+    welcome = welcome_json('R1', 's10', [], [], (1.0, 0.4, 1.0), 'v', controller=view)
+    assert 'path_shift' not in welcome
 
 
 def test_set_controller_refusals():

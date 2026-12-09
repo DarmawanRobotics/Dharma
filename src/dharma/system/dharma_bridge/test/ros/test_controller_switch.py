@@ -34,8 +34,10 @@ class FakeFollower:
         self.publish(controller)
         rig.executor.add_node(self.node)
 
-    def publish(self, controller: str, status=None):
+    def publish(self, controller: str, status=None, shift=None):
         body = {'controllers': OFFERED, 'controller': controller, 'status': status}
+        if shift is not None:
+            body['path_shift'] = shift
         self.info.publish(String(data=json.dumps(body)))
 
     def _on_set(self, params):
@@ -67,6 +69,17 @@ def test_offered_and_in_the_state(rig, follower):
     state = rig.state(pad, where=lambda s: s.get('controllers'), timeout=3.0)
     assert state['controllers'] == OFFERED and state['controller'] == 'holonomic'
     assert 'neupan' not in state
+
+
+def test_path_shift_in_the_state(rig, follower):
+    FakeMux(rig)
+    pad, _ = rig.connect()
+    rig.state(pad, where=lambda s: s.get('controllers'), timeout=3.0)
+    assert 'path_shift' not in rig.state(pad, timeout=3.0), 'not reported: not in the state'
+    shift = {'active': True, 'offset': -0.45, 'target': -0.6, 'limit': 0.8}
+    follower.publish('holonomic', shift=shift)
+    state = rig.state(pad, where=lambda s: 'path_shift' in s, timeout=3.0)
+    assert state['path_shift'] == shift
 
 
 def test_set_controller_switches_the_follower(rig, follower):

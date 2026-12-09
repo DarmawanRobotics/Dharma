@@ -49,7 +49,7 @@ the lidar scan while the session wants them ([Streams](#streams)).
 | `navigation/start`, `stop`, `pause`, `resume`               | `std_srvs/Trigger`                         | `nav_*`; `pause` also before entering REMOTE (client) |
 | `<commands.follower_node>/get_parameters`, `set_parameters` | `rcl_interfaces`                           | `speed` and `nav_speed`, `speed.cruise` only (client) |
 | `<commands.follower_node>/set_parameters`                   | `rcl_interfaces`                           | `set_controller`, `controller` only (client)          |
-| `navigation/controller`                                     | `std_msgs/String` (JSON), latched          | `controllers`, `controller`, its status (input)       |
+| `navigation/controller`                                     | `std_msgs/String` (JSON), latched          | `controller`, its status, `path_shift` (input)        |
 | `navigation/controller_plan`                                | `nav_msgs/Path`, map frame                 | the plan stream `M_NP_NA_1` (input)                   |
 | `site/status`                                               | `dharma_interfaces/SiteStatus`, latched    | active site: routes, `site`, `mapping`, dock (input)  |
 | `navigation/waypoints`                                      | `dharma_interfaces/WaypointPath`, latched  | the route stream, `dock_patrol`'s route (input)       |
@@ -438,7 +438,16 @@ unchanged. The command is always offered: every stack runs the mux.
   are installed), and `controller`, the one driving routes now, from the follower's latched
   `navigation/controller`; both are empty (`[]`, `''`) until it is heard. A controller with a
   status of its own (at most 16 plain values) adds it to the state under its name, e.g.
-  `"neupan": {"solve_ms": 42.0, "min_distance": 0.31, "ok": true}`; the welcome has no status.
+  `"neupan": {"solve_ms": 42.0, "min_distance": 0.31, "ok": true, "lane": 0.6}`; the welcome has
+  no status.
+- Path shift: the state carries the follower's
+  `"path_shift": {"active": true, "offset": -0.45, "target": -0.6, "limit": 0.8}` once the
+  follower reports it. `active`: path shift passes obstacles on the loaded route
+  (`avoidance_mode: path_shift` with a strafing controller that does not avoid itself; false
+  without a route and under `neupan`); `offset`: the committed offset in m, +left of the route,
+  0 between runs; `target`: the offset it moves to; `limit`: how far it may go
+  (`path_shift.max_offset`, `search_offset` while it searches). A number that is not finite is
+  `null`; a report without a boolean `active` is left out. The welcome has none.
 - `set_controller {name}` sets `controller` of `commands.follower_node` and answers with its
   result (`data: {controller}`); the follower refuses a controller that cannot run there with
   the reason. Refused first: no `name`, no `navigation/controller` heard

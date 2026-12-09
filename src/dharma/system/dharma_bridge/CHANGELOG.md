@@ -12,9 +12,12 @@ follow [SemVer](https://semver.org).
   which dharma_bringup reads at start. `{"reset": true}` removes them.
 - Path controllers: the welcome and the state carry `controllers` (what the robot can run) and
   `controller` (the one driving routes), from the follower's `navigation/controller`; a
-  controller with a status of its own adds it under its name (e.g. `neupan: {solve_ms,
-min_distance, ok}`). `set_controller {name}` sets the follower's `controller`, refused without
-  a name, without a follower, for a name the robot does not offer and while a route runs.
+  controller with a status of its own adds it under its name (e.g.
+  `neupan: {solve_ms, min_distance, ok, lane}`), and `path_shift: {active, offset, target, limit}`
+  tells whether path shift passes obstacles on the loaded route, its committed and target offset
+  (m, +left of the route) and its limit. `set_controller {name}` sets the follower's
+  `controller`, refused without a name, without a follower, for a name the robot does not offer
+  and while a route runs.
 - Controller plan stream `M_NP_NA_1` (type 7): float32 LE x, y pairs (map frame) of
   `navigation/controller_plan`, at most 10 Hz while a route runs; an empty frame clears it.
 - A patrol that starts and ends on the dock: the new command `dock_patrol {}`, offered with the

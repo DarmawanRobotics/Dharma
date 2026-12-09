@@ -104,6 +104,7 @@ class FollowerOutputs:
         """Publish the controller info on a change (throttled) and its plan while it drives."""
         controller, name = follower.controller, follower.controller_name
         info = {'controllers': self.controllers, 'controller': name, 'status': controller.status}
+        info['path_shift'] = path_shift_info(follower)
         try:
             text = json.dumps(info, allow_nan=False, default=_number)
         except (TypeError, ValueError):  # a status JSON cannot carry: reported as none
@@ -122,6 +123,24 @@ class FollowerOutputs:
         elif self.plan_shown:  # an empty path clears it: the run ended or holds on no plan
             self.plan.publish(Path(header=header))
             self.plan_sent, self.plan_shown = now, False
+
+
+def path_shift_info(follower) -> dict:
+    """Return path shift for the app: whether it runs, the offset, its target and limit (m)."""
+    # active: it passes obstacles on the loaded route (path_shift with a strafing controller
+    # that does not avoid itself); offset: committed, +left, 0 between runs
+    tracker = follower.tracker
+    if tracker is None or not tracker.shifting:
+        return {'active': False, 'offset': 0.0, 'target': 0.0, 'limit': 0.0}
+    shift, cfg = tracker.shift, tracker.shift.config
+    limit = max(cfg.max_offset, cfg.search_offset) if shift.searching else cfg.max_offset
+    running = follower.active
+    return {
+        'active': True,
+        'offset': round(float(shift.offset), 3) if running else 0.0,
+        'target': round(float(shift.target), 3) if running else 0.0,
+        'limit': round(float(limit), 3),
+    }
 
 
 def _number(value):

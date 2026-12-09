@@ -79,6 +79,29 @@ def limit_velocity(
     return vx * scale, vy * scale
 
 
+def limit_route(
+    vx: float, vy: float, heading: float, max_along: float, max_across: float
+) -> tuple[float, float]:
+    """Cap a map-frame velocity to max_along along heading, then its part across to max_across."""
+    # faster along than allowed: scaled, direction kept (the same path, slower); across: capped
+    # on its own, the part along kept (a swerve the robot cannot strafe does not slow it down)
+    c, s = math.cos(heading), math.sin(heading)
+    along, across = vx * c + vy * s, -vx * s + vy * c
+    if along > max_along:
+        scale = max(max_along, 0.0) / along
+        along, across = along * scale, across * scale
+    across = max(-max_across, min(max_across, across))
+    return along * c - across * s, along * s + across * c
+
+
+def plan_at(plan: np.ndarray, step: float, t: float) -> tuple[np.ndarray, np.ndarray]:
+    """Return the velocity and the position at time t of (N, 2) poses step seconds apart."""
+    plan = np.asarray(plan, dtype=float).reshape(-1, 2)
+    k = min(max(int(t / step), 0), len(plan) - 2)  # past the end: on with its last step
+    velocity = (plan[k + 1] - plan[k]) / step
+    return velocity, plan[k] + velocity * (t - k * step)
+
+
 def route_frame(points: np.ndarray, stations: np.ndarray, xy: np.ndarray, yaw: np.ndarray):
     """Return (along, lateral) of map points against a sampled route (stations, xy, yaw)."""
     points = np.asarray(points, dtype=float).reshape(-1, 2)

@@ -53,6 +53,9 @@ class NeuPANConfig:
         0.6, min=0.1, max=5.0, unit='m', doc='the heading follows the route this far ahead'
     )
     kp_yaw: float = param(1.5, min=0.0, max=10.0, unit='1/s', doc='yaw rate per rad of error')
+    plan_gain: float = param(
+        1.0, min=0.0, max=5.0, unit='1/s', doc='speed back onto the plan per m off it (0: none)'
+    )
     max_reverse_speed: float = param(
         0.0, min=0.0, max=1.0, unit='m/s', doc='backward along the route at most this fast'
     )

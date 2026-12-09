@@ -108,6 +108,14 @@ controller from another package may use these hooks:
   `mppi` gives its best rollout.
 - `status`: a small dict of JSON values (numbers, text, booleans, None) or None, published in
   `navigation/controller`; the bridge reports it under the controller's name.
+- `lane` (m, +left, default 0): the line beside the route a controller that `avoids` drives on
+  (`neupan`: its lane). The follower's off-path checks and progress count from it as from path
+  shift's committed offset: never more than `path_shift.max_lead` ahead of the robot, so a
+  controller passing an obstacle on its lane is not slowed as off path, and a lane that jumps
+  (0 to 1 m, or across) neither slows the swerve onto it nor makes the progress skip a corner.
+- `idle(seconds)` (default: nothing): the follower did not drive it for that long (a pause,
+  REMOTE, a hold, another phase), told on the first tick it drives it again. `neupan` moves its
+  clock on, so it solves anew instead of driving its plan from before the gap.
 
 The `avoidance_mode` of the follower is a plugin too: subclass `AvoidanceMode`
 (`core/avoidance_modes/base.py`, with a `Config` dataclass if it has parameters) and register it
@@ -201,8 +209,13 @@ follower starts over on a new route from where the robot is.
   but never more than `path_shift.max_lead` ahead of the robot, so a held robot never leaves it
   behind. When the speed limit or the motion guard holds the forward motion (close to a person before the robot
   reached its offset), the robot still **slides sideways** toward the committed offset; the
-  motion guard checks that slide on the 360° scan. Near a stop point it stays on the route and
-  waits for an obstacle instead of passing it.
+  motion guard checks that slide on the 360° scan. While an obstacle ahead only limits the
+  forward speed below the route's, it slides toward the offset at the slide speed (up to
+  `path_shift.offset_rate`) and goes on along the route at the limited speed, never faster
+  than the controller drives along its line (holonomic: `lookahead` m/s at most): the slide is
+  no longer scaled down with the forward speed (it slid at a few cm/s toward a person ahead, so
+  a legged robot seemed to stand in front of them, and then detoured). Near a stop point it
+  stays on the route and waits for an obstacle instead of passing it.
 - **Passing parallel** (path shift): something beside the body (a person, a bench, the wall of
   a corridor) only holds the robot when it touches the body: driving on parallel never comes
   closer, which the motion guard and the protective field allow too. With no offset that has
@@ -395,6 +408,13 @@ and Humble raises `InvalidHandle` and the node exits.
 blocked), every tick for 1 s (`utils.outputs.STATUS_HOLD_SEC`) after its content changed or a
 route, start, stop, pause or resume request came, and else once a second unchanged
 (`HEARTBEAT_SEC`).
+`navigation/controller` (latched JSON, on a change, at most every 0.2 s) carries the
+controllers offered, the active one, its `status` and `path_shift`:
+`{"active": true, "offset": -0.45, "target": -0.6, "limit": 0.8}`. `active`: path shift passes
+obstacles on the loaded route (`avoidance_mode: path_shift` with a strafing controller that does
+not avoid itself; false without a route and under `neupan` with `own_avoidance`); `offset`: the
+committed offset (m, +left, 0 between runs), `target`: the offset it moves to, `limit`:
+`path_shift.max_offset` (`search_offset` while searching). The bridge puts it in its state.
 `navigation/markers`, a drawing per tick, is built only while something subscribes (RViz), and
 so is the avoidance node's `navigation/avoidance_markers`; `navigation/route_markers` is latched
 and changes with the route or the next stop point.

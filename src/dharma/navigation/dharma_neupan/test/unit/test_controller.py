@@ -22,7 +22,7 @@ from dharma_utils.plugins import entry_points
 
 
 class Planner:
-    """Stands in for NeuPAN: a fixed map-frame velocity and three planned states."""
+    """Stands in for NeuPAN: a fixed map-frame velocity and the states it plans with it."""
 
     def __init__(self):
         self.velocity, self.stop, self.fail = (0.3, 0.1), False, False
@@ -42,7 +42,9 @@ class Planner:
         if self.fail:
             raise RuntimeError('the solver failed')
         self.points.append(points)
-        states = [np.array([[state[0, 0] + 0.1 * i], [state[1, 0]], [0.0]]) for i in range(3)]
+        vx, vy = self.velocity  # 0.1 s steps (step_time), as NeuPAN's receding horizon
+        x, y = state[0, 0], state[1, 0]
+        states = [np.array([[x + 0.1 * i * vx], [y + 0.1 * i * vy], [0.0]]) for i in range(11)]
         return np.array([[self.velocity[0]], [self.velocity[1]]]), {
             'opt_state_list': states,
             'stop': self.stop,
@@ -56,8 +58,8 @@ def planner(monkeypatch):
     return fake
 
 
-def tick(controller, x=0.0, yaw=0.0, speed=0.4, dt=0.1, points=None):
-    pose = Pose2D(x, 0.0, yaw)
+def tick(controller, x=0.0, yaw=0.0, speed=0.4, dt=0.1, points=None, y=0.0):
+    pose = Pose2D(x, y, yaw)
     points = np.zeros((0, 2)) if points is None else np.asarray(points, dtype=float)
     request = TrackRequest(straight_route(8.0), x, pose, speed, dt, 0.0, obstacles=points)
     return controller.update(request)
@@ -112,7 +114,52 @@ def test_it_drives_the_planned_velocity_in_the_body_frame(planner):
     gap = math.hypot(1.0 - 0.42, 0.5 - 0.23)  # to the body's front left corner
     assert controller.status['ok']
     assert controller.status['min_distance'] == pytest.approx(gap, abs=1e-3)
-    assert controller.planned.shape == (3, 2) and planner.speed == 0.4
+    assert controller.planned.shape == (11, 2) and planner.speed == 0.4
+    assert controller.status['lane'] == 0.0
+
+
+def test_the_follower_speed_caps_only_the_part_along_the_route(planner):
+    """A swerve comes on top of the speed: capping the total shrank it (field 2026-12-09)."""
+    controller = NeuPANController(NeuPANConfig(), S10)
+    planner.velocity = (0.62, 0.66)  # onto a lane on the left at the follower's 0.8 m/s
+    command = tick(controller, speed=0.8)
+    assert command.vy == pytest.approx(S10.max_vy), "the robot's sideways limit, on its own"
+    assert command.vx == pytest.approx(0.62), 'the forward part kept (0.38 when scaled with it)'
+    planner.velocity = (0.8, 0.1)  # faster than the follower along the route
+    command = tick(controller, dt=0.2)
+    assert (command.vx, command.vy) == pytest.approx((0.4, 0.05)), 'scaled: the same path'
+    planner.velocity = (0.62, 0.66)
+    command = tick(controller, yaw=math.pi / 2, speed=0.8, dt=0.2)  # the body across the route
+    assert command.vy == pytest.approx(-S10.max_vy), 'in the body frame: within its limits'
+    assert command.vx / command.vy == pytest.approx(0.4 / -0.62), 'there direction kept'
+
+
+def test_between_solves_it_drives_the_plan_and_is_pulled_back_onto_it(planner):
+    controller = NeuPANController(NeuPANConfig(solve_period=0.2), S10)
+    tick(controller, dt=0.1)  # solves: the plan runs at (0.3, 0.1) from x = 0
+    command = tick(controller, dt=0.1)  # 0.1 s on, the robot still at x = 0: behind its plan
+    gain = NeuPANConfig().plan_gain
+    assert len(planner.points) == 1, 'no new solve'
+    assert command.vx == pytest.approx(0.3 + gain * 0.03)
+    assert command.vy == pytest.approx(0.1 + gain * 0.01)
+    controller = NeuPANController(NeuPANConfig(solve_period=0.2, plan_gain=0.0), S10)
+    tick(controller, dt=0.1)
+    command = tick(controller, dt=0.1)
+    assert (command.vx, command.vy) == pytest.approx((0.3, 0.1)), "the plan's velocity only"
+
+
+def test_after_a_pause_it_solves_anew_not_back_toward_the_old_plan(planner):
+    """Its clock stood still while not driven: the old plan pulled the robot back sideways."""
+    controller = NeuPANController(NeuPANConfig(solve_period=0.2), S10)
+    planner.velocity = (0.8, 0.0)
+    tick(controller, x=2.0, speed=0.8)  # solves at (2, 0)
+    controller.idle(3.0)  # paused; moved 0.6 m to the right meanwhile (REMOTE)
+    command = tick(controller, x=2.0, y=-0.6, speed=0.8, dt=0.05)
+    assert len(planner.points) == 2, 'a new solve'
+    assert (command.vx, command.vy) == pytest.approx((0.8, 0.0))
+    controller.idle(0.05)  # one tick held: the plan goes on at its time, no solve
+    tick(controller, x=2.1, y=-0.6, speed=0.8, dt=0.05)
+    assert len(planner.points) == 2
 
 
 def test_it_never_backs_off_along_the_route(planner):

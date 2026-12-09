@@ -67,6 +67,7 @@ Parameter & Default & Unit & Range & Description \\
 \code{neupan.max_lane_offset} & 1 & m & 0..5 & the initial path moves this far beside the route \\
 \code{neupan.heading_lookahead} & 0.6 & m & 0.1..5 & the heading follows the route this far ahead \\
 \code{neupan.kp_yaw} & 1.5 & 1/\allowbreak{}s & 0..10 & yaw rate per rad of error \\
+\code{neupan.plan_gain} & 1 & 1/\allowbreak{}s & 0..5 & speed back onto the plan per m off it (0: none) \\
 \code{neupan.max_reverse_speed} & 0 & m/\allowbreak{}s & 0..1 & backward along the route at most this fast \\
 \code{neupan.max_solve_ms} & 250 & ms & 1..5000 & a slower solve holds the robot (ok false) \\
 \code{neupan.threads} & 2 &  & 1..16 & torch threads \\

@@ -12,6 +12,7 @@ ROUTE_RUNNING = frozenset(
 )  # navigation states of a route in progress: the controller is not switched under it
 MAX_PLAN_POINTS = 200  # more poses than any horizon: the rest are left out
 MAX_STATUS_KEYS = 16  # a controller status larger than this is not reported
+SHIFT_FIGURES = ('offset', 'target', 'limit')  # m, +left: path shift's offsets and its limit
 
 
 @dataclass(frozen=True)
@@ -21,6 +22,7 @@ class ControllerView:
     controllers: tuple = ()
     controller: str = ''
     status: dict | None = None  # the active controller's own small status; None: it has none
+    path_shift: dict | None = None  # {active, offset, target, limit}; None: not reported
 
 
 def controller_view(text: str) -> ControllerView | None:
@@ -40,7 +42,19 @@ def controller_view(text: str) -> ControllerView | None:
         status = None
     else:
         status = {str(k): plain(v) for k, v in status.items()}
-    return ControllerView(tuple(names), name, status)
+    return ControllerView(tuple(names), name, status, shift_view(body.get('path_shift')))
+
+
+def shift_view(value) -> dict | None:
+    """Return the follower's path shift report in plain values, or None when it is not one."""
+    if not isinstance(value, dict) or not isinstance(value.get('active'), bool):
+        return None
+    out = {'active': value['active']}
+    for key in SHIFT_FIGURES:  # a finite number (m), else None
+        figure = value.get(key)
+        number = isinstance(figure, (int, float)) and not isinstance(figure, bool)
+        out[key] = plain(figure) if number else None
+    return out
 
 
 def plain(value):
@@ -55,12 +69,15 @@ def plain(value):
 
 
 def controller_fields(view: ControllerView | None) -> dict:
-    """Return controllers, controller and the status under the active controller's name."""
+    """Return controllers, controller, the status under the controller's name, path_shift."""
     if view is None:
         return {'controllers': [], 'controller': ''}
     fields = {'controllers': list(view.controllers), 'controller': view.controller}
-    if view.status is not None and view.controller not in ('controllers', 'controller'):
+    reserved = ('controllers', 'controller', 'path_shift')  # no controller status goes there
+    if view.status is not None and view.controller not in reserved:
         fields[view.controller] = dict(view.status)
+    if view.path_shift is not None:
+        fields['path_shift'] = dict(view.path_shift)
     return fields
 
 
