@@ -8,10 +8,11 @@ from std_msgs.msg import String
 
 from dharma_interfaces.msg import SiteStatus
 from dharma_localization.core.carry import RESTART_ERROR, Carry, CarryOver
-from dharma_localization.core.dock import CHARGING, DockView, Facts, Pile, charge_word, site_of
+from dharma_localization.core.dock import CHARGING, Facts, Pile, charge_word, site_of, view_of
 from dharma_localization.core.dock_plan import (
     RESTARTED_START,
     Start,
+    origin_message,
     plan_fix,
     plan_start,
     record_refusal,
@@ -47,7 +48,7 @@ class DockInput:
         self.word: str | None = None
         self.heard = False
         self.alive, self.alive_at = False, -math.inf
-        self.view: DockView | None = None
+        self.view = None  # the DockView of site/status (None: none yet)
         self.tags = ('', '')  # (tags file, its site)
         self.pile = Pile()
         self.pending: float | None = None  # first odometry of a start that waits for the pile
@@ -72,9 +73,8 @@ class DockInput:
         self.word, self.heard = word, True
 
     def on_site(self, msg: SiteStatus):
-        """Keep the active site and its docked pose (a non-finite one is none)."""
-        pose = Pose2D(msg.dock_x, msg.dock_y, msg.dock_yaw) if msg.has_dock_pose else None
-        self.view = DockView(msg.site, pose if pose is not None and pose.is_finite() else None)
+        """Keep the active site, its docked pose and what holds its frame."""
+        self.view = view_of(msg)
 
     def facts(self, now: float, odom_base: Pose2D | None) -> Facts:
         """Return what the inputs say now (the publisher counted at most once a second)."""
@@ -124,9 +124,8 @@ class DockInput:
         """Record the pose as the docked pose (auto_record), unless its source or sigma forbid."""
         node, ep, est = self.node, self.pile.episode, self.node.localizer.estimator
         why = unrecordable(est.source, (est.sigma_xy, est.sigma_yaw), node.config.value.dock)
-        if not why:
-            ep.recorded = True  # one try per stay
-            self.recorder.send(site, est.base_pose(), 'auto', now)
+        if not why:  # one try per stay, once site/set_dock_pose is there
+            ep.recorded = self.recorder.send(site, est.base_pose(), 'auto', now) is not None
         elif not ep.skipped:  # a pose estimate on the pile records it in this stay still
             ep.skipped = True
             node.log.warning('dock: the docked pose is not recorded: set a pose estimate on the '
@@ -163,9 +162,9 @@ class DockInput:
             record = bool(site) and cfg.auto_record
             node.send(loc.origin_at_robot(odom_base, now, origin_message(site, record)))
             node.log.event('dock_origin', site=site, record=record)
-            if record:
-                self.pile.episode.recorded = True
-                self.recorder.send(site, Pose2D(), 'origin', now)
+            if record:  # not sent (no site/set_dock_pose yet): auto_record tries again
+                sent = self.recorder.send(site, Pose2D(), 'origin', now)
+                self.pile.episode.recorded = sent is not None
         elif plan.action is Start.ODOM_ORIGIN and self.restarted:  # never the new odometry
             loc.message = RESTARTED_START
             node.log.warning(RESTARTED_START, site=site)
@@ -279,12 +278,3 @@ class DockInput:
         return record_refusal(facts, self.pile.settled, self.pile.left(now, cfg), est.state,
                               est.source, (est.sigma_xy, est.sigma_yaw),
                               self.recorder.busy)  # fmt: skip
-
-
-def origin_message(site: str, record: bool) -> str:
-    """Return the status of a map that starts on the pile."""
-    if not site:
-        return 'map origin on the dock (no site loaded)'
-    if record:
-        return f'map origin on the dock ({site} had no docked pose: recording 0, 0, 0)'
-    return f'map origin on the dock ({site} has no docked pose)'

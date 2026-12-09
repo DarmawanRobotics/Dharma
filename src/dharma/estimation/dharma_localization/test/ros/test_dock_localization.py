@@ -9,12 +9,10 @@ import pytest
 
 rclpy = pytest.importorskip('rclpy')
 
-from dock_rig import DOCKED, ODOM, Rig, rigs  # noqa: E402
-from std_msgs.msg import Empty  # noqa: E402
+from dock_rig import DOCKED, ODOM, Rig, restart_odometry, rigs, stays  # noqa: E402
 
 from dharma_interfaces.msg import LocalizationStatus  # noqa: E402
 from dharma_interfaces.srv import LoadFile  # noqa: E402
-from dharma_localization.core.carry import RESTART_ERROR  # noqa: E402
 from dharma_localization.core.dock_plan import RESTARTED_START, not_docked  # noqa: E402
 from dharma_localization.utils.dock_input import dock_input  # noqa: E402
 from dharma_utils.math import Pose2D  # noqa: E402
@@ -28,16 +26,6 @@ def rig(request, tmp_path):
     """Start rigs for this test."""
     with rigs(request.node.name, tmp_path) as make:
         yield make
-
-
-def stays(condition, seconds: float) -> bool:
-    """Return True when condition holds for the whole time."""
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        if not condition():
-            return False
-        time.sleep(0.02)
-    return True
 
 
 def leave_and_return(r: Rig, dx: float = 0.0):
@@ -123,16 +111,6 @@ def test_started_while_docking_waits_for_the_pile(rig):
     assert stays(lambda: r.source() == '', 1.5)  # past the deadline: no map = odom
     r.driver.say('charging')
     assert wait_for(lambda: r.site.requests, 3.0) and r.at(Pose2D())
-
-
-def restart_odometry(r: Rig):
-    """The driver restarts: a silence, the odometry over at the identity, odometry/restarted."""
-    r.driver.silent = True
-    time.sleep(0.6)
-    r.driver.restart()
-    time.sleep(0.1)
-    r.restarts.publish(Empty())
-    assert wait_for(lambda: r.records.find(RESTART_ERROR), 3.0)
 
 
 def test_an_odometry_restart_before_the_start_decides_takes_no_map_equal_odom(rig):

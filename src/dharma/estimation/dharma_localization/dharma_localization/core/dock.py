@@ -35,10 +35,27 @@ def site_of(tags_path: str, sites_dir: str) -> str:
 
 @dataclass(frozen=True)
 class DockView:
-    """The active site of site/status and its docked pose (None: it has none)."""
+    """The active site of site/status, its docked pose (None: none) and what holds its frame."""
 
     site: str
     pose: Pose2D | None
+    frame: str = ''  # what already holds the site's map frame ('' : nothing, a new site)
+
+
+def site_frame(has_map: bool, routes: int, tags: int, charging_point: bool) -> str:
+    """Return what already holds a site's map frame: its map, routes, tags ('' : nothing)."""
+    held = (('a map', has_map), (f'{routes} route{"s" * (routes != 1)}', routes > 0),
+            (f'{tags} surveyed tag{"s" * (tags != 1)}', tags > 0),
+            ('a charging point', charging_point))  # fmt: skip
+    return ', '.join(name for name, has in held if has)
+
+
+def view_of(status) -> DockView:
+    """Return the DockView of a SiteStatus (a non-finite docked pose is none)."""
+    pose = Pose2D(status.dock_x, status.dock_y, status.dock_yaw) if status.has_dock_pose else None
+    frame = site_frame(status.has_map or status.mapping, status.routes, status.tags,
+                       status.has_charging_point)  # fmt: skip
+    return DockView(status.site, pose if pose is not None and pose.is_finite() else None, frame)
 
 
 @dataclass(frozen=True)

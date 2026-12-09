@@ -48,8 +48,8 @@ class DockRecorder:
         """Ask site_manager_node to store pose as the docked pose of site (call with the lock)."""
         if self.flight is not None:
             return None
-        if not self.client.service_is_ready():
-            self.node.log.warning('docked pose not recorded', site=site,
+        if not self.client.service_is_ready():  # auto_record tries again at the next tick
+            self.node.log.warning('docked pose not recorded yet', site=site, throttle=5.0,
                                   reason='site/set_dock_pose is not available')  # fmt: skip
             return None
         request = SetDockPose.Request(site=site, x=pose.x, y=pose.y, yaw=pose.yaw)

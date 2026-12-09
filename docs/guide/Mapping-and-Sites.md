@@ -130,7 +130,12 @@ ros2 service call /site/clear_dock_pose std_srvs/srv/Trigger           # kept as
   is recorded by itself when the estimate is tight enough (`dock.record_max_sigma_xy`, 10 cm;
   `dock.record_max_sigma_yaw_deg`, 3°) and not the cleared docked pose itself or a pose carried
   over a driver restart; else a warning says why, and a pose estimate on the pile records it.
-  Started on the pile at a site without one, the map starts there and `0, 0, 0` is recorded.
+  Started on the pile at a new site (no map, routes, surveyed tags or charging point yet), the
+  map starts there and `0, 0, 0` is recorded.
+- **A site without a pile.** Not every site has one: a site mapped from its start point keeps
+  it. Started on a pile while such a site (a map, routes, tags or a charging point, no docked
+  pose) is loaded, the robot is not localized and records nothing; a pose estimate (or a tag)
+  localizes it, and a rest on the pile then records the docked pose.
 - **A frame from before.** A site whose routes or charging point date from another frame (a boot
   elsewhere) gets its docked pose in the current frame at its first docking. Localize it in its
   own frame first (a tag, a pose estimate, a boot at its start point), or clear the docked pose

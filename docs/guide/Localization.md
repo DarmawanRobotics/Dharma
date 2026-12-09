@@ -108,10 +108,20 @@ once. A robot on or entering its pile is never late: while the word is `charging
 waits for a settled rest, while it is `docking` or `error` (the S10 also says `error` on the
 dock without current) for `charging` or another word.
 
-| At start     | The site has a docked pose                    | It has none                                                        |
-| ------------ | --------------------------------------------- | ------------------------------------------------------------------ |
-| on the pile  | localized from it (`dock`)                    | the map starts at the robot (`dock_origin`); `0, 0, 0` is recorded |
-| off the pile | `NONE` until it docks or gets a pose estimate | map = odom (`origin`), as without `dock.enabled`                   |
+| At start     | The site has a docked pose                    | None, a new site                                                   | None, but a frame (below)                        |
+| ------------ | --------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------ |
+| on the pile  | localized from it (`dock`)                    | the map starts at the robot (`dock_origin`); `0, 0, 0` is recorded | `NONE` until a pose estimate or `assume_origin`  |
+| off the pile | `NONE` until it docks or gets a pose estimate | map = odom (`origin`), as without `dock.enabled`                   | map = odom (`origin`), as without `dock.enabled` |
+
+Only a new site (nothing in `site/status` holds its frame yet) starts its map on the pile. Not
+every site has a charging pile: a site with a map, routes, surveyed tags or a charging point but
+no docked pose was set up from its start point, and the pile the robot happens to charge on is
+not its origin. Started on a pile there, the robot stays `NONE` (map = odom would put it at the
+site's origin all the same: the odometry starts on the pile too) and says
+`not localized: office has a map, 1 route but no docked pose, so the pile is not its origin: set a pose estimate, or assume_origin if the odometry started at its origin`.
+A pose estimate or a tag localizes it, and a rest on the pile then records the docked pose. The
+pile is always the driver's `charge_state` `charging`, never the robot being still or lying
+down.
 
 The map starting at the robot puts `map -> base_link` at the identity (so `map -> odom` is the
 inverse of `odom -> base_link`); its source `dock_origin` tells it from `origin` (map = odom,

@@ -4,11 +4,22 @@ from __future__ import annotations
 
 import math
 import os
+from types import SimpleNamespace
 
 import pytest
 
 from dharma_localization.core.config import DockConfig
-from dharma_localization.core.dock import WORDS, DockView, Facts, Pile, Step, charge_word, site_of
+from dharma_localization.core.dock import (
+    WORDS,
+    DockView,
+    Facts,
+    Pile,
+    Step,
+    charge_word,
+    site_frame,
+    site_of,
+    view_of,
+)
 from dharma_utils.math import Pose2D
 
 CFG = DockConfig(enabled=True, settle_sec=1.0)
@@ -165,3 +176,23 @@ def test_the_site_of_a_tags_file_is_its_first_folder_under_sites_dir(tmp_path, m
     assert site_of(str(tmp_path / 'link' / 'lab' / 'tags.json'), str(sites)) == 'lab'
     monkeypatch.setenv('HOME', str(tmp_path))
     assert site_of(str(sites / 'lab' / 'tags.json'), '~/sites') == 'lab'
+
+
+def status(**fields) -> SimpleNamespace:
+    """A SiteStatus of lab without a docked pose, a map, routes, tags or a charging point."""
+    values = {'site': 'lab', 'has_dock_pose': False, 'dock_x': 0.0, 'dock_y': 0.0,
+              'dock_yaw': 0.0, 'has_map': False, 'mapping': False, 'routes': 0, 'tags': 0,
+              'has_charging_point': False}  # fmt: skip
+    values.update(fields)
+    return SimpleNamespace(**values)
+
+
+def test_what_holds_the_frame_of_a_site():
+    assert site_frame(False, 0, 0, False) == ''  # a new site: the pile may become its origin
+    assert site_frame(True, 1, 0, False) == 'a map, 1 route'
+    assert site_frame(False, 2, 4, True) == '2 routes, 4 surveyed tags, a charging point'
+    assert view_of(status()) == DockView('lab', None, '')
+    assert view_of(status(mapping=True, routes=1)).frame == 'a map, 1 route'  # being mapped
+    docked = view_of(status(has_dock_pose=True, dock_x=1.0, dock_y=2.0, dock_yaw=0.5))
+    assert docked.pose == Pose2D(1.0, 2.0, 0.5) and docked.frame == ''
+    assert view_of(status(has_dock_pose=True, dock_x=math.nan)).pose is None
