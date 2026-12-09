@@ -38,6 +38,7 @@ A **Tag** page (or a section of **Sites & routes**) for the active site (state `
   Next to Ukuran: "ukur sisi kotak hitam, bukan kertasnya". Enable **Rekam** only with an
   active site and `localization` other than `none`; say that the robot must see the tag (at most
   4 m away, not too oblique) and stand still while it records.
+
 - **Rekam** sends `record_tag`. Show a progress note ("Mencari tag... maks 10 detik") after
   "running", then the answer as is. On success refresh the row from the answer's `data`.
 - **The same name again** (a row's **Rekam ulang**): send `record_tag` with the row's `name`,
@@ -69,7 +70,7 @@ a refusal. Refusals of the argument rules:
 ### `record_tag {name, id, size, role?, replace?}`
 
 ```json
-{"name": "Lobby door", "id": 5, "size": 0.16, "role": ""}
+{ "name": "Lobby door", "id": 5, "size": 0.16, "role": "" }
 ```
 
 `role` left out: a new tag has none, an existing one keeps its own. `replace` defaults to
@@ -79,11 +80,23 @@ false. The answer usually comes within 15 s (10 s to find the tag, 2 s to record
 - positive: `Lobby door recorded as tag36h11:5 from 18 detections (0.4 cm, 0.2 deg)` with
 
   ```json
-  {"name": "Lobby door", "frame": "tag36h11:5", "id": 5, "family": "tag36h11", "size": 0.16,
-   "role": "", "surveyed": true, "x": 3.214, "y": -1.402, "z": 0.903, "yaw": 1.571}
+  {
+    "name": "Lobby door",
+    "frame": "tag36h11:5",
+    "id": 5,
+    "family": "tag36h11",
+    "size": 0.16,
+    "role": "",
+    "surveyed": true,
+    "x": 3.214,
+    "y": -1.402,
+    "z": 0.903,
+    "yaw": 1.571
+  }
   ```
 
   `x`, `y`, `z` in m in the map frame, `yaw` in rad: the way the printed tag faces.
+
 - refused before anything changes:
   `a site change is running: wait for it`,
   `tags are being recorded: wait for the recording`,
@@ -110,7 +123,7 @@ false. The answer usually comes within 15 s (10 s to find the tag, 2 s to record
 ### `edit_tag {name, to?, id?, size?, role?}`
 
 ```json
-{"name": "Lobby door", "to": "Main door"}
+{ "name": "Lobby door", "to": "Main door" }
 ```
 
 Only the fields given change. A new name keeps the survey; another `id` or `size` clears it.
