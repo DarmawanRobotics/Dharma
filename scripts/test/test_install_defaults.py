@@ -43,3 +43,11 @@ def test_the_default_install_imports_no_external_package():
 def test_the_external_packages_come_after_their_sdk_and_before_the_build():
     names = array('setup.sh', 'ALL')
     assert names.index('livox') < names.index('external') < names.index('rosdep')
+
+
+def test_fast_lio_alone_is_opt_in_and_comes_before_the_build():
+    # FAST_LIO without livox_ros_driver2 (a LiDAR that is not a Livox): 'install fast_lio'.
+    assert 'fast_lio' not in array('setup.sh', 'DEFAULT_INSTALL')
+    names = array('setup.sh', 'ALL')
+    assert names.index('external') < names.index('fast_lio') < names.index('rosdep')
+    assert 'external.repos' in function('setup.sh', 'install_fast_lio')
