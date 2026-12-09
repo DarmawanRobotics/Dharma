@@ -234,6 +234,17 @@ versions follow [SemVer](https://semver.org).
 
 ### Fixed
 
+- dharma_localization (`dock.enabled`): the charging pile became the map origin of a site that
+  only has a start point. Dharma started with the robot charging on a pile while such a site was
+  loaded (mapped from its start point, a route taught, no docked pose) put the map at the pile
+  (`dock_origin`) and recorded `0, 0, 0` as the site's docked pose, so its map and route no
+  longer matched and a later start at the start point stayed `NONE`. Only a new site (nothing in
+  `site/status` holds its frame: no map or mapping session, routes, surveyed tags or charging
+  point) starts its map on the pile now. A site with a frame of its own but no docked pose takes
+  map = odom, as at its start point, and records nothing (automatically or by
+  `localization/record_dock_pose`) until a pose estimate or `assume_origin` says where the robot
+  is; the status says so. The pile is still only `charge_state` `charging`, and a site with a
+  docked pose re-anchors on it as before.
 - dharma_bridge: a robot command sent by its own name (`{"name": "stand_up"}`, as
   DharmaController sends it) answered `unknown command`, so the app's stand, sit and gait buttons
   did nothing; a listed name now runs as `robot_command {name}`.
