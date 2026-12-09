@@ -10,6 +10,11 @@ from dharma_health.core.config import TfConfig
 from dharma_health.core.specs import parse_edge
 
 MIN_SAMPLES = 3  # samples needed to tell a clock offset from load
+# A newest stamp that moved less than this between two samples did not move: the sample's clock
+# read and the age's own (a few ms apart, more under load) and the buffer's rounding of the stamp
+# to 1 ms shift the stamp estimate. At 1e-6 a tag out of view (its TF ended) read as advancing,
+# so it was reported "N s old, varying (system load?)" and held health DEGRADED (2026-12-09).
+STAMP_STILL_SEC = 0.02
 
 
 class EdgeHistory:
@@ -29,7 +34,7 @@ class EdgeHistory:
         if len(self.samples) < 2:
             return True
         (t0, a0), (t1, a1) = self.samples[-2], self.samples[-1]
-        return (t1 - a1) > (t0 - a0) + 1e-6
+        return (t1 - a1) > (t0 - a0) + STAMP_STILL_SEC
 
 
 def diagnose(label: str, history: EdgeHistory, config: TfConfig) -> Issue:

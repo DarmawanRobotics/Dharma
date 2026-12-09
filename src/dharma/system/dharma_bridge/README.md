@@ -46,6 +46,7 @@ the lidar scan while the session wants them ([Streams](#streams)).
 | `control/estop/release`                                     | `std_srvs/Trigger`                         | `estop_release`, own e-stop only (client)             |
 | `control/set_mode`                                          | `dharma_interfaces/SetMode`                | `set_mode` (client)                                   |
 | `<commands.mux_node>/get_parameters`, `set_parameters`      | `rcl_interfaces`                           | `remote_avoidance`, `field_size`: `field.*` (client)  |
+| `localization_node/get_parameters`, `set_parameters`        | `rcl_interfaces`                           | `tag_localization`: `tag.auto_*` (client)             |
 | `navigation/start`, `stop`, `pause`, `resume`               | `std_srvs/Trigger`                         | `nav_*`; `pause` also before entering REMOTE (client) |
 | `<commands.follower_node>/get_parameters`, `set_parameters` | `rcl_interfaces`                           | `speed` and `nav_speed`, `speed.cruise` only (client) |
 | `<commands.follower_node>/set_parameters`                   | `rcl_interfaces`                           | `set_controller`, `controller` only (client)          |
@@ -89,7 +90,7 @@ docking_node reports, [Docking](#docking)). Added for a later app: `remote_sourc
 `estop_reasons`, `docking_source`, `control`, `charge`, `loc_msg` (localization's message,
 [Sites](#sites)), `dock_patrol` (once a dock patrol ran, [Dock patrol](#dock-patrol)), `layers`
 ([Streams](#streams)), `tags` (the active site's tags, on a change and once a second,
-[Tags](#tags)), `tag_seen` (the name of the tag in view, [Tags](#tags)).
+[Tags](#tags)), `tags_seen` (the names of the tags in view, [Tags](#tags)).
 
 - `control` is `ok`, `stale` (older than `drive.status_timeout_sec`; the other fields keep the
   last values) or `unknown` (no `control/status` yet). While it is `unknown`, `mode` is `auto`,
@@ -153,7 +154,7 @@ docking_node reports, [Docking](#docking)). Added for a later app: `remote_sourc
   with `unknown command`, and a command whose code raises fails with `internal error` (the
   error goes to the log). Every command except `estop` (and `robot_command` `emergency_stop`) is
   refused while `control/status` is missing or stale. Offered today: `estop`, `estop_release`,
-  `set_mode`, `remote_avoidance`, `field_size`, `nav_start`, `nav_stop`, `nav_pause`, `nav_resume`,
+  `set_mode`, `remote_avoidance`, `field_size`, `tag_localization`, `nav_start`, `nav_stop`, `nav_pause`, `nav_resume`,
   `nav_speed`, `set_controller`, `record_start`, `record_stop`, `mark_stop`, `list_routes`, `route_info`,
   `load_route`, `get_route`, `delete_route`, `rename_route`, `localize`, `record_tags`,
   `record_tag`, `edit_tag`, `delete_tag`, `trip_reset` while the trip meter publishes
@@ -656,6 +657,15 @@ without `.csv`).
 ## Localization
 
 - `localize` calls `localization/start`: localize from a tag in view.
+- `tag_localization {mode}` chooses when tags localize the robot. `manual`: only on `localize`
+  (the app's button), a tag in view changes nothing otherwise: localization's
+  `tag.auto_localize` and `tag.auto_correct` both off. `auto`: any tag in view localizes the
+  robot when it is not localized and corrects it while localized (both on). It sets both on
+  `localization_node` and keeps them in `commands.tuning_file` (section
+  `/**/localization_node`, like `field_size`), so the mode holds after a restart; the answer's
+  `data` is `{mode, saved}`. Without args it answers the mode in use (`data.mode`: `auto`,
+  `manual`, or `mixed` when the two parameters were set apart by hand). Refused: another mode
+  or another arg.
 - `record_tags` calls `localization/record_tags`, which answers only after its recording
   (`record_duration_sec` of the localization node, up to 60 s); it is awaited
   `commands.long_call_timeout_sec` (65 s) instead of `commands.call_timeout_sec`.
@@ -774,12 +784,12 @@ with every argument, answer and refusal:
   once a second. The site manager republishes `site/tags` at once after a declaration, an edit
   or a deletion; a new survey shows within its `refresh_sec` (2 s), the answer of `record_tag`
   carries it at once.
-- The state's `tag_seen` is the **name** of the tag localization corrects the robot from right
-  now: `localization/status` with source `tag:<frame>` and its last accepted correction at most
-  1.5 s ago (`since_correction` plus the status's age; the camera gives about 3 images a
-  second, the status comes once a second). The name as in `tags`, never the frame or the id:
-  the app labels the tag in view with it. Absent while no tag is in view, and for a tag the
-  site does not list.
+- The state's `tags_seen` lists the **names** of the site's tags the camera sees right now:
+  a tag whose newest detection (its TF to the base) is at most 1 s old (the front camera gives
+  about 3 images a second), looked up every 0.25 s. Names only, sorted, never the frames or ids:
+  the app labels the tags in view with them. Absent while no tag is in view. It comes from the
+  detector, not from localization: in manual tag localization a tag in view is listed although
+  it corrects nothing.
 - With `fiducials_detector:=apriltag` (apriltag_ros instead of the ArUco detector) the size
   entered in the app is not used: apriltag_ros reads no `site/tags`. Without a tag table it
   names every tag `tag36h11:<id>` and estimates each one with its single `size` (0.16 m in

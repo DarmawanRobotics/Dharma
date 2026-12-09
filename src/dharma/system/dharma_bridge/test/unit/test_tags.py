@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 from test_site_jobs import Node
 
-from dharma_bridge.core.state import LocalizationView, Snapshot, state_json
+from dharma_bridge.core.state import Snapshot, state_json
 from dharma_bridge.core.tags import (
     MAX_STATE_TAGS,
     TagView,
@@ -18,8 +18,8 @@ from dharma_bridge.core.tags import (
     record_refusal,
     stored_tags,
     tag_fields,
-    tag_seen,
     tag_view,
+    tags_seen,
 )
 from dharma_bridge.utils.clients import Clients
 from dharma_bridge.utils.tags import DECLARE, RECORD, TagRecordJob, tag_judge
@@ -46,25 +46,15 @@ def test_the_state_lists_the_tags_by_name_with_map_poses_of_the_surveyed():
     assert len(names) == MAX_STATE_TAGS and names[0] == 't000'
 
 
-def test_tag_seen_names_the_tag_localization_corrects_from_now():
-    seen = LocalizationView('localized', 'tag:tag36h11:5', since_correction=0.3)
-    assert tag_seen(seen, 0.5, (DOOR, OLD)) == 'Door'  # its name: never the frame or the id
-    assert tag_seen(seen, 1.5, (DOOR, OLD)) == ''  # 1.8 s since the correction: out of view
-
-    def loc(state, source, since=0.1):
-        return LocalizationView(state, source, since_correction=since)
-
-    assert tag_seen(loc('localized', 'dock'), 0.0, (DOOR,)) == ''  # not a tag
-    assert tag_seen(loc('none', 'tag:tag36h11:5'), 0.0, (DOOR,)) == ''  # not localized
-    assert tag_seen(loc('localized', 'tag:tag36h11:5', math.inf), 0.0, (DOOR,)) == ''
-    assert tag_seen(loc('localized', 'tag:tag36h11:5', math.nan), 0.0, (DOOR,)) == ''
-    assert tag_seen(loc('localized', 'tag:tag36h11:9'), 0.0, (DOOR,)) == ''  # not the site's
-    assert tag_seen(seen, 0.0, None) == '' and tag_seen(None, 0.0, (DOOR,)) == ''
-    unnamed = LocalizationView('localized', 'tag:tag_1', since_correction=0.0)
-    assert tag_seen(unnamed, 0.0, (OLD,)) == 'tag_1'  # written by hand: its frame is its name
-    state = state_json(Snapshot(seq=1, source='handheld', tag_seen='Door'))
-    assert state['tag_seen'] == 'Door'
-    assert 'tag_seen' not in state_json(Snapshot(seq=1, source='handheld'))
+def test_the_tags_in_view_are_named_never_numbered():
+    ages = {'tag36h11:5': 0.4, 'tag_1': 3.0, 'tag36h11:9': 0.1}  # tag36h11:9: not the site's
+    assert tags_seen((DOOR, OLD), ages.get) == ('Door',)  # its name: never the frame or the id
+    assert tags_seen((DOOR, OLD), {'tag36h11:5': 0.9, 'tag_1': 0.2}.get) == ('Door', 'tag_1')
+    assert tags_seen((DOOR,), {'tag36h11:5': 1.2}.get) == ()  # out of view for 1.2 s
+    assert tags_seen((DOOR,), {}.get) == () and tags_seen(None, ages.get) == ()
+    state = state_json(Snapshot(seq=1, source='handheld', tags_seen=('Door',)))
+    assert state['tags_seen'] == ['Door']
+    assert 'tags_seen' not in state_json(Snapshot(seq=1, source='handheld'))
 
 
 def test_a_tag_without_a_name_goes_by_its_frame():

@@ -73,6 +73,19 @@ def test_an_optional_edge_that_stops_keeps_the_speed():
     assert tf.run(0.0) == []
 
 
+def test_a_tag_out_of_view_on_the_robot_is_stopped_not_late():
+    """Robot 2026-12-09: the age is read a few ms after the sample's clock and the buffer rounds
+    the stamp to 1 ms, so an ended tag's stamp seemed to move by a little each sample: it was
+    reported 'N s old, varying (system load?)' and held health DEGRADED at speed 0.5."""
+    tf = TfCheck(TfConfig())
+    stamp = 99.95
+    for k, jitter in enumerate((0.0, 0.004, -0.001, 0.007, 0.009, 0.002)):
+        t = 100.0 + k
+        tf.observe(t, {'tag36h11:0': ('front_camera_optical_frame', t - stamp + jitter)})
+    assert tf.run(0.0) == []
+    assert aggregate(tf.run(0.0), DegradationConfig(rules=('tf:*=0.5',))).speed_scale == 1.0
+
+
 def test_an_optional_edge_is_watched_again_when_it_returns():
     tf = stopped(parent='camera', child='tag_2')
     tf.observe(102.0, {'tag_2': ('camera', 0.02)})

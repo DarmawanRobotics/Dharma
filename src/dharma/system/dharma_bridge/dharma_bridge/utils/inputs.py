@@ -29,7 +29,6 @@ class Inputs:
     def __init__(self, node, drive, frames, charge_topic: str = ''):
         self._node, self._drive, self._frames = node, drive, frames
         self.control = self.nav = self.localization = self.health = None
-        self.localization_at = 0.0  # monotonic s the last localization/status arrived
         self.battery = self.trip = self.cmd = None
         self.charge = ''  # the driver's charge_state; '' when not read
         self.controller = None  # navigation/controller: the path controllers; None: not heard
@@ -55,7 +54,6 @@ class Inputs:
 
     def _on_localization(self, msg: LocalizationStatus):
         self.localization = convert.localization_view(msg)
-        self.localization_at = time.monotonic()
 
     def _on_health(self, msg: HealthStatus):
         self.health = convert.health_view(msg)
@@ -85,6 +83,11 @@ class Inputs:
             return None
         pose = result.pose2d
         return (pose.x, pose.y, pose.yaw)
+
+    def tf_age(self, frame: str) -> float | None:
+        """Return the age in s of the newest transform base <- frame (a tag), None without one."""
+        result = self._node.tf.lookup(self._frames.base, frame)
+        return None if result is None else float(result.age)
 
     def map_pose(self, max_age: float):
         """Return (the base's Pose2D in the map frame, '') or (None, why) when not fresh."""
