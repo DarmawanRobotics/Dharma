@@ -504,7 +504,9 @@ the site's dock tag when it declares one and the charging point otherwise. The s
 \topic{docking/cancel} stops going and aligning but never the robot's program, which only
 \topic{docking/undock} ends. A \code{charge_state} other than \code{idle} heard first or
 changed (the node restarted on the dock, the driver's \code{dock} called directly) is taken
-over without a call. \textbf{Tests.} \code{test/unit/test_docking_point.py} and
+over without a call; \code{line_charging} (charging by cable) is no program: docking stays
+\code{IDLE}, \topic{docking/dock} is refused until the cable is unplugged, and a docking that
+is going or aligning fails. \textbf{Tests.} \code{test/unit/test_docking_point.py} and
 \code{test_docking_point_charge.py} run the core against a fake navigation, planner and robot
 program; \code{test/ros/test_docking_point_node.py} runs the node through going, the turn, the
 program and undocking, and checks that nothing is published while the program runs.

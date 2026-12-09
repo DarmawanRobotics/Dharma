@@ -1,4 +1,4 @@
-"""Message <-> core conversions: grids, LocalizationStatus, MappingStatus, SiteTags."""
+"""Message <-> core conversions: grids, LocalizationStatus, MappingStatus, SiteStatus, SiteTags."""
 
 from __future__ import annotations
 
@@ -7,11 +7,11 @@ import array
 from nav_msgs.msg import OccupancyGrid
 import numpy as np
 
-from dharma_interfaces.msg import LocalizationStatus, MappingStatus, SiteTag, SiteTags
+from dharma_interfaces.msg import LocalizationStatus, MappingStatus, SiteStatus, SiteTag, SiteTags
 from dharma_mapping.core.grid import LogOddsGrid
 from dharma_mapping.core.map_io import GridMap
 from dharma_mapping.core.session import Localization, LocState
-from dharma_mapping.core.site_store import out_of_range
+from dharma_mapping.core.site_store import SiteSummary, out_of_range
 from dharma_utils.io import SiteTag as StoredTag
 from dharma_utils.ros.convert import msg_yaw, yaw_quat_msg
 
@@ -81,4 +81,22 @@ def site_tags_msg(site: str, tags: list[StoredTag], stamp) -> SiteTags:
         for t in tags
         if not out_of_range(t)
     ]
+    return msg
+
+
+def site_status(
+    site: str, s: SiteSummary, sites, mapping: bool, message: str, stamp
+) -> SiteStatus:
+    """Return the site/status of the active site: what it holds, its charging and docked poses."""
+    msg = SiteStatus(site=site, sites=list(sites), has_map=s.map is not None, mapping=mapping)
+    msg.tags, msg.routes, msg.message = s.tags, len(s.routes), message
+    if s.charging_point is not None:
+        point = s.charging_point
+        msg.has_charging_point = True
+        msg.charging_x, msg.charging_y, msg.charging_yaw = point.x, point.y, point.yaw
+    if s.dock_pose is not None:
+        dock = s.dock_pose
+        msg.has_dock_pose = True
+        msg.dock_x, msg.dock_y, msg.dock_yaw = dock.x, dock.y, dock.yaw
+    msg.header.stamp = stamp
     return msg

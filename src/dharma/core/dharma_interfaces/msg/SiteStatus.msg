@@ -11,4 +11,8 @@ bool has_charging_point   # the site's charging_point.json (site/set_charging_po
 float64 charging_x        # m, map frame
 float64 charging_y        # m
 float64 charging_yaw      # rad
+bool has_dock_pose        # the site's dock_pose.json: the robot's map pose resting on its dock
+float64 dock_x            # m, map frame
+float64 dock_y            # m
+float64 dock_yaw          # rad
 string message

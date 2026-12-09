@@ -1,4 +1,4 @@
-"""Sites on disk (map, tags, routes, charging point, backups), loaded tolerantly: never raises."""
+"""Sites on disk (map, tags, routes, charging point, docked pose, backups), read tolerantly."""
 
 from __future__ import annotations
 
@@ -11,8 +11,10 @@ from dharma_mapping.core.charging_point import (
     ChargingPoint,
     read_charging_point,
 )
+from dharma_mapping.core.dock_pose import DOCK_POSE_FILE, read_dock_pose
 from dharma_mapping.core.map_io import BAK, MAP_IMAGE, MAP_YAML, GridMap, load_map
 from dharma_mapping.core.pgm import MapError
+from dharma_mapping.core.site_pose import SitePose
 from dharma_utils.io import (
     PathError,
     SiteLayout,
@@ -26,7 +28,8 @@ from dharma_utils.io import (
 from dharma_utils.io import valid_name as _valid_name
 
 TAGS_FILE, ROUTES_DIR = 'tags.json', 'routes'
-CONTENT = (MAP_YAML, MAP_IMAGE, TAGS_FILE, CHARGING_POINT_FILE)  # archived by a mapping reset
+# archived by a mapping reset: a new map has a new frame
+CONTENT = (MAP_YAML, MAP_IMAGE, TAGS_FILE, CHARGING_POINT_FILE, DOCK_POSE_FILE)
 ARCHIVE_PREFIX = 'backup'
 INT32_MAX, FLOAT32_MAX = 2**31 - 1, 3.4028234663852886e38  # SiteTag.id, SiteTag.size
 
@@ -83,6 +86,8 @@ class SiteSummary:
     tag_problems: list[str] = field(default_factory=list)  # the part of problems from tags.json
     charging_point: ChargingPoint | None = None  # charging_point.json (mark_dock)
     point_problems: list[str] = field(default_factory=list)  # the part from charging_point.json
+    dock_pose: SitePose | None = None  # dock_pose.json: the robot's map pose on its pile
+    dock_problems: list[str] = field(default_factory=list)  # the part from dock_pose.json
 
     @property
     def has_content(self) -> bool:
@@ -163,6 +168,17 @@ class SiteStore:
         point, problem = read_charging_point(self.point_path(site))
         return point, [problem] if problem else []
 
+    def dock_path(self, site: str) -> str:
+        """Return the docked pose file of a site (PathError for an invalid name)."""
+        return os.path.join(self.layout(site).root, DOCK_POSE_FILE)
+
+    def dock_pose(self, site: str) -> tuple[SitePose | None, list[str]]:
+        """Return (the site's docked pose or None, problems of its file)."""
+        if not self.exists(site):
+            return None, []
+        pose, problem = read_dock_pose(self.dock_path(site))
+        return pose, [problem] if problem else []
+
     def load_map(self, site: str) -> tuple[GridMap | None, list[str]]:
         """Return (the site map or None, problems); a broken map falls back to map.yaml.bak."""
         if not self.exists(site):
@@ -189,24 +205,31 @@ class SiteStore:
         routes = self.routes(site)
         tags = surveyed(declared)
         point, point_problems = self.charging_point(site)
+        dock, dock_problems = self.dock_pose(site)
+        problems += tag_problems + point_problems + dock_problems
         return SiteSummary(
-            site, grid, tags, declared, routes, problems + tag_problems + point_problems,
-            tag_problems, point, point_problems,
+            site, grid, tags, declared, routes, problems, tag_problems, point, point_problems,
+            dock, dock_problems,
         )  # fmt: skip
 
     def has_content(self, site: str) -> bool:
-        """Return True when the site holds a map, fiducials (even unreadable), routes, a point."""
+        """Return True when the site holds a map, fiducials, routes, a point or a docked pose."""
         if not self.exists(site):
             return False
         layout = self.layout(site)
-        files = (layout.map_yaml, layout.map_yaml + BAK, self.point_path(site))
+        files = (
+            layout.map_yaml,
+            layout.map_yaml + BAK,
+            self.point_path(site),
+            self.dock_path(site),
+        )
         if any(os.path.isfile(f) for f in files):
             return True
         tags, problems = self.tags(site)
         return tags > 0 or bool(problems) or bool(self.routes(site))
 
     def archive(self, site: str) -> str | None:
-        """Move map, tag poses, charging point, routes (and .bak) to backup-<time>/; return it."""
+        """Move the map, tag poses, charging point, docked pose and routes to backup-<time>/."""
         layout = self.layout(site)
         declared, problems = self.declared_tags(site)
         kept = {

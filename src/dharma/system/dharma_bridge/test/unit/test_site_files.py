@@ -57,6 +57,7 @@ def sites(tmp_path, monkeypatch):
         finish=finish,
         routes=SimpleNamespace(site='mall_a', recording=False),
         docking=SimpleNamespace(view=lambda _now: None),
+        patrol=SimpleNamespace(running=False),
     )
     link = SimpleNamespace(live=SimpleNamespace())
     inputs = SimpleNamespace(nav=None, control=None, charge='')

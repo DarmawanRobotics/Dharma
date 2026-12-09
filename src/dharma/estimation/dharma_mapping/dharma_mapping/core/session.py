@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 
-SITE_FRAME_SOURCES = ('pose_estimate',)
+SITE_FRAME_SOURCES = ('pose_estimate', 'dock')  # never origin, dock_origin or carried_over
 SITE_FRAME_PREFIXES = ('tag:',)
 
 
@@ -31,7 +31,7 @@ class Localization:
 
     @property
     def in_site_frame(self) -> bool:
-        """True when localized on the site's own anchors (a tag or an operator estimate)."""
+        """True when localized on the site's anchors (a tag, an operator estimate, its dock)."""
         return self.state is LocState.LOCALIZED and (
             self.source in SITE_FRAME_SOURCES or self.source.startswith(SITE_FRAME_PREFIXES)
         )

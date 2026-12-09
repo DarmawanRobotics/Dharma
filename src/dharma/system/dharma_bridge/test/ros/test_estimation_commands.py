@@ -1,4 +1,4 @@
-"""Estimation commands: localize, record_tags and trip_reset."""
+"""Estimation commands: localize, record_tags, trip_reset, record_ and clear_dock_pose."""
 
 from __future__ import annotations
 
@@ -19,8 +19,11 @@ SERVICES = {
     'localize': 'localization/start',
     'record_tags': 'localization/record_tags',
     'trip_reset': 'odometry/trip_reset',
+    'record_dock_pose': 'localization/record_dock_pose',
+    'clear_dock_pose': 'site/clear_dock_pose',
 }
 NAMES = tuple(SERVICES.values())
+DOCK_POSE = {'record_dock_pose', 'clear_dock_pose'}
 
 
 class FakeEstimation:
@@ -52,6 +55,15 @@ def test_offered_without_trip_meter(rig):
     _, welcome = rig.connect()
     assert 'localize' in welcome['commands'] and 'record_tags' in welcome['commands']
     assert 'trip_reset' not in welcome['commands']
+    assert not DOCK_POSE & set(welcome['commands'])  # no localization/record_dock_pose
+
+
+def test_dock_pose_offered_while_localization_records_it(rig):
+    with rig.paused():
+        FakeEstimation(rig.helper, ('localization/record_dock_pose',))
+    assert wait_for(lambda: 'record_dock_pose' in rig.node._commands.offered(), 3.0)
+    _, welcome = rig.connect()
+    assert set(welcome['commands']) >= DOCK_POSE
 
 
 def test_trip_reset_offered_with_trip_meter(rig):
@@ -79,10 +91,11 @@ def test_without_localization(rig):
 
 @pytest.fixture
 def slow(ros, tmp_path):
-    """A bridge with a short call timeout and a record_tags service that takes 1 s."""
+    """A bridge with a short call timeout; record_tags and record_dock_pose take 1 s."""
     made = Rig('bslowtags', tmp_path, [Parameter('commands.call_timeout_sec', value=0.3)])
     node = rclpy.create_node('slow_localization', namespace=made.ns)
-    stack = FakeEstimation(node, ('localization/record_tags',), delay=1.0)
+    slow_ones = ('localization/record_tags', 'localization/record_dock_pose')
+    stack = FakeEstimation(node, slow_ones, delay=1.0)
     executor = SingleThreadedExecutor()
     executor.add_node(node)
     spinner = Spinner(executor)
@@ -101,3 +114,14 @@ def test_record_tags_waits_for_the_recording(slow):
         'localization/record_tags done',
     )
     assert stack.calls == ['localization/record_tags']
+
+
+def test_record_dock_pose_waits_for_its_answer(slow):
+    rig, stack = slow
+    FakeMux(rig)
+    pad, _ = rig.connect()
+    assert run(rig, pad, 4, 'record_dock_pose', timeout=5.0) == (
+        True,
+        'localization/record_dock_pose done',
+    )
+    assert stack.calls == ['localization/record_dock_pose']

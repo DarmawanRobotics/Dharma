@@ -5,7 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 import re
 
-from dharma_localization.core.config import LocalizationConfig
+import pytest
+
+from dharma_localization.core.config import DockConfig, LocalizationConfig
+from dharma_utils.config import ConfigError, build
 from dharma_utils.io import SITES_DIR
 
 DEFAULTS_FILE = Path(__file__).resolve().parents[2] / 'config' / 'localization.yaml'
@@ -29,3 +32,28 @@ def test_the_defaults_file_names_no_estimator_or_sensor():
     text = DEFAULTS_FILE.read_text()
     assert [word for word in VENDOR_WORDS if word in text] == []
     assert SET_KEY.findall(text) == []
+
+
+def test_dock_localization_is_off_by_default_and_checked():
+    dock = LocalizationConfig().dock
+    assert not dock.enabled and dock.charge_state_topic == 'charge_state'
+    assert (dock.settle_sec, dock.still_m, dock.still_deg) == (3.0, 0.02, 1.0)
+    assert (dock.warn_m, dock.max_correction_m, dock.start_wait_sec) == (0.1, 3.0, 15.0)
+    assert dock.auto_record and dock.validate() == []
+    tighter = LocalizationConfig().estimator  # auto_record well inside LOCALIZED
+    assert (dock.record_max_sigma_xy, dock.record_max_sigma_yaw_deg) == (0.1, 3.0)
+    assert dock.record_max_sigma_xy < tighter.max_sigma_xy
+    assert dock.record_max_sigma_yaw_deg < tighter.max_sigma_yaw_deg
+    assert DockConfig(warn_m=3.0).validate() == ['warn_m must be below max_correction_m']
+    assert DockConfig(warn_deg=50.0).validate() == ['warn_deg must be below max_correction_deg']
+    assert DockConfig(warn_m=5.0, max_correction_m=0.0).validate() == []  # 0: no limit
+    cfg = build(LocalizationConfig, {'dock.enabled': True, 'dock.settle_sec': 1.5})
+    assert cfg.dock.enabled and cfg.dock.settle_sec == 1.5
+    with pytest.raises(ConfigError, match=r'dock\.warn_deg must be below max_correction_deg'):
+        build(LocalizationConfig, {'dock.warn_deg': 60.0})
+    with pytest.raises(ConfigError, match=r'dock\.settle_sec'):
+        build(LocalizationConfig, {'dock.settle_sec': 0.1})
+
+
+def test_the_defaults_file_keeps_dock_localization_off():
+    assert re.search(r'^    dock:\n      enabled: false', DEFAULTS_FILE.read_text(), re.M)

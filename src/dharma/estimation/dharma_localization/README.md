@@ -2,8 +2,8 @@
 
 # dharma_localization
 
-**`map → odom` from an EKF: fiducials in view, operator pose estimates and optional scan
-matching correct the LiDAR-inertial odometry, through a gate that grows with the uncertainty.**
+**`map → odom` from an EKF: fiducials in view, operator pose estimates, the charging pile and
+optional scan matching correct the odometry, through a gate that grows with the uncertainty.**
 
 [![CI](https://github.com/DarmawanRobotics/Dharma/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DarmawanRobotics/Dharma/actions/workflows/ci.yml)
 [![ROS 2](https://img.shields.io/badge/ROS%202-Foxy%20%7C%20Humble%20%7C%20Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/)
@@ -79,21 +79,25 @@ tags, or while `record_tags` records. The poll stops itself at its next run once
 for; the services only start it (a cancel from another callback group could meet the executor's
 take of the timer, an error that ends the node on Foxy).
 
-| Interface                      | Type                                            |                                                                                            |
-| ------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `localization/start`           | `std_srvs/Trigger`                              | localize from a tag in view, **explicitly** (no gate)                                      |
-| `localization/reset`           | `std_srvs/Trigger`                              | forget `map → odom`; tags in view localize again                                           |
-| `localization/assume_origin`   | `std_srvs/Trigger`                              | `map → odom` = identity: a new map starts at the odometry origin                           |
-| `localization/record_tags`     | `std_srvs/Trigger`                              | average the map pose of the visible tags the file declares and merge them into it          |
-| `localization/load_tags`       | `dharma_interfaces/LoadFile`                    | switch the tags file (inside `sites_dir`); `create` starts an empty one                    |
-| `localization/status`          | `dharma_interfaces/LocalizationStatus`, latched | `NONE` / `LOCALIZED` / `UNCERTAIN`, source, sigma_xy, sigma_yaw, since_correction, message |
-| `localization/pose`            | `geometry_msgs/PoseWithCovarianceStamped`       | `map → base_link` with its planar covariance, while localized; route recording reads it    |
-| `localization/tag_markers`     | `visualization_msgs/MarkerArray`, latched       | the known tags                                                                             |
-| `odometry/restarted`           | `std_msgs/Empty`                                | the odometry started over: `map → odom` and the level are void                             |
-| `initialpose`                  | `geometry_msgs/PoseWithCovarianceStamped`       | RViz 2D Pose Estimate (operator, trusted, no gate)                                         |
-| the IMU (`leveling.imu_topic`) | `sensor_msgs/Imu`                               | leveling, mode `bridge` only; an empty topic: no leveling                                  |
-| `/robot/odom`                  | `nav_msgs/Odometry`                             | odometry (`robot.odometry.topic`, else the driver's), mode `topic` only                    |
-| `map`, the cloud               | `OccupancyGrid`, `PointCloud2`                  | with `scan_match.enabled`, cloud `scan_match.cloud_topic` (empty: off, error)              |
+| Interface                       | Type                                            |                                                                                            |
+| ------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `localization/start`            | `std_srvs/Trigger`                              | localize from a tag in view, **explicitly** (no gate)                                      |
+| `localization/reset`            | `std_srvs/Trigger`                              | forget `map → odom`; tags in view localize again                                           |
+| `localization/assume_origin`    | `std_srvs/Trigger`                              | `map → odom` = identity: a new map starts at the odometry origin                           |
+| `localization/record_tags`      | `std_srvs/Trigger`                              | average the map pose of the visible tags the file declares and merge them into it          |
+| `localization/load_tags`        | `dharma_interfaces/LoadFile`                    | switch the tags file (inside `sites_dir`); `create` starts an empty one                    |
+| `localization/record_dock_pose` | `std_srvs/Trigger`                              | on the pile, localized: record this pose as the site's docked pose                         |
+| `localization/status`           | `dharma_interfaces/LocalizationStatus`, latched | `NONE` / `LOCALIZED` / `UNCERTAIN`, source, sigma_xy, sigma_yaw, since_correction, message |
+| `localization/pose`             | `geometry_msgs/PoseWithCovarianceStamped`       | `map → base_link` with its planar covariance, while localized; route recording reads it    |
+| `localization/tag_markers`      | `visualization_msgs/MarkerArray`, latched       | the known tags                                                                             |
+| `odometry/restarted`            | `std_msgs/Empty`                                | the odometry started over: `map → odom` and the level are void (or the pose carried over)  |
+| `initialpose`                   | `geometry_msgs/PoseWithCovarianceStamped`       | RViz 2D Pose Estimate (operator, trusted, no gate)                                         |
+| the IMU (`leveling.imu_topic`)  | `sensor_msgs/Imu`                               | leveling, mode `bridge` only; an empty topic: no leveling                                  |
+| `/robot/odom`                   | `nav_msgs/Odometry`                             | odometry (`robot.odometry.topic`, else the driver's), mode `topic` only                    |
+| `map`, the cloud                | `OccupancyGrid`, `PointCloud2`                  | with `scan_match.enabled`, cloud `scan_match.cloud_topic` (empty: off, error)              |
+| `/robot/charge_state`           | `std_msgs/String`, latched                      | the driver's charge_state (`dock.charge_state_topic`), `dock.enabled` only                 |
+| `site/status`                   | `dharma_interfaces/SiteStatus`, latched         | the active site and its docked pose, `dock.enabled` only                                   |
+| `site/set_dock_pose`            | `dharma_interfaces/SetDockPose` (client)        | records the docked pose with site_manager_node, `dock.enabled` only                        |
 
 `record_tags` writes site anchors, so it refuses unless the state is `LOCALIZED`, and it never
 records a tag the current `map → odom` was derived from (circular). It runs as a session over the
@@ -105,6 +109,100 @@ declares the tag (`id`, `family`, `size` in m, `role`) and, once recorded, its m
 to record are the ones the file declares, so a new tag is added to the file before `record_tags`
 can survey it. Only surveyed tags localize; `localization/tag_markers` draws each plate with the
 size the file declares. Recording keeps every declaration.
+
+### On the dock
+
+With `dock.enabled` (off by default) the robot resting on its charging pile is a known map pose,
+the site's **docked pose** (`<site>/dock_pose.json`, kept by site_manager_node, see
+[dharma_mapping](../dharma_mapping)). The node then reads the driver's `charge_state`
+(`dock.charge_state_topic`, under `robot.driver.namespace`: `/robot/charge_state` by default) and
+`site/status`. The robot **rests on the pile** while the word is `charging`, a publisher is still
+behind it and the odometry is fresh and has stayed within `dock.still_m` and `dock.still_deg` for
+`dock.settle_sec`; a nudge starts a new settle window. An odometry silence of up to 1 s (a late
+message, a stall of the driver's link) pauses the window: the time does not count and the stay
+goes on, unless the odometry comes back moved (a new window); a longer silence ends the stay.
+While the start waits on the pile, why a window started over is logged. A docked pose applies
+only while `site/status` names the site of the active tags file (another site's pose never
+applies, and until the site manager has handed over the tags file of a new site, nothing does).
+The node never commands motion.
+
+- **Fix.** Each settled window applies the docked pose as an explicit localization (source
+  `dock`, sigmas `dock.sigma_xy` and `dock.sigma_yaw_deg`): always while `NONE`, and while
+  localized when it moves the robot at most `dock.max_correction_m` and `dock.max_correction_deg`
+  (or 3 sigma of the current estimate, when larger; `0`: no limit). Above `dock.warn_m` or
+  `dock.warn_deg` it warns. A larger correction is refused, once per stay, with an error and a
+  status message (another dock? a cable reported as charging?) that goes when the stay ends: a
+  pose estimate, or `localization/reset` on the pile, localizes again. A pose carried over an
+  odometry restart (source `carried_over`) is not verified (the robot may have been moved while
+  the driver was down), so a settled rest re-anchors it however far, with the warning and its
+  size. A pose estimate, `localization/start` or `assume_origin` while `charge_state` is
+  `charging` holds until it is no longer `charging` (the robot left the pile), whatever the
+  odometry does meanwhile.
+- **Record.** The first time the robot rests on its pile localized at a site without a docked
+  pose, the node asks `site/set_dock_pose` to store its pose, once per stay (`dock.auto_record`).
+  Only a pose that may become an anchor trusted at `dock.sigma_xy`: `LOCALIZED` with sigmas at
+  most `dock.record_max_sigma_xy` and `dock.record_max_sigma_yaw_deg` (0.1 m, 3 deg), and not
+  from the docked pose itself (`dock`: after `site/clear_dock_pose` it would come back) nor
+  carried over (`carried_over`). Otherwise it warns once per stay with the reason; a pose
+  estimate on the pile then records it in the same stay. `localization/record_dock_pose` records
+  explicitly and overwrites the docked pose; it refuses with a reason without a site, away from
+  the pile, while settling, while not localized or uncertain, and while localized from the
+  docked pose itself (cleared or not) or a carried-over pose. A new docked pose ends the stay:
+  the next settled window localizes from it.
+- **Start.** With `assume_start_origin` the first odometry waits for the pile: for `site/status`
+  and the tags file of its site without a deadline, for `charge_state` at most
+  `dock.start_wait_sec`. A robot on or entering its pile is never late: while the word is
+  `charging` (a publisher behind it) the start waits for a settled window, while it is `docking`
+  or `error` (on the S10 also the dock without current) for `charging` or another word. Then,
+  once:
+
+| At start     | The site has a docked pose                    | It has none                                                        |
+| ------------ | --------------------------------------------- | ------------------------------------------------------------------ |
+| on the pile  | localized from it (`dock`)                    | the map starts at the robot (`dock_origin`); `0, 0, 0` is recorded |
+| off the pile | `NONE` until it docks or gets a pose estimate | map = odom (`origin`), as without `dock.enabled`                   |
+
+The map starting at the robot means `map → base_link` = identity, so `map → odom` is the inverse
+of `odom → base_link`, not identity; its source is `dock_origin`, apart from `origin` (map =
+odom), which may be a frame made up wherever the odometry started. Off the pile means another
+word (`idle`, `undocking`, `line_charging`, one outside the Driver Contract), or no word or no
+publisher by `dock.start_wait_sec`. An odometry restart before the start decided keeps the
+decisions on the pile, but never takes map = odom from the new odometry: off the pile without a
+docked pose it stays `NONE`, its status saying that the odometry restarted before the start
+decided. Each fix bumps the localization epoch, so a `record_tags` running across it fails.
+
+**Cable charging.** Only `charging` is the pile. Charging by cable is `line_charging` in the
+[Driver Contract](../../../../docs/guide/Driver-Contract.md) (s10_ros2 reports it for the S10's
+`Charge` 6): away from the pile, like `idle`. A driver that reports a cable as `charging` (s10_ros2
+before `line_charging`) makes a robot on a cable look like one resting on its pile: not
+localized, it takes the docked pose; at a site without one, a start on the cable puts the map
+origin there and records the cable spot as the docked pose (a localized robot records it at its
+first rest); localized within `dock.max_correction_m` of the docked pose, it is pulled onto it.
+With such a driver, charge by cable only while Dharma is stopped or `dock.enabled` is false.
+
+**Carry-over.** In mode `topic` an `odometry/restarted` after a silence of the odometry (a driver
+restart) keeps the pose when the robot was localized and still before the silence (at most
+`dock.carry_max_speed` and `dock.carry_max_turn_deg_s` over its last 0.5 s of odometry) and the
+silence lasted from 0.5 s to `dock.carry_max_gap_sec` (`0`: off): `map → odom` becomes the last
+`map → base_link` before the silence times the inverse of the first `odom → base_link` after
+it, its covariance grown by `dock.carry_sigma_xy` and `dock.carry_sigma_yaw_deg`. The source is
+`carried_over`, a warning is logged, the status says
+`pose carried over an odometry restart (gap 3.2 s): dock to re-anchor`, and the next rest on
+the pile re-anchors it.
+
+- **The restart's own silence.** `odometry/restarted` comes with the first message of the new
+  odometry, so the silence is the one still open (the node resets, waits for the first odometry,
+  at most 5 s, and carries then) or one that ended at most 1 s before. An older silence (a link
+  stall: both of its ends are the old odometry), a second silence within that second, or none (a
+  jump) resets.
+- **Not while the robot's charge task runs.** Not when the driver's `charge_state` was
+  `docking`, `undocking` or `error` before the silence, or is at the restart: the robot's own
+  program may move it while the driver is away.
+- The poses are those of the odometry messages themselves, not TF's: a TF buffer that lags may
+  still hold the old odometry when the new one has begun.
+
+Otherwise the restart resets as before and the status names the reason, for example
+`odometry restarted: localize again (not carried over: moving 0.62 m/s at the restart)`. A
+restart of Dharma alone keeps nothing: the driver gives no odometry session to match yet.
 
 ### Namespace
 
@@ -178,6 +276,16 @@ parameter.
 | `leveling.enabled`, `leveling.imu_topic`                 | `true`, `""`                                 | gravity alignment of odom; empty topic: off (warning)   |
 | `leveling.timeout_sec`                                   | `15`                                         | then the bridge goes up unleveled (warning)             |
 | `scan_match.enabled`, `scan_match.cloud_topic`           | `false`, `""`                                | scan-to-map corrections; empty topic: off (error)       |
+| `dock.enabled`, `dock.charge_state_topic`                | `false`, `charge_state`                      | [on the dock](#on-the-dock); the driver's word          |
+| `dock.settle_sec`, `dock.still_m`, `dock.still_deg`      | `3.0`, `0.02`, `1.0`                         | charging and still this long: resting on the pile       |
+| `dock.sigma_xy`, `dock.sigma_yaw_deg`                    | `0.02`, `1.0`                                | the docked pose as a measurement                        |
+| `dock.warn_m`, `dock.warn_deg`                           | `0.1`, `3`                                   | a larger correction on the pile warns                   |
+| `dock.max_correction_m`, `max_correction_deg`            | `3.0`, `45`                                  | larger and beyond 3 sigma: refused; `0`: no limit       |
+| `dock.auto_record`, `dock.start_wait_sec`                | `true`, `15`                                 | record the first rest; the start waits this long        |
+| `dock.record_max_sigma_xy`, `record_max_sigma_yaw_deg`   | `0.1`, `3.0`                                 | `auto_record` only below                                |
+| `dock.carry_max_gap_sec`, `dock.carry_max_speed`         | `30`, `0.3`                                  | mode `topic`: [carry-over](#on-the-dock); `0`: off      |
+| `dock.carry_max_turn_deg_s`                              | `15`                                         | not carried when turning faster at the restart          |
+| `dock.carry_sigma_xy`, `dock.carry_sigma_yaw_deg`        | `0.1`, `3.0`                                 | added to a carried pose                                 |
 
 The values a product most often overrides, with notes: [config/localization.yaml](config/localization.yaml).
 
@@ -198,9 +306,10 @@ An SE(2) Kalman filter over `map → odom` with a 3×3 covariance:
 - tag noise grows with distance and view angle, and a heading error moves the robot around the
   tag (lever arm), so far tags count little.
 
-`auto_correct` uses the gate; `localization/start`, a pose estimate and `assume_origin` are
-explicit and set `map → odom` directly. A far but consistent tag that the gate rejects (after a
-kidnapping, a wrong 2D Pose Estimate) therefore still relocalizes through `localization/start`.
+`auto_correct` uses the gate; `localization/start`, a pose estimate, `assume_origin` and a rest
+on the charging pile are explicit and set `map → odom` directly. A far but consistent tag that
+the gate rejects (after a kidnapping, a wrong 2D Pose Estimate) therefore still relocalizes
+through `localization/start`.
 
 A correction is published as the previous `map → odom` 1 ms before the new one, so tf2 never
 interpolates a ramp across it: lookups before the correction see the old value, after it the new.

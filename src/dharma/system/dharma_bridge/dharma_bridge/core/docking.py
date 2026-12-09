@@ -1,10 +1,11 @@
-"""docking/status in the app's words: state.docking = {state, message, charging}."""
+"""docking/status in the app's words (state.docking), and the docking commands' parameters."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 from dharma_bridge.core.charge import charge_task
+from dharma_utils.config import param
 
 STATES = ('idle', 'going', 'aligning', 'program', 'docked', 'undocking', 'failed')
 WORDS = {  # DockingStatus state name -> the app's word; a tag docking's phases fold in
@@ -65,3 +66,38 @@ def mark_refusal(view: DockingView | None, charge: str = '') -> str:
 def docking_fields(view: DockingView) -> dict:
     """Return the state.docking object."""
     return {'state': view.state, 'message': view.message, 'charging': view.charging}
+
+
+@dataclass(frozen=True)
+class DockingConfig:
+    """docking.*: docking_node's status, the pose mark_dock stores, the waits of dock_patrol."""
+
+    status_timeout_sec: float = param(
+        3.0,
+        min=0.5,
+        max=60.0,
+        unit='s',
+        live=False,
+        doc='state.docking is left out when docking/status is older',
+    )
+    pose_max_age_sec: float = param(
+        1.0, min=0.05, max=10.0, unit='s', live=False, doc='mark_dock refuses an older map pose'
+    )
+    patrol_settle_sec: float = param(
+        6.0,
+        min=0.0,
+        max=60.0,
+        unit='s',
+        live=False,
+        doc="dock_patrol: off the dock the robot stands this long before the route (the driver's"
+        ' hands-off after its charge task: s10_driver charge_settle_sec, 5 s)',
+    )
+    patrol_wait_sec: float = param(
+        60.0,
+        min=1.0,
+        max=600.0,
+        unit='s',
+        live=False,
+        doc='dock_patrol: a step with no end of its own fails after this (ready to start the'
+        ' route, the route or docking to start, docking/status missing)',
+    )

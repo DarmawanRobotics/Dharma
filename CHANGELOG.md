@@ -31,6 +31,14 @@ versions follow [SemVer](https://semver.org).
   `controller` and the controller's status in the welcome and state, the `set_controller {name}`
   command (refused while a route runs) and the controller plan stream `M_NP_NA_1` (type 7).
   The protective field and the follower's guard check every controller's commands unchanged.
+- A patrol that starts and ends on the dock: dharma_bridge's `dock_patrol` leaves the dock
+  (`docking/undock`, then the robot stands off it 6 s), runs the loaded route, and docks at the
+  site's charging point when the route is done, the whole sequence in the bridge, so a lost link
+  does not strand the robot halfway. It refuses up front with the reason (no charging point, not
+  localized, no route, docking under way, e-stop, REMOTE, ...), ends at once on a STOP (nothing
+  follows it) or on the app's `nav_stop` / `dock_cancel`, keeps `nav_pause` / `nav_resume`
+  working, and reports `dock_patrol: {phase, message, route}` in the state. See
+  docs/guide/Navigation.md (A patrol from the dock) and the dharma_bridge README (Dock patrol).
 - Narrow aisles (Lynx S10 Pro in a mall): dharma_control's protective field takes three
   read-only options, off by default: `field.arc_extension: straight` (the gap beyond a curved
   command's stop runs straight on, not into the side walls), `field.remote_creep_speed` (a REMOTE
@@ -97,6 +105,24 @@ versions follow [SemVer](https://semver.org).
   its route, also one from docking or the planner; the path loader's remember file,
   `commands.loaded_route_file`, names the loaded route). The state carries `site` and, while
   mapping, `mapping` with its scans and area. The guide's Mapping and Sites shows the app's way.
+- Dock localization, for a robot whose own program docks it (the S10's auto-charge;
+  dharma_localization `dock.enabled`, off by default): the robot resting on its charging pile
+  (the driver's `charge_state` `charging`, the odometry still for `dock.settle_sec`) is the
+  site's docked pose, `<site>/dock_pose.json`, kept by site_manager (`site/set_dock_pose`,
+  `site/clear_dock_pose`, in `site/status`). It is recorded the first time the robot rests there
+  localized from a tight, verified estimate (`dock.record_max_sigma_xy`), and every rest
+  localizes or re-anchors the robot from it (source `dock`; a warning above `dock.warn_m`,
+  refused above `dock.max_correction_m` unless the pose was carried over). With
+  `assume_start_origin` a start on the pile localizes from it, or starts the map there
+  (`dock_origin`) and records `0, 0, 0` when the site has none; a start away from the pile at a
+  site with one stays `NONE` until it docks or gets a pose estimate. A short driver restart
+  keeps the pose (`carried_over`, `dock.carry_max_gap_sec`). Charging by cable is the Driver
+  Contract's new `charge_state` `line_charging`, never the pile (s10_ros2 reports it; an older
+  s10_ros2 reports a cable as `charging`: see the Driver Contract). New: dharma_interfaces
+  `SetDockPose` and the docked pose in `SiteStatus`; `localization/record_dock_pose`;
+  dharma_bridge `record_dock_pose`, `clear_dock_pose`, the localization words `Dock`,
+  `Dock origin` and `Carried over`, and `loc_msg`, localization's message. The guides'
+  Localization (On the dock) and Mapping and Sites (The docked pose) say how.
 - dharma_utils: `SENSOR_LATEST`, a best-effort QoS that keeps only the newest sample;
   `run(..., events=True)`, rclpy's events executor where rclpy has it (Jazzy; Foxy and Humble
   keep the single-threaded executor), overridden for every node of a process by

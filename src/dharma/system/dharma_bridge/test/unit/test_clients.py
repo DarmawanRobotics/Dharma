@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+from dharma_bridge.core.patrol import DockPatrol
 from dharma_bridge.utils.clients import Chain, Clients, Step
+from dharma_bridge.utils.patrol import DockPatrols
 
 
 class Future:
@@ -113,3 +115,33 @@ def test_chain_tells_whether_a_call_went_out():
     assert not Chain(Clients(node), [Step(object, 'a', None)], 1, 0).sent
     optional = Step(object, 'a', None, required=False)
     assert Chain(Clients(node), [optional, Step(object, 'b', None)], 1, 0).sent
+
+
+def test_a_cut_chain_makes_no_further_call():
+    node = Node()
+    steps = [Step(object, 'a', None), Step(object, 'b', None), Step(object, 'c', None)]
+    chain = Chain(Clients(node), steps, 1, 0)
+    chain.cut()  # a in flight: its answer ends the chain
+    answer(node, 'a', True, 'path set')
+    assert chain.poll(0.1)[:2] == (True, 'path set') and 'b' not in node.clients
+    chain.cut()  # after the end: nothing changes
+    assert chain.poll(0.2)[:2] == (True, 'path set')
+
+
+def test_an_ended_dock_patrol_makes_no_further_call():
+    node = Node()
+    node.log = SimpleNamespace(info=lambda *_, **__: None, warning=lambda *_, **__: None)
+    patrols = DockPatrols.__new__(DockPatrols)  # its calls only: no session, no ROS
+    patrols._node, patrols._clients, patrols._calls, patrols._logged = node, Clients(node), [], ()
+    patrols._cfg, patrols._timeout = SimpleNamespace(patrol_wait_sec=5), 1
+    patrols._remember_file = ''  # no route remembered
+    routes = SimpleNamespace(waypoints=[], loaded=('', ''))
+    patrols._commands = SimpleNamespace(routes=routes, sites=SimpleNamespace(site='yard'))
+    patrol = patrols.patrol = DockPatrol(1.0, 60.0, '', False, 0.0)  # off the dock: the route
+    patrols._send(patrol, 0.0)
+    assert list(node.clients) == ['navigation/set_path']
+    patrol.estop()  # a STOP while the route is given: no resume, no start
+    answer(node, 'navigation/set_path')
+    patrols._tick(0.1)
+    assert list(node.clients) == ['navigation/set_path', 'navigation/stop']  # set: undone
+    assert (patrol.phase, patrol.answer) == ('failed', (False, 'e-stop engaged'))
