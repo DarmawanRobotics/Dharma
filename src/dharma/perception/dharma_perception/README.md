@@ -163,27 +163,39 @@ With `filter.level_source: tf` (the default) the roll and pitch of each cloud co
    the cloud stamp, not the node's clock: how late the node reads a cloud does not tilt its
    points. On the S10 Pro a cloud is read 0.13 to 0.2 s after its stamp (first point, 0.1 s
    scan, 2.4 MB through DDS); measured against the clock, FAST-LIO a little late (its newest
-   pose 0.1 s before the cloud) blocked every sector.
+   pose 0.1 s before the cloud) blocked every sector. With an obstacle memory on
+   (`memory.enabled`, `depth.memory_sec`) that transform must also be at most
+   `filter.tilt_max_age` old by the node's clock, as before: the memory places the cloud's
+   points with its pose, and a pose 0.2 s before the cloud puts them 0.3 m off at 1.5 m/s.
 2. **The robot's IMU**, when no transform is that near: odometry late, restarting or missing.
    The IMU is `robot.odometry.imu`, else the first of `robot.sensors.imus`, read from its
    `robot.sensors.imu.<name>.topic`. The sample stamped nearest the cloud levels it, so its
    stamp must lie within `filter.tilt_max_age` of the cloud's: the IMU and the LiDAR on one
-   clock, as FAST-LIO needs them anyway. Its orientation must be the IMU's attitude in a z-up,
-   gravity-aligned frame (REP 145): a quaternion of unit norm, `orientation_covariance[0]` not
-   -1 (no orientation), tilted less than 30 degrees. It is turned into `robot.frames.base` by
-   the URDF's `base <- IMU` (the robot file's `frame`, else the header's) and its yaw is left
-   out. odom is levelled the same way at the odometry start (dharma_localization's bridge: the
-   IMU's gravity, roll and pitch only), so both sources agree up to the odometry's roll/pitch
-   drift since. Such a cloud has no odom pose: `memory.enabled` or a depth camera with
+   clock, as FAST-LIO needs them anyway. It is turned into `robot.frames.base` by the URDF's
+   `base <- IMU` (the robot file's `frame`, else the header's) and its yaw is left out. odom is
+   levelled with the same IMU at the odometry start, but from the accelerometer's gravity while
+   standing still (dharma_localization's bridge), not from the orientation: both agree up to the
+   odometry's roll/pitch drift since and the orientation's own error. An attitude that leans on
+   the accelerometer is off by atan(a/g) while the robot speeds up or brakes (5.8 degrees at
+   1 m/s²). Such a cloud has no odom pose: `memory.enabled` or a depth camera with
    `depth.memory_sec` keep the IMU out (a memory left empty would show the near field free), so
-   those robots stay BLOCKED without odometry.
+   those robots stay BLOCKED without odometry. The orientation must be the IMU's attitude in a
+   z-up, gravity-aligned frame (REP 145), else the cloud is BLOCKED as before:
+   - a quaternion of unit norm, `orientation_covariance[0]` not -1 (no orientation);
+   - not the message default (0, 0, 0, 1): a driver without orientation sends it
+     (livox_ros_driver2's `/livox/imu`), and it would level any body as flat;
+   - tilted less than 30 degrees;
+   - within 10 degrees of the accelerometer's gravity, low-passed over 1 s (the gait, braking
+     and turns average out; unchecked during the first second and without
+     `linear_acceleration`).
 3. **Neither**: every sector BLOCKED, `no roll/pitch of the base (odom -> base TF)`.
 
 The IMU is read on a node and thread of their own (`<node>_imu`, rclpy's EventsExecutor where it
 exists; `DHARMA_EVENTS_EXECUTOR=0`: the plain one), so its 200 Hz never wake the executor of the
-clouds and of TF (on an x86 PC 1.5 % of a core at 200 Hz). A change of source is logged (at most
-every 5 s each way) with the TF error, the IMU's reason and the roll and pitch in degrees; the
-start log names the sources (`level='TF, IMU /s10/imu'`, or `TF only` with the reason).
+clouds and of TF (on an x86 PC 1.5 % of a core at 200 Hz). A change of source is logged with the
+TF error, the IMU's reason and the roll and pitch in degrees, at most every 5 s: a change inside
+those 5 s waits for their end, so the last line always names the current source. The start log
+names the sources (`level='TF, IMU /s10/imu'`, or `TF only` with the reason).
 `filter.imu_fallback: false` levels with TF only, as before.
 
 ## Depth camera

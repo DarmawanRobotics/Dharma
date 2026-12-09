@@ -163,11 +163,12 @@ versions follow [SemVer](https://semver.org).
 - lidar_sector_node levels with the robot's IMU when the odometry's odom -> base is late,
   restarting or missing, instead of blocking every sector: the IMU of the robot profile
   (`robot.odometry.imu`, else the first of `robot.sensors.imus`), its sample stamped nearest
-  the cloud, turned into the base by the URDF's mount, yaw left out. TF still comes first; with
-  neither, or with an obstacle memory on (a cloud leveled by the IMU has no odom pose), the
-  scans are BLOCKED as before. New parameter `filter.imu_fallback` (true). On the S10 Pro the
-  safety scan stays usable while FAST-LIO restarts or falls 0.5 s behind. dharma_perception's
-  README, Leveling.
+  the cloud, turned into the base by the URDF's mount, yaw left out. An IMU without orientation
+  (livox_ros_driver2's `/livox/imu` sends the message default (0, 0, 0, 1)) or one that
+  disagrees with its accelerometer is not used. TF still comes first; with neither, or with an
+  obstacle memory on (a cloud leveled by the IMU has no odom pose), the scans are BLOCKED as
+  before. New parameter `filter.imu_fallback` (true). On the S10 Pro the safety scan stays
+  usable while FAST-LIO restarts or falls 0.5 s behind. dharma_perception's README, Leveling.
 
 ### Changed
 
@@ -258,7 +259,9 @@ versions follow [SemVer](https://semver.org).
   whenever FAST-LIO's pose came a little late, even with the S10 Pro standing still. The newest
   odom -> base was aged against the node's clock, which already holds the 0.13 to 0.2 s the
   S10's cloud takes to be read; it is aged against the cloud stamp now
-  (`filter.tilt_max_age`: how far the transform may lie from the cloud).
+  (`filter.tilt_max_age`: how far the transform may lie from the cloud). With an obstacle memory
+  on it must also be that fresh by the clock, as before (the memory places the points with its
+  pose).
 
 ## [0.4.0] - 2026-12-08
 

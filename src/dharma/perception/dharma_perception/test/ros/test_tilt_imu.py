@@ -14,7 +14,7 @@ from sensor_msgs.msg import Imu
 
 from dharma_interfaces.msg import SectorScan
 from dharma_perception.lidar_sector_node import LidarSectorNode
-from dharma_utils.math import make_transform, quat_from_rpy
+from dharma_utils.math import make_transform, quat_from_rpy, quat_to_matrix
 from dharma_utils.ros import DharmaNode, compat
 from dharma_utils.ros.time import to_stamp
 from dharma_utils.testing import Collector, Spinner, wait_for
@@ -64,6 +64,7 @@ class ImuRig:
         self.safety = Collector(self.helper, SectorScan, 'perception/safety_scan')
         self.imu_pub = self.helper.create_publisher(Imu, '/test/imu', 10)
         self.imu_on = True
+        self.quat = quat_from_rpy(0.0, PITCH, 1.2)  # any heading: the yaw is left out
         self.helper.every(0.01, self._imu)
         executor = SingleThreadedExecutor()
         executor.add_node(self.node)
@@ -77,8 +78,9 @@ class ImuRig:
         msg = Imu()
         msg.header.frame_id = 'imu_link'
         msg.header.stamp = self.helper.get_clock().now().to_msg()
-        o = msg.orientation
-        o.x, o.y, o.z, o.w = quat_from_rpy(0.0, PITCH, 1.2)  # any heading: the yaw is left out
+        o, a = msg.orientation, msg.linear_acceleration
+        o.x, o.y, o.z, o.w = self.quat
+        a.x, a.y, a.z = (9.81 * quat_to_matrix(self.quat)[2]).tolist()  # standing: gravity, up
         self.imu_pub.publish(msg)
 
     def now(self) -> float:
@@ -146,6 +148,28 @@ def test_without_tf_and_imu_the_scan_blocks(rig):
     wait_for(lambda: False, 0.4)  # the newest IMU sample 0.4 s before the next cloud
     assert blocked(rig.scan(rig.now()))
     assert rig.node.leveling.source == ''
+
+
+def test_an_imu_without_orientation_does_not_level(rig):
+    """livox_ros_driver2's IMU: orientation (0, 0, 0, 1), the message default, is no level base."""
+    rig.quat = (0.0, 0.0, 0.0, 1.0)
+    wait_for(lambda: False, 0.2)  # only default orientations near the next cloud
+    assert blocked(rig.scan(rig.now() - 0.05))
+    assert rig.node.leveling.source == ''
+
+
+def test_with_the_obstacle_memory_odometry_must_be_fresh_by_the_clock():
+    """memory.enabled places the cloud with its odom pose: TF 0.3 s old BLOCKS, as before."""
+    r = ImuRig(**{'memory.enabled': True})
+    try:
+        stamp = r.now() - 0.2
+        odom_base = make_transform((1.0, 2.0, BASE_HEIGHT), quat_from_rpy(0.0, PITCH, 0.5))
+        r.helper.tf_out.send(odom_base, 'odom', 'base_link', to_stamp(stamp - 0.1))
+        assert wait_for(lambda: r.node.tf.lookup('odom', 'base_link') is not None, 5.0)
+        assert blocked(r.scan(stamp))
+        assert 'memory.enabled places the cloud' in r.node.leveling.tf_error
+    finally:
+        r.close()
 
 
 def test_with_the_obstacle_memory_the_imu_does_not_level():

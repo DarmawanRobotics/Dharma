@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import threading
+import time
 
 from rclpy.node import Node
 from sensor_msgs.msg import Imu
 
 from dharma_perception.core.config import PerceptionConfig
 from dharma_perception.core.tilt import (
+    NO_ESTIMATE,
     ImuSample,
     Level,
     Leveler,
+    SourceLog,
     described_imu,
     needs_pose,
     roll_pitch_deg,
@@ -21,7 +24,7 @@ from dharma_utils.config import ConfigError
 from dharma_utils.ros import SENSOR, compat
 from dharma_utils.ros.time import to_sec, to_stamp
 
-SOURCE_LOG_SEC = 5.0  # a source change is logged at most this often (per kind of change)
+SOURCE_LOG_SEC = 5.0  # a source change is logged at most this often (the current one at its end)
 STOP_SEC = 1.0  # the IMU thread's time to stop
 
 
@@ -74,7 +77,8 @@ class TiltSource:
         self.config = config
         self.topic, self.frame, self.why_off = self._imu(node, config)
         self.leveler = Leveler(config.filter.tilt_max_age, imu=bool(self.topic))
-        self.source: str | None = None  # the source last logged
+        self.pose_for = needs_pose(config)  # the memory that places each cloud with its pose
+        self.logged = SourceLog(SOURCE_LOG_SEC)
         self.tf_error = ''  # why odom -> base did not level the last cloud
         self.listener = ImuListener(node, self.topic, self.on_imu) if self.topic else None
 
@@ -99,6 +103,11 @@ class TiltSource:
             return '', '', f'robot.sensors.imu.{name}: {error}'
         return compat.resolve_topic_name(node, imu.topic), imu.frame, ''
 
+    @property
+    def source(self) -> str | None:
+        """Return the leveling source logged last ('tf', 'imu', '': none; None: no cloud yet)."""
+        return self.logged.source
+
     def describe(self) -> str:
         """Return the leveling sources, for the start log."""
         if self.config.filter.level_source != 'tf':
@@ -107,12 +116,14 @@ class TiltSource:
 
     def on_imu(self, msg: Imu):
         """Keep one IMU orientation with its header stamp (the cloud's clock, as FAST-LIO's)."""
-        o = msg.orientation
+        o, a = msg.orientation, msg.linear_acceleration
+        no_accel = msg.linear_acceleration_covariance[0] == NO_ESTIMATE
         sample = ImuSample(
             to_sec(msg.header.stamp),
             (o.x, o.y, o.z, o.w),
             float(msg.orientation_covariance[0]),
             msg.header.frame_id,
+            None if no_accel else (a.x, a.y, a.z),
         )
         self.leveler.add(sample)
 
@@ -142,7 +153,14 @@ class TiltSource:
         if result is None:
             self.tf_error = tf.error
             return None
-        self.tf_error = tf_gap(result.stamp, stamp, self.config.filter.tilt_max_age)
+        max_age = self.config.filter.tilt_max_age
+        self.tf_error = tf_gap(result.stamp, stamp, max_age)
+        if not self.tf_error and self.pose_for and result.age > max_age:
+            # the memory places the cloud's points with this pose: no older than before (clock)
+            self.tf_error = (
+                f'odom -> base {result.age:.2f} s old (filter.tilt_max_age {max_age:g}: '
+                f'{self.pose_for} places the cloud with it)'
+            )
         return None if self.tf_error else result.matrix
 
     def _mount(self):
@@ -153,19 +171,16 @@ class TiltSource:
 
     def _log(self, level: Level):
         """Log the leveling source when it changes (only with an IMU to fall back on)."""
-        if not self.topic or level.source == self.source:
+        if not self.topic or not self.logged.changed(level.source, time.monotonic()):
             return
-        self.source = level.source
         log, error = self.node.log, self.tf_error
         if level.source == 'imu':
             roll, pitch = roll_pitch_deg(level.tilt)
             log.warning('odom -> base TF unusable: leveling with the IMU', imu=self.topic,
-                        tf=error, roll_deg=roll, pitch_deg=pitch,
-                        throttle=SOURCE_LOG_SEC)  # fmt: skip
+                        tf=error, roll_deg=roll, pitch_deg=pitch)  # fmt: skip
         elif level.source == 'tf':
             roll, pitch = roll_pitch_deg(level.tilt)
-            log.info('leveling with odom -> base TF', roll_deg=roll, pitch_deg=pitch,
-                     throttle=SOURCE_LOG_SEC)  # fmt: skip
+            log.info('leveling with odom -> base TF', roll_deg=roll, pitch_deg=pitch)
         else:
             log.warning('no roll/pitch: odom -> base TF and the IMU unusable',
-                        tf=error, imu=level.reason, throttle=SOURCE_LOG_SEC)  # fmt: skip
+                        tf=error, imu=level.reason)  # fmt: skip

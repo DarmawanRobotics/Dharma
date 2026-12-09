@@ -16,20 +16,21 @@ follow [SemVer](https://semver.org).
   (grid_mapper_node still reads them while mapping, localization_node with
   `scan_match.enabled`). A message the node cannot read gives no preview.
 - lidar_sector_node levels a cloud with the robot's IMU when odom -> base has no transform
-  within `filter.tilt_max_age` of it (odometry late, restarting or missing), instead of
-  blocking every sector. The IMU is the robot profile's (`robot.odometry.imu`, else the first
-  of `robot.sensors.imus`); the sample stamped nearest the cloud gives the roll and pitch of
-  `robot.frames.base` through the URDF's IMU mount, its yaw left out, as the odometry bridge
-  levels odom. An IMU without orientation (`orientation_covariance[0]` -1), not z-up, or not
-  within `filter.tilt_max_age` of the cloud (another clock) is not used, and with neither
-  source the scans stay BLOCKED as before. A cloud leveled by the IMU has no odom pose, so
-  `memory.enabled` or a depth camera's `depth.memory_sec` keep the IMU out. The IMU is read on
-  a node and thread of its own (`lidar_sector_node_imu`, the EventsExecutor where rclpy has
-  it): its 200 Hz never wake the executor of the clouds and TF. New parameter
-  `filter.imu_fallback` (true; false: TF only). A change of source is logged with the reason
-  and the roll and pitch. On the S10 Pro (`/s10/imu`, a real attitude: roll and pitch within
-  0.15 degrees of the accelerometer's gravity) the scans stay usable while FAST-LIO restarts
-  or falls 0.5 s behind.
+  within `filter.tilt_max_age` of it (odometry late, restarting or missing), instead of blocking
+  every sector. The IMU is the robot profile's (`robot.odometry.imu`, else the first of
+  `robot.sensors.imus`); the sample stamped nearest the cloud gives the roll and pitch of
+  `robot.frames.base` through the URDF's IMU mount, its yaw left out. An IMU without orientation
+  (`orientation_covariance[0]` -1, or the message default (0, 0, 0, 1) that livox_ros_driver2's
+  `/livox/imu` always sends), not z-up, more than 10 degrees from its accelerometer's gravity
+  low-passed over 1 s, or not within `filter.tilt_max_age` of the cloud (another clock) is not
+  used, and with neither source the scans stay BLOCKED as before. A cloud leveled by the IMU has
+  no odom pose, so `memory.enabled` or a depth camera's `depth.memory_sec` keep the IMU out. The
+  IMU is read on a node and thread of its own (`lidar_sector_node_imu`, the EventsExecutor where
+  rclpy has it): its 200 Hz never wake the executor of the clouds and TF. New parameter
+  `filter.imu_fallback` (true; false: TF only). A change of source is logged with the reason and
+  the roll and pitch, at most every 5 s, the current source last. On the S10 Pro (`/s10/imu`, a
+  real attitude: roll and pitch within 0.15 degrees of the accelerometer's gravity) the scans
+  stay usable while FAST-LIO restarts or falls 0.5 s behind.
 
 ### Changed
 
@@ -58,7 +59,10 @@ follow [SemVer](https://semver.org).
   DDS). That left the odometry 0.1 to 0.17 s of the S10's `filter.tilt_max_age` 0.3, and none
   to 0.07 s of the default 0.2. It is aged against the cloud stamp now: `filter.tilt_max_age`
   is how far the transform may lie from the cloud. Measured on the S10: a block came with a
-  0.3 s gap in FAST-LIO's `camera_init -> body`, its newest pose 0.1 s before the cloud.
+  0.3 s gap in FAST-LIO's `camera_init -> body`, its newest pose 0.1 s before the cloud. With
+  an obstacle memory on (`memory.enabled`, `depth.memory_sec`) the transform must also be at
+  most `filter.tilt_max_age` old by the clock, as before: the memory places the cloud's points
+  with its pose.
 
 ## [0.4.0] - 2026-12-08
 
