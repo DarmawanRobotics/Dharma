@@ -253,7 +253,11 @@ runs, `ffmpeg` decodes the camera's H.264 and encodes JPEGs, niced (10), on the 
 bridge may use: lower `video.jpeg_max_fps` or `video.jpeg_width` where the CPU is short. A
 bridge pinned to one core (`taskset`) would share it with `ffmpeg`: `video.ffmpeg_cpus` sets
 `ffmpeg`'s CPUs instead (the S10 Pro: `[0, 1, 2, 3]`, the RK3588's A55 cores); a CPU the computer
-does not have is logged at start. The bridge seals and sends a camera frame one segment at a
+does not have is logged at start. Pin the running bridge (`taskset -apc <cpus> <pid>`, every
+thread), not its start: a `taskset` with a file capability (the S10 Pro's: `cap_sys_nice=ep`) runs
+in secure-execution mode, its loader removes `LD_LIBRARY_PATH` from the environment, and a ROS
+program started by `taskset -c <cpus> <command>` does not find its libraries. The bridge seals
+and sends a camera frame one segment at a
 time, so a STOP waits for one segment, not for the whole frame. A lidar scan
 reads only the points it may keep (four candidates per point sent) from the cloud's buffer,
 without copying it. While the bridge subscribes, rclpy still takes and converts every cloud,
