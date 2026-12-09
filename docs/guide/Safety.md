@@ -119,12 +119,12 @@ A scan that says nothing is never read as free:
   without data gives zero
   ([dharma_control](../../src/dharma/navigation/dharma_control/README.md#pipeline)).
   REMOTE: the fastest point of the body is capped at a creep
-  speed (`field.remote_degraded_speed`, 0.15 m/s), and a sector without fresh data counts as
-  blocked (with `field.in_remote`, the default). The robot translates only toward the sectors it
-  sees, and it turns in place only while no corner of the body swings into such a sector. With
-  one of several LiDARs dead, it creeps toward the side the others cover; a stale or fully blind
-  scan allows no motion at all, so an operator cannot drive a robot that sees nothing until
-  perception sees again;
+  speed (`field.remote_degraded_speed`, 0.15 m/s); obstacles in the sectors it sees still limit
+  it (with `field.in_remote`), sectors without data do not: a blind or stale scan slows REMOTE
+  and never freezes it, because the operator watches the robot (owner, 2026-12-09). With
+  `field.remote_unseen_hold: true` a sector without fresh data counts as blocked instead: the
+  robot translates only toward the sectors it sees, turns in place only while no corner of the
+  body swings into such a sector, and does not move at all on a stale or fully blind scan;
 - REMOTE obstacle avoidance is a per-robot switch: `field.in_remote` of `control_mux_node`
   (default true, set in the robot's `stack.yaml`, changeable while the mux runs). Set
   it to false only on robots without rear coverage, which could otherwise not back up or turn in

@@ -86,7 +86,8 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   the mux is armed and drives).
 - **Envelope.** `|vx| <= max_vx`, `|vy| <= max_vy` (0 for `diff` kinematics), `|wz| <= max_wz`
   from `robot.limits`; x and y are scaled together (same heading). Any non-finite axis makes the
-  command zero. With `use_health_limit`, every axis is scaled by `health/status` `speed_scale`.
+  command zero. With `use_health_limit`, every axis is scaled by `health/status` `speed_scale`,
+  in AUTO only unless `health_in_remote` (owner: the operator drives whatever health says).
   No health status yet, or none for `health_timeout_sec` (the health monitor died), scales by
   `health_stale_scale` (0: stop) and never above the last requested scale; the mux logs a
   warning and `control/status` reports the limit in `speed_scale`, also while standing still.
@@ -155,13 +156,12 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   follower turns only in place at the corners of the route (owner decision 2026-12-07, option
   b), so the side that leads its translation stays the front and the field lets the route
   finish (dharma_navigation, `test_blind_with_mux.py`). REMOTE: the fastest point of the body is
-  capped at `field.remote_degraded_speed`, and with `field.in_remote` a sector without fresh data counts
-  as blocked: the robot translates only toward sectors it sees, and it turns in place only
-  while no corner of the body swings into such a sector (the yaw rate is limited as if an
-  obstacle filled the ring the turning body sweeps there). With one of two LiDARs silent it
-  creeps toward the side the other one covers and does not turn when a corner would swing
-  into the silent side; with a fully blind or a stale scan it does not move at all. With
-  `field.in_remote: false` REMOTE is only capped.
+  capped at `field.remote_degraded_speed`; obstacles in the sectors it sees still limit it (with
+  `field.in_remote`), sectors without data do not: a blind or stale scan slows REMOTE, it never
+  freezes it (owner, 2026-12-09). With `field.remote_unseen_hold: true` a sector without fresh
+  data counts as blocked (S9): the robot translates only toward sectors it sees, it turns in
+  place only while no corner of the body swings into such a sector, and with a fully blind or
+  a stale scan it does not move at all. With `field.in_remote: false` REMOTE is only capped.
 - **REMOTE obstacle avoidance switch.** `field.in_remote` is the per-robot switch for robots
   without rear coverage, and it can be changed while the mux runs
   (`ros2 param set /control_mux_node field.in_remote false`). Off, REMOTE ignores the safety
@@ -243,6 +243,7 @@ lists them too (`console.py`, entry point `dharma.console`).
 | `rearm_neutral_count`, `neutral_eps`                                                 | 3, 0.01                 | re-arm after a release                                                                                                                                                                                        |
 | `use_hw_estop`, `hw_estop_timeout_sec`                                               | false, 0.5 s            | engage when `control/hw_estop` is silent (from start with `use_hw_estop`, else once heard)                                                                                                                    |
 | `use_health_limit`, `health_timeout_sec`, `health_stale_scale`                       | false, 3 s, 0           | health speed scale; without fresh health: `health_stale_scale` (0: stop)                                                                                                                                      |
+| `health_in_remote`                                                                   | false                   | the health speed scale limits REMOTE too                                                                                                                                                                      |
 | `status_hz`                                                                          | 2                       | `control/status` period                                                                                                                                                                                       |
 | `field.in_remote`                                                                    | true                    | REMOTE obstacle avoidance; changeable while running                                                                                                                                                           |
 | `field.margin`, `field.remote_margin`                                                | 0.15, 0.10 m            | gap kept to obstacles                                                                                                                                                                                         |
@@ -254,6 +255,7 @@ lists them too (`console.py`, entry point `dharma.console`).
 | `field.steer_straight`                                                               | false                   | a steering command (it moves more than it turns) is checked along its arc only, not as a turn in place; when the turn does not fit but the lane straight on is clear it drives straight on (narrow corridors) |
 | `field.min_speed`, `field.min_yaw_rate`                                              | 0.02 m/s, 0.05 rad/s    | slower allowed motion stops                                                                                                                                                                                   |
 | `field.remote_degraded_speed`                                                        | 0.15 m/s                | REMOTE with a stale or blind scan                                                                                                                                                                             |
+| `field.remote_unseen_hold`                                                           | false                   | REMOTE never moves toward sectors without data (S9)                                                                                                                                                           |
 | `field.scan_timeout_sec`, `field.scan_max_age_sec`, `field.scan_clock_tolerance_sec` | 0.5, 0.5, 0.1 s         | scan freshness                                                                                                                                                                                                |
 | `blind.turn_margin_m`                                                                | 0.10 m                  | AUTO with sectors without data: how far a turn may swing the body into them                                                                                                                                   |
 | `robot.*`                                                                            | product robot profile   | footprint, `limits` (max_vx, max_vy, max_wz, max_decel, max_yaw_accel, reaction_time), kinematics, `frames.base`, `driver.cmd_vel_type`                                                                       |

@@ -104,8 +104,8 @@ late, or a TF edge is late:
       rules: ["sensor:/livox/lidar=0.5", "sensor:/Odometry=0.5", "tf:*=0.5"]
 ```
 
-The control mux applies it with `use_health_limit: true`; a health status older than
-`health_timeout_sec` is ignored. Health is a diagnostic aid, not a safety function: the
+The control mux applies it with `use_health_limit: true`, to AUTO only unless
+`health_in_remote: true`; a health status older than `health_timeout_sec` is ignored. Health is a diagnostic aid, not a safety function: the
 protective field and the e-stop never depend on it.
 
 ## Configure

@@ -68,7 +68,7 @@ def test_avoidance_off_ignores_the_scan_in_remote_only(make_rig):
 
 
 def test_avoidance_off_ignores_blind_sectors_but_keeps_the_creep_cap(make_rig):
-    rig = make_rig()
+    rig = make_rig(**{'field.remote_unseen_hold': True})  # S9: on, unseen sectors hold
     rig.ranges = [4.0 if abs(i + 0.5 - N / 2) < N * 100 / 360 else math.nan for i in range(N)]
     time.sleep(0.3)  # the rear LiDAR is silent: a robot without rear coverage
     pub = remote(rig)

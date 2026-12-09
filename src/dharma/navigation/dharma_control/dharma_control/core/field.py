@@ -161,7 +161,7 @@ class ProtectiveField:
         return math.copysign(allowed, wz)
 
     def _degraded(self, cmd: Command, view: ScanView, remote: bool) -> FieldResult:
-        """STALE or BLIND: AUTO moves only away from sectors without data; REMOTE creeps."""
+        """STALE or BLIND: AUTO moves only away from sectors without data; REMOTE goes slower."""
         state = FieldState.STALE if view.state is ScanState.STALE else FieldState.BLIND
         if not remote:
             if state is FieldState.STALE or sees_nothing(view):
@@ -175,10 +175,11 @@ class ProtectiveField:
             if state is FieldState.BLIND:
                 creep = self.creep_speed(True)
                 out = self.apply(out, view.points, self.config.remote_margin, creep)
-            if _toward_unseen(out, view):
-                out = Command(0.0, 0.0, out.wz)
-            unseen = _unseen_ring(self.footprint, view)
-            out = Command(out.vx, out.vy, self._rotation(out.wz, unseen))
+            if self.config.remote_unseen_hold:  # S9: no data counts as an obstacle at the body
+                if _toward_unseen(out, view):
+                    out = Command(0.0, 0.0, out.wz)
+                unseen = _unseen_ring(self.footprint, view)
+                out = Command(out.vx, out.vy, self._rotation(out.wz, unseen))
         return FieldResult(out, state, 0.0, speed_ratio(cmd, out))
 
 
