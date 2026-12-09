@@ -178,10 +178,10 @@ class FieldConfig:
     remote_degraded_speed: float = param(
         0.15,
         min=0.0,
-        max=1.0,
+        max=10.0,
         unit='m/s',
         live=False,
-        doc='REMOTE with a stale or blind scan: fastest point of the body',
+        doc='REMOTE with a stale or blind scan: fastest point of the body (above it: no cap)',
     )
     remote_unseen_hold: bool = param(
         False,
