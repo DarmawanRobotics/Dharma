@@ -76,8 +76,9 @@ class SiteManager(Node):
         self.status = self.create_publisher(SiteStatus, '/site/status', LATCHED)
         self.create_service(SetDockPose, '/site/set_dock_pose', self.on_set)
 
-    def publish(self, site: str = 'lab', pose: Pose2D | None = None):
-        msg = SiteStatus(site=site, sites=[site] if site else [])
+    def publish(self, site: str = 'lab', pose: Pose2D | None = None, **held):
+        """Publish site/status; held: what holds its frame (has_map, routes, tags, ...)."""
+        msg = SiteStatus(site=site, sites=[site] if site else [], **held)
         if pose is not None:
             msg.has_dock_pose = True
             msg.dock_x, msg.dock_y, msg.dock_yaw = pose.x, pose.y, pose.yaw
@@ -108,13 +109,14 @@ def parameters(tmp_path, params: dict) -> list:
 class Rig:
     """localization_node next to the driver, the site manager and a probe, spinning."""
 
-    def __init__(self, tmp_path, name: str, word='charging', site='lab', pose=None, **params):
+    def __init__(self, tmp_path, name: str, word='charging', site='lab', pose=None, held=None,
+                 **params):  # fmt: skip
         compat.init()
         self.driver, self.site = Driver(f'{name}_driver'), SiteManager(f'{name}_site')
         if word:
             self.driver.say(word)
         if site is not None:
-            self.site.publish(site, pose)
+            self.site.publish(site, pose, **(held or {}))
         self.node = LocalizationNode(parameter_overrides=parameters(tmp_path, params))
         self.records = Records()
         self.node.log.sinks.append(self.records)

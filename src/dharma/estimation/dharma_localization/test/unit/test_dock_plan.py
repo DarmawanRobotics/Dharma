@@ -10,6 +10,7 @@ from dharma_localization.core.config import DockConfig
 from dharma_localization.core.dock import DockView, Facts, Pile
 from dharma_localization.core.dock_plan import (
     Start,
+    framed,
     not_docked,
     plan_fix,
     plan_start,
@@ -69,6 +70,20 @@ def test_the_start_table():
     assert start(facts(word='line_charging', pose=DOCKED)) == away
     assert start(facts(word='idle', site='', tags=''), elapsed=15.0) == (Start.ODOM_ORIGIN, '')
     assert 'lab has a docked pose' in not_docked('lab')
+
+
+def test_the_pile_is_the_origin_only_of_a_new_site():
+    """A site mapped from its start point (a map, a route) and started on a pile: map = odom."""
+    held = 'a map, 1 route'
+    message = framed('lab', held)
+    assert start(facts(view=DockView('lab', None, held)), settled=True) == (Start.FRAMED, message)
+    assert message.startswith('map = odom: lab has a map, 1 route but no docked pose, so the pile')
+    assert start(facts(view=DockView('lab', DOCKED, held)), settled=True) == (Start.DOCK, '')
+    assert start(facts(view=DockView('lab', None, '')), settled=True) == (Start.PILE_ORIGIN, '')
+    idle = facts(word='idle', view=DockView('lab', None, held))
+    assert start(idle) == (Start.ODOM_ORIGIN, '')  # not charging: its start point, as before
+    settling = (Start.WAIT, 'starting: settling on the dock (1.0 s)')
+    assert start(facts(view=DockView('lab', None, held)), elapsed=15.0) == settling
 
 
 @pytest.mark.parametrize('pose', [None, DOCKED])

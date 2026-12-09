@@ -17,7 +17,8 @@ class Start(Enum):
 
     WAIT = 'wait'
     DOCK = 'dock'  # resting on the pile: the docked pose
-    PILE_ORIGIN = 'pile_origin'  # resting on the pile, no docked pose: the map starts here
+    PILE_ORIGIN = 'pile_origin'  # resting on the pile of a new site: the map starts here
+    FRAMED = 'framed'  # resting on the pile, no docked pose, a frame held: map = odom
     NONE = 'none'  # away from the pile of a site with a docked pose: not localized
     ODOM_ORIGIN = 'odom_origin'  # away from the pile, no docked pose: map = odom (as before)
 
@@ -50,17 +51,38 @@ def not_docked(site: str) -> str:
     )
 
 
+def framed(site: str, frame: str) -> str:
+    """Return the status of a start on the pile of a site whose frame is held, no docked pose."""
+    return (
+        f'map = odom: {site} has {frame} but no docked pose, so the pile is not its origin '
+        'and is not recorded: set a pose estimate, or assume_origin if map = odom is its frame'
+    )
+
+
+def origin_message(site: str, record: bool) -> str:
+    """Return the status of a map that starts on the pile."""
+    if not site:
+        return 'map origin on the dock (no site loaded)'
+    if record:
+        return f'map origin on the dock ({site} had no docked pose: recording 0, 0, 0)'
+    return f'map origin on the dock ({site} has no docked pose)'
+
+
 def plan_start(elapsed: float, wait_sec: float, facts: Facts, settled: bool, left: float,
                topic: str) -> StartPlan:  # fmt: skip
     """Decide the start: wait, the docked pose, the map at the pile or at odom, or none."""
     wait = waiting(facts, elapsed >= wait_sec, settled, left, topic)
     if wait:
         return StartPlan(Start.WAIT, wait)
-    pose = facts.pose
+    pose, view = facts.pose, facts.view
+    if settled and pose is not None:
+        return StartPlan(Start.DOCK)
+    if settled and view.frame:  # its frame was made elsewhere: the pile is not its origin
+        return StartPlan(Start.FRAMED, framed(view.site, view.frame))
     if settled:
-        return StartPlan(Start.PILE_ORIGIN if pose is None else Start.DOCK)
+        return StartPlan(Start.PILE_ORIGIN)
     if pose is not None:
-        return StartPlan(Start.NONE, not_docked(facts.view.site))
+        return StartPlan(Start.NONE, not_docked(view.site))
     return StartPlan(Start.ODOM_ORIGIN)
 
 
