@@ -81,7 +81,7 @@ def test_started_on_the_pile_with_a_docked_pose_takes_it(rig):
 def test_started_on_the_pile_without_one_the_map_starts_there(rig):
     r = rig()
     assert wait_for(lambda: r.site.requests, 5.0)
-    assert r.site.requests == [('lab', 0.0, 0.0, 0.0)] and r.source() == 'origin'
+    assert r.site.requests == [('lab', 0.0, 0.0, 0.0)] and r.source() == 'dock_origin'
     assert r.at(Pose2D())  # map->base = identity: map->odom = inverse(odom->base)
     origin = 'map origin on the dock (lab had no docked pose: recording 0, 0, 0)'
     assert wait_for(lambda: r.message() == origin, 3.0)
@@ -150,6 +150,16 @@ def test_after_a_restart_the_start_still_takes_the_pile(rig):
     restart_odometry(r)
     r.driver.say('charging')  # the pile is physical: the new odometry is fine for it
     assert wait_for(lambda: r.site.requests, 3.0) and r.at(Pose2D())
+
+
+def test_charging_by_cable_is_away_from_the_pile(rig):
+    """line_charging (s10_ros2 with Charge 6 of its own): decided at once, nothing recorded."""
+    r = rig(word='line_charging')
+    assert r.wait_source('origin') and r.at(ODOM)  # map = odom, as off the pile
+    assert stays(lambda: not r.site.requests, 1.0)
+    assert not r.records.find('charge_state not in the Driver Contract')
+    reply = r.trigger('/localization/record_dock_pose')
+    assert not reply.success and reply.message == 'not on the dock: charge_state is line_charging'
 
 
 def test_started_without_site_status_waits(rig):
@@ -230,6 +240,16 @@ def test_a_far_dock_is_refused_until_a_reset(rig):
     assert 'reset to localize on the dock' in r.message()
     assert r.trigger('/localization/reset').success
     assert wait_for(lambda: r.at(DOCKED) and r.source() == 'dock', 5.0)
+
+
+def test_a_refusal_leaves_the_status_with_its_stay(rig):
+    r = rig(pose=DOCKED)
+    assert r.wait_source('dock')
+    leave_and_return(r, 5.0)
+    assert wait_for(lambda: r.message().startswith('resting on a dock 5.00 m'), 5.0)
+    r.driver.say('idle')  # off the pile: the refusal no longer describes the robot
+    assert wait_for(lambda: r.message() == 'localized from dock', 3.0)
+    assert r.source() == 'dock' and r.base().distance(DOCKED) == pytest.approx(5.0)
 
 
 def test_only_the_site_of_the_tags_file_applies(rig, tmp_path):

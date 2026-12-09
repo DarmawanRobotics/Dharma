@@ -131,13 +131,13 @@ The node never commands motion.
   localized when it moves the robot at most `dock.max_correction_m` and `dock.max_correction_deg`
   (or 3 sigma of the current estimate, when larger; `0`: no limit). Above `dock.warn_m` or
   `dock.warn_deg` it warns. A larger correction is refused, once per stay, with an error and a
-  status message (another dock? a cable reported as charging?): a pose estimate, or
-  `localization/reset` on the pile, localizes again. A pose carried over an odometry restart
-  (source `carried_over`) is not verified (the robot may have been moved while the driver was
-  down), so a settled rest re-anchors it however far, with the warning and its size. A pose
-  estimate, `localization/start` or `assume_origin` while `charge_state` is `charging` holds
-  until it is no longer `charging` (the robot left the pile), whatever the odometry does
-  meanwhile.
+  status message (another dock? a cable reported as charging?) that goes when the stay ends: a
+  pose estimate, or `localization/reset` on the pile, localizes again. A pose carried over an
+  odometry restart (source `carried_over`) is not verified (the robot may have been moved while
+  the driver was down), so a settled rest re-anchors it however far, with the warning and its
+  size. A pose estimate, `localization/start` or `assume_origin` while `charge_state` is
+  `charging` holds until it is no longer `charging` (the robot left the pile), whatever the
+  odometry does meanwhile.
 - **Record.** The first time the robot rests on its pile localized at a site without a docked
   pose, the node asks `site/set_dock_pose` to store its pose, once per stay (`dock.auto_record`).
   Only a pose that may become an anchor trusted at `dock.sigma_xy`: `LOCALIZED` with sigmas at
@@ -156,18 +156,28 @@ The node never commands motion.
   or `error` (on the S10 also the dock without current) for `charging` or another word. Then,
   once:
 
-| At start     | The site has a docked pose                    | It has none                                                   |
-| ------------ | --------------------------------------------- | ------------------------------------------------------------- |
-| on the pile  | localized from it (`dock`)                    | the map starts at the robot (`origin`); `0, 0, 0` is recorded |
-| off the pile | `NONE` until it docks or gets a pose estimate | map = odom (`origin`), as without `dock.enabled`              |
+| At start     | The site has a docked pose                    | It has none                                                        |
+| ------------ | --------------------------------------------- | ------------------------------------------------------------------ |
+| on the pile  | localized from it (`dock`)                    | the map starts at the robot (`dock_origin`); `0, 0, 0` is recorded |
+| off the pile | `NONE` until it docks or gets a pose estimate | map = odom (`origin`), as without `dock.enabled`                   |
 
 The map starting at the robot means `map → base_link` = identity, so `map → odom` is the inverse
-of `odom → base_link`, not identity. Off the pile means another word (`idle`, `undocking`,
-`line_charging`, one outside the Driver Contract), or no word or no publisher by
-`dock.start_wait_sec`. An odometry restart before the start decided keeps the decisions on the
-pile, but never takes map = odom from the new odometry: off the pile without a docked pose it
-stays `NONE` (`not localized: the odometry restarted before the start decided ...`). Each fix
-bumps the localization epoch, so a `record_tags` running across it fails.
+of `odom → base_link`, not identity; its source is `dock_origin`, apart from `origin` (map =
+odom), which may be a frame made up wherever the odometry started. Off the pile means another
+word (`idle`, `undocking`, `line_charging`, one outside the Driver Contract), or no word or no
+publisher by `dock.start_wait_sec`. An odometry restart before the start decided keeps the
+decisions on the pile, but never takes map = odom from the new odometry: off the pile without a
+docked pose it stays `NONE`, its status saying that the odometry restarted before the start
+decided. Each fix bumps the localization epoch, so a `record_tags` running across it fails.
+
+**Cable charging.** Only `charging` is the pile. Charging by cable is `line_charging` in the
+[Driver Contract](../../../../docs/guide/Driver-Contract.md) (s10_ros2 reports it for the S10's
+`Charge` 6): away from the pile, like `idle`. A driver that reports a cable as `charging` (s10_ros2
+before `line_charging`) makes a robot on a cable look like one resting on its pile: not
+localized, it takes the docked pose; at a site without one, a start on the cable puts the map
+origin there and records the cable spot as the docked pose (a localized robot records it at its
+first rest); localized within `dock.max_correction_m` of the docked pose, it is pulled onto it.
+With such a driver, charge by cable only while Dharma is stopped or `dock.enabled` is false.
 
 **Carry-over.** In mode `topic` an `odometry/restarted` after a silence of the odometry (a driver
 restart) keeps the pose when the robot was localized and still before the silence (at most

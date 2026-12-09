@@ -65,6 +65,8 @@ def test_the_start_table():
     for late in (facts(word=None, heard=False, pose=DOCKED), facts(alive=False, pose=DOCKED)):
         assert start(late, elapsed=15.0) == away  # no word, no publisher
     assert start(facts(word='undocking')) == (Start.ODOM_ORIGIN, '')  # leaving: map = odom
+    assert start(facts(word='line_charging')) == (Start.ODOM_ORIGIN, '')  # a cable: off the pile
+    assert start(facts(word='line_charging', pose=DOCKED)) == away
     assert start(facts(word='idle', site='', tags=''), elapsed=15.0) == (Start.ODOM_ORIGIN, '')
     assert 'lab has a docked pose' in not_docked('lab')
 

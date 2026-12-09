@@ -35,6 +35,8 @@ def test_charge_state_words_are_the_driver_contracts():
     assert charge_word(' Charging\n') == 'charging'
     assert charge_word('IDLE') == 'idle'
     assert charge_word('full') is None and charge_word('') is None
+    assert charge_word('line_charging') == 'line_charging'  # a cable: a word, not the pile
+    assert facts(word='line_charging').off_pile() == 'charge_state is line_charging'
 
 
 def test_a_window_settles_once_after_settle_sec():
@@ -46,7 +48,7 @@ def test_a_window_settles_once_after_settle_sec():
     assert run(pile, (1.5, 9.0)) == [Step(), Step()]  # one edge per window
 
 
-@pytest.mark.parametrize('word', ['idle', 'docking', 'undocking', 'error', None])
+@pytest.mark.parametrize('word', ['idle', 'docking', 'line_charging', 'undocking', 'error', None])
 def test_another_word_or_none_is_not_the_pile(word):
     pile = Pile()
     assert not any(s.settled for s in run(pile, (0.0, 2.0, 4.0), facts(word=word)))

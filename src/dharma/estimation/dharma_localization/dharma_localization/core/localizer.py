@@ -120,10 +120,11 @@ class Localizer:
         return self.localize(Measurement(odom_base, cov, now, 'origin'), odom_base, now)
 
     def origin_at_robot(self, odom_base: Pose2D, now: float, message: str = '') -> Samples:
-        """Start the map at the robot: map->base = identity, map->odom = inverse(odom->base)."""
+        """Start the map at the robot on its pile: map->base = identity (source dock_origin)."""
         self.estimator.odom_base = odom_base
         cov = np.diag(floor_variances(self.estimator.config))
-        return self.localize(Measurement(Pose2D(), cov, now, 'origin'), odom_base, now, message)
+        origin = Measurement(Pose2D(), cov, now, 'dock_origin')  # not 'origin': map = odom
+        return self.localize(origin, odom_base, now, message)
 
     def carry_over(
         self, measurement: Measurement, odom_first: Pose2D, now: float, message: str = ''

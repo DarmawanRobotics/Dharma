@@ -52,6 +52,7 @@ class DockInput:
         self.pile = Pile()
         self.pending: float | None = None  # first odometry of a start that waits for the pile
         self.restarted = False  # the odometry restarted while the start waited: no map = odom
+        self.refused: tuple | None = None  # (the status before a refused fix, the refusal)
         self.carry = CarryOver() if node.robot.odometry.mode == 'topic' else None
         node.create_subscription(String, topic, self.on_word, LATCHED, callback_group=group)
         node.create_subscription(SiteStatus, 'site/status', self.on_site, LATCHED,
@@ -98,6 +99,7 @@ class DockInput:
             step = self.pile.step(now, facts, odom_base, cfg)
             if step.ended:
                 node.log.info('dock: left the pile', reason=step.ended)
+                self.unrefuse()
             if step.first:
                 node.log.info('dock: resting on the pile', site=facts.site)
             if self.pending is not None:
@@ -187,7 +189,8 @@ class DockInput:
                   'correction_deg': round(plan.correction_deg, 1)}  # fmt: skip
         if not plan.apply:
             ep.refused = True
-            node.localizer.message = plan.refusal(facts.site)
+            self.refused = (node.localizer.message, plan.refusal(facts.site))
+            node.localizer.message = self.refused[1]
             node.log.error('dock: correction refused', **fields, limit_m=round(plan.limit_m, 3),
                            limit_deg=round(plan.limit_deg, 1), site=facts.site)  # fmt: skip
             node.publish_status()
@@ -210,6 +213,14 @@ class DockInput:
                            y=round(pose.y, 3), yaw_deg=round(math.degrees(pose.yaw), 1),
                            **fields, was=was)  # fmt: skip
         node.publish_status()
+
+    def unrefuse(self):
+        """Drop the status of a refused fix once its stay ended: the message before it is back."""
+        refused, self.refused = self.refused, None
+        loc = self.node.localizer
+        if refused is not None and loc.message == refused[1]:
+            loc.message = refused[0]
+            self.node.publish_status()
 
     # ---------------------------------------------------------------- explicit
 

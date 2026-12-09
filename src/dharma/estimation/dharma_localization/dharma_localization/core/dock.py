@@ -10,8 +10,8 @@ from dharma_localization.core.config import DockConfig
 from dharma_utils.io import expand
 from dharma_utils.math import Pose2D
 
-WORDS = ('idle', 'docking', 'charging', 'undocking', 'error')  # the Driver Contract's charge_state
-CHARGING = 'charging'
+WORDS = ('idle', 'docking', 'charging', 'line_charging', 'undocking', 'error')  # Driver Contract
+CHARGING = 'charging'  # on the pile; line_charging is a cable, never the pile
 STALE_PAUSE_SEC = 1.0  # odometry stale this long pauses a stay on the pile; longer ends it
 
 

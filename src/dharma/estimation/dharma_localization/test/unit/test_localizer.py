@@ -246,7 +246,7 @@ def test_the_map_starts_at_the_robot_on_the_pile():
     assert loc.estimator.map_odom.to_array() == pytest.approx(odom_base.inverse().to_array())
     assert samples[-1][0] == loc.estimator.map_odom and loc.epoch == epoch + 1
     status = loc.status(2.0)
-    assert status.source == 'origin' and status.state is State.LOCALIZED
+    assert status.source == 'dock_origin' and status.state is State.LOCALIZED  # not map = odom
     assert status.message == 'map origin on the dock (lab: 0, 0, 0)'
     assert status.sigma_xy == pytest.approx(EstimatorConfig().min_sigma_xy)
 

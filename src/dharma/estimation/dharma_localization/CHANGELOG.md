@@ -10,17 +10,17 @@ follow [SemVer](https://semver.org).
 - Localization on the charging pile (`dock.*`, off by default): with `dock.enabled` the robot
   resting on its pile is the site's docked pose (`<site>/dock_pose.json`, kept by
   site_manager_node). The node reads the driver's `charge_state` (`dock.charge_state_topic`) and
-  `site/status`; the robot rests on the pile while the word is `charging`, a publisher is behind
-  it and the odometry is fresh and still for `dock.settle_sec` (`dock.still_m`,
-  `dock.still_deg`); an odometry silence of up to 1 s pauses the settle window without ending
-  the stay, a longer one ends it. Each settled window localizes explicitly from the docked pose
-  (source `dock`), always while `NONE` and while localized within `dock.max_correction_m` and
-  `dock.max_correction_deg` (or 3 sigma; a `carried_over` pose however far); a larger correction
-  is refused once per stay with an error and a status message, one above `dock.warn_m` or
-  `dock.warn_deg` warns. The docked pose applies only while `site/status` names the site of the
-  active tags file. A pose estimate, `localization/start` or `assume_origin` while
-  `charge_state` is `charging` holds until it is no longer `charging`; `localization/reset` on
-  the pile localizes from it again.
+  `site/status`; the robot rests on the pile while the word is `charging` (never
+  `line_charging`, a cable), a publisher is behind it and the odometry is fresh and still for
+  `dock.settle_sec` (`dock.still_m`, `dock.still_deg`); an odometry silence of up to 1 s pauses
+  the settle window without ending the stay, a longer one ends it. Each settled window localizes
+  explicitly from the docked pose (source `dock`), always while `NONE` and while localized
+  within `dock.max_correction_m` and `dock.max_correction_deg` (or 3 sigma; a `carried_over`
+  pose however far); a larger correction is refused once per stay with an error and a status
+  message (until the stay ends), one above `dock.warn_m` or `dock.warn_deg` warns. The docked
+  pose applies only while `site/status` names the site of the active tags file. A pose
+  estimate, `localization/start` or `assume_origin` while `charge_state` is `charging` holds
+  until it is no longer `charging`; `localization/reset` on the pile localizes from it again.
 - The docked pose is recorded through `site/set_dock_pose` the first time the robot rests on its
   pile localized at a site without one (`dock.auto_record`; sigmas at most
   `dock.record_max_sigma_xy` and `dock.record_max_sigma_yaw_deg`, never from the docked pose
@@ -47,8 +47,9 @@ follow [SemVer](https://semver.org).
   charge task moves it). The carry reads the odometry messages, not TF. Any other restart resets
   as before, its status naming why the pose was not carried over.
 - `Localizer.localize` takes the status message; `Localizer.origin_at_robot` starts the map at
-  the robot and `Localizer.carry_over` keeps it over an odometry restart. `DockSource`
-  (`core/sources`) turns the docked pose into a measurement.
+  the robot (source `dock_origin`, not `origin`: map = odom) and `Localizer.carry_over` keeps it
+  over an odometry restart. `DockSource` (`core/sources`) turns the docked pose into a
+  measurement.
 
 ### Changed
 
