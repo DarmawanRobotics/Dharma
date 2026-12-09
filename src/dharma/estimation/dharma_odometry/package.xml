@@ -21,8 +21,8 @@
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
   <!-- No estimator dependency: an estimator is optional and only described by its method
-       descriptor (config/methods/). method:=fast_lio needs fast_lio (with livox_ros_driver2)
-       built from source by the product that chooses it -->
+       descriptor (config/methods/). method:=fast_lio needs fast_lio built from source by the
+       product that chooses it (with livox_ros_driver2 for a Livox LiDAR only) -->
 
   <test_depend>python3-pytest</test_depend>
   <test_depend>ros2launch</test_depend>

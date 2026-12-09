@@ -87,13 +87,17 @@ class ProtectiveField:
     ) -> Command:
         """Limit translation, rotation and their combination for obstacle points (robot frame)."""
         vx, vy = self._translation(cmd, points, margin, creep)
-        out = Command(vx, vy, self._rotation(cmd.wz, points))
+        steering = self._steering(cmd)
+        # a steering command's turn is checked along its arc below, not as a turn in place
+        out = Command(vx, vy, cmd.wz if steering else self._rotation(cmd.wz, points))
         lim = self.limits
         person = self.config.human_speed * (lim.reaction_time + self.arc.braking_time(out))
         person *= person_share(out.speed, creep)
         scale = self.arc.scale(out, points, margin + person, self.config.yaw_margin)
         if scale >= 1.0:
             return out
+        if steering and vx == cmd.vx and vy == cmd.vy:
+            return Command(vx, vy, 0.0)  # the turn does not fit, the lane straight on is clear
         out = out.scaled(scale)
         vx, vy, wz = out.vx, out.vy, out.wz
         if out.speed < self.config.min_speed:
@@ -101,6 +105,12 @@ class ProtectiveField:
         if abs(wz) < self.config.min_yaw_rate:
             wz = 0.0
         return Command(vx, vy, wz)
+
+    def _steering(self, cmd: Command) -> bool:
+        """Return True for a steering command under steer_straight: it moves more than it turns."""
+        if not self.config.steer_straight or cmd.speed < self.config.min_speed:
+            return False
+        return abs(cmd.wz) * self.footprint.circumscribed_radius <= cmd.speed
 
     def capped(self, cmd: Command, speed: float) -> Command:
         """Scale the command so no point of the footprint moves faster than speed (m/s)."""
