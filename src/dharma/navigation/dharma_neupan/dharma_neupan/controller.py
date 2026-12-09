@@ -1,0 +1,199 @@
+"""NeuPAN as a Dharma path controller: route, pose and scan points in, (vx, vy, wz) out."""
+
+# NeuPAN (Han et al., T-RO 2025, GPL-3.0, installed separately) solves a model predictive control
+# problem with one collision constraint per obstacle point, the distances coming from a small
+# network (DUNE) trained for the robot's body. Here it runs as an omni robot: it plans the
+# map-frame velocity, this wrapper turns it into the body frame, caps it to the robot and steers
+# the heading along the route itself (NeuPAN's omni model keeps the heading).
+
+from __future__ import annotations
+
+import math
+import os
+import time
+
+import numpy as np
+
+from dharma_navigation.core.controllers.base import (
+    CONTROLLERS,
+    Command,
+    PathController,
+    TrackRequest,
+)
+from dharma_neupan.config import NeuPANConfig
+from dharma_neupan.geometry import (
+    body_distance,
+    choose_lane,
+    free_lanes,
+    limit_velocity,
+    reachable,
+    route_frame,
+    select_points,
+    to_body,
+    to_world,
+)
+from dharma_neupan.planner import build_planner, checkpoint_path, missing_libraries
+from dharma_utils.math import wrap_angle
+
+LANE_POINTS = 2000  # at most this many points (nearest) decide the lane
+
+
+@CONTROLLERS.register('neupan')
+class NeuPANController(PathController):
+    """Drive the route ahead around the scan points with NeuPAN (omni: vx, vy; wz along it)."""
+
+    Config = NeuPANConfig
+    strafes = True
+    avoids = True
+
+    @classmethod
+    def unavailable(cls) -> str | None:
+        """Return the missing libraries or packaged model, or None."""
+        missing = missing_libraries()
+        if missing:
+            return f'missing Python packages: {", ".join(missing)} (see dharma_neupan README)'
+        if not os.path.isfile(checkpoint_path('')):
+            return f'no DUNE model {checkpoint_path("")}'
+        return None
+
+    def __init__(self, config=None, limits=None):
+        super().__init__(config, limits)
+        lim, cfg = self.limits, self.config
+        if lim.max_vy <= 0.0:
+            raise ValueError('neupan drives an omni robot: robot.kinematics must be omni')
+        self.body = (lim.front, lim.rear, lim.half_width)
+        self.avoids = cfg.own_avoidance  # the tracker reads it from the instance
+        self.planner = build_planner(cfg, lim)
+        self.clock, self.solved_at = 0.0, -math.inf
+        self.world_velocity = (0.0, 0.0)
+        self.lane = 0.0  # offset of the initial path beside the route (m, +left)
+        self.status = {'solve_ms': None, 'min_distance': None, 'ok': True}
+        self.solve_times: list[float] = []  # every solve (ms), for benchmarks
+
+    def reset(self):
+        """Forget the plan and the warm start (new route, restart)."""
+        super().reset()
+        self.planner.reset()
+        self.solved_at = -math.inf
+        self.world_velocity = (0.0, 0.0)
+        self.lane = 0.0
+
+    def compute(self, request: TrackRequest) -> Command:
+        """Return the body velocity of NeuPAN's plan and the yaw rate toward the route."""
+        cfg, pose = self.config, request.pose
+        self.clock += max(request.dt, 0.0)
+        route, s = request.route, request.s
+        heading = route.chord_heading(s, min(s + cfg.heading_lookahead, route.length))
+        wz = self.clamp_wz(cfg.kp_yaw * wrap_angle(heading - pose.yaw))
+        if request.speed <= 0.0:  # held by the follower: no translation, the plan kept
+            return Command(0.0, 0.0, wz)
+        if self.clock - self.solved_at >= cfg.solve_period - 1e-6:
+            self.solved_at = self.clock
+            self.world_velocity = self.solve(request)
+        vxw, vyw = no_retreat(*self.world_velocity, heading, cfg.max_reverse_speed)
+        if (vxw, vyw) != self.world_velocity:  # it planned to back off: start it forward again
+            self.forward_start(heading)
+        vx, vy = to_body(vxw, vyw, pose.yaw)
+        lim = self.limits
+        vx, vy = limit_velocity(vx, vy, lim.max_vx, lim.max_vy, request.speed)
+        return Command(vx, vy, wz)
+
+    def forward_start(self, heading: float):
+        """Make NeuPAN's next solve start from standing, facing along the route (warm start)."""
+        plan = getattr(self.planner, 'cur_vel_array', None)
+        if plan is not None:
+            plan[0, :] = 0.0
+            plan[1, :] = heading
+
+    def choose_lane(self, request, world, stations, xy, yaw) -> float:
+        """Return the offset of the initial path: the route, or a lane beside it that is free."""
+        cfg, lim = self.config, self.limits
+        along, lateral = route_frame(world, stations, xy, yaw)
+        s = request.s
+        near = (along >= s - lim.rear - cfg.lane_margin) & (along <= s + cfg.lane_lookahead)
+        free = free_lanes(lateral[near], lim.half_width, cfg.lane_margin, cfg.max_lane_offset)
+        here = request.route.lateral(request.pose, s) - request.offset
+        # beside the body now: a lane behind a wall or another obstacle is out of reach
+        m = cfg.lane_margin
+        side = (along >= s - lim.rear - m) & (along <= s + lim.front + m)
+        free = reachable(free, here, lateral[side], lim.half_width, 0.0)
+        lane = choose_lane(free, self.lane, here)
+        return self.lane if lane is None else lane  # no lane: NeuPAN holds on the last one
+
+    def solve(self, request: TrackRequest) -> tuple[float, float]:
+        """Run NeuPAN once; return the map-frame velocity, zero when it holds or fails."""
+        cfg, pose = self.config, request.pose
+        points = np.asarray(request.obstacles, dtype=float).reshape(-1, 2)
+        if not cfg.unseen and len(request.unseen):  # the points without data come last
+            points = points[: len(points) - len(request.unseen)]
+        near = select_points(points, cfg.range_m, cfg.voxel_m, cfg.dune_max_num, self.body)
+        distance = float(body_distance(near[:1], *self.body)[0]) if len(near) else None
+        world = to_world(near, pose.x, pose.y, pose.yaw).T if len(near) else None
+        state = np.array([[pose.x], [pose.y], [pose.yaw]])
+        start = time.perf_counter()
+        try:
+            stations, xy, yaw = route_samples(request, cfg)
+            if cfg.max_lane_offset > 0.0:  # every point in range, not only DUNE's nearest
+                every = select_points(points, cfg.range_m, cfg.voxel_m, LANE_POINTS, self.body)
+                every = to_world(every, pose.x, pose.y, pose.yaw)
+                self.lane = self.choose_lane(request, every, stations, xy, yaw)
+            self.planner.set_initial_path(initial_path(stations, xy, yaw, self.lane, request.s))
+            self.planner.set_reference_speed(float(request.speed))
+            action, info = self.planner.forward(state, world)
+            vx, vy = float(action[0, 0]), float(action[1, 0])
+            plan = [np.asarray(p).reshape(-1)[:2] for p in info.get('opt_state_list', [])]
+            ok = math.isfinite(vx) and math.isfinite(vy) and not info.get('stop', False)
+        except Exception:  # a failed solve holds the robot; the status says so
+            vx = vy = 0.0
+            plan, ok = [], False
+        ms = (time.perf_counter() - start) * 1000.0
+        self.solve_times.append(ms)
+        if ms > cfg.max_solve_ms:  # its plan is already old: hold
+            ok = False
+        if not ok:
+            vx = vy = 0.0
+        self.planned = np.array(plan, dtype=float) if plan else None
+        self.status = {
+            'solve_ms': round(ms, 1),
+            'min_distance': None if distance is None else round(distance, 3),
+            'ok': ok,
+        }
+        return vx, vy
+
+
+def route_samples(request: TrackRequest, cfg: NeuPANConfig):
+    """Return stations, (offset) points and headings of the route from behind the body ahead."""
+    route, s = request.route, request.s
+    lo = max(0.0, s - 1.0)  # behind: the lane check covers the rear of the body
+    hi = min(route.length, s + max(cfg.path_window, cfg.lane_lookahead))
+    stations = np.unique(np.append(np.arange(lo, hi, cfg.path_spacing), hi))
+    if len(stations) < 2:
+        stations = np.array([max(0.0, hi - cfg.path_spacing), hi])
+    xy = np.array([route.shifted_point(t, request.offset) for t in stations])
+    step = np.diff(xy, axis=0)
+    yaw = np.arctan2(step[:, 1], step[:, 0])
+    yaw = np.append(yaw, yaw[-1])
+    still = np.hypot(step[:, 0], step[:, 1]) < 1e-9  # repeated points: the next heading
+    yaw[:-1][still] = yaw[1:][still]
+    return stations, xy, yaw
+
+
+def no_retreat(vx: float, vy: float, heading: float, max_reverse: float) -> tuple[float, float]:
+    """Return a map-frame velocity whose part backward along heading is at most max_reverse."""
+    # NeuPAN backs away from obstacles it cannot pass (its clearance reward); the follower's
+    # detour and backtrack decide about going back, so it may only ease off a little.
+    c, s = math.cos(heading), math.sin(heading)
+    along = vx * c + vy * s
+    if along >= -max_reverse:
+        return vx, vy
+    cut = along + max_reverse  # negative: the part beyond the allowed backing
+    return vx - cut * c, vy - cut * s
+
+
+def initial_path(stations, xy, yaw, lane: float, s: float | None = None) -> list:
+    """Return NeuPAN's initial path [x, y, theta, gear] from s on, lane metres to the left."""
+    first = 0 if s is None else int(np.searchsorted(stations, s - 1e-9))
+    first = min(first, len(stations) - 2)
+    c, n = np.cos(yaw), np.sin(yaw)
+    x, y = xy[:, 0] - lane * n, xy[:, 1] + lane * c
+    return [np.array([[x[i]], [y[i]], [yaw[i]], [1.0]]) for i in range(first, len(stations))]

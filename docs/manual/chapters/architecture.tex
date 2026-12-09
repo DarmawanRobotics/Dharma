@@ -27,7 +27,8 @@ on the base packages.
     manages sites and routes.
   \item[Navigation.] \pkg{dharma_navigation} plans on the map, loads taught routes, follows
     paths and runs reactive avoidance. Its velocity output is \topic{control/nav_cmd_vel},
-    never the robot's \topic{cmd_vel}.
+    never the robot's \topic{cmd_vel}. The optional \pkg{dharma_neupan} adds the NeuPAN path
+    controller as a plugin.
   \item[Safety] (side layer). \pkg{dharma_control} is the only publisher of \topic{cmd_vel}: it
     arbitrates navigation and operators, applies the envelope and the protective field and
     latches the e-stop. \pkg{dharma_health} watches rates, ages and system resources and

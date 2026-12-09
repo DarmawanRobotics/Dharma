@@ -85,6 +85,7 @@ A product adds a controller or an avoidance policy without forking: subclass `Pa
 or `AvoidancePolicy` (with a `Config` dataclass) and register it under the entry point group
 `dharma.controllers` / `dharma.avoidance` in its `setup.py`; its parameters appear as
 `<name>.*` on the follower (a controller) or on `obstacle_avoidance_node` (a policy).
+[dharma_neupan](../dharma_neupan) adds the controller `neupan` (NeuPAN) this way.
 
 A controller is built with `ControllerLimits`: the robot's `max_vx`, `max_vy` (0 unless it
 strafes), `max_wz`, `max_accel`, `max_decel`, its body (`front`, `rear`, `half_width` of
@@ -775,6 +776,7 @@ Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one folder per pa
 [mapping](../../estimation/dharma_mapping) ·
 **navigation** ·
 [control](../dharma_control) ·
+[neupan](../dharma_neupan) ·
 [health](../../system/dharma_health) ·
 [console](../../system/dharma_console) ·
 [bringup](../../system/dharma_bringup) ·

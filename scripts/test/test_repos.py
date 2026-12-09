@@ -10,7 +10,7 @@ LAYERS = {
     'core': {'dharma_interfaces', 'dharma_utils'},
     'estimation': {'dharma_localization', 'dharma_mapping', 'dharma_odometry'},
     'perception': {'dharma_perception'},
-    'navigation': {'dharma_navigation', 'dharma_control'},
+    'navigation': {'dharma_navigation', 'dharma_control', 'dharma_neupan'},
     'system': {'dharma_bridge', 'dharma_bringup', 'dharma_console', 'dharma_health'},
     'tools': {'dharma_rviz', 'dharma_sim'},
 }

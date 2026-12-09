@@ -1,0 +1,18 @@
+# NeuPAN DUNE training for the DEEP Robotics Lynx S10 Pro footprint (0.84 x 0.46 m, centred)
+robot:
+  kinematics: "omni"
+  length: 0.84
+  width: 0.46
+  name: "s10"
+train:
+  direct_train: true
+  model_name: "s10"
+  data_size: 100000
+  data_range: [-6, -6, 6, 6]
+  batch_size: 128
+  epoch: 1000
+  valid_freq: 100
+  save_freq: 250
+  lr: 1e-4
+  lr_decay: 0.5
+  decay_freq: 400

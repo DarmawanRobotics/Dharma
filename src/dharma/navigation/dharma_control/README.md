@@ -333,6 +333,7 @@ Part of **Dharma**, a robot-agnostic ROS 2 autonomy stack with one folder per pa
 [mapping](../../estimation/dharma_mapping) ·
 [navigation](../dharma_navigation) ·
 **control** ·
+[neupan](../dharma_neupan) ·
 [health](../../system/dharma_health) ·
 [console](../../system/dharma_console) ·
 [bringup](../../system/dharma_bringup) ·
