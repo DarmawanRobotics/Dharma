@@ -372,9 +372,15 @@ always offered: every stack runs the mux.
   reads the four sizes (`GetParameters` at `<commands.mux_node>/get_parameters`), sets the given
   ones (`SetParameters`), writes the four into `commands.tuning_file` (`~/.dharma/tuning.yaml`,
   section `/**/control_mux_node`, the file's other entries kept, written to a temporary file
-  and renamed) and ends with `{"id": 7, "msg": "protective field size set and saved", "data":
-  {"margin": 0.07, "remote_margin": 0.05, "lateral_margin": 0.06, "yaw_margin": 0.15,
-  "saved": true}}`. dharma_bringup reads that file at every start
+  and renamed) and ends with the four sizes in use and `saved`:
+
+  ```text
+  {"id": 7, "msg": "protective field size set and saved",
+   "data": {"margin": 0.07, "remote_margin": 0.05, "lateral_margin": 0.06,
+            "yaw_margin": 0.15, "saved": true}}
+  ```
+
+  dharma_bringup reads that file at every start
   ([dharma_bringup](../dharma_bringup/README.md#tuning-file)), so the sizes stay after the app
   closes and after a restart. A change is logged at WARN by the bridge and by the mux.
 - Not saved (the file cannot be written, or it is broken and is left as it is): the sizes
