@@ -40,6 +40,7 @@ class Gate:
         self.scan = ScanMonitor(robot.frames.base, field)
         self.field = ProtectiveField(robot, field, turn_margin)
         self.ramp = ReleaseRamp(robot.limits, field.release_ramp)
+        self.last = None  # (the command the field saw, REMOTE, monotonic time): the field view
 
     def update_scan(self, scan: ScanData, received: float) -> str:
         """Store a safety scan (monotonic receive time); return its problem or ''."""
@@ -58,6 +59,7 @@ class Gate:
         health = self.health.scale(received_now)
         limited = env.command.scaled(health) if health < 1.0 else env.command
         view = self.view(received_now, now)
+        self.last = (limited, remote, received_now)
         result: FieldResult = self.field.limit(limited, view, remote)
         out, state = self.ramp.limit(result.command, received_now), result.state
         if out != result.command:
