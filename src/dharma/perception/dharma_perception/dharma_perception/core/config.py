@@ -86,10 +86,13 @@ class FilterConfig:
         'tf',
         choices=LEVEL_SOURCES,
         live=False,
-        doc='tf: roll/pitch of base in odom (unknown -> BLOCKED); none: base assumed level',
+        doc='tf: roll/pitch of base in odom, else IMU (unknown -> BLOCKED); none: assumed level',
     )
     tilt_max_age: float = param(
-        0.2, min=0.01, max=5.0, unit='s', live=False, doc='oldest odom->base usable for leveling'
+        0.2, min=0.01, max=5.0, unit='s', live=False, doc='odom->base or IMU this near the cloud'
+    )
+    imu_fallback: bool = param(
+        True, live=False, doc="tf: without odom->base, the robot's IMU levels (memories off)"
     )
     height_min: float = param(
         0.10, min=-1.0, max=3.0, unit='m', live=False, doc='band bottom above the floor'

@@ -11,7 +11,6 @@ from visualization_msgs.msg import MarkerArray
 from dharma_interfaces.msg import SectorScan
 from dharma_perception.core.config import PerceptionConfig
 from dharma_perception.core.depth import DepthCloud, DepthFilter
-from dharma_perception.core.filtering import tilt_rotation
 from dharma_perception.core.pipeline import Frame, ScanResult, SectorPipeline
 from dharma_perception.core.preview import thin
 from dharma_perception.inputs import (
@@ -23,9 +22,9 @@ from dharma_perception.inputs import (
     InputError,
 )
 from dharma_perception.utils.conversions import sector_scan
+from dharma_perception.utils.leveling import TiltSource
 from dharma_perception.utils.markers import scan_markers
 from dharma_utils.config import ConfigError
-from dharma_utils.math import Pose2D
 from dharma_utils.ros import COMMAND, SENSOR, SENSOR_LATEST, DharmaNode, run
 from dharma_utils.ros.pointcloud import CloudError, read_xyz, xyz_cloud
 from dharma_utils.ros.time import to_sec, to_stamp
@@ -73,6 +72,7 @@ class LidarSectorNode(DharmaNode):
                 PointCloud2, self.config.depth.topic, self.on_depth, SENSOR_LATEST
             )
         self.every(WATCHDOG_SEC, self._watchdog, steady=True)
+        self.leveling = TiltSource(self, self.config)  # odom -> base TF, else the robot's IMU
         self.log.info(
             'lidar sectors ready',
             input=self.config.input.type,
@@ -80,7 +80,15 @@ class LidarSectorNode(DharmaNode):
             safety=self.pipeline.safety.num_sectors,
             base=self.base,
             depth=self.config.depth.topic if self.depth is not None else 'off',
+            level=self.leveling.describe(),
         )
+
+    def destroy_node(self):
+        """Stop the IMU's thread, then destroy the node."""
+        leveling = getattr(self, 'leveling', None)  # None: __init__ raised before it
+        if leveling is not None:
+            leveling.close()
+        return super().destroy_node()
 
     def _adapter(self, name: str) -> InputAdapter:
         """Return the input adapter registered under name; raise ConfigError when none is."""
@@ -167,8 +175,7 @@ class LidarSectorNode(DharmaNode):
             return DepthCloud.unusable(f'no TF {self.base} <- {frame_id}')
         tilt = None
         if self.config.filter.level_source == 'tf':
-            odom_base = self._odom_base(to_sec(msg.header.stamp))
-            tilt = None if odom_base is None else tilt_rotation(odom_base)
+            tilt = self.leveling.at(to_sec(msg.header.stamp)).tilt
         cloud = self.depth.process(xyz, mount, tilt, received)  # confirmed in arrival time
         self._log_floor(cloud)
         return cloud
@@ -215,11 +222,9 @@ class LidarSectorNode(DharmaNode):
             )  # fmt: skip
             self._publish(stamp, self.pipeline.blocked(f'no TF {self.base} <- {frame_id}'))
             return
-        odom_base = self._odom_base(stamp)
-        tilt = None if odom_base is None else tilt_rotation(odom_base)
-        pose = None if odom_base is None else Pose2D.from_matrix(odom_base)
+        level = self.leveling.at(stamp)  # odom -> base TF; without it the IMU (no odom pose)
         depth = self._depth_now()
-        frame = Frame(cloud.xyz, mount, stamp, tilt, pose, cloud.rays, cloud.planar)
+        frame = Frame(cloud.xyz, mount, stamp, level.tilt, level.pose, cloud.rays, cloud.planar)
         result = self.pipeline.process(frame, depth)
         if depth is not None and depth.reason and not result.blocked_reason:
             self.log.warning(
@@ -232,14 +237,6 @@ class LidarSectorNode(DharmaNode):
         else:
             self._last_ok = time.monotonic()
         self._publish(stamp, result)
-
-    def _odom_base(self, stamp: float):
-        """Return odom <- base at the cloud stamp (or the latest fresh one), or None."""
-        odom = self.robot.frames.odom
-        result = self.tf.lookup(odom, self.base, to_stamp(stamp))
-        if result is None:
-            result = self.tf.fresh(odom, self.base, self.config.filter.tilt_max_age)
-        return None if result is None else result.matrix
 
     def _watchdog(self):
         """Publish BLOCKED scans while no usable cloud arrives (sensor or driver down)."""

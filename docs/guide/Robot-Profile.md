@@ -217,6 +217,10 @@ wins, and the launch warns naming it):
 | `odometry.params_file`                                  | the estimator's file argument (FAST-LIO `fast_lio_params_file`)                                           |
 | the LiDAR                                               | `lidar_sector_node` `input.type`, its topic, `input.frame`, `memory.lower_fov_deg`                        |
 
+lidar_sector_node reads the IMU of `odometry.imu` (else the first of `sensors.imus`) from the
+description itself: it levels the clouds with it while odom -> base is late, restarting or
+missing (dharma_perception's README, Leveling).
+
 The odometry method is `robot.odometry.method`: empty starts no estimator (as `external`), and a
 robot file that does not set it starts `fast_lio` as before. A set `odometry` argument (or
 `ODOMETRY`) replaces it, with a warning. The estimator's preset,
