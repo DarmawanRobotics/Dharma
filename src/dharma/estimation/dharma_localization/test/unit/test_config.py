@@ -40,6 +40,10 @@ def test_dock_localization_is_off_by_default_and_checked():
     assert (dock.settle_sec, dock.still_m, dock.still_deg) == (3.0, 0.02, 1.0)
     assert (dock.warn_m, dock.max_correction_m, dock.start_wait_sec) == (0.1, 3.0, 15.0)
     assert dock.auto_record and dock.validate() == []
+    tighter = LocalizationConfig().estimator  # auto_record well inside LOCALIZED
+    assert (dock.record_max_sigma_xy, dock.record_max_sigma_yaw_deg) == (0.1, 3.0)
+    assert dock.record_max_sigma_xy < tighter.max_sigma_xy
+    assert dock.record_max_sigma_yaw_deg < tighter.max_sigma_yaw_deg
     assert DockConfig(warn_m=3.0).validate() == ['warn_m must be below max_correction_m']
     assert DockConfig(warn_deg=50.0).validate() == ['warn_deg must be below max_correction_deg']
     assert DockConfig(warn_m=5.0, max_correction_m=0.0).validate() == []  # 0: no limit

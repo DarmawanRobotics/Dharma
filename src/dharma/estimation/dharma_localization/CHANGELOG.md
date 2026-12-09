@@ -15,15 +15,18 @@ follow [SemVer](https://semver.org).
   `dock.still_deg`); an odometry silence of up to 1 s pauses the settle window without ending
   the stay, a longer one ends it. Each settled window localizes explicitly from the docked pose
   (source `dock`), always while `NONE` and while localized within `dock.max_correction_m` and
-  `dock.max_correction_deg` (or 3 sigma); a larger correction is refused once per stay with an
-  error and a status message, one above `dock.warn_m` or `dock.warn_deg` warns. The docked pose
-  applies only while `site/status` names the site of the active tags file. A pose estimate,
-  `localization/start` or `assume_origin` while `charge_state` is `charging` holds until it is no
-  longer `charging`; `localization/reset` on the pile localizes from it again.
+  `dock.max_correction_deg` (or 3 sigma; a `carried_over` pose however far); a larger correction
+  is refused once per stay with an error and a status message, one above `dock.warn_m` or
+  `dock.warn_deg` warns. The docked pose applies only while `site/status` names the site of the
+  active tags file. A pose estimate, `localization/start` or `assume_origin` while
+  `charge_state` is `charging` holds until it is no longer `charging`; `localization/reset` on
+  the pile localizes from it again.
 - The docked pose is recorded through `site/set_dock_pose` the first time the robot rests on its
-  pile localized at a site without one (`dock.auto_record`), and by
-  `localization/record_dock_pose` (refused with a reason away from the pile, while settling, not
-  localized or uncertain, or while localized from the docked pose itself).
+  pile localized at a site without one (`dock.auto_record`; sigmas at most
+  `dock.record_max_sigma_xy` and `dock.record_max_sigma_yaw_deg`, never from the docked pose
+  itself or a carried-over pose), and by `localization/record_dock_pose` (refused with a reason
+  away from the pile, while settling, not localized or uncertain, or while localized from the
+  docked pose itself or a carried-over pose).
 - With `assume_start_origin` and `dock.enabled` the start waits for the pile (`site/status` and
   the site's tags file, then `charge_state` for at most `dock.start_wait_sec`; without a
   deadline for a settled window while `charging`, and while `docking` or `error`): on the pile

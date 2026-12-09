@@ -297,3 +297,30 @@ def test_a_short_stall_on_the_pile_keeps_the_stay_and_a_pose_estimate(rig):
     assert not r.records.find('dock: left the pile') and r.at(estimate, 1e-3)
     reply = r.trigger('/localization/record_dock_pose')
     assert reply.success, reply.message
+
+
+SKIPPED = 'dock: the docked pose is not recorded: set a pose estimate on the pile'
+
+
+def test_a_cleared_docked_pose_is_not_recorded_again(rig):
+    """Cleared as wrong: the robot still localized from it must not write it back."""
+    r = rig(pose=DOCKED)
+    assert r.wait_source('dock')
+    r.site.publish('lab', None)  # site/clear_dock_pose
+    leave_and_return(r)
+    assert wait_for(lambda: r.records.find(SKIPPED), 5.0)
+    assert r.records.find(SKIPPED)[0].fields['reason'] == 'localized from the docked pose itself'
+    assert stays(lambda: not r.site.requests, 1.0)
+    estimate = Pose2D(2.2, 1.0, 0.4)
+    r.estimate(estimate)  # the operator's estimate on the pile: recorded in this stay
+    assert wait_for(lambda: r.site.requests, 3.0)
+    assert Pose2D(*r.site.requests[0][1:]).distance(estimate) < 1e-6
+
+
+def test_a_loose_estimate_is_not_recorded(rig):
+    r = rig(word='idle', dock__record_max_sigma_xy=0.005)  # below the estimator's floor
+    assert r.wait_source('origin')
+    r.driver.say('charging')
+    assert wait_for(lambda: r.records.find(SKIPPED), 5.0)
+    assert r.records.find(SKIPPED)[0].fields['reason'].startswith('sigma 0.01 m')
+    assert stays(lambda: not r.site.requests and len(r.records.find(SKIPPED)) == 1, 1.0)

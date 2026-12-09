@@ -87,6 +87,7 @@ class Episode:
     settled: bool = False  # the current window settled
     refused: bool = False  # a fix was refused: no other try in this stay
     recorded: bool = False  # a record of the docked pose was tried
+    skipped: bool = False  # auto_record could not take the pose (logged once a stay)
     stale_since: float | None = None  # the odometry went stale then: a pause of the window
 
 

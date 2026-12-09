@@ -131,16 +131,24 @@ The node never commands motion.
   localized when it moves the robot at most `dock.max_correction_m` and `dock.max_correction_deg`
   (or 3 sigma of the current estimate, when larger; `0`: no limit). Above `dock.warn_m` or
   `dock.warn_deg` it warns. A larger correction is refused, once per stay, with an error and a
-  status message (cable charging on another spot? another dock?): a pose estimate, or
-  `localization/reset` on the pile, localizes again. A pose estimate, `localization/start` or
-  `assume_origin` while `charge_state` is `charging` holds until it is no longer `charging` (the
-  robot left the pile), whatever the odometry does meanwhile.
-- **Record.** The first time the robot rests on its pile localized (`LOCALIZED`, any source) at
-  a site without a docked pose, the node asks `site/set_dock_pose` to store its pose, once per
-  stay (`dock.auto_record`). `localization/record_dock_pose` records explicitly and overwrites
-  the docked pose; it refuses with a reason without a site, away from the pile, while settling,
-  while not localized or uncertain, and while localized from the docked pose itself. A new
-  docked pose ends the stay: the next settled window localizes from it.
+  status message (another dock? a cable reported as charging?): a pose estimate, or
+  `localization/reset` on the pile, localizes again. A pose carried over an odometry restart
+  (source `carried_over`) is not verified (the robot may have been moved while the driver was
+  down), so a settled rest re-anchors it however far, with the warning and its size. A pose
+  estimate, `localization/start` or `assume_origin` while `charge_state` is `charging` holds
+  until it is no longer `charging` (the robot left the pile), whatever the odometry does
+  meanwhile.
+- **Record.** The first time the robot rests on its pile localized at a site without a docked
+  pose, the node asks `site/set_dock_pose` to store its pose, once per stay (`dock.auto_record`).
+  Only a pose that may become an anchor trusted at `dock.sigma_xy`: `LOCALIZED` with sigmas at
+  most `dock.record_max_sigma_xy` and `dock.record_max_sigma_yaw_deg` (0.1 m, 3 deg), and not
+  from the docked pose itself (`dock`: after `site/clear_dock_pose` it would come back) nor
+  carried over (`carried_over`). Otherwise it warns once per stay with the reason; a pose
+  estimate on the pile then records it in the same stay. `localization/record_dock_pose` records
+  explicitly and overwrites the docked pose; it refuses with a reason without a site, away from
+  the pile, while settling, while not localized or uncertain, and while localized from the
+  docked pose itself (cleared or not) or a carried-over pose. A new docked pose ends the stay:
+  the next settled window localizes from it.
 - **Start.** With `assume_start_origin` the first odometry waits for the pile: for `site/status`
   and the tags file of its site without a deadline, for `charge_state` at most
   `dock.start_wait_sec`. A robot on or entering its pile is never late: while the word is
@@ -264,6 +272,7 @@ parameter.
 | `dock.warn_m`, `dock.warn_deg`                           | `0.1`, `3`                                   | a larger correction on the pile warns                   |
 | `dock.max_correction_m`, `max_correction_deg`            | `3.0`, `45`                                  | larger and beyond 3 sigma: refused; `0`: no limit       |
 | `dock.auto_record`, `dock.start_wait_sec`                | `true`, `15`                                 | record the first rest; the start waits this long        |
+| `dock.record_max_sigma_xy`, `record_max_sigma_yaw_deg`   | `0.1`, `3.0`                                 | `auto_record` only below                                |
 | `dock.carry_max_gap_sec`, `dock.carry_max_speed`         | `30`, `0.3`                                  | mode `topic`: [carry-over](#on-the-dock); `0`: off      |
 | `dock.carry_max_turn_deg_s`                              | `15`                                         | not carried when turning faster at the restart          |
 | `dock.carry_sigma_xy`, `dock.carry_sigma_yaw_deg`        | `0.1`, `3.0`                                 | added to a carried pose                                 |

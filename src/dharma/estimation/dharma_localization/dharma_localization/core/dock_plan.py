@@ -30,6 +30,11 @@ class StartPlan:
     message: str = ''
 
 
+CIRCULAR = {  # sources that never become the docked pose: they come from it, or are unverified
+    'dock': 'localized from the docked pose itself',
+    'carried_over': 'localized from a pose carried over an odometry restart',
+}
+UNVERIFIED = 'carried_over'  # a settled rest re-anchors it without the correction limits
 ON_OR_ENTERING = ('docking', 'error')  # on or entering the pile, maybe (S10 error: no current)
 RESTARTED_START = (
     'not localized: the odometry restarted before the start decided (map = odom only from the '
@@ -105,22 +110,22 @@ class FixPlan:
         """Return the status message of a refused fix."""
         return (
             f'resting on a dock {self.correction_m:.2f} m / {self.correction_deg:.1f} deg from '
-            f"{site}'s docked pose: not re-anchored (cable charging? another dock?): "
-            'set a pose estimate, or reset to localize on the dock'
+            f"{site}'s docked pose: not re-anchored (another dock? a cable reported as "
+            'charging?): set a pose estimate, or reset to localize on the dock'
         )
 
 
 def plan_fix(pose: Pose2D, believed: Pose2D | None, sigma_xy: float, sigma_yaw: float,
-             cfg: DockConfig) -> FixPlan:  # fmt: skip
-    """Plan the fix of a settled window: always while NONE, else within the limits (or 3 sigma)."""
+             cfg: DockConfig, source: str = '') -> FixPlan:  # fmt: skip
+    """Plan the fix of a settled window: always while NONE or carried over, else within limits."""
     if believed is None:
         return FixPlan(True)
     correction_m = pose.distance(believed)
     correction_deg = math.degrees(abs(angle_diff(pose.yaw, believed.yaw)))
     limit_m, limit_deg = math.inf, math.inf
-    if cfg.max_correction_m > 0.0:
+    if cfg.max_correction_m > 0.0 and source != UNVERIFIED:
         limit_m = max(cfg.max_correction_m, 3.0 * sigma_xy)
-    if cfg.max_correction_deg > 0.0:
+    if cfg.max_correction_deg > 0.0 and source != UNVERIFIED:
         limit_deg = max(cfg.max_correction_deg, 3.0 * math.degrees(sigma_yaw))
     apply = correction_m <= limit_m and correction_deg <= limit_deg
     large = correction_m > cfg.warn_m or correction_deg > cfg.warn_deg
@@ -141,6 +146,20 @@ def should_record(facts: Facts, ep: Episode | None, state: State, cfg: DockConfi
     )
 
 
+def unrecordable(source: str, sigmas: tuple, cfg: DockConfig) -> str:
+    """Return why auto_record may not take the pose ('' : it may): its source, its sigmas."""
+    sigma_xy, sigma_deg = sigmas[0], math.degrees(sigmas[1])
+    if source in CIRCULAR:
+        return CIRCULAR[source]
+    if sigma_xy > cfg.record_max_sigma_xy or sigma_deg > cfg.record_max_sigma_yaw_deg:
+        return (
+            f'sigma {sigma_xy:.2f} m, {sigma_deg:.1f} deg: above dock.record_max_sigma_xy '
+            f'({cfg.record_max_sigma_xy:.2f} m) or dock.record_max_sigma_yaw_deg '
+            f'({cfg.record_max_sigma_yaw_deg:.1f} deg)'
+        )
+    return ''
+
+
 def record_refusal(facts: Facts, settled: bool, left: float, state: State, source: str,
                    sigmas: tuple, busy: bool) -> str:  # fmt: skip
     """Return why localization/record_dock_pose cannot record now ('' : it can)."""
@@ -157,8 +176,8 @@ def record_refusal(facts: Facts, settled: bool, left: float, state: State, sourc
         (state is State.NONE, 'not localized'),
         (state is State.UNCERTAIN, f'localization uncertain ({uncertain}): localize first'),
         (
-            source == 'dock' and view.pose is not None,
-            'localized from the docked pose itself: set a pose estimate or show a tag first',
+            source in CIRCULAR,
+            f'{CIRCULAR.get(source)}: set a pose estimate or show a tag first',
         ),
         (busy, 'a docked pose is being recorded'),
     )

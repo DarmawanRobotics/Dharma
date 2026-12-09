@@ -16,6 +16,7 @@ from dharma_localization.core.dock_plan import (
     plan_start,
     record_refusal,
     should_record,
+    unrecordable,
 )
 from dharma_localization.core.sources import DockSource
 from dharma_localization.utils.dock_record import DockRecorder
@@ -114,9 +115,20 @@ class DockInput:
                 if waited is not None:
                     self.carried(waited, now, True)
             if should_record(facts, self.pile.episode, est.state, cfg) and not self.recorder.busy:
-                self.pile.episode.recorded = True  # one try per stay
-                self.recorder.send(facts.site, est.base_pose(), 'auto', now)
+                self.record(facts.site, now)
             self.recorder.tick(now)
+
+    def record(self, site: str, now: float):
+        """Record the pose as the docked pose (auto_record), unless its source or sigma forbid."""
+        node, ep, est = self.node, self.pile.episode, self.node.localizer.estimator
+        why = unrecordable(est.source, (est.sigma_xy, est.sigma_yaw), node.config.value.dock)
+        if not why:
+            ep.recorded = True  # one try per stay
+            self.recorder.send(site, est.base_pose(), 'auto', now)
+        elif not ep.skipped:  # a pose estimate on the pile records it in this stay still
+            ep.skipped = True
+            node.log.warning('dock: the docked pose is not recorded: set a pose estimate on the '
+                             'pile', reason=why, site=site)  # fmt: skip
 
     def begin(self, now: float):
         """At the first odometry (assume_start_origin): the start waits for the pile."""
@@ -170,7 +182,7 @@ class DockInput:
         if pose is None or odom_base is None or ep is None or self.pile.overridden or ep.refused:
             return
         est = node.localizer.estimator
-        plan = plan_fix(pose, est.base_pose(), est.sigma_xy, est.sigma_yaw, cfg)
+        plan = plan_fix(pose, est.base_pose(), est.sigma_xy, est.sigma_yaw, cfg, est.source)
         fields = {'correction_m': round(plan.correction_m, 3),
                   'correction_deg': round(plan.correction_deg, 1)}  # fmt: skip
         if not plan.apply:

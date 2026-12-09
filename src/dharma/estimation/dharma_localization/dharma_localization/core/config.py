@@ -201,6 +201,12 @@ class DockConfig:
     auto_record: bool = param(
         True, doc='record the docked pose the first time the robot rests on its pile localized'
     )
+    record_max_sigma_xy: float = param(
+        0.1, min=0.001, max=10.0, unit='m', doc='auto_record only below (position 1-sigma)'
+    )
+    record_max_sigma_yaw_deg: float = param(
+        3.0, min=0.01, max=180.0, unit='deg', doc='auto_record only below (heading 1-sigma)'
+    )
     start_wait_sec: float = param(
         15.0, min=1.0, max=600.0, unit='s', live=False, doc='at start: wait for the pile this long'
     )

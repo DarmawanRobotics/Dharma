@@ -155,3 +155,18 @@ def test_a_lagging_tf_buffer_does_not_carry_the_old_odometry(rig):
     est = r.node.localizer.estimator  # it tracks the new odometry again (TF caught up)
     assert wait_for(lambda: est.odom_base.distance(Pose2D()) < 1e-9, 2.0)
     assert r.base().distance(before) < 0.01, r.base()
+
+
+def test_a_carried_pose_far_off_is_re_anchored_on_the_pile(rig):
+    """Walked back onto the pile while the driver was down: the dock fixes it, however far."""
+    r = localized_off_the_pile(rig)
+    away(r, 5.0)  # 5 m from the pile when the driver restarts
+    restart_driver(r, 1.0)  # meanwhile the vendor's handheld walks it back onto its pile
+    assert r.wait_source('carried_over')
+    r.driver.say('charging')
+    assert r.wait_source('dock') and r.at(DOCKED, 1e-6)
+    assert wait_for(lambda: r.records.find('dock: large correction'), 2.0)  # logged after
+    (warning,) = r.records.find('dock: large correction')
+    assert warning.fields['correction_m'] == pytest.approx(5.0, abs=0.01)
+    assert warning.fields['was'] == 'carried_over'
+    assert not r.records.find('dock: correction refused')

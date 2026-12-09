@@ -15,6 +15,7 @@ from dharma_localization.core.dock_plan import (
     plan_start,
     record_refusal,
     should_record,
+    unrecordable,
 )
 from dharma_localization.core.estimator import State
 from dharma_utils.math import Pose2D
@@ -102,6 +103,16 @@ def test_the_fix_localizes_warns_or_is_refused():
     assert anywhere.apply and math.isinf(anywhere.limit_m) and math.isinf(anywhere.limit_deg)
 
 
+def test_a_carried_over_pose_is_re_anchored_however_far():
+    """Unverified: moved while the driver was down, or a wrong gap; a rest on the pile fixes it."""
+    lost = Pose2D(12.0, -1.0, 1.2 + math.pi)
+    carried = plan_fix(DOCKED, lost, 0.12, math.radians(4.0), CFG, 'carried_over')
+    assert carried.apply and carried.large and carried.correction_m == pytest.approx(9.0)
+    assert math.isinf(carried.limit_m) and math.isinf(carried.limit_deg)
+    for source in ('dock', 'pose_estimate', 'origin', 'dock_origin', 'tag:3'):
+        assert not plan_fix(DOCKED, lost, 0.12, math.radians(4.0), CFG, source).apply
+
+
 def settled_stay(given) -> Pile:
     pile = Pile()
     run(pile, (0.0, 1.0), given)
@@ -148,6 +159,25 @@ def test_record_refusals_come_in_order():
         'localization uncertain (sigma 0.60 m, 2.0 deg): localize first')  # fmt: skip
     circular = 'localized from the docked pose itself: set a pose estimate or show a tag first'
     assert refusal(facts(pose=DOCKED), source='dock') == circular
-    assert refusal(facts(), source='dock') == ''  # the site has no docked pose (cleared)
+    assert refusal(facts(), source='dock') == circular  # cleared: it would come back
+    assert refusal(facts(), source='carried_over') == (
+        'localized from a pose carried over an odometry restart: '
+        'set a pose estimate or show a tag first')  # fmt: skip
     assert refusal(facts(pose=DOCKED), busy=True) == 'a docked pose is being recorded'
     assert refusal(facts(pose=DOCKED)) == ''  # overwrites the docked pose
+
+
+def test_auto_record_takes_only_a_verified_tight_pose():
+    """Never the docked pose again (cleared), a carried pose, or a loose estimate."""
+    tight = (0.05, math.radians(2.0))
+    assert unrecordable('dock', tight, CFG) == 'localized from the docked pose itself'
+    assert unrecordable('carried_over', tight, CFG).startswith('localized from a pose carried')
+    for source in ('pose_estimate', 'origin', 'dock_origin', 'tag:3', 'scan_match'):
+        assert unrecordable(source, tight, CFG) == ''
+    loose = unrecordable('origin', (0.16, math.radians(1.0)), CFG)
+    assert loose == (
+        'sigma 0.16 m, 1.0 deg: above dock.record_max_sigma_xy (0.10 m) '
+        'or dock.record_max_sigma_yaw_deg (3.0 deg)')  # fmt: skip
+    assert unrecordable('tag:3', (0.02, math.radians(3.5)), CFG).startswith('sigma 0.02 m, 3.5')
+    s10 = DockConfig(record_max_sigma_xy=0.3, record_max_sigma_yaw_deg=6.0)
+    assert unrecordable('origin', (0.16, math.radians(3.5)), s10) == ''
