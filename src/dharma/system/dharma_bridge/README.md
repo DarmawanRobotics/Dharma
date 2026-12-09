@@ -89,7 +89,7 @@ docking_node reports, [Docking](#docking)). Added for a later app: `remote_sourc
 `estop_reasons`, `docking_source`, `control`, `charge`, `loc_msg` (localization's message,
 [Sites](#sites)), `dock_patrol` (once a dock patrol ran, [Dock patrol](#dock-patrol)), `layers`
 ([Streams](#streams)), `tags` (the active site's tags, on a change and once a second,
-[Tags](#tags)).
+[Tags](#tags)), `tag_seen` (the name of the tag in view, [Tags](#tags)).
 
 - `control` is `ok`, `stale` (older than `drive.status_timeout_sec`; the other fields keep the
   last values) or `unknown` (no `control/status` yet). While it is `unknown`, `mode` is `auto`,
@@ -774,6 +774,12 @@ with every argument, answer and refusal:
   once a second. The site manager republishes `site/tags` at once after a declaration, an edit
   or a deletion; a new survey shows within its `refresh_sec` (2 s), the answer of `record_tag`
   carries it at once.
+- The state's `tag_seen` is the **name** of the tag localization corrects the robot from right
+  now: `localization/status` with source `tag:<frame>` and its last accepted correction at most
+  1.5 s ago (`since_correction` plus the status's age; the camera gives about 3 images a
+  second, the status comes once a second). The name as in `tags`, never the frame or the id:
+  the app labels the tag in view with it. Absent while no tag is in view, and for a tag the
+  site does not list.
 - With `fiducials_detector:=apriltag` (apriltag_ros instead of the ArUco detector) the size
   entered in the app is not used: apriltag_ros reads no `site/tags`. Without a tag table it
   names every tag `tag36h11:<id>` and estimates each one with its single `size` (0.16 m in

@@ -12,6 +12,9 @@ from dharma_utils.io.tag_catalog import family_problem, id_problem, role_problem
 
 TAG_COMMANDS = ('record_tag', 'edit_tag', 'delete_tag')
 MAX_STATE_TAGS = 50  # the state lists this many tags at most (by name)
+# A tag localization corrected from this recently counts as in view: the camera gives about 3
+# images a second, localization/status comes once a second (and on a change)
+TAG_SEEN_SEC = 1.5
 TAGS_EVERY_SEC = 1.0  # the state carries the tags this often, and on a change
 TAGS_REPEAT = 3  # states in a row that carry a change (a lost datagram does not hide it)
 NO_SITE = 'no active site: load a site first'
@@ -62,6 +65,20 @@ def tag_entry(tag: TagView, with_z: bool = False) -> dict:
             out['z'] = round(tag.z, 3)
         out['yaw'] = round(tag.yaw, 3)
     return out
+
+
+def tag_seen(view, age: float, tags) -> str:
+    """Return the name of the tag localization corrects from right now, or ''.
+
+    view is localization/status (a LocalizationView or None), age the seconds since it arrived;
+    tags the active site's TagViews. The name only: never the frame or the id.
+    """
+    if view is None or view.state == 'none' or not view.source.startswith('tag:'):
+        return ''
+    if not view.since_correction + max(0.0, age) <= TAG_SEEN_SEC:  # inf or NaN: not seen
+        return ''
+    frame = view.source[len('tag:') :]
+    return next((t.name for t in tags or () if t.frame == frame), '')
 
 
 def tag_fields(tags) -> dict:

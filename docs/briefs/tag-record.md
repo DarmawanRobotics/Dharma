@@ -74,6 +74,13 @@ A **Tag** page (or a section of **Sites & routes**) for the active site (state `
 - **Localization source**: the state's `localization` is `tag:<frame>` when localized from a
   tag; show the tag's name instead by looking the frame up in `tags` (`tag:tag36h11:5` ->
   "Tag Lobby door").
+- **A tag in view** (owner 2026-12-09: "label nama tagnya aja, gausah id-nya"): while the state
+  carries `tag_seen` (the tag's **name**, e.g. `"Test"`), show it, labelled with that name only:
+  never its id, frame or family. On the map, highlight the surveyed tag of that name (its `x`,
+  `y` from `tags`) with the name beside it; on the drive screen a chip "Tag: Test". The field is
+  in every state while the robot sees the tag and corrects its position from it (about 1.5 s
+  after the last correction it goes); without it, no tag is in view. Everywhere a tag is drawn
+  on the map (surveyed tags), label it with its `name` only as well.
 
 ## Commands and answers
 
@@ -205,7 +212,11 @@ tags; `x`, `y` (m, map) and `yaw` (rad) only while `surveyed`:
 }
 ```
 
-It comes with a state on a change and once a second (see "When to offer it"). It follows the
+`tag_seen: "<name>"`, in every state (10 a second) while localization corrects the robot's
+position from a tag (its last correction from that tag at most 1.5 s ago, about 3 a second
+while the front camera sees it): the tag's name, as in `tags`. Absent when no tag is in view.
+
+`tags` comes with a state on a change and once a second (see "When to offer it"). It follows the
 active site: after `load_site` the list is the new site's. After `edit_tag` and `delete_tag` it
 changes at once; after `record_tag` `surveyed` turns true within 2 s (the answer's `data` has
 the pose at once).

@@ -44,7 +44,8 @@ def tag_markers(tags: dict[str, SiteTag], frame: str, stamp) -> MarkerArray:
             axis.color = color
             out.append(axis)
         x, y, z = (float(v) for v in m[:3, 3])
-        out.append(text(header, NS, base + 4, (x, y, z + 0.25), name, LABEL))
+        label = tag.name or name  # the operator's name; a tag without one goes by its frame
+        out.append(text(header, NS, base + 4, (x, y, z + 0.25), label, LABEL))
         drop = marker(header, NS, base + 5, Marker.LINE_LIST)
         drop.scale.x = 0.01
         drop.color = ColorRGBA(r=1.0, g=0.3, b=0.9, a=0.6)

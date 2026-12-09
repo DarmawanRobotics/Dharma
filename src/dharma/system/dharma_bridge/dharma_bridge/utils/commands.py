@@ -10,6 +10,7 @@ from dharma_bridge.core.charge import charge_refusal, charge_task
 from dharma_bridge.core.commands import DRIVER_ESTOP, ROBOT_COMMAND, Ledger
 from dharma_bridge.core.drive import ZERO, mode_refusal
 from dharma_bridge.core.estop import DONE, ENGAGE, FAILED, EstopJob, release_refusal
+from dharma_bridge.core.tags import tag_seen
 from dharma_bridge.utils import estimation, navigation
 from dharma_bridge.utils.avoidance import RemoteAvoidance
 from dharma_bridge.utils.charge import ChargeWatch
@@ -150,6 +151,9 @@ class Commands:
             'recording': self.routes.recording,
             'site': self.sites.view(),
             'tags': self.tags.view(now),
+            'tag_seen': tag_seen(
+                self._inputs.localization, now - self._inputs.localization_at, self.tags.tags
+            ),
             'docking': self.docking.view(now),
             'patrol': self.patrol.view(),
         }

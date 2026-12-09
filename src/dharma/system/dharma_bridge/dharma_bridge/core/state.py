@@ -52,6 +52,7 @@ class LocalizationView:
     state: str
     source: str
     message: str = ''  # what localization says: why not localized, what it waits for
+    since_correction: float = math.inf  # s from the last accepted correction to the message
 
 
 @dataclass(frozen=True)
@@ -123,6 +124,7 @@ class Snapshot:
     recording: bool = False
     site: SiteView | None = None  # the active site and its mapping; None: no sites
     tags: tuple | None = None  # TagView of the active site's tags; None: site/tags not heard
+    tag_seen: str = ''  # the name of the tag localization corrects from right now ('': none)
     issues: tuple = ()  # the bridge's own problems, e.g. a stale control status
     control_stale: bool = False  # control/status older than drive.status_timeout_sec
     load: Load | None = None  # the robot computer; None while not sampled
@@ -215,6 +217,8 @@ def state_json(snap: Snapshot) -> dict:
     if snap.site is not None:
         state.update(site_fields(snap.site))
     state.update(tag_fields(snap.tags))
+    if snap.tag_seen:
+        state['tag_seen'] = snap.tag_seen
     if snap.pose is not None and all(known(v) for v in snap.pose):
         state['pose'] = [round(float(v), 3) for v in snap.pose]
     if snap.battery is not None:

@@ -29,6 +29,7 @@ class Inputs:
     def __init__(self, node, drive, frames, charge_topic: str = ''):
         self._node, self._drive, self._frames = node, drive, frames
         self.control = self.nav = self.localization = self.health = None
+        self.localization_at = 0.0  # monotonic s the last localization/status arrived
         self.battery = self.trip = self.cmd = None
         self.charge = ''  # the driver's charge_state; '' when not read
         self.controller = None  # navigation/controller: the path controllers; None: not heard
@@ -54,6 +55,7 @@ class Inputs:
 
     def _on_localization(self, msg: LocalizationStatus):
         self.localization = convert.localization_view(msg)
+        self.localization_at = time.monotonic()
 
     def _on_health(self, msg: HealthStatus):
         self.health = convert.health_view(msg)

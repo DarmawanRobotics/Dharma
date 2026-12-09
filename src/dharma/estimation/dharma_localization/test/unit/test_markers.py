@@ -23,3 +23,13 @@ def test_each_plate_has_the_size_of_its_tag():
     }
     plates = [m for m in tag_markers(tags, 'map', Header().stamp).markers if m.type == Marker.CUBE]
     assert sorted(p.scale.x for p in plates) == pytest.approx([0.1, 0.2])
+
+
+def test_the_label_is_the_tag_name_never_its_id():
+    tags = {
+        'tag36h11:0': SiteTag('tag36h11:0', 0, 'tag36h11', 0.15, pose=POSE, name='Test'),
+        'tag_1': SiteTag('tag_1', 1, 'tag36h11', 0.15, pose=POSE),  # no name: its frame
+    }
+    labels = [m.text for m in tag_markers(tags, 'map', Header().stamp).markers
+              if m.type == Marker.TEXT_VIEW_FACING]  # fmt: skip
+    assert sorted(labels) == ['Test', 'tag_1']

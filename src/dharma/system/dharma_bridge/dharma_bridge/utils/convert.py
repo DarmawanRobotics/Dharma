@@ -74,7 +74,8 @@ def nav_view(msg: NavigationStatus) -> NavView:
 
 def localization_view(msg: LocalizationStatus) -> LocalizationView:
     """Return localization/status in words, with its message."""
-    return LocalizationView(LOCALIZATION.get(msg.state, 'none'), msg.source, msg.message)
+    state = LOCALIZATION.get(msg.state, 'none')
+    return LocalizationView(state, msg.source, msg.message, float(msg.since_correction))
 
 
 def health_view(msg: HealthStatus) -> HealthView:

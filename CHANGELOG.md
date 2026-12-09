@@ -7,6 +7,11 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- The tag in view, by name: dharma_bridge's state carries `tag_seen`, the name of the tag
+  localization corrects the robot from right now (its last correction at most 1.5 s ago), for
+  the app to label the tag in view with its name only, never its id. The RViz labels of
+  localization's `localization/tag_markers` show the tag's name too (the frame only for a tag
+  without one).
 - Tags recorded from the app, by name. The operator enters a tag's name, marker id and size in
   DharmaController, then records it: dharma_bridge's `record_tag` declares the tag in the active
   site's `tags.json` through the site manager (`site/declare_tag`; AprilTag `tag36h11` only, TF
