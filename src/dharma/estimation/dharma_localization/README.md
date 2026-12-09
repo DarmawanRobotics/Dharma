@@ -103,7 +103,11 @@ the executor's take of the timer, an error that ends the node on Foxy).
 `record_tags` writes site anchors, so it refuses unless the state is `LOCALIZED`, and it never
 records a tag the current `map → odom` was derived from (circular). It runs as a session over the
 node's timers: `map → odom` keeps flowing while it records. A corrupt tags file is reported
-(`success: false`) and left untouched; a `.bak` is kept on every write.
+(`success: false`) and left untouched; a `.bak` is kept on every write. It saves a pose only for
+a tag the file still holds as it was at the start (frame, id, family, size), reading and writing
+the file once under the lock the site manager also takes (dharma_utils `io.locked`): a tag
+deleted, moved or resized meanwhile is left out
+(`<frame> not saved: deleted or changed in the tags file meanwhile`).
 
 The tags file (`<site>/tags.json`, dharma_utils `read_site_tags`) is keyed by TF frame. Each entry
 declares the tag (`id`, `family`, `size` in m, `role`) and, once recorded, its map pose. The tags
@@ -111,16 +115,22 @@ to record are the ones the file declares, so a new tag is added to the file befo
 can survey it. Only surveyed tags localize; `localization/tag_markers` draws each plate with the
 size the file declares. Recording keeps every declaration.
 
-`localization/record_tag {frame}` records one declared tag alone (the app's `record_tag`, after
-the site manager declared it). It reads the tags file again first, so a tag declared since the
-last `load_tags` is known, then waits up to `tag.record_wait_sec` (10 s) for the tag's first
-detection no farther than `tag.max_distance_m`, records it over `tag.record_duration_sec` from
-there and saves it with the rules of `record_tags` (`LOCALIZED` only, never the tag
-`map -> odom` came from, `record_min_samples`, `record_max_std_m`, `record_max_std_deg`). It
-answers the saved map pose (`x`, `y`, `z`; `yaw` the way the printed tag faces), the detections
-averaged and their spread; nothing in view ends it with
-`<frame> not in view closer than 4 m within 10 s`. One recording runs at a time
-(`already recording`).
+`localization/record_tag {frame, timeout_sec}` records one declared tag alone (the app's
+`record_tag`, after the site manager declared it). It reads the tags file again first, so a tag
+declared since the last `load_tags` is known (unless another `load_tags` switched the file
+meanwhile), then waits up to `tag.record_wait_sec` (10 s) for the tag's first detection no
+farther than `tag.max_distance_m`, records it over `tag.record_duration_sec` from there (from
+the node's clock when that detection's stamp is older) and saves it with the rules of
+`record_tags` (`LOCALIZED` only, never the tag `map -> odom` came from, `record_min_samples`,
+`record_max_std_m`, `record_max_std_deg`). It answers the saved map pose (`x`, `y`, `z`; `yaw`
+the way the printed tag faces), the detections averaged and their spread; nothing in view ends
+it with `<frame> not in view closer than 4 m within 10 s`. One recording runs at a time
+(`already recording`). `timeout_sec` > 0 (the bridge sends what is left of its own timeout)
+shortens the wait so that the answer comes 1 s before it; a `timeout_sec` too short for
+`record_duration_sec` is refused. A refusal because `map -> odom` comes from this tag sets
+`circular`: a surveyed tag in view corrects the pose, so it is surveyed anew only after its pose
+is cleared (the site manager's `declare_tag` with `replace`) and the robot is localized again
+without it (the dock, another tag, a pose estimate).
 
 ### On the dock
 

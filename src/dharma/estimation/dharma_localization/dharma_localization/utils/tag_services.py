@@ -10,11 +10,12 @@ from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from std_srvs.srv import Trigger
 
 from dharma_interfaces.srv import LoadFile, RecordTag
-from dharma_localization.core.tags import load_site_tags
+from dharma_localization.core.tags import CIRCULAR, load_site_tags
 from dharma_utils.io import PathError, resolve_inside, write_tags
 from dharma_utils.io.tag_catalog import facing_yaw
 
 RECORD_MARGIN_SEC = 3.0
+ANSWER_MARGIN_SEC = 1.0  # record_tag's recording ends this long before the caller's timeout_sec
 
 
 class TagServices:
@@ -25,6 +26,7 @@ class TagServices:
         self.path = ''
         self.done = threading.Event()
         self.result = (False, '')
+        self.refusal = ''  # why the last recording did not start ('' when it started)
         node.create_service(
             LoadFile, 'localization/load_tags', self.srv_load, callback_group=group
         )
@@ -69,12 +71,15 @@ class TagServices:
         response.success, response.message = self.load(path)
         return response
 
-    def load(self, path: str) -> tuple[bool, str]:
-        """Use path as the tags file (missing: no tags yet; broken entries are reported)."""
+    def load(self, path: str, again: bool = False) -> tuple[bool, str]:
+        """Use path as the tags file (again: only while it is still the active one)."""
+        # missing: no tags yet; broken entries are reported
         declared, problems = load_site_tags(path)
         for problem in problems:
             self.node.log.error('tags file problem', problem=problem)
         with self.node.lock:
+            if again and self.path != path:  # load_tags of another site came in meanwhile
+                return False, f'the tags file changed to {self.path or "(no file)"}'
             self.path = path
             self.node.localizer.set_tags(declared)
             self.node.tag_input.watch()
@@ -96,13 +101,28 @@ class TagServices:
 
     def srv_record_tag(self, request, response):
         """Record one declared tag: wait for it in view, then average it (the file read first)."""
+        # timeout_sec > 0 shortens the wait so that the answer comes within it
         frame, node, cfg = request.frame.strip(), self.node, self.node.config.tag
-        if self.path and frame and node.localizer.session is None:
-            self.load(self.path)  # a tag declared since the last load_tags is known
-        timeout = cfg.record_wait_sec + cfg.record_duration_sec + RECORD_MARGIN_SEC
-        ok, message = self.record(frame, timeout, 'record_tag refused') if frame else (
-            False, 'record_tag refused: no frame'
-        )  # fmt: skip
+        path = self.path
+        if path and frame and node.localizer.session is None:
+            self.load(path, again=True)  # a tag declared since the last load_tags is known
+        wait = cfg.record_wait_sec
+        if request.timeout_sec > 0.0:
+            wait = min(wait, request.timeout_sec - cfg.record_duration_sec - ANSWER_MARGIN_SEC)
+        timeout = wait + cfg.record_duration_sec + RECORD_MARGIN_SEC
+        if not frame:
+            ok, message = False, 'record_tag refused: no frame'
+        elif wait < 0.0:
+            ok, message = (
+                False,
+                (
+                    f'record_tag refused: {request.timeout_sec:g} s is too short to record over '
+                    f'tag.record_duration_sec ({cfg.record_duration_sec:g} s)'
+                ),
+            )
+        else:
+            ok, message = self.record(frame, timeout, 'record_tag refused', wait)
+            response.circular = self.refusal.startswith(CIRCULAR)
         with node.lock:
             tag, avg = node.localizer.declared.get(frame), node.localizer.recorded.get(frame)
         if ok and tag is not None and tag.pose is not None and avg is not None:
@@ -115,12 +135,13 @@ class TagServices:
         response.success, response.message = ok, message
         return response
 
-    def record(self, frame: str, timeout: float, refused: str) -> tuple[bool, str]:
+    def record(self, frame: str, timeout: float, refused: str, wait=None) -> tuple[bool, str]:
         """Run one recording (frame: that tag alone) and return its (success, message)."""
         node = self.node
         with node.lock:
             self.done.clear()
-            reason = node.localizer.start_record(node.now_sec(), frame)
+            reason = node.localizer.start_record(node.now_sec(), frame, wait)
+            self.refusal = reason
             node.tag_input.watch()  # a recording polls the tags, surveyed or not
         if reason:
             node.log.error(f'{refused}: {reason}')

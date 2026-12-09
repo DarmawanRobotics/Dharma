@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 import math
+import re
 
 from dharma_utils.io.sites import TAG_ROLE_DOCK, SiteTag, tag_name_problem
 
@@ -12,6 +13,8 @@ TAG36H11_IDS = 587  # ids 0..586 of the family
 TAG_SIZE_MIN, TAG_SIZE_MAX = 0.01, 2.0  # m, edge of the black square
 SAME_SIZE = 1e-6  # m: a size this close is the same size
 FLAT = 0.1  # the z axis this short in the floor plane: the tag lies flat (beyond about 84 deg)
+FRAME_NAME = re.compile(rf'{TAG36H11}:(\d+)')  # a name that reads as a tag's frame
+OTHER_NAME = 'choose another name'
 
 
 class TagRefusedError(ValueError):
@@ -74,11 +77,20 @@ def find(tags: dict, name: str) -> SiteTag | None:
 def declare(
     tags: dict, name: str, tag_id: int, size: float, role: str | None = None, again=False
 ) -> TagChange:
-    """Add a tag36h11 tag by name; the same name with the same id and size is kept (again: new)."""
+    """Add a tag36h11 tag by name; the same name, id and size is kept; again: declared anew."""
+    # declared anew, its survey is cleared; a pose without declaration under its frame (an older
+    # file's) becomes this tag
     _check(name=name, tag_id=tag_id, size=size, role=role)
-    old = find(tags, name)
+    old, frame = find(tags, name), tag_frame(tag_id)
+    bare = tags.get(frame)
+    if bare is not None and not bare.declaration() and old in (None, bare):
+        pose = None if again else bare.pose
+        tag = SiteTag(frame, tag_id, TAG36H11, float(size), role or '', pose, name=name)
+        _check_free(tags, tag, bare)
+        kept = ', its pose kept' if pose is not None else ''
+        return TagChange(_put(tags, bare, tag), tag, f'{name} declared as {frame}{kept}')
     if old is None:
-        tag = SiteTag(tag_frame(tag_id), tag_id, TAG36H11, float(size), role or '', name=name)
+        tag = SiteTag(frame, tag_id, TAG36H11, float(size), role or '', name=name)
         _check_free(tags, tag, None)
         return TagChange({**tags, tag.frame: tag}, tag, f'{name} declared as {tag.frame}')
     same = old.id == tag_id and old.family == TAG36H11 and abs(old.size - size) < SAME_SIZE
@@ -88,13 +100,14 @@ def declare(
             'replace declares it anew'
         )
     keep_role = old.role if role is None else role
-    if same:
+    if not again:
         tag = replace(old, role=keep_role)
         _check_free(tags, tag, old)
         return TagChange(_put(tags, old, tag), tag, f'{name} kept as {tag.frame}')
     tag = _moved(old, tag_id, TAG36H11, float(size), keep_role)
     _check_free(tags, tag, old)
-    return TagChange(_put(tags, old, tag), tag, f'{name} declared anew as {tag.frame}')
+    word = ', not surveyed any more' if old.pose is not None else ''
+    return TagChange(_put(tags, old, tag), tag, f'{name} declared anew as {tag.frame}{word}')
 
 
 def edit(
@@ -163,18 +176,25 @@ def _moved(old: SiteTag, tag_id: int, family: str, size: float, role: str) -> Si
     """Return old declared anew, unsurveyed; a frame named after its id follows the new id."""
     named = old.family == TAG36H11 and old.frame == tag_frame(old.id)
     frame = tag_frame(tag_id) if named and family == TAG36H11 else old.frame
-    return SiteTag(frame, tag_id, family, size, role, None, name=old.name or old.frame)
+    return SiteTag(frame, tag_id, family, size, role, None, name=old.name)  # unnamed: its frame
 
 
 def _check_free(tags: dict, tag: SiteTag, old: SiteTag | None):
-    """Refuse a tag whose frame, family and id or dock role another tag (not old) holds."""
+    """Refuse a tag whose frame, id, dock role or name (as a frame) another tag (not old) holds."""
+    named = FRAME_NAME.fullmatch(tag.name)
+    if named and tag.name != tag.frame:
+        raise TagRefusedError(f'{tag.name} is the frame of {TAG36H11} id {named[1]}: {OTHER_NAME}')
     for other in tags.values():
         if old is not None and other.frame == old.frame:
             continue
         if tag.id >= 0 and other.family == tag.family and other.id == tag.id:
             raise TagRefusedError(f'id {tag.id} is taken by {other.label}')
+        if other.frame == tag.frame and not other.declaration():
+            raise TagRefusedError(f'{tag.frame} holds a pose without declaration: delete it first')
         if other.frame == tag.frame:
             raise TagRefusedError(f'frame {tag.frame} is taken by {other.label}')
+        if tag.name and tag.name == other.frame:
+            raise TagRefusedError(f'{tag.name} is the frame of {other.label}: {OTHER_NAME}')
         if tag.role == TAG_ROLE_DOCK and other.role == TAG_ROLE_DOCK:
             raise TagRefusedError(f'{other.label} is the dock tag: one per site')
 

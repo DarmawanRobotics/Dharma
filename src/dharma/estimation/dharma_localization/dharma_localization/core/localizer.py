@@ -179,8 +179,9 @@ class Localizer:
             self.rejection = self.message
         return samples
 
-    def start_record(self, now: float, frame: str = '') -> str:
+    def start_record(self, now: float, frame: str = '', wait: float | None = None) -> str:
         """Start recording the declared tags (frame: that one, waited for); return why not."""
+        # the wait for frame is record_wait_sec, or wait when that is shorter
         if self.session is not None:
             return 'already recording'
         if frame and frame not in self.declared:
@@ -194,12 +195,13 @@ class Localizer:
             return reason
         cfg, limits = self.tag_config, record_limits(self.tag_config)
         if frame:  # the window starts at its first detection, at most record_wait_sec from now
-            wait = cfg.record_wait_sec
+            wait = cfg.record_wait_sec if wait is None else min(wait, cfg.record_wait_sec)
             self.session = RecordSession(
                 allowed, now + wait, limits, window_sec=cfg.record_duration_sec, wait_sec=wait
             )
         else:
             self.session = RecordSession(allowed, now + cfg.record_duration_sec, limits)
+        self.session.held = {f: self.declared[f] for f in allowed}  # the file must still say so
         self.session_epoch = self.epoch
         return ''
 
@@ -210,6 +212,7 @@ class Localizer:
         m_base_cam: np.ndarray,
         m_cam_tag: np.ndarray,
         stamp: float,
+        now: float = -math.inf,
     ):
         """Add the map pose of a detection to the running recording (full 3D chain)."""
         if self.session is None or not self.estimator.localized:
@@ -217,7 +220,7 @@ class Localizer:
         if np.linalg.norm(m_cam_tag[:3, 3]) > self.tag_config.max_distance_m:
             return  # far detections are too noisy to become site anchors
         m_map_base = compose(self.estimator.map_odom.to_matrix(), m_odom_base)
-        self.session.add(frame, map_tag_from_base(m_map_base, m_base_cam, m_cam_tag), stamp)
+        self.session.add(frame, map_tag_from_base(m_map_base, m_base_cam, m_cam_tag), stamp, now)
 
     def finish_record(self, path: str) -> tuple[bool, str]:
         """End the recording; merge the good tags into path; return (success, message)."""
@@ -232,12 +235,19 @@ class Localizer:
             return False, ('' if session.window_sec else 'no tag recorded: ') + '; '.join(lines)
         if not path:
             return False, 'no tags file active: call localization/load_tags first'
-        merged, error = merge_tags(path, good)
+        return self._save(path, session, good, lines)
+
+    def _save(self, path: str, session: RecordSession, good: dict, lines: list) -> tuple:
+        """Write the good tags still in the file as recorded; return (success, message)."""
+        merged, error, left = merge_tags(path, good, session.held)
         if error:
             return False, error
         self.set_tags(merged)
-        self.recorded = session.averages
-        return True, f'saved {len(good)} tag(s) to {path}\n' + '\n'.join(lines)
+        self.recorded = {f: a for f, a in session.averages.items() if f not in left}
+        gone = [f'{f} not saved: deleted or changed in the tags file meanwhile' for f in left]
+        if not self.recorded:
+            return False, '; '.join(gone)
+        return True, f'saved {len(self.recorded)} tag(s) to {path}\n' + '\n'.join(lines + gone)
 
     def status(self, now: float, odometry: str = '') -> Status:
         """Return the status; an odometry problem becomes the message and makes it UNCERTAIN."""

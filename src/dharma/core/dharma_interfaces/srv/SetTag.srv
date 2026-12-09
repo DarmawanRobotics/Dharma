@@ -12,4 +12,5 @@ bool replace              # declare_tag: an existing name with another id or siz
 ---
 bool success
 string message
+string site               # the active site whose tags file it changed (empty: none)
 SiteTag tag               # the tag after the change (delete_tag: the one removed)

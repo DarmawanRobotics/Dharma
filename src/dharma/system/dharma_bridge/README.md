@@ -88,7 +88,8 @@ State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav
 docking_node reports, [Docking](#docking)). Added for a later app: `remote_source`, `armed`,
 `estop_reasons`, `docking_source`, `control`, `charge`, `loc_msg` (localization's message,
 [Sites](#sites)), `dock_patrol` (once a dock patrol ran, [Dock patrol](#dock-patrol)), `layers`
-([Streams](#streams)), `tags` (the active site's tags, [Tags](#tags)).
+([Streams](#streams)), `tags` (the active site's tags, on a change and once a second,
+[Tags](#tags)).
 
 - `control` is `ok`, `stale` (older than `drive.status_timeout_sec`; the other fields keep the
   last values) or `unknown` (no `control/status` yet). While it is `unknown`, `mode` is `auto`,
@@ -697,53 +698,83 @@ with every argument, answer and refusal:
   waits up to `tag.record_wait_sec` (10 s) for the tag to come into view of a camera, at most
   `tag.max_distance_m` (4 m) away, records it alone over `tag.record_duration_sec` (2 s) with the
   quality rules of `record_tags`, and saves it. `name` is the operator's label, 1-48 characters
-  without a line break or a space at the ends, unique in the site; `id` an integer 0..586;
-  `size` the edge of the black square in m, 0.01..2.0; `role` `""` or `dock` (left out: a new
-  tag has none, an existing one keeps its own); `family`, when given, must be `tag36h11`. A new
-  tag gets the TF frame `tag36h11:<id>`, the frame apriltag_ros gives it without a table; the
-  ArUco detector takes it from `site/tags` at once. The same name with the same id and size is
-  recorded again (its declaration kept); another id or size is refused unless `replace` is
-  true, which declares it anew.
+  without a line break or a space at the ends, unique in the site and not the frame of another
+  tag (`tag36h11:9` for id 5); `id` an integer 0..586; `size` the edge of the black square in m,
+  0.01..2.0; `role` `""` or `dock` (left out: a new tag has none, an existing one keeps its
+  own); `family`, when given, must be `tag36h11`. A new tag gets the TF frame `tag36h11:<id>`,
+  the frame apriltag_ros gives it without a table; the ArUco detector (the default) takes it
+  from `site/tags` at once. A pose without declaration under that frame (a `tags.json` from
+  before declarations) becomes the declared tag, its pose kept. The same name with the same id
+  and size is recorded again (its declaration kept); another id or size is refused unless
+  `replace` is true. `replace` declares the tag anew without its pose, also with the same id and
+  size.
+- A surveyed tag in view corrects the robot's position, so localization refuses to record it
+  while `map -> odom` comes from it (`circular`). The answer says what to do:
+  - without `replace` (the pose stays):
+    `<name> not recorded again, its previous pose stays: the robot is localized from this tag; record_tag with replace true clears its pose, then localize again (the dock, another tag or a pose estimate) and record it`;
+  - with `replace` the pose is cleared first, so the tag corrects nothing any more:
+    `<name> declared but not recorded: the robot is localized from this tag; localize again (the dock, another tag or a pose estimate), then record it`.
+
+  Once the robot is localized again without it, `record_tag` records it.
 - Positive:
   `<name> recorded as <frame> from <n> detections (<cm> cm, <deg> deg)`, with
-  `data: {name, frame, id, family, size, role, surveyed, x, y, z, yaw}` (map frame, m and rad;
-  `yaw` the way the printed tag faces).
+  `data: {name, frame, id, family, size, role, surveyed, x, y, z, yaw, site}` (map frame, m and
+  rad; `yaw` the way the printed tag faces; `site` the site whose `tags.json` holds it).
 - Refused before any call: the args' rules, `a site change is running: wait for it`,
   `tags are being recorded: wait for the recording`,
   `no site status: the site manager does not run`, `no active site: load a site first`,
-  `not localized: localize first, a tag is saved as a map pose` (localization not `LOCALIZED`:
-  the state's `localization` is `none`, or localization is uncertain), and what the site manager
-  would refuse on the tags of `site/tags`: `id <id> is taken by <name>`,
-  `<name> is the dock tag: one per site`,
-  `<name> is already tag36h11 id <id>, <size> m: replace declares it anew`.
+  `not localized: localize first, a tag is saved as a map pose` (the state's `localization` is
+  `none`), `localization is uncertain: localize again, a tag is saved as a map pose`
+  (localization `UNCERTAIN`, past `estimator.max_sigma_xy` or `max_sigma_yaw_deg`, while the
+  state's `localization` still names the source),
+  `the site has 50 tags, the most the app lists: delete one first` (a new name), and what the
+  site manager would refuse on the tags of `site/tags`:
+  `id <id> is taken by <name>`, `<name> is the dock tag: one per site`,
+  `<name> is already tag36h11 id <id>, <size> m: replace declares it anew`,
+  `<name> is the frame of tag36h11 id <n>: choose another name`,
+  `<name> is the frame of <other>: choose another name`.
 - A recording that fails keeps the declaration:
   `<name> declared but not recorded: <why>; record_tag again to record it` (a tag surveyed
   before: `<name> not recorded again, its previous pose stays: <why>`), where `<why>` is
   localization's reason, e.g. `tag36h11:5 not in view closer than 4 m within 10 s`, or
-  `record_tag refused: circular: map->odom comes from these tags (<frame>), localize otherwise`
-  for a surveyed tag that has corrected the pose since localization last started over.
-  `record_tag` holds the busy rule like `record_tags` and answers within
-  `commands.long_call_timeout_sec` (65 s; its two calls share it, the app waits 90 s after
-  "running"); `edit_tag` and `delete_tag` await the site manager as long.
+  `tag36h11:5 not saved: deleted or changed in the tags file meanwhile` (another client changed
+  the tag while it was recorded). `record_tag` holds the busy rule like `record_tags` and
+  answers within `commands.long_call_timeout_sec` (65 s; the app waits 90 s after "running"):
+  its two calls share it, and `localization/record_tag` gets what is left as `timeout_sec`
+  (less 0.5 s) and shortens its wait to fit. `edit_tag` and `delete_tag` await the site manager
+  as long.
 - `edit_tag {name, to?, id?, size?, role?, family?}` changes the fields given
   (`site/edit_tag`): `to` renames it and keeps its pose; another `id`, `size` or `family`
   (`tag36h11` only, to turn a hand-declared tag of another family into one) clears the pose,
-  so it is recorded again, and a frame named after the id follows the new id. Positive:
-  `<name> changed` (`, not surveyed any more: record it again`) or `<name>: nothing to change`,
-  with the tag as `data`. Refused: `no tag <name>`, `<to> is the name of another tag`, and the
-  rules above.
+  so it is recorded again, and a frame named after the id follows the new id (a tag without a
+  name goes by its new frame). Positive: `<name> changed`,
+  `<name> changed, not surveyed any more: record it again` or `<name>: nothing to change`,
+  with the tag and the `site` as `data`. Refused:
+  `no tag <name>`, `<to> is the name of another tag`,
+  `tag36h11:<id> holds a pose without declaration: delete it first`, and the rules above.
 - `delete_tag {name}` removes the tag, its declaration and its pose (`site/delete_tag`):
-  `<name> deleted` with `data: {name, frame}`. Refused: `no tag <name>`.
+  `<name> deleted` with `data: {name, frame, site}`. Refused: `no tag <name>`.
 - `edit_tag` and `delete_tag` are refused like `record_tag` while a site change or a recording
-  runs and without a site, never for localization.
-- The state's `tags` lists the active site's tags from `site/tags` (absent until it is heard,
-  `[]` without tags), sorted by name, at most 50:
+  runs and without a site, never for localization. A tag's name in a message stays whole when
+  the bridge cuts paths from the site manager's messages (`Lt2 /Lobby changed`).
+- The state's `tags` lists the active site's tags from `site/tags`, sorted by name, at most 50:
   `[{name, frame, id, family, size, role, surveyed, x, y, yaw}]`, `x`, `y` (m, map frame,
   rounded to 1 mm) and `yaw` (rad, the way the printed tag faces) only while `surveyed`. A tag
-  declared by hand without a name goes by its frame. The site manager republishes `site/tags`
-  at once after a declaration, an edit or a deletion; a new survey shows within its
-  `refresh_sec` (2 s), the answer of `record_tag` carries it at once. A tag takes about 140 B
-  of the state, 50 tags about 7 KB.
+  declared by hand without a name goes by its frame; an entry with a pose only (a `tags.json`
+  from before declarations) shows `id` -1, `family` `""` and `size` 0. The state carries `tags`
+  only when the list changes (in 3 states in a row) and once a second, not in all 10 states a
+  second: a state without `tags` leaves the list as it was, and none carries it before
+  `site/tags` is heard (`[]`: a site without tags). A tag takes about 140 B, 50 tags about 7 KB
+  once a second. The site manager republishes `site/tags` at once after a declaration, an edit
+  or a deletion; a new survey shows within its `refresh_sec` (2 s), the answer of `record_tag`
+  carries it at once.
+- With `fiducials_detector:=apriltag` (apriltag_ros instead of the ArUco detector) the size
+  entered in the app is not used: apriltag_ros reads no `site/tags`. Without a tag table it
+  names every tag `tag36h11:<id>` and estimates each one with its single `size` (0.16 m in
+  dharma_perception's parameters), so a tag of another size is placed at a wrong distance; with
+  a table it publishes only the ids it lists, under the table's frames. Record tags of that one
+  size, or give the table each tag under frame `tag36h11:<id>` with its size and restart
+  apriltag_ros.
 
 ## Docking
 

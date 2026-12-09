@@ -7,12 +7,15 @@ follow [SemVer](https://semver.org).
 
 ### Added
 
-- `localization/record_tag` (`dharma_interfaces/RecordTag`: frame -> success, message, map pose
-  `x`, `y`, `z`, `yaw`, `samples`, `std_m`, `std_yaw`): records one declared tag alone, for the
-  app's `record_tag`. It reads the tags file again first (a tag declared since is known), waits
-  up to `tag.record_wait_sec` (new, 10 s, 0..20) for the tag's first detection, records it over
-  `tag.record_duration_sec` from there with the quality rules of `record_tags`, and saves it.
-  Refused while not `LOCALIZED`, for the tag `map -> odom` came from, and for a frame the file
+- `localization/record_tag` (`dharma_interfaces/RecordTag`: frame, timeout_sec -> success,
+  message, circular, map pose `x`, `y`, `z`, `yaw`, `samples`, `std_m`, `std_yaw`): records one
+  declared tag alone, for the app's `record_tag`. It reads the tags file again first (a tag
+  declared since is known; never a file another `load_tags` replaced meanwhile), waits up to
+  `tag.record_wait_sec` (new, 10 s, 0..20) for the tag's first detection, records it over
+  `tag.record_duration_sec` from there (from the node's clock when that stamp is older) with the
+  quality rules of `record_tags`, and saves it. `timeout_sec` > 0 shortens the wait so that the
+  answer comes 1 s before it (too short for the recording itself: refused). Refused while not
+  `LOCALIZED`, for the tag `map -> odom` came from (`circular` true), and for a frame the file
   does not declare; nothing in view:
   `<frame> not in view closer than <tag.max_distance_m> m within <wait> s`.
 - Localization on the charging pile (`dock.*`, off by default): with `dock.enabled` the robot
@@ -71,6 +74,13 @@ follow [SemVer](https://semver.org).
   once no tag is looked for. A cancel from their callback groups could meet the executor's take
   of the timer, which rclpy on Foxy turns into an error that ends the node.
 - The tag input skips the TF scan of the detections when it looks for no tag.
+- `record_tags` (and `record_tag`) saves a pose only for a tag the file still holds as it was
+  when the recording started (frame, id, family, size), in one read and one write under the
+  site manager's lock (dharma_utils `io.locked`, `io.write_tag_poses`). A tag deleted, moved to
+  another id or resized meanwhile is left out
+  (`<frame> not saved: deleted or changed in the tags file meanwhile`; nothing else saved: the
+  recording fails), so no pose-only entry without a declaration comes back. A recording no
+  longer creates a missing tags file.
 
 ## [0.4.0] - 2026-12-08
 

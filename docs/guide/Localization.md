@@ -68,7 +68,10 @@ The app records one tag at a time, by name: the site manager declares it (`site/
 AprilTag `tag36h11`, frame `tag36h11:<id>`) and `localization/record_tag` waits up to
 `tag.record_wait_sec` (10 s) for it to come into view, then records it alone with the same rules
 ([Record a tag from the app](Mapping-and-Sites.md#record-a-tag-from-the-app)). Localization
-reads the tags file again before such a recording, so it knows the tag just declared.
+reads the tags file again before such a recording, so it knows the tag just declared, and
+shortens the wait to answer within the caller's `timeout_sec`. A tag that corrected the pose
+since localization last started over is refused as `circular` (the answer's flag): clear its
+pose (`site/declare_tag` with `replace`), localize again without it, then record it.
 
 ## On the dock
 

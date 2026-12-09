@@ -10,11 +10,16 @@ follow [SemVer](https://semver.org).
 - `site/declare_tag`, `site/edit_tag`, `site/delete_tag` (`dharma_interfaces/SetTag`): one tag
   of the active site's `tags.json`, found by its name (dharma_bridge's `record_tag`, `edit_tag`,
   `delete_tag`). A declared tag is AprilTag `tag36h11` with the TF frame `tag36h11:<id>`; the
-  same name, id and size is kept with its pose, another id or size needs `replace`; ids, names,
-  frames and the dock role are held once per site. An edit keeps the pose on a rename and clears
-  it for another id, size or family (a frame named after its id follows a new id). After a
+  same name, id and size is kept with its pose, another id or size needs `replace`, and
+  `replace` with the same id and size declares it anew without its pose (to survey a tag anew
+  that localizes the robot); a pose without declaration under `tag36h11:<id>` (an older file)
+  becomes the declared tag. Ids, names, frames and the dock role are held once per site; a name
+  may not be another tag's frame. An edit keeps the pose on a rename and clears it for another
+  id, size or family (a frame named after its id follows a new id). The read, the change and the
+  write hold dharma_utils `io.locked`, the lock localization takes to save a recording. After a
   change the site manager publishes `site/tags` at once and hands the file to localization
-  again. A `tags.json` with problems is left untouched (refused).
+  again. A `tags.json` with problems is left untouched (refused). The answer names the active
+  `site` whose file it changed.
 - `site/tags` carries each tag's `name` (its frame when the file names none), `surveyed` and
   map pose `x`, `y`, `z`, `yaw` (the way the printed tag faces); a new survey shows within
   `refresh_sec`. Two tags with one name are a note in `site/status`; a mapping reset keeps the

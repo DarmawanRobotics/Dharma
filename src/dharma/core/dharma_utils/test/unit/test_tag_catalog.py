@@ -58,6 +58,15 @@ def test_another_id_or_size_for_a_name_needs_replace():
     assert (anew.tag.id, anew.tag.size, anew.tag.pose, anew.tag.name) == (6, 0.2, None, 'Lobby')
 
 
+def test_replace_with_the_same_id_and_size_clears_the_survey():
+    """A surveyed tag that corrected the pose is surveyed anew: its pose goes first."""
+    again = declare(tags_of(lobby(role='dock')), 'Lobby', 5, 0.16, again=True)
+    assert again.tag == lobby(role='dock', pose=None)
+    assert again.message == 'Lobby declared anew as tag36h11:5, not surveyed any more'
+    unsurveyed = declare(again.tags, 'Lobby', 5, 0.16, again=True)
+    assert unsurveyed.message == 'Lobby declared anew as tag36h11:5'
+
+
 def test_ids_frames_names_and_the_dock_role_are_held_once():
     old = tags_of(lobby(role='dock'), SiteTag('wall', 7, 'tag36h11', 0.1, name='Wall'))
     assert refused(declare, old, 'Door', 5, 0.16) == 'id 5 is taken by Lobby'
@@ -112,7 +121,35 @@ def test_a_hand_named_frame_stays_and_an_unnamed_tag_goes_by_its_frame():
     assert declare(old, 'charging_dock', 4, 0.15, again=True).tag.family == 'tag36h11'
     moved = edit(old, 'charging_dock', family='tag36h11', tag_id=9)
     assert moved.tag.frame == 'charging_dock' and moved.tag.pose is None
-    assert moved.tag.name == 'charging_dock' and moved.tag.role == 'dock'
+    assert moved.tag.label == 'charging_dock' and moved.tag.role == 'dock'
+    unnamed = edit(tags_of(SiteTag('tag36h11:5', 5, 'tag36h11', 0.16)), 'tag36h11:5', tag_id=6)
+    assert unnamed.tag.frame == 'tag36h11:6' and unnamed.tag.name == ''  # goes by its new frame
+    assert unnamed.message == 'tag36h11:6 changed'
+
+
+def test_a_pose_without_declaration_is_adopted_by_its_id():
+    """An older tags file (apriltag_ros frames, poses only): record_tag with its id takes it."""
+    bare = tags_of(SiteTag('tag36h11:7', pose=POSE), lobby())
+    adopted = declare(bare, 'Pintu lobi', 7, 0.16)
+    assert adopted.tag == SiteTag('tag36h11:7', 7, 'tag36h11', 0.16, '', POSE, 'Pintu lobi')
+    assert adopted.message == 'Pintu lobi declared as tag36h11:7, its pose kept'
+    assert declare(bare, 'tag36h11:7', 7, 0.16).tag.pose == POSE  # by its frame as name
+    assert declare(bare, 'Pintu lobi', 7, 0.16, again=True).tag.pose is None
+    assert refused(edit, bare, 'Lobby', tag_id=7) == (
+        'tag36h11:7 holds a pose without declaration: delete it first'
+    )
+
+
+def test_a_name_is_no_frame_of_another_tag():
+    old = tags_of(lobby(), SiteTag('tag_1', 1, 'tag36h11', 0.1, name='Lift'))
+    assert refused(declare, old, 'tag36h11:9', 3, 0.16) == (
+        'tag36h11:9 is the frame of tag36h11 id 9: choose another name'
+    )
+    assert refused(declare, old, 'tag_1', 3, 0.16) == (
+        'tag_1 is the frame of Lift: choose another name'
+    )
+    assert refused(edit, old, 'Lobby', to='tag36h11:4').startswith('tag36h11:4 is the frame of')
+    assert declare(old, 'tag36h11:3', 3, 0.16).tag.frame == 'tag36h11:3'  # its own frame
 
 
 def test_delete_removes_the_tag():

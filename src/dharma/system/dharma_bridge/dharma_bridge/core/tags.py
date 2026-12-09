@@ -5,15 +5,22 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 import math
 
+from dharma_bridge.core.sites import clean
 from dharma_utils.io import SiteTag
 from dharma_utils.io.sites import tag_name_problem
 from dharma_utils.io.tag_catalog import family_problem, id_problem, role_problem, size_problem
 
 TAG_COMMANDS = ('record_tag', 'edit_tag', 'delete_tag')
 MAX_STATE_TAGS = 50  # the state lists this many tags at most (by name)
+TAGS_EVERY_SEC = 1.0  # the state carries the tags this often, and on a change
+TAGS_REPEAT = 3  # states in a row that carry a change (a lost datagram does not hide it)
 NO_SITE = 'no active site: load a site first'
 NOT_LOCALIZED = 'not localized: localize first, a tag is saved as a map pose'
+UNCERTAIN = 'localization is uncertain: localize again, a tag is saved as a map pose'
+FULL = f'the site has {MAX_STATE_TAGS} tags, the most the app lists: delete one first'
 FLAG = '{} must be true or false'
+FROM_IT = 'the robot is localized from this tag'
+RELOCALIZE = 'localize again (the dock, another tag or a pose estimate)'
 
 
 @dataclass(frozen=True)
@@ -34,7 +41,8 @@ class TagView:
 
     def stored(self) -> SiteTag:
         """Return the tag as the tags file holds it (the pose left out), for the refusals."""
-        return SiteTag(self.frame, self.id, self.family, self.size, self.role, name=self.name)
+        name = '' if self.name == self.frame else self.name  # unnamed: it goes by its frame
+        return SiteTag(self.frame, self.id, self.family, self.size, self.role, name=name)
 
 
 def tag_view(msg) -> TagView:
@@ -113,17 +121,39 @@ def delete_refusal(args: dict) -> str | None:
     return tag_name_problem(args.get('name'))
 
 
-def recorded(tag: TagView, response) -> tuple:
+def recorded(tag: TagView, response, site: str) -> tuple:
     """Return the positive answer (msg, data) of record_tag from localization's response."""
     x, y, z, yaw = (float(v) for v in (response.x, response.y, response.z, response.yaw))
     data = tag_entry(replace(tag, surveyed=True, x=x, y=y, z=z, yaw=yaw), with_z=True)
+    data['site'] = site
     spread = f'{response.std_m * 100:.1f} cm, {math.degrees(response.std_yaw):.1f} deg'
     msg = f'{tag.name} recorded as {tag.frame} from {response.samples} detections ({spread})'
     return msg, data
 
 
-def not_recorded(tag: TagView, why: str) -> str:
+def not_recorded(tag: TagView, why: str, circular: bool = False) -> str:
     """Return the negative answer of record_tag: the tag is declared, its recording failed."""
+    # circular: map->odom comes from this tag, so it is not recorded until localized again
+    if circular and tag.surveyed:
+        return (
+            f'{tag.name} not recorded again, its previous pose stays: {FROM_IT}; record_tag '
+            f'with replace true clears its pose, then {RELOCALIZE} and record it'
+        )
+    if circular:
+        return f'{tag.name} declared but not recorded: {FROM_IT}; {RELOCALIZE}, then record it'
     if tag.surveyed:
         return f'{tag.name} not recorded again, its previous pose stays: {why}'
     return f'{tag.name} declared but not recorded: {why}; record_tag again to record it'
+
+
+def clean_names(message, names) -> str:
+    """Return clean(message) with the tag names in it kept whole (a name may hold ' /')."""
+    text, marks = message if isinstance(message, str) else '', {}
+    for i, name in enumerate(sorted({n for n in names if '/' in n}, key=len, reverse=True)):
+        if name in text:
+            mark = f'\ue000{i}\ue001'
+            text, marks[mark] = text.replace(name, mark), name
+    text = clean(text)
+    for mark, name in marks.items():
+        text = text.replace(mark, name)
+    return text

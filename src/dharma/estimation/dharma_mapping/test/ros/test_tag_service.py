@@ -37,7 +37,9 @@ def site_tags(rig) -> dict:
 def test_refused_without_a_site_or_with_another_family(make_rig):  # noqa: F811
     rig = make_rig()
     reply = call(rig, 'declare_tag', name='Door', id=5, size=0.16)
-    assert (reply.success, reply.message) == (False, 'no site loaded: load a site first')
+    assert (reply.success, reply.message, reply.site) == (
+        False, 'no site loaded: load a site first', ''
+    )  # fmt: skip
     load(rig)
     reply = call(rig, 'declare_tag', name='Door', id=5, size=0.16, family='aruco_4x4_50')
     assert (reply.success, reply.message) == (False, 'family must be tag36h11: the only family')
@@ -51,7 +53,7 @@ def test_declare_writes_the_file_publishes_site_tags_and_hands_them_over(make_ri
     handed = len([c for c in rig.robot.calls if c[0] == 'load_tags'])
     reply = call(rig, 'declare_tag', name='Door', id=5, size=0.16, role='dock', set_role=True)
     assert reply.success, reply.message
-    assert reply.message == 'Door declared as tag36h11:5'
+    assert (reply.message, reply.site) == ('Door declared as tag36h11:5', 'lobby')
     assert (reply.tag.frame, reply.tag.name, reply.tag.id, reply.tag.role) == (
         'tag36h11:5', 'Door', 5, 'dock'
     )  # fmt: skip
@@ -70,6 +72,8 @@ def test_declare_writes_the_file_publishes_site_tags_and_hands_them_over(make_ri
     assert (taken.success, taken.message) == (False, 'id 5 is taken by Door')
     anew = call(rig, 'declare_tag', name='Door', id=6, size=0.16, replace=True)
     assert anew.success and anew.tag.frame == 'tag36h11:6' and set(entries(path)) == {'tag36h11:6'}
+    same = call(rig, 'declare_tag', name='Door', id=6, size=0.16, replace=True)
+    assert (same.success, same.message) == (True, 'Door declared anew as tag36h11:6')
 
 
 def test_edit_and_delete_by_name(make_rig):  # noqa: F811

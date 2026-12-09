@@ -149,7 +149,7 @@ class Commands:
             'speed': self.speed.speed,
             'recording': self.routes.recording,
             'site': self.sites.view(),
-            'tags': self.tags.view(),
+            'tags': self.tags.view(now),
             'docking': self.docking.view(now),
             'patrol': self.patrol.view(),
         }

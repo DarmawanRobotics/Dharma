@@ -16,6 +16,14 @@ versions follow [SemVer](https://semver.org).
   `delete` (a `TagChange`, or `TagRefusedError` with one line for the operator), the rules
   `id_problem`, `size_problem`, `role_problem`, `family_problem`, `tag_frame(id)`
   (`tag36h11:<id>`, the frame apriltag_ros gives a tag without a table) and `facing_yaw(pose)`.
+  `declare(..., again=True)` declares a tag anew without a pose also with the same id and size;
+  a pose without declaration under `tag36h11:<id>` becomes the declared tag; a name may not be
+  the frame of another tag.
+- `io.write_tag_poses(path, poses, held)`: writes recorded poses in one read and one write, only
+  for the tags the file still holds as `held` says (same id, family and size); returns the
+  frames left out.
+- `io.locked(path)`: an exclusive advisory lock on the directory of `path` (the site manager and
+  localization rewrite `tags.json` under it).
 - `ros.tf.lookup_in(buffer, target, source, stamp, now)`: the lookup of `TfCache.lookup` on any
   tf2 buffer (it raises `TransformException`), for a node that looks up what it broadcasts, and
   `ros.tf.CACHE_SEC` (10 s), the history a `TfCache` keeps.

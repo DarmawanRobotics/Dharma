@@ -9,7 +9,8 @@ from site_fakes import SiteStack
 
 from dharma_bridge.core.elements import decode_json
 from dharma_bridge.core.sites import NO_STATUS, TAGS
-from dharma_bridge.core.tags import NO_SITE, NOT_LOCALIZED, TAG_COMMANDS
+from dharma_bridge.core.tags import FULL, NO_SITE, NOT_LOCALIZED, TAG_COMMANDS, UNCERTAIN
+from dharma_bridge.core.types import TypeId
 from dharma_interfaces.msg import LocalizationStatus, SiteTag, SiteTags
 from dharma_interfaces.srv import RecordTag, SetTag
 from dharma_utils.io import SiteTag as Stored
@@ -38,6 +39,8 @@ class FakeTags:
         self.tags = {t.frame: t for t in tags}
         self.calls: list = []
         self.recorded = (True, '')  # the next record_tag: (success, message when it fails)
+        self.circular = False  # the next failed record_tag is circular
+        self.timeouts: list = []  # timeout_sec of every record_tag
         self.held = None  # a Future record_tag awaits
         with rig.paused():
             h = rig.helper
@@ -67,6 +70,7 @@ class FakeTags:
             result.message,
             message(result.tag),
         )
+        response.site = self.site
         return response
 
     def _declare(self, r, response):
@@ -88,10 +92,12 @@ class FakeTags:
 
     async def _record(self, request, response):
         self.calls.append(f'record {request.frame}')
+        self.timeouts.append(request.timeout_sec)
         if self.held is not None:
             await self.held
         ok, why = self.recorded
         response.success, response.message = ok, why or f'{request.frame} recorded from 12'
+        response.circular = not ok and self.circular
         if ok:
             tag = self.tags[request.frame]
             self.tags[request.frame] = Stored(tag.frame, tag.id, tag.family, tag.size, tag.role,
@@ -123,8 +129,18 @@ def localized(stack, state=LocalizationStatus.LOCALIZED):
 
 
 def tags_heard(stack, count: int):
-    view = stack.rig.node._commands.tags.view
-    assert wait_for(lambda: view() is not None and len(view()) == count, 3.0)
+    commands = stack.rig.node._commands.tags
+    assert wait_for(lambda: commands.tags is not None and len(commands.tags) == count, 3.0)
+
+
+def states(stack, pad, seconds: float) -> list:
+    """Return every state object the robot sends within seconds."""
+    out = []
+    for datagram in stack.rig.receive(seconds):
+        asdu = pad.open(datagram)
+        if asdu is not None and asdu != 'stop' and asdu.type == TypeId.M_RS_NA_1:
+            out.append(decode_json(asdu.element))
+    return out
 
 
 def test_offered_and_the_state_lists_the_active_sites_tags(make):
@@ -137,6 +153,9 @@ def test_offered_and_the_state_lists_the_active_sites_tags(make):
     assert state['tags'] == [{'name': 'tag_1', 'frame': 'tag_1', 'id': 1, 'family': 'tag36h11',
                               'size': 0.15, 'role': '', 'surveyed': True, 'x': 1.0, 'y': 2.0,
                               'yaw': 0.0}]  # fmt: skip
+    seen = states(stack, pad, 2.5)  # 10 Hz: the tags go with a few of them only
+    carry = [s for s in seen if 'tags' in s]
+    assert len(seen) >= 20 and 2 <= len(carry) <= len(seen) // 3, (len(seen), len(carry))
 
 
 def test_record_tag_needs_good_args_and_the_site_manager(make):
@@ -153,7 +172,7 @@ def test_record_tag_is_refused_before_any_call(make):
     pad = stack.connect()
     assert stack.run(pad, 3, 'record_tag', DOOR)['msg'] == NOT_LOCALIZED
     localized(stack, LocalizationStatus.UNCERTAIN)
-    assert stack.run(pad, 4, 'record_tag', DOOR)['msg'] == NOT_LOCALIZED
+    assert stack.run(pad, 4, 'record_tag', DOOR)['msg'] == UNCERTAIN
     localized(stack)
     taken = stack.run(pad, 5, 'record_tag', DOOR)
     assert (taken['ok'], taken['msg']) == (False, 'id 5 is taken by Lift')  # site/tags says so
@@ -191,7 +210,9 @@ def test_record_tag_declares_records_and_answers_with_the_saved_tag(make):
     assert answer['data'] == {
         'name': 'Door', 'frame': 'tag36h11:5', 'id': 5, 'family': 'tag36h11', 'size': 0.16,
         'role': 'dock', 'surveyed': True, 'x': 1.0, 'y': 2.0, 'z': 0.5, 'yaw': 3.0,
+        'site': stack.manager.active,
     }  # fmt: skip
+    assert 60.0 < fake.timeouts[0] < 65.0  # localization fits its wait into what is left
     state = stack.rig.state(pad, where=lambda s: s.get('tags') and s['tags'][0]['surveyed'])
     assert state['tags'][0]['name'] == 'Door'
 
@@ -225,10 +246,64 @@ def test_edit_and_delete_answer_with_the_tag(make):
     renamed = stack.run(pad, 1, 'edit_tag', {'name': 'Door', 'to': 'Lobby door'})
     assert (renamed['ok'], renamed['msg']) == (True, 'Lobby door changed')
     assert renamed['data']['name'] == 'Lobby door' and renamed['data']['surveyed']
+    assert renamed['data']['site'] == fake.site
     missing = stack.run(pad, 2, 'edit_tag', {'name': 'Door', 'size': 0.2})
     assert (missing['ok'], missing['msg']) == (False, 'no tag Door')  # site/tags says so
     gone = stack.run(pad, 3, 'delete_tag', {'name': 'Lobby door'})
     assert gone == {'ok': True, 'id': 3, 'msg': 'Lobby door deleted',
-                    'data': {'name': 'Lobby door', 'frame': 'tag36h11:5'}}  # fmt: skip
+                    'data': {'name': 'Lobby door', 'frame': 'tag36h11:5',
+                             'site': fake.site}}  # fmt: skip
     assert fake.calls == ['edit Door', 'delete Lobby door']
-    assert wait_for(lambda: stack.rig.node._commands.tags.view() == (), 3.0)
+    assert wait_for(lambda: stack.rig.node._commands.tags.tags == (), 3.0)
+
+
+def test_a_surveyed_tag_that_localizes_the_robot_is_surveyed_anew_with_replace(make):
+    """circular: the answer says how; replace clears the pose, the next record_tag records."""
+    stack = make()
+    fake = FakeTags(stack, [Stored('tag36h11:5', 5, 'tag36h11', 0.16, '', POSE, 'Door')])
+    tags_heard(stack, 1)
+    localized(stack)
+    pad = stack.connect()
+    fake.recorded, fake.circular = (False, 'record_tag refused: circular: ...'), True
+    kept = stack.run(pad, 1, 'record_tag', DOOR)
+    assert not kept['ok'] and kept['msg'].startswith(
+        'Door not recorded again, its previous pose stays: the robot is localized from this tag; '
+        'record_tag with replace true clears its pose'
+    )
+    assert fake.tags['tag36h11:5'].pose == POSE
+    cleared = stack.run(pad, 2, 'record_tag', {**DOOR, 'replace': True})
+    assert cleared['msg'] == (
+        'Door declared but not recorded: the robot is localized from this tag; localize again '
+        '(the dock, another tag or a pose estimate), then record it'
+    )
+    assert fake.tags['tag36h11:5'].pose is None  # it corrects the pose no more
+    fake.recorded = (True, '')  # localized again elsewhere
+    again = stack.run(pad, 3, 'record_tag', DOOR)
+    assert again['ok'] and again['data']['surveyed']
+
+
+def test_a_full_site_takes_no_new_tag(make):
+    stack = make()
+    many = [Stored(f'tag36h11:{i}', i, 'tag36h11', 0.1, name=f'T{i:02d}') for i in range(50)]
+    fake = FakeTags(stack, many)
+    tags_heard(stack, 50)
+    localized(stack)
+    pad = stack.connect()
+    assert stack.run(pad, 1, 'record_tag', {**DOOR, 'id': 60})['msg'] == FULL
+    again = stack.run(pad, 2, 'record_tag', {'name': 'T05', 'id': 5, 'size': 0.1})
+    assert again['ok'] and fake.calls == ['declare T05', 'record tag36h11:5']
+
+
+def test_record_tag_adopts_a_pose_only_entry_of_an_older_file(make):
+    stack = make()
+    fake = FakeTags(stack, [Stored('tag36h11:7', pose=POSE)])  # no declaration, a pose
+    tags_heard(stack, 1)
+    localized(stack)
+    pad = stack.connect()
+    state = stack.rig.state(pad, where=lambda s: s.get('tags'))
+    assert state['tags'][0] == {'name': 'tag36h11:7', 'frame': 'tag36h11:7', 'id': -1,
+                                'family': '', 'size': 0.0, 'role': '', 'surveyed': True,
+                                'x': 1.0, 'y': 2.0, 'yaw': 0.0}  # fmt: skip
+    adopted = stack.run(pad, 1, 'record_tag', {'name': 'Pintu lobi', 'id': 7, 'size': 0.16})
+    assert adopted['ok'] and adopted['data']['name'] == 'Pintu lobi'
+    assert fake.calls == ['declare Pintu lobi', 'record tag36h11:7']

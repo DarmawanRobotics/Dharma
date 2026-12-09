@@ -12,16 +12,19 @@ from dharma_bridge.core.state import Snapshot, state_json
 from dharma_bridge.core.tags import (
     MAX_STATE_TAGS,
     TagView,
+    clean_names,
     delete_refusal,
     edit_refusal,
     record_refusal,
+    stored_tags,
     tag_fields,
     tag_view,
 )
 from dharma_bridge.utils.clients import Clients
-from dharma_bridge.utils.tags import DECLARE, RECORD, TagRecordJob
+from dharma_bridge.utils.tags import DECLARE, RECORD, TagRecordJob, tag_judge
 from dharma_interfaces.msg import SiteTag
 from dharma_interfaces.srv import RecordTag, SetTag
+from dharma_utils.io import tag_catalog as catalog
 
 DOOR = TagView('Door', 'tag36h11:5', 5, 'tag36h11', 0.16, 'dock', True, 1.23456, -2.0, 0.5, 3.0)
 OLD = TagView('tag_1', 'tag_1', 1, 'tag36h11', 0.15)
@@ -80,7 +83,8 @@ def test_good_args_pass_and_null_is_not_given():
 def declared(node, role='', surveyed=False):
     tag = SiteTag(frame='tag36h11:5', name='Door', id=5, family='tag36h11', size=0.16)
     tag.role, tag.surveyed = role, surveyed
-    node.clients[DECLARE].futures[-1].value = SetTag.Response(success=True, message='ok', tag=tag)
+    reply = SetTag.Response(success=True, message='ok', site='lobby', tag=tag)
+    node.clients[DECLARE].futures[-1].value = reply
 
 
 def test_record_tag_declares_then_records_that_frame():
@@ -89,7 +93,10 @@ def test_record_tag_declares_then_records_that_frame():
     job = TagRecordJob(Clients(node), request, 65.0, 0.0)
     assert job.poll(0.1) is None and node.clients[DECLARE].requests == [request]
     declared(node, role='dock')
-    assert job.poll(0.2) is None and node.clients[RECORD].requests[0].frame == 'tag36h11:5'
+    assert job.poll(0.2) is None
+    sent = node.clients[RECORD].requests[0]
+    assert sent.frame == 'tag36h11:5'
+    assert sent.timeout_sec == pytest.approx(65.0 - 0.2 - 0.5)  # what is left, less the answer
     reply = RecordTag.Response(success=True, message='x', x=1.0, y=2.0, z=0.5, yaw=-1.5)
     reply.samples, reply.std_m, reply.std_yaw = 18, 0.004, math.radians(0.3)
     node.clients[RECORD].futures[-1].value = reply
@@ -97,7 +104,7 @@ def test_record_tag_declares_then_records_that_frame():
     assert ok and msg == 'Door recorded as tag36h11:5 from 18 detections (0.4 cm, 0.3 deg)'
     assert data == {'name': 'Door', 'frame': 'tag36h11:5', 'id': 5, 'family': 'tag36h11',
                     'size': 0.16, 'role': 'dock', 'surveyed': True, 'x': 1.0, 'y': 2.0,
-                    'z': 0.5, 'yaw': -1.5}  # fmt: skip
+                    'z': 0.5, 'yaw': -1.5, 'site': 'lobby'}  # fmt: skip
 
 
 def test_record_tag_answers_within_its_timeout_as_a_whole():
@@ -105,6 +112,7 @@ def test_record_tag_answers_within_its_timeout_as_a_whole():
     job = TagRecordJob(Clients(node), SetTag.Request(name='Door'), 65.0, 0.0)
     declared(node)
     assert job.poll(60.0) is None  # the declaration took 60 s: 5 s are left for the recording
+    assert node.clients[RECORD].requests[0].timeout_sec == pytest.approx(4.5)
     assert job.poll(64.9) is None
     assert job.poll(65.0) == (
         False,
@@ -148,3 +156,45 @@ def test_a_refused_declaration_records_nothing():
         'record_tag again to record it',
         None,
     )
+
+
+@pytest.mark.parametrize(
+    ('surveyed', 'answer'),
+    [
+        (False, 'Door declared but not recorded: the robot is localized from this tag; localize '
+                'again (the dock, another tag or a pose estimate), then record it'),
+        (True, 'Door not recorded again, its previous pose stays: the robot is localized from '
+               'this tag; record_tag with replace true clears its pose, then localize again (the '
+               'dock, another tag or a pose estimate) and record it'),
+    ],
+)  # fmt: skip
+def test_a_circular_refusal_says_how_to_survey_the_tag_anew(surveyed, answer):
+    node = Node()
+    job = TagRecordJob(Clients(node), SetTag.Request(name='Door'), 65.0, 0.0)
+    declared(node, surveyed=surveyed)
+    assert job.poll(0.1) is None
+    reply = RecordTag.Response(success=False, message='record_tag refused: circular: ...')
+    reply.circular = True
+    node.clients[RECORD].futures[-1].value = reply
+    assert job.poll(0.2) == (False, answer, None)
+
+
+def test_a_name_with_a_slash_survives_the_path_cleaning():
+    """Messages lose their paths (clean), never a part of a tag's name."""
+    assert clean_names('Lt2 /Lobby changed', ['Lt2 /Lobby']) == 'Lt2 /Lobby changed'
+    assert (
+        clean_names('cannot write /home/x/tags.json', ['Lt2 /Lobby']) == 'cannot write tags.json'
+    )
+    assert clean_names('id 5 is taken by A/B', ['A', 'A/B']) == 'id 5 is taken by A/B'
+    judge = tag_judge(['Pintu /2'])
+    reply = SimpleNamespace(success=True, message='Pintu /2 declared as tag36h11:2\nmore')
+    assert judge(reply) == (True, 'Pintu /2 declared as tag36h11:2')
+
+
+def test_the_early_check_lets_record_tag_adopt_a_pose_only_entry():
+    """site/tags names an undeclared entry after its frame; the site manager adopts it."""
+    bare = TagView('tag36h11:7', 'tag36h11:7', -1, '', 0.0, '', True, 1.0, 2.0, 0.5, 3.0)
+    tags = stored_tags([bare, DOOR])
+    assert tags['tag36h11:7'].declaration() == {} and tags['tag36h11:5'].name == 'Door'
+    change = catalog.declare(tags, 'Pintu lobi', 7, 0.16)  # no refusal: the bridge calls
+    assert change.tag.frame == 'tag36h11:7' and change.tag.name == 'Pintu lobi'

@@ -13,11 +13,16 @@ versions follow [SemVer](https://semver.org).
   frame `tag36h11:<id>`), localization's `localization/record_tag` waits for it in view
   (`tag.record_wait_sec`, 10 s) and records it alone with the quality rules of `record_tags`, and
   the answer carries the saved tag with its map pose. A failed recording keeps the declaration
-  and says so. `edit_tag` (a new name keeps the pose, another id or size clears it) and
-  `delete_tag` change a site's tags; the bridge state's `tags` lists them, as `site/tags` now
-  carries each tag's name and map pose. Each site keeps its own tags: loading another site shows
-  its tags. `tags.json` takes an optional `name` per tag; a file without names loads as before
-  (each tag goes by its frame). The brief for the app: `docs/briefs/tag-record.md`.
+  and says so. `replace` declares a tag anew without its pose, so a surveyed tag that localizes
+  the robot (refused as circular) is surveyed anew once the robot is localized again without it.
+  `edit_tag` (a new name keeps the pose, another id or size clears it) and `delete_tag` change a
+  site's tags; the bridge state's `tags` lists them (on a change and every second), as
+  `site/tags` now carries each tag's name and map pose. Each site keeps its own tags: loading
+  another site shows its tags. `tags.json` takes an optional `name` per tag; a file without
+  names loads as before (each tag goes by its frame), and a pose without declaration under
+  `tag36h11:<id>` becomes the tag `record_tag` declares with that id. The site manager and
+  localization rewrite `tags.json` under one lock, and a recording never writes a pose back for
+  a tag deleted or changed meanwhile. The brief for the app: `docs/briefs/tag-record.md`.
 - `dharma_neupan` (`src/dharma/navigation`): NeuPAN, a neural proximal MPC on the raw obstacle
   points, as the path controller `neupan` of the follower for omni robots, first the DEEP
   Robotics Lynx S10 Pro (its DUNE model is packaged). It drives the route around the safety

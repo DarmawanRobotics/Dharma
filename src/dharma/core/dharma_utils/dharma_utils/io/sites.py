@@ -182,6 +182,11 @@ def _field_problem(key: str, value) -> str | None:
 def read_site_tags(path: str) -> tuple[dict[str, SiteTag], list[str]]:
     """Return ({frame: SiteTag}, problems) for every entry, surveyed or not."""
     data, problems = _load(path)
+    return _entries(path, data, problems), problems
+
+
+def _entries(path: str, data: dict, problems: list[str]) -> dict[str, SiteTag]:
+    """Return {frame: SiteTag} of a tags file's raw object; add what is wrong to problems."""
     tags = {}
     for frame, value in data.items():
         if not isinstance(value, dict):
@@ -200,7 +205,7 @@ def read_site_tags(path: str) -> tuple[dict[str, SiteTag], list[str]]:
         if problem:
             problems.append(f'{path}: tag {frame!r}: {problem}')
         tags[str(frame)] = SiteTag(str(frame), **declared, pose=pose)
-    return tags, problems
+    return tags
 
 
 def write_tags(path: str, tags: dict[str, tuple | SiteTag]):
@@ -254,3 +259,25 @@ def write_site_tags(path: str, tags: dict[str, SiteTag]):
             entry.update({k: round(float(v), 6) for k, v in zip(TAG_KEYS, tag.pose)})
         data[frame] = entry
     write_json_atomic(path, data)
+
+
+def write_tag_poses(path: str, poses: dict[str, tuple], held: dict[str, SiteTag]) -> list[str]:
+    """Write poses of the tags the file still holds as held (id, family, size); return the rest."""
+    # one read and one atomic write (.bak kept); ValueError when the file has problems
+    data, problems = _load(path)
+    tags = _entries(path, data, problems)
+    if problems:
+        raise ValueError('; '.join(problems))
+    same = {f for f in poses if f in tags and f in held and _shape(tags[f]) == _shape(held[f])}
+    left = [f for f in poses if f not in same]
+    for frame in (f for f in poses if f not in left):
+        entry = {k: v for k, v in data[frame].items() if k not in TAG_KEYS}
+        data[frame] = {**entry, **{k: round(float(v), 6) for k, v in zip(TAG_KEYS, poses[frame])}}
+    if len(left) < len(poses):
+        write_json_atomic(path, data)
+    return left
+
+
+def _shape(tag: SiteTag) -> tuple:
+    """Return what a tag's pose was measured with: its id, family and size."""
+    return tag.id, tag.family, round(float(tag.size), 6)

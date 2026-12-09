@@ -12,16 +12,23 @@ follow [SemVer](https://semver.org).
   tags of the active site, by name (README, Tags; the app's brief `docs/briefs/tag-record.md`).
   `record_tag` declares the tag (`site/declare_tag`, AprilTag `tag36h11`), then records it
   (`localization/record_tag`) and answers with the saved tag
-  `{name, frame, id, family, size, role, surveyed, x, y, z, yaw}`; a failed recording keeps the
-  declaration and says so (`record_tag` again records it). Refused
-  before any call: the args' rules, a site change or a recording running, no site status or no
-  active site, not localized, and an id, dock role or name that the tags of `site/tags` already
-  hold. `record_tag` holds the busy rule like `record_tags` and answers within
-  `commands.long_call_timeout_sec` (its two calls share it); `edit_tag` and `delete_tag` await
-  the site manager as long.
+  `{name, frame, id, family, size, role, surveyed, x, y, z, yaw, site}`; a failed recording
+  keeps the declaration and says so (`record_tag` again records it). `replace` declares an
+  existing name anew without its pose, also with the same id and size: a surveyed tag that
+  localizes the robot is refused as circular (the answer says how to survey it anew) until its
+  pose is cleared and the robot is localized again. Refused before any call: the args' rules, a
+  site change or a recording running, no site status or no active site, not localized,
+  localization uncertain, a site that has 50 tags (for a new name), and an id, dock role or name
+  that the tags of `site/tags` already hold. `record_tag` holds the busy rule like
+  `record_tags` and answers within `commands.long_call_timeout_sec`: its two calls share it, and
+  `localization/record_tag` gets what is left (`timeout_sec`) and fits its wait into it.
+  `edit_tag` and `delete_tag` await the site manager as long; their answers carry the `site`.
+  A tag's name in a message survives the path cleaning (`Lt2 /Lobby`).
 - State `tags`: the active site's tags from `site/tags`, by name (at most 50):
   `[{name, frame, id, family, size, role, surveyed, x, y, yaw}]`, the map pose only while
-  surveyed; absent until `site/tags` is heard.
+  surveyed. The state carries it when it changes (3 states in a row) and every second, not in
+  every state: a state without it leaves the list as it was. Not sent before `site/tags` is
+  heard.
 - `field_size {margin, remote_margin, lateral_margin, yaw_margin}`: the app reads or sets the
   protective field's sizes; they are kept in `commands.tuning_file` (`~/.dharma/tuning.yaml`),
   which dharma_bringup reads at start. `{"reset": true}` removes them.

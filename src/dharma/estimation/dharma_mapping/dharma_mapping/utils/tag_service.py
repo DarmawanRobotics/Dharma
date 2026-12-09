@@ -6,7 +6,7 @@ import os
 
 from dharma_interfaces.srv import SetTag
 from dharma_mapping.utils.conversions import site_tag_msg
-from dharma_utils.io import read_site_tags, write_site_tags
+from dharma_utils.io import locked, read_site_tags, write_site_tags
 from dharma_utils.io import tag_catalog as catalog
 
 NO_SITE = 'no site loaded: load a site first'
@@ -62,7 +62,7 @@ class TagService:
     def _tag_service(self, name: str, change):
         def serve(request, response):
             ok, message, tag = self.change_tags(change, request)
-            response.success, response.message = ok, message
+            response.success, response.message, response.site = ok, message, self.site
             if tag is not None:
                 response.tag = site_tag_msg(tag)
             (self.log.info if ok else self.log.warning)(
@@ -77,19 +77,15 @@ class TagService:
         if not self.site:
             return False, NO_SITE, None
         path = self.store.layout(self.site).tags
-        tags, problems = read_site_tags(path) if os.path.exists(path) else ({}, [])
-        if problems:
-            return False, f'tags.json has problems, fix it first: {problems[0]}', None
         try:
-            result = change(tags, request)
-        except catalog.TagRefusedError as error:
-            return False, str(error), None
+            with locked(path):  # localization writes surveyed poses under the same lock
+                result = self._change_file(path, change, request)
+        except OSError as error:
+            return False, f'cannot write tags.json: {error}', None
+        if isinstance(result, str):
+            return False, result, None
         message = result.message
-        if result.tags != tags:
-            try:
-                write_site_tags(path, result.tags)
-            except (OSError, ValueError) as error:
-                return False, f'cannot write tags.json: {error}', None
+        if result.tags is not None:  # the file changed
             self._refresh_tags()
             self.publish_tags()
             self.publish_status()
@@ -97,3 +93,22 @@ class TagService:
             if not ok:
                 message += f' (localization reads it later: {why})'
         return True, message, result.tag
+
+    @staticmethod
+    def _change_file(path: str, change, request):
+        """Read, change and write the tags file; return the change or why it is refused."""
+        # the change's tags are None when the file stays as it was
+        tags, problems = read_site_tags(path) if os.path.exists(path) else ({}, [])
+        if problems:
+            return f'tags.json has problems, fix it first: {problems[0]}'
+        try:
+            result = change(tags, request)
+        except catalog.TagRefusedError as error:
+            return str(error)
+        if result.tags == tags:
+            return catalog.TagChange(None, result.tag, result.message)
+        try:
+            write_site_tags(path, result.tags)
+        except ValueError as error:
+            return f'cannot write tags.json: {error}'
+        return result

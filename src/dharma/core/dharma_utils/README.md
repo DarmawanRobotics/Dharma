@@ -250,12 +250,26 @@ pose in the map:
 - `io.write_site_tags(path, tags)` writes exactly the given `SiteTag`s, declarations and poses:
   an entry it is not given is removed, a pose left out is cleared, a key it does not know (a
   note by hand) stays with its entry. The site manager writes the operator's changes with it.
+- `io.write_tag_poses(path, poses, held)` writes recorded poses in one read and one write, only
+  for the tags the file still holds as `held` (the `SiteTag`s when the recording started) says:
+  same frame, id, family and size. It returns the frames it left out (deleted, moved to another
+  id or resized meanwhile), so a recording never writes an undeclared pose-only entry back, and
+  raises `ValueError` for a file with problems. Localization saves its recordings with it.
+- `io.locked(path)` holds an exclusive advisory lock (`flock`) on the directory of `path` while
+  its block runs. The site manager and localization both rewrite a site's `tags.json`; each holds
+  the lock from its read to its write, so neither undoes the other's change.
 - `io.tag_catalog` holds the tags an operator declares by name (the app): AprilTag `tag36h11`
   only, ids 0..586, sizes 0.01..2.0 m. `declare`, `edit` and `delete` take `{frame: SiteTag}` and
   return a `TagChange` (the tags after it, the tag, a message) or raise `TagRefusedError` with
   one line for the operator; a new tag's frame is `tag_frame(id)`, `tag36h11:<id>`, the frame
-  apriltag_ros gives a tag without a table. `facing_yaw(pose)` is the heading the printed tag
-  faces (its z axis in the floor plane; lying flat, its x axis).
+  apriltag_ros gives a tag without a table. `declare` keeps a tag of the same name, id and size
+  with its pose; `again` (the app's `replace`) declares it anew without a pose, also with the
+  same id and size, so a tag that localizes the robot can be surveyed anew. A pose without a
+  declaration under `tag36h11:<id>` (a file from before declarations) becomes the declared tag,
+  its pose kept (`again`: cleared). A name may not be the frame of another tag (`tag36h11:9`
+  for id 5, or another tag's frame); a tag without a name goes by its frame, also after its
+  frame followed a new id. `facing_yaw(pose)` is the heading the printed tag faces (its z axis
+  in the floor plane; lying flat, its x axis).
 
 ## Example
 

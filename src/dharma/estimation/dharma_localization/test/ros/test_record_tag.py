@@ -79,3 +79,14 @@ def test_record_tag_waits_for_a_tag_declared_since_and_records_it_alone(loc, tmp
         expected[0], abs=0.01
     )
     assert 'x' not in saved['base_map']  # declared, not this recording's
+    short = loc.call(RecordTag, 'localization/record_tag',
+                     RecordTag.Request(frame='tag36h11:5', timeout_sec=1.5))  # fmt: skip
+    assert not short.success and short.message == (
+        'record_tag refused: 1.5 s is too short to record over tag.record_duration_sec (1 s)'
+    )
+    contributors = loc.node.localizer.estimator.contributors
+    assert wait_for(lambda: 'tag:tag36h11:5' in contributors, 5.0)  # surveyed, in view: fused
+    circular = record(loc, 'tag36h11:5')
+    assert not circular.success and circular.circular
+    assert circular.message.startswith('record_tag refused: circular: ')
+    assert not record(loc, 'tag36h11:9').circular

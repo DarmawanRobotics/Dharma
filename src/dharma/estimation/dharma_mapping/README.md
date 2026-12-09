@@ -57,12 +57,17 @@ The operator declares tags by name from the app (dharma_bridge's `record_tag`, `
 the site; a tag without one goes by its frame); a new one gets the TF frame `tag36h11:<id>`, the
 frame apriltag_ros gives a tag without a table. `declare_tag` keeps a tag of the same name, id
 and size (and its pose; `set_role` changes its role), and refuses another id or size for the name
-unless `replace` is set, which declares it anew without a pose. `edit_tag` renames (the pose
-stays) or changes the id, size or family (`tag36h11` only; the pose is cleared, and a frame named
-after its id follows the new id). An id, a name, a frame and the dock role belong to one tag of
-the site; a `tags.json` with problems is left untouched. After a change the site manager writes
-the file (atomically, `.bak` kept), publishes `site/tags` at once and hands the file to
-localization again (`localization/load_tags`); each answer carries the tag as `SiteTag`.
+unless `replace` is set, which declares it anew without a pose (also with the same id and size:
+a surveyed tag that localizes the robot is surveyed anew that way). A pose without declaration
+under `tag36h11:<id>` (a file from before declarations) becomes the tag declared with that id,
+its pose kept (`replace`: cleared). `edit_tag` renames (the pose stays) or changes the id, size
+or family (`tag36h11` only; the pose is cleared, and a frame named after its id follows the new
+id). An id, a name, a frame and the dock role belong to one tag of the site, and a name is never
+the frame of another tag; a `tags.json` with problems is left untouched. The site manager reads,
+changes and writes the file (atomically, `.bak` kept) under dharma_utils `io.locked`, the lock
+localization holds while it saves a recording, then publishes `site/tags` at once and hands the
+file to localization again (`localization/load_tags`); each answer carries the active `site` and
+the tag as `SiteTag`.
 `site/tags` gives each tag its `name`, and `surveyed` with the map pose `x`, `y`, `z` and `yaw`
 (the way the printed tag faces: its z axis in the floor plane, its x axis when it lies flat).
 

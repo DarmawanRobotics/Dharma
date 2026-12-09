@@ -427,9 +427,11 @@
 \toprule
 \multicolumn{3}{@{}l}{\emph{request}} \\
 \code{frame} & \code{string} & TF frame of the tag, declared in the active tags file \\
+\code{timeout_sec} & \code{float64} & answer within this (the wait shortened to fit); 0: the node's limits \\
 \multicolumn{3}{@{}l}{\emph{response}} \\
 \code{success} & \code{bool} &  \\
 \code{message} & \code{string} &  \\
+\code{circular} & \code{bool} & refused: map->odom comes from this tag (localize again without it) \\
 \code{x} & \code{float64} & m, map frame (success only) \\
 \code{y} & \code{float64} & m \\
 \code{z} & \code{float64} & m \\
@@ -512,6 +514,7 @@
 \multicolumn{3}{@{}l}{\emph{response}} \\
 \code{success} & \code{bool} &  \\
 \code{message} & \code{string} &  \\
+\code{site} & \code{string} & the active site whose tags file it changed (empty: none) \\
 \code{tag} & \code{SiteTag} & the tag after the change (delete\_\allowbreak{}tag: the one removed) \\
 \bottomrule
 \end{tabularx}
