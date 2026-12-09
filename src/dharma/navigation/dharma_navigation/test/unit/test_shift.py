@@ -148,6 +148,19 @@ def test_held_forward_still_slides_toward_the_offset():
     assert out.slide * out.target > 0.0
 
 
+def test_a_limited_forward_speed_slides_at_the_slide_speed():
+    """Field 2026-12-09: below the route's speed the slide does not wait for a held robot."""
+    shift = shifter()
+    for i in range(3):
+        out = shift.update(5.0, 0.0, person(6.3, 0.0), False, 0.05 * i, 0.05, speed=0.8)
+    assert HOLD_SPEED < out.speed_limit < 0.8 and out.target != 0.0
+    assert out.slide * out.target > 0.0 and abs(out.slide) >= CONFIG.slide_min_speed
+    shift = shifter()
+    for i in range(3):
+        out = shift.update(5.0, 0.0, person(6.3, 0.0), False, 0.05 * i, 0.05)
+    assert out.slide == 0.0, 'speed 0 (default): only a held forward slides'
+
+
 def test_no_return_through_a_person_beside():
     """E4: the way back through a person beside the robot is never taken."""
     a = np.linspace(-math.pi, 0.0, 9)

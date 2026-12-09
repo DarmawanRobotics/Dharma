@@ -193,6 +193,20 @@ def test_robot_stopped_close_to_a_person_slides_past_it():
     assert all(d.report.state is not S.BLOCKED for d in rig.decisions)
 
 
+def test_a_person_stepping_in_ahead_is_slid_past_not_crept_up_to():
+    """Field 2026-12-09: the slide kept the slide speed; it crept at a few cm/s and detoured."""
+    rig = Rig(route_of(straight_route(0.0, 12.0)))
+    assert rig.follower.start(rig.pose)[0]
+    rig.run(20.0, until=lambda d: rig.pose.x >= 3.0)
+    rig.obstacles = person(rig.pose.x + 0.4 + 1.0 + 0.25, 0.0)  # 1 m before the front edge
+    start = len(rig.decisions)
+    rig.run(3.0)
+    beside = abs(rig.pose.y)
+    assert beside >= 0.5, f'{beside:.2f} m beside the route after 3 s'
+    messages = [d.report.message for d in rig.decisions[start:]]
+    assert not any('detour' in m for m in messages)
+
+
 def test_guard_held_shift_still_slides_past():
     """The guard holds the diagonal first: the robot slides instead of standing BLOCKED."""
     safety = SafetyConfig(human_speed=1.0, blocked_timeout_sec=5.0)

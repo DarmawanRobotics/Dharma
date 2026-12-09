@@ -79,6 +79,23 @@ def limit_velocity(
     return vx * scale, vy * scale
 
 
+def limit_along(vx: float, vy: float, heading: float, max_along: float) -> tuple[float, float]:
+    """Scale a map-frame velocity, direction kept, to at most max_along along heading."""
+    along = vx * math.cos(heading) + vy * math.sin(heading)
+    if along <= max_along:
+        return vx, vy
+    scale = max(max_along, 0.0) / along
+    return vx * scale, vy * scale
+
+
+def plan_at(plan: np.ndarray, step: float, t: float) -> tuple[np.ndarray, np.ndarray]:
+    """Return the velocity and the position at time t of (N, 2) poses step seconds apart."""
+    plan = np.asarray(plan, dtype=float).reshape(-1, 2)
+    k = min(max(int(t / step), 0), len(plan) - 2)  # past the end: on with its last step
+    velocity = (plan[k + 1] - plan[k]) / step
+    return velocity, plan[k] + velocity * (t - k * step)
+
+
 def route_frame(points: np.ndarray, stations: np.ndarray, xy: np.ndarray, yaw: np.ndarray):
     """Return (along, lateral) of map points against a sampled route (stations, xy, yaw)."""
     points = np.asarray(points, dtype=float).reshape(-1, 2)

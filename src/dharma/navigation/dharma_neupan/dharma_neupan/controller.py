@@ -2,9 +2,10 @@
 
 # NeuPAN (Han et al., T-RO 2025, GPL-3.0, installed separately) solves a model predictive control
 # problem with one collision constraint per obstacle point, the distances coming from a small
-# network (DUNE) trained for the robot's body. Here it runs as an omni robot: it plans the
-# map-frame velocity, this wrapper turns it into the body frame, caps it to the robot and steers
-# the heading along the route itself (NeuPAN's omni model keeps the heading).
+# network (DUNE) trained for the robot's body. Here it runs as an omni robot: it plans map-frame
+# poses, this wrapper drives along them (between solves too), caps the speed along the route to
+# the follower's, turns it into the body frame within the robot's limits and steers the heading
+# along the route itself (NeuPAN's omni model keeps the heading).
 
 from __future__ import annotations
 
@@ -25,7 +26,9 @@ from dharma_neupan.geometry import (
     body_distance,
     choose_lane,
     free_lanes,
+    limit_along,
     limit_velocity,
+    plan_at,
     reachable,
     route_frame,
     select_points,
@@ -67,7 +70,7 @@ class NeuPANController(PathController):
         self.clock, self.solved_at = 0.0, -math.inf
         self.world_velocity = (0.0, 0.0)
         self.lane = 0.0  # offset of the initial path beside the route (m, +left)
-        self.status = {'solve_ms': None, 'min_distance': None, 'ok': True}
+        self.status = {'solve_ms': None, 'min_distance': None, 'ok': True, 'lane': 0.0}
         self.solve_times: list[float] = []  # every solve (ms), for benchmarks
 
     def reset(self):
@@ -79,7 +82,7 @@ class NeuPANController(PathController):
         self.lane = 0.0
 
     def compute(self, request: TrackRequest) -> Command:
-        """Return the body velocity of NeuPAN's plan and the yaw rate toward the route."""
+        """Return the body velocity along NeuPAN's plan and the yaw rate toward the route."""
         cfg, pose = self.config, request.pose
         self.clock += max(request.dt, 0.0)
         route, s = request.route, request.s
@@ -90,13 +93,29 @@ class NeuPANController(PathController):
         if self.clock - self.solved_at >= cfg.solve_period - 1e-6:
             self.solved_at = self.clock
             self.world_velocity = self.solve(request)
-        vxw, vyw = no_retreat(*self.world_velocity, heading, cfg.max_reverse_speed)
-        if (vxw, vyw) != self.world_velocity:  # it planned to back off: start it forward again
-            self.forward_start(heading)
+            planned = self.world_velocity
+            if no_retreat(*planned, heading, cfg.max_reverse_speed) != planned:
+                self.forward_start(heading)  # it planned to back off: start it forward again
+        vxw, vyw = no_retreat(*self.track(pose), heading, cfg.max_reverse_speed)
+        # the follower's speed holds along the route only: a sideways swerve onto the lane or
+        # around an obstacle comes on top (capping the total shrank it, and the forward part)
+        vxw, vyw = limit_along(vxw, vyw, heading, request.speed)
         vx, vy = to_body(vxw, vyw, pose.yaw)
         lim = self.limits
-        vx, vy = limit_velocity(vx, vy, lim.max_vx, lim.max_vy, request.speed)
+        vx, vy = limit_velocity(vx, vy, lim.max_vx, lim.max_vy, math.inf)
         return Command(vx, vy, wz)
+
+    def track(self, pose) -> tuple[float, float]:
+        """Return the map-frame velocity that drives the last plan from where the robot is."""
+        # the plan's own velocity at this moment, plus plan_gain per metre off the plan: between
+        # solves (0.2 s on the S10) the robot is pulled back onto it, not left to drift
+        plan = self.planned
+        if not self.status['ok'] or plan is None or len(plan) < 2:
+            return self.world_velocity  # none: zero after a failed solve
+        cfg = self.config
+        velocity, position = plan_at(plan, cfg.step_time, self.clock - self.solved_at)
+        error = position - (pose.x, pose.y)
+        return tuple(float(v) for v in velocity + cfg.plan_gain * error)
 
     def forward_start(self, heading: float):
         """Make NeuPAN's next solve start from standing, facing along the route (warm start)."""
@@ -157,6 +176,7 @@ class NeuPANController(PathController):
             'solve_ms': round(ms, 1),
             'min_distance': None if distance is None else round(distance, 3),
             'ok': ok,
+            'lane': round(float(self.lane), 3),  # m, +left: its initial path beside the route
         }
         return vx, vy
 

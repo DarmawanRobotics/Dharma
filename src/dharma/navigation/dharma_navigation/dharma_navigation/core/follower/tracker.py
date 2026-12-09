@@ -100,9 +100,16 @@ class Tracker:
         return self.mode.needs_avoidance and not self.controller.avoids
 
     @property
+    def shift_offset(self) -> float:
+        """Path shift's committed offset (m, +left); 0 when it does not run."""
+        return self.shift.offset if self.shifting else 0.0
+
+    @property
     def offset(self) -> float:
         """The lateral offset the robot is meant to be at (m, +left)."""
-        return self.shift.offset if self.shifting else 0.0
+        # path shift's, or the lane of a controller that avoids itself: NeuPAN on its lane beside
+        # the route is not off path
+        return self.controller.lane if self.controller.avoids else self.shift_offset
 
     def restart(self, s: float):
         """Put the progress at s, back on the route, controller state cleared."""
@@ -150,11 +157,11 @@ class Tracker:
             lateral = self.lateral(pose)
             held = last is not None and self.along(pose, last) < HOLD_SPEED
             shift = self.shift.update(
-                s, lateral, points, scan.blocked, now, dt, hold_route, forward, held
+                s, lateral, points, scan.blocked, now, dt, hold_route, forward, held, speed
             )
             speed = min(speed, shift.speed_limit)
-        if shift is not None and shift.slide:
-            return self._slide(pose, s, dt, shift, scan)
+        if shift is not None and shift.slide:  # on along the route at the limited speed
+            return self._slide(pose, s, dt, shift, scan, speed if speed >= HOLD_SPEED else 0.0)
         request = self.request(s, pose, speed, dt, scan)
         if self.controller.avoids:  # it passes the obstacles itself: no mode bends its command
             command = self.controller.update(request)
@@ -170,20 +177,24 @@ class Tracker:
         """Return the controller's request: the scan points and those without data."""
         unseen = scan.unseen if scan.unseen is not None else np.zeros((0, 2))
         return TrackRequest(
-            self.route, s, pose, speed, dt, self.offset, Bias(), scan.points, unseen
+            self.route, s, pose, speed, dt, self.shift_offset, Bias(), scan.points, unseen
         )
 
-    def _slide(self, pose: Pose2D, s: float, dt: float, shift: ShiftOutput, scan: ScanInput):
-        """Forward held by path shift: slide sideways toward the offset, keep the heading."""
-        command = self.slide_command(pose, shift.slide, dt, scan)
-        return TrackOut(command, abs(shift.slide), shift, dict(self.controller.debug))
+    def _slide(self, pose, s: float, dt: float, shift: ShiftOutput, scan, along: float = 0.0):
+        """Forward held or limited by path shift: slide toward the offset, keep the heading."""
+        command = self.slide_command(pose, shift.slide, dt, scan, along)
+        speed = math.hypot(along, shift.slide)
+        return TrackOut(command, speed, shift, dict(self.controller.debug))
 
-    def slide_command(self, pose: Pose2D, slide: float, dt: float, scan: ScanInput) -> Command:
-        """Return a pure sideways slide (m/s, +left of the route) with the heading control."""
+    def slide_command(
+        self, pose: Pose2D, slide: float, dt: float, scan: ScanInput, along: float = 0.0
+    ) -> Command:
+        """Return a slide (m/s, +left of the route), along the route at along, heading control."""
         s = self.progress.s
         wz = self.controller.update(self.request(s, pose, 0.0, dt, scan)).wz
-        normal = self.route.segment_yaw[self.route.segment_at(s)] + math.pi / 2.0 - pose.yaw
-        return Command(slide * math.cos(normal), slide * math.sin(normal), wz)
+        yaw = self.route.segment_yaw[self.route.segment_at(s)] - pose.yaw
+        c, n = math.cos(yaw), math.sin(yaw)
+        return Command(along * c - slide * n, along * n + slide * c, wz)
 
     def held_slide(self, pose: Pose2D, dt: float, scan: ScanInput) -> Command | None:
         """Return the slide toward the committed offset for a command the guard held (or None)."""

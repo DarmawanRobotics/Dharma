@@ -12,7 +12,9 @@ from dharma_neupan.geometry import (
     body_vertices,
     choose_lane,
     free_lanes,
+    limit_along,
     limit_velocity,
+    plan_at,
     reachable,
     select_points,
     to_body,
@@ -65,3 +67,16 @@ def test_a_lane_beside_a_box_is_free_and_reachable():
     wall = np.array([0.6])
     assert np.allclose(reachable(np.array([0.2, 0.9]), 0.0, wall, 0.23, 0.0), [0.2])
     assert choose_lane(np.array([]), 0.0, 0.0) is None
+
+
+def test_the_plan_at_a_time_and_the_cap_along_the_route():
+    plan = np.array([[0.0, 0.0], [0.1, 0.0], [0.3, 0.1]])  # 0.1 s apart
+    velocity, position = plan_at(plan, 0.1, 0.15)
+    assert velocity == pytest.approx([2.0, 1.0]) and position == pytest.approx([0.2, 0.05])
+    velocity, position = plan_at(plan, 0.1, 0.3)  # past its end: on with the last step
+    assert velocity == pytest.approx([2.0, 1.0]) and position == pytest.approx([0.5, 0.2])
+    assert plan_at(plan, 0.1, 0.0)[0] == pytest.approx([1.0, 0.0])
+    assert limit_along(0.8, 0.4, 0.0, 0.4) == pytest.approx((0.4, 0.2))
+    assert limit_along(0.2, 0.4, 0.0, 0.4) == (0.2, 0.4), 'sideways is not capped here'
+    assert limit_along(-0.2, 0.1, 0.0, 0.4) == (-0.2, 0.1)
+    assert limit_along(0.0, 0.8, math.pi / 2, 0.4) == pytest.approx((0.0, 0.4))

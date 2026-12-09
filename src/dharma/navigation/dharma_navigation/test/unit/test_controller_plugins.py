@@ -96,6 +96,33 @@ def test_an_avoiding_controller_gets_no_path_shift_and_no_avoidance_node(plugged
     assert any(len(r.obstacles) for r in tracker_requests), 'the scan points reach it'
 
 
+class LaneAvoider(Avoider):
+    """Drives a lane 0.8 m left of the route, as NeuPAN beside an obstacle on it."""
+
+    def compute(self, request):
+        self.lane = 0.8
+        self.requests.append(request)
+        target = request.route.shifted_point(request.s + 0.6, self.lane)
+        vx, vy = to_body(request.pose, target)
+        scale = request.speed / max(np.hypot(vx, vy), 1e-6)
+        return Command(vx * scale, vy * scale, 0.0)
+
+
+def test_an_avoiding_controller_on_its_lane_is_not_off_path(monkeypatch):
+    """Off path counts from its lane: 0.8 m beside the route it keeps the cruise speed."""
+    classes = dict(CONTROLLERS._classes, lanes=LaneAvoider)
+    monkeypatch.setattr(CONTROLLERS, '_classes', classes)
+    monkeypatch.setattr(CONTROLLERS, '_loaded', True)
+    config = for_robot(FollowerConfig(require_localization=False, controller='lanes'), ROBOT)
+    rig = Rig(straight(20.0), config, controller='lanes')
+    assert rig.follower.start(rig.pose)[0]
+    rig.run(12.0)
+    assert rig.pose.y > 0.7 and rig.follower.state is S.FOLLOWING
+    assert rig.follower.tracker.offset == 0.8
+    speeds = [r.speed for r in rig.follower.controller.requests[-40:]]
+    assert min(speeds) >= config.speed.cruise - 1e-6, 'not slowed to min_speed off path'
+
+
 def test_an_emergency_still_holds_an_avoiding_controller(plugged):
     config = FollowerConfig(require_localization=False, controller='avoider')
     rig = Rig(straight(), for_robot(config, ROBOT), controller='avoider')

@@ -43,19 +43,27 @@ controller
 - picks a lane: the route itself, or the free lane beside it nearest the robot
   (`max_lane_offset`, `lane_margin`, `lane_lookahead`), and gives NeuPAN that line as its initial
   path;
-- solves NeuPAN (DUNE + NRMP) at most every `solve_period` (0.1 s) and turns its world velocity
-  into the body frame (NeuPAN's omni model plans vx, vy in the map frame); wz turns the body
-  along the route;
-- never backs off along the route (`max_reverse_speed` 0) and limits vx, vy to the robot and to
-  the speed the follower allows (0 when the follower holds);
+- solves NeuPAN (DUNE + NRMP) at most every `solve_period` (0.1 s): NeuPAN's omni model plans
+  map-frame poses `step_time` (0.1 s) apart;
+- drives along that plan, between solves too: the plan's velocity at that moment plus
+  `plan_gain` (1/s) per metre the robot is off the planned position, so a slow solve (0.2 s
+  apart on the S10) no longer leaves it on the first step's velocity, drifting off the plan. It
+  turns this into the body frame; wz turns the body along the route;
+- never backs off along the route (`max_reverse_speed` 0), caps only the speed **along the
+  route** to the follower's (0 when the follower holds) and vx, vy to the robot. A swerve onto
+  its lane or around an obstacle comes on top: capping the total speed shrank the swerve and its
+  forward part (a plan of 0.62 m/s along and 0.66 m/s sideways at 0.8 m/s cruise became 0.55
+  and 0.59, at 0.4 m/s 0.23 and 0.50 became 0.17 and 0.36);
 - holds (0, 0) and reports `ok: false` when NeuPAN fails, returns values that are not finite,
   stops itself (closer than `collision_threshold`) or solves slower than `max_solve_ms`.
 
 It uses the follower's controller hooks: `planned` (NeuPAN's states in the map frame, on
-`navigation/controller_plan` and the bridge's controller plan stream) and `status`
-`{solve_ms, min_distance, ok}` (in `navigation/controller`, the bridge state's `neupan`). The
-protective field of `control_mux_node` and the follower's guard check its commands as any other
-controller's.
+`navigation/controller_plan` and the bridge's controller plan stream), `status`
+`{solve_ms, min_distance, ok, lane}` (in `navigation/controller`, the bridge state's `neupan`;
+`lane`: m, +left of the route) and `lane`: the follower counts off path from the lane, so
+passing an obstacle 0.6 m or more beside the route does not slow it to `speed.min_speed` (and
+beyond 1.5 m stop it as off path). The protective field of `control_mux_node` and the
+follower's guard check its commands as any other controller's.
 
 With `own_avoidance: true` (default) the follower's avoidance mode (path shift) does not run
 while NeuPAN drives; `false` keeps it, and NeuPAN follows the shifted route.

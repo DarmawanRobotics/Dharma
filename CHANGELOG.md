@@ -11,8 +11,12 @@ versions follow [SemVer](https://semver.org).
   points, as the path controller `neupan` of the follower for omni robots, first the DEEP
   Robotics Lynx S10 Pro (its DUNE model is packaged). It drives the route around the safety
   scan's points itself (a free lane beside the route as NeuPAN's initial path, never backing off
-  along the route, held when a solve fails or is late), plans for the app's controller plan
-  stream and reports `{solve_ms, min_distance, ok}` as the bridge state's `neupan`. NeuPAN
+  along the route, held when a solve fails or is late), drives along NeuPAN's plan between
+  solves too (its velocity at that moment plus `neupan.plan_gain` per metre off it), caps only
+  its speed along the route to the follower's (a swerve onto the lane comes on top), plans for
+  the app's controller plan stream and reports `{solve_ms, min_distance, ok, lane}` as the
+  bridge state's `neupan`. The follower counts off path from its lane, so passing an obstacle
+  0.6 m or more beside the route no longer slows it to `speed.min_speed`. NeuPAN
   (GPL-3.0), PyTorch and cvxpy stay optional and outside the repository: a robot installs them
   with pip (the package README has the S10 recipe), rosdep and CI do not; without them `neupan`
   is not offered. The package is Apache-2.0 as the rest of Dharma; a robot image that ships
@@ -42,6 +46,11 @@ versions follow [SemVer](https://semver.org).
   `controller` and the controller's status in the welcome and state, the `set_controller {name}`
   command (refused while a route runs) and the controller plan stream `M_NP_NA_1` (type 7).
   The protective field and the follower's guard check every controller's commands unchanged.
+- The app sees path shift: the follower's `navigation/controller` carries
+  `path_shift: {active, offset, target, limit}` and dharma_bridge puts it in the state as
+  `path_shift`: whether path shift passes obstacles on the loaded route (false under `neupan`,
+  which avoids by itself), the committed and the target offset (m, +left of the route, 0
+  between runs) and `path_shift.max_offset` (`search_offset` while it searches).
 - A patrol that starts and ends on the dock: dharma_bridge's `dock_patrol` leaves the dock
   (`docking/undock`, then the robot stands off it 6 s), runs the loaded route, and docks at the
   site's charging point when the route is done, the whole sequence in the bridge, so a lost link
@@ -163,6 +172,13 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- Path shift slides out of the way at the slide speed: while an obstacle ahead limits the
+  forward speed below the route's, the robot slides toward its committed offset at up to
+  `path_shift.offset_rate` and goes on along the route at the limited speed. Before, the
+  holonomic controller's carrot at that limited speed moved it sideways at a few cm/s as it came
+  up to a person on the route (S10 sim: 0.17 m beside the route 3 s after a person stepped in
+  1 m ahead, then a detour; now 0.5 m and past without one), and the legged S10 seemed unable to
+  get around them (outdoor test 2026-12-09).
 - `scripts/setup.sh` always skips the rosdep keys of the packages of `external.repos`
   (`livox_ros_driver2`, `fast_lio`), as CI and the dev image do. Before, it skipped them only
   while `src/external` was missing, so FAST_LIO checked out alone failed `check rosdep` and

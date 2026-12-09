@@ -24,7 +24,7 @@ class ShiftOutput:
     free_distance: float
     clear: bool
     blind: bool = False
-    slide: float = 0.0  # m/s, +left: sideways toward the offset while forward is held
+    slide: float = 0.0  # m/s, +left: sideways toward the offset while forward is held or limited
     searching: bool = False  # offsets up to search_offset (patience ran out)
 
 
@@ -107,8 +107,11 @@ class PathShift:
         hold: bool = False,
         forward: bool = True,
         held: bool = False,
+        speed: float = 0.0,
     ) -> ShiftOutput:
         """Advance one tick (s_robot: progress, lateral: signed offset, points: map frame)."""
+        # speed: what the route allows here. A limit below it (an obstacle ahead) slides the robot
+        # toward the committed offset at the slide speed; 0: only once the forward motion is held
         if blind:
             return ShiftOutput(
                 self.offset, self.target, 0.0, 0.0, False, True, 0.0, self.searching
@@ -130,7 +133,9 @@ class PathShift:
         limit = self.speed_limit(free) if forward else 0.0
         if not hold:
             self._patience(clear, held or limit < HOLD_SPEED, dt)
-        slide = self.slide(lateral) if limit < HOLD_SPEED else 0.0
+        # an obstacle ahead limits the forward speed: the sideways part toward the offset keeps
+        # the slide speed (a carrot at the limited speed slid a few cm/s, sim 2026-12-09)
+        slide = self.slide(lateral) if limit < max(speed, HOLD_SPEED) else 0.0
         return ShiftOutput(
             self.offset, self.target, limit, free, clear, False, slide, self.searching
         )
