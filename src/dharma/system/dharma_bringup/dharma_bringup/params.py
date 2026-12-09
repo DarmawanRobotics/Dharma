@@ -17,6 +17,15 @@ def nested(values: dict) -> dict:
     return out
 
 
+def flat(values: dict, prefix: str = '') -> dict:
+    """Return nested parameter values as {'a.b': value}, in order."""
+    out = {}
+    for key, value in values.items():
+        name = f'{prefix}{key}'
+        out.update(flat(value, f'{name}.') if isinstance(value, dict) else {name: value})
+    return out
+
+
 def merge(base: dict, extra: dict) -> dict:
     """Return base with extra merged in, recursively; extra wins (lists are replaced)."""
     out = dict(base)

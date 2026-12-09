@@ -364,21 +364,29 @@ envelope, protective field, watchdog and e-stop latch.
 ## Protective field size
 
 `field_size {margin, remote_margin, lateral_margin, yaw_margin}` sets the protective field's sizes
-(`field.<name>` of the control mux, metres and radians) for the live session, to try a corridor
-from the app. Every argument is optional; without any the command only reads them. The command is
+(`field.<name>` of the control mux, metres and radians) and keeps them: tuning on the robot, from
+the app. Every argument is optional; without any the command only reads them. The command is
 always offered: every stack runs the mux.
 
 - The app sends `{"id": 7, "name": "field_size", "args": {"lateral_margin": 0.06}}`. The bridge
   reads the four sizes (`GetParameters` at `<commands.mux_node>/get_parameters`), sets the given
-  ones (`SetParameters`) and ends with `{"id": 7, "msg": "protective field size set", "data":
-{"margin": 0.07, "remote_margin": 0.05, "lateral_margin": 0.06, "yaw_margin": 0.15}}`: the
-  four sizes after the command. A change is logged at WARN by the bridge and by the mux.
+  ones (`SetParameters`), writes the four into `commands.tuning_file` (`~/.dharma/tuning.yaml`,
+  section `/**/control_mux_node`, the file's other entries kept, written to a temporary file
+  and renamed) and ends with `{"id": 7, "msg": "protective field size set and saved", "data":
+  {"margin": 0.07, "remote_margin": 0.05, "lateral_margin": 0.06, "yaw_margin": 0.15,
+  "saved": true}}`. dharma_bringup reads that file at every start
+  ([dharma_bringup](../dharma_bringup/README.md#tuning-file)), so the sizes stay after the app
+  closes and after a restart. A change is logged at WARN by the bridge and by the mux.
+- Not saved (the file cannot be written, or it is broken and is left as it is): the sizes
+  still apply until Dharma restarts, the answer is ok with `saved` `false` and the message
+  `protective field size set, not saved: <reason>`, and the error goes to the log.
+- `{"reset": true}` (alone) removes the four sizes from the tuning file and answers
+  `saved sizes removed: the robot profile's apply after Dharma restarts`; the sizes in use stay
+  until then.
 - Refused before any call: an unknown name, a value that is not a number, or out of range
-  (`margin`, `remote_margin` 0..2, `lateral_margin`, `yaw_margin` 0..1); the mux's own refusal
-  (its range) comes back as its reason.
-- Session scope, as `remote_avoidance`: when the session ends the sizes from before its first
-  change are set back once, without waiting, and logged (`protective field size restored`). The
-  field view's `settings` ([Streams](#streams)) shows the sizes in use.
+  (`margin`, `remote_margin` 0..2, `lateral_margin`, `yaw_margin` 0..1), `reset` with sizes; the
+  mux's own refusal (its range) comes back as its reason and nothing is saved.
+- The field view's `settings` ([Streams](#streams)) shows the sizes in use.
 
 ## REMOTE obstacle avoidance
 
@@ -935,6 +943,7 @@ profile (limits, kinematics, frames, `driver.namespace`).
 | `commands.loaded_route_file`      | `~/.dharma/last_route`                                                     | the path loader's `remember_file`, which names the loaded route   |
 | `commands.follower_node`          | `path_follower_node`                                                       | node whose `speed.cruise` `nav_speed` sets                        |
 | `commands.mux_node`               | `control_mux_node`                                                         | control mux whose `field.in_remote` `remote_avoidance` sets       |
+| `commands.tuning_file`            | `~/.dharma/tuning.yaml`                                                    | `field_size` keeps the field's sizes here (bringup reads it)      |
 | `commands.call_timeout_sec`       | `2.0`                                                                      | a service answer is awaited this long [s]                         |
 | `commands.long_call_timeout_sec`  | `65.0`                                                                     | `record_tags`, `load_site`, `mapping_*` awaited this long [s]     |
 | `commands.robot_commands`         | `[]`                                                                       | driver Trigger services `robot_command` may call (by name)        |
