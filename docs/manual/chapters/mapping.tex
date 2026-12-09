@@ -36,8 +36,8 @@ archives it with the map, whose frame it belongs to.
 
 The docked pose is the robot's map pose while it lies on its charging pile, the charging point
 being the pose in front of it; \pkg{dharma_localization} with \param{dock.enabled} records it the
-first time the robot rests there localized and localizes from it whenever it rests there again
-(Chapter~\ref{ch:localization}). \topic{site/set_dock_pose} (\code{SetDockPose}: site, x, y,
+first time the robot rests there localized from a tight estimate and localizes from it whenever
+it rests there again (Chapter~\ref{ch:localization}). \topic{site/set_dock_pose} (\code{SetDockPose}: site, x, y,
 yaw) writes \code{dock_pose.json} atomically with a \code{.bak}; it is refused without a loaded
 site, for another site than the active one and for a non-finite value, and does not check
 localization, which judges a record itself. \topic{site/clear_dock_pose} moves the file to

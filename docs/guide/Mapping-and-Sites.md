@@ -127,12 +127,16 @@ ros2 service call /site/clear_dock_pose std_srvs/srv/Trigger           # kept as
 ```
 
 - **The first time.** Localize, drive in front of the pile, **Mark dock**, dock: the docked pose
-  is recorded by itself. Started on the pile at a site without one, the map starts there and
-  `0, 0, 0` is recorded.
+  is recorded by itself when the estimate is tight enough (`dock.record_max_sigma_xy`, 10 cm;
+  `dock.record_max_sigma_yaw_deg`, 3°) and not the cleared docked pose itself or a pose carried
+  over a driver restart; else a warning says why, and a pose estimate on the pile records it.
+  Started on the pile at a site without one, the map starts there and `0, 0, 0` is recorded.
 - **A frame from before.** A site whose routes or charging point date from another frame (a boot
   elsewhere) gets its docked pose in the current frame at its first docking. Localize it in its
   own frame first (a tag, a pose estimate, a boot at its start point), or clear the docked pose
-  later, localize and record it again.
+  later, localize and record it again. A frame that was started on the pile by hand (a pose
+  estimate of `0, 0, 0` while the robot lay there) is kept by seeding the docked pose with
+  `0, 0, 0` (`site/set_dock_pose` above).
 - **A new frame.** `assume_origin` (also a site switch whose robot was switched on at the start
   point) makes a frame on purpose: the next docking moves the robot back onto the docked pose,
   with a warning, or refuses beyond `dock.max_correction_m`. To start a new frame, clear the

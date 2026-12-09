@@ -147,24 +147,33 @@ exceeds \param{estimator.max_sigma_yaw_deg}.
     (\code{dock_pose.json}, Chapter~\ref{ch:mapping}). The robot rests on the pile while the
     driver's \topic{charge_state} is \code{charging}, its publisher is alive and the odometry
     is fresh and stays within \param{dock.still_m} and \param{dock.still_deg} for
-    \param{dock.settle_sec}. Each settled rest applies the docked pose $\vect{z}$ explicitly,
+    \param{dock.settle_sec}; a silence of the odometry of up to 1~s pauses the settle (its time
+    does not count), a longer one ends the rest. Each settled rest applies the docked pose
+    $\vect{z}$ explicitly,
     $\T{map}{odom} = \vect{z}\,\big(\T{odom}{base}\big)^{-1}$ with
     $\mathbf{P} = \mathrm{diag}(\sigma_{xy}^2, \sigma_{xy}^2, \sigma_\psi^2)$
     (\param{dock.sigma_xy}, \param{dock.sigma_yaw_deg}), without the gate: after an origin or a
     pose estimate the covariance sits at its floor, and the gate (or a Kalman update) would
     refuse a real drift or barely move it. While localized, a correction beyond the larger of
     \param{dock.max_correction_m} and $3\sigma_{xy}$, or of \param{dock.max_correction_deg} and
-    $3\sigma_\psi$, is refused (cable charging, another dock), and one beyond
-    \param{dock.warn_m} or \param{dock.warn_deg} warns. Nothing applies
-    for \code{docking}, \code{undocking}, \code{error}, an unknown or missing word, stale
-    odometry, motion, or a docked pose of another site than the loaded tags file's. The first
-    rest while \code{LOCALIZED} at a site without a docked pose records it through
-    \topic{site/set_dock_pose} (\param{dock.auto_record}). With \param{assume_start_origin} the
-    first odometry waits for \topic{site/status}, the site's tags file and, at most
-    \param{dock.start_wait_sec}, the pile: on it the docked pose localizes, or without one the
-    map starts at the robot ($\T{map}{base} = \mathbf{I}$, so
-    $\T{map}{odom} = \T{odom}{base}^{-1}$) and $(0, 0, 0)$ is recorded; off it a site with a
-    docked pose stays \code{NONE}, one without starts at \frm{map} = \frm{odom}.
+    $3\sigma_\psi$, is refused (another dock, a cable reported as \code{charging}) until the rest
+    ends, and one beyond \param{dock.warn_m} or \param{dock.warn_deg} warns; a pose carried over
+    a driver restart is not verified and is re-anchored however far. Nothing applies for
+    \code{docking}, \code{undocking}, \code{error}, \code{line_charging} (charging by cable), an
+    unknown or missing word, stale odometry, motion, or a docked pose of another site than the
+    loaded tags file's. The first rest while \code{LOCALIZED} at a site without a docked pose
+    records it through \topic{site/set_dock_pose} (\param{dock.auto_record}), but only from an
+    estimate within \param{dock.record_max_sigma_xy} and \param{dock.record_max_sigma_yaw_deg}
+    that does not come from the docked pose itself or a carried-over pose: the docked pose is
+    then applied with the much smaller dock sigmas. With \param{assume_start_origin} the first
+    odometry waits for \topic{site/status}, the site's tags file and the pile: for
+    \topic{charge_state} at most \param{dock.start_wait_sec}, for a settled rest without a
+    deadline while the word is \code{charging}, and for another word while it is \code{docking}
+    or \code{error}. On the pile the docked pose localizes, or without one the map starts at the
+    robot ($\T{map}{base} = \mathbf{I}$, so $\T{map}{odom} = \T{odom}{base}^{-1}$, source
+    \code{dock_origin}) and $(0, 0, 0)$ is recorded; off it a site with a docked pose stays
+    \code{NONE}, one without starts at \frm{map} = \frm{odom} (source \code{origin}), but never
+    after an odometry restart.
   \item[Carried over] (\param{dock.enabled}, odometry mode \code{topic}). An
     \topic{odometry/restarted} after a silence of the odometry from 0.5~s to
     \param{dock.carry_max_gap_sec} keeps the pose when the robot was localized and still before
@@ -173,13 +182,19 @@ exceeds \param{estimator.max_sigma_yaw_deg}.
     the first odometry after it, $\T{map}{odom} = \T{map}{base}^{-}\,\big(\T{odom}{base}^{+}
     \big)^{-1}$, and the covariance grows by $\mathrm{diag}(\sigma_c^2, \sigma_c^2,
     \sigma_{\psi,c}^2)$ (\param{dock.carry_sigma_xy}, \param{dock.carry_sigma_yaw_deg}). The
-    next rest on the pile re-anchors it. Any other restart resets, and the status says why.
+    next rest on the pile re-anchors it. The silence is the restart's own: still open when the
+    restart arrives, or closed at most 1~s before it; an older stall of the old odometry has
+    old-frame poses at both ends and is never taken. Both poses come from the odometry messages,
+    not from TF, whose buffer may lag. A \topic{charge_state} of \code{docking},
+    \code{undocking} or \code{error} before or at the restart forbids the carry: the robot's own
+    program may move it while the driver is away. Any other restart resets, and the status says
+    why.
   \item[Explicit.] \topic{localization/start} (localize from a tag in view),
     \topic{localization/assume_origin} (\frm{map}$\to$\frm{odom} = identity, for a new map) and
     a pose estimate set the state without gate, as the dock does, so a far but consistent tag
     that the gate rejects (after a kidnapping or a wrong pose estimate) still relocalizes on
-    request. An explicit localization on the pile holds until the robot leaves it and docks
-    again.
+    request. An explicit localization while \topic{charge_state} is \code{charging} holds until
+    it is no longer \code{charging}.
 \end{description}
 
 \subsection{Publication without interpolation ramps}
