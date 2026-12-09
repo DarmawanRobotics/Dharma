@@ -198,8 +198,9 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   `field.yaw_margin` can be changed while the mux runs (`ros2 param set`, or the app through
   dharma_bridge's `field_size`); the next command uses them, each change is logged at WARN with
   the old values. The follower's guard keeps the values it read at its start: a field set wider
-  than the guard stops the robot before the follower avoids. The robot profile stays the setting
-  after a restart.
+  than the guard stops the robot before the follower avoids. `field_size` keeps them in the
+  robot's tuning file, which the bringup reads at start; a `ros2 param set` lasts until the mux
+  restarts.
 - **Command type.** `cmd_vel` is a `geometry_msgs/Twist` by default. With
   `robot.driver.cmd_vel_type: twist_stamped` it is a `geometry_msgs/TwistStamped`, stamped with
   the node clock at publishing and in `robot.frames.base`, for drivers that take only stamped

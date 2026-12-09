@@ -90,6 +90,7 @@ that is set but empty counts as unset), a keyword argument, `bringup.yaml`, the 
 | `dharma_bringup/params.py`       | parameter file mappings: dotted names, merging, node section names           |
 | `dharma_bringup/wiring.py`       | package parameters derived from the robot file and the estimator preset      |
 | `dharma_bringup/testing.py`      | overrides that restate a package default (`check.py` uses them)              |
+| `dharma_bringup/tuning.py`       | the robot's tuning file (`~/.dharma/tuning.yaml`): read, announced at start  |
 
 ## Arguments
 
@@ -125,6 +126,24 @@ description is defined once, as a field of `dharma_bringup.stack.Options`: the l
 are generated from it. The defaults shown are those of `Options`; the folder's
 `bringup.yaml` changes them for that robot.
 
+## Tuning file
+
+What is tuned on the robot itself, from the app, lives outside the robot config folder, in
+`~/.dharma/tuning.yaml` (another path with the environment variable `DHARMA_TUNING_FILE`,
+none when it is empty). Today dharma_bridge's `field_size` writes it: the protective field's
+sizes under `/**/control_mux_node`. It has the format of `stack.yaml`.
+
+- `robot` reads it at every start, after the folder's `stack.yaml` and before `params_file`
+  (an explicit `params_file:=` still wins). `sim` never reads it.
+- Every value it sets is logged at start as a warning,
+  `WARNING tuning /home/<user>/.dharma/tuning.yaml: control_mux_node field.margin = 0.07`:
+  a smaller field is never silent.
+- A file that cannot be read is skipped with `WARNING tuning file ignored: <reason>`; the
+  robot starts with its profile.
+- Undo: `field_size {"reset": true}` from the app, or delete the file; the profile's values
+  apply after the next start. To make a tuned value the default, copy it into the robot
+  folder's `stack.yaml` and reset.
+
 ## What the launch does
 
 1. Validates every argument and the robot file: the profile (`dharma_utils.robot.RobotProfile`)
@@ -142,7 +161,8 @@ are generated from it. The defaults shown are those of `Options`; the folder's
 2. Merges the folder's `stack.yaml` (in `sim` then dharma_sim's `config/stack.yaml`, the
    simulated robot's PointCloud2 input, health sensors and dock, the estimator names derived
    from the simulator's outputs (`launch.sim_estimator()`, see 4), and the folder's
-   `sim.yaml`) and `params_file` into one parameter file (later wins, parameter by
+   `sim.yaml`), the robot's [tuning file](#tuning-file) (not in `sim`) and `params_file` into
+   one parameter file (later wins, parameter by
    parameter; a dotted name such as `goal.distance` and the same name nested under `goal:` are
    one parameter, written once, nested; a section keyed `/**/<node>` or `/<node>` counts as `<node>`, and the written file
    keys it `/**/<node>` so that it reaches the node under any namespace. Foxy's rcl skips

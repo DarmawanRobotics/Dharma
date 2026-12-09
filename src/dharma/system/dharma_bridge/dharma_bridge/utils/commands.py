@@ -53,9 +53,7 @@ class Commands:
             self, self._clients, node.log, cmd_cfg.mux_node, cmd_cfg.call_timeout_sec
         )
         self._handlers.update(self.avoidance.handlers())
-        self.field_size = FieldSize(
-            self, self._clients, node.log, cmd_cfg.mux_node, cmd_cfg.call_timeout_sec
-        )
+        self.field_size = FieldSize(self, self._clients, node.log, cmd_cfg)
         self._handlers.update(self.field_size.handlers())
         self.speed = navigation.SpeedWatch(
             self._clients, cmd_cfg.follower_node, drive.limits[0], cmd_cfg.call_timeout_sec
@@ -105,7 +103,6 @@ class Commands:
         self.routes.loads.abandon()  # a load_route chain dropped here never sees its answer
         self.sites.abandon()  # a site change or record_tags runs on unanswered, to lift its hold
         self.avoidance.restore()
-        self.field_size.restore()
 
     def zero(self):
         """Publish one zero command for this bridge's source."""

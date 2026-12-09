@@ -21,6 +21,7 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import PushRosNamespace, SetRemap
 
 from dharma_bringup import bringup, driver, folder, params, stack, wiring
+from dharma_bringup import tuning as robot_tuning
 from dharma_utils.config import entries
 from dharma_utils.ros.launch import group
 
@@ -82,7 +83,8 @@ def resolve(arg, config: str, sim: bool = False, outputs=None, estimator=None):
     robot_params = bringup.existing_file('robot_params', arg('robot_params'))
     robot_params = robot_params or folder.robot_file(config, sim)
     profile, sensors = bringup.robot_description(robot_params)
-    files, written = merged_files(arg, config, sim, robot_params, estimator)
+    tuning, tuned = robot_tuning.tuning_file(sim)
+    files, written = merged_files(arg, config, sim, robot_params, estimator, tuning)
     namespace, wired = driver.topics(arg('robot_ns'), profile.driver)
     method = bringup.described_method(robot_params)
     options = replace(_options(arg, robot_params, sim, method), robot_ns=namespace)
@@ -111,6 +113,7 @@ def resolve(arg, config: str, sim: bool = False, outputs=None, estimator=None):
         *(f'{n}: a parameter file replaces the value of the robot file' for n in derived),
         *(f'"/**" {n}: on Foxy a node section of the defaults wins'
           for n in bringup.shared_parameters(data)),
+        *tuned,
     ]  # fmt: skip
     summary = (
         f'{config or "no config folder"}: robot {profile.name} ({profile.kinematics}), '
@@ -125,7 +128,9 @@ def resolve(arg, config: str, sim: bool = False, outputs=None, estimator=None):
     return options, wired, notes
 
 
-def merged_files(arg, config: str, sim: bool, robot_params: str, estimator) -> tuple:
+def merged_files(
+    arg, config: str, sim: bool, robot_params: str, estimator, tuning: str = ''
+) -> tuple:
     """Return the parameter files in merge order ('': absent) and their merged node sections."""
     files = [folder.config_file(config, 'stack.yaml')]
     if sim:  # the simulated robot's stack parameters, then the folder's simulator overrides
@@ -133,6 +138,7 @@ def merged_files(arg, config: str, sim: bool, robot_params: str, estimator) -> t
     derived_at = len(files)  # the simulator's estimator names go here: the folder's win
     if sim:
         files.append(folder.config_file(config, 'sim.yaml'))
+    files.append(tuning)  # the robot's tuning file: over the folder's, under params_file
     files.append(bringup.existing_file('params_file', arg('params_file')))
     written = bringup.merge_files(files)
     if estimator is None:

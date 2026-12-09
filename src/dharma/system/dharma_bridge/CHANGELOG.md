@@ -8,7 +8,8 @@ follow [SemVer](https://semver.org).
 ### Added
 
 - `field_size {margin, remote_margin, lateral_margin, yaw_margin}`: the app reads or sets the
-  protective field's sizes for its session; they are set back when the session ends.
+  protective field's sizes; they are kept in `commands.tuning_file` (`~/.dharma/tuning.yaml`),
+  which dharma_bringup reads at start. `{"reset": true}` removes them.
 - Path controllers: the welcome and the state carry `controllers` (what the robot can run) and
   `controller` (the one driving routes), from the follower's `navigation/controller`; a
   controller with a status of its own adds it under its name (e.g. `neupan: {solve_ms,
