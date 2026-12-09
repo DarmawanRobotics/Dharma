@@ -163,7 +163,7 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, Settings):
         # avoidance holds neither a standing (dwelling) nor a backing-up robot
         backing = self.reverse.active or self.backtrack.active
         if problem is None and self.phase is not S.DWELLING and not backing:
-            required = self.tracker.mode.needs_avoidance
+            required = self.tracker.needs_avoidance
             problem = self.supervisor.avoidance(inputs, required)
             if problem is Problem.EMERGENCY and self._slides_on_emergency():
                 problem, self.forward_held = None, True

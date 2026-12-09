@@ -35,7 +35,7 @@ class AvoidanceMode:
     def command(
         self, controller: PathController, request: TrackRequest, avoidance: AvoidanceOut | None
     ) -> Command:
-        """Return the command for this tick (request.obstacles: scan points, map frame)."""
+        """Return the command for this tick (request.obstacles: scan points, robot frame)."""
         return controller.update(request)
 
 

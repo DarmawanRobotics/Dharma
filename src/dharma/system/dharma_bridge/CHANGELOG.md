@@ -7,6 +7,13 @@ follow [SemVer](https://semver.org).
 
 ### Added
 
+- Path controllers: the welcome and the state carry `controllers` (what the robot can run) and
+  `controller` (the one driving routes), from the follower's `navigation/controller`; a
+  controller with a status of its own adds it under its name (e.g. `neupan: {solve_ms,
+  min_distance, ok}`). `set_controller {name}` sets the follower's `controller`, refused without
+  a name, without a follower, for a name the robot does not offer and while a route runs.
+- Controller plan stream `M_NP_NA_1` (type 7): float32 LE x, y pairs (map frame) of
+  `navigation/controller_plan`, at most 10 Hz while a route runs; an empty frame clears it.
 - Sites: seven new commands, always in the welcome's `commands`, every answer one line without
   a path (a message of the stack is passed on as its first line, each path cut to its last
   part). `list_sites` answers `<n> sites` and `[{site, active, map, mapped, routes, dock}]`.

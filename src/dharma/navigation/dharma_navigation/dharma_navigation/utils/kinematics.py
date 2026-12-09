@@ -39,11 +39,21 @@ class Kinematics:
         """Build a path controller (default: the resolved one) with the robot's limits."""
         node = self.node
         name = name or self.config().controller
-        limits, strafe = node.robot.limits, node.robot.can_strafe
-        period = 1.0 / node.config.control_rate
-        lim = ControllerLimits(limits.max_vx, limits.max_vy if strafe else 0.0, limits.max_wz,
-                               period)  # fmt: skip
+        lim = ControllerLimits.of(node.robot.value, 1.0 / node.config.control_rate)
         return CONTROLLERS.create(name, self.controllers[name].value, lim)
+
+    def switch(self, follower: Follower, name: str):
+        """Drive with another path controller; one that cannot be built leaves the old one."""
+        try:
+            controller = self.controller(name)
+        except Exception as error:  # a plugin that fails to build (navigation/controller says)
+            self.node.log.error(
+                'path controller not built, keeping the active one', controller=name,
+                active=follower.controller_name, error=str(error),
+            )  # fmt: skip
+            return
+        follower.set_controller(name, controller)
+        self.node.log.info('path controller switched', controller=name)
 
     def follower(self) -> Follower:
         """Build the follower: its controller, the parameters of every avoidance mode."""

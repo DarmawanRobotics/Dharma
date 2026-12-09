@@ -220,6 +220,8 @@ def test_welcome_without_video_host():
         'robot_commands': [],
         'limits': [1.0, 0.5, 1.5],
         'cameras': [],
+        'controllers': [],
+        'controller': '',
         'version': '0.2.0',
     }
     assert 'video' not in welcome

@@ -24,6 +24,13 @@ versions follow [SemVer](https://semver.org).
   capability (the S10 Pro's: `cap_sys_nice=ep`) runs in secure-execution mode, its loader removes
   `LD_LIBRARY_PATH` from the environment, and a ROS program started by `taskset -c` does not find
   its libraries (dharma_bridge's README, Troubleshooting).
+- Path controllers of other packages can drive straight off the scan points (for the GPL-3.0
+  `dharma_neupan` wrapper of NeuPAN, kept outside this repository): dharma_navigation's
+  controller hooks (`avoids`, `unavailable()`, `planned`, `status`), the follower's
+  `navigation/controller` and `navigation/controller_plan`; dharma_bridge's `controllers`,
+  `controller` and the controller's status in the welcome and state, the `set_controller {name}`
+  command (refused while a route runs) and the controller plan stream `M_NP_NA_1` (type 7).
+  The protective field and the follower's guard check every controller's commands unchanged.
 - Narrow aisles (Lynx S10 Pro in a mall): dharma_control's protective field takes three
   read-only options, off by default: `field.arc_extension: straight` (the gap beyond a curved
   command's stop runs straight on, not into the side walls), `field.remote_creep_speed` (a REMOTE

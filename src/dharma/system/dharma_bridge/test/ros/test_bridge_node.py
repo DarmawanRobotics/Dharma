@@ -61,6 +61,8 @@ def test_session_welcome(rig):
         'robot_commands': [],
         'limits': [1.0, 0.5, 1.5],
         'cameras': [],
+        'controllers': [],
+        'controller': '',
         'version': welcome['version'],
     }
     assert welcome['version'].startswith('dharma_bridge ')

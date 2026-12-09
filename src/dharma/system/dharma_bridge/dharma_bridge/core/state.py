@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import math
 
 from dharma_bridge.core.charge import charge_task
+from dharma_bridge.core.controller import ControllerView, controller_fields
 from dharma_bridge.core.docking import DockingView, docking_fields
 from dharma_bridge.core.sites import SiteView, site_fields
 
@@ -116,6 +117,7 @@ class Snapshot:
     load: Load | None = None  # the robot computer; None while not sampled
     charge: str = ''  # the driver's charge_state; '' when not read
     docking: DockingView | None = None  # docking/status; None: no docking_node or stale
+    controller: ControllerView | None = None  # navigation/controller; None: not heard
 
 
 def known(value) -> bool:
@@ -218,12 +220,14 @@ def state_json(snap: Snapshot) -> dict:
     state['recording'] = snap.recording
     if snap.docking is not None:
         state['docking'] = docking_fields(snap.docking)
+    state.update(controller_fields(snap.controller))
     return state
 
 
 def welcome_json(
-    name, robot, commands, robot_commands, limits, version: str, cameras=(), video=None
-) -> dict:
+    name, robot, commands, robot_commands, limits, version: str, cameras=(), video=None,
+    controller: ControllerView | None = None,
+) -> dict:  # fmt: skip
     """Return the session open confirmation; video (the WebRTC offer) only when given."""
     welcome = {
         'name': name,
@@ -235,6 +239,8 @@ def welcome_json(
     }
     if video is not None:
         welcome['video'] = video
+    fields = controller_fields(controller)  # the status goes with the state only
+    welcome.update(controllers=fields['controllers'], controller=fields['controller'])
     welcome['version'] = version
     return welcome
 
