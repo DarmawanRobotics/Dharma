@@ -146,11 +146,11 @@ def start(name: str, **world):
     return docking, world, status, spin(docking, world.node)
 
 
-def inputs_ready(io) -> bool:
+def inputs_ready(io, word: str = 'idle') -> bool:
     """True once the site, localization, the pose and the charge word have all arrived."""
     loc = io.loc
     return (io.site is not None and loc is not None and loc.localized
-            and io.pose is not None and io.word == 'idle')  # fmt: skip
+            and io.pose is not None and io.word == word)  # fmt: skip
 
 
 def stop(docking, world, spinner):
@@ -203,5 +203,20 @@ def test_a_charging_robot_is_followed_and_status_stays_quiet(ros):
         time.sleep(2.0)
         assert len(status.messages) - count <= 6  # 2 Hz, not the 20 Hz loop
         assert world.cmds == []
+    finally:
+        stop(docking, world, spinner)
+
+
+def test_a_robot_on_a_cable_is_not_docked_and_dock_is_refused(ros):
+    """line_charging: a Driver Contract word, nothing taken over, dock refused until unplugged."""
+    docking, world, status, spinner = start('point_world_c', word='line_charging')
+    try:
+        assert wait_for(lambda: inputs_ready(docking.io, 'line_charging'), 5.0)
+        reply = call(spinner, world.node, Trigger, 'docking/dock')
+        cable = 'the robot charges by cable (charge_state line_charging): unplug it first'
+        assert (reply.success, reply.message) == (False, cable)
+        assert wait_for(lambda: status.last is not None, 3.0)
+        assert status.last.state == S.IDLE and not status.last.charging
+        assert world.calls == [] and world.cmds == []
     finally:
         stop(docking, world, spinner)

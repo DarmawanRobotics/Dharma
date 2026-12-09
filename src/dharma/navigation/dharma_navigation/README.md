@@ -540,10 +540,11 @@ UNDOCKING: hooks.stop_charge ─► the robot reports charge_state idle ─► I
 - **Program.** The `hooks.start_charge` services run (S10: `/s10/dock`); from then on the node
   sends nothing, not even a zero: the robot's own program moves it. It follows the driver's
   `charge_state` (`charge.state_topic`, `charge_state` under `robot.driver.namespace`; idle,
-  docking, charging, undocking, error): DOCKED on `charging`, FAILED when it stays `idle` for
-  `program_start_sec`, falls back to `idle`, reports `error` for `error_timeout_sec`, or no
-  charging comes within `program_timeout_sec` (0: docked once the hooks succeed, no limit for a
-  program taken over). A driver that reports `charge_state` decides by it alone: a battery that
+  docking, charging, line_charging, undocking, error): DOCKED on `charging`, FAILED when it
+  stays `idle` for `program_start_sec`, falls back to `idle`, reports `error` for
+  `error_timeout_sec`, or no charging comes within `program_timeout_sec` (0: docked once the
+  hooks succeed, no limit for a program taken over). A driver that reports `charge_state`
+  decides by it alone: a battery that
   reports charging or full (contacts touching, a cable) docks nothing, and `charging` in
   `docking/status` is `charge_state` `charging`; only without a `charge_state` the battery's
   charging status decides. A failed answer of the hooks (the S10's driver: its robot did not
@@ -560,11 +561,12 @@ UNDOCKING: hooks.stop_charge ─► the robot reports charge_state idle ─► I
   interrupts the robot's program: `the robot's charging program runs: dock_stop stops it`.
 - **A program started elsewhere is followed.** A `charge_state` other than `idle` heard first,
   or a change to one (docking_node restarted on the dock, the driver's dock called directly),
-  is taken over without a call: PROGRAM, DOCKED, UNDOCKING or FAILED.
+  is taken over without a call: PROGRAM, DOCKED, UNDOCKING or FAILED. `line_charging` (charging
+  by cable) is no program: docking stays IDLE, and fails when it comes while going or aligning.
 - **Refused with one line:** busy (`dock_cancel first`), docked (`dock_stop first`), e-stop,
   REMOTE, mapping, not localized (`localization/pose` older than `pose_timeout_sec`), no site or
-  no charging point (`mark_dock sets it`), a `charge_state` other than `idle`, a point beyond
-  `direct_max_distance` for straight legs.
+  no charging point (`mark_dock sets it`), a `charge_state` other than `idle` (`line_charging`:
+  `unplug it first`), a point beyond `direct_max_distance` for straight legs.
 - `docking/status` reports `mode` (`tag` or `charging_point`) and `charge_state`;
   `docking/goal` is the point in the map frame. Status goes out every tick while docking
   drives, otherwise on a change and at `status_hz` (2 Hz; at least 0.5 Hz: dharma_bridge drops

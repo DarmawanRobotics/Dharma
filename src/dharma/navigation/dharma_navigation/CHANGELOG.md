@@ -31,6 +31,11 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
 
 ### Changed
 
+- Charging-point docking knows `line_charging`, the Driver Contract's word for charging by cable
+  (s10_ros2 reports the S10's `Charge` 6 with it, no longer as `charging`): `docking/dock`
+  refuses with `the robot charges by cable (charge_state line_charging): unplug it first`, the
+  word is no program of the robot's to take over (docking stays IDLE), and it fails a docking
+  that is going or aligning. Before, it was not a known word and the battery decided.
 - `docking_node` publishes `docking/status` on a change and at `status_hz` (2 Hz, at least
   0.5 Hz) while it does not drive, instead of every 50 ms tick; while it drives, every tick as
   before.

@@ -104,7 +104,7 @@
 \multicolumn{3}{@{}l}{\emph{fields}} \\
 \code{header} & \code{std_msgs/Header} &  \\
 \code{state} & \code{uint8} &  \\
-\code{source} & \code{string} & last correction: tag:<frame>, pose\_\allowbreak{}estimate, origin, scan\_\allowbreak{}match \\
+\code{source} & \code{string} & last correction: tag:<frame>, pose\_\allowbreak{}estimate, origin, scan\_\allowbreak{}match, dock, carried\_\allowbreak{}over \\
 \code{sigma_xy} & \code{float32} & m, 1-sigma position uncertainty (largest axis) \\
 \code{sigma_yaw} & \code{float32} & rad, 1-sigma heading uncertainty \\
 \code{since_correction} & \code{float32} & s since the last accepted correction \\
@@ -231,6 +231,10 @@
 \code{charging_x} & \code{float64} & m, map frame \\
 \code{charging_y} & \code{float64} & m \\
 \code{charging_yaw} & \code{float64} & rad \\
+\code{has_dock_pose} & \code{bool} & the site's dock\_\allowbreak{}pose.json: the robot's map pose resting on its dock \\
+\code{dock_x} & \code{float64} & m, map frame \\
+\code{dock_y} & \code{float64} & m \\
+\code{dock_yaw} & \code{float64} & rad \\
 \code{message} & \code{string} &  \\
 \bottomrule
 \end{tabularx}
@@ -416,6 +420,21 @@
 \begin{tabularx}{\textwidth}{@{}p{0.25\textwidth}p{0.25\textwidth}X@{}}
 \toprule
 \multicolumn{3}{@{}l}{\emph{request}} \\
+\code{x} & \code{float64} & m, map frame \\
+\code{y} & \code{float64} & m \\
+\code{yaw} & \code{float64} & rad \\
+\multicolumn{3}{@{}l}{\emph{response}} \\
+\code{success} & \code{bool} &  \\
+\code{message} & \code{string} &  \\
+\bottomrule
+\end{tabularx}
+\end{small}
+\subsection*{\texorpdfstring{\code{SetDockPose}}{SetDockPose} (srv)}
+\begin{small}
+\begin{tabularx}{\textwidth}{@{}p{0.25\textwidth}p{0.25\textwidth}X@{}}
+\toprule
+\multicolumn{3}{@{}l}{\emph{request}} \\
+\code{site} & \code{string} & refused unless it is the active site \\
 \code{x} & \code{float64} & m, map frame \\
 \code{y} & \code{float64} & m \\
 \code{yaw} & \code{float64} & rad \\

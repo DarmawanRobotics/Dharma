@@ -35,7 +35,7 @@ ros2 interface show dharma_interfaces/msg/ControlStatus
 | `TripStatus`         | `odometry/trip`       | distance, moving time, current, average and top speed since `odometry/trip_reset`                       |
 | `LocalizationStatus` | `localization/status` | NONE, LOCALIZED, UNCERTAIN; source of the last correction, 1-sigma uncertainty                          |
 | `MappingStatus`      | `mapping/status`      | integrated and rejected scans, grid size, known area                                                    |
-| `SiteStatus`         | `site/status`         | active site, sites on the robot, map, fiducials, routes, charging point (map pose)                      |
+| `SiteStatus`         | `site/status`         | active site, sites on the robot, map, fiducials, routes, charging point and docked pose (map poses)     |
 | `PlannerStatus`      | `planner/status`      | IDLE ... ARRIVED / FAILED / CANCELLED, goal, path length, remaining, replans                            |
 | `NavigationStatus`   | `navigation/status`   | INACTIVE ... GOAL_REACHED / FAILED, pause reasons, progress, cross-track error                          |
 | `DockingStatus`      | `docking/status`      | IDLE, SEARCHING ... GOING, ALIGNING, PROGRAM ... DOCKED / FAILED, mode, errors, charging, charge_state  |
@@ -62,6 +62,7 @@ ros2 interface show dharma_interfaces/msg/ControlStatus
 | `SetMode`                               | `control/set_mode`                            | `auto` or `remote` with the operator source           |
 | `ListSites`, `LoadSite`, `StartMapping` | `site/list`, `site/load`, `mapping/start`     | sites and mapping sessions                            |
 | `SetChargingPoint`                      | `site/set_charging_point`                     | a map pose as the active site's charging point        |
+| `SetDockPose`                           | `site/set_dock_pose`                          | a map pose as the active site's docked pose           |
 | `LoadFile`                              | `localization/load_tags`                      | switch to a file inside the sites directory           |
 
 ## Conventions

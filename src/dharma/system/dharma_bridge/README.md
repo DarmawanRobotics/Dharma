@@ -62,6 +62,7 @@ the lidar scan while the session wants them ([Streams](#streams)).
 | `navigation/load_path`                                      | `dharma_interfaces/LoadPath`               | `load_route` (client)                                 |
 | `localization/start`, `localization/record_tags`            | `std_srvs/Trigger`                         | `localize`, `record_tags` (client)                    |
 | `odometry/trip_reset`                                       | `std_srvs/Trigger`                         | `trip_reset` (client)                                 |
+| `localization/record_dock_pose`, `site/clear_dock_pose`     | `std_srvs/Trigger`                         | `record_dock_pose`, `clear_dock_pose` (client)        |
 | `<robot.driver.namespace>/<name>`                           | `std_srvs/Trigger`                         | `robot_command`, listed names only (client)           |
 | `<robot.driver.namespace>/<drive.charge_state_topic>`       | `std_msgs/String`, latched                 | `charge`, the robot's own charge task (input)         |
 | `docking/status`                                            | `dharma_interfaces/DockingStatus`, latched | `docking`; offers the docking commands (input)        |
@@ -75,8 +76,8 @@ the lidar scan while the session wants them ([Streams](#streams)).
 State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav_msg`,
 `localization`, `battery`, `cmd`, `health`, `speed`, `trip`, `recording`, `docking` (while
 docking_node reports, [Docking](#docking)). Added for a later app: `remote_source`, `armed`,
-`estop_reasons`, `docking_source`, `control`, `charge`, `dock_patrol` (once a dock patrol ran,
-[Dock patrol](#dock-patrol)).
+`estop_reasons`, `docking_source`, `control`, `charge`, `loc_msg` (localization's message,
+[Sites](#sites)), `dock_patrol` (once a dock patrol ran, [Dock patrol](#dock-patrol)).
 
 - `control` is `ok`, `stale` (older than `drive.status_timeout_sec`; the other fields keep the
   last values) or `unknown` (no `control/status` yet). While it is `unknown`, `mode` is `auto`,
@@ -89,9 +90,9 @@ docking_node reports, [Docking](#docking)). Added for a later app: `remote_sourc
   otherwise), as `control/status` reports it.
 - A blind protective field is sent as `stale`: the app has no word for it and would show an
   unknown word as "off".
-- `charge` is the driver's `charge_state` (`idle`, `docking`, `charging`, `undocking`, `error`),
-  only with `drive.charge_state_topic` set and once the driver published it. While it is not
-  `idle`, `field` is `off` ([Charging](#charging)).
+- `charge` is the driver's `charge_state` (`idle`, `docking`, `charging`, `line_charging`,
+  `undocking`, `error`), only with `drive.charge_state_topic` set and once the driver published
+  it. While it is not `idle`, `field` is `off` ([Charging](#charging)).
 - `health.issues` starts with the bridge's own problems: `no control status`, or
   `control status stale` when `control/status` is older than `drive.status_timeout_sec`.
 - `speed` is `{target, min, max}`: the follower's `speed.cruise`, the larger of its
@@ -142,8 +143,9 @@ docking_node reports, [Docking](#docking)). Added for a later app: `remote_sourc
   `set_mode`, `remote_avoidance`, `nav_start`, `nav_stop`, `nav_pause`, `nav_resume`,
   `nav_speed`, `record_start`, `record_stop`, `mark_stop`, `list_routes`, `route_info`,
   `load_route`, `get_route`, `delete_route`, `rename_route`, `localize`, `record_tags`,
-  `trip_reset` while the trip meter publishes `odometry/trip`, `robot_command` while
-  `commands.robot_commands` lists a name, and `mark_dock`, `dock_start`, `dock_stop`,
+  `trip_reset` while the trip meter publishes `odometry/trip`, `record_dock_pose` and
+  `clear_dock_pose` while localization offers `localization/record_dock_pose`, `robot_command`
+  while `commands.robot_commands` lists a name, and `mark_dock`, `dock_start`, `dock_stop`,
   `dock_cancel`, `dock_patrol` once docking_node has published `docking/status`.
 - **Discovery.** `{"t":"discover"}` is answered with a clear-text beacon (name, model, battery,
   mode, who drives; `auto` while `control/status` is missing or stale) while `link.discovery`
@@ -492,8 +494,9 @@ without `.csv`).
   (`tags are being recorded: wait for record_tags`). Never blocked: `estop`, REMOTE driving,
   `list_sites`, `mapping_save` and `mapping_stop`; not being localized blocks nothing.
 - While a site change of this bridge runs, `load_route`, `delete_route`, `rename_route`,
-  `record_start` and `record_tags` are refused as well: `a site change is running: wait for it`
-  (the routes directory follows `site/status`, which `site/load` publishes before it answers).
+  `record_start`, `record_tags`, `record_dock_pose` and `clear_dock_pose` are refused as well:
+  `a site change is running: wait for it` (the routes directory follows `site/status`, which
+  `site/load` publishes before it answers).
 - A site change or `record_tags` whose session ends runs on without an answer: it holds the
   busy rule until it ends (a `load_site` still calls `localization/assume_origin` when asked),
   not until its timeout.
@@ -532,6 +535,26 @@ without `.csv`).
 - `trip_reset` calls `odometry/trip_reset`. It is offered in the welcome only when the bridge
   has received `odometry/trip`, that is when the trip meter of the odometry monitor is on; the
   app then shows the reset.
+- `record_dock_pose` calls `localization/record_dock_pose`: with the robot resting on its
+  charging pile, its map pose becomes the active site's
+  [docked pose](../../estimation/dharma_localization/README.md#on-the-dock). Localization
+  refuses off the pile, while settling, while not localized or uncertain, and when localized
+  from the docked pose itself. It waits at most 5 s for site_manager; the bridge awaits it
+  `commands.long_call_timeout_sec`.
+- `clear_dock_pose` calls `site/clear_dock_pose`: site_manager forgets the active site's docked
+  pose (kept as `dock_pose.json.bak`).
+- Both take no arguments and answer with the service's success and message. They are offered in
+  the welcome only while `localization/record_dock_pose` exists, that is while localization runs
+  with `dock.enabled`; a session opened before localization came up sees them at its next
+  session.
+- The state's `localization` is `none` while not localized, else the source: `tag:<frame>`,
+  `origin` (map = odom), `scan_match`, with the words `Pose Estimate` (`pose_estimate`), `Dock`
+  (`dock`, the robot on its pile), `Dock origin` (`dock_origin`, the map started on the pile)
+  and `Carried over` (`carried_over`, the pose kept over a driver restart); `localized` without
+  a source. The app shows a word it does not know as other. `loc_msg` is localization's own
+  message, as `nav_msg` is navigation's: why it is not localized (the site has a docked pose and
+  the robot is not on its dock: dock it, or set a pose estimate), what the start waits for, a
+  refused fix on the pile.
 
 ## Docking
 
@@ -674,7 +697,8 @@ A robot with an auto-charge of its own (the S10's `dock` robot command) docks, c
 leaves the dock by itself, and anything else that moves it meanwhile breaks the task. With
 `drive.charge_state_topic` set, the bridge reads the driver's latched `charge_state` (a relative
 name is under `robot.driver.namespace`) and stands down while it is not `idle` (`docking`,
-`charging`, `undocking`, `error`):
+`charging`, `line_charging`, `undocking`, `error`; `line_charging` is charging by cable, where
+the driver keeps its hands off too):
 
 - sticks are dropped, as outside REMOTE (the driver forwards no `cmd_vel` then either);
 - `navigation/pause` is called once when the task begins, with or without a session, so a route

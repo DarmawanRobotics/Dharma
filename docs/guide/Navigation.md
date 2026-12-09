@@ -185,6 +185,10 @@ UNDOCKING: hooks.stop_charge ─► the robot reports charge_state idle ─► I
 followed. The app shows docking (Mark dock, Dock, Undock, Cancel, the state) when the bridge
 offers `dock_start`, that is while docking_node runs.
 
+With localization's `dock.enabled` (the S10 profile) the robot resting on its pile after a
+docking is localized from the site's docked pose, so the charging point and the routes keep
+their frame across reboots and driver restarts ([Localization](Localization.md#on-the-dock)).
+
 ### A patrol from the dock
 
 Most patrols start with the robot on its dock and end there. The app's command `dock_patrol`

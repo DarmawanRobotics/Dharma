@@ -107,6 +107,10 @@ def charging_word(rig):
     rig.program.run(-1.0, [(0.0, 'charging')])
 
 
+def cable_word(rig):
+    rig.program.run(-1.0, [(0.0, 'line_charging')])
+
+
 @pytest.mark.parametrize(
     ('setup', 'answer'),
     [
@@ -118,6 +122,7 @@ def charging_word(rig):
         (lambda r: setattr(r, 'loc', LocView(False, 'none')), 'not localized: none'),
         (lambda r: setattr(r, 'pose_age', 2.5), 'not localized: no localization/pose for 2.5 s'),
         (charging_word, 'the robot reports charge_state charging: dock_stop first'),
+        (cable_word, 'the robot charges by cable (charge_state line_charging): unplug it first'),
     ],
 )  # fmt: skip
 def test_refusals(setup, answer):

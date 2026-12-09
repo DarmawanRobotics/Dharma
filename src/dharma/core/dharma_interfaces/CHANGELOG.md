@@ -10,6 +10,13 @@ follow [SemVer](https://semver.org).
 - `srv/SetChargingPoint` (x, y, yaw in the map frame -> success, message): the site manager
   stores the active site's charging point.
 - `SiteStatus`: `has_charging_point`, `charging_x`, `charging_y`, `charging_yaw`.
+- `srv/SetDockPose` (site, x, y, yaw in the map frame -> success, message): the site manager
+  stores a site's docked pose, the robot's map pose while it rests on its charging pile; a
+  request for another site than the active one is refused.
+- `SiteStatus`: `has_dock_pose`, `dock_x`, `dock_y`, `dock_yaw` (the active site's
+  `dock_pose.json`).
+- `LocalizationStatus.source`: the comment lists `dock` (the robot resting on its charging
+  pile) and `carried_over` (the pose kept across a short odometry restart).
 - `DockingStatus`: the states `GOING`, `ALIGNING`, `PROGRAM` of docking at a charging point, and
   `mode` (`tag`, `charging_point`) and `charge_state` (the driver's word: idle, docking,
   charging, undocking, error). At a charging point with a `charge_state`, `charging` is that

@@ -40,6 +40,7 @@ class SiteGuards:
         wraps.update(dict.fromkeys(WRITERS, self._writer))
         wraps.update(dict.fromkeys(DRIVING, self._driving))
         wraps.update(record_start=self._recording, record_tags=self._tags)
+        wraps.update(dict.fromkeys(estimation.DOCK_POSE, self._recording))  # the active site's
         return {
             name: wrap(name, existing[name]) for name, wrap in wraps.items() if name in existing
         }

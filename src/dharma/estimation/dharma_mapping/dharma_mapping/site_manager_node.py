@@ -1,4 +1,4 @@
-"""site_manager_node: the active site (map, fiducials, routes, charging point) and mapping."""
+"""site_manager_node: the active site (map, tags, routes, charging point, docked pose), mapping."""
 
 from __future__ import annotations
 
@@ -7,19 +7,27 @@ from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from std_srvs.srv import Trigger
 
 from dharma_interfaces.msg import LocalizationStatus, SiteStatus, SiteTags
-from dharma_interfaces.srv import ListSites, LoadFile, LoadSite, SetChargingPoint, StartMapping
+from dharma_interfaces.srv import (
+    ListSites,
+    LoadFile,
+    LoadSite,
+    SetChargingPoint,
+    SetDockPose,
+    StartMapping,
+)
 from dharma_mapping.core.config import SiteConfig
 from dharma_mapping.core.session import Localization
 from dharma_mapping.core.site_store import SiteStore, SiteSummary, surveyed, valid_name
 from dharma_mapping.utils.calls import Caller
 from dharma_mapping.utils.charging_point import ChargingPointService
-from dharma_mapping.utils.conversions import grid_msg, localization, site_tags_msg
+from dharma_mapping.utils.conversions import grid_msg, localization, site_status, site_tags_msg
+from dharma_mapping.utils.dock_pose import DockPoseService
 from dharma_mapping.utils.mapping_services import MappingServices
 from dharma_utils.io import expand, write_text_atomic
 from dharma_utils.ros import LATCHED, DharmaNode, run
 
 
-class SiteManagerNode(ChargingPointService, MappingServices, DharmaNode):
+class SiteManagerNode(ChargingPointService, DockPoseService, MappingServices, DharmaNode):
     """Own the active site and every file of it; orchestrate mapping sessions."""
 
     def __init__(self, **kwargs):
@@ -54,6 +62,8 @@ class SiteManagerNode(ChargingPointService, MappingServices, DharmaNode):
             (Trigger, 'mapping/stop', self._on_mapping_stop),
             (Trigger, 'mapping/save', self._on_mapping_save),
             (SetChargingPoint, 'site/set_charging_point', self._on_set_charging_point),
+            (SetDockPose, 'site/set_dock_pose', self._on_set_dock_pose),
+            (Trigger, 'site/clear_dock_pose', self._on_clear_dock_pose),
         ):
             self.create_service(srv_type, name, callback, callback_group=group)
         self._startup = self.every(0.1, self._on_startup, group=group)
@@ -135,6 +145,8 @@ class SiteManagerNode(ChargingPointService, MappingServices, DharmaNode):
         message += f', {s.tags} tags, {len(s.routes)} routes'
         if s.charging_point is not None:
             message += ', charging point'
+        if s.dock_pose is not None:
+            message += ', docked pose'
         if notes:
             message += ' (' + '; '.join(notes) + ')'
         self.message = message
@@ -163,26 +175,16 @@ class SiteManagerNode(ChargingPointService, MappingServices, DharmaNode):
 
     def publish_status(self, force: bool = False):
         """Publish site/status when it changed (or always with force)."""
-        values = (
-            self.site,
-            tuple(self.store.list_sites()),
-            self.summary.map is not None,
-            self.mapping,
-            self.summary.tags,
-            len(self.summary.routes),
-            self.message,
-            self.summary.charging_point,
-        )
+        s, sites = self.summary, tuple(self.store.list_sites())
+        values = (self.site, sites, s.map is not None, self.mapping, s.tags, len(s.routes),
+                  self.message, s.charging_point, s.dock_pose)  # fmt: skip
         if values == self._last_status and not force:
             return
         self._last_status = values
-        msg = SiteStatus(site=values[0], sites=list(values[1]), has_map=values[2])
-        msg.mapping, msg.tags, msg.routes, msg.message, point = values[3:]
-        if point is not None:
-            msg.has_charging_point = True
-            msg.charging_x, msg.charging_y, msg.charging_yaw = point.x, point.y, point.yaw
-        msg.header.stamp = self.get_clock().now().to_msg()
-        self._status_pub.publish(msg)
+        stamp = self.get_clock().now().to_msg()
+        self._status_pub.publish(
+            site_status(self.site, s, sites, self.mapping, self.message, stamp)
+        )
 
     # ------------------------------------------------------------------ timers, inputs
 
@@ -234,6 +236,7 @@ class SiteManagerNode(ChargingPointService, MappingServices, DharmaNode):
             self.summary.routes = self.store.routes(self.site)
             self._refresh_tags()
             self._refresh_point()
+            self._refresh_dock()
         self.publish_tags()
         self.publish_status()
 

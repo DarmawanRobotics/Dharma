@@ -185,6 +185,12 @@ follow [SemVer](https://semver.org).
 - `video.ffmpeg_cpus` (integer list, default `[]`, read at start): the CPUs `ffmpeg` runs on,
   set right after its start next to its nice value; a CPU the computer does not have is logged
   at start. A bridge pinned to one core no longer shares it with `ffmpeg`.
+- The docked pose commands: `record_dock_pose` calls `localization/record_dock_pose` (with the
+  robot resting on its charging pile, its map pose becomes the active site's docked pose;
+  awaited `commands.long_call_timeout_sec`) and `clear_dock_pose` calls `site/clear_dock_pose`.
+  Both take no arguments, answer with the service's result and are offered in the welcome only
+  while `localization/record_dock_pose` exists (localization with `dock.enabled`); like
+  `record_tags` they are refused while a site change of this bridge runs.
 
 ### Changed
 
@@ -213,6 +219,15 @@ follow [SemVer](https://semver.org).
   `preview.max_points` raised with it. Migration: a robot folder that sets `lidar.topic` to its
   LiDAR (the S10's `/LIDAR/POINTS`) drops it; one that wants no lidar view sets
   `lidar.topic: ''`. Needs dharma_perception with the preview.
+- The state's `localization` says `Dock` for the source `dock` (the robot on its charging pile),
+  `Dock origin` for `dock_origin` (the map started on the pile, apart from `origin`: map = odom)
+  and `Carried over` for `carried_over` (the pose kept over a driver restart), as it says
+  `Pose Estimate` for `pose_estimate`; the app shows them as other until it knows them.
+- The state's `loc_msg` is localization's status message, as `nav_msg` is navigation's: why the
+  robot is not localized (dock it, or set a pose estimate), what the start waits for, a refused
+  fix on the pile.
+- `charge` and the stand-down know `line_charging` (charging by cable, the Driver Contract's
+  word since s10_ros2 reports it): a charge task like the others.
 
 ### Fixed
 

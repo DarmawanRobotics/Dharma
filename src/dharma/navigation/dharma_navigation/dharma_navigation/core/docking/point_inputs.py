@@ -9,8 +9,9 @@ from dharma_navigation.core.follower.state import FollowerState
 from dharma_navigation.core.planning.session import PlannerState
 from dharma_utils.math import Pose2D
 
-WORDS = ('idle', 'docking', 'charging', 'undocking', 'error')  # the Driver Contract's charge_state
+WORDS = ('idle', 'docking', 'charging', 'line_charging', 'undocking', 'error')  # Driver Contract
 IDLE_WORD = 'idle'
+CABLE_WORD = 'line_charging'  # charging by cable: never the dock, nothing to follow
 
 
 @dataclass(frozen=True)
