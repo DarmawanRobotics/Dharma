@@ -220,6 +220,7 @@ def test_welcome_without_video_host():
         'robot_commands': [],
         'limits': [1.0, 0.5, 1.5],
         'cameras': [],
+        'layers': [],
         'version': '0.2.0',
     }
     assert 'video' not in welcome
@@ -274,3 +275,11 @@ def test_beacon():
         'protocol': 2,
     }
     assert 'battery' not in beacon_json('R1', 'go2', '', 'auto', None)
+
+
+def test_welcome_lists_the_layers_and_the_state_reports_them():
+    welcome = welcome_json('R1', 's10', [], [], (1.0, 0.0, 1.0), 'v', layers=['lidar', 'field'])
+    assert welcome['layers'] == ['lidar', 'field']
+    layers = {'lidar': {'state': 'ok'}, 'map': {'state': 'unavailable', 'reason': 'x'}}
+    assert state_json(Snapshot(1, 'handheld', layers=layers))['layers'] == layers
+    assert 'layers' not in state_json(Snapshot(1, 'handheld'))

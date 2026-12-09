@@ -116,6 +116,7 @@ class Snapshot:
     load: Load | None = None  # the robot computer; None while not sampled
     charge: str = ''  # the driver's charge_state; '' when not read
     docking: DockingView | None = None  # docking/status; None: no docking_node or stale
+    layers: dict | None = None  # the session's layers: lidar, map, field with their states
 
 
 def known(value) -> bool:
@@ -218,12 +219,15 @@ def state_json(snap: Snapshot) -> dict:
     state['recording'] = snap.recording
     if snap.docking is not None:
         state['docking'] = docking_fields(snap.docking)
+    if snap.layers is not None:
+        state['layers'] = snap.layers
     return state
 
 
 def welcome_json(
-    name, robot, commands, robot_commands, limits, version: str, cameras=(), video=None
-) -> dict:
+    name, robot, commands, robot_commands, limits, version: str, cameras=(), video=None,
+    layers=(),
+) -> dict:  # fmt: skip
     """Return the session open confirmation; video (the WebRTC offer) only when given."""
     welcome = {
         'name': name,
@@ -235,6 +239,7 @@ def welcome_json(
     }
     if video is not None:
         welcome['video'] = video
+    welcome['layers'] = list(layers)  # what a stream selection may want besides the cameras
     welcome['version'] = version
     return welcome
 

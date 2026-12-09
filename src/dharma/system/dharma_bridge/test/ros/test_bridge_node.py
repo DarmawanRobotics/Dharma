@@ -61,6 +61,7 @@ def test_session_welcome(rig):
         'robot_commands': [],
         'limits': [1.0, 0.5, 1.5],
         'cameras': [],
+        'layers': ['lidar', 'field'],  # no map: the odometry is not FAST-LIO
         'version': welcome['version'],
     }
     assert welcome['version'].startswith('dharma_bridge ')

@@ -216,6 +216,8 @@ def test_send_seals_on_the_live_session(link):
         (TypeId.M_CF_NA_1, TOS_BULK),  # camera, lidar and route segments: best effort
         (TypeId.M_LS_NA_1, TOS_BULK),
         (TypeId.M_RP_NA_1, TOS_BULK),
+        (TypeId.M_LM_NA_1, TOS_BULK),  # the lidar map and the field view too
+        (TypeId.M_FV_NA_1, TOS_BULK),
         (TypeId.M_RS_NA_1, None),  # None: the socket's EF, like every answer and U-frame
         (TypeId.C_NC_NA_1, None),
         (TypeId.C_TS_NA_1, None),

@@ -1,10 +1,11 @@
-"""Configuration of bridge_node: link, driving, telemetry, commands, video and lidar."""
+"""Configuration of bridge_node: link, driving, telemetry, commands, video, lidar and layers."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 import re
 
+from dharma_bridge.core.layer_config import FieldViewConfig, LidarConfig, LidarMapConfig
 from dharma_bridge.core.load import THERMAL_ZONES
 from dharma_utils.config import nested, param
 from dharma_utils.io import SITES_DIR  # the stack's default, where dharma_mapping saves sites
@@ -247,28 +248,6 @@ def host_name(host: str) -> bool:
 
 
 @dataclass(frozen=True)
-class LidarConfig:
-    """The lidar scan the app draws: few points, sent while the session wants it."""
-
-    topic: str = param(
-        'perception/cloud_preview',
-        live=False,
-        doc='PointCloud2 topic (default: the LiDAR thinned by lidar_sector_node); empty: no scans',
-    )
-    hz: float = param(5.0, min=0.5, max=20.0, unit='Hz', live=False, doc='scans sent at most')
-    max_points: int = param(
-        1500, min=10, max=20000, live=False, doc='points of a scan at most, spread evenly'
-    )
-    range_m: float = param(
-        30.0, min=1.0, max=300.0, unit='m', live=False, doc='farther from the lidar: left out'
-    )
-    self_margin: float = param(
-        0.05, min=0.0, max=1.0, unit='m', live=False,
-        doc='inside robot.footprint grown by this: the robot itself, left out',
-    )  # fmt: skip
-
-
-@dataclass(frozen=True)
 class DockingConfig:
     """The docking commands: docking_node's status and the pose mark_dock stores."""
 
@@ -295,4 +274,6 @@ class BridgeConfig:
     commands: CommandConfig = nested(CommandConfig)
     video: VideoConfig = nested(VideoConfig)
     lidar: LidarConfig = nested(LidarConfig)
+    lidar_map: LidarMapConfig = nested(LidarMapConfig)
+    field_view: FieldViewConfig = nested(FieldViewConfig)
     docking: DockingConfig = nested(DockingConfig)
