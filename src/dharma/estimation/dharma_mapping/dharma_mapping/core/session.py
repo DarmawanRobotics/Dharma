@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 
-SITE_FRAME_SOURCES = ('pose_estimate', 'dock')  # never 'origin' or 'carried_over'
+SITE_FRAME_SOURCES = ('pose_estimate', 'dock')  # never origin, dock_origin or carried_over
 SITE_FRAME_PREFIXES = ('tag:',)
 
 

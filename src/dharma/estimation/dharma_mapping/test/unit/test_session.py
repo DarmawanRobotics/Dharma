@@ -79,6 +79,7 @@ def test_the_docked_pose_is_the_sites_frame_a_carried_over_pose_is_not():
     """The docked pose was recorded in the site's frame; a carried-over pose is only kept."""
     assert DOCK.in_site_frame
     assert not CARRIED.in_site_frame and not ORIGIN.in_site_frame
+    assert not Localization(LocState.LOCALIZED, 'dock_origin').in_site_frame  # the pile, maybe
     assert not Localization(LocState.UNCERTAIN, 'dock').in_site_frame
     assert plan_start('lab', False, 'lab', True, True, DOCK) == StartPlan(resume=True)
     assert plan_start('lab', False, 'lab', True, True, CARRIED).localize

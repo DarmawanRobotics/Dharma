@@ -75,7 +75,8 @@ the lidar scan while the session wants them ([Streams](#streams)).
 State fields the app reads: `seq`, `pose`, `mode`, `estop`, `field`, `nav`, `nav_msg`,
 `localization`, `battery`, `cmd`, `health`, `speed`, `trip`, `recording`, `docking` (while
 docking_node reports, [Docking](#docking)). Added for a later app: `remote_source`, `armed`,
-`estop_reasons`, `docking_source`, `control`, `charge`.
+`estop_reasons`, `docking_source`, `control`, `charge`, `loc_msg` (localization's message,
+[Sites](#sites)).
 
 - `control` is `ok`, `stale` (older than `drive.status_timeout_sec`; the other fields keep the
   last values) or `unknown` (no `control/status` yet). While it is `unknown`, `mode` is `auto`,
@@ -88,9 +89,9 @@ docking_node reports, [Docking](#docking)). Added for a later app: `remote_sourc
   otherwise), as `control/status` reports it.
 - A blind protective field is sent as `stale`: the app has no word for it and would show an
   unknown word as "off".
-- `charge` is the driver's `charge_state` (`idle`, `docking`, `charging`, `undocking`, `error`),
-  only with `drive.charge_state_topic` set and once the driver published it. While it is not
-  `idle`, `field` is `off` ([Charging](#charging)).
+- `charge` is the driver's `charge_state` (`idle`, `docking`, `charging`, `line_charging`,
+  `undocking`, `error`), only with `drive.charge_state_topic` set and once the driver published
+  it. While it is not `idle`, `field` is `off` ([Charging](#charging)).
 - `health.issues` starts with the bridge's own problems: `no control status`, or
   `control status stale` when `control/status` is older than `drive.status_timeout_sec`.
 - `speed` is `{target, min, max}`: the follower's `speed.cruise`, the larger of its
@@ -540,9 +541,13 @@ without `.csv`).
   with `dock.enabled`; a session opened before localization came up sees them at its next
   session.
 - The state's `localization` is `none` while not localized, else the source: `tag:<frame>`,
-  `origin`, `scan_match`, with the words `Pose Estimate` (`pose_estimate`), `Dock` (`dock`, the
-  robot on its pile) and `Carried over` (`carried_over`, the pose kept over a driver restart);
-  `localized` without a source. The app shows a word it does not know as other.
+  `origin` (map = odom), `scan_match`, with the words `Pose Estimate` (`pose_estimate`), `Dock`
+  (`dock`, the robot on its pile), `Dock origin` (`dock_origin`, the map started on the pile)
+  and `Carried over` (`carried_over`, the pose kept over a driver restart); `localized` without
+  a source. The app shows a word it does not know as other. `loc_msg` is localization's own
+  message, as `nav_msg` is navigation's: why it is not localized (the site has a docked pose and
+  the robot is not on its dock: dock it, or set a pose estimate), what the start waits for, a
+  refused fix on the pile.
 
 ## Docking
 
@@ -618,7 +623,8 @@ A robot with an auto-charge of its own (the S10's `dock` robot command) docks, c
 leaves the dock by itself, and anything else that moves it meanwhile breaks the task. With
 `drive.charge_state_topic` set, the bridge reads the driver's latched `charge_state` (a relative
 name is under `robot.driver.namespace`) and stands down while it is not `idle` (`docking`,
-`charging`, `undocking`, `error`):
+`charging`, `line_charging`, `undocking`, `error`; `line_charging` is charging by cable, where
+the driver keeps its hands off too):
 
 - sticks are dropped, as outside REMOTE (the driver forwards no `cmd_vel` then either);
 - `navigation/pause` is called once when the task begins, with or without a session, so a route

@@ -196,9 +196,15 @@ follow [SemVer](https://semver.org).
   `preview.max_points` raised with it. Migration: a robot folder that sets `lidar.topic` to its
   LiDAR (the S10's `/LIDAR/POINTS`) drops it; one that wants no lidar view sets
   `lidar.topic: ''`. Needs dharma_perception with the preview.
-- The state's `localization` says `Dock` for the source `dock` (the robot on its charging pile)
+- The state's `localization` says `Dock` for the source `dock` (the robot on its charging pile),
+  `Dock origin` for `dock_origin` (the map started on the pile, apart from `origin`: map = odom)
   and `Carried over` for `carried_over` (the pose kept over a driver restart), as it says
   `Pose Estimate` for `pose_estimate`; the app shows them as other until it knows them.
+- The state's `loc_msg` is localization's status message, as `nav_msg` is navigation's: why the
+  robot is not localized (dock it, or set a pose estimate), what the start waits for, a refused
+  fix on the pile.
+- `charge` and the stand-down know `line_charging` (charging by cable, the Driver Contract's
+  word since s10_ros2 reports it): a charge task like the others.
 
 ### Fixed
 

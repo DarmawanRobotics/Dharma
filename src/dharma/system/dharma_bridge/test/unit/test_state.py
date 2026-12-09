@@ -29,6 +29,7 @@ def test_minimal_state_without_inputs():
     state = state_json(Snapshot(seq=7, source='handheld'))
     assert state['seq'] == 7 and state['mode'] == 'auto' and state['estop'] is False
     assert state['nav'] == 'NAV_INACTIVE' and state['localization'] == 'none'
+    assert state['loc_msg'] == ''
     assert state['health']['ok'] is False
     assert 'no control status' in state['health']['issues']
 
@@ -123,6 +124,7 @@ def test_nav_message():
         ('uncertain', 'scan_match', 'scan_match'),
         ('localized', 'pose_estimate', 'Pose Estimate'),
         ('localized', 'dock', 'Dock'),
+        ('localized', 'dock_origin', 'Dock origin'),
         ('localized', 'carried_over', 'Carried over'),
         ('uncertain', 'carried_over', 'Carried over'),
         ('none', 'dock', 'none'),
@@ -134,6 +136,15 @@ def test_localization_words(state, source, word):
 
     view = LocalizationView(state, source)
     assert state_json(Snapshot(1, 'handheld', localization=view))['localization'] == word
+
+
+def test_the_localization_message_goes_along():
+    """Why the robot is not localized, what the start waits for: the app shows it as it is."""
+    from dharma_bridge.core.state import LocalizationView
+
+    why = 'not localized: lab has a docked pose and the robot is not on its dock: dock it'
+    state = state_json(Snapshot(1, 'handheld', localization=LocalizationView('none', '', why)))
+    assert (state['localization'], state['loc_msg']) == ('none', why)
 
 
 def test_pose_battery_cmd():

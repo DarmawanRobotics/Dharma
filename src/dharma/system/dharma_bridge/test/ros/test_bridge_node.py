@@ -114,7 +114,11 @@ def test_state_from_the_status_topics(rig):
     )
     rig.nav.publish(NavigationStatus(state=NavigationStatus.FOLLOWING, count=4, message='go'))
     rig.localization.publish(
-        LocalizationStatus(state=LocalizationStatus.LOCALIZED, source='tag:gate')
+        LocalizationStatus(
+            state=LocalizationStatus.LOCALIZED,
+            source='tag:gate',
+            message='corrected from tag:gate',
+        )
     )
     rig.health.publish(HealthStatus(level=HealthStatus.WARN, issues=['lidar slow']))
     rig.trip.publish(TripStatus(distance=12.5, moving_sec=30.0, speed=0.4, average=0.4))
@@ -126,7 +130,7 @@ def test_state_from_the_status_topics(rig):
     assert state['mode'] == 'remote' and state['estop'] is True and state['armed'] is False
     assert state['estop_reasons'] == ['handheld'] and state['field'] == 'stale'
     assert state['nav'] == 'FOLLOWING' and state['nav_msg'] == 'go'
-    assert state['localization'] == 'tag:gate'
+    assert state['localization'] == 'tag:gate' and state['loc_msg'] == 'corrected from tag:gate'
     health = state['health']  # and the figures of this computer (test_load.py)
     assert (health['ok'], health['issues']) == (False, ['lidar slow'])
     assert state['battery'] == {'pct': 87.5, 'v': 24.0}

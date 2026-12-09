@@ -79,7 +79,7 @@ def test_state_site(make):
     pad = stack.connect()
     state = stack.rig.state(pad, where=lambda s: s['site'] == 'mall_a')
     assert 'mapping' not in state
-    assert list(state).index('site') == list(state).index('localization') + 1
+    assert list(state).index('site') == list(state).index('localization') + 2  # loc_msg between
 
 
 def test_state_without_a_site_manager(make):

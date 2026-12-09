@@ -10,7 +10,12 @@ from dharma_bridge.core.docking import DockingView, docking_fields
 from dharma_bridge.core.sites import SiteView, site_fields
 
 FIELD_WORDS = {'blind': 'stale'}  # the app has no word for a blind field: show it as no scan
-SOURCE_WORDS = {'pose_estimate': 'Pose Estimate', 'dock': 'Dock', 'carried_over': 'Carried over'}
+SOURCE_WORDS = {  # dock_origin: the map starts on the pile; origin (map = odom) stays as it is
+    'pose_estimate': 'Pose Estimate',
+    'dock': 'Dock',
+    'dock_origin': 'Dock origin',
+    'carried_over': 'Carried over',
+}
 LOAD_FIGURES = ('cpu', 'gpu', 'ram', 'ram_used', 'ram_total', 'temp')  # SystemLoad of the app
 
 
@@ -38,10 +43,11 @@ class NavView:
 
 @dataclass(frozen=True)
 class LocalizationView:
-    """localization/status: none | localized | uncertain and the last correction source."""
+    """localization/status: none | localized | uncertain, the last correction source, why."""
 
     state: str
     source: str
+    message: str = ''  # what localization says: why not localized, what it waits for
 
 
 @dataclass(frozen=True)
@@ -197,7 +203,7 @@ def state_json(snap: Snapshot) -> dict:
     nav = snap.nav
     state.update(nav=nav_word(nav) if nav else 'NAV_INACTIVE', nav_msg=nav.message if nav else '')
     loc = snap.localization or LocalizationView('none', '')
-    state['localization'] = localization_word(loc)
+    state.update(localization=localization_word(loc), loc_msg=loc.message)
     if snap.site is not None:
         state.update(site_fields(snap.site))
     if snap.pose is not None and all(known(v) for v in snap.pose):
