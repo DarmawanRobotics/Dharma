@@ -9,7 +9,7 @@ versions follow [SemVer](https://semver.org).
 
 - The protective field's sizes (`field.margin`, `field.remote_margin`, `field.lateral_margin`,
   `field.yaw_margin`) change while running, logged at WARN; the field view carries them as
-  `settings`.
+  `settings`. The app's `field_size` keeps them in the robot's tuning file.
 - `field.steer_straight` (off by default): a steering command, one that moves more than it
   turns, is checked along its arc only and no longer held by the room to turn in place; when its
   turn does not fit beside the walls but the lane straight on is clear, it drives straight on.

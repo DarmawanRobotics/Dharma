@@ -7,6 +7,9 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- The robot's tuning file `~/.dharma/tuning.yaml` (`DHARMA_TUNING_FILE`): read by `robot` after the
+  folder's `stack.yaml`, before `params_file`; every value announced at start, a broken file
+  skipped with a warning. dharma_bridge's `field_size` writes it.
 - `check.margin_problems(files)`, run by `check_folder` (and so `scripts/check_robot.py`) on the
   robot folder's `stack.yaml`: the swept lanes (control_mux_node `field.lateral_margin`,
   path_follower_node `safety.lateral_margin`) must reach 0.01 m beyond lidar_sector_node

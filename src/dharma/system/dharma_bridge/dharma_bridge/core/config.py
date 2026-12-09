@@ -132,6 +132,11 @@ class CommandConfig:
         live=False,
         doc='control mux whose field.in_remote remote_avoidance sets',
     )
+    tuning_file: str = param(
+        '~/.dharma/tuning.yaml',
+        live=False,
+        doc="field_size keeps the field's sizes here (dharma_bringup reads it at start)",
+    )
     call_timeout_sec: float = param(
         2.0, min=0.1, max=60.0, unit='s', live=False, doc='a service answer is awaited this long'
     )
