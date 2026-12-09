@@ -116,7 +116,9 @@ def test_the_restart_before_its_gap_closes_carries_over_that_gap_not_an_older_st
     assert r.wait_source('carried_over')
     assert wait_for(lambda: resumed(r), 3.0)
     assert r.base().distance(before) < 0.01, r.base()
-    (warning,) = r.records.find('pose carried over an odometry restart')
+    carried = 'pose carried over an odometry restart'  # logged just after the source changes
+    assert wait_for(lambda: r.records.find(carried), 2.0)
+    (warning,) = r.records.find(carried)
     assert 0.5 <= warning.fields['gap_sec'] <= 1.2
 
 
