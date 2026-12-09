@@ -230,6 +230,45 @@ empty. For an estimator without a preset (`external`, the robot's own estimator)
 outputs in `robot.odometry` (see below). The robot file describes one LiDAR (see the rules
 above). `sim.launch.py` derives nothing; the simulator has its own parameters.
 
+### FAST-LIO with a LiDAR that is not a Livox
+
+The `fast_lio` preset is tuned for a Livox Mid-360 (`input_type: livox_custom`): dharma_odometry's
+`config/estimators/fast_lio.yaml` reads the Livox `CustomMsg` (FAST-LIO's
+`preprocess.lidar_type` 1). Any other LiDAR is a `pointcloud2` LiDAR, and the robot gives FAST-LIO
+a parameter file of its own in `odometry.params_file` (`'<package>/<path>'` or absolute; while it
+is empty the launch stops, naming it) with the handler that reads the time of each point:
+`lidar_type` 5 for RoboSense (a float64 absolute `timestamp` per point, as the rslidar driver
+publishes it; the scan starts at its earliest point, so a cloud merged from several LiDARs works
+too), 2 for Velodyne, 3 for Ouster, 4 for a Mid-360 that publishes PointCloud2. The point times
+must be on the IMU's clock. The bringup writes the topics of `odometry.lidars` and `odometry.imu`
+into FAST-LIO's `common.lid_topic` and `common.imu_topic`; the rest (the LiDAR-IMU extrinsic,
+`blind`, `scan_line`) is the file's. Such a robot builds FAST_LIO without the Livox driver and
+Livox-SDK2: `scripts/setup.sh install fast_lio build`.
+
+The DEEP Robotics Lynx S10 is the example (`s10/robot.yaml` of dharma_robots). The vendor driver
+merges its two RoboSense Airy into `/LIDAR/POINTS` (frame `lidar_link`, 10 Hz, about 91000 points
+with the fields `x`, `y`, `z`, `intensity`, `ring` and `timestamp`, the header stamped with the
+first point), the robot driver publishes the IMU as `/s10/imu` (200 Hz, the same clock), and the
+FAST_LIO of `external.repos` ships `config/s10_airy.yaml` for them:
+
+```yaml
+robot: # under /**: ros__parameters:
+  sensors:
+    lidars: [main]
+    lidar:
+      main: { topic: /LIDAR/POINTS, type: pointcloud2, frame: lidar_link, rate_hz: 10.0 }
+    imus: [main]
+    imu:
+      main: { topic: /s10/imu, frame: imu_link, rate_hz: 200.0 }
+  odometry:
+    method: fast_lio
+    params_file: fast_lio/config/s10_airy.yaml
+    lidars: [main]
+    imu: main
+```
+
+On the S10's RK3588, FAST-LIO publishes `/Odometry` at 10 Hz on about a quarter of an A76 core.
+
 ### Unwatched odometry
 
 Without a preset nothing but the robot file says what the estimator publishes. `robot.launch.py`

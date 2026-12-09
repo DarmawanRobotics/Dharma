@@ -7,6 +7,23 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- FAST-LIO for a LiDAR that is not a Livox, such as the two RoboSense Airy of the DEEP Robotics
+  Lynx S10. `external.repos` pins FAST_LIO at `dc16a04` of the DarmawanRobotics fork (on branch
+  `feat/robosense-airy` of the open pull request #1 into its branch `dharma`): a RoboSense input
+  (`preprocess.lidar_type` 5, which reads the float64 absolute `timestamp` of each point and
+  starts the scan at its earliest point, so a cloud merged from several LiDARs is de-skewed too),
+  livox_ros_driver2 optional (without it FAST-LIO builds without the Livox `CustomMsg` input) and
+  the S10's `config/s10_airy.yaml`. `scripts/setup.sh install fast_lio` imports FAST_LIO of
+  `external.repos` alone, so such a robot needs neither livox_ros_driver2 nor Livox-SDK2. The
+  robot describes its LiDAR as `pointcloud2` and names a FAST-LIO file of its own in
+  `robot.odometry.params_file` (the S10: `fast_lio/config/s10_airy.yaml`): the guide's Robot
+  Profile (FAST-LIO with a LiDAR that is not a Livox), New Robot and dharma_odometry's README say
+  how. On the S10 Pro (RK3588) FAST-LIO publishes `/Odometry` at 10 Hz on about a quarter of an
+  A76 core, and the pose of the docked robot stayed within 1 cm over 45 s.
+- Pin a running process (`taskset -apc <cpus> <pid>`), not its start: a `taskset` with a file
+  capability (the S10 Pro's: `cap_sys_nice=ep`) runs in secure-execution mode, its loader removes
+  `LD_LIBRARY_PATH` from the environment, and a ROS program started by `taskset -c` does not find
+  its libraries (dharma_bridge's README, Troubleshooting).
 - Narrow aisles (Lynx S10 Pro in a mall): dharma_control's protective field takes three
   read-only options, off by default: `field.arc_extension: straight` (the gap beyond a curved
   command's stop runs straight on, not into the side walls), `field.remote_creep_speed` (a REMOTE
@@ -91,6 +108,10 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- `scripts/setup.sh` always skips the rosdep keys of the packages of `external.repos`
+  (`livox_ros_driver2`, `fast_lio`), as CI and the dev image do. Before, it skipped them only
+  while `src/external` was missing, so FAST_LIO checked out alone failed `check rosdep` and
+  `install rosdep` on the `livox_ros_driver2` that its package.xml still declares.
 - lidar_sector_node keeps up on a slow computer (S10 Pro, RK3588): it takes TF on a thread of its
   own (every scan was BLOCKED, "no roll/pitch of the base", once /tf fell behind the clouds), the
   obstacle memory finds its cells by one int64 key and the nearest and second-nearest range of a

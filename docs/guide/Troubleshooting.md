@@ -86,3 +86,5 @@ The manual's health chapter has the latency budget in detail.
 | the launch stops on the robot profile | unknown names or out-of-range values in `robot.yaml`                                                           |
 | `ros2 param set` rejected             | out of range, or read-only at runtime (safety values): change the file and restart                             |
 | `livox_ros_driver2` missing           | perception publishes BLOCKED scans; build the external repos (`scripts/setup.sh install livox external build`) |
+| launch: `is tuned for livox_custom`   | a LiDAR that is not a Livox needs a FAST-LIO file of its own in `robot.odometry.params_file` (Robot Profile)   |
+| `taskset -c`: ROS libraries not found | `taskset` with a file capability drops `LD_LIBRARY_PATH`: pin the running process, `taskset -apc <cpus> <pid>` |
