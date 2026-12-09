@@ -81,7 +81,12 @@ class TagConfig:
     )
     auto_localize: bool = param(True, doc='while not localized: localize from any visible tag')
     auto_correct: bool = param(True, doc='while localized: fuse visible tags through the gate')
-    record_duration_sec: float = param(2.0, min=0.2, max=60.0, unit='s', doc='record_tags')
+    record_duration_sec: float = param(
+        2.0, min=0.2, max=60.0, unit='s', doc='record_tags, record_tag (from its first detection)'
+    )
+    record_wait_sec: float = param(
+        10.0, min=0.0, max=20.0, unit='s', doc='record_tag: the tag may take this long to show'
+    )
     record_min_samples: int = param(5, min=1, max=1000, doc='detections needed per tag')
     record_max_std_m: float = param(
         0.05, min=0.001, max=1.0, unit='m', doc='noisier recordings are refused'

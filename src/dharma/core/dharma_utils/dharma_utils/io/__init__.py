@@ -20,6 +20,7 @@ from dharma_utils.io.sites import (
     SiteTag,
     list_sites,
     read_site_tags,
+    write_site_tags,
     write_tags,
 )
 
@@ -46,6 +47,7 @@ __all__ = [
     'write_bytes_atomic',
     'write_json_atomic',
     'write_route',
+    'write_site_tags',
     'write_tags',
     'write_text_atomic',
 ]

@@ -7,6 +7,18 @@ follow [SemVer](https://semver.org).
 
 ### Added
 
+- `site/declare_tag`, `site/edit_tag`, `site/delete_tag` (`dharma_interfaces/SetTag`): one tag
+  of the active site's `tags.json`, found by its name (dharma_bridge's `record_tag`, `edit_tag`,
+  `delete_tag`). A declared tag is AprilTag `tag36h11` with the TF frame `tag36h11:<id>`; the
+  same name, id and size is kept with its pose, another id or size needs `replace`; ids, names,
+  frames and the dock role are held once per site. An edit keeps the pose on a rename and clears
+  it for another id, size or family (a frame named after its id follows a new id). After a
+  change the site manager publishes `site/tags` at once and hands the file to localization
+  again. A `tags.json` with problems is left untouched (refused).
+- `site/tags` carries each tag's `name` (its frame when the file names none), `surveyed` and
+  map pose `x`, `y`, `z`, `yaw` (the way the printed tag faces); a new survey shows within
+  `refresh_sec`. Two tags with one name are a note in `site/status`; a mapping reset keeps the
+  names with the declarations.
 - A site's charging point: `site/set_charging_point` (`dharma_interfaces/SetChargingPoint`, x,
   y, yaw in the map frame) stores it in `<site>/charging_point.json`, written atomically with a
   `.bak`; refused when no site is loaded, while not localized and for non-finite values.

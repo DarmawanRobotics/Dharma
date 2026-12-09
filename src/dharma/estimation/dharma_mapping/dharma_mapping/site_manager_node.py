@@ -23,11 +23,14 @@ from dharma_mapping.utils.charging_point import ChargingPointService
 from dharma_mapping.utils.conversions import grid_msg, localization, site_status, site_tags_msg
 from dharma_mapping.utils.dock_pose import DockPoseService
 from dharma_mapping.utils.mapping_services import MappingServices
+from dharma_mapping.utils.tag_service import TagService
 from dharma_utils.io import expand, write_text_atomic
 from dharma_utils.ros import LATCHED, DharmaNode, run
 
 
-class SiteManagerNode(ChargingPointService, DockPoseService, MappingServices, DharmaNode):
+class SiteManagerNode(
+    ChargingPointService, DockPoseService, MappingServices, TagService, DharmaNode
+):
     """Own the active site and every file of it; orchestrate mapping sessions."""
 
     def __init__(self, **kwargs):
@@ -66,6 +69,7 @@ class SiteManagerNode(ChargingPointService, DockPoseService, MappingServices, Dh
             (Trigger, 'site/clear_dock_pose', self._on_clear_dock_pose),
         ):
             self.create_service(srv_type, name, callback, callback_group=group)
+        self.tag_services(group)  # site/declare_tag, site/edit_tag, site/delete_tag
         self._startup = self.every(0.1, self._on_startup, group=group)
         self._auto_mapping = None
         self.every(self.config.refresh_sec, self._refresh, group=group)

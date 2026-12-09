@@ -50,6 +50,22 @@ written before declarations existed needs one edit per tag. A tag whose id is ab
 (int32) or whose size is beyond float32 is a note and is left out of `site/tags`. A mapping reset
 archives the tag poses and keeps the declarations in `tags.json`.
 
+The operator declares tags by name from the app (dharma_bridge's `record_tag`, `edit_tag`,
+`delete_tag`) through `site/declare_tag`, `site/edit_tag` and `site/delete_tag`
+(`dharma_interfaces/SetTag`, dharma_utils `io.tag_catalog`). Such a tag is AprilTag `tag36h11`
+(ids 0..586, size 0.01..2.0 m) and carries a `name` in `tags.json` (1-48 characters, unique in
+the site; a tag without one goes by its frame); a new one gets the TF frame `tag36h11:<id>`, the
+frame apriltag_ros gives a tag without a table. `declare_tag` keeps a tag of the same name, id
+and size (and its pose; `set_role` changes its role), and refuses another id or size for the name
+unless `replace` is set, which declares it anew without a pose. `edit_tag` renames (the pose
+stays) or changes the id, size or family (`tag36h11` only; the pose is cleared, and a frame named
+after its id follows the new id). An id, a name, a frame and the dock role belong to one tag of
+the site; a `tags.json` with problems is left untouched. After a change the site manager writes
+the file (atomically, `.bak` kept), publishes `site/tags` at once and hands the file to
+localization again (`localization/load_tags`); each answer carries the tag as `SiteTag`.
+`site/tags` gives each tag its `name`, and `surveyed` with the map pose `x`, `y`, `z` and `yaw`
+(the way the printed tag faces: its z axis in the floor plane, its x axis when it lies flat).
+
 `charging_point.json` (`{"x", "y", "yaw", "frame": "map", "marked"}`, metres and radians) is
 the pose in front of the charger from which a robot that docks itself starts its own charging
 program (docking_node, `mode` `auto` or `charging_point`). `site/set_charging_point` (the app's
@@ -104,7 +120,10 @@ error at start; saving, loading and the other nodes work as before.
 | `site/set_charging_point`      | `SetChargingPoint`                | the site's charging point, while localized         |
 | `site/set_dock_pose`           | `SetDockPose`                     | the docked pose of the active site                 |
 | `site/clear_dock_pose`         | `std_srvs/Trigger`                | forget it (kept as `dock_pose.json.bak`)           |
-| `site/tags`                    | `SiteTags`, latched               | every tag the active site declares                 |
+| `site/tags`                    | `SiteTags`, latched               | every tag the active site declares, its map pose   |
+| `site/declare_tag`             | `SetTag`                          | add a tag36h11 tag by name, or keep it             |
+| `site/edit_tag`                | `SetTag`                          | rename it, change its id, size or role             |
+| `site/delete_tag`              | `SetTag`                          | remove it                                          |
 | `route/saved`                  | `std_msgs/String`                 | path of a saved route                              |
 | `site/list`, `site/load`       | `ListSites`, `LoadSite`           | another site resets localization                   |
 | `mapping/start`                | `StartMapping`                    | `reset`: archive the old site, start over          |

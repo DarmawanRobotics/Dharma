@@ -7,6 +7,21 @@ follow [SemVer](https://semver.org).
 
 ### Added
 
+- `record_tag {name, id, size, role?, replace?, family?}`,
+  `edit_tag {name, to?, id?, size?, role?, family?}` and `delete_tag {name}`: the operator's
+  tags of the active site, by name (README, Tags; the app's brief `docs/briefs/tag-record.md`).
+  `record_tag` declares the tag (`site/declare_tag`, AprilTag `tag36h11`), then records it
+  (`localization/record_tag`) and answers with the saved tag
+  `{name, frame, id, family, size, role, surveyed, x, y, z, yaw}`; a failed recording keeps the
+  declaration and says so (`record_tag` again records it). Refused
+  before any call: the args' rules, a site change or a recording running, no site status or no
+  active site, not localized, and an id, dock role or name that the tags of `site/tags` already
+  hold. `record_tag` holds the busy rule like `record_tags` and answers within
+  `commands.long_call_timeout_sec` (its two calls share it); `edit_tag` and `delete_tag` await
+  the site manager as long.
+- State `tags`: the active site's tags from `site/tags`, by name (at most 50):
+  `[{name, frame, id, family, size, role, surveyed, x, y, yaw}]`, the map pose only while
+  surveyed; absent until `site/tags` is heard.
 - `field_size {margin, remote_margin, lateral_margin, yaw_margin}`: the app reads or sets the
   protective field's sizes; they are kept in `commands.tuning_file` (`~/.dharma/tuning.yaml`),
   which dharma_bringup reads at start. `{"reset": true}` removes them.
@@ -223,6 +238,8 @@ follow [SemVer](https://semver.org).
 
 ### Changed
 
+- The busy rule's refusal during a tag recording reads
+  `tags are being recorded: wait for the recording` (it holds for `record_tag` too).
 - Every datagram leaves marked DSCP EF (IP TOS `0xB8`, the socket's default) except the camera,
   lidar and route segments, which are marked best effort (TOS `0x00`) one by one.
 - A session keeps one ChaCha20-Poly1305 per direction instead of making one for every datagram;

@@ -54,9 +54,12 @@ def out_of_range(tag: SiteTag) -> str:
 
 
 def declaration_problems(tags: list[SiteTag]) -> list[str]:
-    """Return the tags that miss an id, family or size, and the ids two tags share."""
-    out, seen = [], {}
+    """Return the tags that miss an id, family or size, and the ids or names two tags share."""
+    out, seen, names = [], {}, {}
     for tag in tags:
+        first_name = names.setdefault(tag.label, tag.frame)
+        if first_name != tag.frame:
+            out.append(f'tags {first_name!r} and {tag.frame!r} share the name {tag.label!r}')
         reason = out_of_range(tag)
         if reason:
             out.append(f'tag {tag.frame!r} left out of site/tags: {reason}')
@@ -233,7 +236,7 @@ class SiteStore:
         layout = self.layout(site)
         declared, problems = self.declared_tags(site)
         kept = {
-            t.frame: SiteTag(t.frame, t.id, t.family, t.size, t.role)
+            t.frame: SiteTag(t.frame, t.id, t.family, t.size, t.role, name=t.name)
             for t in declared
             if t.declaration()
         }

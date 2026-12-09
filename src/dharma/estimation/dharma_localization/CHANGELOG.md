@@ -7,6 +7,14 @@ follow [SemVer](https://semver.org).
 
 ### Added
 
+- `localization/record_tag` (`dharma_interfaces/RecordTag`: frame -> success, message, map pose
+  `x`, `y`, `z`, `yaw`, `samples`, `std_m`, `std_yaw`): records one declared tag alone, for the
+  app's `record_tag`. It reads the tags file again first (a tag declared since is known), waits
+  up to `tag.record_wait_sec` (new, 10 s, 0..20) for the tag's first detection, records it over
+  `tag.record_duration_sec` from there with the quality rules of `record_tags`, and saves it.
+  Refused while not `LOCALIZED`, for the tag `map -> odom` came from, and for a frame the file
+  does not declare; nothing in view:
+  `<frame> not in view closer than <tag.max_distance_m> m within <wait> s`.
 - Localization on the charging pile (`dock.*`, off by default): with `dock.enabled` the robot
   resting on its pile is the site's docked pose (`<site>/dock_pose.json`, kept by
   site_manager_node). The node reads the driver's `charge_state` (`dock.charge_state_topic`) and

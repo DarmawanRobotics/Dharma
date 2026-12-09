@@ -114,3 +114,18 @@ def test_average_handles_quaternion_sign_and_yaw_wrap():
     assert abs(math.atan2(avg.pose[1, 0], avg.pose[0, 0])) == pytest.approx(math.pi, abs=1e-6)
     assert avg.std_yaw == pytest.approx(0.01, abs=1e-3)
     assert np.allclose(avg.pose[:3, 2], tag(0.0, 0.0, yaw=math.pi)[:3, 2], atol=1e-3)
+
+
+def test_a_waiting_session_starts_its_window_at_the_first_detection():
+    limits = RecordLimits(min_samples=3, max_distance_m=4.0)
+    session = RecordSession(('a',), end_time=10.0, limits=limits, window_sec=2.0, wait_sec=10.0)
+    assert not session.done(9.9) and not session.add('b', tag(0.0, 0.0), 1.0)
+    assert session.add('a', tag(1.0, 2.0), stamp=5.0)  # in view at 5 s: recorded until 7 s
+    assert session.end_time == 7.0 and not session.done(6.9) and session.done(7.0)
+    for i in range(1, 4):
+        session.add('a', tag(1.0, 2.0), stamp=5.0 + 0.1 * i)
+    good, _ = session.result()
+    assert set(good) == {'a'} and session.averages['a'].samples == 4
+    unseen = RecordSession(('a',), end_time=10.0, limits=limits, window_sec=2.0, wait_sec=10.0)
+    assert unseen.done(10.0)
+    assert unseen.result() == ({}, ['a not in view closer than 4 m within 10 s'])

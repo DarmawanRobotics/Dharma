@@ -7,6 +7,12 @@ follow [SemVer](https://semver.org).
 
 ### Added
 
+- `SiteTag`: `name` (the operator's label; the frame when the tags file names none), `surveyed`
+  and the map pose `x`, `y`, `z`, `yaw`.
+- `srv/SetTag` (name, new_name, family, id, size, role, set_role, replace -> success, message,
+  tag): the site manager's `site/declare_tag`, `site/edit_tag` and `site/delete_tag`.
+- `srv/RecordTag` (frame -> success, message, x, y, z, yaw, samples, std_m, std_yaw):
+  localization's `localization/record_tag`.
 - `srv/SetChargingPoint` (x, y, yaw in the map frame -> success, message): the site manager
   stores the active site's charging point.
 - `SiteStatus`: `has_charging_point`, `charging_x`, `charging_y`, `charging_yaw`.

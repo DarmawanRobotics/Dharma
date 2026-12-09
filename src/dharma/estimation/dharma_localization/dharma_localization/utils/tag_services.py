@@ -1,16 +1,18 @@
-"""The tags file services load_tags and record_tags (never sleeping on the TF executor)."""
+"""Tags file services load_tags, record_tags, record_tag (never sleeping on the TF executor)."""
 
 from __future__ import annotations
 
+import math
 import os
 import threading
 
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from std_srvs.srv import Trigger
 
-from dharma_interfaces.srv import LoadFile
+from dharma_interfaces.srv import LoadFile, RecordTag
 from dharma_localization.core.tags import load_site_tags
 from dharma_utils.io import PathError, resolve_inside, write_tags
+from dharma_utils.io.tag_catalog import facing_yaw
 
 RECORD_MARGIN_SEC = 3.0
 
@@ -26,11 +28,12 @@ class TagServices:
         node.create_service(
             LoadFile, 'localization/load_tags', self.srv_load, callback_group=group
         )
+        recording = MutuallyExclusiveCallbackGroup()  # one recording at a time
         node.create_service(
-            Trigger,
-            'localization/record_tags',
-            self.srv_record,
-            callback_group=MutuallyExclusiveCallbackGroup(),
+            Trigger, 'localization/record_tags', self.srv_record, callback_group=recording
+        )
+        node.create_service(
+            RecordTag, 'localization/record_tag', self.srv_record_tag, callback_group=recording
         )
 
     def tick(self, now: float):
@@ -87,22 +90,46 @@ class TagServices:
 
     def srv_record(self, _request, response):
         """Record the map pose of the visible declared tags over record_duration_sec."""
+        timeout = self.node.config.tag.record_duration_sec + RECORD_MARGIN_SEC
+        response.success, response.message = self.record('', timeout, 'record_tags refused')
+        return response
+
+    def srv_record_tag(self, request, response):
+        """Record one declared tag: wait for it in view, then average it (the file read first)."""
+        frame, node, cfg = request.frame.strip(), self.node, self.node.config.tag
+        if self.path and frame and node.localizer.session is None:
+            self.load(self.path)  # a tag declared since the last load_tags is known
+        timeout = cfg.record_wait_sec + cfg.record_duration_sec + RECORD_MARGIN_SEC
+        ok, message = self.record(frame, timeout, 'record_tag refused') if frame else (
+            False, 'record_tag refused: no frame'
+        )  # fmt: skip
+        with node.lock:
+            tag, avg = node.localizer.declared.get(frame), node.localizer.recorded.get(frame)
+        if ok and tag is not None and tag.pose is not None and avg is not None:
+            response.x, response.y, response.z = (float(v) for v in tag.pose[:3])
+            response.yaw = facing_yaw(tag.pose)
+            response.samples = avg.samples
+            response.std_m, response.std_yaw = avg.std_m, avg.std_yaw
+            spread = f'{avg.std_m * 100:.1f} cm, {math.degrees(avg.std_yaw):.1f} deg'
+            message = f'{frame} recorded from {avg.samples} detections (spread {spread})'
+        response.success, response.message = ok, message
+        return response
+
+    def record(self, frame: str, timeout: float, refused: str) -> tuple[bool, str]:
+        """Run one recording (frame: that tag alone) and return its (success, message)."""
         node = self.node
         with node.lock:
             self.done.clear()
-            reason = node.localizer.start_record(node.now_sec())
+            reason = node.localizer.start_record(node.now_sec(), frame)
             node.tag_input.watch()  # a recording polls the tags, surveyed or not
         if reason:
-            response.success, response.message = False, f'record_tags refused: {reason}'
-            node.log.error(response.message)
-            return response
-        timeout = node.config.tag.record_duration_sec + RECORD_MARGIN_SEC
+            node.log.error(f'{refused}: {reason}')
+            return False, f'{refused}: {reason}'
         if not self.done.wait(timeout):
             with node.lock:
                 node.localizer.session = None
                 node.tag_input.watch()
-            response.success, response.message = False, 'recording did not finish (TF stalled?)'
-            return response
-        response.success, response.message = self.result
-        (node.log.info if response.success else node.log.error)(response.message)
-        return response
+            return False, 'recording did not finish (TF stalled?)'
+        ok, message = self.result
+        (node.log.info if ok else node.log.error)(message)
+        return ok, message

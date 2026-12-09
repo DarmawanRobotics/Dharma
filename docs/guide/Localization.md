@@ -64,6 +64,12 @@ ros2 service call /localization/record_tags std_srvs/srv/Trigger    # add the vi
 recordings and never records the tag the current `map -> odom` came from. The site manager loads
 the active site's tags file for you ([Mapping and Sites](Mapping-and-Sites.md)).
 
+The app records one tag at a time, by name: the site manager declares it (`site/declare_tag`,
+AprilTag `tag36h11`, frame `tag36h11:<id>`) and `localization/record_tag` waits up to
+`tag.record_wait_sec` (10 s) for it to come into view, then records it alone with the same rules
+([Record a tag from the app](Mapping-and-Sites.md#record-a-tag-from-the-app)). Localization
+reads the tags file again before such a recording, so it knows the tag just declared.
+
 ## On the dock
 
 A robot that docks itself (the S10's auto-charge) lies on its charging pile at the same spot

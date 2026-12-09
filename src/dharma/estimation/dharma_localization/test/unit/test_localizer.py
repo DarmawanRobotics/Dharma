@@ -275,3 +275,31 @@ def test_carry_over_keeps_the_pose_on_the_restarted_odometry():
     loc.track(Pose2D(0.04, 0.0, 0.0), 1.3)  # the new odometry moves on: no jump counted
     assert np.array_equal(loc.estimator.covariance, cov)
     assert loc.estimator.base_pose().distance(before) == pytest.approx(0.04)
+
+
+def test_record_one_frame_waits_for_it_and_leaves_the_others(tmp_path):
+    """record_tag: that tag alone, its window from its first detection; others are refused."""
+    path = tmp_path / 'tags.json'
+    declared = {'tag36h11:5': {'name': 'Door', 'id': 5, 'family': 'tag36h11', 'size': 0.16}}
+    path.write_text(json.dumps({**declared, 'other': {'id': 7, 'family': 'tag36h11'}}))
+    loc = localizer(record_min_samples=3, record_wait_sec=5.0, record_duration_sec=1.0)
+    loc.set_tags(load_site_tags(str(path))[0])
+    loc.track(Pose2D(), 0.0)
+    loc.assume_origin(0.0)
+    assert loc.start_record(0.0, 'nope') == 'nope is not declared in the tags file'
+    assert loc.start_record(0.0, 'tag36h11:5') == ''
+    assert loc.session.frames == ('tag36h11:5',) and loc.session.end_time == 5.0
+    seen = cam_tag_seen_from(Pose2D())
+    loc.record_sample('other', np.eye(4), BASE_CAM, seen, 1.0)  # not this recording's
+    for i in range(3):
+        loc.record_sample('tag36h11:5', np.eye(4), BASE_CAM, seen, 3.0 + 0.1 * i)
+    assert loc.session.end_time == 4.0
+    ok, message = loc.finish_record(str(path))
+    assert ok, message
+    saved = json.loads(path.read_text())
+    assert saved['tag36h11:5']['name'] == 'Door' and 'x' not in saved['other']
+    assert loc.recorded['tag36h11:5'].samples == 3
+    assert loc.start_record(5.0, 'tag36h11:5') == ''
+    ok, message = loc.finish_record(str(path))  # nothing came within the wait
+    assert (ok, message) == (False, 'tag36h11:5 not in view closer than 4 m within 5 s')
+    assert loc.recorded == {} and 'x' in json.loads(path.read_text())['tag36h11:5']

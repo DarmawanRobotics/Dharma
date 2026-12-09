@@ -75,9 +75,9 @@ In mode `topic` the node looks up its own `odom → base_link` in a buffer of it
 its TF listener) that keeps what it broadcasts, so it reads `/tf` and `/tf_static` only when
 another frame is needed: tag detections and scan matching (modes `tf` and `bridge` always read
 them). Tag detections are polled at `tag.update_hz` only while a tag is looked for: with surveyed
-tags, or while `record_tags` records. The poll stops itself at its next run once none is looked
-for; the services only start it (a cancel from another callback group could meet the executor's
-take of the timer, an error that ends the node on Foxy).
+tags, or while `record_tags` or `record_tag` records. The poll stops itself at its next run once
+none is looked for; the services only start it (a cancel from another callback group could meet
+the executor's take of the timer, an error that ends the node on Foxy).
 
 | Interface                       | Type                                            |                                                                                            |
 | ------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -85,6 +85,7 @@ take of the timer, an error that ends the node on Foxy).
 | `localization/reset`            | `std_srvs/Trigger`                              | forget `map → odom`; tags in view localize again                                           |
 | `localization/assume_origin`    | `std_srvs/Trigger`                              | `map → odom` = identity: a new map starts at the odometry origin                           |
 | `localization/record_tags`      | `std_srvs/Trigger`                              | average the map pose of the visible tags the file declares and merge them into it          |
+| `localization/record_tag`       | `dharma_interfaces/RecordTag`                   | wait for one declared tag in view, record it alone and merge its map pose into the file    |
 | `localization/load_tags`        | `dharma_interfaces/LoadFile`                    | switch the tags file (inside `sites_dir`); `create` starts an empty one                    |
 | `localization/record_dock_pose` | `std_srvs/Trigger`                              | on the pile, localized: record this pose as the site's docked pose                         |
 | `localization/status`           | `dharma_interfaces/LocalizationStatus`, latched | `NONE` / `LOCALIZED` / `UNCERTAIN`, source, sigma_xy, sigma_yaw, since_correction, message |
@@ -109,6 +110,17 @@ declares the tag (`id`, `family`, `size` in m, `role`) and, once recorded, its m
 to record are the ones the file declares, so a new tag is added to the file before `record_tags`
 can survey it. Only surveyed tags localize; `localization/tag_markers` draws each plate with the
 size the file declares. Recording keeps every declaration.
+
+`localization/record_tag {frame}` records one declared tag alone (the app's `record_tag`, after
+the site manager declared it). It reads the tags file again first, so a tag declared since the
+last `load_tags` is known, then waits up to `tag.record_wait_sec` (10 s) for the tag's first
+detection no farther than `tag.max_distance_m`, records it over `tag.record_duration_sec` from
+there and saves it with the rules of `record_tags` (`LOCALIZED` only, never the tag
+`map -> odom` came from, `record_min_samples`, `record_max_std_m`, `record_max_std_deg`). It
+answers the saved map pose (`x`, `y`, `z`; `yaw` the way the printed tag faces), the detections
+averaged and their spread; nothing in view ends it with
+`<frame> not in view closer than 4 m within 10 s`. One recording runs at a time
+(`already recording`).
 
 ### On the dock
 
@@ -287,6 +299,7 @@ parameter.
 | `tag.max_distance_m`, `tag.max_view_angle_deg`           | `4.0`, `60`                                  | farther or more oblique detections are ignored          |
 | `tag.sigma_xy_at_1m`, `tag.sigma_yaw_deg_at_1m`          | `0.02`, `1.0`                                | detection noise, growing with d² (position) and d (yaw) |
 | `tag.record_duration_sec`, `record_min_samples`          | `2.0`, `5`                                   | `record_tags`; noisier recordings are refused           |
+| `tag.record_wait_sec`                                    | `10.0`                                       | `record_tag`: the tag may take this long to show        |
 | `leveling.enabled`, `leveling.imu_topic`                 | `true`, `""`                                 | gravity alignment of odom; empty topic: off (warning)   |
 | `leveling.timeout_sec`                                   | `15`                                         | then the bridge goes up unleveled (warning)             |
 | `scan_match.enabled`, `scan_match.cloud_topic`           | `false`, `""`                                | scan-to-map corrections; empty topic: off (error)       |

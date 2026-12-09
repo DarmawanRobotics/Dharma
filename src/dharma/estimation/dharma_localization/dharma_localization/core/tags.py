@@ -100,6 +100,7 @@ class RecordLimits:
     min_samples: int = 5
     max_std_m: float = 0.05
     max_std_yaw: float = math.radians(3.0)
+    max_distance_m: float = math.inf  # farther detections are not recorded (the message)
 
 
 @dataclass
@@ -107,10 +108,13 @@ class RecordSession:
     """Collects map->tag samples per frame until the session ends (no sleeping anywhere)."""
 
     frames: tuple[str, ...]
-    end_time: float
+    end_time: float  # with window_sec: the deadline of the first detection, then the end
     limits: RecordLimits = field(default_factory=RecordLimits)
     samples: dict[str, list[np.ndarray]] = field(default_factory=dict)
     last_stamp: dict[str, float] = field(default_factory=dict)
+    window_sec: float = 0.0  # > 0: the recording lasts this long from the first detection
+    wait_sec: float = 0.0  # how long the first detection was waited for (the message)
+    averages: dict[str, TagAverage] = field(default_factory=dict)  # result(): the saved ones
 
     def add(self, frame: str, map_tag: np.ndarray, stamp: float) -> bool:
         """Add one detection (each detection stamp counts once); return True when used."""
@@ -118,6 +122,8 @@ class RecordSession:
             return False
         if not np.all(np.isfinite(map_tag)):
             return False
+        if self.window_sec > 0.0 and not self.samples:  # the wait is over: the window starts
+            self.end_time = stamp + self.window_sec
         self.last_stamp[frame] = stamp
         self.samples.setdefault(frame, []).append(np.array(map_tag, dtype=float))
         return True
@@ -131,6 +137,11 @@ class RecordSession:
         good, lines = {}, []
         for frame in self.frames:
             values = self.samples.get(frame, [])
+            if not values and self.window_sec > 0.0:
+                near = self.limits.max_distance_m
+                near = f' closer than {near:g} m' if math.isfinite(near) else ''
+                lines.append(f'{frame} not in view{near} within {self.wait_sec:g} s')
+                continue
             if len(values) < self.limits.min_samples:
                 lines.append(
                     f'{frame}: seen {len(values)} times (needs {self.limits.min_samples})'
@@ -143,6 +154,6 @@ class RecordSession:
             if avg.std_m > self.limits.max_std_m or avg.std_yaw > self.limits.max_std_yaw:
                 lines.append(f'{frame}: too noisy, not saved ({spread})')
                 continue
-            good[frame] = avg.pose
+            good[frame], self.averages[frame] = avg.pose, avg
             lines.append(f'{frame}: {describe(avg.pose)} {spread}')
         return good, lines

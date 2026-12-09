@@ -247,10 +247,16 @@
 \code{ROLE_DOCK} = "dock" & \code{string} &  \\
 \multicolumn{3}{@{}l}{\emph{fields}} \\
 \code{frame} & \code{string} & TF frame of the tag, the key in the tags file \\
+\code{name} & \code{string} & the operator's label, unique in the site (the file names none: frame) \\
 \code{id} & \code{int32} & marker id within the family (-1: not declared) \\
 \code{family} & \code{string} & neutral family name, e.g. tag36h11, aruco\_\allowbreak{}4x4\_\allowbreak{}50 (empty: not declared) \\
 \code{size} & \code{float32} & m, edge of the black square (0: not declared) \\
 \code{role} & \code{string} & empty: none, or ROLE\_\allowbreak{}DOCK \\
+\code{surveyed} & \code{bool} & the file holds its map pose (record\_\allowbreak{}tags, record\_\allowbreak{}tag) \\
+\code{x} & \code{float64} & m, map frame (surveyed only) \\
+\code{y} & \code{float64} & m \\
+\code{z} & \code{float64} & m \\
+\code{yaw} & \code{float64} & rad, the way the printed tag faces (its z axis; lying flat: x) \\
 \bottomrule
 \end{tabularx}
 \end{small}
@@ -415,6 +421,25 @@
 \bottomrule
 \end{tabularx}
 \end{small}
+\subsection*{\texorpdfstring{\code{RecordTag}}{RecordTag} (srv)}
+\begin{small}
+\begin{tabularx}{\textwidth}{@{}p{0.25\textwidth}p{0.25\textwidth}X@{}}
+\toprule
+\multicolumn{3}{@{}l}{\emph{request}} \\
+\code{frame} & \code{string} & TF frame of the tag, declared in the active tags file \\
+\multicolumn{3}{@{}l}{\emph{response}} \\
+\code{success} & \code{bool} &  \\
+\code{message} & \code{string} &  \\
+\code{x} & \code{float64} & m, map frame (success only) \\
+\code{y} & \code{float64} & m \\
+\code{z} & \code{float64} & m \\
+\code{yaw} & \code{float64} & rad, the way the printed tag faces (its z axis; lying flat: x) \\
+\code{samples} & \code{uint32} & detections averaged \\
+\code{std_m} & \code{float64} & largest standard deviation of the position, m \\
+\code{std_yaw} & \code{float64} & standard deviation of the heading, rad \\
+\bottomrule
+\end{tabularx}
+\end{small}
 \subsection*{\texorpdfstring{\code{SetChargingPoint}}{SetChargingPoint} (srv)}
 \begin{small}
 \begin{tabularx}{\textwidth}{@{}p{0.25\textwidth}p{0.25\textwidth}X@{}}
@@ -468,6 +493,26 @@
 \multicolumn{3}{@{}l}{\emph{response}} \\
 \code{success} & \code{bool} &  \\
 \code{message} & \code{string} &  \\
+\bottomrule
+\end{tabularx}
+\end{small}
+\subsection*{\texorpdfstring{\code{SetTag}}{SetTag} (srv)}
+\begin{small}
+\begin{tabularx}{\textwidth}{@{}p{0.25\textwidth}p{0.25\textwidth}X@{}}
+\toprule
+\multicolumn{3}{@{}l}{\emph{request}} \\
+\code{name} & \code{string} & the operator's label, unique in the site \\
+\code{new_name} & \code{string} & edit\_\allowbreak{}tag: the new label (empty: keep it) \\
+\code{family} & \code{string} & empty or tag36h11 (edit\_\allowbreak{}tag: tag36h11 turns another family into it) \\
+\code{id} & \code{int32} & tag36h11 id, 0..586 (edit\_\allowbreak{}tag: -1 keeps it) \\
+\code{size} & \code{float64} & m, edge of the black square, 0.01..2 (edit\_\allowbreak{}tag: 0 keeps it) \\
+\code{role} & \code{string} & empty or "dock", only with set\_\allowbreak{}role \\
+\code{set_role} & \code{bool} & false: a new tag has no role, an existing one keeps its role \\
+\code{replace} & \code{bool} & declare\_\allowbreak{}tag: an existing name with another id or size is declared anew \\
+\multicolumn{3}{@{}l}{\emph{response}} \\
+\code{success} & \code{bool} &  \\
+\code{message} & \code{string} &  \\
+\code{tag} & \code{SiteTag} & the tag after the change (delete\_\allowbreak{}tag: the one removed) \\
 \bottomrule
 \end{tabularx}
 \end{small}

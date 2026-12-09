@@ -14,6 +14,7 @@ SITES_DIR = '~/dharma/map'
 
 TAG_KEYS = ('x', 'y', 'z', 'qx', 'qy', 'qz', 'qw')
 TAG_ROLE_DOCK = 'dock'
+TAG_NAME_MAX = 48  # characters of a tag's name (the operator's label)
 _ROLES = ('', TAG_ROLE_DOCK)
 _FAMILIES = (
     'tag16h5',
@@ -39,14 +40,20 @@ class SiteTag:
     pose: tuple[float, ...] | None = (
         None  # (x, y, z, qx, qy, qz, qw) in the map; None: not surveyed
     )
+    name: str = ''  # the operator's label; '': the file names none (label: the frame)
 
     def __post_init__(self):
         if self.pose is not None:
             object.__setattr__(self, 'pose', tuple(float(v) for v in self.pose))
 
+    @property
+    def label(self) -> str:
+        """The tag's name, or its frame when the file names none."""
+        return self.name or self.frame
+
     def declaration(self) -> dict:
         """Return the declared fields as they are written in the tags file."""
-        out = {}
+        out = {'name': self.name} if self.name else {}
         if self.id >= 0:
             out['id'] = self.id
         if self.family:
@@ -59,7 +66,9 @@ class SiteTag:
 
     def problems(self) -> list[str]:
         """Return what is wrong with the declaration or the pose."""
-        return _problems(self.id, self.family, self.size, self.role, self.pose)
+        out = _problems(self.id, self.family, self.size, self.role, self.pose)
+        problem = tag_name_problem(self.name) if self.name else None
+        return [problem, *out] if problem else out
 
 
 @dataclass(frozen=True)
@@ -107,6 +116,14 @@ def list_sites(sites_dir: str) -> list[str]:
     return sorted(n for n in os.listdir(root) if valid_name(n) and os.path.isdir(f'{root}/{n}'))
 
 
+def tag_name_problem(name) -> str | None:
+    """Return why name is no tag name (1-48 characters, no line break or control), or None."""
+    ok = isinstance(name, str) and name == name.strip() and name.isprintable()
+    if ok and 1 <= len(name) <= TAG_NAME_MAX:
+        return None
+    return f'name must be 1-{TAG_NAME_MAX} characters, no line break, no space at the ends'
+
+
 def _problems(tag_id, family, size, role, pose) -> list[str]:
     """Return what is wrong with the fields of a tag (undeclared values pass)."""
     out = []
@@ -152,6 +169,8 @@ def _pose(value: dict) -> tuple[tuple | None, str | None]:
 
 def _field_problem(key: str, value) -> str | None:
     """Return what is wrong with a declared field as written in the file."""
+    if key == 'name':
+        return tag_name_problem(value)
     if key == 'size' and value == 0:
         return 'size must be a positive number in m, got 0'
     fields = {'id': -1, 'family': '', 'size': 0.0, 'role': ''}
@@ -169,7 +188,7 @@ def read_site_tags(path: str) -> tuple[dict[str, SiteTag], list[str]]:
             problems.append(f'{path}: tag {frame!r} skipped (expected an object)')
             continue
         declared = {}
-        for key in ('id', 'family', 'size', 'role'):
+        for key in ('name', 'id', 'family', 'size', 'role'):
             if key not in value:
                 continue
             problem = _field_problem(key, value[key])
@@ -213,5 +232,25 @@ def write_tags(path: str, tags: dict[str, tuple | SiteTag]):
                     f'tag {frame!r}: expected {len(TAG_KEYS)} values, got {len(pose)}'
                 )
             entry.update({k: round(float(v), 6) for k, v in zip(TAG_KEYS, pose)})
+        data[frame] = entry
+    write_json_atomic(path, data)
+
+
+def write_site_tags(path: str, tags: dict[str, SiteTag]):
+    """Write exactly these tags (declaration and pose) atomically (.bak kept); others go."""
+    old, _ = _load(path)
+    data = {}
+    for frame, tag in tags.items():
+        problems = tag.problems() + ([] if tag.frame == frame else ['frame differs from its key'])
+        if problems:
+            raise ValueError(f'tag {frame!r}: {"; ".join(problems)}')
+        value = old.get(frame)
+        known = ('name', 'id', 'family', 'size', 'role', *TAG_KEYS)
+        entry = (
+            {k: v for k, v in value.items() if k not in known} if isinstance(value, dict) else {}
+        )
+        entry.update(tag.declaration())
+        if tag.pose is not None:
+            entry.update({k: round(float(v), 6) for k, v in zip(TAG_KEYS, tag.pose)})
         data[frame] = entry
     write_json_atomic(path, data)

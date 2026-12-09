@@ -146,7 +146,7 @@ class CommandConfig:
         max=85.0,
         unit='s',
         live=False,
-        doc='the same for record_tags, record_dock_pose, load_site and the mapping commands',
+        doc='the same for record_tags, the tag commands, record_dock_pose, load_site, mapping',
     )
     robot_commands: tuple[str, ...] = param(
         (),

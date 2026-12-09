@@ -10,6 +10,7 @@ from dharma_bridge.core.controller import ControllerView, controller_fields
 from dharma_bridge.core.docking import DockingView, docking_fields
 from dharma_bridge.core.patrol import PatrolView, patrol_fields
 from dharma_bridge.core.sites import SiteView, site_fields
+from dharma_bridge.core.tags import tag_fields
 
 FIELD_WORDS = {'blind': 'stale'}  # the app has no word for a blind field: show it as no scan
 SOURCE_WORDS = {  # dock_origin: the map starts on the pile; origin (map = odom) stays as it is
@@ -121,6 +122,7 @@ class Snapshot:
     trip: Trip | None = None
     recording: bool = False
     site: SiteView | None = None  # the active site and its mapping; None: no sites
+    tags: tuple | None = None  # TagView of the active site's tags; None: site/tags not heard
     issues: tuple = ()  # the bridge's own problems, e.g. a stale control status
     control_stale: bool = False  # control/status older than drive.status_timeout_sec
     load: Load | None = None  # the robot computer; None while not sampled
@@ -212,6 +214,7 @@ def state_json(snap: Snapshot) -> dict:
     state.update(localization=localization_word(loc), loc_msg=loc.message)
     if snap.site is not None:
         state.update(site_fields(snap.site))
+    state.update(tag_fields(snap.tags))
     if snap.pose is not None and all(known(v) for v in snap.pose):
         state['pose'] = [round(float(v), 3) for v in snap.pose]
     if snap.battery is not None:

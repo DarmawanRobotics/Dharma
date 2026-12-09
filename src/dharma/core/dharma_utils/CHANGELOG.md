@@ -7,6 +7,15 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- `io.SiteTag.name`: the operator's label, an optional `name` in `tags.json` (1-48 characters,
+  no line break, no space at the ends); `label` is the name, else the frame. Read and written
+  with the declarations; a bad name is a problem of the file.
+- `io.write_site_tags(path, tags)`: writes exactly these tags, declarations and poses (the
+  others are removed; other keys of an entry that stays are kept; `.bak` as always).
+- `io.tag_catalog`: tags declared by name, AprilTag `tag36h11` only: `declare`, `edit`,
+  `delete` (a `TagChange`, or `TagRefusedError` with one line for the operator), the rules
+  `id_problem`, `size_problem`, `role_problem`, `family_problem`, `tag_frame(id)`
+  (`tag36h11:<id>`, the frame apriltag_ros gives a tag without a table) and `facing_yaw(pose)`.
 - `ros.tf.lookup_in(buffer, target, source, stamp, now)`: the lookup of `TfCache.lookup` on any
   tf2 buffer (it raises `TransformException`), for a node that looks up what it broadcasts, and
   `ros.tf.CACHE_SEC` (10 s), the history a `TfCache` keeps.
