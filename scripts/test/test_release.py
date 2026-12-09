@@ -55,11 +55,11 @@ def bump(version: str) -> str:
 
 
 def test_the_hub_has_every_version_where_the_release_looks():
-    assert len(release.current_versions(ROOT)) == 14  # the stack
+    assert len(release.current_versions(ROOT)) == 15  # the stack
     names = every_changelog(ROOT)
     assert names[0] == 'hub'
     assert {'dharma_navigation', 'dharma_control', 'dharma_utils'} <= set(names)
-    assert len(names) == 15
+    assert len(names) == 16
     version = bump(current(ROOT))
     changes = release.plan(ROOT, version, DATE, names)  # plans only, writes nothing
     changed = {path.relative_to(ROOT).as_posix() for path, _, _ in changes}

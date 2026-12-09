@@ -383,6 +383,7 @@ always offered: every stack runs the mux.
   dharma_bringup reads that file at every start
   ([dharma_bringup](../dharma_bringup/README.md#tuning-file)), so the sizes stay after the app
   closes and after a restart. A change is logged at WARN by the bridge and by the mux.
+
 - Not saved (the file cannot be written, or it is broken and is left as it is): the sizes
   still apply until Dharma restarts, the answer is ok with `saved` `false` and the message
   `protective field size set, not saved: <reason>`, and the error goes to the log.

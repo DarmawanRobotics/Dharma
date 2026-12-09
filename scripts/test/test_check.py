@@ -95,7 +95,7 @@ def test_the_hub_maps_its_own_layout():
     packages = cp.find_packages(ROOT)
     assert packages['src/dharma/navigation/dharma_control'] == 'dharma_control'
     assert packages['src/dharma/system/dharma_bringup'] == 'dharma_bringup'
-    assert sum(folder.startswith('src/dharma/') for folder in packages) == 14
+    assert sum(folder.startswith('src/dharma/') for folder in packages) == 15
 
 
 def test_command_line_reads_stdin(tree):
