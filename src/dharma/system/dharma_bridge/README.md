@@ -45,7 +45,7 @@ the lidar scan while the session wants them ([Streams](#streams)).
 | `control/estop/engage`                                      | `std_srvs/Trigger`                         | when the request is not confirmed in 0.2 s (client)   |
 | `control/estop/release`                                     | `std_srvs/Trigger`                         | `estop_release`, own e-stop only (client)             |
 | `control/set_mode`                                          | `dharma_interfaces/SetMode`                | `set_mode` (client)                                   |
-| `<commands.mux_node>/get_parameters`, `set_parameters`      | `rcl_interfaces`                           | `remote_avoidance`, `field_size`: `field.*` (client)   |
+| `<commands.mux_node>/get_parameters`, `set_parameters`      | `rcl_interfaces`                           | `remote_avoidance`, `field_size`: `field.*` (client)  |
 | `navigation/start`, `stop`, `pause`, `resume`               | `std_srvs/Trigger`                         | `nav_*`; `pause` also before entering REMOTE (client) |
 | `<commands.follower_node>/get_parameters`, `set_parameters` | `rcl_interfaces`                           | `speed` and `nav_speed`, `speed.cruise` only (client) |
 | `<commands.follower_node>/set_parameters`                   | `rcl_interfaces`                           | `set_controller`, `controller` only (client)          |
@@ -371,7 +371,7 @@ always offered: every stack runs the mux.
 - The app sends `{"id": 7, "name": "field_size", "args": {"lateral_margin": 0.06}}`. The bridge
   reads the four sizes (`GetParameters` at `<commands.mux_node>/get_parameters`), sets the given
   ones (`SetParameters`) and ends with `{"id": 7, "msg": "protective field size set", "data":
-  {"margin": 0.07, "remote_margin": 0.05, "lateral_margin": 0.06, "yaw_margin": 0.15}}`: the
+{"margin": 0.07, "remote_margin": 0.05, "lateral_margin": 0.06, "yaw_margin": 0.15}}`: the
   four sizes after the command. A change is logged at WARN by the bridge and by the mux.
 - Refused before any call: an unknown name, a value that is not a number, or out of range
   (`margin`, `remote_margin` 0..2, `lateral_margin`, `yaw_margin` 0..1); the mux's own refusal
