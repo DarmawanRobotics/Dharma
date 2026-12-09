@@ -24,6 +24,7 @@ from dharma_bridge.core.tags import (
 )
 from dharma_bridge.utils.clients import Chain, Clients, Step
 from dharma_bridge.utils.site_jobs import HOLD_TAGS
+from dharma_bridge.utils.tag_mode import TagMode
 from dharma_interfaces.msg import SiteTags
 from dharma_interfaces.srv import RecordTag, SetTag
 from dharma_utils.io import tag_catalog as catalog
@@ -82,6 +83,7 @@ class TagCommands:
         self._node, self._commands, self._sites, self._inputs = node, commands, sites, inputs
         self._long = config.commands.long_call_timeout_sec
         self._clients = Clients(node)
+        self.mode = TagMode(commands, node.log, config.commands)  # tag_localization
         self._tags: tuple | None = None  # TagView of every tag of site/tags; None: not heard
         self._tags_site = ''  # the site site/tags named
         self._repeat, self._sent = 0, -1e9  # states that still carry a change; when last sent
@@ -94,6 +96,7 @@ class TagCommands:
             'record_tag': self._record_tag,
             'edit_tag': self._edit_tag,
             'delete_tag': self._delete_tag,
+            **self.mode.handlers(),
         }
 
     @property

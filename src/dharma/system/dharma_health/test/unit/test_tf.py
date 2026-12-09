@@ -74,9 +74,8 @@ def test_an_optional_edge_that_stops_keeps_the_speed():
 
 
 def test_a_tag_out_of_view_on_the_robot_is_stopped_not_late():
-    """Robot 2026-12-09: the age is read a few ms after the sample's clock and the buffer rounds
-    the stamp to 1 ms, so an ended tag's stamp seemed to move by a little each sample: it was
-    reported 'N s old, varying (system load?)' and held health DEGRADED at speed 0.5."""
+    """Robot 2026-12-09: an ended tag edge held health DEGRADED as 'varying (system load?)'."""
+    # the age is read a few ms after the sample's clock and the buffer rounds the stamp to 1 ms
     tf = TfCheck(TfConfig())
     stamp = 99.95
     for k, jitter in enumerate((0.0, 0.004, -0.001, 0.007, 0.009, 0.002)):
