@@ -11,6 +11,7 @@ from std_srvs.srv import Trigger
 from dharma_bridge.core.routes import (
     DELETED,
     NAME_RULE,
+    NO_SITE,
     LoadCalls,
     RouteError,
     RouteTooLargeError,
@@ -31,8 +32,6 @@ from dharma_interfaces.msg import SiteStatus, WaypointPath
 from dharma_interfaces.srv import LoadPath, MarkStopPoint
 from dharma_utils.io import PathError, SiteLayout
 from dharma_utils.ros import EVENTS, LATCHED
-
-NO_SITE = 'no active site: load a site first'
 
 
 def dwell_seconds(value) -> float | None:
@@ -57,6 +56,7 @@ class Routes:
         self.loaded = ('', '')  # (site, file) of the bridge's last load_route
         self.loads = LoadCalls()  # its load_route calls that the path loader may still work on
         self.points: list | None = None  # the loaded route, (x, y, dwell)
+        self.waypoints: list = []  # the same, as navigation/waypoints sent it (dock_patrol)
         self._frames = FrameCounter()
         guard = node.guarded
         sub = node.create_subscription
@@ -113,6 +113,7 @@ class Routes:
     def _on_waypoints(self, msg: WaypointPath):
         points = [(w.x, w.y, float(w.dwell_sec)) for w in msg.waypoints]  # outside the lock
         with self._lock:
+            self.waypoints = list(msg.waypoints)
             if points != self.points:
                 self.points = points
                 self.send_route(Cause.SPONTANEOUS)

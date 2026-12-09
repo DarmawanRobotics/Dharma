@@ -7,6 +7,7 @@ import math
 
 from dharma_bridge.core.charge import charge_task
 from dharma_bridge.core.docking import DockingView, docking_fields
+from dharma_bridge.core.patrol import PatrolView, patrol_fields
 from dharma_bridge.core.sites import SiteView, site_fields
 
 FIELD_WORDS = {'blind': 'stale'}  # the app has no word for a blind field: show it as no scan
@@ -28,11 +29,12 @@ class ControlView:
 
 @dataclass(frozen=True)
 class NavView:
-    """navigation/status: the state name, waypoint count and message."""
+    """navigation/status: the state name, waypoint count, message and pause reasons."""
 
     state: str
     count: int
     message: str
+    reasons: tuple = ()  # pause_reasons: operator, estop, remote, localization, battery, ...
 
 
 @dataclass(frozen=True)
@@ -116,6 +118,7 @@ class Snapshot:
     load: Load | None = None  # the robot computer; None while not sampled
     charge: str = ''  # the driver's charge_state; '' when not read
     docking: DockingView | None = None  # docking/status; None: no docking_node or stale
+    patrol: PatrolView | None = None  # the last dock patrol; None: none since the bridge started
 
 
 def known(value) -> bool:
@@ -218,6 +221,8 @@ def state_json(snap: Snapshot) -> dict:
     state['recording'] = snap.recording
     if snap.docking is not None:
         state['docking'] = docking_fields(snap.docking)
+    if snap.patrol is not None:
+        state['dock_patrol'] = patrol_fields(snap.patrol)
     return state
 
 

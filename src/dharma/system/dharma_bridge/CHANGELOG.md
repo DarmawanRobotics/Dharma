@@ -7,6 +7,29 @@ follow [SemVer](https://semver.org).
 
 ### Added
 
+- A patrol that starts and ends on the dock: the new command `dock_patrol {}`, offered with the
+  docking commands. On the dock (`docking` `docked`, or `charge_state` `charging`) it calls
+  `docking/undock`, waits until the robot stands off the dock for `docking.patrol_settle_sec` (6 s,
+  past the S10 driver's 5 s hands-off) with a fresh `control/status`, AUTO and localization, gives
+  the follower the loaded route again (`navigation/set_path` with the route of
+  `navigation/waypoints`, then `navigation/resume` and `navigation/start`) and, once the route
+  reaches `GOAL_REACHED` (a loop route after its last lap), calls `docking/dock`; off the dock it
+  starts with the route. It answers "running", then after its first call
+  (`dock patrol started: leaving the dock`, `dock patrol started: the route runs, then docking`, or
+  why it failed). Refused before anything moves, with the reason: a dock patrol runs, no fresh
+  `docking/status`, e-stop, REMOTE, no active site, no charging point (`site/status`), mapping, not
+  localized, docking under way, the robot's charge task off the dock, no route, a route runs, a
+  critical battery, the route guard of `nav_start`, a site change. `estop` (the driver's
+  `emergency_stop` and any e-stop in `control/status` too) ends it at once, `failed`, with nothing
+  after it and the route stopped; `nav_stop` and `dock_cancel` end it, `cancelled`, stopping the
+  route and cancelling docking; a call in flight at the end makes no further call (`Chain.cut`) and
+  is undone when it succeeds. It runs on without the session (a lost link drops only its answer).
+  While it runs `nav_start` is refused and the busy rule holds the site
+  (`a dock patrol is running: nav_stop ends it`). The state carries
+  `dock_patrol: {phase, message, route}` (`undocking`, `starting`, `patrolling`, `returning`,
+  `docking`, then `docked`, `failed` or `cancelled`) from the first dock patrol on. New parameters
+  `docking.patrol_settle_sec` and `docking.patrol_wait_sec` (60 s: a wait without an end of its
+  own, and the dock patrol's calls). A bridge restart ends a dock patrol.
 - Sites: seven new commands, always in the welcome's `commands`, every answer one line without
   a path (a message of the stack is passed on as its first line, each path cut to its last
   part). `list_sites` answers `<n> sites` and `[{site, active, map, mapped, routes, dock}]`.

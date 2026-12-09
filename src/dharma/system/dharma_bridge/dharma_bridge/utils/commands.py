@@ -16,6 +16,8 @@ from dharma_bridge.utils.charge import ChargeWatch
 from dharma_bridge.utils.clients import Chain, Clients, Step
 from dharma_bridge.utils.docking import NAMES as DOCK_COMMANDS
 from dharma_bridge.utils.docking import DockCommands
+from dharma_bridge.utils.patrol import NAME as DOCK_PATROL
+from dharma_bridge.utils.patrol import DockPatrols
 from dharma_bridge.utils.robot import RobotCommands
 from dharma_bridge.utils.routes import Routes
 from dharma_bridge.utils.sites import Sites
@@ -70,6 +72,8 @@ class Commands:
         self._handlers.update(self.robot.handlers())
         self.docking = DockCommands(node, self, inputs, config)
         self._handlers.update(self.docking.handlers())
+        self.patrol = DockPatrols(node, self, inputs, drive, config)
+        self._handlers.update(self.patrol.handlers(self._handlers))
         if DRIVER_ESTOP in self.robot.names or config.drive.charge_state_topic:
             # made at start: a STOP creates no entity and waits for no discovery
             self._clients.client(Trigger, self.robot.service(DRIVER_ESTOP))
@@ -78,11 +82,11 @@ class Commands:
         """Return the command names for the welcome; trip_reset, docking only when they run."""
         hidden = () if self._inputs.trip is not None else (estimation.TRIP_RESET,)
         if not self.docking.available:
-            hidden += DOCK_COMMANDS
+            hidden += (*DOCK_COMMANDS, DOCK_PATROL)
         return [name for name in self._handlers if name not in hidden]
 
     def reset(self):
-        """End the session: forget answers and commands (an e-stop runs on), restore avoidance."""
+        """End the session: forget answers and commands (e-stop, dock patrol run on), restore."""
         self.ledger = Ledger()
         self._jobs = [
             (None, job, self._poll_estop_unanswered)
@@ -136,6 +140,7 @@ class Commands:
             'recording': self.routes.recording,
             'site': self.sites.view(),
             'docking': self.docking.view(now),
+            'patrol': self.patrol.view(),
         }
 
     def charge_refusal(self) -> str | None:
@@ -161,6 +166,7 @@ class Commands:
                 self._jobs.remove(entry)
         self.speed.tick(now)
         self.charge.tick(now)
+        self.patrol.tick(now)
 
     def running(self, cid: int, job, poll):
         """Answer 'running' and poll job until poll(job, now) returns True."""
@@ -220,6 +226,7 @@ class Commands:
 
     def _estop(self, command, now: float):
         self._drive.on_estop(now)  # first: sticks go out zero until control/status shows it
+        self.patrol.on_estop()  # no next step: the executor's next tick halts the one under way
         if self.stop_calls_driver():  # the ingress leaves such a STOP to the executor
             # the driver forwards nothing while the robot's own charge task drives, zeros neither:
             # its emergency_stop is the one stop that reaches the robot (it ends the task)
@@ -237,6 +244,7 @@ class Commands:
     def estop_alongside(self, cid: int, now: float):
         """Request Dharma's e-stop, unanswered: the driver's emergency_stop answers its command."""
         self._drive.on_estop(now)
+        self.patrol.on_estop()
         self.zero()
         self._estop_pub.publish(String(data=self.source))
         self._node.log.error('E-STOP requested with the driver emergency_stop', id=cid)

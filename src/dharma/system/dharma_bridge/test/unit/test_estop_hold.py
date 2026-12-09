@@ -38,6 +38,16 @@ class Log:
     warning = info = error
 
 
+class Patrols:
+    """The dock patrols as the e-stop sees them: how often a STOP ended one."""
+
+    def __init__(self):
+        self.stops = 0
+
+    def on_estop(self):
+        self.stops += 1
+
+
 def status(now: float = 0.0, estop: bool = False) -> Control:
     return Control('remote', 'handheld', estop, True, now)
 
@@ -51,6 +61,7 @@ def commands(fresh: bool = True) -> Commands:
     made.source, made.ledger, made._jobs = 'handheld', Ledger(), []
     made._cmd_pub, made._estop_pub, made._link = Out(), Out(), Out()
     made._node = SimpleNamespace(log=Log())
+    made.patrol = Patrols()
     made._inputs = SimpleNamespace(
         control=SimpleNamespace(estop=False, estop_reasons=[]), charge='idle'
     )
@@ -67,6 +78,7 @@ def test_estop_sets_the_hold_before_anything_goes_out():
     (running,) = c._link.sent
     assert running.cause == Cause.ACTIVATION_CON and decode_json(running.element)['id'] == 7
     assert c._drive.on_joystick(STICK, 1, 0.2, live=True) == ZERO
+    assert c.patrol.stops == 1  # a dock patrol ends with nothing after it
 
 
 def test_estop_without_a_status_holds_too():
@@ -95,6 +107,7 @@ def test_estop_alongside_the_driver_emergency_stop_sets_the_hold():
     ((cid, job, _),) = c._jobs
     assert cid is None and isinstance(job, EstopJob)
     assert c._drive.on_joystick(STICK, 1, 0.2, live=True) == ZERO
+    assert c.patrol.stops == 1
 
 
 def test_release_of_a_stop_that_never_latched_ends_the_hold():

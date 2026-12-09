@@ -11,6 +11,7 @@ The same pages, with search and the PDFs, are the documentation site:
 | [guide/](guide/README.md)                      | the guide: getting started, architecture, robot profile, topics, safety, localization, mapping, navigation, health, simulation, tuning, a new robot, troubleshooting, FAQ |
 | [pdf/dharma_manual.pdf](pdf/dharma_manual.pdf) | the technical manual: architecture, every subsystem with its models and parameters, safety case, interfaces, development, traceability of every fixed defect              |
 | [pdf/dharma_paper.pdf](pdf/dharma_paper.pdf)   | the paper describing Dharma's methods and evaluation (IEEE conference format)                                                                                             |
+| [briefs/](briefs/)                             | short briefs for DharmaController (the app) on robot-side changes it should show                                                                                          |
 
 | Sources                |                                                                                 |
 | ---------------------- | ------------------------------------------------------------------------------- |

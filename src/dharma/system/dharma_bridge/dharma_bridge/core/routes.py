@@ -15,6 +15,7 @@ from dharma_utils.io import RouteError, expand, fsync_dir, read_route, valid_nam
 __all__ = [
     'DELETED',
     'NAME_RULE',
+    'NO_SITE',
     'LoadCalls',
     'RouteError',
     'RouteTooLargeError',
@@ -35,6 +36,7 @@ INFO_POINTS = 400  # the most points route_info sends; halved until the answer f
 DELETED = '.deleted'  # <routes>/.deleted: where delete_route moves a route, to restore by hand
 SUFFIXES = 1000  # names tried in .deleted: <file>, then <stem>-1.csv, ... (as the recorder does)
 NAME_RULE = 'to must be a route name: 1-48 of a-z, 0-9, _ and -, first a-z or 0-9'
+NO_SITE = 'no active site: load a site first'  # a route command without an active site
 NO_LINKS = (errno.EPERM, errno.EOPNOTSUPP, errno.ENOTSUP, errno.ENOSYS)  # link(2) refused
 AT_FDCWD, RENAME_NOREPLACE = -100, 1  # renameat2(2), Linux
 
