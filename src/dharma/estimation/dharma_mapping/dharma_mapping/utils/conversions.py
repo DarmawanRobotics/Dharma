@@ -13,6 +13,7 @@ from dharma_mapping.core.map_io import GridMap
 from dharma_mapping.core.session import Localization, LocState
 from dharma_mapping.core.site_store import SiteSummary, out_of_range
 from dharma_utils.io import SiteTag as StoredTag
+from dharma_utils.io.tag_catalog import facing_yaw
 from dharma_utils.ros.convert import msg_yaw, yaw_quat_msg
 
 
@@ -72,15 +73,22 @@ def mapping_status(
     return msg
 
 
+def site_tag_msg(t: StoredTag) -> SiteTag:
+    """Return one tag of the tags file as a SiteTag: its declaration, its map pose if surveyed."""
+    msg = SiteTag(frame=t.frame, name=t.label, id=int(t.id), family=t.family, role=t.role)
+    msg.size = float(t.size)
+    if t.pose is not None:
+        msg.surveyed = True
+        msg.x, msg.y, msg.z = (float(v) for v in t.pose[:3])
+        msg.yaw = facing_yaw(t.pose)
+    return msg
+
+
 def site_tags_msg(site: str, tags: list[StoredTag], stamp) -> SiteTags:
     """Return the declared tags of a site as a SiteTags (tags that do not fit are left out)."""
     msg = SiteTags(site=site)
     msg.header.stamp = stamp
-    msg.tags = [
-        SiteTag(frame=t.frame, id=int(t.id), family=t.family, size=float(t.size), role=t.role)
-        for t in tags
-        if not out_of_range(t)
-    ]
+    msg.tags = [site_tag_msg(t) for t in tags if not out_of_range(t)]
     return msg
 
 

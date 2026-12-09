@@ -3,6 +3,7 @@ from __future__ import annotations
 from dharma_utils.io.files import (
     backup_file,
     fsync_dir,
+    locked,
     read_json,
     unique_dir,
     write_bytes_atomic,
@@ -20,6 +21,8 @@ from dharma_utils.io.sites import (
     SiteTag,
     list_sites,
     read_site_tags,
+    write_site_tags,
+    write_tag_poses,
     write_tags,
 )
 
@@ -37,6 +40,7 @@ __all__ = [
     'expand',
     'fsync_dir',
     'list_sites',
+    'locked',
     'read_json',
     'read_route',
     'read_site_tags',
@@ -46,6 +50,8 @@ __all__ = [
     'write_bytes_atomic',
     'write_json_atomic',
     'write_route',
+    'write_site_tags',
+    'write_tag_poses',
     'write_tags',
     'write_text_atomic',
 ]

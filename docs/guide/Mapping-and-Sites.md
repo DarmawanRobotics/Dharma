@@ -87,6 +87,78 @@ existing site that role by hand, once: a site without exactly one dock tag refus
 }
 ```
 
+### Record a tag from the app
+
+DharmaController records the tags one by one, by name, on the active site
+([dharma_bridge](../../src/dharma/system/dharma_bridge/README.md#tags) has the commands; the
+app's brief: [docs/briefs/tag-record.md](../briefs/tag-record.md)). Every tag is an AprilTag of
+the family **tag36h11** (ids 0 to 586): print it with that family, and measure its size as the
+edge of the black square.
+
+1. Load the site and localize the robot (a tag that is already surveyed, the docked pose, or
+   the start point).
+2. Drive the robot so that a camera sees the new tag, at most 4 m away and not too oblique.
+3. In the app enter the tag's **name** (as the operator calls it, e.g. `Lobby door`), its
+   **id** and its **size** in metres, and mark the charger's tag as **dock**; then press
+   record. The robot declares the tag in the site's `tags.json`, waits up to 10 s for it to show
+   (`tag.record_wait_sec`), records it over 2 s and answers with its map pose.
+
+If the recording fails (the tag is not in view, the robot is not localized or uncertain, the
+detections spread too much), the tag stays declared but not surveyed and the app says why:
+record it again. Recording the same name, id and size again surveys the tag anew; another id or
+size for the same name asks for **replace**. A rename keeps the survey, another id or size
+clears it.
+
+A surveyed tag in view corrects the robot's position, so once it has done so it is not
+recorded again (`circular`): its own pose would come back. To survey such a tag anew:
+
+1. Record it with **replace** (the app asks before it sends `replace`): the robot clears the
+   tag's pose, so it corrects nothing any more, and answers that it is localized from this tag.
+2. Localize the robot again without it: on the dock, from another tag, or with a pose estimate.
+3. Record it again (no **replace** needed now).
+
+A tag whose pose no longer fits (the gate refuses it) has corrected nothing and is recorded
+again at once.
+
+A new tag's TF frame is `tag36h11:<id>`; the detector of `site/tags` (ArUco, the default) sees it
+at once. `apriltag_ros` (`fiducials_detector:=apriltag`) reads no `site/tags` and ignores the
+size entered in the app: without a tag table it names every tag `tag36h11:<id>` and estimates
+each one with its single `size` (0.16 m by default), so a tag of another size is placed at a
+wrong distance; with a table it publishes only the ids it lists, under the table's frames, read
+at start. With apriltag_ros, record tags of that one size, or list each tag in its table under
+frame `tag36h11:<id>` with the size entered in the app and restart it.
+
+Each site has its own tags: they live in the site's `tags.json` with their names:
+
+```json
+{
+  "tag36h11:5": {
+    "name": "Lobby door",
+    "id": 5,
+    "family": "tag36h11",
+    "size": 0.16,
+    "role": "",
+    "x": 3.2,
+    "y": -1.4,
+    "z": 0.9,
+    "qx": 0.5,
+    "qy": -0.5,
+    "qz": 0.5,
+    "qw": -0.5
+  }
+}
+```
+
+A tags file written by hand keeps working: its tags are named after their frames, and other
+families stay usable (they are just not declared from the app). An entry with a pose only (a
+file from before declarations, e.g. `"tag36h11:7": {"x": ..., "qw": ...}`) shows in the app with
+id -1, no family and size 0; recording a tag with id 7 from the app declares that entry and keeps
+its pose (**replace** clears it), also after a rename. Editing gives it a name or the dock role,
+never an id or size (that would declare it half). The site manager and localization both rewrite
+`tags.json`: each holds a lock on the site directory from its read to its write, and a recording
+writes a pose only for a tag the file still holds as it was when the recording started, so a tag
+deleted or changed meanwhile does not come back.
+
 ## Mark the charging point
 
 A robot that docks itself (the S10's auto-charge) docks at the site's charging point
@@ -185,8 +257,8 @@ was taught in.
   (`mapping_start`): the new site becomes the active site and is mapped from where the robot
   stands. Drive slowly through the whole site in REMOTE; the drive screen shows the mapped area
   and the scans. Save on the way (`mapping_save`) and finish with a save (`mapping_stop`);
-  stopping without a save loses the map since the last save. Then record the tags and teach the
-  routes, as above.
+  stopping without a save loses the map since the last save. Then record the tags
+  ([from the app](#record-a-tag-from-the-app)) and teach the routes, as above.
 - **Switch sites.** Use another site (`load_site`): localization restarts with its map, tags and
   charging point. The app asks whether the robot was switched on at the site's start point. On
   a site without tags that localizes from where the robot boots (the S10's

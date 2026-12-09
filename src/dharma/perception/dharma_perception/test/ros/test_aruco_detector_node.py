@@ -46,16 +46,17 @@ class Rig:
     def _on_tf(self, msg: TFMessage):
         self.frames += [t.child_frame_id for t in msg.transforms]
 
-    def _image(self, marker_id: int) -> sensor_msgs.Image:
-        bitmap = aruco_bitmap(marker_id, cv2.aruco.DICT_4X4_50)
+    def _image(self, marker_id: int, dictionary=None) -> sensor_msgs.Image:
+        dictionary = cv2.aruco.DICT_4X4_50 if dictionary is None else dictionary
+        bitmap = aruco_bitmap(marker_id, dictionary)
         pixels = render(bitmap, facing(), np.array([0.0, 0.0, 1.0]))
         msg = sensor_msgs.Image(height=480, width=640, encoding='mono8', step=640)
         msg.data = pixels.tobytes()
         msg.header.frame_id = 'camera'
         return msg
 
-    def tags(self, *declared: tuple[str, int]):
-        tags = [SiteTag(frame=f, id=i, family='aruco_4x4_50', size=SIZE) for f, i in declared]
+    def tags(self, *declared: tuple[str, int], family='aruco_4x4_50'):
+        tags = [SiteTag(frame=f, id=i, family=family, size=SIZE) for f, i in declared]
         self.tags_pub.publish(SiteTags(site='lobby', tags=tags))
 
     def frames_seen(self, seconds: float) -> set[str]:
@@ -98,3 +99,13 @@ def test_a_declared_marker_is_published_and_a_second_message_replaces_the_table(
     assert rig.frames_seen(1.0) == set()
     rig.image = rig._image(7)
     assert rig.frames_seen(1.5) == {'base_map'}
+
+
+def test_a_tag_declared_from_the_app_is_detected_under_its_apriltag_ros_frame(rig):
+    """record_tag: site/declare_tag republishes site/tags; the new tag36h11 id is seen at once."""
+    rig.image = rig._image(300, cv2.aruco.DICT_APRILTAG_36h11)
+    rig.tags(('tag36h11:5', 5), family='tag36h11')
+    assert rig.frames_seen(1.5) == set()  # in view, not declared yet
+    rig.tags(('tag36h11:5', 5), ('tag36h11:300', 300), family='tag36h11')
+    rig.frames_seen(0.5)  # the new table arrives
+    assert rig.frames_seen(1.5) == {'tag36h11:300'}

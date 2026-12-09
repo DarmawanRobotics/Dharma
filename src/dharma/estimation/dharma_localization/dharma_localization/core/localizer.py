@@ -52,7 +52,10 @@ def tag_noise(cfg: TagConfig) -> TagNoise:
 def record_limits(cfg: TagConfig) -> RecordLimits:
     """Return the recording limits of the configuration."""
     return RecordLimits(
-        cfg.record_min_samples, cfg.record_max_std_m, math.radians(cfg.record_max_std_deg)
+        cfg.record_min_samples,
+        cfg.record_max_std_m,
+        math.radians(cfg.record_max_std_deg),
+        cfg.max_distance_m,
     )
 
 
@@ -69,6 +72,7 @@ class Localizer:
         self.tags: dict[str, np.ndarray] = {}  # map->tag of the surveyed ones
         self.last_fused: dict[str, float] = {}
         self.session: RecordSession | None = None
+        self.recorded: dict = {}  # frame -> TagAverage saved by the last recording
         self.session_epoch = 0
         self.epoch = 0
         self.message = 'not localized'
@@ -175,19 +179,29 @@ class Localizer:
             self.rejection = self.message
         return samples
 
-    def start_record(self, now: float) -> str:
-        """Start recording the map pose of the declared tags; return the reason when refused."""
+    def start_record(self, now: float, frame: str = '', wait: float | None = None) -> str:
+        """Start recording the declared tags (frame: that one, waited for); return why not."""
+        # the wait for frame is record_wait_sec, or wait when that is shorter
         if self.session is not None:
             return 'already recording'
+        if frame and frame not in self.declared:
+            return f'{frame} is not declared in the tags file'
         allowed, reason = recordable(
             self.estimator.state is State.LOCALIZED,
             self.estimator.contributors,
-            tuple(sorted(self.declared)),
+            (frame,) if frame else tuple(sorted(self.declared)),
         )
         if reason:
             return reason
-        end = now + self.tag_config.record_duration_sec
-        self.session = RecordSession(allowed, end, record_limits(self.tag_config))
+        cfg, limits = self.tag_config, record_limits(self.tag_config)
+        if frame:  # the window starts at its first detection, at most record_wait_sec from now
+            wait = cfg.record_wait_sec if wait is None else min(wait, cfg.record_wait_sec)
+            self.session = RecordSession(
+                allowed, now + wait, limits, window_sec=cfg.record_duration_sec, wait_sec=wait
+            )
+        else:
+            self.session = RecordSession(allowed, now + cfg.record_duration_sec, limits)
+        self.session.held = {f: self.declared[f] for f in allowed}  # the file must still say so
         self.session_epoch = self.epoch
         return ''
 
@@ -198,6 +212,7 @@ class Localizer:
         m_base_cam: np.ndarray,
         m_cam_tag: np.ndarray,
         stamp: float,
+        now: float = -math.inf,
     ):
         """Add the map pose of a detection to the running recording (full 3D chain)."""
         if self.session is None or not self.estimator.localized:
@@ -205,25 +220,34 @@ class Localizer:
         if np.linalg.norm(m_cam_tag[:3, 3]) > self.tag_config.max_distance_m:
             return  # far detections are too noisy to become site anchors
         m_map_base = compose(self.estimator.map_odom.to_matrix(), m_odom_base)
-        self.session.add(frame, map_tag_from_base(m_map_base, m_base_cam, m_cam_tag), stamp)
+        self.session.add(frame, map_tag_from_base(m_map_base, m_base_cam, m_cam_tag), stamp, now)
 
     def finish_record(self, path: str) -> tuple[bool, str]:
         """End the recording; merge the good tags into path; return (success, message)."""
         session, self.session = self.session, None
+        self.recorded = {}
         if session is None:
             return False, 'not recording'
         if self.epoch != self.session_epoch or not self.estimator.localized:
             return False, 'localization changed while recording, nothing saved'
         good, lines = session.result()
         if not good:
-            return False, 'no tag recorded: ' + '; '.join(lines)
+            return False, ('' if session.window_sec else 'no tag recorded: ') + '; '.join(lines)
         if not path:
             return False, 'no tags file active: call localization/load_tags first'
-        merged, error = merge_tags(path, good)
+        return self._save(path, session, good, lines)
+
+    def _save(self, path: str, session: RecordSession, good: dict, lines: list) -> tuple:
+        """Write the good tags still in the file as recorded; return (success, message)."""
+        merged, error, left = merge_tags(path, good, session.held)
         if error:
             return False, error
         self.set_tags(merged)
-        return True, f'saved {len(good)} tag(s) to {path}\n' + '\n'.join(lines)
+        self.recorded = {f: a for f, a in session.averages.items() if f not in left}
+        gone = [f'{f} not saved: deleted or changed in the tags file meanwhile' for f in left]
+        if not self.recorded:
+            return False, '; '.join(gone)
+        return True, f'saved {len(self.recorded)} tag(s) to {path}\n' + '\n'.join(lines + gone)
 
     def status(self, now: float, odometry: str = '') -> Status:
         """Return the status; an odometry problem becomes the message and makes it UNCERTAIN."""

@@ -119,7 +119,7 @@ def test_record_session_writes_the_tag_and_survives_a_corrupt_file(tmp_path):
     far = np.array(cam_tag)
     far[:3, 3] *= 3.0
     loc.record_sample('base_map', odom.to_matrix(), BASE_CAM, far, 9.0)  # ignored: too far
-    path.unlink()
+    path.write_text(json.dumps({'base_map': {'id': 0, 'family': 'tag36h11', 'size': 0.15}}))
     ok, message = loc.finish_record(str(path))
     assert ok, message
     saved = json.loads(path.read_text())['base_map']
@@ -275,3 +275,70 @@ def test_carry_over_keeps_the_pose_on_the_restarted_odometry():
     loc.track(Pose2D(0.04, 0.0, 0.0), 1.3)  # the new odometry moves on: no jump counted
     assert np.array_equal(loc.estimator.covariance, cov)
     assert loc.estimator.base_pose().distance(before) == pytest.approx(0.04)
+
+
+def test_record_one_frame_waits_for_it_and_leaves_the_others(tmp_path):
+    """record_tag: that tag alone, its window from its first detection; others are refused."""
+    path = tmp_path / 'tags.json'
+    declared = {'tag36h11:5': {'name': 'Door', 'id': 5, 'family': 'tag36h11', 'size': 0.16}}
+    path.write_text(json.dumps({**declared, 'other': {'id': 7, 'family': 'tag36h11'}}))
+    loc = localizer(record_min_samples=3, record_wait_sec=5.0, record_duration_sec=1.0)
+    loc.set_tags(load_site_tags(str(path))[0])
+    loc.track(Pose2D(), 0.0)
+    loc.assume_origin(0.0)
+    assert loc.start_record(0.0, 'nope') == 'nope is not declared in the tags file'
+    assert loc.start_record(0.0, 'tag36h11:5') == ''
+    assert loc.session.frames == ('tag36h11:5',) and loc.session.end_time == 5.0
+    seen = cam_tag_seen_from(Pose2D())
+    loc.record_sample('other', np.eye(4), BASE_CAM, seen, 1.0)  # not this recording's
+    for i in range(3):
+        loc.record_sample('tag36h11:5', np.eye(4), BASE_CAM, seen, 3.0 + 0.1 * i)
+    assert loc.session.end_time == 4.0
+    ok, message = loc.finish_record(str(path))
+    assert ok, message
+    saved = json.loads(path.read_text())
+    assert saved['tag36h11:5']['name'] == 'Door' and 'x' not in saved['other']
+    assert loc.recorded['tag36h11:5'].samples == 3
+    assert loc.start_record(5.0, 'tag36h11:5') == ''
+    ok, message = loc.finish_record(str(path))  # nothing came within the wait
+    assert (ok, message) == (False, 'tag36h11:5 not in view closer than 4 m within 5 s')
+    assert loc.recorded == {} and 'x' in json.loads(path.read_text())['tag36h11:5']
+
+
+def test_a_surveyed_tag_is_surveyed_anew_once_its_pose_is_cleared_and_localized_again():
+    """Its own correction makes it circular; cleared (replace), it no longer corrects."""
+    loc = localizer(record_min_samples=3)
+    loc.track(Pose2D(), 0.0)
+    loc.assume_origin(0.0)
+    seen = cam_tag_seen_from(Pose2D())
+    loc.on_tag(loc.measure_tag('base_map', BASE_CAM, seen, 1.0), Pose2D(), 1.0)
+    assert loc.start_record(1.0, 'base_map').startswith('circular: ')
+    loc.set_tags({'base_map': SiteTag('base_map', 0, 'tag36h11', 0.15)})  # survey cleared
+    assert loc.start_record(1.0, 'base_map').startswith('circular: ')  # still in map->odom
+    loc.assume_origin(2.0)  # localized again without it (dock, pose estimate, another tag)
+    assert loc.measure_tag('base_map', BASE_CAM, seen, 3.0) == 'base_map is not in the tags file'
+    assert loc.start_record(3.0, 'base_map', wait=2.0) == ''
+    assert loc.session.end_time == 5.0  # the caller's wait, shorter than record_wait_sec
+
+
+@pytest.mark.parametrize('change', ['delete', 'move'])
+def test_a_tag_deleted_or_moved_while_recorded_gets_no_pose(tmp_path, change):
+    """site/delete_tag or an id change during record_tag: no undeclared pose-only entry."""
+    path = tmp_path / 'tags.json'
+    door = {'name': 'Door', 'id': 5, 'family': 'tag36h11', 'size': 0.16}
+    path.write_text(json.dumps({'tag36h11:5': door}))
+    loc = localizer(record_min_samples=3, record_wait_sec=5.0, record_duration_sec=1.0)
+    loc.set_tags(load_site_tags(str(path))[0])
+    loc.track(Pose2D(), 0.0)
+    loc.assume_origin(0.0)
+    assert loc.start_record(0.0, 'tag36h11:5') == ''
+    after = {} if change == 'delete' else {'tag36h11:6': {**door, 'id': 6}}
+    path.write_text(json.dumps(after))  # the site manager, called by another client
+    for i in range(3):
+        loc.record_sample('tag36h11:5', np.eye(4), BASE_CAM, cam_tag_seen_from(Pose2D()), 1 + i)
+    ok, message = loc.finish_record(str(path))
+    assert (ok, message) == (
+        False,
+        'tag36h11:5 not saved: deleted or changed in the tags file meanwhile',
+    )
+    assert json.loads(path.read_text()) == after and loc.recorded == {}

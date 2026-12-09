@@ -10,7 +10,9 @@ from dharma_utils.io import (
     TAG_KEYS,
     SiteLayout,
     SiteTag,
+    locked,
     read_site_tags,
+    write_tag_poses,
     write_tags,
 )
 
@@ -128,3 +130,39 @@ def test_write_tags_rejects_a_bad_site_tag(tmp_path):
         write_tags(path, {'a': SiteTag('a', family='DICT_4X4_50')})
     with pytest.raises(ValueError):
         write_tags(path, {'a': SiteTag('b')})  # the key is the frame
+
+
+def test_write_tag_poses_writes_only_the_tags_still_held_as_recorded(tmp_path):
+    """A recording ends: a tag deleted, moved or resized meanwhile gets no pose (no zombie)."""
+    path = str(tmp_path / 'tags.json')
+    old = {'a': {**DECLARED, 'note': 'x'}, 'b': {'id': 8}, 'c': {'id': 9, 'size': 0.1}, 'd': {}}
+    write_file(path, {**old, 'd': dict(zip(TAG_KEYS, POSE))})
+    held, _ = read_site_tags(path)
+    write_file(path, {'a': old['a'], 'c': {'id': 9, 'size': 0.2}, 'd': dict(zip(TAG_KEYS, POSE))})
+    new = (5.0, 6.0, 0.5, 0.0, 0.0, 0.0, 1.0)
+    left = write_tag_poses(path, dict.fromkeys('abcd', new), held)
+    assert left == ['b', 'c']  # b deleted, c resized while recording
+    with open(path, encoding='utf-8') as f:
+        data = json.load(f)
+    assert data['a'] == {**DECLARED, 'note': 'x', **dict(zip(TAG_KEYS, new))}
+    assert data['c'] == {'id': 9, 'size': 0.2} and data['d']['x'] == 5.0 and 'b' not in data
+    assert write_tag_poses(path, {'b': new}, held) == ['b']
+    write_file(path, {'a': {'id': 'seven'}})
+    with pytest.raises(ValueError, match='id must be'):
+        write_tag_poses(path, {'a': new}, held)
+
+
+def test_locked_holds_the_directory_of_a_file(tmp_path):
+    import fcntl
+
+    path = str(tmp_path / 'tags.json')
+    with locked(path):
+        fd = os.open(str(tmp_path), os.O_RDONLY)
+        try:
+            with pytest.raises(BlockingIOError):  # another holder waits
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        finally:
+            os.close(fd)
+    fd = os.open(str(tmp_path), os.O_RDONLY)
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)  # free again
+    os.close(fd)

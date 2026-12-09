@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import math
-import os
 
 import numpy as np
 
-from dharma_utils.io import SiteTag, read_site_tags, write_tags
+from dharma_utils.io import SiteTag, locked, read_site_tags, write_tag_poses
 from dharma_utils.math import (
     circular_std,
     make_transform,
@@ -32,17 +31,19 @@ def surveyed(tags: dict[str, SiteTag]) -> dict[str, np.ndarray]:
     return {f: make_transform(t.pose[:3], t.pose[3:]) for f, t in tags.items() if t.pose}
 
 
-def merge_tags(path: str, new: dict[str, np.ndarray]) -> tuple[dict[str, SiteTag], str]:
-    """Merge new poses into the file (others and declarations kept); return (all tags, error)."""
-    old, problems = load_site_tags(path) if os.path.exists(path) else ({}, [])
-    if problems:
-        return {}, 'tags file left untouched, fix it first: ' + '; '.join(problems)
-    merged = {**surveyed(old), **new}
+def merge_tags(
+    path: str, new: dict[str, np.ndarray], held: dict[str, SiteTag]
+) -> tuple[dict[str, SiteTag], str, list[str]]:
+    """Write new poses of the tags the file still holds as held; return (tags, error, left out)."""
+    # the other poses and every declaration stay
     try:
-        write_tags(path, {frame: pose_values(m) for frame, m in merged.items()})
-    except (OSError, ValueError) as error:
-        return {}, f'cannot write {path}: {error}'
-    return load_site_tags(path)[0], ''
+        with locked(path):  # the site manager rewrites the file under the same lock
+            left = write_tag_poses(path, {f: pose_values(m) for f, m in new.items()}, held)
+    except ValueError as error:
+        return {}, f'tags file left untouched, fix it first: {error}', []
+    except OSError as error:
+        return {}, f'cannot write {path}: {error}', []
+    return load_site_tags(path)[0], '', left
 
 
 def pose_values(m: np.ndarray) -> tuple[float, ...]:
@@ -80,6 +81,9 @@ def average(samples: list[np.ndarray]) -> TagAverage:
     return TagAverage(pose, len(samples), std_m, circular_std(yaws))
 
 
+CIRCULAR = 'circular'  # the refusal of a tag map->odom comes from
+
+
 def recordable(localized: bool, contributors: set[str], frames) -> tuple[tuple[str, ...], str]:
     """Return (frames that may be recorded, reason when none may): never a tag from itself."""
     if not localized:
@@ -89,7 +93,7 @@ def recordable(localized: bool, contributors: set[str], frames) -> tuple[tuple[s
         if not frames:
             return (), 'the tags file declares no tag: add the tags of the site to it first'
         circular = ', '.join(frames)
-        return (), f'circular: map->odom comes from these tags ({circular}), localize otherwise'
+        return (), f'{CIRCULAR}: map->odom comes from these tags ({circular}), localize otherwise'
     return allowed, ''
 
 
@@ -100,6 +104,7 @@ class RecordLimits:
     min_samples: int = 5
     max_std_m: float = 0.05
     max_std_yaw: float = math.radians(3.0)
+    max_distance_m: float = math.inf  # farther detections are not recorded (the message)
 
 
 @dataclass
@@ -107,17 +112,23 @@ class RecordSession:
     """Collects map->tag samples per frame until the session ends (no sleeping anywhere)."""
 
     frames: tuple[str, ...]
-    end_time: float
+    end_time: float  # with window_sec: the deadline of the first detection, then the end
     limits: RecordLimits = field(default_factory=RecordLimits)
     samples: dict[str, list[np.ndarray]] = field(default_factory=dict)
     last_stamp: dict[str, float] = field(default_factory=dict)
+    window_sec: float = 0.0  # > 0: the recording lasts this long from the first detection
+    wait_sec: float = 0.0  # how long the first detection was waited for (the message)
+    averages: dict[str, TagAverage] = field(default_factory=dict)  # result(): the saved ones
+    held: dict[str, SiteTag] = field(default_factory=dict)  # the frames' tags at the start
 
-    def add(self, frame: str, map_tag: np.ndarray, stamp: float) -> bool:
+    def add(self, frame: str, map_tag: np.ndarray, stamp: float, now: float = -math.inf) -> bool:
         """Add one detection (each detection stamp counts once); return True when used."""
         if frame not in self.frames or stamp <= self.last_stamp.get(frame, -math.inf):
             return False
         if not np.all(np.isfinite(map_tag)):
             return False
+        if self.window_sec > 0.0 and not self.samples:  # the wait is over: the window starts
+            self.end_time = max(stamp, now) + self.window_sec  # an older stamp: from now
         self.last_stamp[frame] = stamp
         self.samples.setdefault(frame, []).append(np.array(map_tag, dtype=float))
         return True
@@ -131,6 +142,11 @@ class RecordSession:
         good, lines = {}, []
         for frame in self.frames:
             values = self.samples.get(frame, [])
+            if not values and self.window_sec > 0.0:
+                near = self.limits.max_distance_m
+                near = f' closer than {near:g} m' if math.isfinite(near) else ''
+                lines.append(f'{frame} not in view{near} within {self.wait_sec:g} s')
+                continue
             if len(values) < self.limits.min_samples:
                 lines.append(
                     f'{frame}: seen {len(values)} times (needs {self.limits.min_samples})'
@@ -143,6 +159,6 @@ class RecordSession:
             if avg.std_m > self.limits.max_std_m or avg.std_yaw > self.limits.max_std_yaw:
                 lines.append(f'{frame}: too noisy, not saved ({spread})')
                 continue
-            good[frame] = avg.pose
+            good[frame], self.averages[frame] = avg.pose, avg
             lines.append(f'{frame}: {describe(avg.pose)} {spread}')
         return good, lines

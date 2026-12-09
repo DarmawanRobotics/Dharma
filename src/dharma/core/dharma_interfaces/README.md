@@ -50,7 +50,7 @@ ros2 interface show dharma_interfaces/msg/ControlStatus
 | `AvoidanceCommand`         | reactive avoidance: heading offset (rad), yaw-rate bias (rad/s), lateral bias, speed scale, emergency                    |
 | `Waypoint`, `WaypointPath` | a path in the map frame (yaw in rad, `dwell_sec > 0`: stop point)                                                        |
 | `StopPointEvent`           | ARRIVED, INSPECTED, DEPARTED, SKIPPED at a stop point                                                                    |
-| `SiteTag`, `SiteTags`      | `site/tags` (latched): tags declared by the active site, each with frame, id, family, size (m) and role (`dock`)         |
+| `SiteTag`, `SiteTags`      | `site/tags` (latched): the active site's tags: frame, name, id, family, size (m), role (`dock`), map pose once surveyed  |
 
 **Services**
 
@@ -63,7 +63,9 @@ ros2 interface show dharma_interfaces/msg/ControlStatus
 | `ListSites`, `LoadSite`, `StartMapping` | `site/list`, `site/load`, `mapping/start`     | sites and mapping sessions                            |
 | `SetChargingPoint`                      | `site/set_charging_point`                     | a map pose as the active site's charging point        |
 | `SetDockPose`                           | `site/set_dock_pose`                          | a map pose as the active site's docked pose           |
+| `SetTag`                                | `site/declare_tag`, `edit_tag`, `delete_tag`  | one tag of the active site, by its name (tag36h11)    |
 | `LoadFile`                              | `localization/load_tags`                      | switch to a file inside the sites directory           |
+| `RecordTag`                             | `localization/record_tag`                     | wait for one declared tag in view, save its map pose  |
 
 ## Conventions
 

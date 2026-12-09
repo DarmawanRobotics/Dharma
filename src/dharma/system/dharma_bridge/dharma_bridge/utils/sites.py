@@ -80,6 +80,16 @@ class Sites(SiteGuards, SiteFiles):
         """Return the site state of the next state message (immutable, rebuilt on a change)."""
         return self._view
 
+    @property
+    def holds(self) -> Holds:
+        """What this bridge's own jobs hold: a site change, a tag recording."""
+        return self._holds
+
+    @property
+    def heard(self) -> bool:
+        """True once a site/status arrived: the site manager runs (or ran)."""
+        return self._heard
+
     def changing(self, now: float) -> bool:
         """Return True while a load_site or mapping_start of this bridge runs."""
         return self._holds.held(HOLD_CHANGE, now)

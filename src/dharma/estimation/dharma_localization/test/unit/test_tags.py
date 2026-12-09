@@ -39,41 +39,66 @@ def test_load_is_tolerant(tmp_path):
     assert set(tags) == {'a', 'b', 'c'} and tags['c'].id == 3
 
 
+def held_tags(path, data: dict) -> dict:
+    """Write data as the tags file; return its tags as a recording that starts holds them."""
+    path.write_text(json.dumps(data))
+    return load_site_tags(str(path))[0]
+
+
 def test_merge_keeps_other_tags_and_backs_up(tmp_path):
-    path = tmp_path / 'site' / 'tags.json'
-    merged, error = merge_tags(str(path), {'a': tag(1.0, 2.0)})
-    assert error == '' and set(merged) == {'a'}
-    merged, error = merge_tags(str(path), {'b': tag(3.0, 4.0, yaw=1.0)})
+    path = tmp_path / 'tags.json'
+    held = held_tags(path, {'a': {}, 'b': {'id': 2}})
+    merged, error, left = merge_tags(str(path), {'a': tag(1.0, 2.0)}, held)
+    assert (error, left) == ('', []) and set(surveyed(merged)) == {'a'}
+    merged, error, left = merge_tags(str(path), {'b': tag(3.0, 4.0, yaw=1.0)}, held)
     assert error == '' and set(surveyed(merged)) == {'a', 'b'}
-    assert (tmp_path / 'site' / 'tags.json.bak').exists()
+    assert (tmp_path / 'tags.json.bak').exists()
     tags, problems = load_site_tags(str(path))
     assert problems == [] and np.allclose(surveyed(tags)['b'], tag(3.0, 4.0, yaw=1.0), atol=1e-6)
 
 
 def test_merge_keeps_the_declarations(tmp_path):
     path = tmp_path / 'tags.json'
-    path.write_text(
-        json.dumps({'a': {'id': 1, 'family': 'tag36h11', 'size': 0.2, 'role': 'dock'}})
-    )
-    merged, error = merge_tags(str(path), {'a': tag(1.0, 2.0)})
+    held = held_tags(path, {'a': {'id': 1, 'family': 'tag36h11', 'size': 0.2, 'role': 'dock'}})
+    merged, error, _ = merge_tags(str(path), {'a': tag(1.0, 2.0)}, held)
     assert error == '' and merged['a'].role == 'dock' and merged['a'].size == 0.2
     assert merged['a'].pose[:2] == pytest.approx((1.0, 2.0))
+
+
+def test_merge_leaves_out_a_tag_deleted_or_changed_meanwhile(tmp_path):
+    """A pose is never written for a tag the file no longer holds as recorded (no zombie)."""
+    path = tmp_path / 'tags.json'
+    door = {'name': 'Door', 'id': 5, 'family': 'tag36h11', 'size': 0.16}
+    held = held_tags(path, {'tag36h11:5': door, 'wall': {'id': 2, 'size': 0.1}})
+    path.write_text(json.dumps({'tag36h11:6': {**door, 'id': 6}, 'wall': {'id': 2, 'size': 0.2}}))
+    _, error, left = merge_tags(str(path), {'tag36h11:5': tag(1, 2), 'wall': tag(3, 4)}, held)
+    assert (error, left) == ('', ['tag36h11:5', 'wall'])
+    assert json.loads(path.read_text()) == {'tag36h11:6': {**door, 'id': 6},
+                                            'wall': {'id': 2, 'size': 0.2}}  # fmt: skip
 
 
 def test_merge_refuses_to_overwrite_a_corrupt_file(tmp_path):
     """Review #3: a corrupt file is an error, never a crash and never silently replaced."""
     path = tmp_path / 'tags.json'
     path.write_text('not json')
-    merged, error = merge_tags(str(path), {'a': tag(1.0, 2.0)})
+    merged, error, _ = merge_tags(str(path), {'a': tag(1.0, 2.0)}, {})
     assert merged == {} and 'untouched' in error
     assert path.read_text() == 'not json'
 
 
-def test_merge_reports_unwritable_paths(tmp_path):
-    blocker = tmp_path / 'file'
-    blocker.write_text('')
-    merged, error = merge_tags(str(blocker / 'tags.json'), {'a': tag(0.0, 0.0)})
-    assert merged == {} and 'cannot write' in error
+def test_merge_reports_unwritable_paths(tmp_path, monkeypatch):
+    from dharma_utils.io import sites
+
+    def full(*_args):
+        raise OSError(28, 'No space left on device')
+
+    path = tmp_path / 'tags.json'
+    held = held_tags(path, {'a': {}})
+    monkeypatch.setattr(sites, 'write_json_atomic', full)
+    merged, error, _ = merge_tags(str(path), {'a': tag(0.0, 0.0)}, held)
+    assert merged == {} and 'cannot write' in error and 'No space' in error
+    gone = str(tmp_path / 'gone' / 'tags.json')  # its site directory removed meanwhile
+    assert 'cannot write' in merge_tags(gone, {'a': tag(0.0, 0.0)}, held)[1]
 
 
 def test_recordable_refuses_when_not_localized_or_circular():
@@ -114,3 +139,25 @@ def test_average_handles_quaternion_sign_and_yaw_wrap():
     assert abs(math.atan2(avg.pose[1, 0], avg.pose[0, 0])) == pytest.approx(math.pi, abs=1e-6)
     assert avg.std_yaw == pytest.approx(0.01, abs=1e-3)
     assert np.allclose(avg.pose[:3, 2], tag(0.0, 0.0, yaw=math.pi)[:3, 2], atol=1e-3)
+
+
+def test_a_waiting_session_starts_its_window_at_the_first_detection():
+    limits = RecordLimits(min_samples=3, max_distance_m=4.0)
+    session = RecordSession(('a',), end_time=10.0, limits=limits, window_sec=2.0, wait_sec=10.0)
+    assert not session.done(9.9) and not session.add('b', tag(0.0, 0.0), 1.0)
+    assert session.add('a', tag(1.0, 2.0), stamp=5.0)  # in view at 5 s: recorded until 7 s
+    assert session.end_time == 7.0 and not session.done(6.9) and session.done(7.0)
+    for i in range(1, 4):
+        session.add('a', tag(1.0, 2.0), stamp=5.0 + 0.1 * i)
+    good, _ = session.result()
+    assert set(good) == {'a'} and session.averages['a'].samples == 4
+    unseen = RecordSession(('a',), end_time=10.0, limits=limits, window_sec=2.0, wait_sec=10.0)
+    assert unseen.done(10.0)
+    assert unseen.result() == ({}, ['a not in view closer than 4 m within 10 s'])
+
+
+def test_an_older_first_stamp_starts_the_window_from_now():
+    """A detection stamped in the past (the camera's clock behind) gets the whole window."""
+    s = RecordSession(('a',), end_time=110.0, limits=RecordLimits(min_samples=3), window_sec=2.0)
+    assert s.add('a', tag(1.0, 2.0), stamp=97.0, now=100.0)
+    assert s.end_time == 102.0 and not s.done(101.9)

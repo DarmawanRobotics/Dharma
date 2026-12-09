@@ -22,6 +22,7 @@ from dharma_bridge.utils.patrol import DockPatrols
 from dharma_bridge.utils.robot import RobotCommands
 from dharma_bridge.utils.routes import Routes
 from dharma_bridge.utils.sites import Sites
+from dharma_bridge.utils.tags import TagCommands
 from dharma_interfaces.srv import SetMode
 from dharma_utils.ros import COMMAND, EVENTS
 
@@ -65,6 +66,8 @@ class Commands:
         self._handlers.update(estimation.handlers(self, cmd_cfg.long_call_timeout_sec))
         self.sites = Sites(node, self, link, inputs, config)
         self._handlers.update(self.sites.handlers(self._handlers))
+        self.tags = TagCommands(node, self, self.sites, inputs, config)
+        self._handlers.update(self.tags.handlers())
         self.robot = RobotCommands(
             self,
             node.log,
@@ -146,6 +149,7 @@ class Commands:
             'speed': self.speed.speed,
             'recording': self.routes.recording,
             'site': self.sites.view(),
+            'tags': self.tags.view(now),
             'docking': self.docking.view(now),
             'patrol': self.patrol.view(),
         }

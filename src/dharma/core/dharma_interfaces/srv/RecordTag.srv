@@ -1,0 +1,15 @@
+# Record the map pose of one declared tag (localization_node): wait for it to come into view
+# (tag.record_wait_sec), average it over tag.record_duration_sec, save it to the tags file.
+string frame              # TF frame of the tag, declared in the active tags file
+float64 timeout_sec       # answer within this (the wait shortened to fit); 0: the node's limits
+---
+bool success
+string message
+bool circular             # refused: map->odom comes from this tag (localize again without it)
+float64 x                 # m, map frame (success only)
+float64 y                 # m
+float64 z                 # m
+float64 yaw               # rad, the way the printed tag faces (its z axis; lying flat: x)
+uint32 samples            # detections averaged
+float64 std_m             # largest standard deviation of the position, m
+float64 std_yaw           # standard deviation of the heading, rad

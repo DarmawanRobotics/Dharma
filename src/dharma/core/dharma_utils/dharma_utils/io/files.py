@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from datetime import datetime
+import fcntl
 import json
 import os
 import shutil
@@ -38,6 +40,17 @@ def write_json_atomic(path: str, data, backup: bool = True):
     if backup:
         backup_file(path)
     write_text_atomic(path, text)
+
+
+@contextmanager
+def locked(path: str):
+    """Hold an exclusive advisory lock on the directory of path (processes that rewrite a file)."""
+    fd = os.open(os.path.dirname(os.path.abspath(path)), os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)  # released when fd closes, also when the process dies
+        yield
+    finally:
+        os.close(fd)
 
 
 def read_json(path: str):

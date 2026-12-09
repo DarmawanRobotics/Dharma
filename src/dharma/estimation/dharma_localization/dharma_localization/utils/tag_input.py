@@ -113,7 +113,8 @@ class TagInput:
                 continue  # odometry not there yet for this stamp: retried at the next poll
             with node.lock:
                 if loc.session is not None and frame in loc.session.frames:
-                    loc.record_sample(frame, m_odom_base, base_cam, seen.matrix, seen.stamp)
+                    now = node.now_sec()
+                    loc.record_sample(frame, m_odom_base, base_cam, seen.matrix, seen.stamp, now)
                     continue
                 measurement = loc.measure_tag(frame, base_cam, seen.matrix, seen.stamp)
                 if not isinstance(measurement, Measurement):

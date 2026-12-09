@@ -35,7 +35,8 @@ Parameter & Default & Unit & Range & Description \\
 \code{tag.min_interval_sec} & 0.5 & s & 0..60 & per tag, between two fused detections \\
 \code{tag.auto_localize} & true &  &  & while not localized: localize from any visible tag \\
 \code{tag.auto_correct} & true &  &  & while localized: fuse visible tags through the gate \\
-\code{tag.record_duration_sec} & 2 & s & 0.2..60 & record\_\allowbreak{}tags \\
+\code{tag.record_duration_sec} & 2 & s & 0.2..60 & record\_\allowbreak{}tags, record\_\allowbreak{}tag (from its first detection) \\
+\code{tag.record_wait_sec} & 10 & s & 0..20 & record\_\allowbreak{}tag: the tag may take this long to show \\
 \code{tag.record_min_samples} & 5 &  & 1..1000 & detections needed per tag \\
 \code{tag.record_max_std_m} & 0.05 & m & 0.001..1 & noisier recordings are refused \\
 \code{tag.record_max_std_deg} & 3 & deg & 0.01..45 & noisier recordings are refused (heading) \\

@@ -44,7 +44,7 @@ RECORDING = 'a route is being recorded: stop the recording first'
 DOCKING = 'the robot is docking: wait for it or stop docking first'
 MAPPING = 'mapping {}: stop mapping first'
 CHANGING = 'a site change is running: wait for it'
-TAGS = 'tags are being recorded: wait for record_tags'
+TAGS = 'tags are being recorded: wait for the recording'
 PATROL = 'a dock patrol is running: nav_stop ends it'
 
 # a path token: / or ~/ not after a letter, digit, _ or . (so mapping/stop and a.b/c stay)

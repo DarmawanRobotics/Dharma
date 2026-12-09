@@ -215,6 +215,7 @@ pose in the map:
 ```json
 {
   "dock_7": {
+    "name": "Charger",
     "id": 7,
     "family": "tag36h11",
     "size": 0.16,
@@ -232,6 +233,7 @@ pose in the map:
 
 | Key                                   | Meaning                                                                                                                                                     |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                                | the operator's label, unique in the site, 1-48 characters (optional: a tag without one goes by its frame)                                                   |
 | `id`                                  | marker id within the family                                                                                                                                 |
 | `family`                              | a neutral name: `tag16h5`, `tag25h9`, `tag36h10`, `tag36h11`, `aruco_<n>x<n>_<k>`, `aruco_original`, `aruco_mip_36h12`; the detector maps it to its library |
 | `size`                                | edge of the black square, in m                                                                                                                              |
@@ -239,11 +241,36 @@ pose in the map:
 | `x`, `y`, `z`, `qx`, `qy`, `qz`, `qw` | pose in the map; all seven or none (not surveyed yet)                                                                                                       |
 
 - `io.read_site_tags(path)` returns every entry as a `SiteTag` (undeclared fields: `id` -1,
-  `family` and `role` empty, `size` 0; `pose` None when not surveyed) and the problems it found
-  (unknown family or role, a wrong type, a partial pose); a bad field is left undeclared.
+  `family`, `role` and `name` empty, `size` 0; `pose` None when not surveyed) and the problems it
+  found (unknown family or role, a bad name, a wrong type, a partial pose); a bad field is left
+  undeclared.
 - `io.write_tags(path, tags)` takes poses or `SiteTag`s and writes the given poses. Every key
   that is not a pose key stays, also for entries it was not given, so a writer of poses never
   erases a declaration. The previous file is kept as `tags.json.bak`.
+- `io.write_site_tags(path, tags)` writes exactly the given `SiteTag`s, declarations and poses:
+  an entry it is not given is removed, a pose left out is cleared, a key it does not know (a
+  note by hand) stays with its entry. The site manager writes the operator's changes with it.
+- `io.write_tag_poses(path, poses, held)` writes recorded poses in one read and one write, only
+  for the tags the file still holds as `held` (the `SiteTag`s when the recording started) says:
+  same frame, id, family and size. It returns the frames it left out (deleted, moved to another
+  id or resized meanwhile), so a recording never writes an undeclared pose-only entry back, and
+  raises `ValueError` for a file with problems. Localization saves its recordings with it.
+- `io.locked(path)` holds an exclusive advisory lock (`flock`) on the directory of `path` while
+  its block runs. The site manager and localization both rewrite a site's `tags.json`; each holds
+  the lock from its read to its write, so neither undoes the other's change.
+- `io.tag_catalog` holds the tags an operator declares by name (the app): AprilTag `tag36h11`
+  only, ids 0..586, sizes 0.01..2.0 m. `declare`, `edit` and `delete` take `{frame: SiteTag}` and
+  return a `TagChange` (the tags after it, the tag, a message) or raise `TagRefusedError` with
+  one line for the operator; a new tag's frame is `tag_frame(id)`, `tag36h11:<id>`, the frame
+  apriltag_ros gives a tag without a table. `declare` keeps a tag of the same name, id and size
+  with its pose; `again` (the app's `replace`) declares it anew without a pose, also with the
+  same id and size, so a tag that localizes the robot can be surveyed anew. A pose without a
+  declaration under `tag36h11:<id>` (a file from before declarations) becomes the declared tag,
+  its pose kept (`again`: cleared), also when it has a name or role; `undeclared(tag)` tells such
+  an entry, and `edit` gives it a name or role but no id, size or family. A name may not be the
+  frame of another tag (`tag36h11:9` for id 5, or another tag's frame); a tag without a name goes
+  by its frame, also after its frame followed a new id. `facing_yaw(pose)` is the heading the
+  printed tag faces (its z axis in the floor plane; lying flat, its x axis).
 
 ## Example
 

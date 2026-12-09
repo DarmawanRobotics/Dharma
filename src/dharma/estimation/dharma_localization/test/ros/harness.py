@@ -68,6 +68,7 @@ class FakeRobot(Node):
         self.world_start = compose(make_transform((0.0, 0.0, BASE_HEIGHT)), tilt)  # base at start
         self.robot = Pose2D()  # true planar pose of base in the (level) world = map
         self.tag_visible = False
+        self.tag_frame = 'base_map'  # the frame the detector gives the tag in view
         self.create_timer(0.02, self.publish)
 
     def world_base(self) -> np.ndarray:
@@ -82,7 +83,7 @@ class FakeRobot(Node):
         out = [transform_stamped(init_body, 'camera_init', 'body', stamp)]
         if self.tag_visible:
             cam_tag = inverse(world_base @ BASE_CAM) @ TAG_IN_MAP
-            out.append(transform_stamped(cam_tag, self.camera, 'base_map', stamp))
+            out.append(transform_stamped(cam_tag, self.camera, self.tag_frame, stamp))
         self.dynamic.sendTransform(out)
         imu = Imu()
         imu.header.stamp, imu.header.frame_id = stamp, self.imu_frame

@@ -35,10 +35,12 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "srv/LoadSite.srv"
   "srv/MarkStopPoint.srv"
   "srv/PlanPath.srv"
+  "srv/RecordTag.srv"
   "srv/SetChargingPoint.srv"
   "srv/SetDockPose.srv"
   "srv/SetMode.srv"
   "srv/SetPath.srv"
+  "srv/SetTag.srv"
   "srv/StartMapping.srv"
   DEPENDENCIES builtin_interfaces std_msgs
 )

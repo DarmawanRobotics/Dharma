@@ -1,0 +1,16 @@
+# Change one tag of the active site's tags file, found by its name (site_manager_node):
+# site/declare_tag adds it (or keeps it), site/edit_tag changes it, site/delete_tag removes it.
+# A tag declared here is AprilTag tag36h11; a new one gets the TF frame tag36h11:<id>.
+string name               # the operator's label, unique in the site
+string new_name           # edit_tag: the new label (empty: keep it)
+string family             # empty or tag36h11 (edit_tag: tag36h11 turns another family into it)
+int32 id -1               # tag36h11 id, 0..586 (edit_tag: -1 keeps it)
+float64 size 0.0          # m, edge of the black square, 0.01..2 (edit_tag: 0 keeps it)
+string role               # empty or "dock", only with set_role
+bool set_role             # false: a new tag has no role, an existing one keeps its role
+bool replace              # declare_tag: an existing name with another id or size is declared anew
+---
+bool success
+string message
+string site               # the active site whose tags file it changed (empty: none)
+SiteTag tag               # the tag after the change (delete_tag: the one removed)
