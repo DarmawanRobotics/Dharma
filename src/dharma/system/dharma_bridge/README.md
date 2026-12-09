@@ -45,7 +45,7 @@ the lidar scan while the session wants them ([Streams](#streams)).
 | `control/estop/engage`                                      | `std_srvs/Trigger`                         | when the request is not confirmed in 0.2 s (client)   |
 | `control/estop/release`                                     | `std_srvs/Trigger`                         | `estop_release`, own e-stop only (client)             |
 | `control/set_mode`                                          | `dharma_interfaces/SetMode`                | `set_mode` (client)                                   |
-| `<commands.mux_node>/get_parameters`, `set_parameters`      | `rcl_interfaces`                           | `remote_avoidance`, `field.in_remote` only (client)   |
+| `<commands.mux_node>/get_parameters`, `set_parameters`      | `rcl_interfaces`                           | `remote_avoidance`, `field_size`: `field.*` (client)   |
 | `navigation/start`, `stop`, `pause`, `resume`               | `std_srvs/Trigger`                         | `nav_*`; `pause` also before entering REMOTE (client) |
 | `<commands.follower_node>/get_parameters`, `set_parameters` | `rcl_interfaces`                           | `speed` and `nav_speed`, `speed.cruise` only (client) |
 | `<commands.follower_node>/set_parameters`                   | `rcl_interfaces`                           | `set_controller`, `controller` only (client)          |
@@ -149,7 +149,7 @@ docking_node reports, [Docking](#docking)). Added for a later app: `remote_sourc
   with `unknown command`, and a command whose code raises fails with `internal error` (the
   error goes to the log). Every command except `estop` (and `robot_command` `emergency_stop`) is
   refused while `control/status` is missing or stale. Offered today: `estop`, `estop_release`,
-  `set_mode`, `remote_avoidance`, `nav_start`, `nav_stop`, `nav_pause`, `nav_resume`,
+  `set_mode`, `remote_avoidance`, `field_size`, `nav_start`, `nav_stop`, `nav_pause`, `nav_resume`,
   `nav_speed`, `set_controller`, `record_start`, `record_stop`, `mark_stop`, `list_routes`, `route_info`,
   `load_route`, `get_route`, `delete_route`, `rename_route`, `localize`, `record_tags`,
   `trip_reset` while the trip meter publishes `odometry/trip`, `record_dock_pose` and
@@ -260,7 +260,8 @@ streams of its own, each only while the live session wants it:
   `field_view.topic` (`control/field_view`, 2 Hz, built only while someone subscribes; the
   bridge subscribes while the session wants `field`). The bridge forwards it as it is (up to
   64 KB): an object with `t` `"field"`, `state`, `speed`, `heading`, `stop`, `limited`,
-  `stop_zone`, `limited_zone`, `points`, `blind` and `sector`, in `robot.frames.base` and
+  `stop_zone`, `limited_zone`, `points`, `blind`, `sector` and `settings` (the sizes in use,
+  [Protective field size](#protective-field-size)), in `robot.frames.base` and
   metres ([dharma_control](../../navigation/dharma_control/README.md#field-view)).
 - `layers` in the welcome lists what a stream selection may want besides the cameras: `lidar`
   (with `lidar.topic`), `map` (with a registered cloud) and `field` (with `field_view.topic`).
@@ -359,6 +360,25 @@ envelope, protective field, watchdog and e-stop latch.
   REMOTE stays REMOTE with the robot stopped. It never switches to AUTO (that would restart a
   paused patrol with nobody watching) and never engages the e-stop. The mux also zeroes the
   robot on its own 0.3 s after the last command, so this holds when the bridge crashes too.
+
+## Protective field size
+
+`field_size {margin, remote_margin, lateral_margin, yaw_margin}` sets the protective field's sizes
+(`field.<name>` of the control mux, metres and radians) for the live session, to try a corridor
+from the app. Every argument is optional; without any the command only reads them. The command is
+always offered: every stack runs the mux.
+
+- The app sends `{"id": 7, "name": "field_size", "args": {"lateral_margin": 0.06}}`. The bridge
+  reads the four sizes (`GetParameters` at `<commands.mux_node>/get_parameters`), sets the given
+  ones (`SetParameters`) and ends with `{"id": 7, "msg": "protective field size set", "data":
+  {"margin": 0.07, "remote_margin": 0.05, "lateral_margin": 0.06, "yaw_margin": 0.15}}`: the
+  four sizes after the command. A change is logged at WARN by the bridge and by the mux.
+- Refused before any call: an unknown name, a value that is not a number, or out of range
+  (`margin`, `remote_margin` 0..2, `lateral_margin`, `yaw_margin` 0..1); the mux's own refusal
+  (its range) comes back as its reason.
+- Session scope, as `remote_avoidance`: when the session ends the sizes from before its first
+  change are set back once, without waiting, and logged (`protective field size restored`). The
+  field view's `settings` ([Streams](#streams)) shows the sizes in use.
 
 ## REMOTE obstacle avoidance
 

@@ -192,6 +192,14 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   every point is level 0. Turns and curved commands are checked by the field as a whole (the
   arc, the turning room), so a point outside both zones can still slow a curve: the state
   says what the field did, the levels where the obstacles are.
+  `settings` holds the sizes the field uses now: `margin`, `remote_margin`, `lateral_margin`,
+  `yaw_margin` (m, rad) and `in_remote`.
+- **Sizes while running.** `field.margin`, `field.remote_margin`, `field.lateral_margin` and
+  `field.yaw_margin` can be changed while the mux runs (`ros2 param set`, or the app through
+  dharma_bridge's `field_size`); the next command uses them, each change is logged at WARN with
+  the old values. The follower's guard keeps the values it read at its start: a field set wider
+  than the guard stops the robot before the follower avoids. The robot profile stays the setting
+  after a restart.
 - **Command type.** `cmd_vel` is a `geometry_msgs/Twist` by default. With
   `robot.driver.cmd_vel_type: twist_stamped` it is a `geometry_msgs/TwistStamped`, stamped with
   the node clock at publishing and in `robot.frames.base`, for drivers that take only stamped

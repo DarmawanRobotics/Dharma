@@ -16,6 +16,7 @@ from dharma_bridge.utils.charge import ChargeWatch
 from dharma_bridge.utils.clients import Chain, Clients, Step
 from dharma_bridge.utils.docking import NAMES as DOCK_COMMANDS
 from dharma_bridge.utils.docking import DockCommands
+from dharma_bridge.utils.field_size import FieldSize
 from dharma_bridge.utils.patrol import NAME as DOCK_PATROL
 from dharma_bridge.utils.patrol import DockPatrols
 from dharma_bridge.utils.robot import RobotCommands
@@ -52,6 +53,10 @@ class Commands:
             self, self._clients, node.log, cmd_cfg.mux_node, cmd_cfg.call_timeout_sec
         )
         self._handlers.update(self.avoidance.handlers())
+        self.field_size = FieldSize(
+            self, self._clients, node.log, cmd_cfg.mux_node, cmd_cfg.call_timeout_sec
+        )
+        self._handlers.update(self.field_size.handlers())
         self.speed = navigation.SpeedWatch(
             self._clients, cmd_cfg.follower_node, drive.limits[0], cmd_cfg.call_timeout_sec
         )
@@ -100,6 +105,7 @@ class Commands:
         self.routes.loads.abandon()  # a load_route chain dropped here never sees its answer
         self.sites.abandon()  # a site change or record_tags runs on unanswered, to lift its hold
         self.avoidance.restore()
+        self.field_size.restore()
 
     def zero(self):
         """Publish one zero command for this bridge's source."""

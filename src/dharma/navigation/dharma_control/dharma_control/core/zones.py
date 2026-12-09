@@ -128,4 +128,5 @@ def field_view(
     out['points'] = [[*rounded(p), int(m)] for p, m in zip(points, marks)]
     out['blind'] = rounded(view.blocked_angles)
     out['sector'] = round(float(view.sector_width), 4)
+    out['settings'] = field.settings()
     return out

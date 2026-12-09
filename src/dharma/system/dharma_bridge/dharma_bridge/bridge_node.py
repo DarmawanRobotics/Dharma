@@ -281,6 +281,7 @@ class BridgeNode(DharmaNode):
         self._ingress.stop()  # joined before the socket closes under it
         try:  # the shutdown hook restored it already unless the node is destroyed without them
             self._commands.avoidance.restore()
+            self._commands.field_size.restore()
         except Exception:
             self.log.exception('remote obstacle avoidance not restored')
         self._streams.close()

@@ -100,13 +100,28 @@ class FieldConfig:
         doc='REMOTE obstacle avoidance: the field in REMOTE too (false: capped only; changeable)',
     )
     margin: float = param(
-        0.15, min=0.0, max=2.0, unit='m', live=False, doc='gap kept to an obstacle in AUTO'
+        0.15,
+        min=0.0,
+        max=2.0,
+        unit='m',
+        live=True,
+        doc='gap kept to an obstacle in AUTO (changeable)',
     )
     remote_margin: float = param(
-        0.10, min=0.0, max=2.0, unit='m', live=False, doc='gap kept to an obstacle in REMOTE'
+        0.10,
+        min=0.0,
+        max=2.0,
+        unit='m',
+        live=True,
+        doc='gap kept to an obstacle in REMOTE (changeable)',
     )
     lateral_margin: float = param(
-        0.10, min=0.0, max=1.0, unit='m', live=False, doc='extra width of the swept path'
+        0.10,
+        min=0.0,
+        max=1.0,
+        unit='m',
+        live=True,
+        doc='extra width of the swept path (changeable)',
     )
     human_speed: float = param(
         0.5,
@@ -117,7 +132,12 @@ class FieldConfig:
         doc='assumed speed of a person walking toward the robot (ISO/TS 15066 separation)',
     )
     yaw_margin: float = param(
-        0.10, min=0.0, max=1.0, unit='rad', live=False, doc='turn kept short of a contact'
+        0.10,
+        min=0.0,
+        max=1.0,
+        unit='rad',
+        live=True,
+        doc='turn kept short of a contact (changeable)',
     )
     arc_extension: str = param(
         'arc',
