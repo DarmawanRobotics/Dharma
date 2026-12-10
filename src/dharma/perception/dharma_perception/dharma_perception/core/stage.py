@@ -13,9 +13,10 @@ from dharma_perception.core.coverage import Coverage, Rays
 from dharma_perception.core.filtering import (
     NO_TILT,
     Obstacles,
+    band_mask,
     in_band,
     obstacle_points,
-    self_mask,
+    robot_mask,
 )
 from dharma_perception.core.memory import NearField
 from dharma_utils.math import Pose2D, transform_points
@@ -45,6 +46,8 @@ class Filtered:
     view: NearField
     reason: str = ''  # why this cloud blocks the scans; empty: usable
     coverage: Coverage | None = None  # the azimuths a 2D scan sees; None: all around
+    contact: np.ndarray | None = None  # (N, 2) band returns in the height band (level frame)
+    off_body: np.ndarray | None = None  # (N, 3) base_link points off the robot (head liveness)
 
 
 def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) -> Filtered:
@@ -55,7 +58,7 @@ def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) ->
     unusable = Filtered(Obstacles.empty(), frame.stamp, frame.odom_base, view)
     xyz = np.asarray(frame.xyz, dtype=float).reshape(-1, 3)
     base = transform_points(frame.sensor_to_base, xyz)
-    on_robot = self_mask(base, robot.footprint, config.filter.self_margin)
+    on_robot = robot_mask(base, robot, config.filter)
     if frame.planar:
         return _filter_scan(config, robot, frame, base, on_robot, unusable)
     b = config.blind
@@ -64,12 +67,24 @@ def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) ->
         return replace(unusable, reason=f'LiDAR blind: {blind.reason}')
     if config.filter.level_source == 'tf' and frame.tilt is None:
         return replace(unusable, reason=NO_TILT)
-    # on_robot is self_mask of the same footprint and margin: obstacle_points need not run it
+    # on_robot is robot_mask of the same footprint and bands: obstacle_points need not run it
     off = base[~on_robot]
     obstacles = obstacle_points(
         off, robot.footprint, robot.base_height, config.filter, frame.tilt, masked=True
     )
-    return Filtered(obstacles, frame.stamp, frame.odom_base, view)
+    if not config.visibility.enabled:
+        return Filtered(obstacles, frame.stamp, frame.odom_base, view)
+    contact = _contact(config, robot, frame, base[on_robot])
+    return Filtered(obstacles, frame.stamp, frame.odom_base, view, contact=contact, off_body=off)
+
+
+def _contact(config: PerceptionConfig, robot: RobotProfile, frame: Frame, on: np.ndarray):
+    """Return the level xy of the band returns in the height band (possibly in contact)."""
+    if not config.visibility.band_contact:
+        return np.empty((0, 2))
+    band = on[band_mask(on, robot)]
+    xy, _, keep = in_band(band, robot.base_height, config.filter, frame.tilt)
+    return xy[keep]
 
 
 def _filter_scan(
@@ -107,7 +122,7 @@ def _filter_scan(
         reason = f'{evidence} rays with a range in the height band (min {least})'
         return replace(unusable, reason=f'LiDAR blind: {reason}')
     obstacles = Obstacles(xy[keep], heights[keep])
-    coverage = Coverage(rays, frame.sensor_to_base, robot.footprint, config.filter.self_margin)
+    coverage = Coverage(rays, frame.sensor_to_base, config.filter.body(robot.footprint), 0.0)
     return Filtered(obstacles, frame.stamp, frame.odom_base, unusable.view, '', coverage)
 
 

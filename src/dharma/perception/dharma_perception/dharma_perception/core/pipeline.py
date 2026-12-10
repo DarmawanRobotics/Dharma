@@ -17,6 +17,7 @@ from dharma_perception.core.sectors import (
     kth_ranges,
     kth_ranges_located,
 )
+from dharma_perception.core.seeing import Seeing
 from dharma_perception.core.stage import Filtered, Frame, filter_cloud
 from dharma_perception.core.timeline import Timeline
 from dharma_utils.robot import RobotProfile
@@ -34,6 +35,7 @@ class ScanResult:
     remembered: np.ndarray = field(default_factory=lambda: np.empty((0, 2)))
     blocked_reason: str = ''
     depth: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=np.float32))
+    unseen: np.ndarray | None = None  # perception/safety_unseen ranges; None: visibility off
 
 
 class SectorPipeline:
@@ -52,11 +54,20 @@ class SectorPipeline:
         seconds = config.depth.memory_sec
         self.depth_memory = ObstacleMemory(seconds, m.radius, m.resolution, m.max_cells)
         self.timeline = Timeline(robot, m.max_jump)
+        self.seeing = Seeing(config, robot, self.safety) if config.visibility.enabled else None
 
     def blocked(self, reason: str) -> ScanResult:
         """Both scans with every sector BLOCKED (blind, no TF, no data)."""
+        unseen = None
+        if self.seeing is not None:
+            self.seeing.clear()
+            unseen = self.safety.blocked()  # the input is invalid: consumers read all unseen
         return ScanResult(
-            self.front.blocked(), self.safety.blocked(), Obstacles.empty(), blocked_reason=reason
+            self.front.blocked(),
+            self.safety.blocked(),
+            Obstacles.empty(),
+            blocked_reason=reason,
+            unseen=unseen,
         )
 
     def process(self, frame: Frame, depth: DepthCloud | None = None) -> ScanResult:
@@ -77,6 +88,11 @@ class SectorPipeline:
             camera = kth_ranges(self.safety, seen, 1)
             safety = np.minimum(safety, camera)
         remembered = self._remember(cloud, confirmed, depth)
+        unseen = None
+        if self.seeing is not None:
+            kept, unseen = self.seeing.step(cloud, confirmed)
+            front = np.minimum(front, kth_ranges(self.front, kept, 1))
+            remembered = np.vstack((remembered, kept))
         if len(remembered):
             safety = np.minimum(safety, kth_ranges(self.safety, remembered, 1))
         if cloud.coverage is not None:  # a 2D scan: free no farther than seen, unseen BLOCKED
@@ -84,7 +100,7 @@ class SectorPipeline:
             safety = np.minimum(safety, cloud.coverage.reach(self.safety).astype(np.float32))
             front[cloud.coverage.unseen(self.front)] = BLOCKED
             safety[cloud.coverage.unseen(self.safety)] = BLOCKED
-        return ScanResult(front, safety, obstacles, remembered, depth=camera)
+        return ScanResult(front, safety, obstacles, remembered, depth=camera, unseen=unseen)
 
     def filter(self, frame: Frame) -> Filtered:
         """Return the obstacle points of one cloud, or why it blocks the scans."""
@@ -104,7 +120,7 @@ class SectorPipeline:
     ) -> np.ndarray:
         """Update both memories; return the remembered points to merge into the safety scan."""
         odom = cloud.odom_base
-        lidar = self.config.memory.enabled
+        lidar = self.config.memory.enabled and self.seeing is None  # else the grid remembers
         camera = self.config.depth.enabled and self.config.depth.memory_sec > 0.0
         if odom is None or not self.config.safety.enabled or not (lidar or camera):
             self.memory.clear()

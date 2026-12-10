@@ -12,7 +12,7 @@ scan for the protective field, and the camera throttled for the fiducial detecto
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-[Nodes](#nodes) · [Pipeline](#pipeline) · [Leveling](#leveling) · [Depth camera](#depth-camera) · [Limits](#limits) · [Parameters](#parameters) · [Launch](#launch) · [Build](#build)
+[Nodes](#nodes) · [Pipeline](#pipeline) · [Leveling](#leveling) · [Depth camera](#depth-camera) · [Visibility](#visibility) · [Limits](#limits) · [Parameters](#parameters) · [Launch](#launch) · [Build](#build)
 
 </div>
 
@@ -20,12 +20,12 @@ scan for the protective field, and the camera throttled for the fiducial detecto
 
 ## Nodes
 
-| Node                                        | Subscribes                                                                                                                                                 | Publishes                                                                                                                                                                        |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lidar_sector_node`                         | `input.livox_topic` (Livox CustomMsg, raw bytes) or `input.pointcloud_topic` (PointCloud2, or LaserScan with `laserscan`); TF sensor -> base, odom -> base | `perception/sector_scan` (front, avoidance), `perception/safety_scan` (360°, protective field), `perception/obstacles` (markers), `perception/cloud_preview` (the input thinned) |
-| `apriltag_throttle` (`image_throttle_node`) | `in/image`, `in/camera_info`                                                                                                                               | `out/image` at `rate_hz`, every `out/camera_info`                                                                                                                                |
-| `apriltag` (`apriltag_ros`)                 | the throttled camera (`fiducials_detector:=apriltag`)                                                                                                      | tag TF frames for dharma_localization                                                                                                                                            |
-| `aruco_detector_node`                       | the throttled camera (default `fiducials_detector:=aruco`), `site/tags`                                                                                    | the markers declared on `site/tags` as TF frames under the camera frame, same tag convention as apriltag_ros (docking, localization)                                             |
+| Node                                        | Subscribes                                                                                                                                                 | Publishes                                                                                                                                                                                                                                |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lidar_sector_node`                         | `input.livox_topic` (Livox CustomMsg, raw bytes) or `input.pointcloud_topic` (PointCloud2, or LaserScan with `laserscan`); TF sensor -> base, odom -> base | `perception/sector_scan` (front, avoidance), `perception/safety_scan` (360°, protective field), `perception/obstacles` (markers), `perception/cloud_preview` (the input thinned), `perception/safety_unseen` ([Visibility](#visibility)) |
+| `apriltag_throttle` (`image_throttle_node`) | `in/image`, `in/camera_info`                                                                                                                               | `out/image` at `rate_hz`, every `out/camera_info`                                                                                                                                                                                        |
+| `apriltag` (`apriltag_ros`)                 | the throttled camera (`fiducials_detector:=apriltag`)                                                                                                      | tag TF frames for dharma_localization                                                                                                                                                                                                    |
+| `aruco_detector_node`                       | the throttled camera (default `fiducials_detector:=aruco`), `site/tags`                                                                                    | the markers declared on `site/tags` as TF frames under the camera frame, same tag convention as apriltag_ros (docking, localization)                                                                                                     |
 
 `lidar_sector_node` takes exactly one LiDAR input topic, of type `pointcloud2`, `livox_custom`
 or `laserscan` (`input.type`). Merging several LiDARs into one cloud in one frame, and
@@ -133,13 +133,21 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
 2. **Livox noise** (in the `livox_custom` adapter). The tag byte marks points per field (bits
    0-1 adhesion between objects, 2-3 rain / fog / dust, 4-5 other; 0 high, 1 medium, 2 low
    confidence). Points at `filter.noise_level` (default: low) in the enabled fields are dropped.
-3. **Self filter.** Points inside `robot.footprint` grown by `filter.self_margin`.
+3. **Self filter.** Points inside `robot.footprint` grown by `filter.self_margin` ahead,
+   `filter.self_margin_side` beside and `filter.self_margin_rear` behind (negative: the value
+   of `self_margin`), and points inside a part of `robot.body.boxes` (a LiDAR guard, a bumper:
+   masked without a wide band that would also hide real obstacles next to the body).
 4. **Level.** Points in base_link are rotated by roll and pitch of the base (odom -> base at the
    cloud stamp, else the robot's IMU: [Leveling](#leveling)), so the band is relative to the
    floor even while the gait pitches the body.
 5. **Height band.** `filter.height_min..height_max` above the floor, with base_link
    `robot.base_height` above it. Optional `filter.ground_segmentation` estimates the floor per
-   cell (lowest point within `ground_max_step`) for ramps and thresholds.
+   cell (lowest point within `ground_max_step`) for ramps and thresholds. Optional
+   `filter.floor_fit` fits a floor plane to the points near the nominal floor within
+   `filter.floor_fit_radius` (1.5 m) and measures heights there from it, with the band's bottom
+   at `filter.near_height_min`: indoors the fitted floor scatters by about 1 cm, so a band from
+   5 cm shows feet near the robot. A fit with fewer than 100 floor points, on a line, tilted
+   more than 5° or further than `filter.floor_max_offset` from the nominal floor is not used.
    Steps 3 to 5 run per cloud (`core/stage.py`); a blind cloud or missing leveling blocks.
 6. **Sectors.** Each sector's range is the `k`-th nearest point (`front.k`, `safety.k`, default
    2): a single dust return does not stop the robot; a sector with fewer than k points is free.
@@ -149,7 +157,8 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
 7. **Obstacle memory.** Confirmed safety points are kept in the odom frame for
    `memory.memory_sec` and merged into the safety scan while they are hidden below the lowest
    beam (`memory.lower_fov_deg`). An odometry jump clears the memory, and so does a cloud
-   stamped older than the previous one (a replay or restart).
+   stamped older than the previous one (a replay or restart). With `visibility.enabled` the
+   visibility-aware grid ([Visibility](#visibility)) replaces this memory.
 8. **Depth camera** (optional, below). Its obstacle points join both scans; a memory of its
    own keeps them beside the robot.
 
@@ -240,6 +249,61 @@ For a RealSense D400: `enable_depth`, `pointcloud.enable` with `pointcloud.strea
 `depth_module.depth_profile` with `decimation_filter`, and `clip_distance` a little beyond
 `depth.range_max`. `cell_points` follows the density: 4 at 424 × 240 decimated by 2.
 
+## Visibility
+
+Off by default (`visibility.enabled: false`): nothing below changes the scans of a robot that
+does not enable it. A sector without points reads free (`range_max`) in `safety_scan`, also
+where no sensor looks: beside a robot whose two hemisphere LiDARs face ahead and behind, under
+the lowest beam of a Mid-360, behind a LiDAR guard. The visibility model says where space is
+**known free** and publishes the rest on its own topic, so a consumer can slow down towards it
+without the BLOCKED semantics (BLOCKED is an obstacle at the robot, a health ERROR and speed 0
+in every mode).
+
+**Heads.** `visibility.heads` names the TF frame of every sensor head behind the one input
+topic (a merged cloud of two LiDARs: two frames). They share a field of view in their own
+frame: elevation `elevation_min_deg..elevation_max_deg` above the head's xy plane, azimuth
+`azimuth_min_deg..azimuth_max_deg` from its x axis, from `range_min` out. The beam origin is
+`optical_offset` in the head frame (a RoboSense Airy's optical centre is 4.4 cm up its z axis,
+inside the dome). Optionally `visibility.masks` gives a measured transmission mask per head
+(below): a beam direction that never returns off the robot is blocked by a body part inside
+the driver's minimum range (a guard, an actuator), which yields no point to filter but hides
+what lies behind it. The parts of `robot.body.boxes` occlude too: a cell behind a part, seen
+from a head's beam origin, is not seen by that head (a part holding the beam origin is the
+head's housing and is ignored).
+
+**Static table.** Once the TF of every head is known, a table on a base_link grid
+(`visibility.resolution`, out to `safety.range_max`) records which heads see every height of
+`visibility.heights` (0.15 and 0.4 m above the floor) of each cell. Heights are taken above the
+nominal floor and the base is taken as level. A head is **live** when at least
+`visibility.min_head_points` of the cloud's points off the robot lie in its field of view
+(counted on up to 4096 points spread evenly): a dead or covered head sees nothing, so its side
+reads unseen instead of free (`blind.min_region_points` still blocks the whole scan when a
+quarter of the view is empty).
+
+**Grid memory.** An odom grid of `visibility.grid_size` (3 m) around the robot records when
+each cell was last observed by a live head. Obstacle cells are kept while no head sees them,
+are cleared as soon as a head sees the cell again, and decay after `visibility.memory_sec` or
+`visibility.memory_distance` of travel. The kept cells join `safety_scan` and `sector_scan` as
+obstacles (k = 1). Without the odom pose (a cloud leveled by the IMU) the grid is cleared and
+known free is what the heads see now; the grid does not need the pose, so the IMU still levels
+(`memory.enabled` keeps the IMU out only when visibility is off). An odom jump or an older
+stamp clears it.
+
+**`perception/safety_unseen`** (`dharma_interfaces/SectorScan`, published only with
+`visibility.enabled`, in the same callback as `safety_scan` with the same header, layout and
+QoS). `ranges[i]` is the distance from base_link along sector i at which space stops being
+known free: the nearest sample (3 bearings per sector, every `visibility.resolution` m) off
+the robot that no live head sees now and that was not observed within
+`visibility.seen_free_sec` (1 s). The samples start outside `robot.footprint` grown to every
+part of `robot.body` and by the self-filter bands. `ranges[i] >= range_max`: no unseen space
+within `range_max`. With `visibility.band_contact`, `safety.k` returns inside the self-filter
+band (off the footprint and off every part, within the height band) set their sector to their
+range: possibly in contact, never free. The topic carries BLOCKED (0) only when the input is
+invalid (the scans are BLOCKED, or a head's TF is still missing): consumers read that as all
+unseen, not as an obstacle. Remembered obstacles are in `safety_scan`; unseen space is only
+here. Moving at 0.7 m/s past the slab beside an S10, the slab was seen ahead less than a
+second earlier and stays known free; standing still, it turns unseen after `seen_free_sec`.
+
 ## Limits
 
 - **Near-field blind zone.** A Mid-360 sees down to -7°: mounted 0.53 m above the floor it sees
@@ -283,7 +347,10 @@ parameters found in the files.
 | `filter.tilt_max_age`                                                     | `0.2`                                         | odom -> base or IMU sample at most this far from the cloud stamp (s)                                                 |
 | `filter.imu_fallback`                                                     | `true`                                        | the robot's IMU levels without odom -> base ([Leveling](#leveling)); `false`: TF only                                |
 | `filter.height_min` / `height_max`                                        | `0.10` / `1.60`                               | band above the floor (m)                                                                                             |
-| `filter.self_margin`                                                      | `0.05`                                        | footprint margin of the self filter (m)                                                                              |
+| `filter.self_margin`                                                      | `0.05`                                        | footprint margin of the self filter ahead (m); also beside and behind unless set there                               |
+| `filter.self_margin_side` / `self_margin_rear`                            | `-1.0` / `-1.0`                               | band beside / behind the body (m); negative: `self_margin`                                                           |
+| `filter.floor_fit` / `floor_fit_radius` / `floor_max_offset`              | `false` / `1.5` / `0.05`                      | heights above a floor plane fitted within the radius (m); a fit further off the nominal floor is not used            |
+| `filter.near_height_min`                                                  | `0.10`                                        | band bottom within `floor_fit_radius` on a fitted floor (m)                                                          |
 | `filter.ground_segmentation`                                              | `false`                                       | per-cell floor height                                                                                                |
 | `filter.drop_adhesion_noise` / `drop_particle_noise` / `drop_other_noise` | `true` / `true` / `false`                     | Livox tag fields                                                                                                     |
 | `memory.enabled` / `memory_sec` / `radius`                                | `true` / `10.0` / `5.0`                       | obstacle memory                                                                                                      |
@@ -295,6 +362,15 @@ parameters found in the files.
 | `depth.cell_size` / `cell_points` / `confirm_radius`                      | `0.05` / `4` / `0.15`                         | an obstacle cell and its confirmation in the previous cloud (0: off)                                                 |
 | `depth.floor_fit` / `floor_max_tilt_deg` / `floor_max_offset`             | `true` / `5.0` / `0.05`                       | heights above the fitted floor; limits of an accepted fit                                                            |
 | `depth.memory_sec`                                                        | `6.0`                                         | camera obstacles out of its view stay this long (0: off)                                                             |
+| `visibility.enabled`                                                      | `false`                                       | `perception/safety_unseen` and the grid memory instead of `memory.*` ([Visibility](#visibility))                     |
+| `visibility.heads` / `masks`                                              | `[]` / `[]`                                   | TF frames of the sensor heads; a measured mask per head (`.npz`), or none                                            |
+| `visibility.elevation_min_deg` / `elevation_max_deg`                      | `-90` / `90`                                  | beams above the head's xy plane (deg)                                                                                |
+| `visibility.azimuth_min_deg` / `azimuth_max_deg`                          | `-180` / `180`                                | beams from the head's x axis (deg)                                                                                   |
+| `visibility.range_min` / `optical_offset`                                 | `0.1` / `[0, 0, 0]`                           | not seen closer to the beam origin (m); the beam origin in the head frame (m)                                        |
+| `visibility.heights` / `resolution`                                       | `[0.15, 0.4]` / `0.05`                        | heights above the floor a head must see in a cell; cell size (m)                                                     |
+| `visibility.grid_size` / `seen_free_sec`                                  | `3.0` / `1.0`                                 | edge of the odom grid (m); observed this recently: known free (s)                                                    |
+| `visibility.memory_sec` / `memory_distance`                               | `10.0` / `5.0`                                | an unseen obstacle is kept this long (s) or this far of travel (m; 0: by time only)                                  |
+| `visibility.min_head_points` / `band_contact`                             | `100` / `true`                                | fewer points in its view: the head is dead; band returns read unseen at their range                                  |
 | `preview.max_points`                                                      | `4000`                                        | points of `perception/cloud_preview`, spread evenly (0: the header alone)                                            |
 | `publish_markers`                                                         | `true`                                        | `perception/obstacles`                                                                                               |
 

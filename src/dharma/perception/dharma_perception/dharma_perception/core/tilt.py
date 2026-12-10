@@ -155,7 +155,7 @@ def needs_pose(config: PerceptionConfig) -> str:
     """Return the obstacle memory that needs the odom pose of every cloud ('': none)."""
     # A cloud leveled by the IMU has no odom pose: the memories would be cleared, and the near
     # field below the lowest beam they cover would look free. Such a robot stays BLOCKED.
-    if config.memory.enabled:
+    if config.memory.enabled and not config.visibility.enabled:  # the grid works without a pose
         return 'memory.enabled'
     if config.depth.enabled and config.depth.memory_sec > 0.0:
         return 'depth.memory_sec'

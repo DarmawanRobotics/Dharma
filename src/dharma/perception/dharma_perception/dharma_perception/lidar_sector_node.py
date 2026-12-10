@@ -22,6 +22,7 @@ from dharma_perception.inputs import (
     InputError,
 )
 from dharma_perception.utils.conversions import sector_scan
+from dharma_perception.utils.heads import HeadMounts
 from dharma_perception.utils.leveling import TiltSource
 from dharma_perception.utils.markers import scan_markers
 from dharma_utils.config import ConfigError
@@ -54,6 +55,12 @@ class LidarSectorNode(DharmaNode):
             if self.config.safety.enabled
             else None
         )
+        self._unseen_pub, self.heads = None, None
+        if self.pipeline.seeing is not None:
+            self.heads = HeadMounts(self, self.pipeline.seeing, self.config.visibility)
+            self._unseen_pub = self.create_publisher(
+                SectorScan, 'perception/safety_unseen', COMMAND
+            )
         self._markers_pub = (
             self.create_publisher(MarkerArray, 'perception/obstacles', 1)
             if self.config.publish_markers
@@ -81,6 +88,7 @@ class LidarSectorNode(DharmaNode):
             base=self.base,
             depth=self.config.depth.topic if self.depth is not None else 'off',
             level=self.leveling.describe(),
+            visibility=','.join(self.config.visibility.heads) if self._unseen_pub else 'off',
         )
 
     def destroy_node(self):
@@ -222,6 +230,8 @@ class LidarSectorNode(DharmaNode):
             )  # fmt: skip
             self._publish(stamp, self.pipeline.blocked(f'no TF {self.base} <- {frame_id}'))
             return
+        if self.heads is not None:
+            self.heads.update()
         level = self.leveling.at(stamp)  # odom -> base TF; without it the IMU (no odom pose)
         depth = self._depth_now()
         frame = Frame(cloud.xyz, mount, stamp, level.tilt, level.pose, cloud.rays, cloud.planar)
@@ -251,6 +261,9 @@ class LidarSectorNode(DharmaNode):
         self._front_pub.publish(sector_scan(header, self.pipeline.front, result.front))
         if self._safety_pub is not None:
             self._safety_pub.publish(sector_scan(header, self.pipeline.safety, result.safety))
+        if self._unseen_pub is not None:
+            unseen = result.unseen if result.unseen is not None else self.pipeline.safety.blocked()
+            self._unseen_pub.publish(sector_scan(header, self.pipeline.safety, unseen))
         if self._markers_pub is not None:
             marker_header = Header(frame_id=self.base)  # stamp 0: RViz uses the latest TF
             self._markers_pub.publish(
