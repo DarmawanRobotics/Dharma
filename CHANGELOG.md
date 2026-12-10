@@ -42,6 +42,15 @@ versions follow [SemVer](https://semver.org).
   centres sampled from `base_link` to the full one; such a body turns no slower than 0.3 rad/s
   (refused instead), and a cut turn is checked again at the rate it is cut to, the same in the
   follower and the mux.
+- Rate-aware turn creep: `robot.limits.turn_creep_fast_rate` (0: off, nothing changes) and
+  `turn_creep_fast_scale`. The forward creep falls with the turn rate, so a fast turn is checked
+  about its own, smaller circle; the slow rates of its ramp-up and braking are swept
+  (`w / max_yaw_accel` each way) instead of the room at 0.3 rad/s, in the guard, the mux field
+  and the known-free rule alike. Planned turns stay at 0.3 rad/s.
+- `known_free.turn_unseen_cap` (off by default): a turn whose sweep enters unseen space is capped
+  at the rate whose fastest swept point moves at `known_free.unseen_speed`
+  (`known_free.turn_drift_rate` at most), as a translation is, not refused (the S10's standing
+  unseen band beside the body refused every REMOTE pivot).
 - Making room before a turn (`make_room.*` on `path_follower_node`, off by default): when the
   guard refuses a turn in place the follower needs (onto the approach yaw, the route heading,
   at a corner, onto a detour), the robot backs up straight, heading kept, by the shortest
@@ -370,6 +379,9 @@ versions follow [SemVer](https://semver.org).
 
 ### Fixed
 
+- The known-free turn check kept its turn margin from the footprint box only: unseen space a
+  few cm beside a LiDAR guard capped a pivot at about 3 degrees. The margin is kept from the
+  `robot.body.boxes` parts too (mux and follower alike).
 - dharma_health: a tag out of view held health DEGRADED (speed 0.5 under `tf:*`). Its ended
   TF edge must drop out (an optional edge may end), but the stamp estimate (the sample's clock
   minus an age read a few ms later, the buffer's stamp rounded to 1 ms) seemed to move between

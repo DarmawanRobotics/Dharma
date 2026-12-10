@@ -9,7 +9,13 @@ import numpy as np
 from dharma_navigation.core.follower.backtrack import WayBack
 from dharma_navigation.core.follower.state import FollowerState, ScanInput
 from dharma_utils.math import Pose2D
-from dharma_utils.safety import body_contains, creep_reach, stopping_distance, swept_clearance
+from dharma_utils.safety import (
+    beyond_body,
+    body_contains,
+    creep_reach,
+    stopping_distance,
+    swept_clearance,
+)
 
 S = FollowerState
 DONE_M = 0.01  # the back-up ends this close to its distance
@@ -61,7 +67,7 @@ class RoomSpace:
         fp, margin = space.footprint, self.config.known_free.turn_margin
         reach = space.points(fp.reach_radius + creep_reach(self.robot.limits, turn) + back)
         reach = reach[~body_contains(fp, reach, margin)]  # every point along the rays
-        return np.vstack((space.beyond(margin), reach))
+        return np.vstack((beyond_body(space, margin), reach))  # margin from the parts too
 
 
 def way_direction(pose: Pose2D, way: WayBack) -> tuple[float, float]:

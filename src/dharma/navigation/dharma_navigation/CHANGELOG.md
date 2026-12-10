@@ -10,6 +10,10 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
 
 ### Added
 
+- `known_free.turn_unseen_cap` (false), as the mux: a turn into unseen space is capped at
+  `known_free.unseen_speed` at its fastest point, not refused. The follower's room check keeps
+  the turn margin from the body parts too, and `robot.limits.turn_creep_fast_rate` reaches the
+  guard's turn rate (dharma_utils).
 - Making room before a turn in place (`make_room.*`, off by default): when the guard refuses a
   turn the follower needs (the approach and joining yaw, turning onto the route after a stop
   point, a corner, a detour heading: a detour run whose turn has no room yet is planned for

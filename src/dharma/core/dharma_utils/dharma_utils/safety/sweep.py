@@ -16,6 +16,7 @@ from dharma_utils.robot import Footprint
 ALLOWANCE_M = 0.02  # a point already inside the lateral margin may come this close, no closer
 EPS = 1e-12
 TURN_STEPS = np.split(np.radians(np.arange(1.0, 181.0, 1.0)), 12)  # 15 deg each
+CREEP_COLUMNS = 5  # a rotation_room() centre of rate-aware creep: centre, start, aside
 
 
 def translation_clearance(
@@ -51,7 +52,10 @@ def rotation_room(
     # for the footprint (and its parts) grown by drift on every side; front (m): the gap kept
     # ahead of the front edge all through the turn (the larger of it and drift there); centres
     # ((k, 2) m, base_link): the body may turn about any of them (a creeping body, turn.py), the
-    # least room counts; ahead (m): it creeps on this far after the turn (grown ahead)
+    # least room counts; ahead (m): it creeps on this far after the turn (grown ahead). Rows of
+    # CREEP_COLUMNS (rate-aware creep, turn.py) add to a centre where the body moves first,
+    # without turning (x, y; the centre with it: the yaw ramp-up), and how far it may go aside
+    # (m, + left; grown on that side: its sideways creep while the yaw brakes)
     p = np.asarray(points, dtype=float).reshape(-1, 2)
     if p.size == 0:
         return math.inf
@@ -59,10 +63,19 @@ def rotation_room(
     body = grown(footprint, max(drift, front) + ahead, drift, drift)
     parts = [(c, grown(part, drift + ahead, drift, drift)) for c, part in footprint.boxes()]
     if centres is not None:  # about every centre: base_link and the parts as seen from there
+        rows = np.asarray(centres, dtype=float)
+        wide = rows.ndim == 2 and rows.shape[1] == CREEP_COLUMNS
+        rows = rows if wide else rows.reshape(-1, 2)
         room = math.inf
-        for pivot in np.asarray(centres, dtype=float).reshape(-1, 2):
-            for c, box in [(np.zeros(2), body), *parts]:
-                q, at = p - pivot, c - pivot
+        for row in rows:
+            pivot, q = row[:2], p - row[:2]
+            boxes = [(np.zeros(2), body), *parts]
+            if wide:  # moved first by row[2:4], grown aside by row[4] (+ left) on that side
+                q, half = q - row[2:4], 0.5 * row[4]
+                side = np.array([0.0, half])
+                boxes = [(c + side, grown(b, 0.0, 0.0, abs(half))) for c, b in boxes]
+            for c, box in boxes:
+                at = c - pivot
                 room = min(room, _turn_room(q, at, box, *_radii(at, box), sign, room))
         return room
     zero = np.zeros(2)

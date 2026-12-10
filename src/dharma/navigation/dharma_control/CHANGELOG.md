@@ -11,6 +11,11 @@ versions follow [SemVer](https://semver.org).
   in place (`robot.limits.turn_forward_*`, `turn_lateral_*`, `turn_settle_time`; 0 by default:
   unchanged) with `dharma_utils.safety.turn_rate`, as the follower's guard does: a turn the
   guard lets go passes the field at that rate.
+- `known_free.turn_unseen_cap` (false): a turn whose sweep enters unseen space goes at the rate
+  whose fastest swept point moves at `known_free.unseen_speed` (`known_free.turn_drift_rate` at
+  most), not refused. With `robot.limits.turn_creep_fast_rate` the field's and the known-free
+  rule's turn checks take each rate's own creep (dharma_utils). The known-free turn margin is
+  kept from the body parts too (a fix in dharma_utils).
 - The protective field's sizes (`field.margin`, `field.remote_margin`, `field.lateral_margin`,
   `field.yaw_margin`) change while running, logged at WARN; the field view carries them as
   `settings`. The app's `field_size` keeps them in the robot's tuning file.

@@ -261,8 +261,10 @@ follower starts over on a new route from where the robot is.
   the full one (`dharma_utils.safety.turn_room`). Such a body turns no slower than
   `MIN_TURN_RATE` (0.3 rad/s, the slowest measured): the guard and the mux refuse a turn that
   has no room at that rate, and check a cut turn again at the rate it is cut to (a slower turn
-  creeps further per rad; `turn_rate`, the same in both). Detours and joins plan their turns at
-  that rate with the room to stop from it (`turn_fits`). So close to something ahead the guard
+  creeps further per rad; `turn_rate`, the same in both; with `robot.limits.turn_creep_fast_rate`
+  a turn is checked at its own rate instead, about its own circle with its ramp-up and braking
+  creep). Detours and joins plan their turns at that rate with the room to stop from it
+  (`turn_fits`). So close to something ahead the guard
   refuses the turn. When it refuses a turn in place the follower needs (onto the approach or
   joining yaw, onto the route after a stop point, at a corner, onto a detour heading: a detour
   run whose turn has no room yet is still planned, for this), the robot backs up straight,
@@ -923,6 +925,7 @@ nodes with the configurations they declare (entry point `dharma.console`).
 | `known_free.enabled`, `known_free.unseen_speed`                              | false, 0.3         | known-free rule on `perception/safety_unseen`; m/s toward unseen space (ISO 3691-4: at most 0.3)        |
 | `known_free.turn_margin`, `known_free.margin`, `known_free.max_age_sec`      | 0.04, 0, 0.5       | m a turn may swing into unseen space, m kept to it, s older than the scan: inactive (as the mux)        |
 | `known_free.turn_drift_rate`                                                 | 0 (off)            | rad/s: fastest turn while unseen space lies within `robot.limits.turn_drift` (as the mux)               |
+| `known_free.turn_unseen_cap`                                                 | false              | a turn into unseen space goes at `unseen_speed` at its fastest point, not refused (as the mux)          |
 | `holonomic.heading_follows_motion`, `holonomic.heading_follows_unseen`       | 0, 0               | share of the heading toward the motion while path shift slides; the share toward unseen space           |
 
 | `planner_node`                                                                 | Default       |     |

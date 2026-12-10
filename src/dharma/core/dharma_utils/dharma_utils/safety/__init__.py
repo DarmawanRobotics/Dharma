@@ -9,7 +9,7 @@ from dharma_utils.safety.blind import (
     brakes_into,
     unseen_points,
 )
-from dharma_utils.safety.known_free import KnownFreeConfig, known_free_limit
+from dharma_utils.safety.known_free import KnownFreeConfig, beyond_body, known_free_limit
 from dharma_utils.safety.scan import BLOCKED_RANGE, SectorPoints, sector_points
 from dharma_utils.safety.separation import person_share, protective_distance, separation_speed
 from dharma_utils.safety.stopping import stopping_distance, stopping_speed, stopping_yaw_rate
@@ -28,11 +28,13 @@ from dharma_utils.safety.turn import (
     backup_for_turn,
     creep_reach,
     creeps,
+    fastest_rate,
     turn_creep,
     turn_fits,
     turn_rate,
     turn_reserve,
     turn_room,
+    unseen_turn_rate,
 )
 from dharma_utils.safety.unseen import UnseenFeed, UnseenSpace
 
@@ -49,12 +51,14 @@ __all__ = [
     'UnseenSpace',
     'arc_poses',
     'backup_for_turn',
+    'beyond_body',
     'body_contains',
     'box_distance',
     'brakes_into',
     'creep_reach',
     'creeps',
     'entry_distances',
+    'fastest_rate',
     'grown',
     'known_free_limit',
     'person_share',
@@ -74,4 +78,5 @@ __all__ = [
     'turn_reserve',
     'turn_room',
     'unseen_points',
+    'unseen_turn_rate',
 ]

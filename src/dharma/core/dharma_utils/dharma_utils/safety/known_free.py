@@ -10,7 +10,11 @@
 #   within that of the body, turn_drift_rate caps the turn (the drift is slow, never a stop);
 #   a body that creeps while turning (limits.turn_forward_*, turn_lateral_*) turns about any of
 #   its shifted centres and creeps on after the turn (turn.turn_creep), as for obstacles, at
-#   MIN_TURN_RATE or faster (turn.settle_rate);
+#   MIN_TURN_RATE or faster (turn.fastest_rate; rate-aware creep: at the rate checked); the
+#   margin is kept from the parts too (beyond_body: a point 3 cm beside a LiDAR guard counted
+#   for the box alone and capped an S10 pivot at 3 deg); with turn_unseen_cap a turn whose sweep
+#   enters unseen space is capped, not refused, as a translation is: at the rate whose fastest
+#   swept point moves at unseen_speed (turn.unseen_turn_rate), turn_drift_rate at most;
 # - both at once: the turn is slowed until the braking arc keeps to that.
 
 from __future__ import annotations
@@ -27,10 +31,25 @@ from dharma_utils.safety.blind import UNSEEN_STEP_M, body_contains, brakes_into
 from dharma_utils.safety.separation import separation_speed
 from dharma_utils.safety.stopping import stopping_yaw_rate
 from dharma_utils.safety.sweep import rotation_room
-from dharma_utils.safety.turn import MIN_TURN_RATE, creep_reach, creeps, settle_rate, turn_creep
+from dharma_utils.safety.turn import (
+    MIN_TURN_RATE,
+    creep_reach,
+    creeps,
+    fastest_rate,
+    turn_creep,
+    unseen_turn_rate,
+)
 from dharma_utils.safety.unseen import TOPIC, UnseenFeed, UnseenSpace
 
-__all__ = ['TOPIC', 'KnownFreeConfig', 'Twist', 'UnseenFeed', 'UnseenSpace', 'known_free_limit']
+__all__ = [
+    'TOPIC',
+    'KnownFreeConfig',
+    'Twist',
+    'UnseenFeed',
+    'UnseenSpace',
+    'beyond_body',
+    'known_free_limit',
+]
 
 SCALE_STEPS = 5  # bisection steps of the turn along the braking arc (1/32 of it)
 EPS = 1e-6
@@ -77,6 +96,12 @@ class KnownFreeConfig:
         live=False,
         doc='fastest turn while unseen space lies within robot.limits.turn_drift (0: off)',
     )
+    turn_unseen_cap: bool = param(
+        False,
+        live=False,
+        doc='a turn whose sweep enters unseen space goes at unseen_speed at its fastest point'
+        ' (turn_drift_rate at most), not refused',
+    )
     max_age_sec: float = param(
         0.5,
         min=0.05,
@@ -122,7 +147,7 @@ def known_free_limit(
 def _turn_limit(wz: float, limits: Limits, space: UnseenSpace, config) -> float:
     """Return wz slowed so the swept body enters unseen space by turn_margin at most."""
     fp = space.footprint
-    points = space.beyond(config.turn_margin)
+    points = beyond_body(space, config.turn_margin)
     creeping = creeps(limits, wz)
     if fp.parts or creeping:  # a part off base_link, or a creeping body: every point along
         # the rays it may sweep (about the shifted centres the body leaves base_link)
@@ -134,15 +159,57 @@ def _turn_limit(wz: float, limits: Limits, space: UnseenSpace, config) -> float:
         room = rotation_room(fp, points, wz, drift, 0.0, centres, ahead)
         return stopping_yaw_rate(room, limits.max_yaw_accel, limits.reaction_time)
 
-    turn = settle_rate(allowed, wz, creeping)  # a slower turn creeps further per rad
+    turn, want = fastest_rate(allowed, wz, limits), abs(wz)  # a slower turn creeps further per rad
     rate = config.turn_drift_rate
-    if rate > 0.0 and limits.turn_drift > 0.0 and turn > rate:
+    slow = math.inf
+    if rate > 0.0 and limits.turn_drift > 0.0:
         # the body grown by its drift: a turn that drifts into unseen space goes at rate (its
         # creep at that rate; a creeping body turns no slower than MIN_TURN_RATE)
         slow = max(rate, MIN_TURN_RATE) if creeping else rate
         if slow < turn and allowed(turn, limits.turn_drift) < allowed(turn):
             turn = slow if allowed(slow) >= slow else 0.0
+    if config.turn_unseen_cap and turn < want:  # its sweep enters unseen space: capped
+        cap = min(unseen_turn_rate(fp, limits, wz, config.unseen_speed), slow, want)
+        turn = max(turn, cap)
     return math.copysign(turn, wz)
+
+
+def beyond_body(space: UnseenSpace, margin: float) -> np.ndarray:
+    """Return the nearest unseen point of every ray at least margin beyond the body and parts."""
+    # UnseenSpace.beyond() keeps margin from the footprint box alone: a point of it within
+    # margin of a part moves on along its ray until it is margin beyond the part too
+    points = space.beyond(margin)
+    boxes = space.footprint.boxes()
+    if not boxes:
+        return points
+    key = ('beyond_body', round(margin, 4))
+    if key not in space.cache:
+        c, s = np.cos(space.angles), np.sin(space.angles)
+        r = np.hypot(points[:, 0], points[:, 1])
+        for _ in boxes:  # moved past one part into another: again
+            before = r
+            for centre, box in boxes:
+                t_in, t_out = _ray_box(c, s, centre, box.front + margin, box.half_width + margin)
+                r = np.where((t_in <= r) & (r < t_out), t_out, r)
+            if np.array_equal(r, before):
+                break
+        space.cache[key] = np.column_stack((r * c, r * s))
+    return space.cache[key]
+
+
+def _ray_box(c, s, centre: np.ndarray, half_x: float, half_y: float):
+    """Return where the rays (c, s) from base_link enter and leave the box (inf: never)."""
+    half = np.array([half_x, half_y])
+    lo, hi = centre - half, centre + half
+    t_in, t_out = np.full(len(c), -math.inf), np.full(len(c), math.inf)
+    for d, a, b in ((c, lo[0], hi[0]), (s, lo[1], hi[1])):
+        with np.errstate(divide='ignore', invalid='ignore'):
+            t1, t2 = a / d, b / d
+        across = np.abs(d) < 1e-12  # parallel to the slab: inside it or never
+        miss = np.where((a <= 0.0) & (b >= 0.0), -math.inf, math.inf)
+        t_in = np.maximum(t_in, np.where(across, miss, np.minimum(t1, t2)))
+        t_out = np.minimum(t_out, np.where(across, math.inf, np.maximum(t1, t2)))
+    return t_in, t_out
 
 
 def _arc_limit(cmd: Twist, limits: Limits, space: UnseenSpace, config) -> Twist:
