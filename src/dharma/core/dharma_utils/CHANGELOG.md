@@ -7,15 +7,22 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
-- `robot.limits.turn_forward_left`, `turn_forward_right` (m/s) and `turn_settle_time` (s), 0 by
-  default, and `Limits.turn_forward(direction)`: the forward creep of a body turning in place.
-  `rotation_room(..., offset, ahead)` turns the body and its parts about a centre `offset` to the
-  turn side and grows them `ahead`; `turn_creep(limits, direction, rate)` gives both
-  (`v / max(|rate|, MIN_TURN_RATE)` and `v * turn_settle_time`), `turn_room(...)` applies the
-  profile (drift, front gap, creep). Without creep the turn room is exactly what it was. The
-  known-free turn check sweeps the shifted centre too.
-  `backup_for_turn(...)`: the shortest straight back-up after which a turn has room (obstacles
-  with the yaw margin, unseen space, the free distance behind), inf when none.
+- `robot.limits.turn_forward_left`, `turn_forward_right`, `turn_lateral_left`,
+  `turn_lateral_right` (m/s) and `turn_settle_time` (s), 0 by default, and
+  `Limits.turn_creep(direction)`: the creep of a body turning in place. The shorter docs of
+  `turn_drift` and `turn_front_clearance` say the same. `rotation_room(..., centres, ahead)`
+  turns the body and its parts about each centre and keeps the least room, grown `ahead`. New
+  `dharma_utils.safety.turn`: `turn_creep(limits, direction, rate)` gives centres sampled from
+  `base_link` to the full one, the creep over `max(|rate|, MIN_TURN_RATE)` (a turn that creeps
+  less sweeps other space: one centre let a simulated turn 0.23 m into a leg), and the creep
+  after the turn (`turn_settle_time`); `turn_room(...)` applies the profile (drift, front gap,
+  creep); `turn_rate(...)` is the turn-rate cut of the guard and the mux: a creeping body needs
+  room at `MIN_TURN_RATE` (else 0) and a cut is checked again at its own rate until it holds;
+  `turn_fits(...)` plans a turn at `MIN_TURN_RATE` with the room to stop from it;
+  `backup_for_turn(...)` is the shortest straight back-up after which a turn fits (obstacles
+  with the yaw margin, unseen space, the free distance behind), inf when none. Without creep the
+  turn room is exactly what it was. The known-free turn check sweeps the centres too, at the
+  rate it caps to (`turn_drift_rate` included, never below `MIN_TURN_RATE` for a creeping body).
 - `robot.body.boxes` (`RobotProfile.body`, `robot.Body`): rigid parts beyond the footprint box
   (a LiDAR guard, a bumper, actuators), six values per part, x and y in base_link, z above the
   floor; empty by default. `Body.contains(xyz, base_height, margin)`, `Body.parts()`.

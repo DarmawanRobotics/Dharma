@@ -254,26 +254,42 @@ follower starts over on a new route from where the robot is.
   (`stuck: backed up 3 times, waiting for a clear way`); getting past that place counts the
   attempts anew.
 - <a id="make-room"></a>**Making room before a turn** (`make_room.*`, off by default). A legged
-  body may walk forward while it turns in place (`robot.limits.turn_forward_left` /
-  `turn_forward_right`, `turn_settle_time`): it turns about a centre beside it and every turn
-  check sweeps about that centre, so close to something ahead the guard refuses the turn. When
-  it refuses a turn in place the follower needs (onto the approach or joining yaw, onto the
-  route after a stop point, at a corner, onto a detour heading), or the emergency cone holds the
-  turn the robot was making, the robot backs up straight, keeping its heading, by the shortest
-  distance after which the modelled turn has room (`dharma_utils.safety.backup_for_turn`), plus
-  `make_room.margin` (0.05 m: the yaw ramps up from rest while the body already creeps), along
-  the driven trail when it ends at the robot. It backs at `make_room.speed` (0.15 m/s, never
-  above `backtrack.speed` nor `known_free.unseen_speed`), forward command zeroed, and only into
-  space known free: no obstacle within the braking sweep plus `safety.stop_margin` behind, no
-  direction without data, no unseen space with the known-free rule. With none it does not start
-  (`no room to turn -90 deg within 0.50 m back (0.10 m known free behind)` once `BLOCKED`), and
-  while it backs it waits whenever the space behind stops being known free. It ends when the
-  signed distance backed (odometry, forward coasting counts nothing) reaches the plan, or after
-  `make_room.timeout_sec` (8 s), never because the obstacle ahead is no longer seen (it may be in
-  the self-filter band); then the turn is checked again. At most `make_room.attempts` (2) at one
-  place, then the robot waits and backtrack takes over after `backtrack.after_sec`; a back-up
-  that reached its distance gives the turn its own `after_sec`. The trail is rewound, not
-  cleared; path shift goes on from where the robot is. Status (the phase stays):
+  body may walk on while it turns in place (`robot.limits.turn_forward_left` /
+  `turn_forward_right`, `turn_lateral_left` / `turn_lateral_right`, `turn_settle_time`): it
+  turns about a centre beside it, and since the real creep is anything from none to the
+  modelled one, every turn check takes the least room over centres sampled from `base_link` to
+  the full one (`dharma_utils.safety.turn_room`). Such a body turns no slower than
+  `MIN_TURN_RATE` (0.3 rad/s, the slowest measured): the guard and the mux refuse a turn that
+  has no room at that rate, and check a cut turn again at the rate it is cut to (a slower turn
+  creeps further per rad; `turn_rate`, the same in both). Detours and joins plan their turns at
+  that rate with the room to stop from it (`turn_fits`). So close to something ahead the guard
+  refuses the turn. When it refuses a turn in place the follower needs (onto the approach or
+  joining yaw, onto the route after a stop point, at a corner, onto a detour heading: a detour
+  run whose turn has no room yet is still planned, for this), the robot backs up straight,
+  keeping its heading, by the shortest distance after which the modelled turn fits
+  (`backup_for_turn`), plus `make_room.margin` (0.05 m: the yaw ramps up from rest while the
+  body already creeps), along the driven trail when it ends at the robot. It backs at
+  `make_room.speed` (0.15 m/s, never above `backtrack.speed` nor `known_free.unseen_speed`),
+  forward command zeroed, and only into space known free: no obstacle within the braking sweep
+  plus `safety.stop_margin` behind, no direction without data, no unseen space with the
+  known-free rule; with that rule on but `safety_unseen` missing or stale it neither starts nor
+  moves (`no room to turn: the known-free rule is inactive ...`). A turn refused because it
+  swings into a direction without data is not made room for (backing up does not open it).
+  With no room it does not start and says why once `BLOCKED`:
+  `no room to turn -90 deg within 0.50 m back (0.10 m known free behind)`; while it backs it
+  waits whenever the space behind stops being known free. It ends when the signed distance backed (forward coasting counts nothing)
+  reaches the plan, after `make_room.timeout_sec` (8 s), or when the pose jumps (relocalized),
+  never because the obstacle ahead is no longer seen (it may be in the self-filter band); then
+  the turn is checked again. At most `make_room.attempts` (2) until the robot gets 0.5 m from
+  where the last back-up ended on its own (or a backtrack ends), then it waits and backtrack
+  takes over after `backtrack.after_sec`; a back-up that reached its distance gives the turn its
+  own `after_sec`. A back-up along the trail rewinds it; a straight one drops the trail poses
+  left ahead of the robot, so a later backtrack never drives back toward what it backed away
+  from. Path shift (and a detour run) goes on from where the robot is; an approach keeps its
+  position reached until the turn ends, then drives back onto the position. An `EMERGENCY` holds
+  every motion unless `make_room.on_emergency` (off): then an emergency that comes within 0.5 s
+  of a turn in place (the creep of that turn carrying something into the cone) backs up for it.
+  Status (the phase stays):
   `making room to turn -90 deg: backing up 0.12 / 0.28 m (attempt 1/2)`, then
   `made room: backed up 0.28 m, turning (attempt 1/2)`. `make_room.max_distance` (0.5 m) bounds
   one back-up: a turn that needs more is left to backtrack.
@@ -447,7 +463,8 @@ once, with the topic; NaN (not measured) is unknown without a warning.
 timeout the pose is predicted forward with the odometry twist), `TF_CLOCK` (a pose from the
 future), `SCAN_STALE`, `SCAN_BLIND` (no sector has data, or the scan is not in `robot.frames.base`), `AVOIDANCE_STALE`, `EMERGENCY` (held for
 `safety.emergency_release_sec`; a following, path-shifting robot is only held forward, see
-`path_shift.emergency_slide`). Stop, shutdown and a failing control tick publish zero.
+`path_shift.emergency_slide`; with `make_room.on_emergency` one that comes just after a turn
+in place backs up for it, see [making room](#make-room)). Stop, shutdown and a failing control tick publish zero.
 
 All state-changing callbacks and the control loop share one mutually exclusive callback group
 and a lock; service calls to hooks are asynchronous. The inputs of the follower, the docking node
@@ -767,6 +784,7 @@ nodes with the configurations they declare (entry point `dharma.console`).
 | `backtrack.look_ahead`, `backtrack.slow_distance`, `backtrack.rear_hold_sec` | 0.3, 0.3, 3.0      | m followed behind, m slower at the end, s rear held: the back-up ends                                   |
 | `make_room.enabled`, `make_room.max_distance`, `make_room.margin`            | false, 0.5, 0.05   | [back up before a turn](#make-room) the body has no room for; m at most; m beyond the shortest          |
 | `make_room.speed`, `make_room.attempts`, `make_room.timeout_sec`             | 0.15, 2, 8         | m/s (<= `backtrack.speed`, `known_free.unseen_speed`), back-ups at one place, s for one                 |
+| `make_room.on_emergency`                                                     | false              | an `EMERGENCY` within 0.5 s of a turn in place backs up for it (off: it holds every motion)             |
 | `control_node`                                                               | `control_mux_node` | mux whose field the guard is checked against ("": off)                                                  |
 | `approach.radius`, `approach.position_tolerance`                             | 0.5, 0.05          | m                                                                                                       |
 | `join.max_distance`                                                          | 3.0                | m (0: never join)                                                                                       |
