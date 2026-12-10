@@ -7,6 +7,10 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- `field.pivot_min_rate` on `control_mux_node` (0: off): an operator's slow turn in place
+  (REMOTE) goes at least at this rate, so a legged robot that creeps while turning stays in
+  place instead of walking a circle; the protective field and the known-free rule check the
+  faster turn and may still slow or stop it. AUTO is untouched.
 - Known-free rule for robots with space no sensor sees (a LiDAR only at the front and the rear
   leaves a slab beside the body that the safety scan reads as free). Off by default
   (`known_free.enabled` on `control_mux_node` and `path_follower_node`): with it on, both read

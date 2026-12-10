@@ -43,6 +43,7 @@ Parameter & Default & Unit & Range & Description \\
 \code{field.min_gap}$^\dagger$ & 0 & m & 0..1 & floor of margin, the REMOTE stop gap and lateral\_\allowbreak{}margin: smaller sizes, from the app too, are raised and warned (0: off) \\
 \code{field.min_yaw_gap}$^\dagger$ & 0 & rad & 0..1 & floor of yaw\_\allowbreak{}margin: a smaller one, from the app too, is raised and warned (0: off) \\
 \code{field.unseen_in_remote}$^\dagger$ & true &  &  & with known\_\allowbreak{}free.enabled and in\_\allowbreak{}remote, REMOTE keeps the known-free rule too \\
+\code{field.pivot_min_rate}$^\dagger$ & 0 & rad/\allowbreak{}s & 0..10 & REMOTE: a turn in place goes at least this fast (at most max\_\allowbreak{}wz), checked by the field as that turn (0: off) \\
 \multicolumn{5}{@{}l}{\textbf{control\_\allowbreak{}mux\_\allowbreak{}node}} \\
 \code{known_free.enabled}$^\dagger$ & false &  &  & limit every command to space observed now or seen free lately (safety\_\allowbreak{}unseen) \\
 \code{known_free.unseen_speed}$^\dagger$ & 0.3 & m/\allowbreak{}s & 0..1 & fastest translation whose braking sweep enters unseen space (ISO 3691-4: <= 0.3) \\

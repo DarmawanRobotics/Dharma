@@ -7,6 +7,14 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- `field.pivot_min_rate` (rad/s, 0: off): in REMOTE a turn in place (`|vx|` and `|vy|` up to
+  0.02 m/s, `|wz|` above 0.05 rad/s) slower than it goes at it, at most `max_wz`, the sign kept.
+  A legged robot that walks on while it turns walks a circle at a slow turn (the Lynx S10: about
+  0.4 m radius at 0.3 rad/s, under 0.1 m at 1.0 rad/s), which the field refused in any real
+  space, and an operator's app sends slow turns only. The rate is raised after the envelope and
+  before the health scale, the protective field and the known-free rule, which check the faster
+  turn and may still slow or stop it. Never raised: AUTO, a command that translates, a turn up to
+  0.05 rad/s, a zero (re-arming, the e-stop) and the release ramp's output.
 - The field's turn check sweeps the sampled turn centres of a body that creeps while it turns
   in place (`robot.limits.turn_forward_*`, `turn_lateral_*`, `turn_settle_time`; 0 by default:
   unchanged) with `dharma_utils.safety.turn_rate`, as the follower's guard does: a turn the
