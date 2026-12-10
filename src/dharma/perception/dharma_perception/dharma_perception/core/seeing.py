@@ -27,8 +27,9 @@ class Seeing:
         f = config.filter
         standing = max(f.height_min, f.near_height_min if f.floor_fit else 0.0) + HEIGHT_TOL
         self.grid = VisibilityGrid(
-            v.grid_size, v.resolution, v.memory_sec, v.memory_distance, v.heights, standing
-        )
+            v.grid_size, v.resolution, v.memory_sec, v.memory_distance, v.heights, standing,
+            v.hold_sec, v.clear_sec,
+        )  # fmt: skip
         self.timeline = Timeline(robot, config.memory.max_jump)
         self.body = f.body(robot.footprint)  # the banded footprint and the parts: the robot
         self.parts = robot.body.parts()[:, :4] + f.body_margin * np.array([-1.0, 1.0, -1.0, 1.0])
@@ -92,7 +93,9 @@ class Seeing:
             stamp, jumped = self.timeline.advance(odom, cloud.stamp)
             if jumped or gap:  # a replay, an odom jump, or no good cloud for memory_sec
                 self.grid.clear()
-            self.grid.update(odom, stamp, sees, confirmed.xy, confirmed.height)
+            # A cell on the robot or in its band is no observation (the filter drops what is
+            # there): an obstacle the robot comes up to stays until its cell is seen off it.
+            self.grid.update(odom, stamp, sees, confirmed.xy, confirmed.height, self.on_robot)
             remembered = self.grid.remembered(odom)
             remembered = remembered[~self.robot.footprint.contains(remembered)]  # driven over
 

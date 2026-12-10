@@ -82,6 +82,8 @@ Parameter & Default & Unit & Range & Description \\
 \code{visibility.seen_free_sec}$^\dagger$ & 1 & s & 0..10 & space observed this recently: known free \\
 \code{visibility.memory_sec}$^\dagger$ & 10 & s & 0..120 & an unseen obstacle is kept this long while the robot moves (0: no time limit) \\
 \code{visibility.memory_distance}$^\dagger$ & 5 & m & 0..100 & an unseen obstacle is forgotten after this travel (0: by time only) \\
+\code{visibility.hold_sec}$^\dagger$ & 0 & s & 0..10 & an obstacle stays this long after it was last seen, seen free or not (0: no hold) \\
+\code{visibility.clear_sec}$^\dagger$ & 0 & s & 0..10 & an obstacle clears once its cell is seen free this long without a break (0: at once) \\
 \code{visibility.min_head_points}$^\dagger$ & 100 &  & 0..1e+06 & fewer points in the part of its view no other head shares: dead, sees nothing \\
 \code{visibility.band_contact}$^\dagger$ & true &  &  & returns in the self-filter band: unseen at their range (possibly in contact) \\
 \code{preview.max_points}$^\dagger$ & 4000 &  & 0..100000 & points per cloud, spread evenly (0: header only) \\

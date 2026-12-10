@@ -81,6 +81,22 @@ class VisibilityConfig:
         live=False,
         doc='an unseen obstacle is forgotten after this travel (0: by time only)',
     )
+    hold_sec: float = param(
+        0.0,
+        min=0.0,
+        max=10.0,
+        unit='s',
+        live=False,
+        doc='an obstacle stays this long after it was last seen, seen free or not (0: no hold)',
+    )
+    clear_sec: float = param(
+        0.0,
+        min=0.0,
+        max=10.0,
+        unit='s',
+        live=False,
+        doc='an obstacle clears once its cell is seen free this long without a break (0: at once)',
+    )
     min_head_points: int = param(
         100,
         min=0,

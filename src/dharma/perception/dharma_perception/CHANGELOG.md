@@ -71,6 +71,13 @@ follow [SemVer](https://semver.org).
   real attitude: roll and pitch within 0.15 degrees of the accelerometer's gravity) the scans
   stay usable while FAST-LIO restarts or falls 0.5 s behind.
 
+- `visibility.hold_sec` and `visibility.clear_sec` (0 by default: cleared on the first free
+  observation, as before): an obstacle of the grid memory stays `hold_sec` after it was last
+  seen even where a head sees its cell free (a dark object, a missed ring, a skipped cloud), and
+  clears only once its cell is seen free for `clear_sec` without a break (seen occupied or
+  unseen starts over). A person who walks away clears within about the longer of the two.
+  Unseen cells keep `memory_sec` and `memory_distance`.
+
 ### Changed
 
 - `core/config.py` split: `DepthConfig` and `PreviewConfig` in `core/config_depth.py`,
@@ -117,6 +124,14 @@ follow [SemVer](https://semver.org).
   them, which read unseen 0.6 to 0.9 m behind the robot (170° to 180°); with 1° bins the dead
   Airy channels (73°, 77°, 81°, 85°) read unseen 0.7 to 0.8 m at 0°, ±10° and 180°, now 3 to 4 m.
   The shadows of the guards, the U bars and the hip actuators stay closed.
+
+- The grid memory forgot an obstacle the robot came up to as soon as its cell entered the
+  self-filter band (5 to 6 cm on the S10): the table counted a band
+  cell as observed while the filter drops what is there, so the obstacle left `safety_scan`
+  (trial 2026-12-10 02:04:58: a person in the front band, only `band_contact` capped the speed
+  at 0.3 m/s). A cell on the robot or in its band is no observation now and takes no obstacle:
+  the obstacle stays until its cell is seen off the band (or `memory_sec`, `memory_distance`),
+  and returns in the band (a guard leak, the legs) still never become obstacles.
 
 ### Fixed
 

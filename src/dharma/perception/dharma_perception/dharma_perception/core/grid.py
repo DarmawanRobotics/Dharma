@@ -25,6 +25,8 @@ class VisibilityGrid:
         memory_distance: float,
         heights: tuple[float, ...] = (0.15,),
         standing: float = 0.0,
+        hold_sec: float = 0.0,
+        clear_sec: float = 0.0,
     ):
         self.resolution = resolution
         self.n = max(2, math.ceil(size / resolution))
@@ -32,10 +34,13 @@ class VisibilityGrid:
         self.memory_distance = memory_distance  # 0: no travel limit
         self.heights = np.asarray(heights, dtype=float)
         self.standing = standing  # an obstacle seen this low reaches down to the floor
+        self.hold_sec = hold_sec  # an obstacle is kept this long after it was last seen
+        self.clear_sec = clear_sec  # and cleared once seen free this long without a break
         self.origin: np.ndarray | None = None  # odom xy of the corner of cell [0, 0]
         shape = (self.n, self.n)
         self.seen_at = np.full(shape, NEVER)
         self.obstacle_at = np.full(shape, NEVER)
+        self.free_since = np.full(shape, math.inf)  # observed without its obstacle since
         self.obstacle_odo = np.zeros(shape)  # travel when last seen
         self.obstacle_age = np.zeros(shape)  # moving time when last seen
         self.low = np.zeros(shape)  # height band of the obstacle seen in the cell
@@ -51,6 +56,7 @@ class VisibilityGrid:
         self.origin = self._pose = self._stamp = None
         self.seen_at.fill(NEVER)
         self.obstacle_at.fill(NEVER)
+        self.free_since.fill(math.inf)
         self._observed.fill(False)
 
     def update(
@@ -60,6 +66,7 @@ class VisibilityGrid:
         sees: Callable[[np.ndarray], np.ndarray],
         obstacles: np.ndarray,
         heights: np.ndarray | None = None,
+        body: Callable[[np.ndarray], np.ndarray] | None = None,
     ):
         """Record one cloud: sees(base xy) per height now; obstacles (base xy, height) kept."""
         self._advance(odom_base, stamp)
@@ -67,9 +74,13 @@ class VisibilityGrid:
         centres = odom_base.inverse().apply(self._centres())
         seen = np.asarray(sees(centres), dtype=bool).reshape(self.n * self.n, -1)
         seen = np.broadcast_to(seen, (len(seen), len(self.heights))).T.reshape(-1, self.n, self.n)
+        robot = None
+        if body is not None:  # the robot and its self-filter band: never an observation
+            robot = np.asarray(body(centres), dtype=bool).reshape(self.n, self.n)
+            seen = seen & ~robot
         self.seen_at[seen.all(axis=0)] = stamp  # every height seen: known free
-        self.obstacle_at[self._band_seen(seen)] = NEVER  # seen again: what is there comes below
-        self._insert(odom_base, stamp, obstacles, heights)
+        self._clear_seen(self._band_seen(seen), stamp)  # what is there now comes below
+        self._insert(odom_base, stamp, obstacles, heights, robot)
         self._observed = self._band_seen(seen)
         stale = self.obstacle_at > stamp + 1.0
         if self.memory_sec > 0.0:
@@ -79,8 +90,11 @@ class VisibilityGrid:
         self.obstacle_at[stale] = NEVER
 
     def remembered(self, odom_base: Pose2D) -> np.ndarray:
-        """Return the obstacles no head sees now: base_link xy of their point nearest the robot."""
-        kept = np.isfinite(self.obstacle_at) & ~self._observed
+        """Return the obstacles not seen now: base_link xy of their point nearest the robot."""
+        kept = ~self._observed
+        if self._stamp is not None:  # observed without them but held (hold_sec, clear_sec)
+            kept |= self.obstacle_at < self._stamp
+        kept &= np.isfinite(self.obstacle_at)
         if self.origin is None or not kept.any():
             return np.empty((0, 2))
         return odom_base.inverse().apply(self.point[kept])
@@ -114,13 +128,24 @@ class VisibilityGrid:
                 self.moving += dt
         self._pose, self._stamp = odom_base, stamp
 
+    def _clear_seen(self, observed: np.ndarray, stamp: float):
+        """Clear the obstacles of the observed cells: held hold_sec, then clear_sec free."""
+        self.free_since[~observed] = math.inf  # unseen: free no longer
+        self.free_since[observed & np.isinf(self.free_since)] = stamp
+        clear = observed
+        if self.hold_sec > 0.0:  # a missed return or a skipped cloud keeps it
+            clear = clear & (stamp - self.obstacle_at >= self.hold_sec)
+        if self.clear_sec > 0.0:
+            clear = clear & (stamp - self.free_since >= self.clear_sec)
+        self.obstacle_at[clear] = NEVER
+
     def _band_seen(self, seen: np.ndarray) -> np.ndarray:
         """Return the cells where a head sees a height within the band of their obstacle."""
         low = np.where(self.low <= self.standing, -math.inf, self.low)[None] - HEIGHT_TOL
         h = self.heights[:, None, None]
         return (seen & (h >= low) & (h <= self.high[None] + HEIGHT_TOL)).any(axis=0)
 
-    def _insert(self, odom_base: Pose2D, stamp: float, obstacles, heights):
+    def _insert(self, odom_base: Pose2D, stamp: float, obstacles, heights, robot=None):
         """Store the obstacles: per cell the band of heights and the point nearest the robot."""
         base = np.asarray(obstacles, dtype=float).reshape(-1, 2)
         z = np.full(len(base), math.inf) if heights is None else np.asarray(heights, dtype=float)
@@ -129,6 +154,8 @@ class VisibilityGrid:
         idx = np.floor((odom - self.origin) / self.resolution).astype(np.int64)
         col, row = idx[:, 0], idx[:, 1]
         inside = np.flatnonzero((col >= 0) & (col < self.n) & (row >= 0) & (row < self.n))
+        if robot is not None:  # a cell on the robot is never observed: it takes no obstacle
+            inside = inside[~robot[row[inside], col[inside]]]
         if len(inside) == 0:
             return
         # Per cell, not per point (tens of thousands of wall points): one sort by cell, radix
@@ -152,6 +179,7 @@ class VisibilityGrid:
         self.high[rows, cols] = np.where(kept, np.maximum(self.high[rows, cols], high), high)
         self.point[rows, cols] = odom[order[first]]
         self.obstacle_at[rows, cols] = stamp
+        self.free_since[rows, cols] = math.inf  # seen occupied
         self.obstacle_odo[rows, cols] = self.travelled
         self.obstacle_age[rows, cols] = self.moving
 
@@ -171,7 +199,11 @@ class VisibilityGrid:
         shift = (target - np.round(self.origin / self.resolution)).astype(int)
         if np.all(np.abs(shift) <= self.n // 4):
             return
-        for grid, empty in ((self.seen_at, NEVER), (self.obstacle_at, NEVER)):
+        for grid, empty in (
+            (self.seen_at, NEVER),
+            (self.obstacle_at, NEVER),
+            (self.free_since, math.inf),
+        ):
             grid[:] = _shifted(grid, shift, empty)
         for grid in (self.obstacle_odo, self.obstacle_age, self.low, self.high):
             grid[:] = _shifted(grid, shift, 0.0)

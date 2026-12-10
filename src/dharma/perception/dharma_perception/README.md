@@ -296,7 +296,15 @@ keeps the band of heights its points had (from the floor when its lowest point i
 band bottom) and its point nearest the robot, which is what joins `safety_scan` and
 `sector_scan` (k = 1) while no head sees the cell. It is cleared when a live head sees the cell
 at a height inside that band: a person who walks away from a cell seen only at 0.4 m is gone
-at once, a 15 cm box seen over at 0.4 m is kept. It decays after `visibility.memory_sec` of
+at once, a 15 cm box seen over at 0.4 m is kept. With `visibility.hold_sec` an obstacle stays
+that long after it was last seen even where a head sees its cell free (a dark object, a missed
+ring, a skipped cloud), and with `visibility.clear_sec` its cell must be seen free that long
+without a break (seen occupied or unseen again starts over); both 0 (the default): cleared on
+the first free observation. A person who walks away clears within about the longer of the two,
+not `memory_sec`. A cell on the robot or in its self-filter band (the cells `safety_unseen`
+skips) is no observation, as the filter drops what is there, and takes no obstacle: an obstacle
+the robot comes up to stays until its cell is seen off the band, and band returns (a guard
+leak, a leg) never become one. It decays after `visibility.memory_sec` of
 time while the robot moves (standing still beside a wall keeps it; 0: no time limit) or
 `visibility.memory_distance` of travel (0: no travel limit). A BLOCKED cloud (blind, a TF
 hiccup) keeps the grid; it is cleared on a loss of continuity only: no odom pose (a cloud
@@ -439,6 +447,7 @@ parameters found in the files.
 | `visibility.grid_size` / `seen_free_sec`                                  | `3.0` / `1.0`                                 | edge of the odom grid (m); observed this recently: known free (s)                                                    |
 | `visibility.memory_sec` / `memory_distance`                               | `10.0` / `5.0`                                | an unseen obstacle is kept this long while moving (s; 0: no time limit) or this far of travel (m; 0: no limit)       |
 | `visibility.min_head_points` / `band_contact`                             | `100` / `true`                                | fewer points in the part of its view no other head shares: dead; band returns read unseen at their range             |
+| `visibility.hold_sec` / `clear_sec`                                       | `0.0` / `0.0`                                 | an obstacle stays this long after last seen; its cell must be seen free this long without a break to clear it (s)    |
 | `preview.max_points`                                                      | `4000`                                        | points of `perception/cloud_preview`, spread evenly (0: the header alone)                                            |
 | `publish_markers`                                                         | `true`                                        | `perception/obstacles`                                                                                               |
 
