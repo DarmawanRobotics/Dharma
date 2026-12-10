@@ -77,6 +77,13 @@ versions follow [SemVer](https://semver.org).
 - control_mux_node reads `perception/safety_scan` with `SENSOR_LATEST` (a queue of one, was
   five): after a busy moment the field is checked against the newest scan, not an older one.
 
+### Fixed
+
+- `field.steer_straight`: a steering command whose translation the field stopped went on as an
+  unchecked turn in place (a 0.3 m/s, 0.15 rad/s command in a 0.54 m aisle of the Lynx S10 Pro
+  turned at 0.15 rad/s where a turn in place is refused). Its turn is now checked as a turn in
+  place; a steering command that still moves is checked along its arc only, as before.
+
 ## [0.4.0] - 2026-12-08
 
 ### Changed

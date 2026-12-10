@@ -140,8 +140,9 @@ class ProtectiveField:
         cmd = slowed(cmd, static, self.footprint, self.config)
         gap = static_size(self.config.static_margin, margin)  # static: no person allowance
         vx, vy = self._translation(cmd, points, margin, creep, static, gap)
-        steering = self._steering(cmd)
-        # a steering command's turn is checked along its arc below, not as a turn in place
+        # a steering command's turn is checked along its arc below, not as a turn in place; one
+        # whose translation is stopped turns in place: its turn is checked as one
+        steering = self._steering(cmd) and math.hypot(vx, vy) >= self.config.min_speed
         turning = np.vstack((points, static)) if len(static) else points
         out = Command(vx, vy, cmd.wz if steering else self._rotation(cmd.wz, turning))
         lim = self.limits
