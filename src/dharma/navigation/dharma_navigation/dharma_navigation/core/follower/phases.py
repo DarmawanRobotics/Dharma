@@ -93,7 +93,7 @@ class Phases:
         """Guard the target; a held command still slides toward its offset, or goes on parallel."""
         scan = inputs.scan
         guarded = self.guard.scan_limit(target, scan, inputs.twist)
-        busy = self.detour.active or self.make_room.active
+        busy = self.detour.active or self.make_room.active or self.retreat.active
         if not guarded.stalled or self.phase is not S.FOLLOWING or busy:
             return guarded
         tracker = self.tracker

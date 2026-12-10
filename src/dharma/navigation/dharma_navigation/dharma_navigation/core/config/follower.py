@@ -12,6 +12,7 @@ from dharma_navigation.core.config.shift import (
     DetourConfig,
     MakeRoomConfig,
     PathShiftConfig,
+    RetreatConfig,
 )
 from dharma_navigation.core.controllers import CONTROLLERS
 from dharma_utils.config import nested, param
@@ -241,6 +242,7 @@ class FollowerConfig:
     detour: DetourConfig = nested(DetourConfig)
     backtrack: BacktrackConfig = nested(BacktrackConfig)
     make_room: MakeRoomConfig = nested(MakeRoomConfig)
+    retreat: RetreatConfig = nested(RetreatConfig)
     approach: ApproachConfig = nested(ApproachConfig)
     join: JoinConfig = nested(JoinConfig)
     hooks: HookConfig = nested(HookConfig)

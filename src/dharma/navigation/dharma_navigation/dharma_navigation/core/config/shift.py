@@ -1,4 +1,4 @@
-"""Configuration of getting past obstacles: path shift, detours, backing up and making room."""
+"""Configuration of getting past obstacles: path shift, detours, backing up, room, retreat."""
 
 from __future__ import annotations
 
@@ -147,6 +147,42 @@ class MakeRoomConfig:
     )
     pre_turn_min_deg: float = param(
         30.0, min=5.0, max=180.0, unit='deg', doc='a smaller turn in place never backs up first'
+    )
+
+
+@dataclass(frozen=True)
+class RetreatConfig:
+    """Backing away from what holds an EMERGENCY: straight or diagonally back, never turning."""
+
+    enabled: bool = param(
+        False, doc='an EMERGENCY held after_sec backs away from it (off: it holds every motion)'
+    )
+    after_sec: float = param(
+        1.0, min=0.2, max=30.0, unit='s', doc='seen in the emergency cone this long first'
+    )
+    speed: float = param(
+        0.15,
+        min=0.05,
+        max=0.3,
+        unit='m/s',
+        doc='retreat speed (never above backtrack.speed nor known_free.unseen_speed)',
+    )
+    distance: float = param(0.3, min=0.05, max=1.0, unit='m', doc='how far one retreat goes')
+    max_angle_deg: float = param(
+        60.0,
+        min=0.0,
+        max=75.0,
+        unit='deg',
+        doc='furthest from straight back, away from the obstacle (0: straight back only)',
+    )
+    attempts: int = param(
+        2,
+        min=1,
+        max=10,
+        doc='retreats at one place, then it holds (0.5 m on along the route: anew)',
+    )
+    timeout_sec: float = param(
+        6.0, min=1.0, max=60.0, unit='s', doc='a retreat that takes longer ends (an attempt)'
     )
 
 

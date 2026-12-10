@@ -58,6 +58,14 @@ versions follow [SemVer](https://semver.org).
   open space, or with something beside that backing up does not clear, it turns at once. Every
   `make_room.*` is live: `ros2 param set /path_follower_node make_room.enabled false` (or the
   robot's `~/.dharma/tuning.yaml`) switches it off, a back-up going on stops at once.
+- Retreating from an emergency (`retreat.*` on `path_follower_node`, off by default): an
+  `EMERGENCY` seen for `retreat.after_sec` (1 s) backs the robot `retreat.distance` (0.3 m)
+  away, translating only (no yaw), straight back or diagonally back up to
+  `retreat.max_angle_deg` (60) on the side away from the obstacle, never sideways or forward,
+  only into space known free for the whole distance; it ends on its distance, never because the
+  obstacle vanished, at most `retreat.attempts` (2) per place, then it holds. Live:
+  `ros2 param set /path_follower_node retreat.enabled false` stops one going on at once. The
+  control mux is unchanged: its field checks a retreat along its own sweep.
 - `holonomic.heading_follows_motion` (0 by default): the heading turns that share toward the
   motion while path shift slides past an obstacle, instead of crabbing.
 - `field.min_gap` (0: off): the floor of `field.margin`, `lateral_margin` and the REMOTE stop gap;

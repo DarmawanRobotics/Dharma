@@ -15,6 +15,7 @@ from dharma_navigation.core.follower.guard import MotionGuard
 from dharma_navigation.core.follower.make_room import MakeRoom, MakeRoomSteps
 from dharma_navigation.core.follower.pause import PauseReasons
 from dharma_navigation.core.follower.phases import Phases
+from dharma_navigation.core.follower.retreat import Retreat, RetreatSteps
 from dharma_navigation.core.follower.reverse import Reverse, ReverseSteps
 from dharma_navigation.core.follower.settings import Settings
 from dharma_navigation.core.follower.state import (
@@ -37,7 +38,9 @@ from dharma_utils.robot import RobotProfile
 S = FollowerState
 
 
-class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, MakeRoomSteps, Settings):
+class Follower(
+    Phases, ReverseSteps, DetourSteps, BacktrackSteps, MakeRoomSteps, RetreatSteps, Settings
+):
     """Follow a route: join it, follow it, stop at its stop points, reach its end."""
 
     def __init__(
@@ -67,6 +70,7 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, MakeRoomSteps,
         self.forward_held = False  # this tick: an emergency holds the forward motion only
         self.reverse, self.detour, self.block_note = Reverse(), Detour(), ''
         self.backtrack, self.make_room, self.turn_wanted = Backtrack(), MakeRoom(), None
+        self.retreat = Retreat()  # backing away from an EMERGENCY (retreat.*)
         self.message = 'no route: call navigation/set_path or navigation/load_path'
         self.events, self.debug, self.inspect = [], {}, None
 
@@ -112,6 +116,7 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, MakeRoomSteps,
         self.reverse.end()
         self.backtrack.reset()
         self.make_room.reset()
+        self.retreat.reset()
         self._finish(S.INACTIVE, message)
         self.zero_pending = False
         return self.shaper.stop()
@@ -165,7 +170,8 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, MakeRoomSteps,
         if problem is None:
             self._watch_stuck(inputs, check.pose)
         # avoidance holds neither a standing (dwelling) nor a backing-up robot
-        backing = self.reverse.active or self.backtrack.active or self.make_room.active
+        ups = (self.reverse, self.backtrack, self.make_room, self.retreat)
+        backing = any(up.active for up in ups)
         if problem is None and self.phase is not S.DWELLING and not backing:
             required = self.tracker.needs_avoidance
             problem = self.supervisor.avoidance(inputs, required)
@@ -173,9 +179,11 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, MakeRoomSteps,
                 problem, self.forward_held = None, True
             elif problem is Problem.EMERGENCY and self._room_on_emergency(inputs, check.pose):
                 problem = None  # backing up to make room for the turn it was making
+        if self._retreat_on_emergency(problem, inputs, check.pose):
+            problem = None  # backing away from what holds it (retreat.*, after make room)
         if problem is not None:
             counts = problem in (Problem.EMERGENCY, Problem.SCAN_BLIND)
-            message = f'{problem.name}: {problem.value}'
+            message = f'{problem.name}: {problem.value}{self.retreat.note}'
             return self._hold(None, message, counts, inputs.dt, check.pose)
         return self._move(inputs, check.pose)
 
@@ -186,8 +194,10 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, MakeRoomSteps,
             S.JOINING: self._joining,
             S.DWELLING: self._dwelling,
         }[self.phase]
-        making_room = self.make_room.active
-        target, message = (self._making_room if making_room else step)(inputs, pose)
+        making_room = self.make_room.active or self.retreat.active  # neither turns nor smooths
+        if making_room:
+            step = self._retreating if self.retreat.active else self._making_room
+        target, message = step(inputs, pose)
         if not self.active:
             self.zero_pending = False
             return self._decision(self.shaper.stop(), self.phase, message, pose)
@@ -261,6 +271,7 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, MakeRoomSteps,
         self.detour.end()
         self.backtrack.reset()
         self.make_room.reset()
+        self.retreat.reset()
         self.tracker.restart(s)
         self.stops.reset(s)
         self.inspection.cancel()

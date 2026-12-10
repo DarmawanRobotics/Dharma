@@ -47,6 +47,22 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
 - `make_room.enabled` switched off while a back-up goes on (a live parameter, e.g.
   `ros2 param set`) stops it at once: zero command, the back-up and its attempts forgotten,
   status `making room: switched off (make_room.enabled false), stopped`.
+- Retreating from an emergency (`retreat.*`, off by default): an `EMERGENCY` seen for
+  `retreat.after_sec` (1 s; the release hold does not count) backs the robot
+  `retreat.distance` (0.3 m) away from it at `retreat.speed` (0.15 m/s, never above
+  `backtrack.speed` nor `known_free.unseen_speed`), translating only (`wz` exactly 0: a turn of
+  a creeping body walks it forward): straight back or up to `retreat.max_angle_deg` (60 deg, at
+  most 75) to the side away from the nearest seen obstacle ahead (front-right: rear-left; dead
+  ahead: straight back or the freer diagonal), never sideways, forward or toward it; straight
+  back only without `vy`. Only into space known free for the whole distance (seen obstacles with
+  `safety.stop_margin` and the stopping distance, directions without data, unseen space, the
+  guard's pass margins), not at all without a fresh `safety_unseen` when the known-free rule
+  is on; checked every tick (it holds while the room is gone). Ends on the signed distance,
+  `retreat.timeout_sec`, a pose jump, an interruption or being switched off (live: zero at
+  once), never because the obstacle vanished; `retreat.attempts` (2) until the route progress
+  gets 0.5 m past where they started, then it holds. Never with another back-up;
+  `make_room.on_emergency` goes first. Status
+  `EMERGENCY: retreating 0.12 / 0.30 m rear-left 60 deg (attempt 1/2)`.
 - The guard, detours and rejoining check turns of a body that creeps while turning
   (`robot.limits.turn_forward_*`, `turn_lateral_*`) over its sampled turn centres: the guard
   with `turn_rate` (no slower than 0.3 rad/s, a cut checked at its own rate, as the mux),

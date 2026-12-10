@@ -339,6 +339,50 @@ follower starts over on a new route from where the robot is.
       make_room.enabled: false
   ```
 
+- <a id="retreat"></a>**Retreating from an emergency** (`retreat.*`, off by default). An
+  `EMERGENCY` (something in the emergency cone of `obstacle_avoidance_node`) holds every motion
+  of a robot that does not slide on one (`path_shift.emergency_slide` false, or not following
+  with path shift): a turn in place of a body that creeps forward
+  (`robot.limits.turn_forward_*`) would walk it into what is there. With `retreat.enabled`, an
+  emergency **seen** for `retreat.after_sec` (1 s; the release hold of
+  `safety.emergency_release_sec` does not count, so someone passing makes no motion) backs the
+  robot `retreat.distance` (0.3 m) away from it, **translating only**: `wz` is exactly 0 all
+  the way. The direction is straight back or up to `retreat.max_angle_deg` (60 deg, at most 75:
+  diagonally back, never sideways, never forward) to either side, away from the seen obstacle
+  ahead nearest the body: more than 0.1 m right of the centre line (front-right) it takes the
+  diagonal `max_angle_deg` to the left (rear-left), or without room there the direction with
+  room closest to it; dead ahead (or nothing seen ahead any more) straight back, or without room
+  there the closest diagonal with more room; never one that moves toward the obstacle. A robot
+  without `vy` backs straight only. Only into space known free for the whole distance, as
+  [making room](#make-room): the swept body and its parts (`robot.body.boxes`) keep
+  `safety.stop_margin` plus the stopping distance to seen obstacles, enter no direction without
+  data and no unseen space (known-free rule), and the guard (pass margins, a person walking in)
+  lets it go at 0.05 m/s or faster to its end; with the known-free rule on but `safety_unseen`
+  missing or stale it neither starts nor moves. Speed `retreat.speed` (0.15 m/s, never above
+  `backtrack.speed` nor `known_free.unseen_speed`), ramped along the direction (no axis faster
+  than `robot.limits.max_accel`) and ended with zero at once, so the direction never bends
+  toward sideways. Checked every tick: with the room gone (someone steps in behind) it holds
+  with zero until the room is back. It ends on the signed distance along its direction (forward
+  coasting counts against it), `retreat.timeout_sec` (6 s), a pose jump, an interruption (a
+  pause, a stale input) or being switched off, **never because the obstacle is no longer seen**;
+  then the route, making room, detours and backtrack go on as before, the emergency must be
+  seen `after_sec` again for another one. At most `retreat.attempts` (2) until the route
+  progress gets 0.5 m past where the first one started, then it holds and waits (someone
+  following the robot does not push it back for ever). Never while another back-up goes on:
+  `make_room.on_emergency` (the creep of a turn just made, at once) goes first. The control mux
+  needs no change: its field checks a translation along its own sweep, so what is ahead never
+  stops a retreat and something appearing behind does. Status
+  `EMERGENCY: obstacle in the emergency cone | retreat in 0.4 s`, then
+  `EMERGENCY: retreating 0.12 / 0.30 m rear-left 60 deg (attempt 1/2)`,
+  `EMERGENCY: retreated 0.30 m rear-left 60 deg (attempt 1/2)`; holding
+  `... | no retreat: nothing known free 0.30 m behind`, `... | retreated 2 times here, waiting`,
+  `... | waiting: the space rear-left 60 deg is not known free`. **Switching it off**: every
+  `retreat.*` is live; `ros2 param set /path_follower_node retreat.enabled false` (with the
+  robot's namespace when it has one) stops a retreat going on at once (zero command, status
+  `EMERGENCY: retreat switched off (retreat.enabled false), stopped`, its attempts forgotten)
+  and an emergency holds every motion again. To keep that across restarts put
+  `retreat.enabled: false` under `/**/path_follower_node` in `~/.dharma/tuning.yaml`, as for
+  [making room](#make-room-switch).
 - **Lanes** (path shift): bounded ahead on both sides (a narrow corridor, between a person and
   a wall), with less than `path_shift.centre_room` (0.25 m) beside the body, the robot drives
   in the middle of the lane, to the centimetre (the 10 cm offset steps and the switch margin
@@ -510,7 +554,8 @@ timeout the pose is predicted forward with the odometry twist), `TF_CLOCK` (a po
 future), `SCAN_STALE`, `SCAN_BLIND` (no sector has data, or the scan is not in `robot.frames.base`), `AVOIDANCE_STALE`, `EMERGENCY` (held for
 `safety.emergency_release_sec`; a following, path-shifting robot is only held forward, see
 `path_shift.emergency_slide`; with `make_room.on_emergency` one that comes just after a turn
-in place backs up for it, see [making room](#make-room)). Stop, shutdown and a failing control tick publish zero.
+in place backs up for it, see [making room](#make-room); with `retreat.enabled` one seen for
+`retreat.after_sec` backs away from it, see [retreating](#retreat)). Stop, shutdown and a failing control tick publish zero.
 
 All state-changing callbacks and the control loop share one mutually exclusive callback group
 and a lock; service calls to hooks are asynchronous. The inputs of the follower, the docking node
@@ -832,6 +877,9 @@ nodes with the configurations they declare (entry point `dharma.console`).
 | `make_room.speed`, `make_room.attempts`, `make_room.timeout_sec`             | 0.15, 2, 8         | m/s (<= `backtrack.speed`, `known_free.unseen_speed`), back-ups at one place, s for one                 |
 | `make_room.on_emergency`                                                     | false              | an `EMERGENCY` within 0.5 s of a turn in place backs up for it (off: it holds every motion)             |
 | `make_room.pre_turn_distance`, `pre_turn_near`, `pre_turn_min_deg`           | 0, 0.2, 30         | m [backed up first](#pre-turn) (0: off) with something within m of the body, before turns from deg      |
+| `retreat.enabled`, `retreat.after_sec`, `retreat.distance`                   | false, 1.0, 0.3    | [back away](#retreat) from an `EMERGENCY` seen s; m, translating only (`wz` 0)                          |
+| `retreat.speed`, `retreat.max_angle_deg`                                     | 0.15, 60           | m/s (<= `backtrack.speed`, `unseen_speed`); deg off straight back, away from it (max 75)                |
+| `retreat.attempts`, `retreat.timeout_sec`                                    | 2, 6               | retreats at one place (0.5 m on along the route: anew), s for one                                       |
 | `control_node`                                                               | `control_mux_node` | mux whose field the guard is checked against ("": off)                                                  |
 | `approach.radius`, `approach.position_tolerance`                             | 0.5, 0.05          | m                                                                                                       |
 | `join.max_distance`                                                          | 3.0                | m (0: never join)                                                                                       |

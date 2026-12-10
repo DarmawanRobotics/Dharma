@@ -224,14 +224,15 @@ class BacktrackSteps:
             if not bt.active:
                 bt.watch.reset()
             return
-        if not self.make_room.active:  # the trail keeps the way it came, not the back-up
+        backing = self.make_room.active or self.retreat.active
+        if not backing:  # the trail keeps the way it came, not the back-up
             bt.trail.add(pose)
         s = self.tracker.progress.s
         if bt.stuck_at is not None and s > bt.stuck_at + cfg.min_progress:
             bt.attempts, bt.stuck_at = 0, None  # got past where it was stuck
         stuck = bt.watch.update(s, inputs.dt, cfg.min_progress)
-        if not cfg.enabled or stuck < cfg.after_sec or self.make_room.active:
-            return  # making room counts as stuck: backtrack takes over once it ends
+        if not cfg.enabled or stuck < cfg.after_sec or backing:
+            return  # making room (a retreat) counts as stuck: backtrack takes over once it ends
         if bt.attempts >= cfg.max_attempts:
             self.block_note = f'stuck: backed up {bt.attempts} times, waiting for a clear way'
             return

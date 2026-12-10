@@ -18,6 +18,7 @@
 #   emergency that holds the forward motion only (path_shift.emergency_slide) likewise;
 # - make_room.enabled is live: switched off during a back-up, the back-up stops at once.
 # A turn the guard lets go may back up a little first too (make_room.pre_turn_*, pre_turn.py).
+# An EMERGENCY held long enough may back the robot away instead (retreat.*, retreat.py).
 
 from __future__ import annotations
 
@@ -250,6 +251,10 @@ class MakeRoomSteps(PreTurnSteps, RoomSpace):
         else:  # straight back: the trail still ends where it started (toward what is ahead)
             trail.drop_ahead(pose, room.done + SPACING_M + DONE_M)
         room.end(pose)
+        self._resume_here(pose)
+
+    def _resume_here(self, pose: Pose2D):
+        """After a back-up: a detour and path shift go on from where the robot is now."""
         if self.detour.active:  # the run goes on from here
             self.detour.start = self.detour.last = pose
         tracker = self.tracker
