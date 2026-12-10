@@ -7,7 +7,7 @@ import math
 import numpy as np
 import pytest
 
-from dharma_utils.robot import Footprint, Limits
+from dharma_utils.robot import Body, Footprint, Limits, RobotProfile
 from dharma_utils.safety import (
     KnownFreeConfig,
     UnseenFeed,
@@ -19,6 +19,8 @@ from dharma_utils.safety import (
 from dharma_utils.safety.known_free import Twist
 
 S10 = Footprint(front=0.42, rear=0.42, half_width=0.21)
+GUARD = Body(boxes=(0.44, 0.53, -0.07, 0.07, 0.30, 0.40))  # a LiDAR guard bar
+GUARDED = RobotProfile(footprint=S10, body=GUARD).footprint  # the parts come from robot.body
 LIMITS = Limits(max_decel=0.5, max_yaw_accel=0.5, reaction_time=0.5)
 CFG = KnownFreeConfig(enabled=True)
 N = 360
@@ -88,7 +90,7 @@ def test_an_invalid_scan_is_unseen_right_from_the_body():
 
 
 def test_unseen_points_start_beyond_the_body_and_its_parts():
-    guarded = Footprint(0.42, 0.42, 0.21, parts=(0.44, 0.53, -0.07, 0.07))
+    guarded = GUARDED
     space = UnseenSpace.of(guarded, -math.pi, INC, np.full(N, 0.05), RANGE_MAX)
     ahead = np.abs(space.angles) < 0.05
     assert space.starts[ahead].min() > 0.53
@@ -97,7 +99,7 @@ def test_unseen_points_start_beyond_the_body_and_its_parts():
 
 
 def test_parts_are_swept_and_turned_like_the_body():
-    guarded = Footprint(0.42, 0.42, 0.21, parts=(0.44, 0.53, -0.07, 0.07))
+    guarded = GUARDED
     pole = np.array([[0.70, 0.0]])
     assert swept_clearance(guarded, 1.0, 0.0, pole) == pytest.approx(0.17, abs=1e-6)
     assert swept_clearance(S10, 1.0, 0.0, pole) == pytest.approx(0.28, abs=1e-6)
@@ -106,9 +108,6 @@ def test_parts_are_swept_and_turned_like_the_body():
     assert 0.0 <= rotation_room(guarded, near, 1.0) < 0.2  # the guard swings into it
     assert rotation_room(guarded, near, -1.0) == pytest.approx(math.pi)  # away: not within 180
     assert guarded.reach_radius > S10.circumscribed_radius
-    assert Footprint(parts=(0.1, 0.0, 0.0, 0.1)).validate()
-    assert Footprint(parts=(0.1, 0.2, 0.0)).validate()
-    assert not guarded.validate()
 
 
 def test_turn_drift_rate_caps_a_turn_that_drifts_into_unseen_space():

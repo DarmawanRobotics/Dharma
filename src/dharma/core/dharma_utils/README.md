@@ -114,10 +114,14 @@ sensor sections it is given (every node receives the robot file).
 
 `robot.body.boxes` describes rigid parts outside or above the footprint box (a LiDAR guard, a
 bumper, a mast, an actuator beside a sensor), six floats per part: `x_min x_max y_min y_max`
-in base_link and `z_min z_max` above the floor when standing. dharma_perception masks them in
-its self filter and treats them as occluders of its visibility model;
-`RobotProfile.reach` is `robot.footprint` grown to hold every part, the collision box a
-protective field or guard should use so that it reaches the tip of a guard bar.
+in base_link and `z_min z_max` above the floor when standing. It is the one description of these
+parts. dharma_perception masks them in its self filter and treats them as occluders of its
+visibility model. `RobotProfile` hands its footprint their floor plane (`Footprint.parts`, four
+values per part, set from the body and not a parameter), so every motion check keeps them clear
+like the body (`Footprint.boxes()`, `Footprint.reach_radius`, the sweeps, turns and the
+known-free rule of `dharma_utils.safety`). `RobotProfile.reach` is `robot.footprint` grown to
+hold every part, the collision box a protective field or guard should use so that it reaches
+the tip of a guard bar.
 
 ```yaml
 robot:

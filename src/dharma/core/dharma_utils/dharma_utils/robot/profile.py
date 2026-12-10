@@ -8,7 +8,7 @@ import re
 
 import numpy as np
 
-from dharma_utils.config import entries, nested, param
+from dharma_utils.config import derived, entries, nested, param
 from dharma_utils.robot.body import Body
 
 KINEMATICS = ('omni', 'diff')
@@ -44,12 +44,9 @@ class Footprint:
     front: float = fixed(0.40, min=0.01, max=5.0, unit='m', doc='base_link to the front edge')
     rear: float = fixed(0.40, min=0.01, max=5.0, unit='m', doc='base_link to the rear edge')
     half_width: float = fixed(0.28, min=0.01, max=5.0, unit='m', doc='half of the body width')
-    parts: tuple[float, ...] = fixed(
-        (),
-        unit='m',
-        doc='boxes beyond the rectangle (sensor guards), x_min x_max y_min y_max each, base_link;'
-        ' every motion check keeps them clear too',
-    )
+    # the parts of robot.body in xy (x_min x_max y_min y_max each, base_link), set by
+    # RobotProfile: every motion check keeps them clear too
+    parts: tuple[float, ...] = derived(())
 
     @property
     def inscribed_radius(self) -> float:
@@ -77,14 +74,6 @@ class Footprint:
             math.hypot(abs(c[0]) + b.front, abs(c[1]) + b.half_width) for c, b in self.boxes()
         ]
         return max([self.circumscribed_radius, *radii])
-
-    def validate(self) -> list[str]:
-        """Return problems of the parts: groups of four, each box with a positive size."""
-        v = self.parts
-        if len(v) % 4:
-            return [f'parts: {len(v)} values, four per box (x_min x_max y_min y_max)']
-        bad = [i // 4 for i in range(0, len(v), 4) if v[i] >= v[i + 1] or v[i + 2] >= v[i + 3]]
-        return [f'parts: box {i} needs x_min < x_max and y_min < y_max' for i in bad]
 
     def corners(self) -> np.ndarray:
         """Return the four corners (front-left first, counter-clockwise)."""
@@ -243,6 +232,12 @@ class RobotProfile:
     sensors: SensorNames = nested(SensorNames)
     odometry: OdometrySource = nested(OdometrySource)
     driver: Driver = nested(Driver)
+
+    def __post_init__(self):
+        # robot.body is the one description of the parts: the motion checks read them in xy
+        parts = self.body.xy()
+        if self.footprint.parts != parts:
+            object.__setattr__(self, 'footprint', replace(self.footprint, parts=parts))
 
     @property
     def given(self) -> frozenset[str] | None:

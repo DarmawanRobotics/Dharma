@@ -25,10 +25,11 @@ versions follow [SemVer](https://semver.org).
   a stop); an invalid one counts as unseen everywhere, a WARN too. For `health/status` a profile
   adds `perception/safety_unseen` to the health monitor's `sensors.topics`. REMOTE keeps the
   rule with `field.unseen_in_remote` (default true).
-- `robot.footprint.parts`: boxes beyond the footprint rectangle (a LiDAR guard bar, a bumper),
-  kept clear by every motion check like the body (swept path, turning room, braking arcs and
+- The parts of `robot.body.boxes` beyond the footprint rectangle (a LiDAR guard bar, a bumper)
+  are kept clear by every motion check like the body (swept path, turning room, braking arcs and
   curved commands of the field, the known-free rule), so the protective field reaches the tip of
-  a guard bar.
+  a guard bar. `robot.body.boxes` is their one description: the motion checks read their floor
+  plane, perception the whole box.
 - `robot.limits.turn_drift` and `robot.limits.turn_front_clearance` (0 by default): every turn
   check (motion guard, mux field, detour, rejoin) keeps the footprint grown by the drift a legged
   robot wanders while turning in place, and a gap ahead of the front edge.

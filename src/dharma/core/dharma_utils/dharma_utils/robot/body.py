@@ -1,4 +1,4 @@
-"""Body parts beyond the footprint box: boxes that are the robot (self filter, occluder, reach)."""
+"""Parts beyond the footprint box: the robot to the self filter, occluders and motion checks."""
 
 from __future__ import annotations
 
@@ -25,6 +25,12 @@ class Body:
     def parts(self) -> np.ndarray:
         """Return the parts as (N, 6) rows x_min, x_max, y_min, y_max, z_min, z_max."""
         return np.asarray(self.boxes, dtype=float).reshape(-1, BOX_VALUES)
+
+    def xy(self) -> tuple[float, ...]:
+        """Return the parts in the floor plane, x_min x_max y_min y_max each (malformed: ())."""
+        if len(self.boxes) % BOX_VALUES:
+            return ()
+        return tuple(float(v) for v in self.parts()[:, :4].ravel())
 
     def contains(self, xyz: np.ndarray, base_height: float, margin: float = 0.0) -> np.ndarray:
         """Return True for (N, 3) base_link points inside a part grown by margin."""

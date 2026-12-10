@@ -12,7 +12,7 @@ from dharma_control.core.config import FieldConfig, MuxConfig
 from dharma_control.core.field import FieldState, ProtectiveField
 from dharma_control.core.gate import Gate
 from dharma_control.core.scan import ScanData, ScanState, ScanView
-from dharma_utils.robot import Footprint, Limits, RobotProfile
+from dharma_utils.robot import Body, Footprint, Limits, RobotProfile
 from dharma_utils.safety import KnownFreeConfig, UnseenSpace
 
 ROBOT = RobotProfile(
@@ -118,7 +118,8 @@ def test_sizes_below_min_gap_are_raised_and_reported():
 
 def test_a_curved_command_keeps_the_guard_bar_clear():
     guarded = RobotProfile(
-        footprint=Footprint(0.42, 0.42, 0.21, parts=(0.44, 0.53, -0.07, 0.07)),
+        footprint=Footprint(0.42, 0.42, 0.21),
+        body=Body(boxes=(0.44, 0.53, -0.07, 0.07, 0.30, 0.40)),  # a LiDAR guard bar
         limits=Limits(max_decel=0.5, max_yaw_accel=0.5, reaction_time=0.5),
     )
     pole = np.array([[0.75, 0.30]])  # beside the lane straight on, on the guard bar's arc

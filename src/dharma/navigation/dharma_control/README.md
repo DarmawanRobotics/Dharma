@@ -185,7 +185,7 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   (`field.human_speed`, `known_free.margin`); a translation whose braking sweep still enters
   unseen space is capped at `known_free.unseen_speed` (ISO 3691-4:2023 4.8.2.1 e) i): at most
   0.3 m/s in a direction where detection cannot stop the robot before contact; 0 refuses it);
-  a turn is slowed so the swept body (its `robot.footprint.parts` too) enters unseen space by at
+  a turn is slowed so the swept body (its `robot.body.boxes` parts too) enters unseen space by at
   most `known_free.turn_margin` (a 10° turn of an 0.84 m body sweeps about 4 cm beside it), and
   a moving turn so its braking arc keeps to that. A legged body also wanders while it turns in
   place (`robot.limits.turn_drift`, 0.11-0.22 m on the S10): with `known_free.turn_drift_rate`
@@ -245,7 +245,7 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   says what the field did, the levels where the obstacles are.
   `settings` holds the sizes the field uses now: `margin`, `remote_margin`, `lateral_margin`,
   `yaw_margin` (m, rad) and `in_remote`, and `raised` while a floor raised one of them. Curved
-  commands are checked for the body and every `robot.footprint.parts` box (sensor guards).
+  commands are checked for the body and every part of `robot.body.boxes` (sensor guards).
 - **Sizes while running.** `field.margin`, `field.remote_margin`, `field.lateral_margin` and
   `field.yaw_margin` can be changed while the mux runs (`ros2 param set`, or the app through
   dharma_bridge's `field_size`); the next command uses them, each change is logged at WARN with

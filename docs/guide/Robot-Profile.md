@@ -68,9 +68,12 @@ measured robot file. The other fields (`name`, `kinematics`, `frames`, the drive
 and the odometry source) are not required: a missing one takes its default.
 `robot.body.boxes` (optional, empty) lists rigid parts beyond the footprint box, such as a LiDAR
 guard or a bumper: six floats per part, `x_min x_max y_min y_max` in base_link and
-`z_min z_max` above the floor. lidar_sector_node masks them as the robot and lets them occlude
-its visibility model; `RobotProfile.reach` (the footprint grown to hold every part) is the
-collision box that reaches the tip of such a guard.
+`z_min z_max` above the floor. It is the one description of these parts. lidar_sector_node masks
+them as the robot and lets them occlude its visibility model. Every motion check keeps their
+floor plane (`x_min x_max y_min y_max`) clear like the body: the swept path of the motion guard
+and the protective field, the turning room, the braking arcs, the known-free rule. So the field
+reaches the tip of a guard bar instead of the edge of the rectangle. `RobotProfile.reach` (the
+footprint grown to hold every part) is the collision box that reaches it too.
 
 Two optional limits (0 by default) widen what every turn keeps clear (the motion guard, the mux field,
 detours, rejoining): `robot.limits.turn_drift`, how far the body wanders while turning in place (a
@@ -91,13 +94,6 @@ measured coast at the speeds driven, and turn on the follower's `safety.check_me
 known-free rule on, add `perception/safety_unseen:5:0.5` to the health monitor's `sensors.topics`,
 so a missing or old `safety_unseen` is a WARN on `health/status` (the app), not only on
 `diagnostics`.
-
-`robot.footprint.parts` (empty by default) adds boxes beyond the rectangle that the robot carries
-(a LiDAR guard bar in front of the body, a bumper): four values per box, `x_min x_max y_min y_max`
-in `base_link`. Every motion check keeps them clear like the body (the swept path of the motion
-guard and the protective field, the turning room, the braking arcs, the known-free rule), so the
-field reaches the tip of a guard bar instead of the edge of the rectangle. Perception's self
-filter is configured on its own (its boxes also hide the parts from the LiDAR).
 
 ## What is derived from it
 

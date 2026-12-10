@@ -13,7 +13,12 @@ versions follow [SemVer](https://semver.org).
   dharma_perception masks them in the self filter and treats them as occluders;
   `RobotProfile.reach` is the footprint grown to hold every part, the collision box for the
   protective field and the guard. `Footprint.grown(front, rear, side)` and
-  `Footprint.enclosing(body)`.
+  `Footprint.enclosing(body)`. The motion checks keep every part clear too: `RobotProfile` hands
+  its footprint the parts in xy (`Footprint.parts`, four values per part, not a parameter;
+  `Body.xy()`), which `Footprint.boxes()`, `Footprint.reach_radius` and the `safety` sweeps,
+  turns and known-free rule read.
+- `config.derived(default)`: a configuration field no parameter sets (no entry, no docs); the
+  code fills it from other fields.
 
 - `io.SiteTag.name`: the operator's label, an optional `name` in `tags.json` (1-48 characters,
   no line break, no space at the ends); `label` is the name, else the frame. Read and written
