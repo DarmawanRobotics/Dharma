@@ -27,6 +27,8 @@ follow [SemVer](https://semver.org).
   the controller available, without them it is not offered and `controller: neupan` is refused
   with the reason. Released under Apache-2.0 as the rest of Dharma; NeuPAN is never copied
   into it (README, License).
+- It reports the heading error its yaw rate turns toward (`heading_error`), so the follower's
+  `turn.pivot_min_rate` raises its turn in place while the follower holds the translation.
 
 ## [0.4.0] - 2026-12-08
 

@@ -67,10 +67,10 @@ class Follower(
         self.stops: StopPoints | None = None
         self.state = self.phase = S.INACTIVE
         self.target, self.goal, self.timer, self.lap = 0, False, 0.0, 0
-        self.zero_pending = False
         self.forward_held = False  # this tick: an emergency holds the forward motion only
         self.reverse, self.detour, self.block_note = Reverse(), Detour(), ''
         self.backtrack, self.make_room, self.turn_wanted = Backtrack(), MakeRoom(), None
+        self.heading_error, self.zero_pending = None, False  # the tracker's heading error
         self.retreat = Retreat()  # backing away from an EMERGENCY (retreat.*)
         self.message = 'no route: call navigation/set_path or navigation/load_path'
         self.events, self.debug, self.inspect = [], {}, None
@@ -160,6 +160,7 @@ class Follower(
         """Run one control tick."""
         self.debug, self.inspect, self.forward_held, self.turn_wanted = {}, None, False, None
         inputs = inputs.static_rule(self.config.safety.static_enabled)
+        self.heading_error = None
         if not self.active:
             command = self.shaper.stop() if self.zero_pending else None
             self.zero_pending = False
@@ -203,17 +204,18 @@ class Follower(
         if not self.active:
             self.zero_pending = False
             return self._decision(self.shaper.stop(), self.phase, message, pose)
-        guarded = self._guard(target or Command(), inputs, pose)
+        target = self._pivot(target or Command())
+        guarded = self._guard(target, inputs, pose)
         if self.forward_held:
             guarded = self._hold_forward(guarded.command, inputs)
             message = (
                 f'{Problem.EMERGENCY.name}: {Problem.EMERGENCY.value}, forward held | {message}'
             )
-        if not making_room and self._watch_turn(target or Command(), guarded, inputs, pose):
+        if not making_room and self._watch_turn(target, guarded, inputs, pose):
             return self._decision(self.shaper.stop(), self.phase, self._room_message(), pose)
         smooth = self.phase is S.FOLLOWING and not making_room
         if self.retreat.active:  # cut along its own direction: no ramp per axis bends it
-            command = self._retreat_shape(target or Command(), guarded.command)
+            command = self._retreat_shape(target, guarded.command)
         else:
             command = self.shaper.shape(guarded.command, inputs.dt, smooth)
         if guarded.stalled:

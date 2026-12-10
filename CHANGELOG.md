@@ -55,6 +55,12 @@ versions follow [SemVer](https://semver.org).
   at the rate whose fastest swept point moves at `known_free.unseen_speed`
   (`known_free.turn_drift_rate` at most), as a translation is, not refused (the S10's standing
   unseen band beside the body refused every REMOTE pivot).
+- `turn.pivot_min_rate` on `path_follower_node` (0: off): in AUTO a turn in place (onto the
+  goal, stop or joining yaw, at a corner, onto a detour, the controller's own turn while held)
+  goes at least at this rate, so a legged robot that creeps while turning stays in place instead
+  of walking a circle, until a stopping profile (`robot.limits.max_yaw_accel`, `turn.coast`)
+  brakes it onto the heading without overshoot; the guard, the known-free rule and the mux field
+  check the faster turn and may still slow or stop it. Turns while driving are untouched.
 - Making room before a turn (`make_room.*` on `path_follower_node`, off by default): when the
   guard refuses a turn in place the follower needs (onto the approach yaw, the route heading,
   at a corner, onto a detour), the robot backs up straight, heading kept, by the shortest

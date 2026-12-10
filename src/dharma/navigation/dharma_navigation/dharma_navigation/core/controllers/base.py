@@ -104,6 +104,9 @@ class PathController(ABC):
         # follower measures off path and progress from it once the robot comes near it (at most
         # path_shift.max_lead ahead of the robot, as path shift's offset)
         self.lane = 0.0
+        # rad, +left: the heading error its last command turns toward (None: it does not say);
+        # the follower raises a turn in place toward it (turn.pivot_min_rate)
+        self.heading_error: float | None = None
 
     @classmethod
     def unavailable(cls) -> str | None:
@@ -115,6 +118,7 @@ class PathController(ABC):
         self.debug = {}
         self.planned = None
         self.lane = 0.0
+        self.heading_error = None
 
     def idle(self, seconds: float):
         """Ticks went by without it (a pause, a hold, another phase): seconds of them, > 0."""
@@ -123,6 +127,7 @@ class PathController(ABC):
 
     def update(self, request: TrackRequest) -> Command:
         """Return the command for this tick, avoidance biases applied."""
+        self.heading_error = None  # compute() of a controller that knows it sets it
         offset = request.bias.heading_offset
         if self.strafes or offset == 0.0:
             command = self.compute(request)
