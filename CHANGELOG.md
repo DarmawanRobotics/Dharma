@@ -37,6 +37,9 @@ versions follow [SemVer](https://semver.org).
   obstacle.
 - `path_shift.emergency_slide_speed` (0: any): the fastest slide while an emergency holds the
   forward motion.
+- Bringup margin checks: `safety.pass_margin` below `field.margin`, `field.margin` and
+  `robot.limits.turn_front_clearance` inside the LiDAR self-filter band; at launch they also run
+  with the robot's tuning file (`~/.dharma/tuning.yaml`), so a size the app shrank is warned.
 - The tags in view, by name, and tag localization on request. dharma_bridge's state carries
   `tags_seen`, the names of the site's tags the camera sees now (their detection at most 1 s
   old), for the app to label them by name only, never by id. The command `tag_localization

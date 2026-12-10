@@ -28,6 +28,10 @@ LANES = (
     ('path_follower_node', 'safety.lateral_margin'),
 )
 SHIFT, GUARD = ('path_follower_node', 'path_shift.clearance'), LANES[1]
+FIELD_MARGIN, PASS_MARGIN = (
+    ('control_mux_node', 'field.margin'),
+    ('path_follower_node', 'safety.pass_margin'),
+)
 
 
 def console_entries() -> list[dict]:
@@ -85,8 +89,10 @@ def restated(path: str, below=(), allowed=(), entries=None) -> list[str]:
     return found + [f'{e} is allowed to restate the default but no longer does' for e in stale]
 
 
-def margin_problems(files: list[str], entries=None) -> list[str]:
+def margin_problems(files: list[str], entries=None, robot: str = '') -> list[str]:
     """Return the lane margins of the files (merged, on the defaults) that do not hold."""
+    # files: the stack file and, at launch, the tuning file the app wrote (it may shrink them);
+    # robot: the robot file, for the gap a turn keeps ahead (robot.limits.turn_front_clearance)
     defaults = package_defaults([f for f in files if f], entries)
 
     def value(node: str, name: str):
@@ -101,6 +107,22 @@ def margin_problems(files: list[str], entries=None) -> list[str]:
                 f'{node} {name} {lane:g} m must be {SELF_FILTER_GAP:g} m beyond'
                 f' {SELF_MARGIN[0]} {SELF_MARGIN[1]} {band:g} m: a wall in the band is not seen'
             )
+    gaps = [(*FIELD_MARGIN, value(*FIELD_MARGIN))]
+    if robot:
+        front = turn_front_clearance(robot)
+        gaps += [('robot', 'limits.turn_front_clearance', front)] if front else []
+    for node, name, gap in gaps:
+        if band is not None and gap is not None and gap < band + SELF_FILTER_GAP - 1e-9:
+            problems.append(
+                f'{node} {name} {gap:g} m must be {SELF_FILTER_GAP:g} m beyond {SELF_MARGIN[1]}'
+                f' {band:g} m: an obstacle in the band ahead is not seen'
+            )
+    field, passing = value(*FIELD_MARGIN), value(*PASS_MARGIN)
+    if field is not None and passing is not None and passing < field - 1e-9:
+        problems.append(
+            f'{PASS_MARGIN[0]} {PASS_MARGIN[1]} {passing:g} m is below {FIELD_MARGIN[1]}'
+            f' {field:g} m: the mux stops passes the guard plans'
+        )
     shift, guard = value(*SHIFT), value(*GUARD)
     if shift is not None and guard is not None and shift < guard - 1e-9:
         problems.append(
@@ -108,6 +130,13 @@ def margin_problems(files: list[str], entries=None) -> list[str]:
             ' plans passes the guard refuses'
         )
     return problems
+
+
+def turn_front_clearance(robot: str) -> float:
+    """Return robot.limits.turn_front_clearance of a robot file (0: not set)."""
+    section = bringup.load_params(robot).get(bringup.WILDCARD, {}).get('ros__parameters', {})
+    value = dotted(section).get('robot.limits.turn_front_clearance', 0.0)
+    return float(value) if isinstance(value, (int, float)) else 0.0
 
 
 def retired_tag_keys(path: str) -> list[str]:
@@ -249,7 +278,7 @@ def _check(folder: str, strict: bool, allowed) -> list[str]:
         problems += [f'{name}: {key} is renamed' for key in old_docking_names(path)]
     if entries:
         problems += [
-            f'{STACK}: {p}' for p in margin_problems([folder_file(folder, STACK)], entries)
+            f'{STACK}: {p}' for p in margin_problems([folder_file(folder, STACK)], entries, robot)
         ]
     merged = bringup.merge_files(sim or [folder_file(folder, STACK)])
     problems += [

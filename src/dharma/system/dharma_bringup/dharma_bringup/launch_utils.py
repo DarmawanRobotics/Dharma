@@ -113,7 +113,7 @@ def resolve(arg, config: str, sim: bool = False, outputs=None, estimator=None):
         *(f'{n}: a parameter file replaces the value of the robot file' for n in derived),
         *(f'"/**" {n}: on Foxy a node section of the defaults wins'
           for n in bringup.shared_parameters(data)),
-        *tuned,
+        *tuned, *(f'margins: {m}' for m in robot_tuning.margins(tuning, files, robot_params, sim)),
     ]  # fmt: skip
     summary = (
         f'{config or "no config folder"}: robot {profile.name} ({profile.kinematics}), '

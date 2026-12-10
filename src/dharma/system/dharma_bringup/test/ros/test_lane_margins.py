@@ -82,3 +82,25 @@ def test_the_folder_check_reports_the_margins(tmp_path, stack_file):
         f'{folder}: stack.yaml: control_mux_node field.lateral_margin 0.05 m must be 0.01 m'
         ' beyond lidar_sector_node filter.self_margin 0.05 m: a wall in the band is not seen'
     ]
+
+
+def test_a_guard_pass_margin_below_the_field_margin_is_a_problem(stack_file):
+    path = stack_file({'path_follower_node': {'safety.pass_margin': 0.07},
+                       'control_mux_node': {'field.margin': 0.09}})  # fmt: skip
+    problems = check.margin_problems([path])
+    assert len(problems) == 1 and 'safety.pass_margin 0.07' in problems[0]
+
+
+def test_a_field_margin_or_turn_gap_inside_the_band_is_a_problem(stack_file, tmp_path):
+    lanes = {'field.lateral_margin': 0.12, 'field.margin': 0.09}
+    path = stack_file({'lidar_sector_node': {'filter.self_margin': 0.10},
+                       'control_mux_node': lanes,
+                       'path_follower_node': {'safety.lateral_margin': 0.12,
+                                              'path_shift.clearance': 0.12}})  # fmt: skip
+    problems = check.margin_problems([path])
+    assert len(problems) == 1 and 'field.margin 0.09' in problems[0]
+    robot = tmp_path / 'robot.yaml'
+    turn = {'robot': {'limits': {'turn_front_clearance': 0.08}}}
+    robot.write_text(yaml.safe_dump({'/**': {'ros__parameters': turn}}))
+    problems = check.margin_problems([path], robot=str(robot))
+    assert any('turn_front_clearance 0.08' in p for p in problems)
