@@ -17,11 +17,11 @@ from dharma_utils.safety import (
     UnseenSpace,
     brakes_into,
     known_free_limit,
-    rotation_room,
     separation_speed,
     stopping_distance,
     stopping_yaw_rate,
     swept_clearance,
+    turn_room,
 )
 
 STALL_SPEED = 0.03
@@ -145,9 +145,7 @@ class MotionGuard:
             vx, vy = vx * scale, vy * scale
         wz = command.wz
         if abs(wz) > 1e-6:
-            room = rotation_room(
-                fp, points, wz, limits.turn_drift, limits.turn_front_clearance
-            ) - math.radians(self.config.yaw_margin_deg)
+            room = turn_room(fp, points, wz, limits) - math.radians(self.config.yaw_margin_deg)
             allowed = stopping_yaw_rate(room, limits.max_yaw_accel, limits.reaction_time)
             wz = math.copysign(min(abs(wz), allowed), wz)
         stalled = speed > STALL_SPEED and math.hypot(vx, vy) < STALL_SPEED

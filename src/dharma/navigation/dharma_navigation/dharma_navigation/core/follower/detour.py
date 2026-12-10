@@ -14,7 +14,7 @@ from dharma_navigation.core.follower.guard import MotionGuard
 from dharma_navigation.core.follower.state import Inputs
 from dharma_navigation.core.shift.corridor import Corridor
 from dharma_utils.math import Pose2D, angle_diff, clamp_abs
-from dharma_utils.safety import protective_distance, rotation_room
+from dharma_utils.safety import protective_distance, turn_room
 
 TIE_M = 0.05  # runs this close in progress: the smaller turn wins
 NO_TURN = math.radians(2.0)  # a smaller turn needs no rotation room
@@ -141,7 +141,7 @@ class DetourPlanner:
         safety = self.guard.config
         heading = route_yaw + angle
         turn = angle_diff(heading, pose.yaw)
-        if not self._can_turn(points, turn):
+        if not self._can_turn(points, turn, config.max_yaw_rate):
             return None
         c, s_ = math.cos(turn), math.sin(turn)
         body, band = self.guard.free(1.0, 0.0, points @ np.array([[c, -s_], [s_, c]]))
@@ -160,13 +160,10 @@ class DetourPlanner:
             return None
         return DetourPlan(heading, length, progress, turn, angle)
 
-    def _can_turn(self, points: np.ndarray, turn: float) -> bool:
+    def _can_turn(self, points: np.ndarray, turn: float, rate: float) -> bool:
         if abs(turn) < NO_TURN or not len(points):
             return True
-        lim = self.guard.robot.limits
-        room = rotation_room(
-            self.footprint, points, turn, lim.turn_drift, lim.turn_front_clearance
-        )
+        room = turn_room(self.footprint, points, turn, self.guard.robot.limits, rate)
         return room - self.yaw_margin >= abs(turn)
 
     @staticmethod

@@ -10,7 +10,7 @@ import numpy as np
 from dharma_navigation.core.follower.guard import MotionGuard
 from dharma_navigation.core.path.route import Route
 from dharma_utils.math import Pose2D, angle_diff
-from dharma_utils.safety import rotation_room
+from dharma_utils.safety import MIN_TURN_RATE, turn_room
 
 TURN_YAW = math.radians(20.0)  # further off the point's heading: turn in place first (omni)
 
@@ -39,8 +39,11 @@ class Way:
 class JoinPlanner:
     """Choose the first route point the robot reaches on a clear straight way."""
 
-    def __init__(self, guard: MotionGuard, min_speed: float, yaw_margin: float, reach: float):
+    def __init__(
+        self, guard: MotionGuard, min_speed: float, yaw_margin: float, reach: float, rate=None
+    ):
         self.guard = guard
+        self.rate = rate  # rad/s the turns in place go at (the creep model), None: MIN_TURN_RATE
         self.footprint = guard.robot.footprint
         self.can_strafe = guard.robot.can_strafe
         self.min_speed = min_speed
@@ -95,9 +98,6 @@ class JoinPlanner:
     def _turn_room(self, points: np.ndarray, turn: float) -> bool:
         if abs(turn) < 1e-6:
             return True
-        lim = self.guard.robot.limits
-        room = rotation_room(
-            self.footprint, points, turn, lim.turn_drift, lim.turn_front_clearance
-        )
-        room -= self.yaw_margin
-        return room >= abs(turn)
+        rate = MIN_TURN_RATE if self.rate is None else self.rate
+        room = turn_room(self.footprint, points, turn, self.guard.robot.limits, rate)
+        return room - self.yaw_margin >= abs(turn)

@@ -136,6 +136,19 @@ class Limits:
         unit='m',
         doc='gap kept ahead of the front edge by every turn (the larger of it and turn_drift)',
     )
+    turn_forward_left: float = fixed(
+        0.0, min=0.0, max=0.5, unit='m/s', doc='forward creep while turning left in place'
+    )
+    turn_forward_right: float = fixed(
+        0.0, min=0.0, max=0.5, unit='m/s', doc='forward creep while turning right in place'
+    )
+    turn_settle_time: float = fixed(
+        0.0, min=0.0, max=3.0, unit='s', doc='the forward creep goes on this long after a turn'
+    )
+
+    def turn_forward(self, direction: float) -> float:
+        """Return the forward creep (m/s) of a turn in place toward sign(direction)."""
+        return self.turn_forward_left if direction >= 0.0 else self.turn_forward_right
 
 
 @dataclass(frozen=True)

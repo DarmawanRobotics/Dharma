@@ -15,6 +15,8 @@ from dharma_utils.safety.separation import person_share, protective_distance, se
 from dharma_utils.safety.stopping import stopping_distance, stopping_speed, stopping_yaw_rate
 from dharma_utils.safety.sweep import (
     ALLOWANCE_M,
+    MIN_TURN_RATE,
+    backup_for_turn,
     box_distance,
     entry_distances,
     grown,
@@ -22,12 +24,15 @@ from dharma_utils.safety.sweep import (
     rounded_entry_distances,
     swept_clearance,
     translation_clearance,
+    turn_creep,
+    turn_room,
 )
 from dharma_utils.safety.unseen import UnseenFeed, UnseenSpace
 
 __all__ = [
     'ALLOWANCE_M',
     'BLOCKED_RANGE',
+    'MIN_TURN_RATE',
     'TURN_MARGIN_M',
     'UNSEEN_STEP_M',
     'BlindConfig',
@@ -36,6 +41,7 @@ __all__ = [
     'UnseenFeed',
     'UnseenSpace',
     'arc_poses',
+    'backup_for_turn',
     'body_contains',
     'box_distance',
     'brakes_into',
@@ -53,5 +59,7 @@ __all__ = [
     'stopping_yaw_rate',
     'swept_clearance',
     'translation_clearance',
+    'turn_creep',
+    'turn_room',
     'unseen_points',
 ]

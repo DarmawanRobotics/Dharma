@@ -20,10 +20,10 @@ from dharma_utils.safety import (
     known_free_limit,
     person_share,
     protective_distance,
-    rotation_room,
     separation_speed,
     stopping_yaw_rate,
     swept_clearance,
+    turn_room,
 )
 
 EPS = 1e-6
@@ -204,9 +204,7 @@ class ProtectiveField:
         """Limit the yaw rate by the free turning angle of the footprint (finding C1)."""
         if abs(wz) <= EPS:
             return wz
-        lim = self.limits
-        room = rotation_room(self.footprint, points, wz, lim.turn_drift, lim.turn_front_clearance)
-        room -= self.config.yaw_margin
+        room = turn_room(self.footprint, points, wz, self.limits) - self.config.yaw_margin
         allowed = stopping_yaw_rate(room, self.limits.max_yaw_accel, self.limits.reaction_time)
         if allowed >= abs(wz):
             return wz

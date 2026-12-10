@@ -8,6 +8,8 @@
 # - rotation: the swept body (its parts too) may enter unseen space by turn_margin, no farther;
 #   a legged body also wanders limits.turn_drift while it turns in place: with unseen space
 #   within that of the body, turn_drift_rate caps the turn (the drift is slow, never a stop);
+#   a body that creeps forward while turning (limits.turn_forward_*) turns about its shifted
+#   centre and creeps on after the turn (sweep.turn_creep), as for obstacles;
 # - both at once: the turn is slowed until the braking arc keeps to that.
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ from dharma_utils.robot import Limits
 from dharma_utils.safety.blind import UNSEEN_STEP_M, body_contains, brakes_into
 from dharma_utils.safety.separation import separation_speed
 from dharma_utils.safety.stopping import stopping_yaw_rate
-from dharma_utils.safety.sweep import rotation_room
+from dharma_utils.safety.sweep import rotation_room, turn_creep
 from dharma_utils.safety.unseen import TOPIC, UnseenFeed, UnseenSpace
 
 __all__ = ['TOPIC', 'KnownFreeConfig', 'Twist', 'UnseenFeed', 'UnseenSpace', 'known_free_limit']
@@ -119,15 +121,17 @@ def _turn_limit(wz: float, limits: Limits, space: UnseenSpace, config) -> float:
     """Return wz slowed so the swept body enters unseen space by turn_margin at most."""
     fp = space.footprint
     points = space.beyond(config.turn_margin)
-    if fp.parts:  # a part off base_link: every point along the rays it may sweep
-        reach = space.points(fp.reach_radius + limits.turn_drift)
+    offset, ahead = turn_creep(limits, wz, abs(wz))
+    if fp.parts or offset > 0.0:  # a part off base_link, or a creeping body: every point
+        # along the rays it may sweep (about the shifted centre the body leaves base_link)
+        reach = space.points(fp.reach_radius + limits.turn_drift + 2.0 * offset + ahead)
         points = np.vstack((points, reach[~body_contains(fp, reach, config.turn_margin)]))
-    room = rotation_room(fp, points, wz)
+    room = rotation_room(fp, points, wz, 0.0, 0.0, offset, ahead)
     allowed = stopping_yaw_rate(room, limits.max_yaw_accel, limits.reaction_time)
     rate = config.turn_drift_rate
     if rate > 0.0 and limits.turn_drift > 0.0 and min(abs(wz), allowed) > rate:
         # the body grown by its drift: a turn that drifts into unseen space goes at rate
-        drift = rotation_room(fp, points, wz, limits.turn_drift)
+        drift = rotation_room(fp, points, wz, limits.turn_drift, 0.0, offset, ahead)
         if stopping_yaw_rate(drift, limits.max_yaw_accel, limits.reaction_time) < allowed:
             allowed = rate
     return math.copysign(min(abs(wz), allowed), wz)
