@@ -37,6 +37,7 @@ STILL_SPEED = 0.05  # m/s: a target this slow that turns is a turn in place
 MIN_TURN = math.radians(5.0)  # a smaller turn needs no room
 DONE_M = 0.01  # the back-up ends this close to its distance
 TRAIL_NEAR_M = 0.15  # the trail is the way back when it ends this close to the robot
+PLAN_PERIOD_SEC = 1.0  # a back-up not started is planned again this much later (CPU)
 
 
 @dataclass
@@ -52,6 +53,7 @@ class MakeRoom:
     attempts: int = 0
     at: float | None = None  # progress where the attempts started (past it: count anew)
     wanted: tuple[float, float] | None = None  # (rad, rad/s) of the last turn in place asked
+    next_plan: float = -math.inf  # no plan before this time (s)
 
     @property
     def active(self) -> bool:
@@ -67,12 +69,13 @@ class MakeRoom:
             self.at = s
 
     def end(self):
-        """Stop backing up (the attempts stay)."""
-        self.way = None
+        """Stop backing up (the attempts stay); the turn is checked again at once."""
+        self.way, self.next_plan = None, -math.inf
 
     def reset(self):
         """Forget everything (a new start, route or lap)."""
         self.way, self.attempts, self.at, self.wanted = None, 0, None, None
+        self.next_plan = -math.inf
 
 
 class MakeRoomSteps:
@@ -105,8 +108,11 @@ class MakeRoomSteps:
         if room.attempts >= cfg.attempts:
             self.block_note = f'no room to turn: made room {room.attempts} times, waiting'
             return False
-        way, _ = self._way_back(pose, cfg.max_distance)
-        unit = _direction(pose, way)
+        if inputs.now < room.next_plan:
+            return False
+        room.next_plan = inputs.now + PLAN_PERIOD_SEC  # until it starts: planned once a second
+        way, on_trail = self._way_back(pose, cfg.max_distance)
+        unit = _direction(pose, way)  # the back-up is planned straight along its chord
         scan, lim = inputs.scan, self.robot.limits
         rear = self._rear_room(scan, unit, self._room_speed())
         unseen = self._unseen_turn(scan, turn, rate, cfg.max_distance)
@@ -124,7 +130,8 @@ class MakeRoomSteps:
             )
             return False
         b = max(b, min(b + cfg.margin, rear, cfg.max_distance))  # model and ramp-up error
-        way, on_trail = self._way_back(pose, b)
+        trail = self.backtrack.trail
+        way = trail.way_back(pose, b) if on_trail else WayBack.straight(pose, b)
         room.begin(way, turn, on_trail, s)
         self.shaper.stop()  # no forward ramp left: the back-up starts from zero
         return True
