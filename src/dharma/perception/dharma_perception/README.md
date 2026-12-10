@@ -467,7 +467,10 @@ ahead and behind), and the known-free rule (dharma_control) refuses every turn i
 REMOTE and AUTO, anywhere: the swept corners enter that band at once.
 
 **`visibility.body_band`** (m; 0, the default: off) skips that band. Unseen space within this
-distance of the body reads known free: the body is the outline `safety_unseen` already leaves
+distance of the body, beside it (between its rear and front edges), reads known free; ahead of
+the nose and behind the tail it never does: someone standing right at the nose is inside the
+head's minimum range and hides everything behind them, and an S10 with the band all round
+walked into a person there (2026-12-11). The body is the outline `safety_unseen` already leaves
 out (`robot.footprint` grown by the self-filter bands, the `robot.body` parts grown by
 `filter.body_margin`), the distance is Euclidean (rounded corners). Unseen space beyond it is
 reported as before, from the band's edge where it reaches it (exactly, not at the next sample):
@@ -488,7 +491,8 @@ live, the robot's masks), the share of each ring around the banded body no head 
 
 Ahead and behind the heads see the floor again 0.04-0.14 m off the body (0.04 at 0° and 180°,
 up to 0.14 at ±20-30° and ±150-160°); beside the body and at the diagonals never, at any
-distance. `body_band: 0.12` is the smallest value that removes the band ahead and behind (left:
+distance. (Measured with the band all round, before it was limited to beside the body.)
+`body_band: 0.12` is the smallest value that removes the band ahead and behind (left:
 the edges of the diagonal wedges at +31-35° and ±146-150°, a mask gap at +164-168°), and with
 the S10's turn limits of today (creep 0.10/0.12 m/s at 0.3 rad/s or faster, 7-8 cm on after the
 turn, `turn_drift` 0.12 m) the replayed turns in place pass the known-free rule from 0.09 m on

@@ -188,6 +188,11 @@ follow [SemVer](https://semver.org).
 
 ### Fixed
 
+- `visibility.body_band` skips unseen space beside the body only, never ahead of the nose or
+  behind the tail: someone standing right at the nose is inside the front head's minimum range
+  and hides the space behind them, and the band read that space known free (an S10 walked into
+  a person standing at its nose).
+
 - `side_camera.*`: camera points join `perception/safety_moving` too, not only `safety_scan`. A
   point the moving scan lacked read as a static obstacle, so the protective field passed it at
   the static gaps and without the person allowance.

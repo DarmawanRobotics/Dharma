@@ -64,25 +64,30 @@ def test_unseen_space_out_of_the_band_stays_as_it_is():
     assert banded.max() == pytest.approx(1.0)
 
 
-def test_a_dead_head_leaves_its_side_unseen_past_the_band():
+def test_a_dead_head_leaves_its_side_unseen_from_the_body():
+    # behind is never banded: someone at the tail is inside the head's minimum range
     ahead_only = room()[room()[:, 0] > 0]
     result = ready(body_band=0.12).process(frame(ahead_only))
-    assert result.unseen[sector(180)] == pytest.approx(0.47 + 0.12, abs=1e-3)  # behind
+    today = ready().process(frame(ahead_only))
+    assert result.unseen[sector(180)] == pytest.approx(today.unseen[sector(180)])
     assert result.unseen[sector(0)] == pytest.approx(4.0)
 
 
-def test_unseen_from_the_body_reads_from_the_band_edge_all_round():
+def test_unseen_beside_the_body_reads_from_the_band_edge_never_ahead_or_behind():
     ranges = rays(0.12).ranges(never)
     bearings = LAYOUT.angle_min + (np.arange(72) + 0.5) * LAYOUT.increment
     # the nearest of each sector's three rays: the band edge, never a sample beyond it
-    for i in (sector(90), sector(-90), sector(180)):
+    for i in (sector(90), sector(-90)):
         edge = body_distance(
             np.array([[ranges[i] * math.cos(bearings[i]), ranges[i] * math.sin(bearings[i])]]),
             BODY,
             GUARD,
         )
         assert edge[0] == pytest.approx(0.12, abs=0.01)
-    assert ranges[sector(0)] == pytest.approx(0.55 + 0.12, abs=1e-3)  # the guard, then 12 cm
+    # ahead of the nose and behind the tail: no band, unseen space reads from the body as today
+    today = rays().ranges(never)
+    assert ranges[sector(0)] == pytest.approx(today[sector(0)])
+    assert ranges[sector(180)] == pytest.approx(today[sector(180)])
 
 
 def test_a_sample_seen_in_the_band_reports_the_next_one_as_today():

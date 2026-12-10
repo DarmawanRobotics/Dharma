@@ -5,6 +5,9 @@
 # close the low diagonals) would read unseen there for ever, and the known-free rule would
 # refuse every turn in place. Unseen space within body_band of the body is skipped instead
 # (known free), and the side cameras' obstacles fill it (side_camera.*, core.side_camera).
+# Beside the body only, between its rear and front edges: ahead and behind, someone right at
+# the nose is inside a head's minimum range and hides everything behind them, so the space
+# there that no head sees must stay unseen (an S10 walked into a person standing at its nose).
 
 from __future__ import annotations
 
@@ -32,9 +35,11 @@ def body_distance(xy: np.ndarray, body: Footprint, parts: np.ndarray) -> np.ndar
 def near_body(
     body: Footprint, parts: np.ndarray, band: float
 ) -> Callable[[np.ndarray], np.ndarray]:
-    """Return a test of (N, 2) base xy: True within band (m) of the body or a part."""
+    """Return a test of (N, 2) base xy: True within band (m) beside the body or a part."""
 
     def test(xy: np.ndarray) -> np.ndarray:
-        return body_distance(xy, body, parts) <= band
+        p = np.asarray(xy, dtype=float).reshape(-1, 2)
+        beside = (p[:, 0] >= -body.rear) & (p[:, 0] <= body.front)  # never ahead or behind
+        return beside & (body_distance(p, body, parts) <= band)
 
     return test
