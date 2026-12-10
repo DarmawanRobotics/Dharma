@@ -88,7 +88,8 @@ class NeuPANController(PathController):
         self.clock += max(request.dt, 0.0)
         route, s = request.route, request.s
         heading = route.chord_heading(s, min(s + cfg.heading_lookahead, route.length))
-        wz = self.clamp_wz(cfg.kp_yaw * wrap_angle(heading - pose.yaw))
+        error = self.heading_error = wrap_angle(heading - pose.yaw)  # turn.pivot_min_rate
+        wz = self.clamp_wz(cfg.kp_yaw * error)
         if request.speed <= 0.0:  # held by the follower: no translation, the plan kept
             return Command(0.0, 0.0, wz)
         if self.clock - self.solved_at >= cfg.solve_period - 1e-6:
