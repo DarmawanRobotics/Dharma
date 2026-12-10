@@ -66,6 +66,11 @@ placeholder outline as robot body, and the mux gates on that scan. The planner, 
 and the avoidance take the placeholder too. Start these nodes through the bringup, or give them a
 measured robot file. The other fields (`name`, `kinematics`, `frames`, the driver, the sensors
 and the odometry source) are not required: a missing one takes its default.
+`robot.body.boxes` (optional, empty) lists rigid parts beyond the footprint box, such as a LiDAR
+guard or a bumper: six floats per part, `x_min x_max y_min y_max` in base_link and
+`z_min z_max` above the floor. lidar_sector_node masks them as the robot and lets them occlude
+its visibility model; `RobotProfile.reach` (the footprint grown to hold every part) is the
+collision box that reaches the tip of such a guard.
 
 Two optional limits (0 by default) widen what every turn keeps clear (the motion guard, the mux field,
 detours, rejoining): `robot.limits.turn_drift`, how far the body wanders while turning in place (a

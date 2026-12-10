@@ -94,6 +94,7 @@ sensor sections it is given (every node receives the robot file).
 
 | Parameter                                                   | Default                      | Meaning                                                                   |
 | ----------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------- |
+| `robot.body.boxes`                                          | `[]`                         | parts beyond the footprint box, six values each (see below)               |
 | `robot.sensors.lidars`                                      | `[]`                         | LiDAR names, in order; the first is the default one                       |
 | `robot.sensors.imus`                                        | `[]`                         | IMU names                                                                 |
 | `robot.odometry.method`                                     | `""`                         | estimator preset the bringup starts; empty: none                          |
@@ -110,6 +111,19 @@ sensor sections it is given (every node receives the robot file).
 | `robot.driver.namespace`                                    | `robot`                      | namespace of the driver topics; may be empty                              |
 | `robot.driver.cmd_vel_topic`, `odom_topic`, `battery_topic` | `cmd_vel`, `odom`, `battery` | relative: under the namespace; `/x`: as written; empty: none              |
 | `robot.driver.cmd_vel_type`                                 | `twist`                      | `twist` or `twist_stamped`                                                |
+
+`robot.body.boxes` describes rigid parts outside or above the footprint box (a LiDAR guard, a
+bumper, a mast, an actuator beside a sensor), six floats per part: `x_min x_max y_min y_max`
+in base_link and `z_min z_max` above the floor when standing. dharma_perception masks them in
+its self filter and treats them as occluders of its visibility model;
+`RobotProfile.reach` is `robot.footprint` grown to hold every part, the collision box a
+protective field or guard should use so that it reaches the tip of a guard bar.
+
+```yaml
+robot:
+  body:
+    boxes: [0.44, 0.53, -0.07, 0.07, 0.30, 0.40] # front LiDAR guard
+```
 
 Each listed sensor has its own section. A LiDAR, `robot.sensors.lidar.<name>.`:
 

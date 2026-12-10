@@ -8,69 +8,14 @@ import math
 import numpy as np
 
 from dharma_perception.core.config import PerceptionConfig
-from dharma_perception.core.filtering import NO_TILT, Obstacles, level, self_mask
+from dharma_perception.core.filtering import NO_TILT, Obstacles, level, robot_mask
+from dharma_perception.core.floor import Floor, fit_floor
 from dharma_utils.math import transform_points, wrap_angles
 from dharma_utils.robot import RobotProfile
 
 MIN_RANGE = 0.05  # m: closer points are invalid (an ordered cloud marks holes with zeros)
-FLOOR_WINDOWS = (0.06, 0.04, 0.02)  # m: floor candidates around the nominal floor, then the fit
-FLOOR_MIN_POINTS = 100
-FLOOR_MIN_SPREAD = 0.1  # m: floor points spread less than this across: a line, not a floor
 CONFIRM_MAX_GAP_SEC = 0.5  # an older previous cloud confirms nothing (the motion is unknown)
 GRID_MARGIN = 1.0  # m beyond range_max around base_link: the camera's offset from it
-
-
-@dataclass(frozen=True)
-class Floor:
-    """The floor seen by the camera: height above the nominal floor h = a x + b y + c (level)."""
-
-    a: float = 0.0
-    b: float = 0.0
-    c: float = 0.0
-    fitted: bool = False
-    note: str = ''  # why the nominal floor is kept
-
-    def height(self, xy: np.ndarray) -> np.ndarray:
-        """Return the floor height above the nominal floor at (N, 2) level base points."""
-        xy = np.asarray(xy, dtype=float).reshape(-1, 2)
-        return self.a * xy[:, 0] + self.b * xy[:, 1] + self.c
-
-    @property
-    def tilt(self) -> float:
-        """Angle between the floor and the nominal floor (rad)."""
-        return math.atan(math.hypot(self.a, self.b))
-
-    @property
-    def mount_error_deg(self) -> tuple[float, float]:
-        """Return how far the mount looks off its TF: (pitch, roll) in deg to add."""
-        return math.degrees(math.atan(self.a)), -math.degrees(math.atan(self.b))
-
-
-def fit_floor(xy: np.ndarray, height: np.ndarray, max_tilt: float, max_offset: float) -> Floor:
-    """Fit the floor to the points near it; the nominal floor when no clear fit exists."""
-    xy = np.asarray(xy, dtype=float).reshape(-1, 2)
-    x, y = np.ascontiguousarray(xy[:, 0]), np.ascontiguousarray(xy[:, 1])
-    height = np.asarray(height, dtype=float).reshape(-1)
-    floor = Floor()
-    for window in FLOOR_WINDOWS:
-        near = np.abs(height - (floor.a * x + floor.b * y + floor.c)) <= window
-        count = int(np.count_nonzero(near))
-        if count < FLOOR_MIN_POINTS:
-            return Floor(note=f'{count} floor points (min {FLOOR_MIN_POINTS})')
-        xs, ys, zs = x[near], y[near], height[near]
-        mx, my, mz = float(xs.mean()), float(ys.mean()), float(zs.mean())
-        xs, ys, zs = xs - mx, ys - my, zs - mz
-        cov = np.array([[xs @ xs, xs @ ys], [xs @ ys, ys @ ys]]) / count
-        spread = math.sqrt(max(0.0, float(np.linalg.eigvalsh(cov)[0])))
-        if spread < FLOOR_MIN_SPREAD:
-            return Floor(note=f'floor points on a line ({spread:.2f} m across)')
-        a, b = np.linalg.solve(cov, np.array([xs @ zs, ys @ zs]) / count)
-        floor = Floor(float(a), float(b), float(mz - a * mx - b * my), True)
-    if floor.tilt > max_tilt:
-        return Floor(note=f'fit tilted {math.degrees(floor.tilt):.1f} deg')
-    if abs(floor.c) > max_offset:
-        return Floor(note=f'fit {floor.c:+.2f} m off the floor under the robot')
-    return floor
 
 
 def dense(xy: np.ndarray, cell: float, min_points: int) -> np.ndarray:
@@ -194,7 +139,7 @@ class DepthFilter:
         squared = np.einsum('ij,ij->i', xyz, xyz)
         xyz = xyz[(squared >= MIN_RANGE**2) & (squared <= d.range_max**2)]
         base = transform_points(sensor_to_base, xyz)
-        base = base[~self_mask(base, self.robot.footprint, f.self_margin)]
+        base = base[~robot_mask(base, self.robot, f)]
         if len(base) < d.min_points:
             self.reset()
             return DepthCloud.unusable(f'camera blind: {len(base)} points (min {d.min_points})')

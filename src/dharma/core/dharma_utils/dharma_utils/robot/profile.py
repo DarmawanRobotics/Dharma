@@ -9,6 +9,7 @@ import re
 import numpy as np
 
 from dharma_utils.config import entries, nested, param
+from dharma_utils.robot.body import Body
 
 KINEMATICS = ('omni', 'diff')
 ODOMETRY_MODES = ('bridge', 'tf', 'topic')
@@ -98,6 +99,25 @@ class Footprint:
             & (p[:, 0] >= -self.rear - margin)
             & (np.abs(p[:, 1]) <= self.half_width + margin)
         )
+
+    def grown(self, front: float, rear: float, side: float) -> Footprint:
+        """Return the footprint grown by front, rear and side (m) on those edges."""
+        return replace(
+            self,
+            front=self.front + front,
+            rear=self.rear + rear,
+            half_width=self.half_width + side,
+        )
+
+    def enclosing(self, body: Body) -> Footprint:
+        """Return the smallest footprint box holding this one and every part of body (xy)."""
+        parts = body.parts()
+        if not len(parts):
+            return self
+        front = max(self.front, float(parts[:, 1].max()))
+        rear = max(self.rear, float(-parts[:, 0].min()))
+        side = max(self.half_width, float(np.abs(parts[:, 2:4]).max()))
+        return replace(self, front=front, rear=rear, half_width=side)
 
 
 @dataclass(frozen=True)
@@ -217,6 +237,7 @@ class RobotProfile:
         0.35, min=0.01, max=3.0, unit='m', doc='base_link above the floor when standing'
     )
     footprint: Footprint = nested(Footprint)
+    body: Body = nested(Body)
     limits: Limits = nested(Limits)
     frames: Frames = nested(Frames)
     sensors: SensorNames = nested(SensorNames)
@@ -240,13 +261,18 @@ class RobotProfile:
         return tuple(e.name for e in entries(RobotProfile) if e.name not in given)
 
     @property
+    def reach(self) -> Footprint:
+        """Return the collision box: the footprint grown to hold every part of robot.body."""
+        return self.footprint.enclosing(self.body)
+
+    @property
     def can_strafe(self) -> bool:
         """True when the robot moves sideways."""
         return self.kinematics == 'omni'
 
     def validate(self) -> list[str]:
         """Return cross-field problems."""
-        problems = []
+        problems = [f'body.{p}' for p in self.body.validate()]
         if not self.can_strafe and self.limits.max_vy > 0.0:
             problems.append('limits.max_vy must be 0 for diff kinematics')
         if len({self.frames.map, self.frames.odom, self.frames.base}) < 3:

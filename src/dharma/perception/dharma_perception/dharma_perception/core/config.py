@@ -4,7 +4,24 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from dharma_perception.core.config_depth import DepthConfig, PreviewConfig
+from dharma_perception.core.config_visibility import VisibilityConfig
 from dharma_utils.config import nested, param
+from dharma_utils.robot import Footprint
+
+__all__ = [
+    'BlindConfig',
+    'DepthConfig',
+    'FilterConfig',
+    'InputConfig',
+    'MemoryConfig',
+    'PerceptionConfig',
+    'PreviewConfig',
+    'SafetyConfig',
+    'SectorConfig',
+    'ThrottleConfig',
+    'VisibilityConfig',
+]
 
 LEVEL_SOURCES = ('tf', 'none')
 LIVOX_TYPES = ('livox', 'livox_custom')  # on input.livox_topic; other adapters: pointcloud_topic
@@ -82,6 +99,17 @@ class FilterConfig:
     self_margin: float = param(
         0.05, min=0.0, max=1.0, unit='m', live=False, doc='footprint grown by this is the robot'
     )
+    # Per edge (negative: self_margin): a wide band ahead for a LiDAR guard would hide beside the
+    # body what a sideways motion runs into. robot.body boxes mask such parts without a band.
+    self_margin_side: float = param(
+        -1.0, min=-1.0, max=1.0, unit='m', live=False, doc='band beside the body (<0: self_margin)'
+    )
+    self_margin_rear: float = param(
+        -1.0, min=-1.0, max=1.0, unit='m', live=False, doc='band behind the body (<0: self_margin)'
+    )
+    body_margin: float = param(
+        0.02, min=0.0, max=0.3, unit='m', live=False, doc='robot.body parts grown by this'
+    )
     level_source: str = param(
         'tf',
         choices=LEVEL_SOURCES,
@@ -109,6 +137,18 @@ class FilterConfig:
     ground_max_step: float = param(
         0.05, min=0.0, max=0.5, unit='m', live=False, doc='largest local floor offset accepted'
     )
+    floor_fit: bool = param(
+        False, live=False, doc='heights above a floor plane fitted within floor_fit_radius'
+    )
+    floor_fit_radius: float = param(
+        1.5, min=0.3, max=10.0, unit='m', live=False, doc='floor fit and near_height_min radius'
+    )
+    floor_max_offset: float = param(
+        0.05, min=0.0, max=0.5, unit='m', live=False, doc='a fit further off the nominal: unused'
+    )
+    near_height_min: float = param(
+        0.10, min=-1.0, max=3.0, unit='m', live=False, doc='band bottom on the fitted floor (near)'
+    )
     drop_adhesion_noise: bool = param(True, live=False, doc='Livox tag bits 0-1 (glue points)')
     drop_particle_noise: bool = param(True, live=False, doc='Livox tag bits 2-3 (rain, dust)')
     drop_other_noise: bool = param(False, live=False, doc='Livox tag bits 4-5 (other)')
@@ -116,9 +156,28 @@ class FilterConfig:
         2, min=1, max=2, live=False, doc='drop at this tag confidence: 1 medium, 2 low'
     )
 
+    @property
+    def side_margin(self) -> float:
+        """Return the self-filter band beside the body (m)."""
+        return self.self_margin if self.self_margin_side < 0.0 else self.self_margin_side
+
+    @property
+    def rear_margin(self) -> float:
+        """Return the self-filter band behind the body (m)."""
+        return self.self_margin if self.self_margin_rear < 0.0 else self.self_margin_rear
+
+    def body(self, footprint: Footprint) -> Footprint:
+        """Return the footprint grown by the self-filter bands: inside it is the robot."""
+        return footprint.grown(self.self_margin, self.rear_margin, self.side_margin)
+
     def validate(self) -> list[str]:
         """Return cross-field problems."""
-        return [] if self.height_min < self.height_max else ['height_min must be below height_max']
+        problems = []
+        if not self.height_min < self.height_max:
+            problems.append('height_min must be below height_max')
+        if self.floor_fit and not self.near_height_min < self.height_max:
+            problems.append('near_height_min must be below height_max')
+        return problems
 
 
 @dataclass(frozen=True)
@@ -170,99 +229,6 @@ class BlindConfig:
 
 
 @dataclass(frozen=True)
-class DepthConfig:
-    """A depth camera's cloud merged into both scans: the low obstacles near the robot."""
-
-    enabled: bool = param(False, live=False, doc='merge a depth camera cloud into both scans')
-    topic: str = param(
-        '/camera/camera/depth/color/points', live=False, doc='PointCloud2 of the depth camera'
-    )
-    frame: str = param(
-        'camera_depth_optical_frame', live=False, doc='camera frame when the header has none'
-    )
-    timeout_sec: float = param(
-        0.3,
-        min=0.05,
-        max=5.0,
-        unit='s',
-        live=False,
-        doc='an older cloud is not merged: the scans come from the LiDAR alone',
-    )
-    required: bool = param(
-        False, live=False, doc='no usable depth cloud: every sector BLOCKED (false: LiDAR alone)'
-    )
-    range_max: float = param(
-        3.0,
-        min=0.2,
-        max=20.0,
-        unit='m',
-        live=False,
-        doc='farther from the camera: dropped (the stereo depth error grows with range squared)',
-    )
-    min_points: int = param(
-        200,
-        min=0,
-        max=10000000,
-        live=False,
-        doc='fewer points in a cloud (robot body excluded): the camera is blind, not merged',
-    )
-    cell_size: float = param(
-        0.05, min=0.01, max=1.0, unit='m', live=False, doc='obstacle cell edge length'
-    )
-    cell_points: int = param(
-        4,
-        min=1,
-        max=1000,
-        live=False,
-        doc='an obstacle needs this many points in one cell (a stereo speckle is one point)',
-    )
-    confirm_radius: float = param(
-        0.15,
-        min=0.0,
-        max=2.0,
-        unit='m',
-        live=False,
-        doc='an obstacle cell needs one this close in the previous cloud too (0: off)',
-    )
-    memory_sec: float = param(
-        6.0,
-        min=0.0,
-        max=60.0,
-        unit='s',
-        live=False,
-        doc='camera obstacles stay this long while out of its view, below the LiDAR (0: off)',
-    )
-    floor_fit: bool = param(
-        True, live=False, doc='heights above the floor the camera sees (mount, body pitch)'
-    )
-    floor_max_tilt_deg: float = param(
-        5.0,
-        min=0.0,
-        max=30.0,
-        unit='deg',
-        live=False,
-        doc='a fitted floor tilted more than this from the nominal one is not used',
-    )
-    floor_max_offset: float = param(
-        0.05,
-        min=0.0,
-        max=1.0,
-        unit='m',
-        live=False,
-        doc='a fitted floor further than this from the nominal one under the robot is not used',
-    )
-
-
-@dataclass(frozen=True)
-class PreviewConfig:
-    """perception/cloud_preview: every cloud read, thinned, for viewers and health_monitor_node."""
-
-    max_points: int = param(
-        4000, min=0, max=100000, live=False, doc='points per cloud, spread evenly (0: header only)'
-    )
-
-
-@dataclass(frozen=True)
 class PerceptionConfig:
     """Everything lidar_sector_node reads besides the robot profile."""
 
@@ -273,13 +239,14 @@ class PerceptionConfig:
     memory: MemoryConfig = nested(MemoryConfig)
     blind: BlindConfig = nested(BlindConfig)
     depth: DepthConfig = nested(DepthConfig)
+    visibility: VisibilityConfig = nested(VisibilityConfig)
     preview: PreviewConfig = nested(PreviewConfig)
     publish_markers: bool = param(True, live=False, doc='perception/obstacles for RViz')
 
     def validate(self) -> list[str]:
         """Return cross-field problems of every section (build() only calls the top level)."""
         problems = []
-        for name in ('front', 'safety', 'filter'):
+        for name in ('front', 'safety', 'filter', 'visibility'):
             problems += [f'{name}.{p}' for p in getattr(self, name).validate()]
         if self.input.type == 'laserscan':  # one point per ray: k 2 loses a leg one ray hits
             problems += [
@@ -287,6 +254,8 @@ class PerceptionConfig:
                 for name in ('front', 'safety')
                 if getattr(self, name).k > 1
             ]
+        if self.visibility.enabled and not self.safety.enabled:
+            problems.append('visibility.enabled needs safety.enabled (perception/safety_unseen)')
         return problems
 
 

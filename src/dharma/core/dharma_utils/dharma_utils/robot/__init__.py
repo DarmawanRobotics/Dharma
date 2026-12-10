@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dharma_utils.robot.body import Body
 from dharma_utils.robot.profile import (
     CMD_VEL_TYPES,
     KINEMATICS,
@@ -21,6 +22,7 @@ __all__ = [
     'KINEMATICS',
     'MEASURED',
     'ODOMETRY_MODES',
+    'Body',
     'Driver',
     'Footprint',
     'Frames',

@@ -13,6 +13,7 @@ import os
 
 from dharma_bringup import bringup, stack, testing, wiring
 from dharma_bringup.bringup import BringupError
+from dharma_bringup.pairing import visibility_problems
 from dharma_bringup.product import product_defaults
 from dharma_utils.config import dotted
 from dharma_utils.robot import MEASURED
@@ -23,6 +24,7 @@ RETIRED_TAG_KEYS = ('tag.frame', 'tag.frames', 'ids')  # a site's tags.json name
 # (a sim of the narrow-aisle profile drove into one): every lane reaches this far beyond it.
 SELF_FILTER_GAP = 0.01
 SELF_MARGIN = ('lidar_sector_node', 'filter.self_margin')
+SELF_MARGIN_SIDE = ('lidar_sector_node', 'filter.self_margin_side')  # negative: self_margin
 LANES = (
     ('control_mux_node', 'field.lateral_margin'),
     ('path_follower_node', 'safety.lateral_margin'),
@@ -99,13 +101,17 @@ def margin_problems(files: list[str], entries=None, robot: str = '') -> list[str
         entry = defaults.get(node, {}).get(name)
         return None if entry is None else entry.default
 
-    band, problems = value(*SELF_MARGIN), []
+    # the lanes are beside the body: the band there is the side one (negative: self_margin)
+    band, source, problems = value(*SELF_MARGIN), SELF_MARGIN, []
+    side = value(*SELF_MARGIN_SIDE)
+    if side is not None and side >= 0.0:
+        band, source = side, SELF_MARGIN_SIDE
     for node, name in LANES:
         lane = value(node, name)
         if band is not None and lane is not None and lane < band + SELF_FILTER_GAP - 1e-9:
             problems.append(
                 f'{node} {name} {lane:g} m must be {SELF_FILTER_GAP:g} m beyond'
-                f' {SELF_MARGIN[0]} {SELF_MARGIN[1]} {band:g} m: a wall in the band is not seen'
+                f' {source[0]} {source[1]} {band:g} m: a wall in the band is not seen'
             )
     gaps = [(*FIELD_MARGIN, value(*FIELD_MARGIN))]
     if robot:
@@ -280,6 +286,7 @@ def _check(folder: str, strict: bool, allowed) -> list[str]:
         problems += [
             f'{STACK}: {p}' for p in margin_problems([folder_file(folder, STACK)], entries, robot)
         ]
+    problems += [f'{STACK}: {p}' for p in visibility_problems([folder_file(folder, STACK)])]
     merged = bringup.merge_files(sim or [folder_file(folder, STACK)])
     problems += [
         f'no node is called "{n}" (typo?)'
