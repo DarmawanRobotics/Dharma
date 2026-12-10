@@ -83,6 +83,16 @@
       heights: [0.15, 0.4] # m above the floor a head must see for a cell to count as observed
       seen_free_sec: 1.0
       masks: [""] # measured mask per head (visibility_mask) in the order of heads, or none
+    moving:
+      # Off: nothing published. On (needs visibility.enabled): perception/safety_moving, with
+      # every safety_scan and the same header and layout: the safety scan without the
+      # obstacles that stay in place on the visibility grid (README, Static and moving
+      # obstacles). Consumers read a missing or stale one as everything moving.
+      enabled: false
+      static_after_sec: 1.5 # s in place: static
+      appear_window_sec: 2.0 # s: where free space was seen this recently it appeared...
+      settle_sec: 3.0 # ...and is static only after this long in place (a person standing)
+      tolerance: 0.10 # m: odometry jitter and edges between 5 cm cells, the same obstacle
     preview:
       # perception/cloud_preview: every cloud read, thinned, in its frame and with its stamp,
       # built only while subscribed. dharma_bridge draws the app's lidar view from it and

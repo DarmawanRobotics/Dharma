@@ -50,18 +50,14 @@ class LidarSectorNode(DharmaNode):
         self._last_ok = time.monotonic()
         if self.config.input.frame:
             self.tf.static(self.base, self.config.input.frame)  # start listening now
-        self._front_pub = self.create_publisher(SectorScan, 'perception/sector_scan', COMMAND)
-        self._safety_pub = (
-            self.create_publisher(SectorScan, 'perception/safety_scan', COMMAND)
-            if self.config.safety.enabled
-            else None
-        )
+        self._front_pub = self._scan_pub('perception/sector_scan')
+        self._safety_pub = self._scan_pub('perception/safety_scan', self.config.safety.enabled)
+        # with every safety_scan, right after it: the same scan without the static obstacles
+        self._moving_pub = self._scan_pub('perception/safety_moving', self.config.moving.enabled)
         self._unseen_pub, self.heads = None, None
         if self.pipeline.seeing is not None:
             self.heads = HeadMounts(self, self.pipeline.seeing, self.config.visibility)
-            self._unseen_pub = self.create_publisher(
-                SectorScan, 'perception/safety_unseen', COMMAND
-            )
+            self._unseen_pub = self._scan_pub('perception/safety_unseen')
         self._markers_pub = (
             self.create_publisher(MarkerArray, 'perception/obstacles', 1)
             if self.config.publish_markers
@@ -99,6 +95,10 @@ class LidarSectorNode(DharmaNode):
         if leveling is not None:
             leveling.close()
         return super().destroy_node()
+
+    def _scan_pub(self, topic: str, enabled: bool = True):
+        """Return a SectorScan publisher on topic, or None when not enabled."""
+        return self.create_publisher(SectorScan, topic, COMMAND) if enabled else None
 
     def _adapter(self, name: str) -> InputAdapter:
         """Return the input adapter registered under name; raise ConfigError when none is."""
@@ -271,6 +271,9 @@ class LidarSectorNode(DharmaNode):
         self._front_pub.publish(sector_scan(header, self.pipeline.front, result.front))
         if self._safety_pub is not None:
             self._safety_pub.publish(sector_scan(header, self.pipeline.safety, result.safety))
+        if self._moving_pub is not None:  # right after it; no ranges of its own: all moving
+            moving = result.safety if result.moving is None else result.moving
+            self._moving_pub.publish(sector_scan(header, self.pipeline.safety, moving))
         if self._unseen_pub is not None:
             unseen = result.unseen if result.unseen is not None else self.pipeline.safety.blocked()
             self._unseen_pub.publish(sector_scan(header, self.pipeline.safety, unseen))

@@ -90,11 +90,11 @@ class TwoPassPipeline(SectorPipeline):
 
     def _safety(self, obstacles: Obstacles, polar=None):
         k = self.config.safety.k
-        rows, idx, _ = self.safety.locate(obstacles.xy)
+        rows, idx, r = self.safety.locate(obstacles.xy)
         counts = np.bincount(idx, minlength=self.safety.num_sectors)
         keep = rows[counts[idx] >= k]
         confirmed = Obstacles(obstacles.xy[keep], obstacles.height[keep])
-        return kth_ranges(self.safety, obstacles.xy, k), confirmed
+        return kth_ranges(self.safety, obstacles.xy, k), confirmed, (rows, idx, r)
 
 
 def dense_cloud(seed: int, n: int = 98000) -> np.ndarray:

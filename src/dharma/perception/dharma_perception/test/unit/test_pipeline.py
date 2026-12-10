@@ -238,9 +238,10 @@ def test_one_locate_gives_the_safety_ranges_and_confirmations_of_two(k):
     xy = rng.uniform(-5.0, 5.0, (20000, 2))
     xy[::3] = np.round(xy[::3], 1)  # ties within a sector
     obstacles = Obstacles(xy, rng.uniform(0.0, 1.0, len(xy)))
-    safety, confirmed = pipeline._safety(obstacles)
+    safety, confirmed, located = pipeline._safety(obstacles)
     assert np.array_equal(safety, kth_ranges(pipeline.safety, xy, k))
-    rows, idx, _ = pipeline.safety.locate(xy)
+    rows, idx, r = pipeline.safety.locate(xy)
+    assert all(np.array_equal(a, b) for a, b in zip(located, (rows, idx, r)))
     counts = np.bincount(idx, minlength=pipeline.safety.num_sectors)
     keep = rows[counts[idx] >= k]
     assert np.array_equal(confirmed.xy, xy[keep])

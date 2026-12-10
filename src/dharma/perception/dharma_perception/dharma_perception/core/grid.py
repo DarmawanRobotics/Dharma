@@ -7,6 +7,7 @@ from typing import Callable
 
 import numpy as np
 
+from dharma_perception.core.moving import MotionCells
 from dharma_utils.math import Pose2D
 
 NEVER = -math.inf
@@ -55,6 +56,7 @@ class VisibilityGrid:
         self._pose: Pose2D | None = None
         self._stamp: float | None = None
         self._observed = np.zeros(shape, dtype=bool)
+        self.motion: MotionCells | None = None  # static or moving per cell (moving.enabled)
 
     def clear(self):
         """Forget everything (no odometry, a jump, a replay or a long gap)."""
@@ -63,6 +65,8 @@ class VisibilityGrid:
         self.obstacle_at.fill(NEVER)
         self.free_since.fill(math.inf)
         self._observed.fill(False)
+        if self.motion is not None:
+            self.motion.clear()
 
     def update(
         self,
@@ -79,13 +83,14 @@ class VisibilityGrid:
         centres = odom_base.inverse().apply(self._centres())
         seen = np.asarray(sees(centres), dtype=bool).reshape(self.n * self.n, -1)
         seen = np.broadcast_to(seen, (len(seen), len(self.heights))).T.reshape(-1, self.n, self.n)
-        robot = None
+        robot, view = None, seen.any(axis=0)  # view: a head's field of view reaches the cell
         if body is not None:  # the robot and its self-filter band: never an observation
             robot = np.asarray(body(centres), dtype=bool).reshape(self.n, self.n)
             seen = seen & ~robot
         self.seen_at[seen.all(axis=0)] = stamp  # every height seen: known free
         self._clear_seen(self._band_seen(seen), stamp)  # what is there now comes below
         self._insert(odom_base, stamp, obstacles, heights, robot)
+        live = self.obstacle_at == stamp  # seen occupied in this cloud
         self._observed = self._band_seen(seen)
         stale = self.obstacle_at > stamp + 1.0
         if self.memory_sec > 0.0:
@@ -95,16 +100,35 @@ class VisibilityGrid:
         if self.still_forget_sec > 0.0:
             stale |= stamp - self.obstacle_at > self.still_forget_sec
         self.obstacle_at[stale] = NEVER
+        if self.motion is not None:  # a head sees the cell at some height: observed
+            kept = np.isfinite(self.obstacle_at)
+            self.motion.update(stamp, seen.any(axis=0), live, kept, view)
 
     def remembered(self, odom_base: Pose2D) -> np.ndarray:
         """Return the obstacles not seen now: base_link xy of their point nearest the robot."""
-        kept = ~self._observed
-        if self._stamp is not None:  # observed without them but held (hold_sec, clear_sec)
-            kept |= self.obstacle_at < self._stamp
-        kept &= np.isfinite(self.obstacle_at)
+        kept = self._kept()
         if self.origin is None or not kept.any():
             return np.empty((0, 2))
         return odom_base.inverse().apply(self.point[kept])
+
+    def remembered_static(self) -> np.ndarray:
+        """Return True for the remembered obstacles (in remembered()'s order) that are static."""
+        if self.origin is None:
+            return np.zeros(0, dtype=bool)
+        kept = self._kept()
+        if self.motion is None:
+            return np.zeros(int(kept.sum()), dtype=bool)
+        return self.motion.static[kept]
+
+    def static(self, xy: np.ndarray, odom_base: Pose2D) -> np.ndarray:
+        """Return True for (N, 2) base_link points in a cell whose obstacle stayed in place."""
+        xy = np.asarray(xy, dtype=float).reshape(-1, 2)
+        out = np.zeros(len(xy), dtype=bool)
+        if self.origin is None or self.motion is None:
+            return out  # off the grid, or no grid: moving
+        row, col, inside = self._cells(xy, odom_base)
+        out[inside] = self.motion.static[row[inside], col[inside]]
+        return out
 
     def recent(self, xy: np.ndarray, odom_base: Pose2D, stamp: float, within: float) -> np.ndarray:
         """Return True for (N, 2) base_link points in a cell observed at most within s ago."""
@@ -112,9 +136,8 @@ class VisibilityGrid:
         out = np.zeros(len(xy), dtype=bool)
         if self.origin is None:
             return out
-        idx = np.floor((odom_base.apply(xy) - self.origin) / self.resolution).astype(np.int64)
-        inside = np.all((idx >= 0) & (idx < self.n), axis=1)
-        out[inside] = stamp - self.seen_at[idx[inside, 1], idx[inside, 0]] <= within
+        row, col, inside = self._cells(xy, odom_base)
+        out[inside] = stamp - self.seen_at[row[inside], col[inside]] <= within
         return out
 
     def reach(self, odom_base: Pose2D) -> float:
@@ -124,6 +147,20 @@ class VisibilityGrid:
         edge = self.n * self.resolution
         corners = self.origin + np.array([[0.0, 0.0], [edge, 0.0], [0.0, edge], [edge, edge]])
         return float(np.hypot(*(corners - [odom_base.x, odom_base.y]).T).max())
+
+    def _kept(self) -> np.ndarray:
+        """Return the cells of the obstacles not seen now, or observed without them but held."""
+        kept = ~self._observed
+        if self._stamp is not None:  # observed without them but held (hold_sec, clear_sec)
+            kept |= self.obstacle_at < self._stamp
+        return kept & np.isfinite(self.obstacle_at)
+
+    def _cells(self, xy: np.ndarray, odom_base: Pose2D):
+        """Return the row, column and on-grid flag of (N, 2) base_link points."""
+        odom = odom_base.apply(xy) - self.origin
+        col = np.floor(odom[:, 0] / self.resolution).astype(np.int64)
+        row = np.floor(odom[:, 1] / self.resolution).astype(np.int64)
+        return row, col, (col >= 0) & (col < self.n) & (row >= 0) & (row < self.n)
 
     def _advance(self, odom_base: Pose2D, stamp: float):
         """Add the travel since the last cloud, and its time when the robot moved."""
@@ -206,11 +243,10 @@ class VisibilityGrid:
         shift = (target - np.round(self.origin / self.resolution)).astype(int)
         if np.all(np.abs(shift) <= self.n // 4):
             return
-        for grid, empty in (
-            (self.seen_at, NEVER),
-            (self.obstacle_at, NEVER),
-            (self.free_since, math.inf),
-        ):
+        moved = [(self.seen_at, NEVER), (self.obstacle_at, NEVER), (self.free_since, math.inf)]
+        if self.motion is not None:
+            moved += self.motion.grids()
+        for grid, empty in moved:
             grid[:] = _shifted(grid, shift, empty)
         for grid in (self.obstacle_odo, self.obstacle_age, self.low, self.high):
             grid[:] = _shifted(grid, shift, 0.0)
