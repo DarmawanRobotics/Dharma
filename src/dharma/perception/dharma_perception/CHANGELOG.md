@@ -7,6 +7,21 @@ follow [SemVer](https://semver.org).
 
 ### Added
 
+- Static and moving obstacles (`moving.*`, off by default: nothing published, nothing else
+  changes). New topic `perception/safety_moving` (`SectorScan`), one with every `safety_scan`
+  (published right after it, in the same callback), with its header (stamp, frame),
+  `angle_min`, `angle_increment`, `range_max` and number of ranges: per sector what
+  `safety_scan` reads without the obstacles known to be static (`safety.k`-th nearest of the
+  LiDAR points not static, remembered grid obstacles not static, the depth camera's); BLOCKED
+  or NaN sectors copied unchanged, so never nearer than `safety_scan`. On the visibility grid
+  (needs `visibility.enabled`) an obstacle is static once in place within `moving.tolerance`
+  (0.10 m) for `moving.static_after_sec` (1.5 s), or `moving.settle_sec` (3 s) when it
+  appeared where free space was seen within `moving.appear_window_sec` (2 s); a first point
+  where free space was just seen starts its surroundings over; nothing settles out of view;
+  beyond the grid, without an odom pose and after the grid is cleared everything is moving.
+  Consumers read a missing or stale `safety_moving` as everything moving (`safety_scan`).
+  About 0.8 ms per 98k-point cloud on a desktop core (owner 2026-12-10: pass what stands
+  still, even through a tight gap; be careful around what moves).
 - `visibility.still_forget_sec` (default 0: off): an unseen obstacle is forgotten that long
   after it was last seen even while the robot stands still. `memory_sec` counts moving time
   only, so a stray or departed obstacle in the unseen slab beside or behind the body held a

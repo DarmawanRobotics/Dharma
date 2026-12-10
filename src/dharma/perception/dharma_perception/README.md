@@ -12,7 +12,7 @@ scan for the protective field, and the camera throttled for the fiducial detecto
 [![Dharma](https://img.shields.io/badge/stack-Dharma-4A78C2)](#dharma)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-[Nodes](#nodes) · [Pipeline](#pipeline) · [Leveling](#leveling) · [Depth camera](#depth-camera) · [Visibility](#visibility) · [Limits](#limits) · [Parameters](#parameters) · [Launch](#launch) · [Build](#build)
+[Nodes](#nodes) · [Pipeline](#pipeline) · [Leveling](#leveling) · [Depth camera](#depth-camera) · [Visibility](#visibility) · [Static and moving](#static-and-moving-obstacles) · [Limits](#limits) · [Parameters](#parameters) · [Launch](#launch) · [Build](#build)
 
 </div>
 
@@ -22,7 +22,7 @@ scan for the protective field, and the camera throttled for the fiducial detecto
 
 | Node                                        | Subscribes                                                                                                                                                 | Publishes                                                                                                                                                                                                                                |
 | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lidar_sector_node`                         | `input.livox_topic` (Livox CustomMsg, raw bytes) or `input.pointcloud_topic` (PointCloud2, or LaserScan with `laserscan`); TF sensor -> base, odom -> base | `perception/sector_scan` (front, avoidance), `perception/safety_scan` (360°, protective field), `perception/obstacles` (markers), `perception/cloud_preview` (the input thinned), `perception/safety_unseen` ([Visibility](#visibility)) |
+| `lidar_sector_node`                         | `input.livox_topic` (Livox CustomMsg, raw bytes) or `input.pointcloud_topic` (PointCloud2, or LaserScan with `laserscan`); TF sensor -> base, odom -> base | `perception/sector_scan` (front, avoidance), `perception/safety_scan` (360°, protective field), `perception/obstacles` (markers), `perception/cloud_preview` (the input thinned), `perception/safety_unseen` ([Visibility](#visibility)), `perception/safety_moving` ([Static and moving](#static-and-moving-obstacles)) |
 | `apriltag_throttle` (`image_throttle_node`) | `in/image`, `in/camera_info`                                                                                                                               | `out/image` at `rate_hz`, every `out/camera_info`                                                                                                                                                                                        |
 | `apriltag` (`apriltag_ros`)                 | the throttled camera (`fiducials_detector:=apriltag`)                                                                                                      | tag TF frames for dharma_localization                                                                                                                                                                                                    |
 | `aruco_detector_node`                       | the throttled camera (default `fiducials_detector:=aruco`), `site/tags`                                                                                    | the markers declared on `site/tags` as TF frames under the camera frame, same tag convention as apriltag_ros (docking, localization)                                                                                                     |
@@ -390,6 +390,72 @@ large share of the downward bins of each Airy (the geometry analysis measured 41
 right ahead and between the legs reads unseen while standing. Record the mask again after any
 change to the body, the guards or the LiDAR mounts.
 
+## Static and moving obstacles
+
+Off by default (`moving.enabled: false`): nothing is published and nothing else changes. Every
+obstacle of `safety_scan` may be a person walking up to the robot, so the protective field
+keeps a person allowance (`field.human_speed`, `safety.human_speed`) around all of them, and
+the robot cannot pass a pillar or a parked trolley closely in a narrow aisle. With
+`moving.enabled` the node tells the obstacles that stay in place (**static**) from the rest
+(**moving**, or not known to be static) and publishes the safety scan without the static ones,
+so the motion side can keep the allowance for what moves and pass what stands closely (with a
+speed cap of its own near static obstacles). It needs the visibility grid
+(`visibility.enabled`, [Visibility](#visibility)); the node refuses to start without it.
+
+**`perception/safety_moving`** (`dharma_interfaces/SectorScan`, QoS as `safety_scan`). One with
+every `safety_scan`, BLOCKED ones included, published in the same callback right after it, with
+the same header (stamp and frame), `angle_min`, `angle_increment`, `range_max` and number of
+ranges. `ranges[i]` is what `safety_scan` would read in sector i without the static obstacles:
+the `safety.k`-th nearest LiDAR point that is not static, the remembered grid obstacles that
+are not static, and the depth camera's obstacles (never static); `range_max`: nothing that is
+not static, as `safety_scan` encodes nothing. A sector `safety_scan` reads BLOCKED (or NaN) is
+copied unchanged: blocked or unknown is never static. So per sector `safety_moving >=
+safety_scan`, equal where the k nearest points are not known static (the k rule applies to the
+points not static: one moving point alone behind a static one is dropped as `safety_scan`
+drops a lone point). **Consumers** match it to `safety_scan` by stamp, and read a missing or
+stale `safety_moving` (none with the safety scan's stamp, or older than their timeout) as
+everything moving, i.e. `safety_scan` itself: today's behaviour.
+
+**Static.** On the odom grid of the visibility model (`visibility.resolution`, 5 cm cells), a
+cell is in place while the grid keeps an obstacle within `moving.tolerance` (0.10 m) of it
+without a break: seen now, held (`visibility.hold_sec`) or remembered out of view. Its time in
+place counts while a head observes it or a point lies within tolerance, never while it is out
+of view: an obstacle remembered beside the body keeps what it was (static stays static,
+moving stays moving, nothing settles unseen). It is static after `moving.static_after_sec`
+(1.5 s) in place, or after `moving.settle_sec` (3 s) when it **appeared**: when free space was
+seen in the cell within `moving.appear_window_sec` (2 s) before. Seen free: a head observes the
+cell at some height of `visibility.heights` with no point within tolerance, all of that inside
+the heads' view, for `visibility.clear_sec` without a break (the grid's own rule; one missed
+return of a dark object is not free space). A first point in a cell seen free within
+`appear_window_sec` means the obstacle moves: everything within tolerance of it starts over as
+appeared, so a person who walks in and stops turns static `settle_sec` after stopping, a box
+pushed onto free space is moving at once, and a person pacing over the same spot stays moving
+even while the grid holds the spot (`hold_sec`). The owner accepts that a person standing
+still for `settle_sec` counts as static. Everything else is moving: points beyond the grid
+(`visibility.grid_size`, 3 m: about 1.5 to 2.1 m from the robot), every point when the cloud
+has no odom pose (leveled by the IMU) or the head mounts are unknown, the depth camera and its
+memory, and everything after the grid is cleared (an odom jump, an older stamp, a gap longer
+than `visibility.memory_sec`), until it has stayed in place again.
+
+**Tolerance.** Odometry jitters by a few cm (FAST-LIO) and an edge slides between 5 cm cells:
+within `tolerance` it is the same obstacle, so a static box stays static under ±3 cm of
+jitter. The price: a point within `tolerance` of a static obstacle is static too (a person
+touching a static box is moving only from 10 cm off it), and a moving point within about twice
+`tolerance` of a static obstacle sets that edge of it moving again for `settle_sec`. The
+control side's speed cap near static obstacles covers the first.
+
+**Edge of the view.** A cell whose centre a head sees can hold points just outside its field of
+view; the grid drops such an obstacle (with `hold_sec` 0 at once). An obstacle the robot drives
+past beside an S10's unseen slab then comes back out of the slab moving for `static_after_sec`
+(never as appeared: a cell within tolerance of unseen space is never seen free). With the
+S10's `visibility.hold_sec` 1.5 and `clear_sec` 0.4 it stays static through the slab and out.
+
+**Cost.** Per cloud the grid update (a few dilations of the grid) and one cell lookup per
+LiDAR point within the grid's reach; the sectors are binned again only where a static point
+was. On an S10-sized cloud (98k points, 30k in range) 0.8 ms of the cloud's 9 ms on an Intel
+Core Ultra 9 285K (`test_moving_pipeline.py` prints it); expect about three times that on the
+RK3588 (one A76 core).
+
 ## Limits
 
 - **Near-field blind zone.** A Mid-360 sees down to -7°: mounted 0.53 m above the floor it sees
@@ -459,8 +525,11 @@ parameters found in the files.
 | `visibility.grid_size` / `seen_free_sec`                                  | `3.0` / `1.0`                                 | edge of the odom grid (m); observed this recently: known free (s)                                                    |
 | `visibility.memory_sec` / `memory_distance`                               | `10.0` / `5.0`                                | an unseen obstacle is kept this long while moving (s; 0: no time limit) or this far of travel (m; 0: no limit)       |
 | `visibility.min_head_points` / `band_contact`                             | `100` / `true`                                | fewer points in the part of its view no other head shares: dead; band returns read unseen at their range             |
-| `visibility.hold_sec` / `clear_sec`                                       | `0.0` / `0.0`                                 | an obstacle stays this long after last seen; its cell must be seen free this long without a break to clear it (s)    |
+| `visibility.hold_sec` / `clear_sec`                                       | `0.0` / `0.0`                                 | an obstacle stays this long after last seen; its cell must be seen free this long without a break to clear it (s); `moving.*`: free space after `clear_sec` |
 | `visibility.still_forget_sec`                                            | `0.0`                                     | an unseen obstacle is forgotten this long after it was last seen, the robot moving or not (0: never; `memory_sec` counts moving time only) |
+| `moving.enabled`                                                          | `false`                                       | `perception/safety_moving`: the safety scan without its static obstacles ([Static and moving](#static-and-moving-obstacles)); needs `visibility.enabled` |
+| `moving.static_after_sec` / `settle_sec`                                  | `1.5` / `3.0`                                 | in place this long: static; when it appeared where free space was seen: `settle_sec` (s)                             |
+| `moving.appear_window_sec` / `tolerance`                                  | `2.0` / `0.10`                                | free space seen this recently before an obstacle: it appeared (s); points this close are the same obstacle (m)      |
 | `preview.max_points`                                                      | `4000`                                        | points of `perception/cloud_preview`, spread evenly (0: the header alone)                                            |
 | `publish_markers`                                                         | `true`                                        | `perception/obstacles`                                                                                               |
 

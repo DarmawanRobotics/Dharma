@@ -7,6 +7,7 @@ import numpy as np
 from dharma_perception.core.config import PerceptionConfig
 from dharma_perception.core.filtering import Obstacles
 from dharma_perception.core.grid import HEIGHT_TOL, VisibilityGrid
+from dharma_perception.core.moving import MotionCells
 from dharma_perception.core.sectors import SectorLayout
 from dharma_perception.core.stage import Filtered
 from dharma_perception.core.timeline import Timeline
@@ -30,6 +31,9 @@ class Seeing:
             v.grid_size, v.resolution, v.memory_sec, v.memory_distance, v.heights, standing,
             v.hold_sec, v.clear_sec, v.still_forget_sec,
         )  # fmt: skip
+        if config.moving.enabled:
+            motion = MotionCells(self.grid.n, v.resolution, config.moving, v.clear_sec)
+            self.grid.motion = motion
         self.timeline = Timeline(robot, config.memory.max_jump)
         self.body = f.body(robot.footprint)  # the banded footprint and the parts: the robot
         self.parts = robot.body.parts()[:, :4] + f.body_margin * np.array([-1.0, 1.0, -1.0, 1.0])
@@ -37,6 +41,8 @@ class Seeing:
         self.warnings: list[str] = []
         self.rays = UnseenRays(layout, self.on_robot, v.resolution)  # the robot never moves
         self._tables = 0  # tables built: what the rays cached as seen holds for one table
+        self.kept_static = np.zeros(0, dtype=bool)  # per remembered point of the last step
+        self._odom = None  # odom -> base of the cloud the grid holds; None: no grid now
 
     @property
     def ready(self) -> bool:
@@ -64,8 +70,20 @@ class Seeing:
         self.grid.clear()
         self.timeline.reset()
 
+    @property
+    def reach(self) -> float:
+        """Return the range beyond which no point lies on the grid of the last step (m)."""
+        return 0.0 if self._odom is None else self.grid.reach(self._odom)
+
+    def static(self, xy: np.ndarray) -> np.ndarray:
+        """Return True for (N, 2) base xy where an obstacle is static (as of the last step)."""
+        if self._odom is None:  # no grid for this cloud: nothing is known static
+            return np.zeros(len(xy), dtype=bool)
+        return self.grid.static(xy, self._odom)
+
     def step(self, cloud: Filtered, confirmed: Obstacles) -> tuple[np.ndarray, np.ndarray]:
         """Return the remembered obstacles (base xy) and the unseen range per sector."""
+        self.kept_static, self._odom = np.zeros(0, dtype=bool), None
         if self.table is None:
             return np.empty((0, 2)), self.layout.blocked()  # no head mount: the input is invalid
         v = self.config.visibility
@@ -97,7 +115,9 @@ class Seeing:
             # there): an obstacle the robot comes up to stays until its cell is seen off it.
             self.grid.update(odom, stamp, sees, confirmed.xy, confirmed.height, self.on_robot)
             remembered = self.grid.remembered(odom)
-            remembered = remembered[~self.robot.footprint.contains(remembered)]  # driven over
+            off = ~self.robot.footprint.contains(remembered)  # on it: driven over
+            remembered, self.kept_static = remembered[off], self.grid.remembered_static()[off]
+            self._odom = odom
 
             def recent(xy):
                 return self.grid.recent(xy, odom, stamp, v.seen_free_sec)
