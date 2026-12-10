@@ -12,6 +12,7 @@ from dharma_navigation.core.follower.backtrack import Backtrack, BacktrackSteps
 from dharma_navigation.core.follower.command import CommandShaper
 from dharma_navigation.core.follower.detour import Detour, DetourSteps
 from dharma_navigation.core.follower.guard import MotionGuard
+from dharma_navigation.core.follower.make_room import MakeRoom, MakeRoomSteps
 from dharma_navigation.core.follower.pause import PauseReasons
 from dharma_navigation.core.follower.phases import Phases
 from dharma_navigation.core.follower.reverse import Reverse, ReverseSteps
@@ -36,7 +37,7 @@ from dharma_utils.robot import RobotProfile
 S = FollowerState
 
 
-class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, Settings):
+class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, MakeRoomSteps, Settings):
     """Follow a route: join it, follow it, stop at its stop points, reach its end."""
 
     def __init__(
@@ -65,7 +66,7 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, Settings):
         self.zero_pending = False
         self.forward_held = False  # this tick: an emergency holds the forward motion only
         self.reverse, self.detour, self.block_note = Reverse(), Detour(), ''
-        self.backtrack = Backtrack()
+        self.backtrack, self.make_room, self.turn_wanted = Backtrack(), MakeRoom(), None
         self.message = 'no route: call navigation/set_path or navigation/load_path'
         self.events, self.debug, self.inspect = [], {}, None
 
@@ -110,6 +111,7 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, Settings):
         self.inspection.cancel()
         self.reverse.end()
         self.backtrack.reset()
+        self.make_room.reset()
         self._finish(S.INACTIVE, message)
         self.zero_pending = False
         return self.shaper.stop()
@@ -150,7 +152,7 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, Settings):
 
     def tick(self, inputs: Inputs) -> Decision:
         """Run one control tick."""
-        self.debug, self.inspect, self.forward_held = {}, None, False
+        self.debug, self.inspect, self.forward_held, self.turn_wanted = {}, None, False, None
         if not self.active:
             command = self.shaper.stop() if self.zero_pending else None
             self.zero_pending = False
@@ -163,12 +165,14 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, Settings):
         if problem is None:
             self._watch_stuck(inputs, check.pose)
         # avoidance holds neither a standing (dwelling) nor a backing-up robot
-        backing = self.reverse.active or self.backtrack.active
+        backing = self.reverse.active or self.backtrack.active or self.make_room.active
         if problem is None and self.phase is not S.DWELLING and not backing:
             required = self.tracker.needs_avoidance
             problem = self.supervisor.avoidance(inputs, required)
             if problem is Problem.EMERGENCY and self._slides_on_emergency():
                 problem, self.forward_held = None, True
+            elif problem is Problem.EMERGENCY and self._room_on_emergency(inputs, check.pose):
+                problem = None  # backing up to make room for the turn it was making
         if problem is not None:
             counts = problem in (Problem.EMERGENCY, Problem.SCAN_BLIND)
             message = f'{problem.name}: {problem.value}'
@@ -182,7 +186,8 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, Settings):
             S.JOINING: self._joining,
             S.DWELLING: self._dwelling,
         }[self.phase]
-        target, message = step(inputs, pose)
+        making_room = self.make_room.active
+        target, message = (self._making_room if making_room else step)(inputs, pose)
         if not self.active:
             self.zero_pending = False
             return self._decision(self.shaper.stop(), self.phase, message, pose)
@@ -192,7 +197,9 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, Settings):
             message = (
                 f'{Problem.EMERGENCY.name}: {Problem.EMERGENCY.value}, forward held | {message}'
             )
-        smooth = self.phase is S.FOLLOWING
+        if not making_room and self._watch_turn(target or Command(), guarded, inputs, pose):
+            return self._decision(self.shaper.stop(), self.phase, self._room_message(), pose)
+        smooth = self.phase is S.FOLLOWING and not making_room
         command = self.shaper.shape(guarded.command, inputs.dt, smooth)
         if guarded.stalled:
             message = f'{message} | waiting for an obstacle {guarded.clearance:.2f} m ahead'
@@ -204,23 +211,6 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, Settings):
             self.block_note = ''
         self.debug['pose'] = pose
         return self._decision(command, S.BLOCKED if blocked else self.phase, message, pose)
-
-    def _guard(self, target: Command, inputs: Inputs, pose: Pose2D):
-        """Guard the target; a held command still slides toward its offset, or goes on parallel."""
-        scan = inputs.scan
-        guarded = self.guard.scan_limit(target, scan, inputs.twist)
-        if not guarded.stalled or self.phase is not S.FOLLOWING or self.detour.active:
-            return guarded
-        tracker = self.tracker
-        for held in (
-            tracker.held_slide(pose, inputs.dt, scan),
-            tracker.held_parallel(pose, target),
-        ):
-            if held is not None:
-                moving = self.guard.scan_limit(held, scan, inputs.twist)
-                if not moving.stalled:
-                    return moving
-        return guarded
 
     def _hold(self, state, message: str, counts: bool, dt: float = 0.0, pose=None) -> Decision:
         """Publish zero this tick; held by a problem the standing time counts (BLOCKED)."""
@@ -270,6 +260,7 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, Settings):
         self.reverse.end()
         self.detour.end()
         self.backtrack.reset()
+        self.make_room.reset()
         self.tracker.restart(s)
         self.stops.reset(s)
         self.inspection.cancel()

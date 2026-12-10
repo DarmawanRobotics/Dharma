@@ -226,6 +226,7 @@ class DetourSteps:
         wz = clamp_abs(cfg.kp_yaw * error, cfg.max_yaw_rate)
         angle = f'{math.degrees(plan.angle):+.0f} deg'
         if detour.turning and abs(error) > TURN_DONE:
+            self.turn_wanted = error
             return Command(0.0, 0.0, wz), f'detour: turning to {angle} off the route, toward a gap'
         detour.turning = False
         message = f'detour: {plan.length - travelled:.1f} m on at {angle} off the route'

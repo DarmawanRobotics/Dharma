@@ -7,7 +7,12 @@ from dataclasses import dataclass
 from dharma_navigation.core.avoidance_modes import AVOIDANCE_MODES
 from dharma_navigation.core.config.loader import ProcessingConfig
 from dharma_navigation.core.config.run import HookConfig, InspectionConfig, RegulatorConfig
-from dharma_navigation.core.config.shift import BacktrackConfig, DetourConfig, PathShiftConfig
+from dharma_navigation.core.config.shift import (
+    BacktrackConfig,
+    DetourConfig,
+    MakeRoomConfig,
+    PathShiftConfig,
+)
 from dharma_navigation.core.controllers import CONTROLLERS
 from dharma_utils.config import nested, param
 from dharma_utils.safety import BlindConfig, KnownFreeConfig
@@ -235,6 +240,7 @@ class FollowerConfig:
     path_shift: PathShiftConfig = nested(PathShiftConfig)
     detour: DetourConfig = nested(DetourConfig)
     backtrack: BacktrackConfig = nested(BacktrackConfig)
+    make_room: MakeRoomConfig = nested(MakeRoomConfig)
     approach: ApproachConfig = nested(ApproachConfig)
     join: JoinConfig = nested(JoinConfig)
     hooks: HookConfig = nested(HookConfig)

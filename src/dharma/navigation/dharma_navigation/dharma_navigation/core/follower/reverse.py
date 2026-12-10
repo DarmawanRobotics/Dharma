@@ -111,6 +111,7 @@ class ReverseSteps:
             if abs(error) > math.radians(self.config.approach.yaw_tolerance_deg):
                 self.timer += inputs.dt
                 rate = self.approach.yaw_rate(error)
+                self.turn_wanted = error
                 return Command(0.0, 0.0, rate), f'turning onto the route at point {self.target}'
             rev.turn_first = False
         return None

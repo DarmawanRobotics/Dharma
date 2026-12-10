@@ -21,6 +21,7 @@ class ApproachStep:
     position_error: float
     yaw_error: float
     done: bool
+    turn: float = 0.0  # rad, the turn in place the command starts (0: none)
 
 
 class FinalApproach:
@@ -52,7 +53,11 @@ class FinalApproach:
             command = self._omni(ex, ey, distance, yaw_error, turn_last)
         else:
             command = self._diff(ex, ey, distance, yaw_error)
-        return ApproachStep(command, distance, yaw_error, False)
+        turn = 0.0
+        if command.vx == command.vy == 0.0 and command.wz != 0.0:  # in place: onto the yaw
+            reached = self.position_reached or self.can_strafe or distance < 1e-9
+            turn = yaw_error if reached else self._bearing(ex, ey)
+        return ApproachStep(command, distance, yaw_error, False, turn)
 
     def _speed(self, distance: float) -> float:
         cfg = self.config
@@ -65,13 +70,17 @@ class FinalApproach:
         wz = 0.0 if turn_last else self.yaw_rate(yaw_error)
         return Command(speed * ex / distance, speed * ey / distance, wz)
 
+    @staticmethod
+    def _bearing(ex, ey) -> float:
+        """Return the heading error (rad) of a diff robot driving to the target (or back)."""
+        bearing = math.atan2(ey, ex)
+        return angle_diff(bearing, math.pi) if abs(bearing) > math.pi / 2.0 else bearing
+
     def _diff(self, ex, ey, distance, yaw_error) -> Command:
         if self.position_reached:
             return Command(0.0, 0.0, self.yaw_rate(yaw_error))
-        bearing = math.atan2(ey, ex)
-        direction = 1.0
-        if abs(bearing) > math.pi / 2.0:
-            bearing, direction = angle_diff(bearing, math.pi), -1.0
+        bearing = self._bearing(ex, ey)
+        direction = -1.0 if abs(math.atan2(ey, ex)) > math.pi / 2.0 else 1.0
         if abs(bearing) > DIFF_TURN_FIRST:
             return Command(0.0, 0.0, self.yaw_rate(bearing))
         speed = direction * self._speed(distance) * math.cos(bearing)

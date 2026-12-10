@@ -8,7 +8,7 @@ from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.core.follower.state import FollowerState, Inputs, StopEvent
 from dharma_navigation.core.follower.state import StopEventKind as Ev
 from dharma_navigation.core.follower.stops import StopCheck
-from dharma_utils.math import Pose2D
+from dharma_utils.math import Pose2D, angle_diff
 
 S = FollowerState
 JOIN_YAW = math.radians(20.0)
@@ -81,10 +81,31 @@ class Phases:
     def _corner_step(self, inputs: Inputs, pose: Pose2D, s: float, out) -> Command:
         if not self._turns_at_corners(inputs):
             return out.command
-        route, reach = self.tracker.route, self._corner_reach()
+        corner, route, reach = self.tracker.corner, self.tracker.route, self._corner_reach()
         # no faster than the tracker allowed: reactive avoidance scales only out.command
         speed = min(out.speed, out.command.speed)
-        return self.tracker.corner.step(route, s, pose, out.command, speed, reach)
+        command = corner.step(route, s, pose, out.command, speed, reach)
+        if corner.after is not None:  # turning in place onto the next leg
+            self.turn_wanted = angle_diff(corner.after, pose.yaw)
+        return command
+
+    def _guard(self, target: Command, inputs: Inputs, pose: Pose2D):
+        """Guard the target; a held command still slides toward its offset, or goes on parallel."""
+        scan = inputs.scan
+        guarded = self.guard.scan_limit(target, scan, inputs.twist)
+        busy = self.detour.active or self.make_room.active
+        if not guarded.stalled or self.phase is not S.FOLLOWING or busy:
+            return guarded
+        tracker = self.tracker
+        for held in (
+            tracker.held_slide(pose, inputs.dt, scan),
+            tracker.held_parallel(pose, target),
+        ):
+            if held is not None:
+                moving = self.guard.scan_limit(held, scan, inputs.twist)
+                if not moving.stalled:
+                    return moving
+        return guarded
 
     def _slides_on_emergency(self) -> bool:
         """Return True when an emergency holds only the forward motion (path shift slides)."""
@@ -139,7 +160,9 @@ class Phases:
         # in position: turning while it translates can swing the side that leads the
         # translation into them (a blind rear, a goal facing across the last leg), and the
         # guard refuses that, while the turn in place stays within blind.turn_margin_m
-        return self.approach.step(pose, target, turn_last=blind_scan(inputs.scan))
+        step = self.approach.step(pose, target, turn_last=blind_scan(inputs.scan))
+        self.turn_wanted = step.turn or None
+        return step
 
     def _joining(self, inputs: Inputs, pose: Pose2D):
         if self.backtrack.active:

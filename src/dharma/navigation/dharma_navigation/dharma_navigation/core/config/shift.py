@@ -1,4 +1,4 @@
-"""Configuration of getting past obstacles: path shift, detours and backing up when stuck."""
+"""Configuration of getting past obstacles: path shift, detours, backing up and making room."""
 
 from __future__ import annotations
 
@@ -94,6 +94,29 @@ class DetourConfig:
     )
     angle_step_deg: float = param(
         5.0, min=1.0, max=45.0, unit='deg', doc='spacing of the candidate run headings'
+    )
+
+
+@dataclass(frozen=True)
+class MakeRoomConfig:
+    """Backing up straight first when a needed turn in place has no room (forward creep)."""
+
+    enabled: bool = param(False, doc='back up first when a needed turn in place has no room')
+    max_distance: float = param(
+        0.5, min=0.05, max=2.0, unit='m', doc='longest back-up before one turn'
+    )
+    speed: float = param(
+        0.15,
+        min=0.05,
+        max=0.3,
+        unit='m/s',
+        doc='backing-up speed (never above backtrack.speed nor known_free.unseen_speed)',
+    )
+    attempts: int = param(
+        2, min=1, max=10, doc='back-ups at one place, then it waits (backtrack takes over)'
+    )
+    timeout_sec: float = param(
+        8.0, min=1.0, max=60.0, unit='s', doc='a back-up that takes longer ends (an attempt)'
     )
 
 
