@@ -81,6 +81,14 @@ class VisibilityConfig:
         live=False,
         doc='an unseen obstacle is forgotten after this travel (0: by time only)',
     )
+    still_forget_sec: float = param(
+        0.0,
+        min=0.0,
+        max=600.0,
+        unit='s',
+        live=False,
+        doc='an unseen obstacle is forgotten this long after last seen, moving or not (0: never)',
+    )
     hold_sec: float = param(
         0.0,
         min=0.0,

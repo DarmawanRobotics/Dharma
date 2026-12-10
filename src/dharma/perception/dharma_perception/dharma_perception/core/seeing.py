@@ -28,7 +28,7 @@ class Seeing:
         standing = max(f.height_min, f.near_height_min if f.floor_fit else 0.0) + HEIGHT_TOL
         self.grid = VisibilityGrid(
             v.grid_size, v.resolution, v.memory_sec, v.memory_distance, v.heights, standing,
-            v.hold_sec, v.clear_sec,
+            v.hold_sec, v.clear_sec, v.still_forget_sec,
         )  # fmt: skip
         self.timeline = Timeline(robot, config.memory.max_jump)
         self.body = f.body(robot.footprint)  # the banded footprint and the parts: the robot

@@ -460,6 +460,7 @@ parameters found in the files.
 | `visibility.memory_sec` / `memory_distance`                               | `10.0` / `5.0`                                | an unseen obstacle is kept this long while moving (s; 0: no time limit) or this far of travel (m; 0: no limit)       |
 | `visibility.min_head_points` / `band_contact`                             | `100` / `true`                                | fewer points in the part of its view no other head shares: dead; band returns read unseen at their range             |
 | `visibility.hold_sec` / `clear_sec`                                       | `0.0` / `0.0`                                 | an obstacle stays this long after last seen; its cell must be seen free this long without a break to clear it (s)    |
+| `visibility.still_forget_sec`                                            | `0.0`                                     | an unseen obstacle is forgotten this long after it was last seen, the robot moving or not (0: never; `memory_sec` counts moving time only) |
 | `preview.max_points`                                                      | `4000`                                        | points of `perception/cloud_preview`, spread evenly (0: the header alone)                                            |
 | `publish_markers`                                                         | `true`                                        | `perception/obstacles`                                                                                               |
 

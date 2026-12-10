@@ -27,6 +27,7 @@ class VisibilityGrid:
         standing: float = 0.0,
         hold_sec: float = 0.0,
         clear_sec: float = 0.0,
+        still_forget_sec: float = 0.0,
     ):
         self.resolution = resolution
         self.n = max(2, math.ceil(size / resolution))
@@ -36,6 +37,10 @@ class VisibilityGrid:
         self.standing = standing  # an obstacle seen this low reaches down to the floor
         self.hold_sec = hold_sec  # an obstacle is kept this long after it was last seen
         self.clear_sec = clear_sec  # and cleared once seen free this long without a break
+        # memory_sec counts only moving time: standing still, an unseen obstacle (someone who
+        # walked off behind the body, a stray return) would be kept for ever and a refused turn
+        # never moves the robot to age it; this forgets it after that long by the clock (0: never)
+        self.still_forget_sec = still_forget_sec
         self.origin: np.ndarray | None = None  # odom xy of the corner of cell [0, 0]
         shape = (self.n, self.n)
         self.seen_at = np.full(shape, NEVER)
@@ -87,6 +92,8 @@ class VisibilityGrid:
             stale |= self.moving - self.obstacle_age > self.memory_sec
         if self.memory_distance > 0.0:
             stale |= self.travelled - self.obstacle_odo > self.memory_distance
+        if self.still_forget_sec > 0.0:
+            stale |= stamp - self.obstacle_at > self.still_forget_sec
         self.obstacle_at[stale] = NEVER
 
     def remembered(self, odom_base: Pose2D) -> np.ndarray:

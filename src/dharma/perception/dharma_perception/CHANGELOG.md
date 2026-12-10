@@ -7,6 +7,11 @@ follow [SemVer](https://semver.org).
 
 ### Added
 
+- `visibility.still_forget_sec` (default 0: off): an unseen obstacle is forgotten that long
+  after it was last seen even while the robot stands still. `memory_sec` counts moving time
+  only, so a stray or departed obstacle in the unseen slab beside or behind the body held a
+  turn in place for ever: the refused turn never moved the robot to age it (S10, 2026-12-10).
+
 - `filter.level_source: imu`: lidar_sector_node levels every cloud with the robot's IMU (the
   sample at the cloud stamp, its orientation, the same checks as the IMU fallback) and takes
   only the pose (x, y, yaw) from odom -> base; without a usable IMU sample within

@@ -92,3 +92,25 @@ def test_an_unseen_obstacle_keeps_the_memory_rule_whatever_the_hold():
     g = grid(hold_sec=0.5, clear_sec=0.2)
     seen(g, 0.0, post=True)
     assert all(seen(g, t, sees=nothing) == 1 for t in (0.1, 1.0, 5.0))  # still: no ageing
+
+
+def test_standing_still_an_unseen_obstacle_is_kept_without_still_forget_sec():
+    g = grid()
+    seen(g, 0.0, post=True)
+    assert all(seen(g, t, sees=nothing) == 1 for t in (1.0, 30.0, 300.0))  # never ages standing
+
+
+def test_standing_still_an_unseen_obstacle_is_forgotten_after_still_forget_sec():
+    """A turn refused for it never moves the robot: the clock forgets it (2026-12-10, S10)."""
+    g = grid(still_forget_sec=5.0)
+    seen(g, 0.0, post=True)
+    assert seen(g, 4.9, sees=nothing) == 1
+    assert seen(g, 5.1, sees=nothing) == 0
+
+
+def test_still_forget_sec_counts_from_the_last_sighting():
+    g = grid(still_forget_sec=5.0)
+    for t in (0.0, 3.0, 6.0):
+        seen(g, t, post=True)  # seen again and again: kept
+    assert seen(g, 10.9, sees=nothing) == 1
+    assert seen(g, 11.1, sees=nothing) == 0
