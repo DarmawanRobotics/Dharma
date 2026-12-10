@@ -66,7 +66,7 @@ def test_body_height_side_camera_and_its_layer(ros, tmp_path):
         assert state['layers']['side_camera'] == {'state': 'off'}
         assert helper.count_subscribers(topic) == 0
         rig.send(pad.say(TypeId.C_SS_NA_1, encode_json({'side_camera': True})))
-        layer = json.loads(frames(rig, pad, TypeId.M_FV_NA_1)[0])
+        layer = json.loads(frames(rig, pad, TypeId.M_SC_NA_1)[0])
         assert layer == {'layer': 'side_camera', 'points': [[0.62, -0.71], [0.64, -0.73]],
                          'near': [False, True]}  # fmt: skip
         rig.state(pad, lambda s: s['layers']['side_camera']['state'] == 'ok')

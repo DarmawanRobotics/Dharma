@@ -94,5 +94,5 @@ class SideCameraLayer:
                 'side camera obstacles not read', reason=str(error), throttle=5.0
             )
             return
-        if self._send(TypeId.M_FV_NA_1, payload):
+        if self._send(TypeId.M_SC_NA_1, payload):
             self._due, self._sent = next_due(self._due, now, 1.0 / LAYER_HZ), now

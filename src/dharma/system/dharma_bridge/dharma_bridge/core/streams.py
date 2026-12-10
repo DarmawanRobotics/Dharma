@@ -65,7 +65,7 @@ class Wants:
     camera_name: str = ''
     map: bool = False  # the lidar map (M_LM_NA_1)
     field: bool = False  # the protective field view (M_FV_NA_1)
-    side_camera: bool = False  # the side-camera obstacles (M_FV_NA_1, layer side_camera)
+    side_camera: bool = False  # the side-camera obstacles (M_SC_NA_1)
 
 
 def selection(body, cameras, max_fps: float, before: Wants | None = None) -> Wants:

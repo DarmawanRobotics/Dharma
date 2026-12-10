@@ -274,7 +274,7 @@ streams of its own, each only while the live session wants it:
   `stop_zone`, `limited_zone`, `points`, `blind`, `sector` and `settings` (the sizes in use,
   [Protective field size](#protective-field-size)), in `robot.frames.base` and
   metres ([dharma_control](../../navigation/dharma_control/README.md#field-view)).
-- **Side camera** (`M_FV_NA_1`, type 6, as the field view): the obstacles the side-camera node
+- **Side camera** (`M_SC_NA_1`, type 8, its own stream, segments as the field view): the obstacles the side-camera node
   sees beside the body (shadow mode: it never slows or stops the robot), from
   `side_camera.obstacles_topic` (`sensor_msgs/PointCloud2` in `robot.frames.base`, fields x, y,
   z, near; subscribed while the session wants `side_camera`). At most 2 a second the bridge sends

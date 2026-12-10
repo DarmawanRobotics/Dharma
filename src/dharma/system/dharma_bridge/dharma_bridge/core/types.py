@@ -53,6 +53,7 @@ class TypeId(IntEnum):
     M_LM_NA_1 = 5  # lidar map, segment of int16 x, y, z in cm (map frame)
     M_FV_NA_1 = 6  # protective field view, segment of JSON
     M_NP_NA_1 = 7  # controller plan, segment of float32 LE x, y pairs (map frame)
+    M_SC_NA_1 = 8  # side-camera obstacles, segment of JSON (base frame)
     C_JS_NA_1 = 45  # joystick: vx, vy, wz float32
     C_PT_NA_1 = 46  # pan-tilt-zoom: three float32 in -1..1
     C_NC_NA_1 = 47  # named command, JSON
@@ -80,8 +81,9 @@ BULK = frozenset(
         TypeId.M_LM_NA_1,
         TypeId.M_FV_NA_1,
         TypeId.M_NP_NA_1,
+        TypeId.M_SC_NA_1,
     }
 )
-"""Segments of the camera, lidar, route, map, field and plan streams: best effort, last."""
+"""Segments of the camera, lidar, route, map, field, plan and side-camera streams: best effort."""
 TOS_EF = 0xB8  # IP TOS of every datagram but a bulk segment: DSCP 46, expedited forwarding
 TOS_BULK = 0x00  # IP TOS of a bulk segment: DSCP 0, best effort

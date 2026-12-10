@@ -23,7 +23,7 @@ follow [SemVer](https://semver.org).
   0.01 m or the side camera's `state` changes. Both topics empty by default: no field.
 - Layer `side_camera` from `side_camera.obstacles_topic` (PointCloud2 x, y, z, near in the base
   frame): listed in the welcome's `layers` only with the topic, wanted by the stream selection's
-  `side_camera`, sent on `M_FV_NA_1` as `{"layer": "side_camera", "points": [[x, y], ...],
+  `side_camera`, sent on its own stream `M_SC_NA_1` (type 8) as `{"layer": "side_camera", "points": [[x, y], ...],
   "near": [...]}`, at most 200 points spread evenly, rounded to 0.01, at most 2 Hz; the state's
   `layers.side_camera` says `off`, `ok` or `waiting` (README, Streams; the app's brief
   `docs/briefs/s10-features.md`).
