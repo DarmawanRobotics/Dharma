@@ -79,7 +79,11 @@ class ProtectiveField:
         """Return the sizes the field uses now (field view, the app's field settings)."""
         cfg = self._config
         names = ('margin', 'remote_margin', 'lateral_margin', 'yaw_margin')
-        return {**{n: round(float(getattr(cfg, n)), 3) for n in names}, 'in_remote': cfg.in_remote}
+        sizes = {n: round(float(getattr(cfg, n)), 3) for n in names}
+        out = {**sizes, 'in_remote': cfg.in_remote}
+        if self.raised:  # sizes below a floor: [given, used] each (the app's field_size)
+            out['raised'] = {n: [round(float(g), 3), u] for n, (g, u) in self.raised.items()}
+        return out
 
     def limit(self, cmd: Command, view: ScanView, remote: bool) -> FieldResult:
         """Return the command limited for the scan view; remote selects REMOTE behaviour."""
@@ -149,21 +153,21 @@ class ProtectiveField:
         return Command(vx, vy, wz)
 
     def _floored(self, config: FieldConfig) -> FieldConfig:
-        """Return config with every size raised to field.min_gap (raised: what changed)."""
+        """Return config with sizes raised to field.min_gap and min_yaw_gap (raised: changed)."""
         gap, lim = config.min_gap, self.limits
-        self.raised = {}
-        if gap <= 0.0:
-            return config
-        creep = config.remote_creep_speed
-        stop = protective_distance(
-            config.min_speed, lim.max_decel, lim.reaction_time, config.human_speed, creep
-        )
-        floors = {
-            'margin': gap,
-            'remote_margin': max(0.0, gap - stop),  # the REMOTE stop gap is this plus stop
-            'lateral_margin': gap,
-            'yaw_margin': gap / self.footprint.reach_radius,
-        }
+        self.raised, floors = {}, {}
+        if gap > 0.0:
+            creep = config.remote_creep_speed
+            stop = protective_distance(
+                config.min_speed, lim.max_decel, lim.reaction_time, config.human_speed, creep
+            )
+            floors = {
+                'margin': gap,
+                'remote_margin': max(0.0, gap - stop),  # the REMOTE stop gap is this plus stop
+                'lateral_margin': gap,
+            }
+        if config.min_yaw_gap > 0.0:
+            floors['yaw_margin'] = config.min_yaw_gap
         low = {n: f for n, f in floors.items() if getattr(config, n) < f - 1e-9}
         self.raised = {n: (getattr(config, n), round(f, 3)) for n, f in low.items()}
         return replace(config, **low)
@@ -176,7 +180,7 @@ class ProtectiveField:
 
     def capped(self, cmd: Command, speed: float) -> Command:
         """Scale the command so no point of the footprint moves faster than speed (m/s)."""
-        fastest = cmd.speed + abs(cmd.wz) * self.footprint.circumscribed_radius
+        fastest = cmd.speed + abs(cmd.wz) * self.footprint.reach_radius  # parts too
         if fastest <= speed:
             return cmd
         return cmd.scaled(speed / fastest)

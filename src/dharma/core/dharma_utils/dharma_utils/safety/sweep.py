@@ -15,6 +15,7 @@ from dharma_utils.robot import Footprint
 
 ALLOWANCE_M = 0.02  # a point already inside the lateral margin may come this close, no closer
 EPS = 1e-12
+TURN_STEPS = np.split(np.radians(np.arange(1.0, 181.0, 1.0)), 12)  # 15 deg each
 
 
 def translation_clearance(
@@ -71,10 +72,13 @@ def _turn_room(p, centre: np.ndarray, box: Footprint, inner: float, outer: float
     ring = p[(r >= inner) & (r <= outer + 1e-9)]
     if ring.size == 0:
         return math.inf
-    for step in np.radians(np.arange(1.0, 181.0, 1.0)):
-        c, s = math.cos(-sign * step), math.sin(-sign * step)
-        if np.any(box.contains(ring @ np.array([[c, s], [-s, c]]) - centre)):
-            return float(step - math.radians(1.0))
+    for steps in TURN_STEPS:  # 1 deg steps, a chunk of them at a time
+        c, s = np.cos(-sign * steps)[:, None], np.sin(-sign * steps)[:, None]
+        x, y = ring[None, :, 0], ring[None, :, 1]
+        turned = np.stack((x * c - y * s, x * s + y * c), axis=-1).reshape(-1, 2)
+        hits = box.contains(turned - centre).reshape(len(steps), -1).any(axis=1)
+        if hits.any():
+            return float(steps[int(np.argmax(hits))] - math.radians(1.0))
     return math.pi
 
 

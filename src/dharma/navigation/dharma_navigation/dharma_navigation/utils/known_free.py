@@ -39,23 +39,20 @@ class UnseenInput:
         args = (msg.angle_min, msg.angle_increment, msg.ranges, msg.range_max)
         problem = self.feed.update(msg.header.frame_id, to_sec(msg.header.stamp), *args)
         if problem:
-            self.node.get_logger().warning(
-                f'{TOPIC} rejected: {problem}', throttle_duration_sec=2.0
-            )
+            self.node.get_logger().warning(f'{TOPIC}: {problem}', throttle_duration_sec=2.0)
 
     def space(self) -> UnseenSpace | None:
         """Return the unseen space for the newest safety scan (None: rule off or inactive)."""
         return self.feed.space(self.scan_stamp)
 
     def report(self):
-        """Publish the state; WARN (throttled log too) while the rule is inactive."""
-        problem = self.feed.problem
+        """Publish the state; WARN (throttled log too) while the rule is inactive or invalid."""
+        level, problem = self.feed.status(self.scan_stamp)
         if problem:
             self.node.get_logger().warning(
-                f'known-free rule inactive: {problem}', throttle_duration_sec=5.0
+                f'known-free rule: {problem}', throttle_duration_sec=5.0
             )
         msg = DiagnosticArray()
         msg.header.stamp = self.node.get_clock().now().to_msg()
-        level, text = ('warn', f'inactive: {problem}') if problem else ('ok', ACTIVE)
-        msg.status = [diagnostic(NAME, level, text)]
+        msg.status = [diagnostic(NAME, level, problem or ACTIVE)]
         self.pub.publish(msg)

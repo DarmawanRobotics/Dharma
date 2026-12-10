@@ -70,3 +70,13 @@ def test_off_by_default_safety_unseen_changes_nothing(make_rig):
     unseen_publisher(rig, [0.05] * N, listened=False)  # the mux does not subscribe
     time.sleep(0.3)
     assert last_vy(rig, 0.4) == pytest.approx(0.4)
+
+
+def test_an_invalid_safety_unseen_caps_everywhere_and_warns_never_stops(make_rig):
+    rig = make_rig(**{'known_free.enabled': True, 'known_free.unseen_speed': 0.2})
+    diagnostics = Collector(rig.helper, DiagnosticArray, 'diagnostics', 10)
+    unseen_publisher(rig, [math.nan] * N)
+    assert wait_for(lambda: level(diagnostics) == DiagnosticStatus.WARN, 3.0)
+    start = len(rig.out.messages)
+    rig.stream(rig.nav, twist(0.4), 0.4)
+    assert rig.outputs_since(start)[-1].linear.x == pytest.approx(0.2, abs=1e-3)  # not a stop

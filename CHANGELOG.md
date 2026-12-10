@@ -16,25 +16,32 @@ versions follow [SemVer](https://semver.org).
   person under the field's separation model, a translation whose braking sweep enters unseen
   space is capped at `known_free.unseen_speed` (0.3 m/s, ISO 3691-4:2023 4.8.2.1 e) i)), turns
   are slowed so the swept body enters it by at most `known_free.turn_margin` (0.04 m), a moving
-  turn so its braking arc keeps to that. Path shift never slides into space not known free, and
-  `holonomic.heading_follows_unseen` turns the robot toward where it goes instead. A missing or
-  stale `safety_unseen` (`known_free.max_age_sec` behind the safety scan) leaves the rule
-  inactive with a warning and WARN on `diagnostics` (never ERROR or a stop); an invalid one
-  counts as unseen everywhere. REMOTE keeps the rule with `field.unseen_in_remote` (default
-  true).
+  turn so its braking arc keeps to that; with `known_free.turn_drift_rate` (0: off) a turn whose
+  `robot.limits.turn_drift` would carry the body into unseen space goes at most at that rate.
+  Path shift never slides into space not known free (its held slides and the controller's own
+  strafe toward the offset alike), and `holonomic.heading_follows_unseen` turns the robot toward
+  where it goes instead. A missing or stale `safety_unseen` (`known_free.max_age_sec` behind the
+  safety scan) leaves the rule inactive with a warning and WARN on `diagnostics` (never ERROR or
+  a stop); an invalid one counts as unseen everywhere, a WARN too. For `health/status` a profile
+  adds `perception/safety_unseen` to the health monitor's `sensors.topics`. REMOTE keeps the
+  rule with `field.unseen_in_remote` (default true).
 - `robot.footprint.parts`: boxes beyond the footprint rectangle (a LiDAR guard bar, a bumper),
-  kept clear by every motion check like the body (swept path, turning room, braking arcs, the
-  known-free rule), so the protective field reaches the tip of a guard bar.
+  kept clear by every motion check like the body (swept path, turning room, braking arcs and
+  curved commands of the field, the known-free rule), so the protective field reaches the tip of
+  a guard bar.
 - `robot.limits.turn_drift` and `robot.limits.turn_front_clearance` (0 by default): every turn
   check (motion guard, mux field, detour, rejoin) keeps the footprint grown by the drift a legged
   robot wanders while turning in place, and a gap ahead of the front edge.
 - `holonomic.heading_follows_motion` (0 by default): the heading turns that share toward the
   motion while path shift slides past an obstacle, instead of crabbing.
-- `field.min_gap` (0: off): the floor of `field.margin`, `lateral_margin`, the REMOTE stop gap and
-  `yaw_margin`; smaller sizes, from the app's `field_size` too, are raised and logged at WARN.
+- `field.min_gap` (0: off): the floor of `field.margin`, `lateral_margin` and the REMOTE stop gap;
+  `field.min_yaw_gap` (rad, 0: off) the floor of `yaw_margin`. Smaller sizes, from the app's
+  `field_size` too, are raised and logged at WARN, and the field view's `settings` lists them
+  under `raised` (given and used).
 - `safety.check_measured` (off by default): the follower's guard also checks the measured motion
-  (creep while sliding, coasting after a stop) and stops a command that pushes it on toward an
-  obstacle.
+  the command does not ask for (creep while sliding, coasting after a stop) beyond
+  `safety.measured_deadband` (0.05 m/s, so a legged body's sway is ignored) and stops the
+  translation while that excess has no room.
 - `path_shift.emergency_slide_speed` (0: any): the fastest slide while an emergency holds the
   forward motion.
 - Bringup margin checks: `safety.pass_margin` below `field.margin`, `field.margin` and
@@ -242,10 +249,9 @@ versions follow [SemVer](https://semver.org).
 ### Changed
 
 - The follower never commands more than `speed.cruise` (and the robot's limits), whatever asks
-  for more.
+  for more; a live change of `speed.cruise` moves the cap too.
 - `backtrack.after_sec` may be as short as 2 s (5 s before): backing up follows the driven trail,
   the space the robot just left, guarded by the motion guard and the mux field on the rear.
-
 - dharma_bridge: the busy rule's refusal during a tag recording reads
   `tags are being recorded: wait for the recording` (also for the new `record_tag`).
 - Path shift slides out of the way at the slide speed: while an obstacle ahead limits the

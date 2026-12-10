@@ -183,6 +183,7 @@ class Tracker:
             command = self.controller.update(request)
         else:
             command = self.mode.command(self.controller, request, avoidance)
+            command = self.keep_known(pose, command, scan)
         if self.config.regulator.enabled and not self.controller.strafes:
             command = command.scaled(self.regulator.scale(command.wz, dt))
         if not math.isfinite(speed):
@@ -223,13 +224,38 @@ class Tracker:
         along = min(along, max(0.0, self.along(pose, own)))
         yaw = self.route.segment_yaw[self.route.segment_at(s)] - pose.yaw
         c, n = math.cos(yaw), math.sin(yaw)
+        command = Command(along * c - slide * n, along * n + slide * c, own.wz)
         if (
             slide
             and scan.unknown is not None
-            and not self.slides_known(-n * slide, c * slide, scan)
+            and not self._known(command, -n * slide, c * slide, scan)
         ):
-            slide = 0.0  # never into space not known free: it waits, or turns to see it first
-        return Command(along * c - slide * n, along * n + slide * c, own.wz)
+            # never into space not known free: it waits, or turns to see it first
+            return Command(along * c, along * n, own.wz)
+        return command
+
+    def keep_known(self, pose: Pose2D, command: Command, scan: ScanInput) -> Command:
+        """Return command without its motion across the route into space not known free."""
+        # path shift's offset is driven to by the controller itself too (strafing toward it):
+        # off the route (or toward an offset) that sideways motion is gated like a slide
+        if not self.shifting or scan.unknown is None:
+            return command
+        lateral = self.lateral(pose)
+        offset = self.shift_offset
+        if offset == 0.0 and abs(lateral) <= self.config.path_shift.slide_tolerance:
+            return command  # on the route: tracking corrections only
+        yaw = self.route.segment_yaw[self.route.segment_at(self.progress.s)] - pose.yaw
+        c, n = math.cos(yaw), math.sin(yaw)
+        along = command.vx * c + command.vy * n
+        across = -command.vx * n + command.vy * c
+        if abs(across) <= 1e-3 or self._known(command, -n * across, c * across, scan):
+            return command
+        return Command(along * c, along * n, command.wz)
+
+    def _known(self, command: Command, vx: float, vy: float, scan: ScanInput) -> bool:
+        """Return True when the sideways part (vx, vy) and the whole command keep to known free."""
+        whole = command.speed <= 1e-6 or self.slides_known(command.vx, command.vy, scan)
+        return whole and self.slides_known(vx, vy, scan)
 
     def slides_known(self, vx: float, vy: float, scan: ScanInput) -> bool:
         """Return True when a slide (robot frame) stops short of unseen space (phantom person)."""

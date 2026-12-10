@@ -74,9 +74,7 @@ class MotionGuard:
         braking = lim.reaction_time + speed / lim.max_decel
         stop = stopping_distance(speed, lim.max_decel, lim.reaction_time)
         margins = cfg.stop_margin + cfg.pass_margin + cfg.lateral_margin
-        return (
-            stop + cfg.human_speed * braking + margins + self.robot.footprint.circumscribed_radius
-        )
+        return stop + cfg.human_speed * braking + margins + self.robot.footprint.reach_radius
 
     def sweeps(self, command: Command, points: np.ndarray) -> bool:
         """Return True when the body, braking from command on its arc, enters an unseen point."""
@@ -117,20 +115,23 @@ class MotionGuard:
         return Guarded(out, guarded.clearance, guarded.stalled or stalled)
 
     def _measured(self, guarded: Guarded, command: Command, measured, scan) -> Guarded:
-        """Stop the translation while the measured one (coasting, creep) has no room."""
-        speed = math.hypot(measured.vx, measured.vy)
-        if speed <= STALL_SPEED:
+        """Stop the translation while measured motion beyond the command has no room."""
+        # only the excess counts (coasting, creep during a slide, drift): the measured motion
+        # outside the commanded direction and beyond its speed, past safety.measured_deadband,
+        # so the sway of a legged body beside a wall never stops a clear parallel motion
+        out = guarded.command
+        ex, ey = excess(out, measured)
+        speed = math.hypot(ex, ey)
+        if speed <= max(self.config.measured_deadband, STALL_SPEED):
             return guarded
-        moving = Command(measured.vx, measured.vy, 0.0)
+        moving = Command(ex, ey, 0.0)
         held = self.limit(moving, scan.seen_points, scan.blocked)
         if scan.unknown is not None:
             held = self.known(held, moving, scan.unknown)
         if held.command.speed >= speed - 1e-6:
             return guarded
-        out = guarded.command
-        # only what pushes along the measured motion goes; a command away from it stays
-        if out.vx * measured.vx + out.vy * measured.vy <= 0.0:
-            return guarded
+        if out.vx * ex + out.vy * ey < 0.0:
+            return guarded  # a command away from the excess motion stays
         clearance = min(guarded.clearance, held.clearance)
         return Guarded(Command(0.0, 0.0, out.wz), clearance, command.speed > STALL_SPEED)
 
@@ -151,3 +152,14 @@ class MotionGuard:
             wz = math.copysign(min(abs(wz), allowed), wz)
         stalled = speed > STALL_SPEED and math.hypot(vx, vy) < STALL_SPEED
         return Guarded(Command(vx, vy, wz), clearance, stalled)
+
+
+def excess(command: Command, measured) -> tuple[float, float]:
+    """Return the measured translation that the command does not ask for (m/s, robot frame)."""
+    mx, my = float(measured.vx), float(measured.vy)
+    speed = command.speed
+    if speed <= 1e-6:
+        return mx, my  # nothing commanded: all of it (coasting)
+    ux, uy = command.vx / speed, command.vy / speed
+    along = min(max(mx * ux + my * uy, 0.0), speed)  # the part the command asks for
+    return mx - along * ux, my - along * uy

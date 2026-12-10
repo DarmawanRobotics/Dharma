@@ -203,8 +203,16 @@ class FieldConfig:
         max=1.0,
         unit='m',
         live=False,
-        doc='floor of margin, the REMOTE stop gap, lateral_margin and yaw_margin (arc at the'
-        ' farthest body point): smaller sizes, from the app too, are raised, warned (0: off)',
+        doc='floor of margin, the REMOTE stop gap and lateral_margin: smaller sizes, from the'
+        ' app too, are raised and warned (0: off)',
+    )
+    min_yaw_gap: float = param(
+        0.0,
+        min=0.0,
+        max=1.0,
+        unit='rad',
+        live=False,
+        doc='floor of yaw_margin: a smaller one, from the app too, is raised and warned (0: off)',
     )
     unseen_in_remote: bool = param(
         True,

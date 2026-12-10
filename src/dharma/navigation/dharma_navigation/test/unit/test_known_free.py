@@ -110,3 +110,43 @@ def test_the_heading_turns_toward_a_motion_into_unseen_space():
     request = TrackRequest(ROUTE, 0.0, Pose2D(0.0, 0.0, 0.0), 0.3, 0.05, offset=0.6)
     assert abs(controller.compute(request).wz) < 1e-6  # all seen: along the route
     assert controller.compute(replace(request, unknown=SPACE)).wz > 0.1  # faces left
+
+
+def test_the_controllers_own_strafe_toward_an_offset_keeps_out_of_unseen_space():
+    rig = started_rig(FollowerConfig(require_localization=False, known_free=KF))
+    tracker = rig.follower.tracker
+    assert tracker.shifting
+    tracker.shift.offset = 0.6  # committed to the left; the slab beside the body is unseen
+    toward = Command(0.3, 0.25, 0.0)
+    assert tracker.keep_known(rig.pose, toward, scan()) == Command(0.3, 0.0, 0.0)
+    seen = UnseenSpace.of(S10.footprint, -math.pi, INC, np.where(SLAB < 1.0, 1.5, 5.0), 5.0)
+    assert tracker.keep_known(rig.pose, toward, scan(unknown=seen)) == toward
+    assert tracker.keep_known(rig.pose, toward, scan(unknown=None)) == toward
+    tracker.shift.offset = 0.0  # on the route: tracking corrections are left alone
+    assert tracker.keep_known(rig.pose, Command(0.3, 0.02, 0.0), scan()).vy == 0.02
+
+
+def test_sway_beside_a_wall_never_stops_a_clear_parallel_motion():
+    wall = [(x, 0.36) for x in np.linspace(-1.0, 2.0, 61)]  # 0.15 m beside the body
+    forward, swaying = Command(0.4, 0.0, 0.0), Command(0.4, 0.04, 0.0)
+    out = guard(check_measured=True).scan_limit(forward, scan(wall, None), swaying)
+    assert out.command == forward and not out.stalled
+
+
+def test_creep_toward_an_obstacle_during_a_slide_stops_it():
+    ahead = [(0.55, y) for y in np.linspace(-0.6, -0.1, 11)]  # ahead, on the side left behind
+    slide, creeping = Command(0.0, 0.3, 0.0), Command(0.08, 0.3, 0.0)
+    assert guard().scan_limit(slide, scan(ahead, None), creeping).command == slide
+    out = guard(check_measured=True).scan_limit(slide, scan(ahead, None), creeping)
+    assert out.command.speed == 0.0 and out.stalled
+    narrow = guard(check_measured=True, measured_deadband=0.1)  # within the dead-band: kept
+    assert narrow.scan_limit(slide, scan(ahead, None), creeping).command == slide
+
+
+def test_a_live_cruise_change_reaches_the_hard_cap():
+    rig = started_rig(FollowerConfig(require_localization=False))
+    assert rig.follower.shaper.cruise == pytest.approx(0.4)
+    speed = replace(rig.follower.config.speed, cruise=0.7)
+    rig.follower.configure(replace(rig.follower.config, speed=speed))
+    assert rig.follower.shaper.cruise == pytest.approx(0.7)
+    assert rig.follower.shaper.envelope(Command(0.7, 0.0, 0.0)).vx == pytest.approx(0.7)

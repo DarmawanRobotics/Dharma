@@ -105,8 +105,25 @@ def test_sizes_below_min_gap_are_raised_and_reported():
     f = ProtectiveField(ROBOT, FieldConfig(**small, remote_creep_speed=0.1, min_gap=0.11))
     cfg = f.config
     assert cfg.margin == pytest.approx(0.11) and cfg.lateral_margin == pytest.approx(0.11)
-    assert cfg.yaw_margin * ROBOT.footprint.reach_radius == pytest.approx(0.11)
+    assert cfg.yaw_margin == pytest.approx(0.01)  # the turn has its own floor (min_yaw_gap)
     assert 0.0 < cfg.remote_margin < 0.11  # with the creep distance the REMOTE stop gap is 0.11
-    assert set(f.raised) == {'margin', 'lateral_margin', 'yaw_margin', 'remote_margin'}
-    assert f.settings()['margin'] == pytest.approx(0.11)
+    assert set(f.raised) == {'margin', 'lateral_margin', 'remote_margin'}
+    settings = f.settings()
+    assert settings['margin'] == pytest.approx(0.11)
+    assert settings['raised']['margin'] == [0.05, 0.11]  # what the app set and what is used
+    yaw = ProtectiveField(ROBOT, FieldConfig(yaw_margin=0.01, min_yaw_gap=0.03))
+    assert yaw.config.yaw_margin == pytest.approx(0.03) and set(yaw.raised) == {'yaw_margin'}
     assert not ProtectiveField(ROBOT, FieldConfig(margin=0.0)).raised
+
+
+def test_a_curved_command_keeps_the_guard_bar_clear():
+    guarded = RobotProfile(
+        footprint=Footprint(0.42, 0.42, 0.21, parts=(0.44, 0.53, -0.07, 0.07)),
+        limits=Limits(max_decel=0.5, max_yaw_accel=0.5, reaction_time=0.5),
+    )
+    pole = np.array([[0.75, 0.30]])  # beside the lane straight on, on the guard bar's arc
+    cmd = Command(0.3, 0.0, 0.4)
+    sizes = FieldConfig(lateral_margin=0.0, margin=0.0)
+    plain = ProtectiveField(ROBOT, sizes).apply(cmd, pole, 0.0)
+    out = ProtectiveField(guarded, sizes).apply(cmd, pole, 0.0)
+    assert plain == cmd and out.speed < 0.29  # only the guard bar's arc meets it

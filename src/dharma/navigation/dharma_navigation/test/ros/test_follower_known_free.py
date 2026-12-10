@@ -1,0 +1,94 @@
+"""path_follower_node with the known-free rule: capped toward unseen space, WARN without it."""
+
+from __future__ import annotations
+
+import math
+
+from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
+from rclpy.parameter import Parameter
+from ros_rig import call
+from std_srvs.srv import Trigger
+from test_path_follower_node import line, moving, start_rig
+
+from dharma_interfaces.msg import SectorScan
+from dharma_interfaces.srv import SetPath
+from dharma_utils.testing import Collector, wait_for
+
+NAME = 'path_follower: known-free rule'
+N = 36  # the World's safety scan layout
+
+
+def status_of(diagnostics) -> DiagnosticStatus | None:
+    for msg in reversed(diagnostics.messages):
+        for status in msg.status:
+            if status.name.endswith(NAME):
+                return status
+    return None
+
+
+def publish_unseen(world, ranges, frame='base_link', late_sec=0.0):
+    """Publish safety_unseen at 10 Hz, stamped late_sec before now."""
+    pub = world.node.create_publisher(SectorScan, 'perception/safety_unseen', 10)
+
+    def publish():
+        msg = SectorScan(angle_min=-math.pi, angle_increment=2 * math.pi / N, range_max=8.0)
+        msg.header.frame_id = frame
+        stamp = world.node.get_clock().now().nanoseconds - int(late_sec * 1e9)
+        msg.header.stamp.sec, msg.header.stamp.nanosec = divmod(stamp, 1_000_000_000)
+        msg.ranges = [float(r) for r in ranges]
+        pub.publish(msg)
+
+    return world.node.create_timer(0.1, publish)
+
+
+def started(name: str, *params):
+    params = [Parameter('known_free.enabled', value=True), *params]
+    follower, world, cmds, _status, spinner = start_rig(name, params=params)
+    diagnostics = Collector(world.node, DiagnosticArray, 'diagnostics', 10)
+    node = world.node
+    assert call_ok(spinner, node, SetPath, 'navigation/set_path', waypoints=line())
+    assert wait_for(lambda: follower.pose_input() is not None, 5.0)
+    return follower, world, cmds, spinner, diagnostics
+
+
+def call_ok(spinner, node, srv, name, **fields) -> bool:
+    return call(spinner, node, srv, name, **fields).success
+
+
+def test_without_safety_unseen_it_warns_and_drives_on(ros):
+    follower, world, cmds, spinner, diagnostics = started('known_free_world_a')
+    try:
+        assert call_ok(spinner, world.node, Trigger, 'navigation/start')
+        assert wait_for(lambda: moving(cmds), 5.0)  # inactive rule: no stop
+        assert wait_for(lambda: (status_of(diagnostics) or DiagnosticStatus()).level
+                        == DiagnosticStatus.WARN, 3.0)  # fmt: skip
+        timer = publish_unseen(world, [8.0] * N, late_sec=2.0)  # older than the scan
+        assert wait_for(lambda: 'older than' in status_of(diagnostics).message, 3.0)
+        timer.cancel()
+        publish_unseen(world, [8.0] * N, frame='odom')
+        assert wait_for(lambda: 'frame' in status_of(diagnostics).message, 3.0)
+        assert status_of(diagnostics).level == DiagnosticStatus.WARN  # never ERROR
+    finally:
+        spinner.stop()
+        follower.destroy_node()
+        world.node.destroy_node()
+
+
+def test_unseen_space_ahead_caps_the_speed_and_reports_ok(ros):
+    params = (Parameter('known_free.unseen_speed', value=0.1),)
+    follower, world, cmds, spinner, diagnostics = started('known_free_world_b', *params)
+    try:
+        ahead = [0.05 if abs(-180.0 + (i + 0.5) * 10.0) < 40.0 else 8.0 for i in range(N)]
+        publish_unseen(world, ahead)
+        assert wait_for(
+            lambda: (status_of(diagnostics) or DiagnosticStatus()).level == DiagnosticStatus.OK,
+            3.0,
+        )
+        assert call_ok(spinner, world.node, Trigger, 'navigation/start')
+        assert wait_for(lambda: cmds.last is not None and cmds.last.linear.x > 0.05, 5.0)
+        assert wait_for(lambda: len(cmds.messages) > 40, 5.0)
+        assert max(m.linear.x for m in cmds.messages) <= 0.1 + 1e-3  # ISO 3691-4 cap
+    finally:
+        spinner.stop()
+        follower.destroy_node()
+        world.node.destroy_node()

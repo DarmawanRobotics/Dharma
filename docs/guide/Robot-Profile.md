@@ -76,7 +76,16 @@ It forces crabbing in aisles narrower than the turning circle plus twice the dri
 known-free rule (dharma_control `known_free.*`) the robot then turns toward the space it is to
 enter instead of sliding into space it does not see (`holonomic.heading_follows_unseen`). Measure
 the drift (S10: median 0.11 m, p90 0.22 m over turns in place); it applies to seen obstacles, the
-known-free rule's own `known_free.turn_margin` to unseen space.
+known-free rule's own `known_free.turn_margin` to unseen space. With `known_free.turn_drift_rate`
+above 0 (mux and follower alike) a turn whose drift would carry the body into unseen space goes at
+that rate at most; at 0 the body may wander up to the drift into unseen space while turning.
+
+Legged robots coast after a zero command (S10: 0.3-0.4 m) and the mux reads no odometry: set
+`robot.limits.max_decel` and `robot.limits.reaction_time` so that the stopping distance covers the
+measured coast at the speeds driven, and turn on the follower's `safety.check_measured`. With the
+known-free rule on, add `perception/safety_unseen:5:0.5` to the health monitor's `sensors.topics`,
+so a missing or old `safety_unseen` is a WARN on `health/status` (the app), not only on
+`diagnostics`.
 
 `robot.footprint.parts` (empty by default) adds boxes beyond the rectangle that the robot carries
 (a LiDAR guard bar in front of the body, a bumper): four values per box, `x_min x_max y_min y_max`

@@ -217,7 +217,7 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, Settings):
             tracker.held_parallel(pose, target),
         ):
             if held is not None:
-                moving = self.guard.scan_limit(held, scan)
+                moving = self.guard.scan_limit(held, scan, inputs.twist)
                 if not moving.stalled:
                     return moving
         return guarded

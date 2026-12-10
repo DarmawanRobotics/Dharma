@@ -291,15 +291,23 @@ follower starts over on a new route from where the robot is.
   stop (with the person allowance) would reach it is held (the robot goes on along the route,
   waits, or turns toward it first with `holonomic.heading_follows_unseen`). Missing or older
   than the safety scan by more than `known_free.max_age_sec`, the rule is inactive: a warning
-  every 5 s and `path_follower: known-free rule` at WARN on `diagnostics` (never ERROR). Use
-  the same `known_free.*` values as the mux.
+  every 5 s and `path_follower: known-free rule` at WARN on `diagnostics` (never ERROR; see
+  dharma_control for the `health/status` entry). Use the same `known_free.*` values as the mux
+  (`known_free.turn_drift_rate` too). The controller's own strafe toward path shift's offset
+  (or back to the route) is gated like a slide: its part across the route is dropped while it
+  would not stop short of unseen space; on the route, tracking corrections pass.
 - **Measured motion** (`safety.check_measured`, default off): the guard also checks the motion
   the robot makes (odometry): a legged robot creeps forward while it slides, drifts while it
-  turns and coasts after a stop. While the measured translation cannot stop short of an
-  obstacle (or, with the known-free rule, of unseen space), a command that pushes along it is
-  cut to a standstill (its turn stays guarded); a command away from it passes.
+  turns and coasts after a stop. Only the excess counts: the measured translation the command
+  does not ask for (outside its direction, beyond its speed, all of it while standing), and
+  only above `safety.measured_deadband` (0.05 m/s), so a legged body's sway beside a wall never
+  stops a clear parallel motion. While that excess cannot stop short of an obstacle (or, with
+  the known-free rule, of unseen space), the command's translation is cut to a standstill (its
+  turn stays guarded) unless it moves away from the excess. Held slides and parallel moves
+  are checked the same way.
 - **Cruise is the top speed.** No command of the follower is faster than `speed.cruise` (and
-  the robot's limits), whatever asks for more (a controller, a route).
+  the robot's limits), whatever asks for more (a controller, a route); a live change of
+  `speed.cruise` moves that cap too.
 - **Reactive** (`avoidance_mode: reactive`): `navigation/avoidance` bends the command. A
   strafing controller (holonomic) drives exactly the heading the policy chose (`heading_offset`
   from the direction of travel, robot frame, at the controller's speed), so the pull back
@@ -742,8 +750,10 @@ nodes with the configurations they declare (entry point `dharma.console`).
 | `pose_wait_sec`                                                              | 2                  | s, `navigation/start` waits for the robot pose                                                          |
 | `blind.turn_margin_m`                                                        | 0.10               | m a turn may swing the body into a direction without data (per robot, same on `planner_node`)           |
 | `safety.check_measured`                                                      | false              | also guard the measured motion (coasting, creep, drift)                                                 |
+| `safety.measured_deadband`                                                   | 0.05               | m/s of measured motion beyond the command ignored (sway); above it the excess is guarded                |
 | `known_free.enabled`, `known_free.unseen_speed`                              | false, 0.3         | known-free rule on `perception/safety_unseen`; m/s toward unseen space (ISO 3691-4: at most 0.3)        |
 | `known_free.turn_margin`, `known_free.margin`, `known_free.max_age_sec`      | 0.04, 0, 0.5       | m a turn may swing into unseen space, m kept to it, s older than the scan: inactive (as the mux)        |
+| `known_free.turn_drift_rate`                                                 | 0 (off)            | rad/s: fastest turn while unseen space lies within `robot.limits.turn_drift` (as the mux)               |
 | `holonomic.heading_follows_motion`, `holonomic.heading_follows_unseen`       | 0, 0               | share of the heading toward the motion while path shift slides; the share toward unseen space           |
 
 | `planner_node`                                                                 | Default       |     |

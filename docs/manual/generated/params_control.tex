@@ -40,13 +40,15 @@ Parameter & Default & Unit & Range & Description \\
 \code{field.scan_timeout_sec}$^\dagger$ & 0.5 & s & 0.05..5 & scan receive age (monotonic) limit \\
 \code{field.scan_max_age_sec}$^\dagger$ & 0.5 & s & 0.05..5 & scan header stamp age limit \\
 \code{field.scan_clock_tolerance_sec}$^\dagger$ & 0.1 & s & 0..1 & accepted negative stamp age (clocks) \\
-\code{field.min_gap}$^\dagger$ & 0 & m & 0..1 & floor of margin, the REMOTE stop gap, lateral\_\allowbreak{}margin and yaw\_\allowbreak{}margin (arc at the farthest body point): smaller sizes, from the app too, are raised, warned (0: off) \\
+\code{field.min_gap}$^\dagger$ & 0 & m & 0..1 & floor of margin, the REMOTE stop gap and lateral\_\allowbreak{}margin: smaller sizes, from the app too, are raised and warned (0: off) \\
+\code{field.min_yaw_gap}$^\dagger$ & 0 & rad & 0..1 & floor of yaw\_\allowbreak{}margin: a smaller one, from the app too, is raised and warned (0: off) \\
 \code{field.unseen_in_remote}$^\dagger$ & true &  &  & with known\_\allowbreak{}free.enabled and in\_\allowbreak{}remote, REMOTE keeps the known-free rule too \\
 \multicolumn{5}{@{}l}{\textbf{control\_\allowbreak{}mux\_\allowbreak{}node}} \\
 \code{known_free.enabled}$^\dagger$ & false &  &  & limit every command to space observed now or seen free lately (safety\_\allowbreak{}unseen) \\
 \code{known_free.unseen_speed}$^\dagger$ & 0.3 & m/\allowbreak{}s & 0..1 & fastest translation whose braking sweep enters unseen space (ISO 3691-4: <= 0.3) \\
 \code{known_free.turn_margin}$^\dagger$ & 0.04 & m & 0..0.3 & a turn may swing the body this far into unseen space (10 deg: about 4 cm) \\
 \code{known_free.margin}$^\dagger$ & 0 & m & 0..1 & gap kept to unseen space besides the phantom person allowance \\
+\code{known_free.turn_drift_rate}$^\dagger$ & 0 & rad/\allowbreak{}s & 0..3 & fastest turn while unseen space lies within robot.limits.turn\_\allowbreak{}drift (0: off) \\
 \code{known_free.max_age_sec}$^\dagger$ & 0.5 & s & 0.05..5 & safety\_\allowbreak{}unseen older than the safety scan by more: rule inactive, with a warning \\
 \end{longtable}
 \end{small}

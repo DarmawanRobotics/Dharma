@@ -10,6 +10,7 @@ import pytest
 from dharma_utils.robot import Footprint, Limits
 from dharma_utils.safety import (
     KnownFreeConfig,
+    UnseenFeed,
     UnseenSpace,
     known_free_limit,
     rotation_room,
@@ -88,9 +89,8 @@ def test_an_invalid_scan_is_unseen_right_from_the_body():
 
 def test_unseen_points_start_beyond_the_body_and_its_parts():
     guarded = Footprint(0.42, 0.42, 0.21, parts=(0.44, 0.53, -0.07, 0.07))
-    theta = -math.pi + (np.arange(N) + 0.5) * INC
     space = UnseenSpace.of(guarded, -math.pi, INC, np.full(N, 0.05), RANGE_MAX)
-    ahead = np.abs(theta[np.repeat(np.arange(N), 3)]) < 0.05
+    ahead = np.abs(space.angles) < 0.05
     assert space.starts[ahead].min() > 0.53
     assert np.all(space.starts > 0.21)
     assert len(space.points(1.0)) > len(space.boundary)
@@ -109,3 +109,39 @@ def test_parts_are_swept_and_turned_like_the_body():
     assert Footprint(parts=(0.1, 0.0, 0.0, 0.1)).validate()
     assert Footprint(parts=(0.1, 0.2, 0.0)).validate()
     assert not guarded.validate()
+
+
+def test_turn_drift_rate_caps_a_turn_that_drifts_into_unseen_space():
+    drifting = Limits(max_decel=0.5, max_yaw_accel=0.5, reaction_time=0.5, turn_drift=0.15)
+    space = unseen(near=0.40)  # seen free 0.19 m beside the body: room to turn, not to drift
+    free = known_free_limit(Twist(0.0, 0.0, 0.8), drifting, space, CFG, 0.5)
+    rated = KnownFreeConfig(enabled=True, turn_drift_rate=0.2)
+    capped = known_free_limit(Twist(0.0, 0.0, 0.8), drifting, space, rated, 0.5)
+    assert capped.wz == pytest.approx(0.2) and free.wz > 0.2  # slower, never a stop
+    seen = unseen(side_slab=False)
+    assert known_free_limit(Twist(0.0, 0.0, 0.8), drifting, seen, rated, 0.5).wz == 0.8
+
+
+def test_narrow_sectors_are_merged_into_about_180_rays_and_agree():
+    for count in (360, 720):
+        inc = 2.0 * math.pi / count
+        theta = -math.pi + (np.arange(count) + 0.5) * inc
+        ranges = np.where(np.abs(np.cos(theta)) * 0.5 < 0.267, 0.05, RANGE_MAX)
+        space = UnseenSpace.of(S10, -math.pi, inc, ranges, RANGE_MAX)
+        assert len(space.angles) <= 180
+        out = known_free_limit(Twist(0.0, 0.4, 0.0), LIMITS, space, CFG, 0.5)
+        assert out.vy == pytest.approx(0.3)
+    flipped = UnseenSpace.of(S10, math.pi, -INC, np.full(N, 0.05), RANGE_MAX)  # clockwise
+    assert not flipped.invalid and len(flipped.angles) == 180
+
+
+def test_the_feed_drops_a_scan_in_another_frame_and_reports_invalid_input():
+    feed = UnseenFeed(S10, 'base_link', CFG)
+    assert feed.status(0.0) == ('warn', 'inactive: no perception/safety_unseen received yet')
+    assert feed.update('base_link', 1.0, -math.pi, INC, [0.05] * N, RANGE_MAX) == ''
+    assert feed.status(1.1) == ('ok', '')
+    assert feed.update('odom', 1.2, -math.pi, INC, [0.05] * N, RANGE_MAX)
+    assert feed.space(1.2) is None and 'frame' in feed.problem  # the older scan is gone too
+    assert feed.update('', 1.3, -math.pi, INC, [math.nan] * N, RANGE_MAX).startswith('invalid')
+    level, text = feed.status(1.3)
+    assert level == 'warn' and 'no obstacle' in text and feed.space(1.3).invalid
