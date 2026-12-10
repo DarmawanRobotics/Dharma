@@ -33,12 +33,17 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
 - Backing up a little before a turn in place with something near
   (`make_room.pre_turn_distance`, 0 by default: off; `pre_turn_near` 0.2 m,
   `pre_turn_min_deg` 30): legs swing beyond the modelled body, so a turn of at least
-  `pre_turn_min_deg` with an obstacle (or unseen space, known-free rule on) within
-  `pre_turn_near` beside or ahead of the body backs up `pre_turn_distance` first even when the
-  turn fits; in open space it turns at once. Same back-up as making room (space known free
-  behind for the whole distance, else it turns at once), not one of the `attempts`: once per
-  place, never once the turn has started; a back-up for a refused turn goes at least that far.
-  Status `making room to turn -90 deg: backing up 0.04 / 0.10 m first (legs: ...)`.
+  `pre_turn_min_deg` that the guard lets go, with a seen obstacle within `pre_turn_near` beside
+  or ahead of the body, backs up `pre_turn_distance` first when that gives the turn more room
+  (the turn model with the body grown by up to `pre_turn_near` keeps more clearance after it, or
+  fits only after it); in open space, beside something a straight back-up brings no further
+  from, or with only unseen space near it turns at once. Same back-up as making room (space
+  known free behind for the whole distance, else it turns at once), not one of the `attempts`:
+  once per place (none right after any back-up), never once the turn has started, never while
+  an `EMERGENCY` holds the forward motion; at a goal reached it stays within twice
+  `approach.position_tolerance`; a back-up for a refused turn goes at least that far. Status
+  `making room to turn -90 deg: backing up 0.04 / 0.10 m first (legs: ...)`;
+  `pre_turn_distance` 0 stops one going on.
 - `make_room.enabled` switched off while a back-up goes on (a live parameter, e.g.
   `ros2 param set`) stops it at once: zero command, the back-up and its attempts forgotten,
   status `making room: switched off (make_room.enabled false), stopped`.

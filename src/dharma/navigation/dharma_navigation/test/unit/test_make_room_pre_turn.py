@@ -110,17 +110,21 @@ def test_not_known_free_behind_it_turns_without_backing_up():
     rig.unknown = UnseenSpace.of(FP, -math.pi, 2.0 * math.pi / n, ranges, 8.0)
     to_goal(rig)
     assert not any(making(d) for d in rig.decisions)
+    assert rig.follower.make_room.pre_at is not None  # asked once here
 
 
-def test_unseen_space_near_counts_with_the_known_free_rule():
+@pytest.mark.parametrize('robot', [PIVOT, ROBOT], ids=['pivot', 'creeping'])
+def test_unseen_space_near_is_not_something_near(robot):
+    """Open space, known-free rule on: the slab beside the body is never seen (S10), nor ahead."""
     n = 360
     theta = -math.pi + (np.arange(n) + 0.5) * 2.0 * math.pi / n
-    ranges = np.where(np.abs(theta) < math.radians(20.0), FP.front + 0.1, 8.0)
-    rig = rig_at_the_end(config(known_free=True, **FIRST), robot=PIVOT)
+    beside = np.abs(np.abs(theta) - math.pi / 2.0) < math.radians(43.6)
+    ranges = np.where(beside, 0.05, np.where(np.abs(theta) < math.radians(20.0), 0.5, 8.0))
+    rig = rig_at_the_end(config(known_free=True, **FIRST), robot=robot)
     rig.obstacles = np.zeros((0, 2))
     rig.unknown = UnseenSpace.of(FP, -math.pi, 2.0 * math.pi / n, ranges, 8.0)
-    rig.run(10.0, until=first)
-    assert rig.follower.make_room.active and rig.follower.make_room.pre
+    rig.run(10.0, until=lambda d: first(d) or d.report.state is S.GOAL_REACHED)
+    assert not any(first(d) for d in rig.decisions)
 
 
 def test_switched_off_during_the_back_up_it_stops_at_once():
@@ -149,8 +153,6 @@ def test_once_it_got_somewhere_it_may_back_up_first_again():
     assert room.pre_at is here  # within MOVED_M: still the same place
     room.track(Pose2D(here.x + 0.6, here.y, 0.0))
     assert room.pre_at is None
-    rig = to_goal(rig_with(np.vstack((ahead(0.15), block(0.2, 0.3, -1.0, 1.0))), **FIRST))
-    assert rig.follower.make_room.pre_at is not None  # not known free behind: asked here too
 
 
 def test_with_the_turn_refused_too_it_backs_up_once_at_least_that_far():
@@ -158,14 +160,17 @@ def test_with_the_turn_refused_too_it_backs_up_once_at_least_that_far():
     rig.run(10.0, until=making)
     room = rig.follower.make_room
     assert not room.pre and room.attempts == 1  # the refused turn's back-up
-    assert room.distance >= 0.4 - 1e-9 and room.pre_at is not None
+    assert room.distance >= 0.4 - 1e-9
+    rig.run(10.0, until=lambda d: not making(d))
+    assert room.pre_at.x == pytest.approx(rig.pose.x, abs=0.02)  # ended here: none first
     to_goal(rig, 40.0)
     assert starts(rig) == 0  # no second back-up before the same turn
     assert min(rig.gaps) > 0.0
 
 
 def test_the_creeping_robot_backs_up_first_where_its_turn_fits():
-    rig = to_goal(rig_with(ahead(0.5), robot=ROBOT, pre_turn_distance=0.1, pre_turn_near=0.6))
+    near = {'pre_turn_distance': 0.1, 'pre_turn_near': 0.6}
+    rig = to_goal(rig_with(ahead(0.5), robot=ROBOT, yaw=math.pi / 2.0, **near))
     assert starts(rig) == 1
     assert rig.follower.make_room.attempts == 0
     assert min(rig.gaps) > 0.0

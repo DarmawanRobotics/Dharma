@@ -14,7 +14,8 @@
 # - at most make_room.attempts until the robot gets MOVED_M from where the last back-up ended
 #   on its own (or a backtrack ends); then it waits and backtrack takes over;
 # - an EMERGENCY hold starts it only with make_room.on_emergency, within EMERGENCY_SEC of a
-#   turn in place the guard let go (the creep of that turn, not someone walking in);
+#   turn in place the guard let go (the creep of that turn, not someone walking in); an
+#   emergency that holds the forward motion only (path_shift.emergency_slide) likewise;
 # - make_room.enabled is live: switched off during a back-up, the back-up stops at once.
 # A turn the guard lets go may back up a little first too (make_room.pre_turn_*, pre_turn.py).
 
@@ -41,6 +42,7 @@ POSE_JUMP_M = 0.2  # the pose moved this far in one tick: relocalized, the back-
 EMERGENCY_SEC = 0.5  # an emergency this soon after a turn in place may make room for it
 INACTIVE = 'the known-free rule is inactive (no fresh safety_unseen)'
 SWITCHED_OFF = 'making room: switched off (make_room.enabled false), stopped'
+FIRST_OFF = 'making room: switched off (make_room.pre_turn_distance 0), stopped'
 
 
 @dataclass
@@ -77,6 +79,7 @@ class MakeRoom:
     def end(self, pose: Pose2D):
         """Stop backing up at pose (the attempts stay); the turn is checked again at once."""
         self.way, self.next_plan, self.anchor = None, -math.inf, pose
+        self.pre_at = pose  # one back-up before a turn, not two: none first here now
 
     def track(self, pose: Pose2D) -> float:
         """Remember pose; return how far (m) it is from the last one."""
@@ -112,9 +115,11 @@ class MakeRoomSteps(PreTurnSteps, RoomSpace):
         creeping = creeps(self.robot.limits, target.wz)
         floor = min(abs(target.wz), MIN_TURN_RATE if creeping else REFUSED_RATE)
         if abs(guarded.command.wz) >= floor - 1e-9:  # it may turn: first back up a little?
-            started = self._pre_turn(inputs, pose, turn)
+            started = not self.forward_held and self._pre_turn(inputs, pose, turn)
             room.turning = not started
             return started
+        if self.forward_held and not self.config.make_room.on_emergency:
+            return False  # an EMERGENCY (forward held, path shift slides) holds every back-up
         unseen = inputs.scan.unseen  # backing up does not open a direction without data
         if unseen is not None and len(unseen) and self.guard.sweeps(target, unseen):
             self.block_note = 'no room to turn: it swings into a direction without data'
@@ -147,9 +152,7 @@ class MakeRoomSteps(PreTurnSteps, RoomSpace):
         margin = math.radians(self.config.safety.yaw_margin_deg)
         fp, lim, points = self.robot.footprint, self.robot.limits, scan.seen_points
         b = backup_for_turn(fp, points, turn, lim, margin, cfg.max_distance, rear, unseen, unit)
-        first = self._pre_turn_distance(scan, turn)  # something near: at least this far
-        first = first if 0.0 < first <= rear else 0.0
-        if b <= 0.0 and first <= 0.0:
+        if b <= 0.0:
             return False  # the model lets it turn: something else holds it
         if math.isinf(b):
             self.block_note = (
@@ -157,11 +160,9 @@ class MakeRoomSteps(PreTurnSteps, RoomSpace):
                 f' back ({max(rear, 0.0):.2f} m known free behind)'
             )
             return False
-        if b > 0.0:
-            b = max(b, min(b + cfg.margin, rear, cfg.max_distance))  # model and ramp-up error
-        self._begin_room(pose, max(b, first), turn, on_trail)
-        if first > 0.0:
-            room.pre_at = pose  # one back-up, not two
+        b = max(b, min(b + cfg.margin, rear, cfg.max_distance))  # model and ramp-up error
+        first = self._first_distance(pose, turn)  # the legs: at least this far (one, not two)
+        self._begin_room(pose, max(b, first if first <= rear else 0.0), turn, on_trail)
         return True
 
     def _begin_room(self, pose: Pose2D, distance: float, turn, on_trail: bool, attempt=True):
@@ -171,8 +172,6 @@ class MakeRoomSteps(PreTurnSteps, RoomSpace):
         if self.phase is S.APPROACHING:
             self.approach.latched = self.approach.position_reached  # back onto it after
         room.begin(way, turn, on_trail, attempt)
-        if not attempt:
-            room.pre_at = pose
         self.shaper.stop()  # no forward ramp left: the back-up starts from zero
 
     def _may_plan(self, inputs: Inputs) -> bool:
@@ -198,6 +197,10 @@ class MakeRoomSteps(PreTurnSteps, RoomSpace):
             room.reset()
             self.shaper.stop()
             return Command(), SWITCHED_OFF
+        if room.pre and cfg.pre_turn_distance <= 0.0:  # the back-up first switched off (live)
+            self._end_make_room(pose)
+            self.shaper.stop()
+            return Command(), FIRST_OFF
         room.seconds += inputs.dt
         jump = room.track(pose)
         room.done, off = room.way.project(pose, room.done)

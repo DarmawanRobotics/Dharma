@@ -134,16 +134,16 @@ class MakeRoomConfig:
         min=0.0,
         max=0.5,
         unit='m',
-        doc='back up this far before a turn in place with something within pre_turn_near, even'
-        ' when the turn fits (the legs swing beyond the body; 0: off)',
+        doc='back up this far before a turn in place with something within pre_turn_near when'
+        ' that gives the turn more room, even if it fits (the legs swing beyond the body; 0: off)',
     )
     pre_turn_near: float = param(
         0.2,
         min=0.0,
         max=1.0,
         unit='m',
-        doc='an obstacle (or unseen space, known_free on) this close beside or ahead of the body'
-        ' makes the turn back up pre_turn_distance first',
+        doc='a seen obstacle this close beside or ahead of the body makes the turn back up'
+        ' first; the turn model with the body grown by up to this checks that it helps',
     )
     pre_turn_min_deg: float = param(
         30.0, min=5.0, max=180.0, unit='deg', doc='a smaller turn in place never backs up first'

@@ -297,17 +297,26 @@ follower starts over on a new route from where the robot is.
   off). Legs swing beyond the modelled body while a legged robot turns: close to something it
   may touch it although the turn model lets the turn go. With `pre_turn_distance` > 0, a wanted
   turn in place of at least `make_room.pre_turn_min_deg` (30 deg; heading corrections never
-  back up) with an obstacle point, or unseen space with the known-free rule on, within
-  `make_room.pre_turn_near` (0.2 m) of the body or its parts, beside or ahead of it (not behind),
-  first backs up `pre_turn_distance` (at most `max_distance`), even when the turn fits, then
-  turns. Nothing that near (open space): it turns at once. It is a back-up like the one above
-  (same way back, speed, checks of the space behind, signed progress, timeout, pose jump,
-  waiting, trail and approach handling) but not one of the `attempts`: once per place (until
-  the robot gets 0.5 m from where it backed up, or found no room behind), never once the turn
-  has started, and only with the whole distance known free behind; otherwise it turns at once
-  (and makes room as above if the guard refuses the turn). A back-up for a refused turn goes at
-  least `pre_turn_distance` (one back-up, not two). An `EMERGENCY` holds every motion as
-  before. Status
+  back up) that the guard lets go, with a seen obstacle within `make_room.pre_turn_near` (0.2 m)
+  of the body or its parts, beside or ahead of it, first backs up `pre_turn_distance` (at most
+  `max_distance`) when that gives the turn more room, then turns: the turn model (sweep, creep,
+  drift, front gap) with the body grown by up to `pre_turn_near` (the legs) keeps more clearance
+  after the back-up, or fits only after it. Otherwise it turns at once: nothing that near (open
+  space); something a straight back-up brings no further from (beside the body: backing up moves
+  it toward the front corners' sweep, and a creeping robot's turn would then be refused on the
+  way); or a turn the model fits neither way (the guard refuses it on the way and making room
+  above takes over). Seen obstacles only: unseen space (known-free rule) and directions without
+  data are kept out of the turn by the guard already, and a back-up does not make the space
+  beside the body seen. It is a back-up like the one above (same way back, speed, checks of the
+  space behind, signed progress, timeout, pose jump, waiting, trail and approach handling) but
+  not one of the `attempts`: once per place (until the robot gets 0.5 m from where the last
+  back-up ended, or from where it found no room behind), never once the turn has started, and
+  only with the whole distance known free behind; otherwise it turns at once. At a goal or stop
+  already reached it backs up no further than keeps the position reached (twice
+  `approach.position_tolerance` less 0.02 m, none below 0.02 m), so the goal is still reached
+  without driving back. A back-up for a refused turn goes at least `pre_turn_distance` (one
+  back-up, not two: none first right after any back-up). An `EMERGENCY` holds it, also one that
+  holds only the forward motion (`path_shift.emergency_slide`). Status
   `making room to turn -90 deg: backing up 0.04 / 0.10 m first (legs: something within 0.30 m)`,
   then `made room: backed up 0.10 m, turning (before the turn)`. Needs `make_room.enabled`.
 - <a id="make-room-switch"></a>**Switching making room** on and off: every `make_room.*` is a live
@@ -317,9 +326,12 @@ follower starts over on a new route from where the robot is.
   namespace when it has one). Switched off during a back-up, the robot stops at once (zero
   command, no ramp), the back-up and its attempts are forgotten and the status says
   `making room: switched off (make_room.enabled false), stopped`; the turn is then guarded as
-  without making room. To keep the choice across restarts on one robot, put it in the robot's
-  tuning file (`~/.dharma/tuning.yaml`, read by dharma_bringup at every start after the
-  profile; [tuning file](../../system/dharma_bringup/README.md#tuning-file)):
+  without making room. `make_room.pre_turn_distance` 0 switches off only the back-up before a
+  turn; one going on stops at once too, the attempts kept, status
+  `making room: switched off (make_room.pre_turn_distance 0), stopped`. To keep the choice
+  across restarts on one robot, put it in the robot's tuning file (`~/.dharma/tuning.yaml`,
+  read by dharma_bringup at every start after the profile;
+  [tuning file](../../system/dharma_bringup/README.md#tuning-file)):
 
   ```yaml
   /**/path_follower_node:
