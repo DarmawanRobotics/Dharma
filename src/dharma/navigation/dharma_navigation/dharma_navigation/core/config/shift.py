@@ -155,7 +155,8 @@ class RetreatConfig:
     """Backing away from what holds an EMERGENCY: straight or diagonally back, never turning."""
 
     enabled: bool = param(
-        False, doc='an EMERGENCY held after_sec backs away from it (off: it holds every motion)'
+        False,
+        doc='an EMERGENCY held after_sec backs away from it, only with known_free (off: it holds)',
     )
     after_sec: float = param(
         1.0, min=0.2, max=30.0, unit='s', doc='seen in the emergency cone this long first'
@@ -179,7 +180,7 @@ class RetreatConfig:
         2,
         min=1,
         max=10,
-        doc='retreats at one place, then it holds (0.5 m on along the route: anew)',
+        doc='retreats at one place, then none (0.5 m on along the route: anew)',
     )
     timeout_sec: float = param(
         6.0, min=1.0, max=60.0, unit='s', doc='a retreat that takes longer ends (an attempt)'

@@ -40,7 +40,7 @@ def test_someone_following_gets_attempts_retreats_then_it_holds():
     rig = rig_with(post(*FRONT_RIGHT))
     follow(rig, FRONT_RIGHT, 20.0)
     assert starts(rig) == 2
-    assert 'retreated 2 times here, waiting' in rig.decisions[-1].report.message
+    assert 'retreated 2 times here, no more retreats' in rig.decisions[-1].report.message
     assert all(c.vx == c.vy == c.wz == 0.0 for c in rig.commands[-60:])
     assert all(c.wz == 0.0 and c.vx <= 0.0 for c in rig.commands)
 

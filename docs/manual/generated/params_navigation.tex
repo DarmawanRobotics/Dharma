@@ -141,12 +141,12 @@ Parameter & Default & Unit & Range & Description \\
 \code{make_room.pre_turn_distance} & 0 & m & 0..0.5 & back up this far before a turn in place with something within pre\_\allowbreak{}turn\_\allowbreak{}near when that gives the turn more room, even if it fits (the legs swing beyond the body; 0: off) \\
 \code{make_room.pre_turn_near} & 0.2 & m & 0..1 & a seen obstacle this close beside or ahead of the body makes the turn back up first; the turn model with the body grown by up to this checks that it helps \\
 \code{make_room.pre_turn_min_deg} & 30 & deg & 5..180 & a smaller turn in place never backs up first \\
-\code{retreat.enabled} & false &  &  & an EMERGENCY held after\_\allowbreak{}sec backs away from it (off: it holds every motion) \\
+\code{retreat.enabled} & false &  &  & an EMERGENCY held after\_\allowbreak{}sec backs away from it, only with known\_\allowbreak{}free (off: it holds) \\
 \code{retreat.after_sec} & 1 & s & 0.2..30 & seen in the emergency cone this long first \\
 \code{retreat.speed} & 0.15 & m/\allowbreak{}s & 0.05..0.3 & retreat speed (never above backtrack.speed nor known\_\allowbreak{}free.unseen\_\allowbreak{}speed) \\
 \code{retreat.distance} & 0.3 & m & 0.05..1 & how far one retreat goes \\
 \code{retreat.max_angle_deg} & 60 & deg & 0..75 & furthest from straight back, away from the obstacle (0: straight back only) \\
-\code{retreat.attempts} & 2 &  & 1..10 & retreats at one place, then it holds (0.5 m on along the route: anew) \\
+\code{retreat.attempts} & 2 &  & 1..10 & retreats at one place, then none (0.5 m on along the route: anew) \\
 \code{retreat.timeout_sec} & 6 & s & 1..60 & a retreat that takes longer ends (an attempt) \\
 \code{approach.radius} & 0.5 & m & 0.05..5 & this close (along the route) the approach starts \\
 \code{approach.skip_margin} & 0.5 & m & 0.05..10 & progress this far past a stop: skipped \\

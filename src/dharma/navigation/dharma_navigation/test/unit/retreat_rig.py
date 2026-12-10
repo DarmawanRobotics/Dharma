@@ -27,7 +27,7 @@ X = FP.front + GAP + 0.08  # the centre of a post ahead
 FRONT_RIGHT, FRONT_LEFT, AHEAD = (X, -0.25), (X, 0.25), (X, 0.0)
 
 
-def config(enabled=True, known_free=False, **retreat) -> FollowerConfig:
+def config(enabled=True, known_free=True, **retreat) -> FollowerConfig:
     return FollowerConfig(
         require_localization=False,
         path_shift=PathShiftConfig(emergency_slide=False),  # as on the S10: EMERGENCY holds all
@@ -46,6 +46,7 @@ def rig_with(obstacles, cfg=None, robot=ROBOT, controller='holonomic') -> CreepR
     rig.pose = START
     rig.obstacles = obstacles
     rig.emergency_zone = ZONE
+    rig.unknown = unseen(8.0)  # the known-free rule on, everything near known free
     assert rig.follower.start(rig.pose)[0]
     return rig
 

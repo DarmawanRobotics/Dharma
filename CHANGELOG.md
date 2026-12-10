@@ -62,8 +62,10 @@ versions follow [SemVer](https://semver.org).
   `EMERGENCY` seen for `retreat.after_sec` (1 s) backs the robot `retreat.distance` (0.3 m)
   away, translating only (no yaw), straight back or diagonally back up to
   `retreat.max_angle_deg` (60) on the side away from the obstacle, never sideways or forward,
-  only into space known free for the whole distance; it ends on its distance, never because the
-  obstacle vanished, at most `retreat.attempts` (2) per place, then it holds. Live:
+  only with the known-free rule on, into space known free for the whole distance, held on its
+  line against creep; it ends on its distance, never because the obstacle vanished, at most
+  `retreat.attempts` (2) per place (a replan keeps the count), after which backtrack still
+  backs up as before. Live:
   `ros2 param set /path_follower_node retreat.enabled false` stops one going on at once. The
   control mux is unchanged: its field checks a retreat along its own sweep.
 - `holonomic.heading_follows_motion` (0 by default): the heading turns that share toward the

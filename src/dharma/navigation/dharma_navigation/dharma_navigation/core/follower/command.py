@@ -56,6 +56,14 @@ class CommandShaper:
         self.last = self.envelope(out)
         return self.last
 
+    def place(self, command: Command) -> Command:
+        """Return command within the envelope as it is (it ramps itself: no filter, no slew)."""
+        self.last = out = self.envelope(command)
+        for limiter, value in ((self.vx, out.vx), (self.vy, out.vy), (self.wz, out.wz)):
+            limiter.reset(value)
+        self.smooth_vy.value, self.smooth_wz.value = out.vy, out.wz
+        return out
+
     def hold_forward(self):
         """Stop the forward motion at once (no ramp); sideways and turning keep their ramps."""
         self.vx.reset(min(self.vx.value, 0.0))

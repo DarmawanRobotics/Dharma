@@ -15,7 +15,8 @@ from dharma_navigation.core.follower.guard import MotionGuard
 from dharma_navigation.core.follower.make_room import MakeRoom, MakeRoomSteps
 from dharma_navigation.core.follower.pause import PauseReasons
 from dharma_navigation.core.follower.phases import Phases
-from dharma_navigation.core.follower.retreat import Retreat, RetreatSteps
+from dharma_navigation.core.follower.retreat import RetreatSteps
+from dharma_navigation.core.follower.retreat_plan import Retreat
 from dharma_navigation.core.follower.reverse import Reverse, ReverseSteps
 from dharma_navigation.core.follower.settings import Settings
 from dharma_navigation.core.follower.state import (
@@ -210,7 +211,10 @@ class Follower(
         if not making_room and self._watch_turn(target or Command(), guarded, inputs, pose):
             return self._decision(self.shaper.stop(), self.phase, self._room_message(), pose)
         smooth = self.phase is S.FOLLOWING and not making_room
-        command = self.shaper.shape(guarded.command, inputs.dt, smooth)
+        if self.retreat.active:  # cut along its own direction: no ramp per axis bends it
+            command = self._retreat_shape(target or Command(), guarded.command)
+        else:
+            command = self.shaper.shape(guarded.command, inputs.dt, smooth)
         if guarded.stalled:
             message = f'{message} | waiting for an obstacle {guarded.clearance:.2f} m ahead'
         counts = self.phase is not S.DWELLING
@@ -271,8 +275,8 @@ class Follower(
         self.detour.end()
         self.backtrack.reset()
         self.make_room.reset()
-        self.retreat.reset()
         self.tracker.restart(s)
+        self._retreat_anew()  # its attempts stay where they were made (a replan)
         self.stops.reset(s)
         self.inspection.cancel()
         self.supervisor.reset()
