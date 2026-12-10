@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 
 import numpy as np
@@ -11,7 +12,7 @@ from dharma_control.core.config import FieldConfig
 from dharma_control.core.field import FieldState, ProtectiveField
 from dharma_control.core.scan import ScanData, ScanMonitor, ScanState, ScanView
 from dharma_utils.robot import RobotProfile
-from dharma_utils.safety import arc_poses, rotation_room, stopping_distance
+from dharma_utils.safety import arc_poses, rotation_room, stopping_distance, turn_room
 
 ROBOT = RobotProfile()
 CFG = FieldConfig(human_speed=0.0)  # the braking model alone; the person term: test_separation
@@ -234,3 +235,20 @@ def test_remote_drives_through_a_blind_or_stale_scan_by_default():
     ahead = np.array([(i - 1) * width for i in range(3)])
     seen_wall = ScanView(ScanState.BLIND, np.array(wall(0.5)), 3, 'x', ahead, width)
     assert FIELD.limit(Command(0.5, 0.0, 0.0), seen_wall, remote=True).command == ZERO  # obstacle
+
+
+def test_a_body_that_creeps_turning_is_checked_about_the_shifted_centre():
+    """robot.limits.turn_forward_*: the mux refuses the turn the follower's guard refuses."""
+    creeping = RobotProfile(
+        limits=replace(LIM, turn_forward_right=0.18, turn_settle_time=0.7, max_yaw_accel=0.5)
+    )
+    field = ProtectiveField(creeping, CFG)
+    near = wall(ROBOT.footprint.front + 0.15)
+    pivot = auto(Command(0.0, 0.0, -0.5), near)
+    assert pivot.command.wz == pytest.approx(-0.5)
+    right = field.limit(Command(0.0, 0.0, -0.5), ok(near), remote=False).command
+    assert abs(right.wz) < 0.5
+    room = turn_room(creeping.footprint, np.array(near), -0.5, creeping.limits)
+    assert room < rotation_room(ROBOT.footprint, np.array(near), -0.5)
+    left = field.limit(Command(0.0, 0.0, 0.5), ok(near), remote=False).command
+    assert left.wz == pytest.approx(0.5)  # no creep turning left

@@ -112,6 +112,13 @@ class MakeRoomConfig:
         unit='m/s',
         doc='backing-up speed (never above backtrack.speed nor known_free.unseen_speed)',
     )
+    margin: float = param(
+        0.05,
+        min=0.0,
+        max=0.5,
+        unit='m',
+        doc='backed up beyond the shortest the turn model needs (the yaw ramps up from rest)',
+    )
     attempts: int = param(
         2, min=1, max=10, doc='back-ups at one place, then it waits (backtrack takes over)'
     )

@@ -136,7 +136,7 @@ class MotionGuard:
         return Guarded(Command(0.0, 0.0, out.wz), clearance, command.speed > STALL_SPEED)
 
     def _limit(self, command: Command, points: np.ndarray) -> Guarded:
-        fp, limits = self.robot.footprint, self.robot.limits
+        limits = self.robot.limits
         speed = command.speed
         vx, vy, clearance = command.vx, command.vy, math.inf
         if speed > 1e-6:
@@ -145,11 +145,20 @@ class MotionGuard:
             vx, vy = vx * scale, vy * scale
         wz = command.wz
         if abs(wz) > 1e-6:
-            room = turn_room(fp, points, wz, limits) - math.radians(self.config.yaw_margin_deg)
-            allowed = stopping_yaw_rate(room, limits.max_yaw_accel, limits.reaction_time)
+            allowed = self._turn_rate(wz, points, abs(wz))
+            if allowed < abs(wz) and limits.turn_forward(wz) > 0.0:
+                # a slower turn creeps further per rad: the room at the rate it will go at
+                allowed = min(allowed, self._turn_rate(wz, points, allowed))
             wz = math.copysign(min(abs(wz), allowed), wz)
         stalled = speed > STALL_SPEED and math.hypot(vx, vy) < STALL_SPEED
         return Guarded(Command(vx, vy, wz), clearance, stalled)
+
+    def _turn_rate(self, wz: float, points: np.ndarray, rate: float) -> float:
+        """Return the fastest turn toward sign(wz) that stops in its room, turning at rate."""
+        limits = self.robot.limits
+        room = turn_room(self.robot.footprint, points, wz, limits, rate)
+        room -= math.radians(self.config.yaw_margin_deg)
+        return stopping_yaw_rate(room, limits.max_yaw_accel, limits.reaction_time)
 
 
 def excess(command: Command, measured) -> tuple[float, float]:

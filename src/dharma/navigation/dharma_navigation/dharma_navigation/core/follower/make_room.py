@@ -123,6 +123,7 @@ class MakeRoomSteps:
                 f' back ({max(rear, 0.0):.2f} m known free behind)'
             )
             return False
+        b = max(b, min(b + cfg.margin, rear, cfg.max_distance))  # model and ramp-up error
         way, on_trail = self._way_back(pose, b)
         room.begin(way, turn, on_trail, s)
         self.shaper.stop()  # no forward ramp left: the back-up starts from zero
@@ -146,7 +147,7 @@ class MakeRoomSteps:
             self._end_make_room(pose)
             return Command(), f'{note} ({attempt})'
         speed = self._room_speed()
-        bt = replace(self.config.backtrack, speed=speed)
+        bt = replace(self.config.backtrack, speed=speed, slow_distance=0.0)  # the guard brakes
         command = room.way.command(pose, room.done, bt, self.robot.can_strafe)
         if self.robot.can_strafe:
             command = Command(command.vx, command.vy, 0.0)  # keeps its heading: no turn, no creep
