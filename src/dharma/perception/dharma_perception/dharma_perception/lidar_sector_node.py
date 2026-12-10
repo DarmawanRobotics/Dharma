@@ -53,7 +53,6 @@ class LidarSectorNode(DharmaNode):
             self.tf.static(self.base, self.config.input.frame)  # start listening now
         self._front_pub = self._scan_pub('perception/sector_scan')
         self._safety_pub = self._scan_pub('perception/safety_scan', self.config.safety.enabled)
-        # with every safety_scan, right after it: the same scan without the static obstacles
         self._moving_pub = self._scan_pub('perception/safety_moving', self.config.moving.enabled)
         self._unseen_pub, self.heads = None, None
         if self.pipeline.seeing is not None:
