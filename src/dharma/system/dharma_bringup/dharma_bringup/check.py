@@ -34,6 +34,9 @@ FIELD_MARGIN, PASS_MARGIN = (
     ('control_mux_node', 'field.margin'),
     ('path_follower_node', 'safety.pass_margin'),
 )
+STATIC = ('control_mux_node', 'field.static_enabled')  # on: static obstacles passed by these
+STATIC_LANE = ('control_mux_node', 'field.static_lateral_margin')  # (negative: the moving size)
+STATIC_MARGIN = ('control_mux_node', 'field.static_margin')
 
 
 def console_entries() -> list[dict]:
@@ -106,19 +109,20 @@ def margin_problems(files: list[str], entries=None, robot: str = '') -> list[str
     side = value(*SELF_MARGIN_SIDE)
     if side is not None and side >= 0.0:
         band, source = side, SELF_MARGIN_SIDE
-    for node, name in LANES:
-        lane = value(node, name)
-        if band is not None and lane is not None and lane < band + SELF_FILTER_GAP - 1e-9:
+    static = value(*STATIC) is True  # the static sizes too (negative: the moving ones, skipped)
+    lanes = [(*n, value(*n)) for n in LANES + (STATIC_LANE,) * static]
+    gaps = [(*n, value(*n)) for n in (FIELD_MARGIN,) + (STATIC_MARGIN,) * static]
+    for node, name, lane in lanes:
+        if band is not None and lane is not None and 0.0 <= lane < band + SELF_FILTER_GAP - 1e-9:
             problems.append(
                 f'{node} {name} {lane:g} m must be {SELF_FILTER_GAP:g} m beyond'
                 f' {source[0]} {source[1]} {band:g} m: a wall in the band is not seen'
             )
-    gaps = [(*FIELD_MARGIN, value(*FIELD_MARGIN))]
     if robot:
         front = turn_front_clearance(robot)
         gaps += [('robot', 'limits.turn_front_clearance', front)] if front else []
     for node, name, gap in gaps:
-        if band is not None and gap is not None and gap < band + SELF_FILTER_GAP - 1e-9:
+        if band is not None and gap is not None and 0.0 <= gap < band + SELF_FILTER_GAP - 1e-9:
             problems.append(
                 f'{node} {name} {gap:g} m must be {SELF_FILTER_GAP:g} m beyond {SELF_MARGIN[1]}'
                 f' {band:g} m: an obstacle in the band ahead is not seen'

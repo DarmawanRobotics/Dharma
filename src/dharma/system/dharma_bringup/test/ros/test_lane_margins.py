@@ -116,3 +116,19 @@ def test_a_field_margin_or_turn_gap_inside_the_band_is_a_problem(stack_file, tmp
     robot.write_text(yaml.safe_dump({'/**': {'ros__parameters': turn}}))
     problems = check.margin_problems([path], robot=str(robot))
     assert any('turn_front_clearance 0.08' in p for p in problems)
+
+
+def test_static_sizes_inside_the_band_are_a_problem_while_the_feature_is_on(stack_file):
+    # field.static_*: a static wall the field lets closer than the band vanishes from the scan
+    sizes = {'field.static_margin': 0.03, 'field.static_lateral_margin': 0.02}
+    assert check.margin_problems([stack_file({'control_mux_node': sizes})]) == []  # off
+    on = {'field.static_enabled': True, **sizes}
+    problems = check.margin_problems([stack_file({'control_mux_node': on})])
+    assert len(problems) == 2
+    assert 'field.static_lateral_margin 0.02' in problems[0] and 'self_margin' in problems[0]
+    assert 'field.static_margin 0.03' in problems[1]
+    beyond = {'field.static_enabled': True, 'field.static_margin': 0.06}
+    beyond['field.static_lateral_margin'] = 0.06
+    assert check.margin_problems([stack_file({'control_mux_node': beyond})]) == []
+    moving = {'field.static_enabled': True}  # the defaults: the moving sizes, checked as such
+    assert check.margin_problems([stack_file({'control_mux_node': moving})]) == []
