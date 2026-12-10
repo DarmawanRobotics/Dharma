@@ -7,6 +7,10 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- `check.margin_problems` checks the lanes beside the body against lidar_sector_node's
+  `filter.self_margin_side` when it is set (not negative), else `filter.self_margin`: a wide
+  band ahead for a LiDAR guard no longer forces wide lanes.
+
 - The robot's tuning file `~/.dharma/tuning.yaml` (`DHARMA_TUNING_FILE`): read by `robot` after the
   folder's `stack.yaml`, before `params_file`; every value announced at start, a broken file
   skipped with a warning. dharma_bridge's `field_size` writes it.

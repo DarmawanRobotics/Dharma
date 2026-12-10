@@ -67,6 +67,18 @@ def test_a_narrower_band_lets_the_lanes_narrow(stack_file):
     assert len(check.margin_problems([path])) == 2  # the defaults' 0.1 m lanes are in the band
 
 
+def test_the_lanes_are_checked_against_the_side_band(stack_file):
+    # a wide front band for a LiDAR guard does not widen the lanes beside the body
+    lanes = {'control_mux_node': {'field.lateral_margin': 0.05}}
+    front = {'filter.self_margin': 0.10}
+    assert len(check.margin_problems([stack_file({'lidar_sector_node': front, **lanes})])) == 2
+    front['filter.self_margin_side'] = 0.04
+    assert check.margin_problems([stack_file({'lidar_sector_node': front, **lanes})]) == []
+    side = {'filter.self_margin_side': 0.06}
+    problems = check.margin_problems([stack_file({'lidar_sector_node': side, **lanes})])
+    assert len(problems) == 1 and 'filter.self_margin_side 0.06' in problems[0]
+
+
 def test_a_path_shift_closer_than_the_guard_is_a_problem(stack_file):
     path = stack_file({'path_follower_node': {'path_shift.clearance': 0.08}})
     problems = check.margin_problems([path])
