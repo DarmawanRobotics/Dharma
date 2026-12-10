@@ -83,6 +83,18 @@
       heights: [0.15, 0.4] # m above the floor a head must see for a cell to count as observed
       seen_free_sec: 1.0
       masks: [""] # measured mask per head (visibility_mask) in the order of heads, or none
+      # m: unseen space this close to the body (banded footprint, robot.body parts) reads known
+      # free, for a band beside the body no head ever sees (S10: 0.12); 0: off. Pair it with
+      # side_camera below where a camera sees that band (README, Blind band and side cameras).
+      body_band: 0.0
+    side_camera:
+      # Shadow mode while off. On: the fresh points of the side cameras' obstacle cloud (x y z,
+      # base frame) within max_distance of the body join perception/safety_scan per sector;
+      # older than max_age (since received) or missing: nothing added, diagnostics WARN.
+      enabled: false
+      topic: /side_camera/obstacles
+      max_age: 0.6 # s
+      max_distance: 0.3 # m from the body (banded footprint, robot.body parts)
     preview:
       # perception/cloud_preview: every cloud read, thinned, in its frame and with its stamp,
       # built only while subscribed. dharma_bridge draws the app's lidar view from it and

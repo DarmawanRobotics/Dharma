@@ -117,6 +117,15 @@ class VisibilityConfig:
         live=False,
         doc='returns in the self-filter band: unseen at their range (possibly in contact)',
     )
+    body_band: float = param(
+        0.0,
+        min=0.0,
+        max=0.5,
+        unit='m',
+        live=False,
+        doc='unseen space this close to the body (banded footprint, parts) reads known free '
+        '(0: off)',
+    )
 
     def validate(self) -> list[str]:
         """Return cross-field problems."""
