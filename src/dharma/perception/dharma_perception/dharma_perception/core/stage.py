@@ -75,7 +75,7 @@ def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) ->
     blind = check_blind(xyz, b.min_points, b.regions, b.min_region_points, off_robot)
     if blind.blind:
         return replace(unusable, reason=f'LiDAR blind: {blind.reason}')
-    if config.filter.level_source == 'tf' and frame.tilt is None:
+    if config.filter.leveled and frame.tilt is None:
         return replace(unusable, reason=NO_TILT)
     off = base[off_robot]  # on_robot: the self filter with the same footprint and bands
     xy, height, keep, floor = band_points(off, frame.floor(robot), config.filter, frame.tilt)
@@ -111,7 +111,7 @@ def _filter_scan(
         return replace(unusable, reason='LiDAR blind: a scan without rays')
     if not rays.reach > 0.0:  # NaN, 0 or negative: the scanner reports no range it can measure
         return replace(unusable, reason=f'LiDAR blind: range_max {rays.reach} is not positive')
-    if config.filter.level_source == 'tf' and frame.tilt is None:
+    if config.filter.leveled and frame.tilt is None:
         return replace(unusable, reason=NO_TILT)
     tilt = np.eye(3) if frame.tilt is None else np.asarray(frame.tilt, dtype=float)
     height = float((tilt @ frame.sensor_to_base[:3, 3])[2]) + frame.floor(robot)

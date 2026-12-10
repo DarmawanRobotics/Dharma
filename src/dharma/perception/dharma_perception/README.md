@@ -65,9 +65,9 @@ unknown and consumers treat it as an obstacle at the robot. **Every sector is BL
   band out to `safety.range_max`; the rays on the robot body give no evidence. A scan that sees
   nothing within range (open space) is therefore free, not blind. The rays without evidence (a
   pitched body tips them onto the floor or above the band) count like NaN rays (see Parse);
-- the sensor mount TF (`robot.frames.base <- sensor`) or, with `filter.level_source: tf`, the
-  roll/pitch of the base is missing: neither `robot.frames.odom -> robot.frames.base` nor the
-  robot's IMU within `filter.tilt_max_age` of the cloud (see [Leveling](#leveling));
+- the sensor mount TF (`robot.frames.base <- sensor`) or, with `filter.level_source` `tf` or
+  `imu`, the roll/pitch of the base is missing: neither `robot.frames.odom -> robot.frames.base`
+  nor the robot's IMU within `filter.tilt_max_age` of the cloud (see [Leveling](#leveling));
 - processing raised an exception, or no usable cloud arrived for `input.timeout_sec`
   (driver down, `livox_ros_driver2` missing, only malformed messages);
 - with `depth.required`, no usable depth cloud (see [Depth camera](#depth-camera)).
@@ -203,6 +203,17 @@ With `filter.level_source: tf` (the default) the roll and pitch of each cloud co
      and turns average out; unchecked during the first second and without
      `linear_acceleration`).
 3. **Neither**: every sector BLOCKED, `no roll/pitch of the base (odom -> base TF)`.
+
+With `filter.level_source: imu` the order is the other way round: the IMU sample at the cloud
+stamp gives every cloud its roll and pitch (the same IMU, checks and mount as above), and
+odom -> base its pose (x, y, yaw) when TF has one near the cloud. Without a usable IMU sample
+within `filter.tilt_max_age` odom -> base levels it (a change of source logged), without both
+the cloud is BLOCKED. For a robot whose odometry's attitude drifts while the IMU's does not: the
+S10 Pro's FAST-LIO came up 4.2 degrees off after a reboot under load (2026-12-10), the IMU
+within 0.02 degrees of its accelerometer's gravity, and the floor 0.54 m ahead rose into the
+near band. `filter.imu_fallback` is not read. A memory that needs the odom pose
+(`memory.enabled`, `depth.memory_sec`) does not keep the IMU out here, as the pose comes from
+TF: a cloud without odom -> base is BLOCKED instead.
 
 The IMU is read on a node and thread of their own (`<node>_imu`, rclpy's EventsExecutor where it
 exists; `DHARMA_EVENTS_EXECUTOR=0`: the plain one), so its 200 Hz never wake the executor of the
@@ -418,9 +429,9 @@ parameters found in the files.
 | `input.timeout_sec`                                                       | `0.5`                                         | no usable cloud this long: BLOCKED                                                                                   |
 | `front.num_sectors` / `fov_deg` / `range_max` / `k`                       | `32` / `180` / `8.0` / `2`                    | avoidance scan, centred ahead; `fov_deg: 360` with `num_sectors: 72` for 360 deg avoidance (reversing)               |
 | `safety.enabled` / `num_sectors` / `range_max` / `k`                      | `true` / `72` / `4.0` / `2`                   | protective field scan; `laserscan`: `k: 1` in both scans                                                             |
-| `filter.level_source`                                                     | `tf`                                          | `tf`: level with odom -> base, else the IMU (neither: BLOCKED); `none`: base assumed level                           |
+| `filter.level_source`                                                     | `tf`                                          | `tf`: level with odom -> base, else the IMU; `imu`: the IMU, else odom -> base (pose from TF) (neither: BLOCKED); `none`: base assumed level |
 | `filter.tilt_max_age`                                                     | `0.2`                                         | odom -> base or IMU sample at most this far from the cloud stamp (s)                                                 |
-| `filter.imu_fallback`                                                     | `true`                                        | the robot's IMU levels without odom -> base ([Leveling](#leveling)); `false`: TF only                                |
+| `filter.imu_fallback`                                                     | `true`                                        | `level_source: tf`: the robot's IMU levels without odom -> base ([Leveling](#leveling)); `false`: TF only            |
 | `filter.height_min` / `height_max`                                        | `0.10` / `1.60`                               | band above the floor (m)                                                                                             |
 | `filter.self_margin`                                                      | `0.05`                                        | footprint margin of the self filter ahead (m); also beside and behind unless set there                               |
 | `filter.self_margin_side` / `self_margin_rear`                            | `-1.0` / `-1.0`                               | band beside / behind the body (m); negative: `self_margin`                                                           |

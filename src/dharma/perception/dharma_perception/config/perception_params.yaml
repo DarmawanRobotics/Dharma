@@ -37,7 +37,8 @@
       # The band is measured above the floor in a level frame: roll and pitch of base_link in
       # odom (TF) are removed first, so the gait never lifts the floor into the band.
       # Without that TF near the cloud the robot's IMU levels (imu_fallback; README, Leveling),
-      # without both the scans are BLOCKED; level_source: none trusts a level base.
+      # without both the scans are BLOCKED; level_source: imu levels with the IMU first (odom ->
+      # base without it), none trusts a level base.
       level_source: tf
       height_min: 0.10 # m above the floor: lower is floor (raise on uneven floors)
       height_max: 1.60

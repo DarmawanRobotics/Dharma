@@ -23,7 +23,7 @@ __all__ = [
     'VisibilityConfig',
 ]
 
-LEVEL_SOURCES = ('tf', 'none')
+LEVEL_SOURCES = ('tf', 'imu', 'none')
 LIVOX_TYPES = ('livox', 'livox_custom')  # on input.livox_topic; other adapters: pointcloud_topic
 
 
@@ -114,7 +114,8 @@ class FilterConfig:
         'tf',
         choices=LEVEL_SOURCES,
         live=False,
-        doc='tf: roll/pitch of base in odom, else IMU (unknown -> BLOCKED); none: assumed level',
+        doc='tf: odom->base roll/pitch, else IMU; imu: IMU, else odom->base (neither: BLOCKED); '
+        'none: assumed level',
     )
     tilt_max_age: float = param(
         0.2, min=0.01, max=5.0, unit='s', live=False, doc='odom->base or IMU this near the cloud'
@@ -170,6 +171,11 @@ class FilterConfig:
     noise_level: int = param(
         2, min=1, max=2, live=False, doc='drop at this tag confidence: 1 medium, 2 low'
     )
+
+    @property
+    def leveled(self) -> bool:
+        """Return True when a cloud needs the roll/pitch of the base (BLOCKED without it)."""
+        return self.level_source != 'none'
 
     @property
     def side_margin(self) -> float:

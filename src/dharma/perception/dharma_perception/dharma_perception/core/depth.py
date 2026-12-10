@@ -143,7 +143,7 @@ class DepthFilter:
         if len(base) < d.min_points:
             self.reset()
             return DepthCloud.unusable(f'camera blind: {len(base)} points (min {d.min_points})')
-        if f.level_source == 'tf' and tilt is None:
+        if f.leveled and tilt is None:
             self.reset()
             return DepthCloud.unusable(NO_TILT)
         leveled = level(base, tilt)

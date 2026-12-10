@@ -184,7 +184,7 @@ class LidarSectorNode(DharmaNode):
             self.depth.reset()
             return DepthCloud.unusable(f'no TF {self.base} <- {frame_id}')
         tilt = None
-        if self.config.filter.level_source == 'tf':
+        if self.config.filter.leveled:
             tilt = self.leveling.at(to_sec(msg.header.stamp)).tilt
         cloud = self.depth.process(xyz, mount, tilt, received)  # confirmed in arrival time
         self._log_floor(cloud)
@@ -234,7 +234,7 @@ class LidarSectorNode(DharmaNode):
             return
         if self.heads is not None:
             self.heads.update()
-        level = self.leveling.at(stamp)  # odom -> base TF; without it the IMU (no odom pose)
+        level = self.leveling.at(stamp)  # roll/pitch: filter.level_source first, then the other
         depth = self._depth_now()
         frame = Frame(
             cloud.xyz, mount, stamp, level.tilt, level.pose, cloud.rays, cloud.planar,

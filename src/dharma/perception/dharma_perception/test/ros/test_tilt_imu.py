@@ -182,3 +182,30 @@ def test_with_the_obstacle_memory_the_imu_does_not_level():
         assert blocked(r.scan(r.now()))
     finally:
         r.close()
+
+
+def test_level_source_imu_levels_with_the_imu_over_a_drifted_odometry():
+    """level_source imu: odom -> base pitched 4.2 deg off, the IMU levels; TF without the IMU."""
+    r = ImuRig(**{'filter.level_source': 'imu'})
+    try:
+        assert r.node.leveling.describe() == 'IMU /test/imu, TF'
+        assert wait_for(lambda: r.node.leveling.leveler.newest() is not None, 5.0)
+        stamp = r.now() - 0.1
+        drifted = quat_from_rpy(0.0, PITCH + math.radians(4.2), 0.5)  # FAST-LIO after a reboot
+        odom_base = make_transform((1.0, 2.0, BASE_HEIGHT), drifted)
+        r.helper.tf_out.send(odom_base, 'odom', 'base_link', to_stamp(stamp))
+        assert wait_for(lambda: r.node.tf.lookup('odom', 'base_link') is not None, 5.0)
+        safety = r.scan(stamp)
+        assert all(v == pytest.approx(4.0) for v in safety.ranges)  # no phantom floor
+        assert r.node.leveling.source == 'imu'
+        r.imu_on = False  # the IMU falls silent: odom -> base near the cloud levels it
+        wait_for(lambda: False, 0.4)
+        stamp = r.now() - 0.1
+        level = make_transform((1.0, 2.0, BASE_HEIGHT), quat_from_rpy(0.0, PITCH, 0.5))
+        r.helper.tf_out.send(level, 'odom', 'base_link', to_stamp(stamp))
+        assert wait_for(lambda: r.node.tf.lookup('odom', 'base_link').stamp >= stamp - 1e-6, 5.0)
+        level_at = r.node.leveling.at(stamp)
+        assert level_at.source == 'tf' and 'from the cloud' in level_at.reason
+        assert not blocked(r.scan(stamp))
+    finally:
+        r.close()

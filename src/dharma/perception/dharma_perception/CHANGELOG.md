@@ -7,6 +7,14 @@ follow [SemVer](https://semver.org).
 
 ### Added
 
+- `filter.level_source: imu`: lidar_sector_node levels every cloud with the robot's IMU (the
+  sample at the cloud stamp, its orientation, the same checks as the IMU fallback) and takes
+  only the pose (x, y, yaw) from odom -> base; without a usable IMU sample within
+  `filter.tilt_max_age` odom -> base levels it (logged on change), without both BLOCKED. A
+  memory that needs the odom pose keeps the IMU here and BLOCKS a cloud without odom -> base.
+  `tf` stays the default and unchanged. On the S10 Pro FAST-LIO's attitude came up 4.2 degrees
+  off after a reboot under load (2026-12-10; the IMU within 0.02 degrees of gravity): the floor
+  0.54 m ahead rose into the near band and the robot stood in EMERGENCY.
 - `filter.floor_height_topic` (off by default): the floor of lidar_sector_node follows a reported
   height of base_link above the floor (`std_msgs/Float32`, e.g. the S10 driver's `height`), for a
   robot that stands at more than one height. Without a fresh height in `floor_height_min`-
