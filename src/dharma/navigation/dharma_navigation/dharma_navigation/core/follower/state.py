@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
+from functools import cached_property
 
 import numpy as np
 
 from dharma_navigation.core.avoidance.base import AvoidanceOut
 from dharma_navigation.core.controllers.base import Command
-from dharma_navigation.core.scan import SectorView
+from dharma_navigation.core.scan import NO_POINTS, SectorView, StaticView
 from dharma_utils.math import Pose2D
 from dharma_utils.safety import UnseenSpace
 
@@ -92,13 +93,36 @@ class ScanInput:
     centres: np.ndarray | None = None
     unseen: np.ndarray | None = None  # points where the scan has no data (in points too)
     unknown: UnseenSpace | None = None  # known-free rule: where space is not known free
+    still: StaticView | None = None  # the seen obstacles split by perception/safety_moving
 
     @staticmethod
-    def of(view: SectorView, blocked: bool, age: float, unknown=None) -> ScanInput:
+    def of(view: SectorView, blocked: bool, age: float, unknown=None, still=None) -> ScanInput:
         """Build from a sector view: every direction without data counts as an obstacle."""
         unseen = view.unseen
         points, centres = np.vstack((view.points, unseen)), np.vstack((view.centres, unseen))
-        return ScanInput(points, blocked, age, centres, unseen, unknown)
+        return ScanInput(points, blocked, age, centres, unseen, unknown, still)
+
+    @cached_property
+    def moving(self) -> ScanInput:
+        """This scan without the obstacles known static (itself without the split)."""
+        # every rule of today applies to it: without perception/safety_moving it is all of them
+        still = self.still
+        if still is None:
+            return self
+        unseen = NO_POINTS if self.unseen is None else self.unseen
+        points = np.vstack((still.moving_points, unseen))
+        centres = None if self.centres is None else np.vstack((still.moving_centres, unseen))
+        return ScanInput(points, self.blocked, self.age, centres, self.unseen, self.unknown)
+
+    @property
+    def static_points(self) -> np.ndarray:
+        """The obstacle points known static (sector centres and edges; none without the split)."""
+        return NO_POINTS if self.still is None else self.still.points
+
+    @property
+    def static_centres(self) -> np.ndarray:
+        """The sector centres of the obstacles known static (none without the split)."""
+        return NO_POINTS if self.still is None else self.still.centres
 
     @property
     def guard_points(self) -> np.ndarray:
@@ -137,6 +161,13 @@ class Inputs:
     avoidance: AvoidanceOut | None = None
     avoidance_age: float = float('inf')
     twist: Command | None = None
+
+    def static_rule(self, enabled: bool) -> Inputs:
+        """Return the inputs with the scan's static split only while the static rule is on."""
+        scan = self.scan
+        if enabled or scan is None or scan.still is None:
+            return self
+        return replace(self, scan=replace(scan, still=None))  # every obstacle moving
 
 
 @dataclass(frozen=True)

@@ -61,6 +61,22 @@ class PathShiftConfig:
     slide_tolerance: float = param(
         0.02, min=0.0, max=0.5, unit='m', doc='this close to the offset needs no slide'
     )
+    static_clearance: float = param(
+        0.06,
+        min=0.0,
+        max=2.0,
+        unit='m',
+        doc='clearance beside the body to static obstacles (safety.static_enabled;'
+        ' >= safety.static_lateral_margin)',
+    )
+    static_max_offset: float = param(
+        0.0,
+        min=0.0,
+        max=5.0,
+        unit='m',
+        doc='furthest from the route at once when only static obstacles block the lane'
+        ' (safety.static_enabled; <= max_offset: off)',
+    )
 
 
 @dataclass(frozen=True)

@@ -53,7 +53,9 @@ class Phases:
             pose, scan, inputs.avoidance, inputs.now, inputs.dt, slow, hold, forward, last, corner
         )
         self.debug.update(out.debug, offset=tracker.offset)
-        search = ' searching' if tracker.shifting and tracker.shift.searching else ''
+        shift = tracker.shift if tracker.shifting else None
+        search = ' searching' if shift is not None and shift.searching else ''
+        search += ' past static' if shift is not None and shift.wide else ''
         offset = f'offset {tracker.offset:+.2f} m{search} | ' if tracker.shifting else ''
         message = (
             f'lap {self.lap} | {self.controller_name} | {offset}speed {out.speed:.2f} m/s'

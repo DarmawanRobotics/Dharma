@@ -125,6 +125,22 @@ class SafetyConfig:
         live=False,
         doc='check_measured: measured motion beyond the command by more is guarded (sway: less)',
     )
+    # the static rule: obstacles perception/safety_moving shows static (missing or stale: none)
+    static_enabled: bool = param(
+        False, live=False, doc='obstacles known static: static_* margins, no person allowance'
+    )
+    static_lateral_margin: float = param(
+        0.06, min=0.0, max=1.0, unit='m', live=False, doc='lateral_margin to static obstacles'
+    )
+    static_pass_margin: float = param(
+        0.07, min=0.0, max=5.0, unit='m', live=False, doc='pass_margin to static obstacles'
+    )
+    static_slow_distance: float = param(
+        0.5, min=0.0, max=5.0, unit='m', live=False, doc='a static obstacle this near: slow'
+    )
+    static_slow_speed: float = param(
+        0.3, min=0.05, max=5.0, unit='m/s', live=False, doc='speed cap near a static obstacle'
+    )
 
     def validate(self) -> list[str]:
         """Return cross-field problems."""
@@ -133,6 +149,10 @@ class SafetyConfig:
             problems.append('tf_compensate_sec must not exceed tf_timeout_sec')
         if self.off_path_slow > self.off_path_stop:
             problems.append('off_path_slow must not exceed off_path_stop')
+        if self.static_enabled and self.static_lateral_margin > self.lateral_margin:
+            problems.append('static_lateral_margin must not exceed lateral_margin')
+        if self.static_enabled and self.static_pass_margin > self.pass_margin:
+            problems.append('static_pass_margin must not exceed pass_margin')
         return problems
 
     def check_control(

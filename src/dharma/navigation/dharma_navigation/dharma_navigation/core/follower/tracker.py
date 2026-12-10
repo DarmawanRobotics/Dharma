@@ -85,7 +85,7 @@ class Tracker:
         self.controller = controller
         self.progress = RouteProgress(route)
         self.profile = speed_profile(route, profile_limits(config, robot))
-        self.shift = PathShift(route, robot, config.path_shift)
+        self.shift = PathShift(route, robot, config.path_shift, config.safety.static_enabled)
         self.regulator = SpeedRegulator(config.regulator)
         self.corner = CornerTurn(config.approach)  # used with directions without data only
         self.mode = AVOIDANCE_MODES.create(config.avoidance_mode, robot, mode_config)
@@ -167,13 +167,17 @@ class Tracker:
         shift = None
         if self.shifting:
             # at a corner held on the route (seen_only) the unseen points beside the body would
-            # narrow the lane for nothing; elsewhere they keep it from offsets the guard refuses
-            seen = scan.seen_obstacles if seen_only else scan.points
+            # narrow the lane for nothing; elsewhere they keep it from offsets the guard refuses.
+            # Obstacles known static (safety.static_enabled) keep path_shift.static_clearance
+            moving = scan.moving
+            seen = moving.seen_obstacles if seen_only else moving.points
             points = pose.apply(seen) if len(seen) else np.zeros((0, 2))
+            still = scan.static_points
+            static = pose.apply(still) if len(still) else None
             lateral = self.lateral(pose)
             held = last is not None and self.along(pose, last) < HOLD_SPEED
             shift = self.shift.update(
-                s, lateral, points, scan.blocked, now, dt, hold_route, forward, held, speed
+                s, lateral, points, scan.blocked, now, dt, hold_route, forward, held, speed, static
             )
             speed = min(speed, shift.speed_limit)
         if shift is not None and shift.slide:  # on along the route at the limited speed

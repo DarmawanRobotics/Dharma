@@ -159,6 +159,7 @@ class Follower(
     def tick(self, inputs: Inputs) -> Decision:
         """Run one control tick."""
         self.debug, self.inspect, self.forward_held, self.turn_wanted = {}, None, False, None
+        inputs = inputs.static_rule(self.config.safety.static_enabled)
         if not self.active:
             command = self.shaper.stop() if self.zero_pending else None
             self.zero_pending = False

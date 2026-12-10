@@ -228,8 +228,10 @@ follower starts over on a new route from where the robot is.
   `detour.stuck_turn_deg`, while following and not near a stop point), it
   turns in place toward a gap and drives through it. Headings within `detour.max_angle_deg`
   (75°) of the route direction count when the body has room to turn onto them in place (360°
-  scan, `safety.yaw_margin_deg`) and, turned, a clear straight run with the guard's margins, as
-  far as `detour.length` (2 m) and never further from the route than path shift goes. The run
+  scan, `safety.yaw_margin_deg`) and, turned, a clear straight run with the guard's margins
+  (the static ones for [static obstacles](#static-obstacles)), as far as `detour.length` (2 m)
+  and never further from the route than path shift goes (`path_shift.max_offset` or
+  `search_offset`; with static obstacles in view under the static rule `static_max_offset`). The run
   that gets furthest along the route wins (at least `detour.min_progress`), a smaller turn
   breaks a tie. It drives at `detour.speed` (0.25 m/s), guarded; following goes on from there
   and path shift brings it back. The detour ends as soon as the way along the route is open
@@ -415,13 +417,64 @@ follower starts over on a new route from where the robot is.
 - **Lanes** (path shift): bounded ahead on both sides (a narrow corridor, between a person and
   a wall), with less than `path_shift.centre_room` (0.25 m) beside the body, the robot drives
   in the middle of the lane, to the centimetre (the 10 cm offset steps and the switch margin
-  missed a corridor 0.80 m wide whose middle was 5 cm off the route).
+  missed a corridor 0.80 m wide whose middle was 5 cm off the route). Under the
+  [static rule](#static-obstacles) a static wall keeps `path_shift.static_clearance` instead of
+  `clearance` (a person keeps `clearance`; between the two the middle is the middle of what each
+  keeps), and the room beside the body compared with `centre_room` is the room to the walls.
+  With no clear offset (a lane that looks too narrow: 1 deg sector points 3 m ahead lie up to
+  5 cm inside a wall), the lane's middle is one of the lines compared for the most room ahead,
+  so the robot heads for the middle of a tight corridor slightly off the route and centres in it.
 - **Patience** (path shift): held for `path_shift.patience_sec` (3 s) with no clear offset (a
   person or a box wider than `max_offset` allows), path shift **searches** the offsets up to
   `path_shift.search_offset` (1.5 m) with the same rules (status message `offset ... searching`).
   The search ends once a clear offset within `max_offset` is the target again and the committed
   offset is back within it. With no clear offset there either, the robot waits as before
   (BLOCKED after `safety.blocked_timeout_sec`). `search_offset <= max_offset` turns it off.
+- <a id="static-obstacles"></a>**Static obstacles** (`safety.static_enabled`, default off:
+  nothing changes). The follower then subscribes `perception/safety_moving` (dharma_perception:
+  a `SectorScan` with every `perception/safety_scan`, the same header and sectors, each range the
+  nearest obstacle in that sector **not** known static, `BLOCKED` copied). A sector whose safety
+  scan range is nearer than its moving range has a static obstacle at the scan range (and the
+  moving one, if any, behind it); every other sector is as before. Missing, stale (not in within
+  0.1 s of its safety scan: the last pair is used that long, then the scan alone) or not
+  matching (another stamp, frame or sector layout) the whole scan counts as moving, exactly as
+  without the rule, with a warning every 10 s. Moving obstacles keep every rule above unchanged.
+  Static ones (a wall, a shelf, a box; or someone standing still, hence the speed cap):
+
+  - the **motion guard** checks them with `safety.static_lateral_margin` (0.06 m) and
+    `safety.static_pass_margin` (0.07 m), at most `lateral_margin` and `pass_margin`, and **no
+    person allowance** (`v_h = 0`: the plain braking model); `safety.stop_margin` stays. A static
+    obstacle within `safety.static_slow_distance` (0.5 m, 0: off) of the body or its parts caps
+    the translation at `safety.static_slow_speed` (0.3 m/s). Turns keep today's room to every
+    obstacle; the measured motion (`safety.check_measured`) is checked with the same split;
+  - **path shift** keeps `path_shift.static_clearance` (0.06 m, at least
+    `static_lateral_margin`) beside the body to them, in its offset choice and in
+    [lanes](#follower): a corridor between static walls is driven in its middle as soon as that
+    clearance fits;
+  - **far sideways** (`path_shift.static_max_offset`, 0: off): when no offset up to
+    `max_offset` (`search_offset` while searching) is clear, but one would be without the static
+    obstacles (they alone block the lane; people across it still make the robot wait), path
+    shift takes the offsets up to `static_max_offset` at once, without the patience wait
+    (status `offset -1.00 m past static`). It keeps its side while the obstacle is beside the
+    body (no way back through it), returns only once past it (after `return_delay_sec`, at
+    `offset_rate`), so it rejoins the route further along, never at the blocked point; the wide
+    offsets close once a clear target and the committed offset are back within `max_offset`. A
+    detour may then end as far from the route; one that ends beyond `search_offset` keeps the
+    wide offsets open;
+  - the follower never pushes back onto the route meanwhile: the off-path check compares with
+    the committed offset, and the front and rear checks (guard, known-free rule, mux) stay.
+
+  On the S10 (footprint 0.84 x 0.46 m with the wheels, 1 deg safety sectors, the values of
+  `dharma_robots` s10/stack.yaml with `static_lateral_margin` = `static_clearance` 0.06 m) the
+  unit-test rig drives a straight static corridor down to **0.61 m** wide (0.075 m each side of
+  the body, 0.3 m/s) with its middle from 4 cm right to 5 cm left of the route, 0.60 m only with
+  the route in its middle, 0.59 m is refused; without the rule (`lateral_margin`, `clearance`
+  0.08) the narrowest is 0.66 m (0.64 m refused: the sector points pull a wall toward the body,
+  into the 0.08 m band). The mux's static field (`field.static_*`, dharma_control) must let the
+  robot as close, and every static margin (here, there and `path_shift.static_clearance`) must
+  stay 0.01 m beyond the LiDAR's side self-filter band (`filter.self_margin_side`, 0.05 m on the
+  S10): a wall inside it is filtered out as the robot itself.
+
 - **Emergency while path shifting** (`path_shift.emergency_slide`, default on): an obstacle in
   the emergency cone of `obstacle_avoidance_node` holds a following, path-shifting robot only
   forward: `vx` drops to 0 at once (no ramp) and stays 0 for `safety.emergency_release_sec`
@@ -845,6 +898,7 @@ UNDOCKING: hooks.stop_charge ─► the robot reports charge_state idle ─► I
 | `control/nav_cmd_vel` (avoidance node in)                                                                                              | `geometry_msgs/Twist`                              | direction of travel: backward while reversing                |
 | `control/nav_cmd_vel`                                                                                                                  | `geometry_msgs/Twist`                              | the follower's command, to the control mux                   |
 | in: `map`, `perception/safety_scan`, `perception/sector_scan`, `control/status`, `localization/status`, `battery`, `odom`, `site/tags` |                                                    |                                                              |
+| `perception/safety_moving` (in, with `safety.static_enabled`)                                                                          | `dharma_interfaces/SectorScan`                     | the nearest obstacle per sector not known static             |
 | `navigation/markers`, `navigation/route_markers`, `navigation/avoidance_markers`                                                       | `MarkerArray`                                      | RViz                                                         |
 | `docking/dock`, `docking/undock`, `docking/cancel`                                                                                     | `std_srvs/Trigger`                                 | dock and charge, stop charging and leave, stop               |
 | `docking/status`, `docking/goal`                                                                                                       | `DockingStatus` (latched), `PoseStamped`           | state, errors to the dock, attempt, charging; docked pose    |
@@ -920,6 +974,9 @@ nodes with the configurations they declare (entry point `dharma.console`).
 | `blind.turn_margin_m`                                                        | 0.10               | m a turn may swing the body into a direction without data (per robot, same on `planner_node`)           |
 | `safety.check_measured`                                                      | false              | also guard the measured motion (coasting, creep, drift)                                                 |
 | `safety.measured_deadband`                                                   | 0.05               | m/s of measured motion beyond the command ignored (sway); above it the excess is guarded                |
+| `safety.static_enabled`, `static_lateral_margin`, `static_pass_margin`       | false, 0.06, 0.07  | [static rule](#static-obstacles) (`perception/safety_moving`); m to static ones, <= the others          |
+| `safety.static_slow_distance`, `safety.static_slow_speed`                    | 0.5, 0.3           | m (0: off), m/s: speed cap near a static obstacle (someone may stand still)                             |
+| `path_shift.static_clearance`, `path_shift.static_max_offset`                | 0.06, 0            | m beside the body to static obstacles; m furthest when only static ones block (0: off)                  |
 | `known_free.enabled`, `known_free.unseen_speed`                              | false, 0.3         | known-free rule on `perception/safety_unseen`; m/s toward unseen space (ISO 3691-4: at most 0.3)        |
 | `known_free.turn_margin`, `known_free.margin`, `known_free.max_age_sec`      | 0.04, 0, 0.5       | m a turn may swing into unseen space, m kept to it, s older than the scan: inactive (as the mux)        |
 | `known_free.turn_drift_rate`                                                 | 0 (off)            | rad/s: fastest turn while unseen space lies within `robot.limits.turn_drift` (as the mux)               |
