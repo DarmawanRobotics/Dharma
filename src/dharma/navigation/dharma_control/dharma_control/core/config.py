@@ -219,3 +219,12 @@ class FieldConfig:
         live=False,
         doc='with known_free.enabled and in_remote, REMOTE keeps the known-free rule too',
     )
+    pivot_min_rate: float = param(
+        0.0,
+        min=0.0,
+        max=10.0,
+        unit='rad/s',
+        live=False,
+        doc='REMOTE: a turn in place goes at least this fast (at most max_wz), checked by the'
+        ' field as that turn (0: off)',
+    )

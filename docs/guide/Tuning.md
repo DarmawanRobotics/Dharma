@@ -58,6 +58,9 @@ place in a tight aisle sooner. `field.arc_extension: straight` and `field.remote
 an aisle and an operator's slow approach from being limited more than needed;
 `field.steer_straight` keeps a robot driving down a narrow corridor: a little steering is no longer held by the room to turn in place, and a turn that does not fit beside the walls becomes straight on while the lane ahead is clear.
 `field.release_ramp` gives the speed back after a cut from the robot's estimated speed.
+`field.pivot_min_rate` turns a legged robot that creeps while it turns in place fast enough to
+stay in place when an operator's app sends slow turns (REMOTE only; the field checks the faster
+turn).
 
 Tune on the simulator first ([Simulation](Simulation.md)), then on the robot slowly, in an open
 area, with someone at the e-stop. The manual lists every parameter of every node with its

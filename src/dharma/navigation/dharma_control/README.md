@@ -48,10 +48,10 @@ it too.
 ```
 control/nav_cmd_vel ─────────┐
 control/dock_cmd_vel ────────┤
-control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health scale ─► field ─► cmd_vel
-                  (mode, watchdog, e-stop latch, re-arm)                   (translation, rotation,
-                                                                            combined arc, stale/blind,
-                                                                            release ramp)
+control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► pivot rate ─► health scale ─► field ─► cmd_vel
+                  (mode, watchdog, e-stop latch, re-arm)       (REMOTE)                  (translation, rotation,
+                                                                                         combined arc, stale/blind,
+                                                                                         release ramp)
 ```
 
 - **Arbitration.** AUTO forwards `control/nav_cmd_vel` (the follower) or
@@ -91,6 +91,25 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   No health status yet, or none for `health_timeout_sec` (the health monitor died), scales by
   `health_stale_scale` (0: stop) and never above the last requested scale; the mux logs a
   warning and `control/status` reports the limit in `speed_scale`, also while standing still.
+- **Turn in place (REMOTE).** A legged robot walks on while it turns in place, at about the
+  same speed whatever the yaw rate, so a slow turn walks a circle (the Lynx S10 creeps
+  0.05-0.1 m/s: a radius of about 0.4 m at 0.3 rad/s, 0.07-0.10 m at 1.0 rad/s) that the field
+  refuses in any real space; the robot turns in place only when it turns fast. With
+  `field.pivot_min_rate` above 0 (default 0: off), a REMOTE turn in place (`|vx|` and `|vy|` up
+  to 0.02 m/s, `|wz|` above 0.05 rad/s) slower than it goes at `pivot_min_rate` (at most
+  `max_wz`, the sign kept; the small translation as sent). The rate is raised after the envelope
+  and before the health scale, the protective field and the known-free rule, so they limit the
+  turn the robot makes and the field view draws it: what they allow goes out, and they may still
+  slow or stop it (an obstacle the body swings into, `known_free.turn_drift_rate`,
+  `field.remote_degraded_speed` on a stale or blind scan, `health_in_remote`). Never raised: a
+  command that translates, a turn up to 0.05 rad/s (stick noise, a stick let go), a zero (a
+  source re-arming or held by the e-stop gets one from the arbitration, which counts the
+  operator's own neutral commands), AUTO (navigation, docking) and the output of
+  `field.release_ramp`, which grows the raised turn from the robot's yaw rate at
+  `max_yaw_accel`. Below `pivot_min_rate` a turn in place has one speed: every turn above the
+  deadband goes at it. `control/status` reports the field state of the raised turn (LIMITED when
+  the field slowed it, also to a rate still above the operator's) and `speed_scale` against the
+  operator's command (1 while the output turns at least as fast).
 - **Protective field.** AUTO always, REMOTE when `field.in_remote` (default true, with
   `field.remote_margin`). One braking model from `dharma_utils.safety`, `d = v t_r + v²/2a`,
   plus the separation term of ISO/TS 15066 speed and separation monitoring: a person walking
@@ -316,6 +335,7 @@ lists them too (`console.py`, entry point `dharma.console`).
 | `field.min_gap`                                                                      | 0 m (off)               | floor of `margin`, the REMOTE stop gap and `lateral_margin`; smaller sizes, from the app too, are raised with a warning                                                                                       |
 | `field.min_yaw_gap`                                                                  | 0 rad (off)             | floor of `yaw_margin`; a smaller one, from the app too, is raised with a warning                                                                                                                              |
 | `field.unseen_in_remote`                                                             | true                    | with `known_free.enabled` and `field.in_remote`, REMOTE keeps the known-free rule too                                                                                                                         |
+| `field.pivot_min_rate`                                                               | 0 rad/s (off)           | REMOTE: a turn in place slower than this goes at it (at most `max_wz`), before the health scale, the field and the known-free rule check it                                                                   |
 | `known_free.enabled`                                                                 | false                   | limit every command to space observed now or seen free lately (`perception/safety_unseen`)                                                                                                                    |
 | `known_free.unseen_speed`                                                            | 0.3 m/s                 | fastest translation whose braking sweep enters unseen space (ISO 3691-4 4.8.2.1 e) i): at most 0.3)                                                                                                           |
 | `known_free.turn_margin`, `known_free.margin`                                        | 0.04 m, 0 m             | how far a turn may swing the body into unseen space; gap kept to it besides the phantom person allowance                                                                                                      |
