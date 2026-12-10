@@ -10,6 +10,31 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
 
 ### Added
 
+- The static rule (`safety.static_enabled`, off by default: nothing changes): the follower
+  reads `perception/safety_moving` (a `SectorScan` with every safety scan, same header and
+  sectors, the nearest obstacle per sector not known static). A sector nearer in the safety scan
+  than in the moving scan has a static obstacle there (and the moving one behind it, kept);
+  every other obstacle is moving and keeps every rule as before. Static obstacles get
+  `safety.static_lateral_margin` (0.06 m) and `safety.static_pass_margin` (0.07 m), at most the
+  moving ones, and no person allowance in the guard (the braking model alone,
+  `safety.stop_margin` kept; the measured-motion check too), and a static obstacle within
+  `safety.static_slow_distance` (0.5 m) of the body caps the translation at
+  `safety.static_slow_speed` (0.3 m/s): it may be someone standing still. Turns keep today's
+  room to every obstacle. Path shift keeps `path_shift.static_clearance` (0.06 m) to them, in its
+  offsets and in lanes, so a corridor between static walls is driven in its middle once that
+  clearance fits (the room beside the body compared with `centre_room` is the room to the
+  walls). A moving scan that is missing, late (the last pair is used for 0.1 s) or does not
+  match makes every obstacle moving, with a warning every 10 s. On the S10 profile (unit-test
+  rig, 1 deg sectors) a static corridor of 0.61 m is driven at 0.3 m/s with its middle up to
+  4-5 cm off the route (0.60 m only with the route in its middle), 0.66 m without the rule.
+- Far sideways past static obstacles (`path_shift.static_max_offset`, 0 by default: off; needs
+  the static rule): when no offset up to `max_offset` (or `search_offset` while searching) is
+  clear but one would be without the static obstacles, path shift takes the offsets up to
+  `static_max_offset` at once, without the patience wait (status `offset ... past static`),
+  keeps its side while the obstacle is beside the body, and returns to the route once past it,
+  further along. Detours may then run as far from the route; one that ends beyond
+  `search_offset` keeps those offsets open. People across the lane still make the robot wait.
+
 - Making room before a turn in place (`make_room.*`, off by default): when the guard refuses a
   turn the follower needs (the approach and joining yaw, turning onto the route after a stop
   point, a corner, a detour heading: a detour run whose turn has no room yet is planned for
@@ -121,6 +146,12 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
 
 ### Changed
 
+- Path shift: with no clear offset, the middle of a lane bounded ahead on both sides is one of
+  the lines it compares (the one with the most room ahead wins, as before). 1 deg sector points
+  3 m ahead lie up to 5 cm inside a wall, so a tight corridor whose middle is a few cm off the
+  route looked too narrow from afar, centring never started and the robot stopped before it
+  (S10 rig: 0.62 m static, 0.66 m without the static rule, middle 2-3 cm off the route). Now it
+  drives toward the middle, slowly while the walls ahead look near, and centres once in.
 - Path shift: while an obstacle ahead limits the forward speed below the route's, the robot
   slides toward its committed offset at the slide speed (up to `path_shift.offset_rate`) and goes
   on along the route at the limited speed, at most the controller's own along its line

@@ -72,17 +72,26 @@ class Corridor:
         return np.copysign(np.hypot(rel[:, 0], rel[:, 1]), side)
 
     def free_distances(
-        self, s_pts, d_pts, s_robot: float, offsets, extra=0.0, passing: bool = False
+        self,
+        s_pts,
+        d_pts,
+        s_robot: float,
+        offsets,
+        extra=0.0,
+        passing: bool = False,
+        clearance=None,
     ) -> np.ndarray:
         """Return the free distance ahead of the front edge per offset; 0 when blocked beside."""
+        # clearance: per point (m), the gap kept beside the body to it (None: self.clearance)
         offsets = np.atleast_1d(np.asarray(offsets, dtype=float))
         free = np.full(offsets.shape, math.inf)
         if np.size(s_pts) == 0:
             return free
         fp = self.footprint
-        width = fp.half_width + self.clearance + np.broadcast_to(extra, offsets.shape)
+        gap = self.clearance if clearance is None else np.asarray(clearance, dtype=float)
+        width = fp.half_width + np.broadcast_to(extra, offsets.shape)[:, None] + gap
         apart = np.abs(d_pts[None, :] - offsets[:, None])
-        band = apart < width[:, None]
+        band = apart < width
         ahead = s_pts - (s_robot + fp.front)
         beside = (s_pts >= s_robot - fp.rear) & (ahead <= 0.0)
         in_range = (ahead > 0.0) & (ahead <= self.look_ahead)
@@ -96,9 +105,17 @@ class Corridor:
         self, s_pts, d_pts, s_robot: float, at: float, ahead_gap=None, beside_gap=None
     ) -> tuple[float, float]:
         """Return the offsets (low, high) around at that keep a gap to the nearest points."""
-        low, high = -math.inf, math.inf
+        low, high, _, _ = self.lane(s_pts, d_pts, s_robot, at, ahead_gap, beside_gap)
+        return low, high
+
+    def lane(
+        self, s_pts, d_pts, s_robot: float, at: float, ahead_gap=None, beside_gap=None
+    ) -> tuple[float, float, float, float]:
+        """Return bounds() and the gap kept to the point that bounds each side (nan: none)."""
+        # a gap is one value or one per point (static and moving obstacles keep their own)
+        low, high, low_gap, high_gap = -math.inf, math.inf, math.nan, math.nan
         if np.size(s_pts) == 0:
-            return low, high
+            return low, high, low_gap, high_gap
         fp = self.footprint
         ahead = s_pts - (s_robot + fp.front)
         beside = (s_pts >= s_robot - fp.rear) & (ahead <= 0.0)
@@ -107,9 +124,16 @@ class Corridor:
             if gap is None:
                 continue
             d = d_pts[mask]
-            right, left = d[d < at], d[d >= at]
-            if right.size:
-                low = max(low, float(right.max()) + gap)
-            if left.size:
-                high = min(high, float(left.min()) - gap)
-        return low, high
+            g = np.broadcast_to(np.asarray(gap, dtype=float), np.shape(d_pts))[mask]
+            right = d < at
+            if right.any():
+                edges = d[right] + g[right]
+                i = int(edges.argmax())
+                if edges[i] > low:
+                    low, low_gap = float(edges[i]), float(g[right][i])
+            if (~right).any():
+                edges = d[~right] - g[~right]
+                i = int(edges.argmin())
+                if edges[i] < high:
+                    high, high_gap = float(edges[i]), float(g[~right][i])
+        return low, high, low_gap, high_gap
