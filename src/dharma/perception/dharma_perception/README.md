@@ -304,6 +304,34 @@ unseen, not as an obstacle. Remembered obstacles are in `safety_scan`; unseen sp
 here. Moving at 0.7 m/s past the slab beside an S10, the slab was seen ahead less than a
 second earlier and stays known free; standing still, it turns unseen after `seen_free_sec`.
 
+**Measuring a mask** (`ros2 run dharma_perception visibility_mask`). Stand the robot still
+indoors, walls within about 10 m all around, nobody within 3 m, and record 10-30 s of the
+input topic (`ros2 bag record <topic>`). Then
+
+```bash
+ros2 run dharma_perception visibility_mask --bag BAG --topic /LIDAR/POINTS \
+  --head front_lidar_link 0.22417 0 0.0007 0 -1.5707 -3.14159 \
+  --head back_lidar_link -0.22417 0 0.0007 0 -1.5707 0 \
+  --elevation 0 90 --range-min 0.2 --offset 0 0 0.044 \
+  --footprint 0.42 0.42 0.23 --base-height 0.29 \
+  --boxes 0.44 0.53 -0.07 0.07 0.30 0.40 --out masks/
+```
+
+with the heads' base*link poses (x y z roll pitch yaw, as in the URDF), the visibility values
+and the robot's footprint and body parts. Each head's points (the nearest head that has them in
+view) are binned by elevation and azimuth in its frame (`--steps`, 1° by 2°); a bin is open when
+it returns off the robot (outside the footprint grown by `--margin` and the boxes) in at least
+`--min-fraction` of the clouds. An upward bin (above `--sky-deg`) without any return met
+nothing to return from and stays open. One `<head>.npz` per head (`open`, the bin edges in
+degrees, the head and the number of clouds) and one line of numbers per head are written:
+the share of open bins and of downward bins closed. A cloud bag in another frame than base_link
+takes `--cloud-pose`; `--npz` reads clouds saved as arrays `x*<i>`, `y*<i>`, `z*<i>`. Name the
+files in `visibility.masks`(absolute,`~`, `$VAR`, or `<package>/<path>`in a package's share),
+one per head in the order of`visibility.heads`, or none (the field of view alone). On the S10 Pro 48 % of
+the downward bins of each Airy never return (the guard bar and the hip actuators), so with the
+mask the space right ahead within about 0.6 m and between the legs reads unseen while standing.
+Record the mask again after any change to the body, the guards or the LiDAR mounts.
+
 ## Limits
 
 - **Near-field blind zone.** A Mid-360 sees down to -7°: mounted 0.53 m above the floor it sees

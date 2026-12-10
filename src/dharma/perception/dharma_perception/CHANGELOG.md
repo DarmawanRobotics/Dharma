@@ -27,6 +27,10 @@ follow [SemVer](https://semver.org).
   obstacle cell is kept while no head sees it, cleared when a head sees the cell again, and
   decays after `visibility.memory_sec` or `visibility.memory_distance` of travel. Kept cells join
   `safety_scan` and `sector_scan`. It needs no odom pose, so the IMU still levels the clouds.
+- `visibility_mask` (`ros2 run dharma_perception visibility_mask`): a head's measured
+  transmission mask (elevation x azimuth, `.npz`) from clouds recorded while the robot stands
+  in open space (rosbag2 or `.npz`): a bin is open when it returns off the robot in enough
+  clouds. Procedure in the README (Visibility).
 - `filter.self_margin_side`, `filter.self_margin_rear` (negative, the default: `self_margin`):
   a self-filter band per edge, so a wide band ahead no longer hides the sides. Points inside a
   part of `robot.body.boxes` are the robot too (a LiDAR guard masked without a wide band).
