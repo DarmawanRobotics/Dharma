@@ -37,6 +37,27 @@ class HolonomicConfig:
     min_alignment_scale: float = param(
         0.25, min=0.0, max=1.0, doc='translation factor while the heading is far off'
     )
+    # 0 keeps the heading along the route while path shift slides past an obstacle (the robot
+    # crabs); 1 faces the way it moves (toward the carrot on the shifted route), as a person
+    # walking round something does; between, part of the way. Back on the route the two agree.
+    # The turn is guarded like any other (robot.limits.turn_drift, turn_front_clearance): with
+    # no room to turn the robot slides as before.
+    heading_follows_motion: float = param(
+        0.0, min=0.0, max=1.0, doc='share of the heading toward the motion (0: along the route)'
+    )
+
+
+MOTION_MIN_M = 0.1  # a carrot this close gives no motion direction to face
+
+
+def toward_motion(route_heading: float, motion_heading: float, share: float) -> float:
+    """Return the heading turned share of the way from the route's toward the motion's."""
+    # a motion more than 90 deg off the route (backing toward the route) keeps the route heading:
+    # the robot does not turn its back to where the route goes
+    error = wrap_angle(motion_heading - route_heading)
+    if abs(error) >= math.pi / 2.0:
+        return route_heading
+    return wrap_angle(route_heading + share * error)
 
 
 @CONTROLLERS.register('holonomic')
@@ -55,6 +76,8 @@ class HolonomicController(PathController):
         heading = request.route.chord_heading(request.s, request.s + cfg.heading_lookahead)
         if self.max_lateral <= 0.0 and distance > 1e-3:
             heading = math.atan2(dy, dx)
+        elif cfg.heading_follows_motion > 0.0 and distance > MOTION_MIN_M:
+            heading = toward_motion(heading, math.atan2(dy, dx), cfg.heading_follows_motion)
         error = wrap_angle(heading - pose.yaw)
         wz = self.clamp_wz(cfg.kp_yaw * error)
         vx = vy = 0.0

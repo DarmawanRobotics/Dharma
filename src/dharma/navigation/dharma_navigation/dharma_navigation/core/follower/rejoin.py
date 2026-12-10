@@ -95,5 +95,9 @@ class JoinPlanner:
     def _turn_room(self, points: np.ndarray, turn: float) -> bool:
         if abs(turn) < 1e-6:
             return True
-        room = rotation_room(self.footprint, points, turn) - self.yaw_margin
+        lim = self.guard.robot.limits
+        room = rotation_room(
+            self.footprint, points, turn, lim.turn_drift, lim.turn_front_clearance
+        )
+        room -= self.yaw_margin
         return room >= abs(turn)

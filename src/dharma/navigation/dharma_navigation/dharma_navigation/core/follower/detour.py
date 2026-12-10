@@ -163,7 +163,11 @@ class DetourPlanner:
     def _can_turn(self, points: np.ndarray, turn: float) -> bool:
         if abs(turn) < NO_TURN or not len(points):
             return True
-        return rotation_room(self.footprint, points, turn) - self.yaw_margin >= abs(turn)
+        lim = self.guard.robot.limits
+        room = rotation_room(
+            self.footprint, points, turn, lim.turn_drift, lim.turn_front_clearance
+        )
+        return room - self.yaw_margin >= abs(turn)
 
     @staticmethod
     def _side_room(angle: float, lateral: float, limit: float) -> float:

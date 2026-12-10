@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 
 import numpy as np
@@ -35,11 +36,23 @@ def translation_clearance(
     return float(candidates.min()) if candidates.size else math.inf
 
 
-def rotation_room(footprint: Footprint, points: np.ndarray, direction: float) -> float:
+def rotation_room(
+    footprint: Footprint,
+    points: np.ndarray,
+    direction: float,
+    drift: float = 0.0,
+    front: float = 0.0,
+) -> float:
     """Return the angle (rad) the footprint turns toward sign(direction) before a point."""
+    # drift (m): a legged body wanders this far while it turns in place, so the turn is checked
+    # for the footprint grown by drift on every side; front (m): the gap kept ahead of the front
+    # edge all through the turn (the larger of it and drift there)
     p = np.asarray(points, dtype=float).reshape(-1, 2)
     if p.size == 0:
         return math.inf
+    ahead = max(drift, front)
+    if ahead > 0.0:
+        footprint = grown(footprint, ahead, drift, drift)
     r = np.hypot(p[:, 0], p[:, 1])
     ring = p[(r > footprint.inscribed_radius) & (r <= footprint.circumscribed_radius)]
     if np.any(footprint.contains(p)):
@@ -53,6 +66,16 @@ def rotation_room(footprint: Footprint, points: np.ndarray, direction: float) ->
         if np.any(footprint.contains(rotated)):
             return float(step - math.radians(1.0))
     return math.pi
+
+
+def grown(footprint: Footprint, front: float, rear: float, side: float) -> Footprint:
+    """Return the footprint grown by front, rear and side (m) on those edges."""
+    return replace(
+        footprint,
+        front=footprint.front + front,
+        rear=footprint.rear + rear,
+        half_width=footprint.half_width + side,
+    )
 
 
 def _extent(footprint: Footprint, ux: float, uy: float) -> tuple[float, float]:

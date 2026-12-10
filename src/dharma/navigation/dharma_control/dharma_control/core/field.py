@@ -152,7 +152,9 @@ class ProtectiveField:
         """Limit the yaw rate by the free turning angle of the footprint (finding C1)."""
         if abs(wz) <= EPS:
             return wz
-        room = rotation_room(self.footprint, points, wz) - self.config.yaw_margin
+        lim = self.limits
+        room = rotation_room(self.footprint, points, wz, lim.turn_drift, lim.turn_front_clearance)
+        room -= self.config.yaw_margin
         allowed = stopping_yaw_rate(room, self.limits.max_yaw_accel, self.limits.reaction_time)
         if allowed >= abs(wz):
             return wz

@@ -82,6 +82,20 @@ class Limits:
     reaction_time: float = fixed(
         0.25, min=0.0, max=2.0, unit='s', doc='command to braking delay (sensing + transport)'
     )
+    turn_drift: float = fixed(
+        0.0,
+        min=0.0,
+        max=0.5,
+        unit='m',
+        doc='how far the body may wander while turning in place (legs): turns keep this clear',
+    )
+    turn_front_clearance: float = fixed(
+        0.0,
+        min=0.0,
+        max=0.5,
+        unit='m',
+        doc='gap kept ahead of the front edge by every turn (the larger of it and turn_drift)',
+    )
 
 
 @dataclass(frozen=True)

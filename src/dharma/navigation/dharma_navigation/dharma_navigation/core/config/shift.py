@@ -100,7 +100,7 @@ class BacktrackConfig:
 
     enabled: bool = param(True, doc='back up along the driven path when stuck, then try again')
     after_sec: float = param(
-        30.0, min=5.0, max=600.0, unit='s', doc='no progress along the route this long: back up'
+        30.0, min=2.0, max=600.0, unit='s', doc='no progress along the route this long: back up'
     )
     min_progress: float = param(
         0.3, min=0.05, max=5.0, unit='m', doc='less progress than this counts as no progress'

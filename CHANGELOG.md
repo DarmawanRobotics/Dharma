@@ -7,6 +7,12 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- `robot.limits.turn_drift` and `robot.limits.turn_front_clearance` (0 by default): every turn
+  check (motion guard, mux field, detour, rejoin) keeps the footprint grown by the drift a legged
+  robot wanders while turning in place, and a gap ahead of the front edge.
+- `holonomic.heading_follows_motion` (0 by default): the heading turns that share toward the
+  motion while path shift slides past an obstacle, instead of crabbing.
+
 - The tags in view, by name, and tag localization on request. dharma_bridge's state carries
   `tags_seen`, the names of the site's tags the camera sees now (their detection at most 1 s
   old), for the app to label them by name only, never by id. The command `tag_localization
@@ -207,6 +213,9 @@ versions follow [SemVer](https://semver.org).
   usable while FAST-LIO restarts or falls 0.5 s behind. dharma_perception's README, Leveling.
 
 ### Changed
+
+- `backtrack.after_sec` may be as short as 2 s (5 s before): backing up follows the driven trail,
+  the space the robot just left, guarded by the motion guard and the mux field on the rear.
 
 - dharma_bridge: the busy rule's refusal during a tag recording reads
   `tags are being recorded: wait for the recording` (also for the new `record_tag`).

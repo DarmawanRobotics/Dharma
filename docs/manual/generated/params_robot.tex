@@ -21,6 +21,8 @@ Parameter & Default & Unit & Range & Description \\
 \code{robot.limits.max_decel}$^\dagger$ & 0.6 & m/\allowbreak{}s$^{2}$ & 0.05..20 & braking deceleration \\
 \code{robot.limits.max_yaw_accel}$^\dagger$ & 1.5 & rad/\allowbreak{}s$^{2}$ & 0.05..50 & yaw braking \\
 \code{robot.limits.reaction_time}$^\dagger$ & 0.25 & s & 0..2 & command to braking delay (sensing + transport) \\
+\code{robot.limits.turn_drift}$^\dagger$ & 0 & m & 0..0.5 & how far the body may wander while turning in place (legs): turns keep this clear \\
+\code{robot.limits.turn_front_clearance}$^\dagger$ & 0 & m & 0..0.5 & gap kept ahead of the front edge by every turn (the larger of it and turn\_\allowbreak{}drift) \\
 \code{robot.frames.map}$^\dagger$ & \code{map} &  &  & global, fixed frame \\
 \code{robot.frames.odom}$^\dagger$ & \code{odom} &  &  & continuous odometry frame \\
 \code{robot.frames.base}$^\dagger$ & \code{base_link} &  &  & robot body frame \\

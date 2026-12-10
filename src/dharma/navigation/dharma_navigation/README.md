@@ -269,6 +269,12 @@ follower starts over on a new route from where the robot is.
   after the cone clears, while the robot may still slide sideways toward its offset (and turn),
   checked by the motion guard. A pole in the cone with room beside no longer holds it for good;
   the status message starts `EMERGENCY: ..., forward held`. Off: every command is zero.
+- **Facing the way round** (`holonomic.heading_follows_motion`, 0 by default): path shift slides
+  the robot past an obstacle with its heading along the route (it crabs). Above 0 the heading
+  turns that share of the way toward the motion (toward the carrot on the shifted route), as a
+  person walks round something, and back once the offset holds; a motion more than 90° off the
+  route keeps the route heading. The turn is guarded like any other (`robot.limits.turn_drift`,
+  `robot.limits.turn_front_clearance`): without room to turn the robot slides as before.
 - **Reactive** (`avoidance_mode: reactive`): `navigation/avoidance` bends the command. A
   strafing controller (holonomic) drives exactly the heading the policy chose (`heading_offset`
   from the direction of travel, robot frame, at the controller's speed), so the pull back
@@ -697,7 +703,7 @@ nodes with the configurations they declare (entry point `dharma.console`).
 | `detour.max_angle_deg`, `detour.length`                                      | 75, 2.0            | deg off the route direction, m of one straight run                                                      |
 | `detour.angle_step_deg`, `detour.kp_yaw`, `detour.max_yaw_rate`              | 5, 1.5, 0.6        | deg between candidate headings, 1/s and rad/s turning onto the run                                      |
 | `detour.stuck_speed`, `detour.stuck_turn_deg`, `detour.held_sec`             | 0.1, 15, 2.0       | m/s and deg over `after_sec`: stuck; s held: the run ends                                               |
-| `backtrack.after_sec`, `backtrack.distance`                                  | 30, 1.0            | s without progress, m back along the driven path                                                        |
+| `backtrack.after_sec`, `backtrack.distance`                                  | 30, 1.0            | s without progress (2 at least), m back along the driven path                                           |
 | `backtrack.speed`, `backtrack.max_attempts`                                  | 0.15, 3            | m/s backing up, attempts at one place (then BLOCKED)                                                    |
 | `backtrack.kp_yaw`, `backtrack.max_yaw_rate`                                 | 1.5, 0.5           | 1/s, rad/s keeping the driven heading                                                                   |
 | `backtrack.look_ahead`, `backtrack.slow_distance`, `backtrack.rear_hold_sec` | 0.3, 0.3, 3.0      | m followed behind, m slower at the end, s rear held: the back-up ends                                   |
@@ -709,6 +715,7 @@ nodes with the configurations they declare (entry point `dharma.console`).
 | `battery_scale`                                                              | 1.0                | `battery` percentage times this is 0..1 (0..100: 0.01)                                                  |
 | `pose_wait_sec`                                                              | 2                  | s, `navigation/start` waits for the robot pose                                                          |
 | `blind.turn_margin_m`                                                        | 0.10               | m a turn may swing the body into a direction without data (per robot, same on `planner_node`)           |
+| `holonomic.heading_follows_motion`                                           | 0                  | share of the heading toward the motion while path shift slides (0: along the route)                     |
 
 | `planner_node`                                                                 | Default       |     |
 | ------------------------------------------------------------------------------ | ------------- | --- |

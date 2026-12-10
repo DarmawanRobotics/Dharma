@@ -112,7 +112,7 @@ Parameter & Default & Unit & Range & Description \\
 \code{detour.stuck_turn_deg} & 15 & deg & 0..180 & turned less than this over after\_\allowbreak{}sec: stuck \\
 \code{detour.angle_step_deg} & 5 & deg & 1..45 & spacing of the candidate run headings \\
 \code{backtrack.enabled} & true &  &  & back up along the driven path when stuck, then try again \\
-\code{backtrack.after_sec} & 30 & s & 5..600 & no progress along the route this long: back up \\
+\code{backtrack.after_sec} & 30 & s & 2..600 & no progress along the route this long: back up \\
 \code{backtrack.min_progress} & 0.3 & m & 0.05..5 & less progress than this counts as no progress \\
 \code{backtrack.distance} & 1 & m & 0.2..5 & how far back along the driven path \\
 \code{backtrack.speed} & 0.15 & m/\allowbreak{}s & 0.05..0.5 & backing-up speed (360 deg guard, rear sectors) \\

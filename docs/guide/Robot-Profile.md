@@ -67,6 +67,12 @@ and the avoidance take the placeholder too. Start these nodes through the bringu
 measured robot file. The other fields (`name`, `kinematics`, `frames`, the driver, the sensors
 and the odometry source) are not required: a missing one takes its default.
 
+Two optional limits (0 by default) widen what every turn keeps clear (the motion guard, the mux field,
+detours, rejoining): `robot.limits.turn_drift`, how far the body wanders while turning in place (a
+legged robot steps; measure it as the largest odometry displacement of turns in place), on every side;
+and `robot.limits.turn_front_clearance`, the gap kept ahead of the front edge all through a turn (the
+larger of the two there). A point closer than that leaves no turn at all: the robot slides or waits.
+
 ## What is derived from it
 
 | Quantity             | Formula                                            | Used by                                                   |
