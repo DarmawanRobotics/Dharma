@@ -50,6 +50,7 @@ Parameter & Default & Unit & Range & Description \\
 \code{known_free.turn_margin}$^\dagger$ & 0.04 & m & 0..0.3 & a turn may swing the body this far into unseen space (10 deg: about 4 cm) \\
 \code{known_free.margin}$^\dagger$ & 0 & m & 0..1 & gap kept to unseen space besides the phantom person allowance \\
 \code{known_free.turn_drift_rate}$^\dagger$ & 0 & rad/\allowbreak{}s & 0..3 & fastest turn while unseen space lies within robot.limits.turn\_\allowbreak{}drift (0: off) \\
+\code{known_free.turn_unseen_cap}$^\dagger$ & false &  &  & a turn whose sweep enters unseen space goes at unseen\_\allowbreak{}speed at its fastest point (turn\_\allowbreak{}drift\_\allowbreak{}rate at most), not refused \\
 \code{known_free.max_age_sec}$^\dagger$ & 0.5 & s & 0.05..5 & safety\_\allowbreak{}unseen older than the safety scan by more: rule inactive, with a warning \\
 \end{longtable}
 \end{small}

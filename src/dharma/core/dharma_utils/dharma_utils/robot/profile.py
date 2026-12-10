@@ -8,8 +8,9 @@ import re
 
 import numpy as np
 
-from dharma_utils.config import derived, entries, nested, param
+from dharma_utils.config import derived, entries, nested
 from dharma_utils.robot.body import Body
+from dharma_utils.robot.limits import Limits, fixed
 
 KINEMATICS = ('omni', 'diff')
 ODOMETRY_MODES = ('bridge', 'tf', 'topic')
@@ -30,11 +31,6 @@ MEASURED = (
     'limits.reaction_time',
 )
 """Fields a node that moves the robot needs measured: their defaults are placeholders."""
-
-
-def fixed(default, **spec):
-    """Declare a profile field: read at start, read-only afterwards (one model in every node)."""
-    return param(default, live=False, **spec)
 
 
 @dataclass(frozen=True)
@@ -107,48 +103,6 @@ class Footprint:
         rear = max(self.rear, float(-parts[:, 0].min()))
         side = max(self.half_width, float(np.abs(parts[:, 2:4]).max()))
         return replace(self, front=front, rear=rear, half_width=side)
-
-
-@dataclass(frozen=True)
-class Limits:
-    """Motion limits and the braking model shared by every safety check."""
-
-    max_vx: float = fixed(0.8, min=0.0, max=10.0, unit='m/s', doc='forward / backward speed')
-    max_vy: float = fixed(0.4, min=0.0, max=10.0, unit='m/s', doc='sideways speed (omni only)')
-    max_wz: float = fixed(1.0, min=0.0, max=10.0, unit='rad/s', doc='yaw rate')
-    max_accel: float = fixed(0.5, min=0.01, max=20.0, unit='m/s^2', doc='linear acceleration')
-    max_decel: float = fixed(0.6, min=0.05, max=20.0, unit='m/s^2', doc='braking deceleration')
-    max_yaw_accel: float = fixed(1.5, min=0.05, max=50.0, unit='rad/s^2', doc='yaw braking')
-    reaction_time: float = fixed(
-        0.25, min=0.0, max=2.0, unit='s', doc='command to braking delay (sensing + transport)'
-    )
-    turn_drift: float = fixed(
-        0.0, min=0.0, max=0.5, unit='m', doc='how far the body wanders turning in place (legs)'
-    )
-    turn_front_clearance: float = fixed(
-        0.0, min=0.0, max=0.5, unit='m', doc='gap kept ahead of the front edge by every turn'
-    )
-    turn_forward_left: float = fixed(
-        0.0, min=0.0, max=0.5, unit='m/s', doc='forward creep while turning left in place'
-    )
-    turn_forward_right: float = fixed(
-        0.0, min=0.0, max=0.5, unit='m/s', doc='forward creep while turning right in place'
-    )
-    turn_lateral_left: float = fixed(
-        0.0, min=-0.3, max=0.3, unit='m/s', doc='sideways creep (+: left) turning left in place'
-    )
-    turn_lateral_right: float = fixed(
-        0.0, min=-0.3, max=0.3, unit='m/s', doc='sideways creep (+: left) turning right in place'
-    )
-    turn_settle_time: float = fixed(
-        0.0, min=0.0, max=3.0, unit='s', doc='the forward creep goes on this long after a turn'
-    )
-
-    def turn_creep(self, direction: float) -> tuple[float, float]:
-        """Return the (forward, left) creep (m/s) of a turn in place toward sign(direction)."""
-        if direction >= 0.0:
-            return self.turn_forward_left, self.turn_lateral_left
-        return self.turn_forward_right, self.turn_lateral_right
 
 
 @dataclass(frozen=True)

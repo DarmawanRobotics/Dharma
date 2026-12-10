@@ -29,6 +29,8 @@ Parameter & Default & Unit & Range & Description \\
 \code{robot.limits.turn_lateral_left}$^\dagger$ & 0 & m/\allowbreak{}s & -0.3..0.3 & sideways creep (+: left) turning left in place \\
 \code{robot.limits.turn_lateral_right}$^\dagger$ & 0 & m/\allowbreak{}s & -0.3..0.3 & sideways creep (+: left) turning right in place \\
 \code{robot.limits.turn_settle_time}$^\dagger$ & 0 & s & 0..3 & the forward creep goes on this long after a turn \\
+\code{robot.limits.turn_creep_fast_rate}$^\dagger$ & 0 & rad/\allowbreak{}s & 0..10 & yaw rate of the least forward creep (0: off) \\
+\code{robot.limits.turn_creep_fast_scale}$^\dagger$ & 1 &  & 0..1 & share of turn\_\allowbreak{}forward\_\allowbreak{}* left at turn\_\allowbreak{}creep\_\allowbreak{}fast\_\allowbreak{}rate and up \\
 \code{robot.frames.map}$^\dagger$ & \code{map} &  &  & global, fixed frame \\
 \code{robot.frames.odom}$^\dagger$ & \code{odom} &  &  & continuous odometry frame \\
 \code{robot.frames.base}$^\dagger$ & \code{base_link} &  &  & robot body frame \\

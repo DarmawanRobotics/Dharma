@@ -109,6 +109,22 @@ beyond the body); `make_room.enabled` switches both, live. Such a robot holds ev
 `EMERGENCY` (a turn would creep into it); `retreat.*` backs it away instead, translating only
 (with the known-free rule on).
 
+The creep may fall with the turn rate (a fast pivot shuffles less):
+`robot.limits.turn_creep_fast_rate` (rad/s, 0 by default: off, every number as above) and
+`robot.limits.turn_creep_fast_scale` (the forward creep at that rate and faster, a fraction of
+`turn_forward_*`: linear from 1 at 0.3 rad/s, held above the fast rate; the sideways creep stays).
+With it on a turn is checked at its own rate about its own, smaller circle, and the slow rates it
+passes through are swept as they happen instead of with the room at 0.3 rad/s: the ramp-up and
+the braking (`w / max_yaw_accel` each way) creep at up to the full `turn_forward_*` /
+`turn_lateral_*` (the ramp-up from `base_link` or moved first, for a creep that lags the yaw; the
+braking ahead and aside), then the settling creep goes on at the turn's own forward creep. A slow
+turn needs at least the room it needed, a fast one a little more than its own circle: on the S10
+(`max_yaw_accel` 1.6, fast rate 1.0, scale 0.6) a pivot at 1.0 rad/s needs a clear ring of 0.72 m
+left / 0.76 m right for the creep alone (0.86 / 0.90 m with the drift and the front gap), against
+0.71 / 0.75 m (0.85 / 0.89 m) at every rate before, and 0.74 / 0.78 m at 0.3 rad/s. Set
+`max_yaw_accel` to the measured yaw braking: the ramp-up and braking creep grows with
+`w / max_yaw_accel`. Planned turns (detour, rejoin, `make_room`) are checked at 0.3 rad/s.
+
 Legged robots coast after a zero command (S10: 0.3-0.4 m) and the mux reads no odometry: set
 `robot.limits.max_decel` and `robot.limits.reaction_time` so that the stopping distance covers the
 measured coast at the speeds driven, and turn on the follower's `safety.check_measured`. With the

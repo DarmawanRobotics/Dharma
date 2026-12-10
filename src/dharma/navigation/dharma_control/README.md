@@ -215,9 +215,16 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► pivot 
   / `turn_forward_right`, `turn_lateral_left` / `turn_lateral_right`, `turn_settle_time`) is
   swept about its sampled turn centres, here as in the field's own turn check
   (`dharma_utils.safety.turn_rate`): no slower than 0.3 rad/s, the drift rate included, and a
-  cut turn checked again at its own rate. Speed caps, never a refusal of all motion:
-  space unseen right from the body slows the robot, it does not hold it. REMOTE keeps the rule
-  with `field.in_remote` and `field.unseen_in_remote` (default true). An invalid
+  cut turn checked again at its own rate (with `robot.limits.turn_creep_fast_rate` each rate
+  about its own circle, its ramp-up and braking swept). The turn margin is kept from the
+  `robot.body.boxes` parts too, not from the footprint box alone. With
+  `known_free.turn_unseen_cap` (off by default) a turn whose sweep enters unseen space is capped
+  as a translation is, not refused: at the rate whose fastest swept point (the body's reach
+  radius plus its creep) moves at `known_free.unseen_speed`, `known_free.turn_drift_rate` at
+  most (S10, 0.3 m/s: about 0.38 rad/s left, 0.32 right; the creep takes the rest), never above
+  the turn asked for; seen obstacles stay with the field. Speed caps, never a refusal of all
+  motion: space unseen right from the body slows the robot, it does not hold it. REMOTE keeps
+  the rule with `field.in_remote` and `field.unseen_in_remote` (default true). An invalid
   `safety_unseen` (a NaN or 0 range) counts as unseen everywhere, never as an obstacle. Missing
   or older than the safety scan by more than `known_free.max_age_sec` (0.5 s), the rule is
   inactive: a warning every 5 s and `control_mux: known-free rule` at WARN on `diagnostics`
@@ -404,6 +411,7 @@ lists them too (`console.py`, entry point `dharma.console`).
 | `known_free.turn_margin`, `known_free.margin`                                        | 0.04 m, 0 m             | how far a turn may swing the body into unseen space; gap kept to it besides the phantom person allowance                                                                                                      |
 | `known_free.max_age_sec`                                                             | 0.5 s                   | `safety_unseen` older than the safety scan by more: the rule is inactive (WARN)                                                                                                                               |
 | `known_free.turn_drift_rate`                                                         | 0 rad/s (off)           | fastest turn while unseen space lies within `robot.limits.turn_drift` of the body                                                                                                                             |
+| `known_free.turn_unseen_cap`                                                         | false                   | a turn whose sweep enters unseen space goes at `unseen_speed` at its fastest point (`turn_drift_rate` at most), not refused                                                                                   |
 | `blind.turn_margin_m`                                                                | 0.10 m                  | AUTO with sectors without data: how far a turn may swing the body into them                                                                                                                                   |
 | `robot.*`                                                                            | product robot profile   | footprint, `limits` (max_vx, max_vy, max_wz, max_decel, max_yaw_accel, reaction_time), kinematics, `frames.base`, `driver.cmd_vel_type`                                                                       |
 
