@@ -116,6 +116,11 @@ controller from another package may use these hooks:
 - `idle(seconds)` (default: nothing): the follower did not drive it for that long (a pause,
   REMOTE, a hold, another phase), told on the first tick it drives it again. `neupan` moves its
   clock on, so it solves anew instead of driving its plan from before the gap.
+- `heading_error` (rad, +left, default None): the heading error its last command's yaw rate
+  turns toward, set in `compute()` (`update()` clears it first). With it, a turn in place of
+  its own (no translation, e.g. while the follower holds the robot) is raised to
+  `turn.pivot_min_rate` ([turns in place](#pivot)); `holonomic` and `neupan` set it, None
+  leaves its turns as they are.
 
 The `avoidance_mode` of the follower is a plugin too: subclass `AvoidanceMode`
 (`core/avoidance_modes/base.py`, with a `Config` dataclass if it has parameters) and register it
@@ -543,6 +548,30 @@ follower starts over on a new route from where the robot is.
   an obstacle there until it goes `BLOCKED` and replans.
   With `blind.turn_margin_m: 0.0` no turn may swing the body into it, and a rectangular robot does
   not turn in place there. With no sector with data the scan is blind.
+- <a id="pivot"></a>**Turns in place fast enough to stay in place** (`turn.*`, off by default).
+  A legged body walks on while it turns in place, at about the same speed whatever the yaw rate
+  (the Lynx S10 0.05-0.1 m/s), so a slow turn walks a circle: about 0.4 m radius at 0.3 rad/s,
+  0.2 m at 0.56, 0.08 m at 1.0. With `turn.pivot_min_rate` above 0 every turn in place the
+  follower commands (`|vx|` and `|vy|` up to 0.02 m/s: onto the approach or joining yaw, onto
+  the route after a stop point, at a corner, onto a detour heading, and the holonomic or NeuPAN
+  controller's own heading turn while the follower holds the translation) goes at least that
+  fast, at most `robot.limits.max_wz` (so above `approach.max_yaw_rate` and
+  `detour.max_yaw_rate` when set higher), until a stopping profile takes over: no faster than
+  `sqrt(2 a (|error| - turn.coast))`, `a` the robot's `max_yaw_accel` (also the command
+  shaper's slew limit, which then brakes it along the profile), so the turn has braked to 0
+  `turn.coast` (0.12 rad, the 7° the S10 turns on after a zero command on average) before the
+  heading and the robot coasts the rest. It only ever raises the rate the phase asks for: near
+  the heading, where the profile is below that rate, the phase's own law goes on as before and
+  stops within its tolerance (`approach.yaw_tolerance_deg`, 3° for a detour), so a robot that
+  coasted less than `turn.coast` still gets there. Not raised: a turn while driving (heading corrections, an omni approach moving and turning
+  together), within 3° of its heading or away from it, the turn of a controller that reports no
+  heading error (`PathController.heading_error` None: the steering controllers). The faster turn
+  is what the motion guard, the known-free rule (`known_free.turn_drift_rate`) and the mux field
+  check, and they may slow or stop it as any other; recomputed every tick from the heading
+  error, a cut turn goes on at the cut rate (no fight), a refused one is refused as before
+  (making room, `BLOCKED`). From rest the shaper ramps it up at `max_yaw_accel`: 0.375 s to
+  0.6 rad/s at 1.6 rad/s². AUTO only: the mux raises a REMOTE turn itself
+  (`field.pivot_min_rate`, dharma_control).
 - **Command shaper**: robot envelope (x and y scaled together, `vy = 0` for diff robots),
   smoothing of yaw rate and sideways speed (a smoothed sideways speed below 1 mm/s is 0 when the
   target has none), slew limits from `robot.limits`, non-finite -> 0.
@@ -912,6 +941,7 @@ nodes with the configurations they declare (entry point `dharma.console`).
 | `retreat.escape_max_deg`                                                     | 0                  | [escape](#retreat) sideways, then forward: deg off straight back, 0 (off) or `max_angle_deg`..150       |
 | `control_node`                                                               | `control_mux_node` | mux whose field the guard is checked against ("": off)                                                  |
 | `approach.radius`, `approach.position_tolerance`                             | 0.5, 0.05          | m                                                                                                       |
+| `turn.pivot_min_rate`, `turn.coast`                                          | 0 (off), 0.12      | rad/s a [turn in place](#pivot) goes at least (at most `max_wz`) until it brakes; rad it coasts         |
 | `join.max_distance`                                                          | 3.0                | m (0: never join)                                                                                       |
 | `hooks.start`, `hooks.stop`, `hooks.inspection`                              | `[]`               | `std_srvs/Trigger` services                                                                             |
 | `loop_route`, `low_battery`, `critical_battery`                              | false, 0.2, 0.1    |                                                                                                         |

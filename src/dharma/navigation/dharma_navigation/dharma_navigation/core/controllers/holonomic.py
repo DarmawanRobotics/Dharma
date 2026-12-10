@@ -85,7 +85,7 @@ class HolonomicController(PathController):
             share = self.facing_share(request, math.atan2(dy, dx), distance)
             if share > 0.0:
                 heading = toward_motion(heading, math.atan2(dy, dx), share)
-        error = wrap_angle(heading - pose.yaw)
+        error = self.heading_error = wrap_angle(heading - pose.yaw)
         wz = self.clamp_wz(cfg.kp_yaw * error)
         vx = vy = 0.0
         if distance > 1e-3 and request.speed > 0.0:

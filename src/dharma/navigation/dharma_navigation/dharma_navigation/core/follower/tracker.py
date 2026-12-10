@@ -30,6 +30,7 @@ class TrackOut:
     speed: float
     shift: ShiftOutput | None = None
     debug: dict = field(default_factory=dict)
+    heading_error: float | None = None  # rad the controller's turn heads for (None: unknown)
 
 
 class SpeedRegulator:
@@ -188,7 +189,12 @@ class Tracker:
             command = command.scaled(self.regulator.scale(command.wz, dt))
         if not math.isfinite(speed):
             speed = 0.0
-        return TrackOut(command, speed, shift, dict(self.controller.debug))
+        return TrackOut(command, speed, shift, dict(self.controller.debug), self.heading_error)
+
+    @property
+    def heading_error(self) -> float | None:
+        """The heading error (rad) the controller's last command turns toward (None: unknown)."""
+        return getattr(self.controller, 'heading_error', None)
 
     def request(self, s: float, pose: Pose2D, speed: float, dt: float, scan: ScanInput):
         """Return the controller's request: the scan points and those without data."""
@@ -210,7 +216,7 @@ class Tracker:
         """Forward held or limited by path shift: slide toward the offset, keep the heading."""
         command = self.slide_command(pose, shift.slide, dt, scan, along)
         speed = math.hypot(command.vx, command.vy)
-        return TrackOut(command, speed, shift, dict(self.controller.debug))
+        return TrackOut(command, speed, shift, dict(self.controller.debug), self.heading_error)
 
     def slide_command(
         self, pose: Pose2D, slide: float, dt: float, scan: ScanInput, along: float = 0.0

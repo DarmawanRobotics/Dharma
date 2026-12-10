@@ -86,6 +86,23 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
   (`robot.limits.turn_forward_*`, `turn_lateral_*`) over its sampled turn centres: the guard
   with `turn_rate` (no slower than 0.3 rad/s, a cut checked at its own rate, as the mux),
   detours and joins at 0.3 rad/s with the room to stop from it (`turn_fits`).
+- Turns in place fast enough to stay in place (`turn.pivot_min_rate`, rad/s, 0: off by
+  default; `turn.coast`, 0.12 rad): a legged body walks on while it turns in place at about the
+  same speed whatever the yaw rate (the Lynx S10 0.05-0.1 m/s: a circle of about 0.4 m radius
+  at 0.3 rad/s, 0.2 m at 0.56, 0.08 m at 1.0), in AUTO as in REMOTE. A turn in place the
+  follower commands (`|vx|`, `|vy|` up to 0.02 m/s: onto the approach or joining yaw, onto the
+  route after a stop point, at a corner, onto a detour heading, the holonomic or NeuPAN
+  controller's own turn while the follower holds it) goes at least at `pivot_min_rate`, at most
+  `robot.limits.max_wz` (above `approach.max_yaw_rate` and `detour.max_yaw_rate` too), until a
+  stopping profile takes over: at most `sqrt(2 max_yaw_accel (|error| - coast))`, so it has
+  braked to 0 `coast` before the heading and the robot coasts the rest. Only ever raised: where
+  the profile is below the phase's own rate (the last degrees) that rate goes on and stops within
+  the phase's tolerance. Not raised: a turn while driving, within 3 deg of its heading or away
+  from it, a controller that reports no heading error. Raised before the guard, the known-free
+  rule and the mux field, which may slow or stop it as any turn; recomputed every tick, so a cut
+  turn goes on at the cut rate and a refused one is refused as before. Controllers report the
+  heading error their turn heads for in `PathController.heading_error` (None: unknown; holonomic
+  sets it), the tracker passes it on in `TrackOut.heading_error`.
 - Hooks for path controllers of other packages (e.g. a NeuPAN wrapper): `avoids` (it passes
   obstacles itself: no path shift, no reactive bending, `navigation/avoidance` not needed; the
   guard, supervisor and the mux's field unchanged), `unavailable()` (not offered and refused as

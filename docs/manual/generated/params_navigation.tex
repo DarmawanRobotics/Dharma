@@ -159,6 +159,8 @@ Parameter & Default & Unit & Range & Description \\
 \code{approach.min_speed} & 0.04 & m/\allowbreak{}s & 0..1 & floor to beat the robot deadband \\
 \code{approach.position_tolerance} & 0.05 & m & 0.005..1 & arrived within \\
 \code{approach.yaw_tolerance_deg} & 3 & deg & 0.1..45 & aligned within \\
+\code{turn.pivot_min_rate} & 0 & rad/\allowbreak{}s & 0..5 & a turn in place goes at least this fast (at most robot max\_\allowbreak{}wz) until it brakes onto the heading (0: off, as the phases ask) \\
+\code{turn.coast} & 0.12 & rad & 0..0.5 & the robot turns on this far after the turn is cut: the raised turn has braked to 0 this far before the heading \\
 \code{join.max_distance} & 3 & m & 0..50 & a robot this far walks onto the route (0: off) \\
 \code{join.timeout_sec} & 60 & s & 1..600 & give up and follow from where it is \\
 \code{join.on_route} & 0.15 & m & 0.01..2 & joined within this \\

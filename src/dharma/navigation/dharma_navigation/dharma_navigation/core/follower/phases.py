@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 
 from dharma_navigation.core.controllers.base import Command
+from dharma_navigation.core.follower.pivot import pivot_rate
 from dharma_navigation.core.follower.state import FollowerState, Inputs, StopEvent
 from dharma_navigation.core.follower.state import StopEventKind as Ev
 from dharma_navigation.core.follower.stops import StopCheck
@@ -52,6 +53,7 @@ class Phases:
         out = tracker.step(
             pose, scan, inputs.avoidance, inputs.now, inputs.dt, slow, hold, forward, last, corner
         )
+        self.heading_error = out.heading_error  # a turn in place of its own is raised toward it
         self.debug.update(out.debug, offset=tracker.offset)
         search = ' searching' if tracker.shifting and tracker.shift.searching else ''
         offset = f'offset {tracker.offset:+.2f} m{search} | ' if tracker.shifting else ''
@@ -106,6 +108,12 @@ class Phases:
                 if not moving.stalled:
                     return moving
         return guarded
+
+    def _pivot(self, target: Command) -> Command:
+        """Return target, a turn in place raised to turn.pivot_min_rate (pivot.py)."""
+        # toward the turn a phase makes in place, else the controller's own heading error
+        error = self.turn_wanted if self.turn_wanted is not None else self.heading_error
+        return pivot_rate(target, error, self.config.turn, self.robot.limits)
 
     def _slides_on_emergency(self) -> bool:
         """Return True when an emergency holds only the forward motion (path shift slides)."""
