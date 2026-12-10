@@ -11,13 +11,11 @@ import math
 
 import numpy as np
 
-from dharma_utils.robot import Footprint, Limits
+from dharma_utils.robot import Footprint
 
 ALLOWANCE_M = 0.02  # a point already inside the lateral margin may come this close, no closer
 EPS = 1e-12
 TURN_STEPS = np.split(np.radians(np.arange(1.0, 181.0, 1.0)), 12)  # 15 deg each
-MIN_TURN_RATE = 0.3  # rad/s: a slower turn creeps about the centre of this one (slowest measured)
-BACKUP_STEP_M = 0.02  # backup_for_turn tries back-ups this far apart
 
 
 def translation_clearance(
@@ -45,82 +43,33 @@ def rotation_room(
     direction: float,
     drift: float = 0.0,
     front: float = 0.0,
-    offset: float = 0.0,
+    centres: np.ndarray | None = None,
     ahead: float = 0.0,
 ) -> float:
     """Return the angle (rad) the footprint and its parts turn toward sign(direction) freely."""
     # drift (m): a legged body wanders this far while it turns in place, so the turn is checked
     # for the footprint (and its parts) grown by drift on every side; front (m): the gap kept
-    # ahead of the front edge all through the turn (the larger of it and drift there); offset
-    # (m): the body turns about a centre this far to the turn side (forward creep, turn_creep);
-    # ahead (m): it creeps on this far after the turn (the body and its parts grown ahead)
+    # ahead of the front edge all through the turn (the larger of it and drift there); centres
+    # ((k, 2) m, base_link): the body may turn about any of them (a creeping body, turn.py), the
+    # least room counts; ahead (m): it creeps on this far after the turn (grown ahead)
     p = np.asarray(points, dtype=float).reshape(-1, 2)
     if p.size == 0:
         return math.inf
     sign = 1.0 if direction >= 0.0 else -1.0
     body = grown(footprint, max(drift, front) + ahead, drift, drift)
-    if offset > 0.0:  # about (0, sign * offset): base_link and the parts as seen from there
-        pivot = np.array([0.0, sign * offset])
-        boxes = [(-pivot, body)] + [
-            (centre - pivot, grown(part, drift + ahead, drift, drift))
-            for centre, part in footprint.boxes()
-        ]
-        return min(_turn_room(p - pivot, c, box, *_radii(c, box), sign) for c, box in boxes)
+    parts = [(c, grown(part, drift + ahead, drift, drift)) for c, part in footprint.boxes()]
+    if centres is not None:  # about every centre: base_link and the parts as seen from there
+        room = math.inf
+        for pivot in np.asarray(centres, dtype=float).reshape(-1, 2):
+            for c, box in [(np.zeros(2), body), *parts]:
+                q, at = p - pivot, c - pivot
+                room = min(room, _turn_room(q, at, box, *_radii(at, box), sign, room))
+        return room
     zero = np.zeros(2)
     room = _turn_room(p, zero, body, body.inscribed_radius, body.circumscribed_radius, sign)
-    for centre, part in footprint.boxes():
-        box = grown(part, drift + ahead, drift, drift)
+    for centre, box in parts:
         room = min(room, _turn_room(p, centre, box, *_radii(centre, box), sign))
     return room
-
-
-def turn_creep(limits: Limits, direction: float, rate: float) -> tuple[float, float]:
-    """Return (offset, ahead) of rotation_room() for a turn in place at rate (rad/s)."""
-    # the body walks forward at v while it turns at w: it turns about a centre v / w to the turn
-    # side (no slower than MIN_TURN_RATE) and creeps on v * limits.turn_settle_time after it
-    v = limits.turn_forward(direction)
-    if v <= 0.0:
-        return 0.0, 0.0
-    return v / max(abs(rate), MIN_TURN_RATE), v * limits.turn_settle_time
-
-
-def turn_room(
-    footprint: Footprint, points: np.ndarray, direction: float, limits: Limits, rate=None
-) -> float:
-    """Return rotation_room() with the drift, front gap and creep of limits (rate: |direction|)."""
-    rate = abs(direction) if rate is None else rate
-    offset, ahead = turn_creep(limits, direction, rate)
-    drift, front = limits.turn_drift, limits.turn_front_clearance
-    return rotation_room(footprint, points, direction, drift, front, offset, ahead)
-
-
-def backup_for_turn(
-    footprint: Footprint,
-    points: np.ndarray,
-    turn: float,
-    limits: Limits,
-    rate: float,
-    yaw_margin: float = 0.0,
-    top: float = 0.5,
-    rear: float = math.inf,
-    unseen: np.ndarray | None = None,
-    way: tuple[float, float] = (-1.0, 0.0),
-) -> float:
-    """Return the shortest back-up (m) along way after which turn (rad) has room; inf: none."""
-    # points: obstacles (turn_room, yaw_margin kept); unseen: points a turn must not reach
-    # (drift and front gap not kept, as the known-free rule); rear (m): free distance along
-    # way (unit, robot frame, the heading kept), the back-up never goes further
-    p = np.asarray(points, dtype=float).reshape(-1, 2)
-    q = np.zeros((0, 2)) if unseen is None else np.asarray(unseen, dtype=float).reshape(-1, 2)
-    unit, angle = np.asarray(way, dtype=float), abs(turn)
-    offset, ahead = turn_creep(limits, turn, rate)
-    for b in np.arange(0.0, min(top, max(rear, 0.0)) + 1e-9, BACKUP_STEP_M):
-        shift = b * unit  # the robot moved by it: the points moved back by it
-        if turn_room(footprint, p - shift, turn, limits, rate) < angle + yaw_margin:
-            continue
-        if not len(q) or rotation_room(footprint, q - shift, turn, 0, 0, offset, ahead) >= angle:
-            return float(b)
-    return math.inf
 
 
 def _radii(centre: np.ndarray, box: Footprint) -> tuple[float, float]:
@@ -131,8 +80,9 @@ def _radii(centre: np.ndarray, box: Footprint) -> tuple[float, float]:
     return inner, float(np.hypot(*np.maximum(np.abs(lo), np.abs(hi))))
 
 
-def _turn_room(p, centre: np.ndarray, box: Footprint, inner: float, outer: float, sign: float):
+def _turn_room(p, centre: np.ndarray, box: Footprint, inner, outer, sign, limit=math.inf):
     """Return the free turning angle (rad) of a box at centre for points in the ring it sweeps."""
+    # limit (rad): a room beyond it is not looked for (any value >= limit may come back)
     if np.any(box.contains(p - centre)):
         return 0.0
     r = np.hypot(p[:, 0], p[:, 1])
@@ -140,6 +90,8 @@ def _turn_room(p, centre: np.ndarray, box: Footprint, inner: float, outer: float
     if ring.size == 0:
         return math.inf
     for steps in TURN_STEPS:  # 1 deg steps, a chunk of them at a time
+        if steps[0] - math.radians(1.0) >= limit:
+            return limit
         c, s = np.cos(-sign * steps)[:, None], np.sin(-sign * steps)[:, None]
         x, y = ring[None, :, 0], ring[None, :, 1]
         turned = np.stack((x * c - y * s, x * s + y * c), axis=-1).reshape(-1, 2)

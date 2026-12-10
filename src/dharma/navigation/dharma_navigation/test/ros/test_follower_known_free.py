@@ -92,3 +92,23 @@ def test_unseen_space_ahead_caps_the_speed_and_reports_ok(ros):
         spinner.stop()
         follower.destroy_node()
         world.node.destroy_node()
+
+
+def test_the_make_room_parameters_reach_the_follower(ros):
+    params = (
+        Parameter('make_room.enabled', value=True),
+        Parameter('make_room.on_emergency', value=True),
+        Parameter('make_room.speed', value=0.2),
+        Parameter('make_room.max_distance', value=0.6),
+        Parameter('make_room.attempts', value=3),
+    )
+    follower, world, _cmds, spinner, _diagnostics = started('known_free_world_c', *params)
+    try:
+        room = follower.config.make_room
+        assert room.enabled and room.on_emergency
+        assert (room.speed, room.max_distance, room.attempts) == (0.2, 0.6, 3)
+        assert follower.follower.config.make_room == room  # the core follower has them too
+    finally:
+        spinner.stop()
+        follower.destroy_node()
+        world.node.destroy_node()

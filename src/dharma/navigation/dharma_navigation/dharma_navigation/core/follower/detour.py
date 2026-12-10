@@ -14,7 +14,7 @@ from dharma_navigation.core.follower.guard import MotionGuard
 from dharma_navigation.core.follower.state import Inputs
 from dharma_navigation.core.shift.corridor import Corridor
 from dharma_utils.math import Pose2D, angle_diff, clamp_abs
-from dharma_utils.safety import protective_distance, turn_room
+from dharma_utils.safety import protective_distance, turn_fits
 
 TIE_M = 0.05  # runs this close in progress: the smaller turn wins
 NO_TURN = math.radians(2.0)  # a smaller turn needs no rotation room
@@ -33,6 +33,7 @@ class DetourPlan:
     progress: float
     turn: float  # rad, from the robot's yaw when planned
     angle: float  # rad, from the route direction
+    room_first: bool = False  # the turn has no room yet: make room backs up first
 
 
 @dataclass
@@ -107,22 +108,25 @@ class DetourPlanner:
         pose: Pose2D,
         points: np.ndarray,
         limit: float,
+        room_first: bool = False,
     ) -> DetourPlan | None:
-        """Return the best run from pose, or None."""
+        """Return the best run from pose, or None (room_first: also runs make room turns for)."""
         points = np.asarray(points, dtype=float).reshape(-1, 2)
         limits, safety = self.guard.robot.limits, self.guard.config
         stop = protective_distance(
             config.speed, limits.max_decel, limits.reaction_time, safety.human_speed
         )
-        best = None
+        best = later = None  # later: the best run whose turn needs room made first
         step = config.angle_step_deg
         angles = np.arange(-config.max_angle_deg, config.max_angle_deg + 1e-9, step)
         for angle in np.radians(angles):
             run = (route_yaw, s, lateral, pose, points, limit, float(angle), stop)
             plan = self._run(config, corridor, *run)
-            if plan is not None and _better(plan, best):
+            if plan is not None and not plan.room_first and _better(plan, best):
                 best = plan
-        return best
+            elif plan is not None and room_first and plan.room_first and _better(plan, later):
+                later = plan
+        return later if best is None else best
 
     def _run(
         self,
@@ -141,8 +145,7 @@ class DetourPlanner:
         safety = self.guard.config
         heading = route_yaw + angle
         turn = angle_diff(heading, pose.yaw)
-        if not self._can_turn(points, turn, config.max_yaw_rate):
-            return None
+        room_first = not self._can_turn(points, turn)
         c, s_ = math.cos(turn), math.sin(turn)
         body, band = self.guard.free(1.0, 0.0, points @ np.array([[c, -s_], [s_, c]]))
         free = min(body - safety.stop_margin, band - safety.pass_margin) - stop
@@ -158,13 +161,14 @@ class DetourPlanner:
         progress = float(s_end[0]) - s
         if progress < config.min_progress:
             return None
-        return DetourPlan(heading, length, progress, turn, angle)
+        return DetourPlan(heading, length, progress, turn, angle, room_first)
 
-    def _can_turn(self, points: np.ndarray, turn: float, rate: float) -> bool:
+    def _can_turn(self, points: np.ndarray, turn: float) -> bool:
         if abs(turn) < NO_TURN or not len(points):
             return True
-        room = turn_room(self.footprint, points, turn, self.guard.robot.limits, rate)
-        return room - self.yaw_margin >= abs(turn)
+        # at the slowest rate (kp * error slows the end of the turn): the widest creep
+        limits = self.guard.robot.limits
+        return turn_fits(self.footprint, points, turn, limits, self.yaw_margin)
 
     @staticmethod
     def _side_room(angle: float, lateral: float, limit: float) -> float:
@@ -200,6 +204,7 @@ class DetourSteps:
                 pose,
                 inputs.scan.guard_points,
                 max(shift.max_offset, shift.search_offset),
+                self.config.make_room.enabled,
             )
             if plan is None:
                 return None

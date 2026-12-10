@@ -133,5 +133,4 @@ class ReverseSteps:
         cfg = self.config
         reach = max(cfg.join.max_distance, 2.0 * cfg.inspection.reverse_distance_m)
         yaw_margin = math.radians(cfg.safety.yaw_margin_deg)
-        rate = cfg.approach.max_yaw_rate
-        return JoinPlanner(self.guard, cfg.approach.min_speed, yaw_margin, reach, rate)
+        return JoinPlanner(self.guard, cfg.approach.min_speed, yaw_margin, reach)

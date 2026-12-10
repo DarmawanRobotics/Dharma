@@ -19,9 +19,8 @@ from dharma_utils.safety import (
     known_free_limit,
     separation_speed,
     stopping_distance,
-    stopping_yaw_rate,
     swept_clearance,
-    turn_room,
+    turn_rate,
 )
 
 STALL_SPEED = 0.03
@@ -144,21 +143,11 @@ class MotionGuard:
             scale = min(1.0, self.speed_for(body, clearance) / speed)
             vx, vy = vx * scale, vy * scale
         wz = command.wz
-        if abs(wz) > 1e-6:
-            allowed = self._turn_rate(wz, points, abs(wz))
-            if allowed < abs(wz) and limits.turn_forward(wz) > 0.0:
-                # a slower turn creeps further per rad: the room at the rate it will go at
-                allowed = min(allowed, self._turn_rate(wz, points, allowed))
-            wz = math.copysign(min(abs(wz), allowed), wz)
+        if abs(wz) > 1e-6:  # a creeping body: checked at the rate it is cut to, or refused
+            margin = math.radians(self.config.yaw_margin_deg)
+            wz = math.copysign(turn_rate(self.robot.footprint, points, wz, limits, margin), wz)
         stalled = speed > STALL_SPEED and math.hypot(vx, vy) < STALL_SPEED
         return Guarded(Command(vx, vy, wz), clearance, stalled)
-
-    def _turn_rate(self, wz: float, points: np.ndarray, rate: float) -> float:
-        """Return the fastest turn toward sign(wz) that stops in its room, turning at rate."""
-        limits = self.robot.limits
-        room = turn_room(self.robot.footprint, points, wz, limits, rate)
-        room -= math.radians(self.config.yaw_margin_deg)
-        return stopping_yaw_rate(room, limits.max_yaw_accel, limits.reaction_time)
 
 
 def excess(command: Command, measured) -> tuple[float, float]:

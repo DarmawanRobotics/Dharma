@@ -123,18 +123,10 @@ class Limits:
         0.25, min=0.0, max=2.0, unit='s', doc='command to braking delay (sensing + transport)'
     )
     turn_drift: float = fixed(
-        0.0,
-        min=0.0,
-        max=0.5,
-        unit='m',
-        doc='how far the body may wander while turning in place (legs): turns keep this clear',
+        0.0, min=0.0, max=0.5, unit='m', doc='how far the body wanders turning in place (legs)'
     )
     turn_front_clearance: float = fixed(
-        0.0,
-        min=0.0,
-        max=0.5,
-        unit='m',
-        doc='gap kept ahead of the front edge by every turn (the larger of it and turn_drift)',
+        0.0, min=0.0, max=0.5, unit='m', doc='gap kept ahead of the front edge by every turn'
     )
     turn_forward_left: float = fixed(
         0.0, min=0.0, max=0.5, unit='m/s', doc='forward creep while turning left in place'
@@ -142,13 +134,21 @@ class Limits:
     turn_forward_right: float = fixed(
         0.0, min=0.0, max=0.5, unit='m/s', doc='forward creep while turning right in place'
     )
+    turn_lateral_left: float = fixed(
+        0.0, min=-0.3, max=0.3, unit='m/s', doc='sideways creep (+: left) turning left in place'
+    )
+    turn_lateral_right: float = fixed(
+        0.0, min=-0.3, max=0.3, unit='m/s', doc='sideways creep (+: left) turning right in place'
+    )
     turn_settle_time: float = fixed(
         0.0, min=0.0, max=3.0, unit='s', doc='the forward creep goes on this long after a turn'
     )
 
-    def turn_forward(self, direction: float) -> float:
-        """Return the forward creep (m/s) of a turn in place toward sign(direction)."""
-        return self.turn_forward_left if direction >= 0.0 else self.turn_forward_right
+    def turn_creep(self, direction: float) -> tuple[float, float]:
+        """Return the (forward, left) creep (m/s) of a turn in place toward sign(direction)."""
+        if direction >= 0.0:
+            return self.turn_forward_left, self.turn_lateral_left
+        return self.turn_forward_right, self.turn_lateral_right
 
 
 @dataclass(frozen=True)

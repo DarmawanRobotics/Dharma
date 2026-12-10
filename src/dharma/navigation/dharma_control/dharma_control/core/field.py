@@ -21,9 +21,8 @@ from dharma_utils.safety import (
     person_share,
     protective_distance,
     separation_speed,
-    stopping_yaw_rate,
     swept_clearance,
-    turn_room,
+    turn_rate,
 )
 
 EPS = 1e-6
@@ -204,8 +203,9 @@ class ProtectiveField:
         """Limit the yaw rate by the free turning angle of the footprint (finding C1)."""
         if abs(wz) <= EPS:
             return wz
-        room = turn_room(self.footprint, points, wz, self.limits) - self.config.yaw_margin
-        allowed = stopping_yaw_rate(room, self.limits.max_yaw_accel, self.limits.reaction_time)
+        # the follower's guard cuts the same way (turn_rate): a creeping body at the rate it is
+        # cut to, never slower than MIN_TURN_RATE
+        allowed = turn_rate(self.footprint, points, wz, self.limits, self.config.yaw_margin)
         if allowed >= abs(wz):
             return wz
         if allowed < self.config.min_yaw_rate:

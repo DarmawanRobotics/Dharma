@@ -76,6 +76,18 @@ class Trail:
             self.length -= step
             distance -= step
 
+    def drop_ahead(self, pose: Pose2D, distance: float):
+        """Drop the newest poses ahead of pose (along its heading) within distance (m)."""
+        c, s = math.cos(pose.yaw), math.sin(pose.yaw)  # a straight back-up left them there
+        while self.poses:
+            last = self.poses[-1]
+            dx, dy = last.x - pose.x, last.y - pose.y
+            if dx * c + dy * s <= 0.0 or math.hypot(dx, dy) > distance:
+                return
+            self.poses.pop()
+            if self.poses:
+                self.length -= _distance(self.poses[-1], last)
+
     def _oldest(self) -> tuple[Pose2D, Pose2D]:
         return self.poses[0], self.poses[1]
 
@@ -261,6 +273,7 @@ class BacktrackSteps:
         """Follow again from where the backing up ended, at the robot's offset from the route."""
         bt, tracker = self.backtrack, self.tracker
         bt.end()
+        self.make_room.reset()  # somewhere else now: the attempts count anew
         s = tracker.progress.back(pose, self.config.backtrack.distance + BACK_MARGIN_M)
         lateral = tracker.lateral(pose)
         tracker.restart(s)

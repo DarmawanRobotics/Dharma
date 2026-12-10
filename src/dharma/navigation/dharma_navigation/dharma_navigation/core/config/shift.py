@@ -125,6 +125,10 @@ class MakeRoomConfig:
     timeout_sec: float = param(
         8.0, min=1.0, max=60.0, unit='s', doc='a back-up that takes longer ends (an attempt)'
     )
+    on_emergency: bool = param(
+        False,
+        doc='an EMERGENCY within 0.5 s of a turn in place backs up for it (off: holds all motion)',
+    )
 
 
 @dataclass(frozen=True)

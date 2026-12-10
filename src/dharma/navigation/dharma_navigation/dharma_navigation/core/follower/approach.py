@@ -31,10 +31,11 @@ class FinalApproach:
         self.config = config
         self.can_strafe = can_strafe
         self.position_reached = False
+        self.latched = False  # position_reached kept until the yaw is reached (make room)
 
     def reset(self):
         """Forget the convergence state before a new target."""
-        self.position_reached = False
+        self.position_reached = self.latched = False
 
     def step(self, pose: Pose2D, target: Pose2D, turn_last: bool = False) -> ApproachStep:
         """Return the command toward target (turn_last: omni turns only once in position)."""
@@ -43,9 +44,11 @@ class FinalApproach:
         ex, ey = local.x, local.y
         distance = math.hypot(ex, ey)
         yaw_error = angle_diff(target.yaw, pose.yaw)
+        if self.latched and abs(yaw_error) < math.radians(cfg.yaw_tolerance_deg):
+            self.latched = False  # turned after making room: back onto the position
         if distance < cfg.position_tolerance:
             self.position_reached = True
-        elif distance > 2.0 * cfg.position_tolerance:
+        elif distance > 2.0 * cfg.position_tolerance and not self.latched:
             self.position_reached = False
         if self.position_reached and abs(yaw_error) < math.radians(cfg.yaw_tolerance_deg):
             return ApproachStep(Command(), distance, yaw_error, True)
