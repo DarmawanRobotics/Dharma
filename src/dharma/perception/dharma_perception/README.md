@@ -354,9 +354,14 @@ robot (outside the footprint grown by `--margin` and the boxes) in at least `--m
 (0.2) of the clouds. An upward bin (above `--sky-deg`) without any return met nothing to return
 from and stays open. A body part blocks a connected patch of directions: closed bins in a patch
 of fewer than `--min-region` (6, 8-connected, azimuth wrapping) are sampling noise (dark or
-grazing floor returns) and are opened. One `<head>.npz` per head (`open`, the bin edges in
+grazing floor returns) and are opened. A dead or missing channel leaves a closed ring (a line a
+bin or two tall across the azimuths), and near the head's axis a bin spans almost no angle:
+closed runs between open bins no longer than `--close-gaps-deg` (2°, ISO 3691-4 test piece B's
+70 mm at 2 m; 0: off) along the elevation, and along the azimuth where a bin spans a quarter of
+that or less, lie between beams that see any real obstacle, and are opened. One `<head>.npz` per head (`open`, the bin edges in
 degrees, the head and the number of clouds) and one line of numbers per head are written: the
-share of open bins, of downward bins closed, and the lone bins opened (`speckle_opened`). A
+share of open bins, of downward bins closed, the lone bins opened (`speckle_opened`) and the gap
+bins opened (`gaps_opened`). A
 cloud bag in another frame than `base_link` takes `--cloud-pose`; `--npz` reads clouds saved as
 arrays `x_<i>`, `y_<i>`, `z_<i>`. Name the files in `visibility.masks` (absolute, from `~`, with
 environment variables, or `<package>/<path>` in a package's share), one per head in the order

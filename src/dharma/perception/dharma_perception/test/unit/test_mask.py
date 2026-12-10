@@ -8,7 +8,7 @@ import numpy as np
 from two_heads import FRONT, HEADS, REAR
 
 from dharma_perception import visibility_mask
-from dharma_perception.core.mask import build_mask, owner, small_regions
+from dharma_perception.core.mask import build_mask, owner, ring_gaps, small_regions
 from dharma_perception.core.visibility import Head, Mask
 
 HEAD_ARGS = [
@@ -91,3 +91,19 @@ def test_one_empty_bin_in_an_open_field_stays_open():
     front = Head.of_mount(FRONT, HEADS, mask)
     assert front.in_view(np.array([[1.2, 0.0, -0.29]])).tolist() == [True]
     assert stats['speckle_opened'] >= 1
+
+
+def test_a_dead_ring_is_a_gap_and_a_body_part_stays_closed():
+    step = np.radians(1.0)
+    elevation = (np.arange(90) + 0.5) * step
+    closed = np.zeros((90, 360), dtype=bool)
+    closed[73, :] = True  # a dead channel: 1 deg across every azimuth
+    closed[80:82, :] = True  # two: 2 deg
+    closed[20:30, 100:140] = True  # a guard: 10 by 40 deg
+    closed[0:2, 200:210] = True  # at the edge of the table: not between open bins
+    closed[88, 10:30] = True  # near the axis 20 bins of azimuth span 0.7 deg
+    gaps = ring_gaps(closed, elevation, step, step, np.radians(2.0))
+    assert gaps[73].all() and gaps[80:82].all() and gaps[88, 10:30].all()
+    assert not gaps[20:30].any() and not gaps[0:2].any()
+    assert not ring_gaps(closed, elevation, step, step, 0.0).any()
+    assert not ring_gaps(closed, elevation, step, step, np.radians(1.5))[80:82].any()

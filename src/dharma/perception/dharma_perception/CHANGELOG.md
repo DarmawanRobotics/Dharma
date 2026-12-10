@@ -109,6 +109,15 @@ follow [SemVer](https://semver.org).
   moves at most 2 mm within 1.5 m (floor noise 10 mm), and about 20 of 52,000 obstacle points a
   cloud, at the band's bottom, come or go.
 
+- `visibility_mask` opens ring gaps (`--close-gaps-deg`, 2°: ISO 3691-4 test piece B, 70 mm,
+  at 2 m; 0: off): closed runs between open bins no longer than that along the elevation (a
+  dead or missing channel, a closed line across the azimuths) and, where a bin spans a quarter
+  of it or less, along the azimuth (near the head's axis). The lone-bin step did not catch
+  lines. On the S10's clouds: 14 and 30 bins of 2° (front, rear), the rear head's axis among
+  them, which read unseen 0.6 to 0.9 m behind the robot (170° to 180°); with 1° bins the dead
+  Airy channels (73°, 77°, 81°, 85°) read unseen 0.7 to 0.8 m at 0°, ±10° and 180°, now 3 to 4 m.
+  The shadows of the guards, the U bars and the hip actuators stay closed.
+
 ### Fixed
 
 - lidar_sector_node blocked every sector ("no roll/pitch of the base") for about half a second

@@ -30,6 +30,7 @@ def build_mask(
     min_fraction: float = 0.2,
     sky_deg: float = 5.0,
     min_region: int = 6,
+    gap_deg: float = 0.0,
 ) -> tuple[Mask, dict]:
     """Return head index's mask: a bin is open when it returns off the robot in enough clouds."""
     head = heads[index]
@@ -63,6 +64,10 @@ def build_mask(
     # (rings about as far apart as the bins, dark or grazing floor returns): it is opened
     speckle = small_regions(~open_, min_region)
     open_ |= speckle
+    # a dead or missing channel leaves a thin closed line along the azimuth (a closed ring), as
+    # does the head's axis, where a bin's azimuth spans almost no angle: gaps, not blind zones
+    gaps = ring_gaps(~open_, el_c, el_step, az_step, math.radians(gap_deg))
+    open_ |= gaps
     mask = Mask(open_, el0, el_step, -math.pi, az_step)
     down = up < -0.05
     stats = {
@@ -73,8 +78,39 @@ def build_mask(
         ),
         'sky_bins': int(sky.sum()),
         'speckle_opened': int(speckle.sum()),
+        'gaps_opened': int(gaps.sum()),
     }
     return mask, stats
+
+
+def ring_gaps(
+    closed: np.ndarray, elevation: np.ndarray, el_step: float, az_step: float, gap: float
+) -> np.ndarray:
+    """Return closed bins in runs of at most gap (rad) between open ones: rings, near the axis."""
+    out = np.zeros(closed.shape, dtype=bool)
+    if gap <= 0.0:
+        return out
+    for col in range(closed.shape[1]):  # one run per pair of open bins: the edges stay
+        out[:, col] = _short_runs(closed[:, col], el_step, gap, wrap=False)
+    for row in np.flatnonzero(az_step * np.cos(elevation) <= gap / 4.0):
+        width = az_step * math.cos(elevation[row])
+        out[row] |= _short_runs(closed[row], width, gap, wrap=True)
+    return out
+
+
+def _short_runs(closed: np.ndarray, step: float, gap: float, wrap: bool) -> np.ndarray:
+    """Return the closed entries in runs of at most gap / step entries between open ones."""
+    out = np.zeros(len(closed), dtype=bool)
+    if closed.all() or not closed.any():
+        return out
+    shift = int(np.argmin(closed)) if wrap else 0  # start on an open entry: no run wraps
+    line = np.roll(closed, -shift)
+    edges = np.flatnonzero(np.diff(np.r_[0, line.astype(np.int8), 0]))
+    for start, end in zip(edges[0::2], edges[1::2]):  # [start, end) closed
+        inside = wrap or (start > 0 and end < len(line))  # open on both sides
+        if inside and (end - start) * step <= gap + 1e-9:
+            out[(np.arange(start, end) + shift) % len(line)] = True
+    return out
 
 
 def small_regions(closed: np.ndarray, min_size: int) -> np.ndarray:
