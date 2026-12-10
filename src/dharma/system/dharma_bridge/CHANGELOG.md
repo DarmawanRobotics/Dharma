@@ -7,6 +7,15 @@ follow [SemVer](https://semver.org).
 
 ### Added
 
+- `features`: the app reads, sets or resets `make_room` (`enabled`, `pre_turn_distance`
+  0..0.3 m, `max_distance` 0.2..1 m) and `retreat` (`enabled`, `distance` 0.1..0.5 m,
+  `max_angle_deg` 0..75) of the path follower and the side camera's `enabled` (shadow mode
+  only; `"mode": "brake"` is refused), live, kept in `commands.tuning_file` like `field_size`.
+  Every answer carries every feature, `"available": false` for one whose node or parameters
+  are missing, and `saved` after a change or reset. `make_room` and `retreat` changes are
+  refused while a route runs (`not while the robot drives: stop first`). The welcome lists
+  `features` only while one of them is available (README, Features; the app's brief
+  `docs/briefs/s10-features.md`).
 - `record_tag {name, id, size, role?, replace?, family?}`,
   `edit_tag {name, to?, id?, size?, role?, family?}` and `delete_tag {name}`: the operator's
   tags of the active site, by name (README, Tags; the app's brief `docs/briefs/tag-record.md`).

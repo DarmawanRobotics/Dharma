@@ -16,6 +16,7 @@ from dharma_bridge.utils.charge import ChargeWatch
 from dharma_bridge.utils.clients import Chain, Clients, Step
 from dharma_bridge.utils.docking import NAMES as DOCK_COMMANDS
 from dharma_bridge.utils.docking import DockCommands
+from dharma_bridge.utils.features import Features
 from dharma_bridge.utils.field_size import FieldSize
 from dharma_bridge.utils.patrol import NAME as DOCK_PATROL
 from dharma_bridge.utils.patrol import DockPatrols
@@ -56,6 +57,8 @@ class Commands:
         self._handlers.update(self.avoidance.handlers())
         self.field_size = FieldSize(self, self._clients, node.log, cmd_cfg)
         self._handlers.update(self.field_size.handlers())
+        self.features = Features(node, self, inputs, self._clients, cmd_cfg)  # welcome: if any
+        self._handlers.update(self.features.handlers())
         self.speed = navigation.SpeedWatch(
             self._clients, cmd_cfg.follower_node, drive.limits[0], cmd_cfg.call_timeout_sec
         )
@@ -68,13 +71,8 @@ class Commands:
         self._handlers.update(self.sites.handlers(self._handlers))
         self.tags = TagCommands(node, self, self.sites, inputs, config)
         self._handlers.update(self.tags.handlers())
-        self.robot = RobotCommands(
-            self,
-            node.log,
-            driver_namespace,
-            cmd_cfg.robot_commands,
-            cmd_cfg.robot_call_timeout_sec,
-        )
+        robot_cfg = (cmd_cfg.robot_commands, cmd_cfg.robot_call_timeout_sec)
+        self.robot = RobotCommands(self, node.log, driver_namespace, *robot_cfg)
         self._handlers.update(self.robot.handlers())
         self.docking = DockCommands(node, self, inputs, config)
         self._handlers.update(self.docking.handlers())
@@ -89,6 +87,7 @@ class Commands:
     def offered(self) -> list:
         """Return the command names for the welcome; trip_reset, docking, dock pose if they run."""
         hidden = () if self._inputs.trip is not None else (estimation.TRIP_RESET,)
+        hidden += self.features.hidden()  # none of make_room, retreat, side_camera here
         if not self.docking.available:
             hidden += (*DOCK_COMMANDS, DOCK_PATROL)
         if not self._dock_pose.service_is_ready():  # localization runs without dock.enabled

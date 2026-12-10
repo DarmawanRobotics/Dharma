@@ -154,7 +154,8 @@ docking_node reports, [Docking](#docking)). Added for a later app: `remote_sourc
   with `unknown command`, and a command whose code raises fails with `internal error` (the
   error goes to the log). Every command except `estop` (and `robot_command` `emergency_stop`) is
   refused while `control/status` is missing or stale. Offered today: `estop`, `estop_release`,
-  `set_mode`, `remote_avoidance`, `field_size`, `tag_localization`, `nav_start`, `nav_stop`, `nav_pause`, `nav_resume`,
+  `set_mode`, `remote_avoidance`, `field_size`, `tag_localization`, `features` while one of its
+  features is available, `nav_start`, `nav_stop`, `nav_pause`, `nav_resume`,
   `nav_speed`, `set_controller`, `record_start`, `record_stop`, `mark_stop`, `list_routes`, `route_info`,
   `load_route`, `get_route`, `delete_route`, `rename_route`, `localize`, `record_tags`,
   `record_tag`, `edit_tag`, `delete_tag`, `trip_reset` while the trip meter publishes
@@ -400,6 +401,57 @@ always offered: every stack runs the mux.
   (`margin`, `remote_margin` 0..2, `lateral_margin`, `yaw_margin` 0..1), `reset` with sizes; the
   mux's own refusal (its range) comes back as its reason and nothing is saved.
 - The field view's `settings` ([Streams](#streams)) shows the sizes in use.
+
+## Features
+
+`features` switches and tunes the robot's optional safety behaviours from the app, and keeps
+them like `field_size`: `make_room` and `retreat` (live parameters `make_room.*`, `retreat.*` of
+`commands.follower_node`) and `side_camera` (the live `enabled` of the node `side_camera`, in any
+namespace; shadow mode only). The welcome lists `features` only while one of them is available:
+the follower has the parameters (looked up every 5 s), or the node `side_camera` runs or
+`/side_camera/status` has a publisher. The app's brief: `docs/briefs/s10-features.md` of
+DharmaController.
+
+- `{"name": "features", "args": {}}` reads them. The bridge reads each feature
+  (`GetParameters`; a feature whose node or parameters are missing is `"available": false`) and
+  ends with every feature:
+
+  ```text
+  {"id": 7, "msg": "features",
+   "data": {"make_room": {"available": true, "enabled": true, "pre_turn_distance": 0.1,
+                          "max_distance": 0.7},
+            "retreat": {"available": true, "enabled": true, "distance": 0.3,
+                        "max_angle_deg": 60.0},
+            "side_camera": {"available": true, "enabled": true, "mode": "shadow"}}}
+  ```
+
+- A change names only the keys that change, e.g.
+  `{"make_room": {"pre_turn_distance": 0.15}, "side_camera": {"enabled": false}}`. The bridge
+  reads every feature, sets the follower's keys in one `SetParametersAtomically` and the side
+  camera's with `SetParameters`, writes each changed feature's keys in use into
+  `commands.tuning_file` (`/**/<follower>` nested as `make_room: {...}`, `retreat: {...}`;
+  `/**/side_camera` `enabled`; the file's other entries kept) and ends with every feature and
+  `saved`, `features set and saved`. Not saved: the values apply until Dharma restarts, the
+  answer is ok with `saved` `false` and `features set, not saved: <reason>`. A change is logged
+  at WARN.
+- `{"reset": true}` (alone) removes the saved values of all three from the tuning file and
+  answers with the values in use and `saved`:
+  `saved features removed: the robot profile's apply after Dharma restarts`.
+- Keys and ranges (narrower than the follower's own): `enabled` true or false for each,
+  `make_room.pre_turn_distance` 0..0.3 m, `make_room.max_distance` 0.2..1 m, `retreat.distance`
+  0.1..0.5 m, `retreat.max_angle_deg` 0..75 deg; `side_camera.mode` is `shadow` only.
+- Refused before any call: an unknown feature or key, a value of the wrong type or out of range
+  (`make_room.max_distance must be 0.2..1 m`), `"mode": "brake"`
+  (`side camera braking is not validated`), `reset` with anything else, and a `make_room` or
+  `retreat` change while a route runs, its make-room and retreat back-ups included (navigation
+  `JOINING`, `FOLLOWING`, `APPROACHING`, `DWELLING`, `PAUSED` or `BLOCKED`):
+  `not while the robot drives: stop first`. A `side_camera` switch is taken while driving: in
+  shadow mode it never moves the robot. After the read: a change of a feature that is not
+  available (`retreat is not available on this robot`). A node's own refusal comes back as its
+  reason; a set that worked on the other node stays set and kept (read again).
+- The side camera runs outside the stack (its own systemd unit), so dharma_bringup does not hand
+  it the tuning file: its saved `enabled` holds after a restart only when that unit passes
+  `~/.dharma/tuning.yaml` as a parameter file.
 
 ## REMOTE obstacle avoidance
 

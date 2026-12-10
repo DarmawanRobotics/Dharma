@@ -133,7 +133,9 @@ are generated from it. The defaults shown are those of `Options`; the folder's
 What is tuned on the robot itself, from the app, lives outside the robot config folder, in
 `~/.dharma/tuning.yaml` (another path with the environment variable `DHARMA_TUNING_FILE`,
 none when it is empty). Today dharma_bridge's `field_size` writes it: the protective field's
-sizes under `/**/control_mux_node`. It has the format of `stack.yaml`.
+sizes under `/**/control_mux_node`; and its `features`: `make_room.*` and `retreat.*` under
+`/**/path_follower_node`, the side camera's `enabled` under `/**/side_camera`. It has the format
+of `stack.yaml`.
 
 - `robot` reads it at every start, after the folder's `stack.yaml` and before `params_file`
   (an explicit `params_file:=` still wins). `sim` never reads it.
