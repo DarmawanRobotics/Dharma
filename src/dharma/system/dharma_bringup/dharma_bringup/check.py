@@ -13,6 +13,7 @@ import os
 
 from dharma_bringup import bringup, stack, testing, wiring
 from dharma_bringup.bringup import BringupError
+from dharma_bringup.pairing import visibility_problems
 from dharma_bringup.product import product_defaults
 from dharma_utils.config import dotted
 from dharma_utils.robot import MEASURED
@@ -256,6 +257,7 @@ def _check(folder: str, strict: bool, allowed) -> list[str]:
         problems += [
             f'{STACK}: {p}' for p in margin_problems([folder_file(folder, STACK)], entries)
         ]
+    problems += [f'{STACK}: {p}' for p in visibility_problems([folder_file(folder, STACK)])]
     merged = bringup.merge_files(sim or [folder_file(folder, STACK)])
     problems += [
         f'no node is called "{n}" (typo?)'

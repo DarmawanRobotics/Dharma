@@ -10,6 +10,11 @@ versions follow [SemVer](https://semver.org).
 - `check.margin_problems` checks the lanes beside the body against lidar_sector_node's
   `filter.self_margin_side` when it is set (not negative), else `filter.self_margin`: a wide
   band ahead for a LiDAR guard no longer forces wide lanes.
+- `pairing.visibility_problems(files)`, run by `check_folder` on the robot folder's
+  `stack.yaml`: lidar_sector_node `visibility.enabled` needs `known_free.enabled` on
+  control_mux_node and path_follower_node (the grid replaces the near-field memory, only the
+  known-free rule keeps the robot out of unseen space), and the rule without visibility stays
+  inactive: either mismatch is a problem.
 
 - The robot's tuning file `~/.dharma/tuning.yaml` (`DHARMA_TUNING_FILE`): read by `robot` after the
   folder's `stack.yaml`, before `params_file`; every value announced at start, a broken file

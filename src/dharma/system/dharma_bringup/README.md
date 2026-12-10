@@ -39,7 +39,8 @@ The hub's `robots/example` is such a folder: every field commented, the measured
 (the robot launch names each missing one), and the tests of this package run against it.
 `dharma_bringup.check.check_folder(path)` checks a folder against the built stack as the launch
 reads it (the robot file, `bringup.yaml`, node sections that name no node, overrides that only
-restate a package default, retired tag and docking parameters, docking on the simulator);
+restate a package default, retired tag and docking parameters, docking on the simulator,
+perception visibility without the motion known-free rule or the reverse);
 `pending(path)` lists the fields still to be measured or named. `sim` runs without a folder too:
 the stack with its package defaults on the simulated robot.
 
@@ -86,6 +87,7 @@ that is set but empty counts as unset), a keyword argument, `bringup.yaml`, the 
 | `dharma_bringup/product.py`      | the folder's `bringup.yaml`: argument defaults, checked                      |
 | `dharma_bringup/folder.py`       | the robot config folder: `config:=`, its files and `sites/`                  |
 | `dharma_bringup/check.py`        | `check_folder()`: a robot config folder against the built stack              |
+| `dharma_bringup/pairing.py`      | settings of two nodes that only work together (visibility, known-free rule)  |
 | `dharma_bringup/driver.py`       | the driver namespace and topics of the robot file as the launch uses them    |
 | `dharma_bringup/params.py`       | parameter file mappings: dotted names, merging, node section names           |
 | `dharma_bringup/wiring.py`       | package parameters derived from the robot file and the estimator preset      |
