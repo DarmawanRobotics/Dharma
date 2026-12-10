@@ -48,10 +48,10 @@ it too.
 ```
 control/nav_cmd_vel ─────────┐
 control/dock_cmd_vel ────────┤
-control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► pivot rate ─► health scale ─► field ─► cmd_vel
-                  (mode, watchdog, e-stop latch, re-arm)       (REMOTE)                  (translation, rotation,
-                                                                                         combined arc, stale/blind,
-                                                                                         release ramp)
+control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► pivot rate ─► pivot hold ─► health scale ─► field ─► cmd_vel
+                  (mode, watchdog, e-stop latch, re-arm)       (REMOTE)      (odom TF)                    (translation, rotation,
+                                                                                                         combined arc, stale/blind,
+                                                                                                         release ramp)
 ```
 
 - **Arbitration.** AUTO forwards `control/nav_cmd_vel` (the follower) or
@@ -110,6 +110,52 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► pivot 
   deadband goes at it. `control/status` reports the field state of the raised turn (LIMITED when
   the field slowed it, also to a rate still above the operator's) and `speed_scale` against the
   operator's command (1 while the output turns at least as fast).
+- <a id="pivot-hold"></a>**Position hold while turning in place** (`field.pivot_hold.enabled`,
+  default false: nothing changes and the mux reads no TF). A faster turn walks a smaller circle,
+  but the body still creeps (the Lynx S10: 0.09-0.10 m/s forward at 0.3 rad/s, 0.086 at 0.56,
+  0.05-0.07 at 1.0; right turns also drift 0.03-0.06 m/s left). With the hold on, every turn in
+  place, REMOTE and AUTO alike (the rule above, on the command after the pivot rate), translates
+  back to where it began, from odometry:
+  - the anchor is the base position in `robot.frames.odom` of the first pose (TF
+    `robot.frames.odom` <- `robot.frames.base`, the newest) stamped at or after the turn's first
+    command: a pose comes 0.1-0.3 s late, an older one shows the body before the turn;
+  - each command of the turn: `(vx, vy) = gain * (anchor - base)`, rotated into the base frame at
+    the heading the body has now (the pose's yaw plus `wz` over its age), less `feedforward`
+    times the robot model's creep at that rate (`robot.limits.turn_forward_*`, `turn_lateral_*`,
+    rate-aware with `turn_creep_fast_*`; grown in from the turn's start at `max_yaw_accel`), so
+    the hold does not wait for an error; until the anchor is known the feedforward alone. Capped
+    at `max_speed`; `wz` as sent, the turn's own translation (up to 0.02 m/s) replaced;
+  - no correction (the plain turn) while the pose is missing, older than `max_age_sec` or
+    stamped that far in the future; further than `max_offset` from the anchor (odometry off, a
+    coast after driving) it gives up until the turn ends, with a warning;
+  - the turn ends, and the next one anchors anew, with any other command (a translation, a zero,
+    a turn within 0.05 rad/s), a mode change and every zero the mux publishes itself (watchdog,
+    e-stop, mode switch). A zero stays a zero: the creep after the yaw stops
+    (`turn_settle_time`) is not held.
+
+  The held command goes through the health scale (the correction scaled too), the protective
+  field and the known-free rule like any other: it translates, so the field checks its swept
+  lane with the person allowance and its arc. Where the field cuts it, the plain turn is checked
+  too, and the held command goes out only while it still translates and turns no slower than
+  the plain one; else the plain turn does: the hold never slows or stops a turn the field
+  allows. Something behind within the stop gap plus the person allowance of the correction
+  (about 0.5 m behind an S10 at 0.08 m/s in REMOTE) cuts or refuses it, and the robot turns as
+  without the hold. While `field.release_ramp` grows the output back after a cut, the plain
+  turn grows first. `control/status` reports the field state of what goes out and
+  `speed_scale` against the operator's turn.
+
+  The pose comes late and the robot answers late, so the loop stays damped while `gain` times
+  the whole delay (pose age, up to `max_age_sec`, plus the robot's command delay and response)
+  stays below about 0.6: 1.0 per second up to 0.6 s; a higher gain rings after a push. A
+  simulated S10 (the creep as measured, poses at 10 Hz 0.2 s late, the robot 0.1 s behind its
+  commands) stays within 4 cm over 90 and 360 deg at 0.6 and 1.0 rad/s with the defaults, 3.5 cm
+  with `feedforward` 0.7, and walks 10-32 cm off without the hold. The profile's creep is an
+  upper bound for the safety checks, so the full model (`feedforward` 1) overcorrects.
+  `max_speed` must stay above the creep it cancels (0.11 m/s on a slow S10 right turn). Every
+  `field.pivot_hold.*` changes while running; switched on, the mux starts a TF listener (`/tf`
+  in Python, about 1 ms of a core per message), switched off it releases it. The pose is
+  odom <- base of the robot profile's frames, as every node reads it: on the S10 FAST-LIO
+  (dharma_odometry), which measures the creep; the driver's leg odometry under-reads it.
 - **Protective field.** AUTO always, REMOTE when `field.in_remote` (default true, with
   `field.remote_margin`). One braking model from `dharma_utils.safety`, `d = v t_r + v²/2a`,
   plus the separation term of ISO/TS 15066 speed and separation monitoring: a person walking
@@ -238,13 +284,13 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► pivot 
   black cylinder of 70 mm standing, left, centre and right of the path, in front of, behind and
   beside the robot (every direction of travel); the robot stops before contact.
   Not modelled by the mux: the motion the robot makes beyond the command (it reads no
-  odometry). A legged robot coasts 0.3-0.4 m after a zero command and creeps or drifts while
-  it slides or turns; set `robot.limits.max_decel` and `robot.limits.reaction_time` so that
-  `stopping_distance(v)` covers the measured coast at the speeds driven (every separation and
-  known-free calculation of the mux and the follower uses them), and use the follower's
-  `safety.check_measured`. The cost of the rule is about 0.2 ms for a translation and 0.5-1.2
-  ms for a turn or an arc on an x86 core (S10 footprint with its guard bars, slab unseen);
-  sectors narrower than 2° are merged into about 180 rays.
+  odometry but for [`field.pivot_hold`](#pivot-hold)). A legged robot coasts 0.3-0.4 m after a
+  zero command and creeps or drifts while it slides or turns; set `robot.limits.max_decel` and
+  `robot.limits.reaction_time` so that `stopping_distance(v)` covers the measured coast at the
+  speeds driven (every separation and known-free calculation of the mux and the follower uses
+  them), and use the follower's `safety.check_measured`. The cost of the rule is about 0.2 ms
+  for a translation and 0.5-1.2 ms for a turn or an arc on an x86 core (S10 footprint with its
+  guard bars, slab unseen); sectors narrower than 2° are merged into about 180 rays.
 - **Field sizes floor** (`field.min_gap`, default 0: off). Above 0, `field.margin`,
   `field.lateral_margin` and the REMOTE stop gap (`field.remote_margin` plus the protective
   distance at `field.min_speed`) are never smaller than it; `field.min_yaw_gap` (rad, default
@@ -366,6 +412,7 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► pivot 
 | `control/estop_request`                         | `std_msgs/String`                          | in: engage with a reason                                                                                          |
 | `control/hw_estop`                              | `std_msgs/Bool`                            | in: hardware e-stop state, true = pressed                                                                         |
 | `health/status`                                 | `dharma_interfaces/HealthStatus`           | in, with `use_health_limit`                                                                                       |
+| `/tf`, `/tf_static`                             | `tf2_msgs/TFMessage`                       | in, with `field.pivot_hold.enabled`: odom <- base for the [pivot hold](#pivot-hold)                               |
 | `control/set_mode`                              | `dharma_interfaces/SetMode`                | `auto`, or `remote` with a source (empty: the first)                                                              |
 | `control/estop/engage`, `control/estop/release` | `std_srvs/Trigger`                         | engage; release (refused while the hardware e-stop is pressed)                                                    |
 
@@ -402,6 +449,10 @@ lists them too (`console.py`, entry point `dharma.console`).
 | `field.min_yaw_gap`                                                                  | 0 rad (off)             | floor of `yaw_margin`; a smaller one, from the app too, is raised with a warning                                                                                                                              |
 | `field.unseen_in_remote`                                                             | true                    | with `known_free.enabled` and `field.in_remote`, REMOTE keeps the known-free rule too                                                                                                                         |
 | `field.pivot_min_rate`                                                               | 0 rad/s (off)           | REMOTE: a turn in place slower than this goes at it (at most `max_wz`), before the health scale, the field and the known-free rule check it                                                                   |
+| `field.pivot_hold.enabled`                                                           | false                   | REMOTE and AUTO: a turn in place translates back to where it began, from TF odom <- base ([Pivot hold](#pivot-hold)); changeable while running                                                                |
+| `field.pivot_hold.gain`, `field.pivot_hold.max_speed`                                | 1.0 1/s, 0.15 m/s       | correction speed per metre the body moved from where the turn began; its cap, the feedforward included                                                                                                        |
+| `field.pivot_hold.feedforward`                                                       | 0.5                     | share of the robot model's creep (`turn_forward_*`, `turn_lateral_*`) commanded against it from the turn's start (0: feedback alone)                                                                          |
+| `field.pivot_hold.max_age_sec`, `field.pivot_hold.max_offset`                        | 0.3 s, 0.3 m            | an older odom pose: the plain turn; further from where the turn began: no hold until it ends (warned)                                                                                                         |
 | `field.static_enabled`                                                               | false                   | `perception/safety_moving` splits the obstacles: static ones get the static sizes and no person allowance ([Static and moving obstacles](#static-obstacles))                                                  |
 | `field.static_margin`, `field.static_lateral_margin`                                 | -1, -1 m (moving sizes) | gap kept to a static obstacle ahead and extra width of the swept path at one; at most the moving sizes, negative: them; changeable while running                                                            |
 | `field.static_min_gap`                                                               | -1 m (`min_gap`)        | floor of the static sizes; smaller ones are raised with a warning                                                                                                                                             |

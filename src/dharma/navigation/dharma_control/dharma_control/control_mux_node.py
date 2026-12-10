@@ -18,6 +18,7 @@ from dharma_control.utils.avoidance import RemoteAvoidance
 from dharma_control.utils.callbacks import INTERNAL_ERROR, freeze_robot, guarded, guarded_service
 from dharma_control.utils.convert import status_msg, to_command, to_scan
 from dharma_control.utils.field_view import FieldView
+from dharma_control.utils.hold_pose import HoldPose
 from dharma_control.utils.known_free import KnownFree
 from dharma_control.utils.log import node_logger
 from dharma_control.utils.output import CommandPublisher
@@ -55,6 +56,7 @@ class ControlMuxNode(DharmaNode):
         self._status_pub = self.latched(ControlStatus, 'control/status')
         self._wire()
         self._avoidance = RemoteAvoidance(self, self.log, field_cfg, self._gate, self._fail)
+        self._hold = HoldPose(self, self.log, self._gate, field_cfg, self._robot.frames)
         self._known_free = KnownFree(self, self.log, self._gate, known_free, self._fail)
         self._static = StaticFeed(self, self.log, self._gate, field_cfg.value, self._fail)
         self._view = FieldView(self, self._gate, self._arb, self._mux, self._current_field)
@@ -69,6 +71,7 @@ class ControlMuxNode(DharmaNode):
             cmd_vel_type=self._robot.driver.cmd_vel_type,
             field_in_remote=field_cfg.in_remote,
             static_obstacles=field_cfg.static_enabled,
+            pivot_hold=field_cfg.pivot_hold.enabled,
         )
 
     def _wire(self):
@@ -114,7 +117,8 @@ class ControlMuxNode(DharmaNode):
         if out is None:
             return
         remote = self._arb.mode is Mode.REMOTE
-        result = self._gate.apply(out, remote, mono, self.now_sec())
+        result = self._gate.apply(out, remote, mono, self.now_sec(), self._hold.pose())
+        self._hold.report()
         if not result.finite:
             self.log.error('non-finite command dropped', source=source, throttle=1.0)
         elif result.clipped:
@@ -250,7 +254,7 @@ class ControlMuxNode(DharmaNode):
 
     def _publish_zero(self):
         self._cmd_pub.publish(ZERO)
-        self._gate.ramp.stopped(time.monotonic())  # field.release_ramp: a cut, like the field's
+        self._gate.stopped(time.monotonic())  # a cut (field.release_ramp), a pivot hold ends
 
     def _fail(self, error: Exception):
         """Fail safe: any callback error engages the e-stop and stops the robot."""
