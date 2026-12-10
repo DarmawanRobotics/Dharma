@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import re
 
-from dharma_utils.config import param
+from dharma_control.core.hold import HoldConfig
+from dharma_utils.config import nested, param
 
 MODES = ('auto', 'remote')
 ARC_EXTENSIONS = ('arc', 'straight')  # where the gap beyond a curved command's stop runs
@@ -228,6 +229,8 @@ class FieldConfig:
         doc='REMOTE: a turn in place goes at least this fast (at most max_wz), checked by the'
         ' field as that turn (0: off)',
     )
+    # REMOTE and AUTO: a turn in place translates back to where it began (core/hold.py)
+    pivot_hold: HoldConfig = nested(HoldConfig)
     static_enabled: bool = param(
         False,
         live=False,

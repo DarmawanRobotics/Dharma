@@ -7,6 +7,27 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- Position hold while turning in place (`field.pivot_hold.*`, off by default: nothing changes,
+  no TF is read). A legged body creeps while it turns in place (the Lynx S10: 0.05-0.10 m/s
+  forward, right turns drifting left), so a pivot walks a circle. With
+  `field.pivot_hold.enabled`, a turn in place in REMOTE and AUTO (`|vx|`, `|vy|` up to 0.02 m/s,
+  `|wz|` above 0.05 rad/s, after `pivot_min_rate`) translates back to where it began: the anchor
+  is the base position in the odom frame (TF `robot.frames.odom` <- `robot.frames.base`) of the
+  first pose stamped at or after the turn's first command; each command then carries
+  `gain` (1.0 1/s) times the displacement back, rotated into the base frame at the heading the
+  body has now, less `feedforward` (0.5) times the robot model's creep at its rate
+  (`robot.limits.turn_forward_*`, `turn_lateral_*`), capped at `max_speed` (0.15 m/s), the yaw
+  rate as sent. No correction while the pose is missing or older than `max_age_sec` (0.3 s);
+  beyond `max_offset` (0.3 m) the hold gives up until the turn ends (warned). Any other command,
+  a mode change and every zero of the mux (watchdog, e-stop, mode switch) end the turn. The
+  health scale, the protective field and the known-free rule check the held command like any
+  other; where the field cuts it, the plain turn goes out unless the held one still translates
+  and turns no slower, so the hold never slows or stops a turn the field allows. All changeable
+  while running; the TF listener runs only while the hold is on. Unit tests (the law on a
+  simulated S10 that creeps as measured, with late poses and a late robot: within 4 cm over 90
+  and 360 deg at 0.6 and 1.0 rad/s, 10-32 cm without; stale poses, the reset rules, the field
+  fallback, off unchanged) and node tests (parameters, TF in, REMOTE and AUTO). README, Position
+  hold while turning in place.
 - `field.pivot_min_rate` (rad/s, 0: off): in REMOTE a turn in place (`|vx|` and `|vy|` up to
   0.02 m/s, `|wz|` above 0.05 rad/s) slower than it goes at it, at most `max_wz`, the sign kept.
   A legged robot that walks on while it turns walks a circle at a slow turn (the Lynx S10: about

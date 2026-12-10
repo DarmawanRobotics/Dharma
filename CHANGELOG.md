@@ -7,6 +7,12 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- `field.pivot_hold.*` on `control_mux_node` (off by default): a turn in place, REMOTE and AUTO,
+  translates back to where it began from the odom -> base TF (a gain on the displacement plus
+  the robot model's creep reversed, capped at `max_speed`), so a legged robot that creeps while
+  it turns stays in place instead of walking a circle. No correction on a stale or missing pose;
+  the protective field checks the held command like any other and the plain turn goes out where
+  the field would turn the held one slower. Changeable while running.
 - `field.pivot_min_rate` on `control_mux_node` (0: off): an operator's slow turn in place
   (REMOTE) goes at least at this rate, so a legged robot that creeps while turning stays in
   place instead of walking a circle; the protective field and the known-free rule check the
