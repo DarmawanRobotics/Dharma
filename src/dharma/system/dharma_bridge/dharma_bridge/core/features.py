@@ -22,7 +22,12 @@ KEYS = {
         'pre_turn_distance': (0.0, 0.30, 'm'),
         'max_distance': (0.20, 1.00, 'm'),
     },
-    RETREAT: {ENABLED: BOOL, 'distance': (0.10, 0.50, 'm'), 'max_angle_deg': (0.0, 75.0, 'deg')},
+    RETREAT: {
+        ENABLED: BOOL,
+        'distance': (0.10, 0.50, 'm'),
+        'max_angle_deg': (0.0, 75.0, 'deg'),
+        'after_sec': (0.5, 5.0, 's'),  # still this long in an emergency first
+    },
     SIDE_CAMERA: {ENABLED: BOOL},  # and the read-only mode: shadow
 }
 ORDER = (MAKE_ROOM, RETREAT, SIDE_CAMERA)

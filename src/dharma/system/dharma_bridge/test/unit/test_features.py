@@ -22,6 +22,7 @@ S10 = {  # the S10 profile's values
     'retreat.enabled': True,
     'retreat.distance': 0.30,
     'retreat.max_angle_deg': 60.0,
+    'retreat.after_sec': 2.0,
 }
 READ = {
     'make_room': {
@@ -30,7 +31,13 @@ READ = {
         'pre_turn_distance': 0.1,
         'max_distance': 0.7,
     },
-    'retreat': {'available': True, 'enabled': True, 'distance': 0.3, 'max_angle_deg': 60.0},
+    'retreat': {
+        'available': True,
+        'enabled': True,
+        'distance': 0.3,
+        'max_angle_deg': 60.0,
+        'after_sec': 2.0,
+    },
     'side_camera': {'available': True, 'enabled': True, 'mode': 'shadow'},
 }
 
@@ -175,10 +182,14 @@ def test_partial_set_sends_only_the_change_and_keeps_it(tmp_path):
         ({'make_room': {'max_distance': 0.15}}, 'make_room.max_distance must be 0.2..1 m'),
         ({'retreat': {'distance': 0.55}}, 'retreat.distance must be 0.1..0.5 m'),
         ({'retreat': {'max_angle_deg': 80}}, 'retreat.max_angle_deg must be 0..75 deg'),
+        ({'retreat': {'after_sec': 0.2}}, 'retreat.after_sec must be 0.5..5 s'),
         ({'retreat': {'distance': float('nan')}}, 'retreat.distance must be 0.1..0.5 m'),
         ({'retreat': {'distance': True}}, 'retreat.distance must be a number'),
         ({'retreat': {'enabled': 1}}, 'retreat.enabled must be true or false'),
-        ({'retreat': {'speed': 0.2}}, 'retreat knows enabled, distance, max_angle_deg, not speed'),
+        (
+            {'retreat': {'speed': 0.2}},
+            'retreat knows enabled, distance, max_angle_deg, after_sec, not speed',
+        ),
         ({'retreat': True}, 'retreat takes an object of its keys'),
         ({'side_camera': {'mode': 'brake'}}, 'side camera braking is not validated'),
         ({'side_camera': {'mode': 'x'}}, "side_camera.mode is 'shadow' only"),
@@ -308,8 +319,8 @@ def test_parameter_values():
     integer = ParameterValue(type=ParameterType.PARAMETER_INTEGER, integer_value=60)
     assert plain(integer) == 60.0
     assert plain(ParameterValue()) is None
-    retreat = {'enabled': True, 'distance': 0.3, 'max_angle_deg': 60.0}
-    assert core.feature_values('retreat', [True, 0.3, 60.0]) == retreat
+    retreat = {'enabled': True, 'distance': 0.3, 'max_angle_deg': 60.0, 'after_sec': 2.0}
+    assert core.feature_values('retreat', [True, 0.3, 60.0, 2.0]) == retreat
     assert core.feature_values('retreat', [True, 0.3]) is None
     assert core.feature_values('retreat', [1.0, 0.3, 60.0]) is None
     assert core.feature_values('side_camera', [False]) == {'enabled': False, 'mode': 'shadow'}

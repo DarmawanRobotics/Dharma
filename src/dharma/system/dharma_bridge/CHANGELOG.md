@@ -7,6 +7,9 @@ follow [SemVer](https://semver.org).
 
 ### Added
 
+- `features`: `retreat.after_sec` (0.5..5 s), how long the robot stands still in an emergency
+  before it backs away, set from the app and kept in the tuning file.
+
 - `features`: the app reads, sets or resets `make_room` (`enabled`, `pre_turn_distance`
   0..0.3 m, `max_distance` 0.2..1 m) and `retreat` (`enabled`, `distance` 0.1..0.5 m,
   `max_angle_deg` 0..75) of the path follower and the side camera's `enabled` (shadow mode

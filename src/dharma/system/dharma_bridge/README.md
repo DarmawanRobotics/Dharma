@@ -444,7 +444,7 @@ DharmaController.
    "data": {"make_room": {"available": true, "enabled": true, "pre_turn_distance": 0.1,
                           "max_distance": 0.7},
             "retreat": {"available": true, "enabled": true, "distance": 0.3,
-                        "max_angle_deg": 60.0},
+                        "max_angle_deg": 60.0, "after_sec": 2.0},
             "side_camera": {"available": true, "enabled": true, "mode": "shadow"}}}
   ```
 
@@ -462,7 +462,8 @@ DharmaController.
   `saved features removed: the robot profile's apply after Dharma restarts`.
 - Keys and ranges (narrower than the follower's own): `enabled` true or false for each,
   `make_room.pre_turn_distance` 0..0.3 m, `make_room.max_distance` 0.2..1 m, `retreat.distance`
-  0.1..0.5 m, `retreat.max_angle_deg` 0..75 deg; `side_camera.mode` is `shadow` only.
+  0.1..0.5 m, `retreat.max_angle_deg` 0..75 deg, `retreat.after_sec` 0.5..5 s (how long the
+  robot stands still in an emergency before it backs away); `side_camera.mode` is `shadow` only.
 - Refused before any call: an unknown feature or key, a value of the wrong type or out of range
   (`make_room.max_distance must be 0.2..1 m`), `"mode": "brake"`
   (`side camera braking is not validated`), `reset` with anything else, and a `make_room` or
