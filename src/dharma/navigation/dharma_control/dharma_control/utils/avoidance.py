@@ -11,6 +11,7 @@ AVOIDANCE = 'control_mux: remote obstacle avoidance'
 OFF = 'off: REMOTE ignores the safety scan; e-stop, speed limits and AUTO unchanged'
 ON = 'on: the protective field limits REMOTE too'
 SIZES = ('margin', 'remote_margin', 'lateral_margin', 'yaw_margin')  # changeable while running
+LOGGED = (*SIZES, 'static_margin', 'static_lateral_margin')  # each change logged
 
 
 class RemoteAvoidance:
@@ -36,7 +37,7 @@ class RemoteAvoidance:
     def _changed(self, old, new):
         self.gate.field.config = new
         self._warn_raised()
-        sizes = {n: getattr(new, n) for n in SIZES if getattr(old, n) != getattr(new, n)}
+        sizes = {n: getattr(new, n) for n in LOGGED if getattr(old, n) != getattr(new, n)}
         if sizes:
             was = {n: getattr(old, n) for n in sizes}
             self.log.warning('protective field size changed', **sizes, was=str(was))

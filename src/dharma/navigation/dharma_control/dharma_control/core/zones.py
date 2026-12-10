@@ -6,6 +6,8 @@
 # up to where it slows the commanded speed (limited zone). Standing still (or only turning) the
 # zones grow all around the footprint, the room a start in any direction needs. Turns are
 # checked by the field too: while it turns, the points in the ring the body sweeps are limited.
+# With field.static_enabled and a fresh perception/safety_moving, 'static' flags every point (true:
+# static): a static point's level is that of the static zones (static sizes, no person allowance).
 
 from __future__ import annotations
 
@@ -16,6 +18,7 @@ import numpy as np
 from dharma_control.core.command import Command
 from dharma_control.core.field import FieldState, ProtectiveField
 from dharma_control.core.scan import ScanView
+from dharma_control.core.static import static_size
 from dharma_utils.safety import box_distance, entry_distances, protective_distance
 
 EPS = 1e-6
@@ -24,16 +27,17 @@ ARC_STEPS = 4  # segments of each rounded corner of a zone around a standing rob
 DIGITS = 2  # cm in the JSON
 
 
-def distances(field: ProtectiveField, speed: float, remote: bool) -> tuple:
+def distances(field: ProtectiveField, speed: float, remote: bool, static=False) -> tuple:
     """Return (stop, limited) distances (m) beyond the footprint for a speed (m/s)."""
     config, lim = field.config, field.limits
     margin = config.remote_margin if remote else config.margin
     creep = field.creep_speed(remote)
+    human = config.human_speed
+    if static:  # a static obstacle: its own gap, no person allowance
+        margin, human = static_size(config.static_margin, margin), 0.0
 
     def reach(v: float) -> float:  # the room below which the field allows less than v
-        return margin + protective_distance(
-            v, lim.max_decel, lim.reaction_time, config.human_speed, creep
-        )
+        return margin + protective_distance(v, lim.max_decel, lim.reaction_time, human, creep)
 
     stop = reach(config.min_speed)
     return stop, max(stop, reach(speed))
@@ -78,17 +82,19 @@ def ring_zone(field: ProtectiveField, reach: float) -> np.ndarray:
     return np.vstack(out)
 
 
-def levels(field: ProtectiveField, cmd: Command, points: np.ndarray, reach: tuple) -> np.ndarray:
+def levels(
+    field: ProtectiveField, cmd: Command, points: np.ndarray, reach: tuple, lateral=None
+) -> np.ndarray:
     """Return SEEN, LIMITED or STOP for every point (robot frame) against the zones of cmd."""
     stop, limited = reach
+    lateral = field.config.lateral_margin if lateral is None else lateral
     p = np.asarray(points, dtype=float).reshape(-1, 2)
     out = np.full(len(p), SEEN, dtype=np.int64)
     if not len(p):
         return out
     speed = cmd.speed
     if speed > EPS:
-        free = entry_distances(field.footprint, cmd.vx / speed, cmd.vy / speed, p,
-                               field.config.lateral_margin)  # fmt: skip
+        free = entry_distances(field.footprint, cmd.vx / speed, cmd.vy / speed, p, lateral)
         free[box_distance(field.footprint, p) <= 0.0] = 0.0
     else:
         free = box_distance(field.footprint, p)
@@ -120,12 +126,24 @@ def field_view(
     else:
         zones = [ring_zone(field, d) for d in reach]
     points = np.asarray(view.points, dtype=float).reshape(-1, 2)
-    points = points[np.isfinite(points).all(axis=1)]
+    static = view.static
+    shown = field.config.static_enabled and static is not None and len(static) == len(points)
+    finite = np.isfinite(points).all(axis=1)
+    points = points[finite]
+    static = np.asarray(static, dtype=bool)[finite] if shown else np.zeros(len(points), bool)
     off = state in (FieldState.OFF, FieldState.STALE)  # nothing is held by the field
-    marks = np.zeros(len(points), dtype=np.int64) if off else levels(field, cmd, points, reach)
+    marks = np.zeros(len(points), dtype=np.int64)
+    if not off:
+        marks[~static] = levels(field, cmd, points[~static], reach)
+        if static.any():
+            near = distances(field, speed, remote, static=True)
+            lateral = field.static_arc.lateral_margin
+            marks[static] = levels(field, cmd, points[static], near, lateral)
     out['stop_zone'] = [] if off else [rounded(p) for p in zones[0]]
     out['limited_zone'] = [] if off else [rounded(p) for p in zones[1]]
     out['points'] = [[*rounded(p), int(m)] for p, m in zip(points, marks)]
+    if shown:  # parallel to points (true: a static obstacle), only with a fresh safety_moving
+        out['static'] = [bool(s) for s in static]
     out['blind'] = rounded(view.blocked_angles)
     out['sector'] = round(float(view.sector_width), 4)
     out['settings'] = field.settings()

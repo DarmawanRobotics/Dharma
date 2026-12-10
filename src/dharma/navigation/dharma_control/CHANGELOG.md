@@ -7,6 +7,24 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- Static and moving obstacles (`field.static_enabled`, off by default: no change). With
+  `perception/safety_moving` (the safety scan without the obstacles perception knows to be
+  static, sent with every scan) a static obstacle gets no person allowance (`field.human_speed`)
+  and its own sizes, `field.static_margin` ahead and `field.static_lateral_margin` beside the
+  swept path (default -1: the moving sizes; at most them; changeable while running), floored by
+  `field.static_min_gap` (default -1: `field.min_gap`), in the translation and along the arc of a
+  curved command. Moving obstacles keep every rule; a turn in place keeps its room for both.
+  While a static obstacle is within `field.static_slow_distance` (0.5 m) of the body or a part,
+  the translation is capped at `field.static_slow_speed` (0.3 m/s): a person standing still may
+  move. A `safety_moving` that is missing, of another scan (stamp, frame, sectors, blocked
+  sectors), nearer than its scan or received past `field.scan_timeout_sec`: every obstacle is
+  moving, as before; `control_mux: static obstacles` on `diagnostics` (WARN while unused).
+  `control/field_view` adds `static`, booleans parallel to `points`, only with the feature on and
+  a fresh `safety_moving`; static points get their level from the static sizes. Lynx S10 Pro
+  limits, 0.06 m static sizes (its 0.05 m self-filter bands plus 1 cm): the robot may go on until
+  0.07 m before a static wall ahead of its guard in AUTO (0.35 m for a moving one), 0.06 m in
+  REMOTE (0.115 m), and a 0.3 m/s, 0.15 rad/s curve along static walls fits a 0.72 m aisle (0.80
+  m). README, Static and moving obstacles.
 - The field's turn check sweeps the sampled turn centres of a body that creeps while it turns
   in place (`robot.limits.turn_forward_*`, `turn_lateral_*`, `turn_settle_time`; 0 by default:
   unchanged) with `dharma_utils.safety.turn_rate`, as the follower's guard does: a turn the

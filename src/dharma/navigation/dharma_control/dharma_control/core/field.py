@@ -12,7 +12,8 @@ from dharma_control.core.arc import ArcCheck
 from dharma_control.core.blind import enters, sees_nothing
 from dharma_control.core.command import ZERO, Command, speed_ratio
 from dharma_control.core.config import FieldConfig
-from dharma_control.core.scan import ScanState, ScanView
+from dharma_control.core.scan import NO_POINTS, ScanState, ScanView
+from dharma_control.core.static import arc_scale, floors, slowed, split, static_size
 from dharma_utils.robot import Footprint, RobotProfile
 from dharma_utils.safety import (
     TURN_MARGIN_M,
@@ -72,7 +73,9 @@ class ProtectiveField:
         config = self._floored(config)
         straight = config.arc_extension == 'straight'
         self.arc = ArcCheck(self.footprint, self.limits, config.lateral_margin, straight=straight)
-        self._config = config  # after the arc: a command never sees a width the arc lacks
+        lateral = static_size(config.static_lateral_margin, config.lateral_margin)
+        self.static_arc = ArcCheck(self.footprint, self.limits, lateral, straight=straight)
+        self._config = config  # after the arcs: a command never sees a width the arc lacks
 
     def settings(self) -> dict:
         """Return the sizes the field uses now (field view, the app's field settings)."""
@@ -80,8 +83,9 @@ class ProtectiveField:
         names = ('margin', 'remote_margin', 'lateral_margin', 'yaw_margin')
         sizes = {n: round(float(getattr(cfg, n)), 3) for n in names}
         out = {**sizes, 'in_remote': cfg.in_remote}
-        if self.raised:  # sizes below a floor: [given, used] each (the app's field_size)
-            out['raised'] = {n: [round(float(g), 3), u] for n, (g, u) in self.raised.items()}
+        raised = {n: gu for n, gu in self.raised.items() if n in names}  # the app's sizes only
+        if raised:  # sizes below a floor: [given, used] each (the app's field_size)
+            out['raised'] = {n: [round(float(g), 3), u] for n, (g, u) in raised.items()}
         return out
 
     def limit(self, cmd: Command, view: ScanView, remote: bool) -> FieldResult:
@@ -105,37 +109,46 @@ class ProtectiveField:
         """Return limit() without the known-free rule."""
         if view.state is not ScanState.OK:
             return self._degraded(cmd, view, remote)
-        clearance = self.clearance(cmd, view.points)
+        moving, static = split(view, self.config)
+        clearance = self.clearance(cmd, moving, static)
         if remote and not self.config.in_remote:
             return FieldResult(cmd, FieldState.OFF, clearance)
         margin = self.config.remote_margin if remote else self.config.margin
-        out = self.apply(cmd, view.points, margin, self.creep_speed(remote))
+        out = self.apply(cmd, moving, margin, self.creep_speed(remote), static)
         return FieldResult(out, _state(cmd, out), clearance, speed_ratio(cmd, out))
 
     def creep_speed(self, remote: bool) -> float:
         """Return the speed (m/s) below which the person allowance shrinks (0: never, AUTO)."""
         return self.config.remote_creep_speed if remote else 0.0
 
-    def clearance(self, cmd: Command, points: np.ndarray) -> float:
+    def clearance(self, cmd: Command, points: np.ndarray, static=NO_POINTS) -> float:
         """Free distance (m) of the footprint along the commanded translation (inf: none)."""
         speed = cmd.speed
         if speed <= EPS:
             return math.inf
         ux, uy = cmd.vx / speed, cmd.vy / speed
-        return swept_clearance(self.footprint, ux, uy, points, self.config.lateral_margin)
+        free = swept_clearance(self.footprint, ux, uy, points, self.config.lateral_margin)
+        if len(static):
+            lateral = self.static_arc.lateral_margin
+            free = min(free, swept_clearance(self.footprint, ux, uy, static, lateral))
+        return free
 
-    def apply(
-        self, cmd: Command, points: np.ndarray, margin: float, creep: float = 0.0
-    ) -> Command:
+    def apply(self, cmd: Command, points, margin: float, creep=0.0, static=NO_POINTS) -> Command:
         """Limit translation, rotation and their combination for obstacle points (robot frame)."""
-        vx, vy = self._translation(cmd, points, margin, creep)
+        # points: moving obstacles (all without field.static_enabled); static: the static ones,
+        # passed closer (dharma_control.core.static)
+        cmd = slowed(cmd, static, self.footprint, self.config)
+        gap = static_size(self.config.static_margin, margin)  # static: no person allowance
+        vx, vy = self._translation(cmd, points, margin, creep, static, gap)
         steering = self._steering(cmd)
         # a steering command's turn is checked along its arc below, not as a turn in place
-        out = Command(vx, vy, cmd.wz if steering else self._rotation(cmd.wz, points))
+        turning = np.vstack((points, static)) if len(static) else points
+        out = Command(vx, vy, cmd.wz if steering else self._rotation(cmd.wz, turning))
         lim = self.limits
         person = self.config.human_speed * (lim.reaction_time + self.arc.braking_time(out))
         person *= person_share(out.speed, creep)
-        scale = self.arc.scale(out, points, margin + person, self.config.yaw_margin)
+        arcs, yaw = (self.arc, self.static_arc), self.config.yaw_margin
+        scale = arc_scale(arcs, out, points, margin + person, static, gap, yaw)
         if scale >= 1.0:
             return out
         if steering and vx == cmd.vx and vy == cmd.vy:
@@ -154,20 +167,20 @@ class ProtectiveField:
     def _floored(self, config: FieldConfig) -> FieldConfig:
         """Return config with sizes raised to field.min_gap and min_yaw_gap (raised: changed)."""
         gap, lim = config.min_gap, self.limits
-        self.raised, floors = {}, {}
+        self.raised, floor = {}, floors(config)
         if gap > 0.0:
             creep = config.remote_creep_speed
             stop = protective_distance(
                 config.min_speed, lim.max_decel, lim.reaction_time, config.human_speed, creep
             )
-            floors = {
-                'margin': gap,
-                'remote_margin': max(0.0, gap - stop),  # the REMOTE stop gap is this plus stop
-                'lateral_margin': gap,
-            }
+            floor.update(
+                margin=gap,
+                remote_margin=max(0.0, gap - stop),  # the REMOTE stop gap is this plus stop
+                lateral_margin=gap,
+            )
         if config.min_yaw_gap > 0.0:
-            floors['yaw_margin'] = config.min_yaw_gap
-        low = {n: f for n, f in floors.items() if getattr(config, n) < f - 1e-9}
+            floor['yaw_margin'] = config.min_yaw_gap
+        low = {n: f for n, f in floor.items() if getattr(config, n) < f - 1e-9}
         self.raised = {n: (getattr(config, n), round(f, 3)) for n, f in low.items()}
         return replace(config, **low)
 
@@ -184,7 +197,9 @@ class ProtectiveField:
             return cmd
         return cmd.scaled(speed / fastest)
 
-    def _translation(self, cmd: Command, points: np.ndarray, margin: float, creep: float) -> tuple:
+    def _translation(
+        self, cmd: Command, points, margin: float, creep: float, static=NO_POINTS, gap=0.0
+    ) -> tuple:
         speed = cmd.speed
         if speed <= EPS:
             return cmd.vx, cmd.vy
@@ -192,6 +207,10 @@ class ProtectiveField:
         lim = self.limits
         human = self.config.human_speed
         allowed = separation_speed(room, lim.max_decel, lim.reaction_time, human, creep)
+        if len(static):  # a static obstacle: the robot's own stop, no person walking in
+            room = self.clearance(cmd, NO_POINTS, static) - gap
+            free = separation_speed(room, lim.max_decel, lim.reaction_time, 0.0, creep)
+            allowed = min(allowed, free)
         if allowed >= speed:
             return cmd.vx, cmd.vy
         if allowed < self.config.min_speed:
@@ -218,15 +237,16 @@ class ProtectiveField:
         if not remote:
             if state is FieldState.STALE or sees_nothing(view):
                 return FieldResult(ZERO, state, 0.0, 0.0)
-            out = self.apply(cmd, view.points, self.config.margin)
+            moving, static = split(view, self.config)
+            out = self.apply(cmd, moving, self.config.margin, static=static)
             if enters(self.footprint, self.limits, out, view, self.turn_margin):
                 out = ZERO  # a slower command would still creep into the sector
             return FieldResult(out, state, 0.0, speed_ratio(cmd, out))
         out = self.capped(cmd, self.config.remote_degraded_speed)
         if self.config.in_remote:
             if state is FieldState.BLIND:
-                creep = self.creep_speed(True)
-                out = self.apply(out, view.points, self.config.remote_margin, creep)
+                creep, (moving, static) = self.creep_speed(True), split(view, self.config)
+                out = self.apply(out, moving, self.config.remote_margin, creep, static)
             if self.config.remote_unseen_hold:  # S9: no data counts as an obstacle at the body
                 if _toward_unseen(out, view):
                     out = Command(0.0, 0.0, out.wz)

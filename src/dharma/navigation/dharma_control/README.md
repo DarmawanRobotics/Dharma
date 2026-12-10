@@ -226,6 +226,59 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   app (`field_size`), is raised to the floor and logged at WARN; `settings` of the field view
   shows the sizes in use and, while one is raised, `raised` (`{name: [given, used]}`). Set it to the LiDAR self-filter band plus 1-2 cm, so no gap of the field is
   hidden in the band.
+- <a id="static-obstacles"></a>**Static and moving obstacles** (`field.static_enabled`, default
+  false: off, every obstacle is moving as before). Perception publishes
+  `perception/safety_moving` with every safety scan: the same header and sectors, each range the
+  nearest obstacle that is not known to be static (BLOCKED copied), so never nearer than the
+  scan. A sector whose scan range is nearer has a static obstacle there, and, nearer than
+  `range_max`, a moving one at the moving range behind it. The mux uses it only with the very
+  scan it belongs to: the same stamp, frame and sectors, received within
+  `field.scan_timeout_sec`, no sector nearer than the scan, the same blocked sectors. Missing,
+  late, of another scan or broken, every obstacle counts as moving, exactly as with the feature
+  off (a broken one is logged; `control_mux: static obstacles` on `diagnostics` is WARN while no
+  scan was split within a second, OK while they are). Between a scan and its `safety_moving`
+  (both sent at once) a command may meet the scan alone: then the field is today's for it.
+  - **Moving obstacles keep every rule**: the person allowance of `field.human_speed`, `margin`
+    / `remote_margin`, `lateral_margin`, `min_gap`, the stop zone, the known-free rule, the
+    turn room, and the follower's guard and emergency cone (dharma_navigation) as before.
+  - **Static obstacles are passed closer**: no person allowance (the separation is the robot's
+    own stop: `reaction_time` and `max_decel`), `field.static_margin` instead of the mode's gap
+    ahead and `field.static_lateral_margin` instead of `lateral_margin` beside the swept path,
+    in the translation and along the arc of a curved command (with `arc_extension: straight` a
+    cut curve fits both kinds). Each is at most the moving size and negative (the default)
+    means the moving size. `field.static_min_gap` floors both (negative: `field.min_gap`); a
+    smaller size is raised and logged like `min_gap`'s. A turn in place keeps its room for
+    static obstacles too: `robot.limits.turn_drift`, `turn_front_clearance` and `yaw_margin`
+    are the body's own motion and the self-filter band, not a person.
+  - **Speed cap near static obstacles**: a "static" obstacle can be a person standing still
+    (a child) who suddenly moves. While the nearest static point is within
+    `field.static_slow_distance` (0.5 m) of the body or one of its `robot.body.boxes` parts, the
+    translation is capped at `field.static_slow_speed` (0.3 m/s; the whole command is scaled,
+    the curve kept; a turn in place is not capped). The cap ends as soon as no static point is
+    that close. At 0.3 m/s the robot stops within `0.3 * reaction_time + 0.09 / (2 max_decel)`
+    (0.24 m on the Lynx S10 Pro) of a standing person who starts to walk, before the person
+    allowance of a moving obstacle applies to them.
+  - **Keep the static sizes beyond the LiDAR self-filter band** (`lidar_sector_node`
+    `filter.self_margin`, `self_margin_side`) by 1 cm, as `margin` and `lateral_margin`: an
+    obstacle inside the band is filtered out as the robot itself, so a static wall the field
+    lets come closer than the band disappears from the scan (dharma_bringup's profile check
+    reports such a static size while `field.static_enabled` is on). On the Lynx S10 Pro
+    (bands 0.05 m) that is 0.06 m for both. The gain is mostly the person allowance: the field
+    lets the robot on until 0.07 m before a static wall ahead of its guard (0.35 m for a moving
+    one) in AUTO, 0.06 m in REMOTE (0.115 m), and a 0.3 m/s, 0.15 rad/s curve along static walls
+    fits a 0.72 m aisle (0.80 m); beside the body it is 1 cm (0.585 m instead of 0.605 m
+    straight on). A narrower band (perception) lets the static sizes go narrower with it.
+  - **What else stops or slows the robot next to a static obstacle**: the speed cap above; the
+    turn room; the known-free rule (`known_free.unseen_speed` where space is not known free,
+    e.g. the slab beside the S10 no head sees); `field.min_speed`; in AUTO the follower's
+    guard (`path_follower_node` `safety.*`, which knows no static obstacles yet), its path
+    shift, and `obstacle_avoidance_node`'s emergency cone on `perception/sector_scan`: anything
+    within `shared.emergency_distance` of the leading edge inside `shared.emergency_cone_deg`
+    raises EMERGENCY (held, then the retreat backs off), static or not. A point beside the body
+    never lies in that cone while `sin(cone / 2) * (edge + emergency_distance)` stays within the
+    half width (0.229 m against 0.23 m on the S10 with 40° and 0.25 m: a static wall in a tight
+    gap beside the body does not raise EMERGENCY; a cone of 42° or more would let its 1° sectors
+    see such a wall).
 - <a id="field-view"></a>**Field view.** `control/field_view` (`std_msgs/String`, one JSON
   object) shows the field to an operator: the mux builds it at 2 Hz only while someone
   subscribes (dharma_bridge for the app), from the newest gated command (or a standing robot
@@ -241,7 +294,12 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   distances, or, standing, the footprint grown by them all around with rounded corners.
   `points` are the safety scan's obstacle points `[x, y, level]`: level 2 inside the stop
   zone, 1 inside the limited zone, 0 elsewhere; while turning, the points in the ring the body
-  sweeps are at least 1. `blind` lists the centres (rad) of the sectors without data and
+  sweeps are at least 1. With `field.static_enabled` and a fresh `perception/safety_moving`
+  used for the view, `static` is a list of booleans parallel to `points` (same length and
+  order; true: a static obstacle, its level against the static sizes without the person
+  allowance, so a static point beside the lane can be level 0 inside `stop_zone`); without
+  them the key is left out. `points` then also holds the moving obstacles behind static ones
+  (further out in the same sector). `blind` lists the centres (rad) of the sectors without data and
   `sector` their width. `state` is the field word of `control/status` (`off`, `clear`,
   `limited`, `stop`, `stale`, `blind`); while it is `off` or `stale` the zones are empty and
   every point is level 0. Turns and curved commands are checked by the field as a whole (the
@@ -278,6 +336,7 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
 | `diagnostics`                                   | `diagnostic_msgs/DiagnosticArray`          | out, 1 Hz: `control_mux: cmd_vel publishers`, ERROR with the count when another node publishes on `cmd_vel`       |
 | `control/remote/<source>/cmd_vel`               | `geometry_msgs/Twist`                      | in: one per `remote_sources` entry (REMOTE)                                                                       |
 | `perception/safety_scan`                        | `dharma_interfaces/SectorScan`             | in: 360° scan in the base frame; best effort, queue of one (`SENSOR_LATEST`): the newest scan counts              |
+| `perception/safety_moving`                      | `dharma_interfaces/SectorScan`             | in, with `field.static_enabled`: the safety scan without known static obstacles ([Static](#static-obstacles))     |
 | `control/estop_request`                         | `std_msgs/String`                          | in: engage with a reason                                                                                          |
 | `control/hw_estop`                              | `std_msgs/Bool`                            | in: hardware e-stop state, true = pressed                                                                         |
 | `health/status`                                 | `dharma_interfaces/HealthStatus`           | in, with `use_health_limit`                                                                                       |
@@ -316,6 +375,10 @@ lists them too (`console.py`, entry point `dharma.console`).
 | `field.min_gap`                                                                      | 0 m (off)               | floor of `margin`, the REMOTE stop gap and `lateral_margin`; smaller sizes, from the app too, are raised with a warning                                                                                       |
 | `field.min_yaw_gap`                                                                  | 0 rad (off)             | floor of `yaw_margin`; a smaller one, from the app too, is raised with a warning                                                                                                                              |
 | `field.unseen_in_remote`                                                             | true                    | with `known_free.enabled` and `field.in_remote`, REMOTE keeps the known-free rule too                                                                                                                         |
+| `field.static_enabled`                                                               | false                   | `perception/safety_moving` splits the obstacles: static ones get the static sizes and no person allowance ([Static and moving obstacles](#static-obstacles))                                                  |
+| `field.static_margin`, `field.static_lateral_margin`                                 | -1, -1 m (moving sizes) | gap kept to a static obstacle ahead and extra width of the swept path at one; at most the moving sizes, negative: them; changeable while running                                                            |
+| `field.static_min_gap`                                                               | -1 m (`min_gap`)        | floor of the static sizes; smaller ones are raised with a warning                                                                                                                                             |
+| `field.static_slow_distance`, `field.static_slow_speed`                              | 0.5 m, 0.3 m/s          | while a static obstacle is within the distance of the body, the translation is capped at the speed (a person standing still may move; 0 m: no cap)                                                           |
 | `known_free.enabled`                                                                 | false                   | limit every command to space observed now or seen free lately (`perception/safety_unseen`)                                                                                                                    |
 | `known_free.unseen_speed`                                                            | 0.3 m/s                 | fastest translation whose braking sweep enters unseen space (ISO 3691-4 4.8.2.1 e) i): at most 0.3)                                                                                                           |
 | `known_free.turn_margin`, `known_free.margin`                                        | 0.04 m, 0 m             | how far a turn may swing the body into unseen space; gap kept to it besides the phantom person allowance                                                                                                      |

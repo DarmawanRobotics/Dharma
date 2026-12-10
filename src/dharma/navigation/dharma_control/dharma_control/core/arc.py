@@ -84,16 +84,7 @@ class ArcCheck:
         """Return scale, lowered by bisection until the scaled command itself fits."""
         # straight on, the gap of the slower command starts at an earlier heading than the one
         # checked above, so the closed form can leave that gap touching: check the result
-        if self.fits(cmd.scaled(scale), points, margin, yaw_margin):
-            return scale
-        low, high = 0.0, scale
-        for _ in range(SETTLE_STEPS):
-            middle = 0.5 * (low + high)
-            if self.fits(cmd.scaled(middle), points, margin, yaw_margin):
-                low = middle
-            else:
-                high = middle
-        return low
+        return settled(lambda c: self.fits(c, points, margin, yaw_margin), cmd, scale)
 
     def poses(self, cmd: Command, us: np.ndarray, u_stop: float) -> np.ndarray:
         """Return (K, 3) checked poses: the arc, beyond u_stop straight on when straight."""
@@ -139,6 +130,20 @@ class ArcCheck:
             return p
         radius = self.footprint.reach_radius + self.lateral_margin + reach
         return p[np.hypot(p[:, 0], p[:, 1]) <= radius]
+
+
+def settled(fits, cmd: Command, scale: float) -> float:
+    """Return scale, lowered by bisection until fits(cmd scaled by it) (1/64 of it; 0: none)."""
+    if fits(cmd.scaled(scale)):
+        return scale
+    low, high = 0.0, scale
+    for _ in range(SETTLE_STEPS):
+        middle = 0.5 * (low + high)
+        if fits(cmd.scaled(middle)):
+            low = middle
+        else:
+            high = middle
+    return low
 
 
 def _box_hits(box: Footprint, lateral_margin, allowance, points, poses, start=None) -> np.ndarray:
