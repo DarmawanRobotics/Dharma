@@ -22,6 +22,7 @@ from dharma_perception.inputs import (
     InputError,
 )
 from dharma_perception.utils.conversions import sector_scan
+from dharma_perception.utils.floor_height import FloorHeight
 from dharma_perception.utils.heads import HeadMounts
 from dharma_perception.utils.leveling import TiltSource
 from dharma_perception.utils.markers import scan_markers
@@ -73,6 +74,7 @@ class LidarSectorNode(DharmaNode):
         self.depth = DepthFilter(self.config, self.robot) if self.config.depth.enabled else None
         self._depth_last = None  # (newest DepthCloud, monotonic time its cloud arrived)
         self._floor_logged = -FLOOR_LOG_SEC
+        self.floor_height = FloorHeight(self, self.config.filter, self.robot.base_height)
         if self.depth is not None:
             self.tf.static(self.base, self.config.depth.frame)
             self.create_subscription(
@@ -234,7 +236,10 @@ class LidarSectorNode(DharmaNode):
             self.heads.update()
         level = self.leveling.at(stamp)  # odom -> base TF; without it the IMU (no odom pose)
         depth = self._depth_now()
-        frame = Frame(cloud.xyz, mount, stamp, level.tilt, level.pose, cloud.rays, cloud.planar)
+        frame = Frame(
+            cloud.xyz, mount, stamp, level.tilt, level.pose, cloud.rays, cloud.planar,
+            self.floor_height.now(),
+        )  # fmt: skip
         result = self.pipeline.process(frame, depth)
         if depth is not None and depth.reason and not result.blocked_reason:
             self.log.warning(

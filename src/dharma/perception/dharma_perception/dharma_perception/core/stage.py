@@ -35,6 +35,11 @@ class Frame:
     odom_base: Pose2D | None = None
     rays: Rays | None = None  # of a 2D scan: the sectors they miss are BLOCKED; None: all around
     planar: bool = False  # True: a 2D scanner, every point in the sensor's z = 0 plane
+    floor_height: float | None = None  # base_link above the floor now (m); None: base_height
+
+    def floor(self, robot: RobotProfile) -> float:
+        """Return base_link's height above the floor: the reported one, else the profile's."""
+        return robot.base_height if self.floor_height is None else self.floor_height
 
 
 @dataclass(frozen=True)
@@ -55,7 +60,7 @@ class Filtered:
 def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) -> Filtered:
     """Return the obstacle points of one cloud, or the reason it blocks the scans."""
     view = NearField.of_mount(
-        frame.sensor_to_base, robot.base_height, math.radians(config.memory.lower_fov_deg)
+        frame.sensor_to_base, frame.floor(robot), math.radians(config.memory.lower_fov_deg)
     )
     unusable = Filtered(Obstacles.empty(), frame.stamp, frame.odom_base, view)
     xyz = np.asarray(frame.xyz, dtype=float).reshape(-1, 3)
@@ -73,7 +78,7 @@ def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) ->
     if config.filter.level_source == 'tf' and frame.tilt is None:
         return replace(unusable, reason=NO_TILT)
     off = base[off_robot]  # on_robot: the self filter with the same footprint and bands
-    xy, height, keep, floor = band_points(off, robot.base_height, config.filter, frame.tilt)
+    xy, height, keep, floor = band_points(off, frame.floor(robot), config.filter, frame.tilt)
     obstacles = Obstacles(xy[keep], height[keep])
     if not config.visibility.enabled:
         return Filtered(obstacles, frame.stamp, frame.odom_base, view, floor=floor)
@@ -88,7 +93,7 @@ def _contact(config: PerceptionConfig, robot: RobotProfile, frame: Frame, on, fl
     if not config.visibility.band_contact:
         return np.empty((0, 2))
     band = on[band_mask(on, robot, config.filter.body_margin)]
-    xy, _, keep, _ = band_points(band, robot.base_height, config.filter, frame.tilt, floor)
+    xy, _, keep, _ = band_points(band, frame.floor(robot), config.filter, frame.tilt, floor)
     return xy[keep]
 
 
@@ -109,12 +114,12 @@ def _filter_scan(
     if config.filter.level_source == 'tf' and frame.tilt is None:
         return replace(unusable, reason=NO_TILT)
     tilt = np.eye(3) if frame.tilt is None else np.asarray(frame.tilt, dtype=float)
-    height = float((tilt @ frame.sensor_to_base[:3, 3])[2]) + robot.base_height
+    height = float((tilt @ frame.sensor_to_base[:3, 3])[2]) + frame.floor(robot)
     outside = _plane_outside(config, height)
     if outside:
         return replace(unusable, reason=f'LiDAR blind: {outside}')
     off = ~on_robot
-    xy, heights, keep = in_band(base[off], robot.base_height, config.filter, frame.tilt)
+    xy, heights, keep = in_band(base[off], frame.floor(robot), config.filter, frame.tilt)
     lost = np.zeros(len(rays.angles), dtype=bool)
     hits = np.flatnonzero(rays.hit)
     lost[hits[on_robot]] = True  # a return on the body: the space behind it is not seen

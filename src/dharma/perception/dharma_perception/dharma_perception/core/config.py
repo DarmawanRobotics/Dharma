@@ -149,6 +149,21 @@ class FilterConfig:
     near_height_min: float = param(
         0.10, min=-1.0, max=3.0, unit='m', live=False, doc='band bottom on the fitted floor (near)'
     )
+    # A robot that stands at more than one height (the S10 reports it: 0.29 and 0.385 seen) has
+    # its floor that far below base_link, not robot.base_height below. robot.body boxes stay at
+    # robot.base_height (they move with the body).
+    floor_height_topic: str = param(
+        '', live=False, doc='std_msgs/Float32, base_link above the floor (m); empty: base_height'
+    )
+    floor_height_timeout: float = param(
+        1.0, min=0.05, max=10.0, unit='s', live=False, doc='older: robot.base_height again'
+    )
+    floor_height_min: float = param(
+        0.10, min=0.0, max=3.0, unit='m', live=False, doc='a lower reported height is not used'
+    )
+    floor_height_max: float = param(
+        0.80, min=0.0, max=3.0, unit='m', live=False, doc='a higher reported height is not used'
+    )
     drop_adhesion_noise: bool = param(True, live=False, doc='Livox tag bits 0-1 (glue points)')
     drop_particle_noise: bool = param(True, live=False, doc='Livox tag bits 2-3 (rain, dust)')
     drop_other_noise: bool = param(False, live=False, doc='Livox tag bits 4-5 (other)')

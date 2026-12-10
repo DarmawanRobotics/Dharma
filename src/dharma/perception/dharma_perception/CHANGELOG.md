@@ -7,6 +7,11 @@ follow [SemVer](https://semver.org).
 
 ### Added
 
+- `filter.floor_height_topic` (off by default): the floor of lidar_sector_node follows a reported
+  height of base_link above the floor (`std_msgs/Float32`, e.g. the S10 driver's `height`), for a
+  robot that stands at more than one height. Without a fresh height in `floor_height_min`-
+  `floor_height_max`: `robot.base_height` again, warned. The `robot.body` boxes stay at
+  `base_height`.
 - Visibility model of lidar_sector_node (`visibility.*`, off by default: no change for a robot
   that does not enable it). The sensor heads behind the input topic (`visibility.heads`, TF
   frames) share a field of view (elevation, azimuth, `range_min`, the beam origin
