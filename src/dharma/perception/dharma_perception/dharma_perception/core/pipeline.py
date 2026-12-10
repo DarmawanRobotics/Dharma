@@ -7,6 +7,7 @@ import math
 
 import numpy as np
 
+from dharma_perception.core.cluster import dense
 from dharma_perception.core.config import PerceptionConfig
 from dharma_perception.core.depth import DepthCloud
 from dharma_perception.core.filtering import Obstacles
@@ -87,6 +88,10 @@ class SectorPipeline:
         if d.enabled and d.required and (depth is None or depth.reason):
             return self.blocked(f'depth camera: {"no cloud" if depth is None else depth.reason}')
         obstacles = cloud.obstacles
+        c = self.config.cluster  # a few points alone: noise, kept by the grid if not dropped here
+        keep = dense(obstacles.xy, c.cell, c.min_points, c.reach)
+        if not keep.all():
+            obstacles = Obstacles(obstacles.xy[keep], obstacles.height[keep])
         polar = polar_of(obstacles.xy)  # once for both layouts
         front = kth_ranges(self.front, obstacles.xy, self.config.front.k, polar)
         safety, confirmed, located = self._safety(obstacles, polar)

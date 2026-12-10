@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from dharma_perception.core.cluster import ClusterConfig
 from dharma_perception.core.config_depth import DepthConfig, PreviewConfig
 from dharma_perception.core.config_moving import MovingConfig
 from dharma_perception.core.config_side_camera import SideCameraConfig
@@ -103,8 +104,7 @@ class FilterConfig:
     self_margin: float = param(
         0.05, min=0.0, max=1.0, unit='m', live=False, doc='footprint grown by this is the robot'
     )
-    # Per edge (negative: self_margin): a wide band ahead for a LiDAR guard would hide beside the
-    # body what a sideways motion runs into. robot.body boxes mask such parts without a band.
+    # Per edge (negative: self_margin); robot.body boxes mask a LiDAR guard without a wide band.
     self_margin_side: float = param(
         -1.0, min=-1.0, max=1.0, unit='m', live=False, doc='band beside the body (<0: self_margin)'
     )
@@ -154,9 +154,8 @@ class FilterConfig:
     near_height_min: float = param(
         0.10, min=-1.0, max=3.0, unit='m', live=False, doc='band bottom on the fitted floor (near)'
     )
-    # A robot that stands at more than one height (the S10 reports it: 0.29 and 0.385 seen) has
-    # its floor that far below base_link, not robot.base_height below. robot.body boxes stay at
-    # robot.base_height (they move with the body).
+    # A robot standing at more than one height (S10: 0.29 and 0.385) has its floor that far below
+    # base_link; robot.body boxes stay at robot.base_height (they move with the body).
     floor_height_topic: str = param(
         '', live=False, doc='std_msgs/Float32, base_link above the floor (m); empty: base_height'
     )
@@ -266,6 +265,7 @@ class PerceptionConfig:
     depth: DepthConfig = nested(DepthConfig)
     visibility: VisibilityConfig = nested(VisibilityConfig)
     moving: MovingConfig = nested(MovingConfig)
+    cluster: ClusterConfig = nested(ClusterConfig)
     side_camera: SideCameraConfig = nested(SideCameraConfig)
     preview: PreviewConfig = nested(PreviewConfig)
     publish_markers: bool = param(True, live=False, doc='perception/obstacles for RViz')
