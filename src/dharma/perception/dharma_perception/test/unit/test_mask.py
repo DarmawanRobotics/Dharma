@@ -8,7 +8,7 @@ import numpy as np
 from two_heads import FRONT, HEADS, REAR
 
 from dharma_perception import visibility_mask
-from dharma_perception.core.mask import build_mask, owner
+from dharma_perception.core.mask import build_mask, owner, small_regions
 from dharma_perception.core.visibility import Head, Mask
 
 HEAD_ARGS = [
@@ -71,4 +71,23 @@ def test_the_command_writes_one_mask_per_head(tmp_path, capsys):
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [line['head'] for line in lines] == ['front', 'rear']
     mask = Mask.load(str(tmp_path / 'front.npz'))
-    assert mask.open.shape == (90, 180) and not mask.open.all()
+    assert mask.open.shape == (45, 180) and not mask.open.all()
+    assert all('speckle_opened' in line for line in lines)
+
+
+def test_a_lone_closed_bin_is_noise_and_a_patch_is_a_body_part():
+    closed = np.zeros((20, 30), dtype=bool)
+    closed[5, 7] = True  # alone
+    closed[10:13, 28:30] = closed[10:13, 0] = True  # 9 bins across the azimuth wrap
+    speckle = small_regions(closed, 6)
+    assert speckle[5, 7] and int(speckle.sum()) == 1
+
+
+def test_one_empty_bin_in_an_open_field_stays_open():
+    clouds = [floor(blocked_left=False)] * 3
+    never = lambda xyz: np.zeros(len(xyz), dtype=bool)  # noqa: E731
+    holed = [c[~((np.abs(c[:, 0] - 1.2) < 0.03) & (np.abs(c[:, 1]) < 0.03))] for c in clouds]
+    mask, stats = build_mask(holed, heads(), 0, never)
+    front = Head.of_mount(FRONT, HEADS, mask)
+    assert front.in_view(np.array([[1.2, 0.0, -0.29]])).tolist() == [True]
+    assert stats['speckle_opened'] >= 1

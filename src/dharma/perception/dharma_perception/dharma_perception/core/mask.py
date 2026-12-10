@@ -26,9 +26,10 @@ def build_mask(
     heads: list[Head],
     index: int,
     on_robot: Callable[[np.ndarray], np.ndarray],
-    steps_deg: tuple[float, float] = (1.0, 2.0),
-    min_fraction: float = 0.5,
+    steps_deg: tuple[float, float] = (2.0, 2.0),
+    min_fraction: float = 0.2,
     sky_deg: float = 5.0,
+    min_region: int = 6,
 ) -> tuple[Mask, dict]:
     """Return head index's mask: a bin is open when it returns off the robot in enough clouds."""
     head = heads[index]
@@ -58,6 +59,10 @@ def build_mask(
     up = (local.reshape(-1, 3) @ head.rotation.T)[:, 2].reshape(rows, cols)
     sky = (hits == 0) & (up > math.sin(math.radians(sky_deg)))
     open_ |= sky
+    # a body part blocks a connected patch of directions; a lone closed bin is sampling noise
+    # (rings about as far apart as the bins, dark or grazing floor returns): it is opened
+    speckle = small_regions(~open_, min_region)
+    open_ |= speckle
     mask = Mask(open_, el0, el_step, -math.pi, az_step)
     down = up < -0.05
     stats = {
@@ -67,5 +72,30 @@ def build_mask(
             100.0 * float((~open_ & down).sum() / max(1, down.sum())), 1
         ),
         'sky_bins': int(sky.sum()),
+        'speckle_opened': int(speckle.sum()),
     }
     return mask, stats
+
+
+def small_regions(closed: np.ndarray, min_size: int) -> np.ndarray:
+    """Return the closed bins in 8-connected regions (azimuth wraps) of fewer than min_size."""
+    rows, cols = closed.shape
+    label = np.full(closed.shape, -1)
+    out = np.zeros(closed.shape, dtype=bool)
+    for start in zip(*np.nonzero(closed)):
+        if label[start] >= 0:
+            continue
+        label[start] = 0
+        region, stack = [start], [start]
+        while stack:
+            r, c = stack.pop()
+            for dr in (-1, 0, 1):
+                for dc in (-1, 0, 1):
+                    n = (r + dr, (c + dc) % cols)
+                    if 0 <= n[0] < rows and closed[n] and label[n] < 0:
+                        label[n] = 0
+                        region.append(n)
+                        stack.append(n)
+        if len(region) < min_size:
+            out[tuple(np.array(region).T)] = True
+    return out

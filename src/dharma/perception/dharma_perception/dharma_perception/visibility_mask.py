@@ -80,8 +80,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument('--margin', type=float, default=0.02, help='footprint margin (m)')
     p.add_argument('--base-height', type=float, required=True, help='m above the floor')
     p.add_argument('--boxes', nargs='*', type=float, default=[], help='robot.body.boxes')
-    p.add_argument('--steps', nargs=2, type=float, default=[1.0, 2.0], help='el az bin (deg)')
-    p.add_argument('--min-fraction', type=float, default=0.5, help='of clouds a bin returns in')
+    p.add_argument('--steps', nargs=2, type=float, default=[2.0, 2.0], help='el az bin (deg)')
+    p.add_argument('--min-fraction', type=float, default=0.2, help='of clouds a bin returns in')
+    p.add_argument('--min-region', type=int, default=6, help='fewer closed bins together: open')
     p.add_argument('--sky-deg', type=float, default=5.0, help='upward bins without a return')
     p.add_argument('--out', required=True, help='folder for <name>.npz per head')
     return p
@@ -116,8 +117,9 @@ def main(argv=None) -> int:
     os.makedirs(a.out, exist_ok=True)
     for index, head in enumerate(a.head):
         mask, stats = build_mask(
-            clouds, heads, index, on_robot, tuple(a.steps), a.min_fraction, a.sky_deg
-        )
+            clouds, heads, index, on_robot, tuple(a.steps), a.min_fraction, a.sky_deg,
+            a.min_region,
+        )  # fmt: skip
         path = os.path.join(a.out, f'{head[0]}.npz')
         mask.save(path, head=np.array(head[0]), clouds=np.array(len(clouds)))
         print(json.dumps({'head': head[0], 'file': path, **stats}))
