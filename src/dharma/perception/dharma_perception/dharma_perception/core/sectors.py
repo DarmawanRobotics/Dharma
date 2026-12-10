@@ -49,20 +49,32 @@ class SectorLayout:
         """Ranges of a blind scan (every sector BLOCKED)."""
         return np.full(self.num_sectors, BLOCKED, dtype=np.float32)
 
-    def locate(self, xy: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def locate(
+        self, xy: np.ndarray, polar: tuple[np.ndarray, np.ndarray] | None = None
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Return (input rows, sector index, range) of the points inside sectors and limits."""
-        xy = np.asarray(xy, dtype=float).reshape(-1, 2)
-        r = np.hypot(xy[:, 0], xy[:, 1])
+        r, bearing = polar_of(xy) if polar is None else polar
         # counter-clockwise from angle_min in [0, 2 pi): any angle_min, any fov up to 360 deg
-        rel = np.mod(np.arctan2(xy[:, 1], xy[:, 0]) - self.angle_min, FULL_CIRCLE)
+        rel = np.mod(bearing - self.angle_min, FULL_CIRCLE)
         valid = (rel >= 0.0) & (rel < self.fov) & (r >= self.range_min) & (r <= self.range_max)
         idx = np.minimum((rel[valid] / self.increment).astype(np.int64), self.num_sectors - 1)
         return np.flatnonzero(valid), idx, r[valid]
 
 
-def kth_ranges(layout: SectorLayout, xy: np.ndarray, k: int = 1) -> np.ndarray:
+def polar_of(xy: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Return the range and bearing of (N, 2) points: one computation for several layouts."""
+    xy = np.asarray(xy, dtype=float).reshape(-1, 2)
+    return np.hypot(xy[:, 0], xy[:, 1]), np.arctan2(xy[:, 1], xy[:, 0])
+
+
+def kth_ranges(
+    layout: SectorLayout,
+    xy: np.ndarray,
+    k: int = 1,
+    polar: tuple[np.ndarray, np.ndarray] | None = None,
+) -> np.ndarray:
     """Return the k-th nearest range per sector; range_max with fewer than k points."""
-    _, idx, r = layout.locate(xy)
+    _, idx, r = layout.locate(xy, polar)
     return kth_ranges_located(layout, idx, r, k)
 
 

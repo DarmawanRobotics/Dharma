@@ -88,7 +88,7 @@ def test_there_is_no_merge_of_several_clouds():
 class TwoPassPipeline(SectorPipeline):
     """The pipeline before the single locate and self mask: the reference of the dense test."""
 
-    def _safety(self, obstacles: Obstacles):
+    def _safety(self, obstacles: Obstacles, polar=None):
         k = self.config.safety.k
         rows, idx, _ = self.safety.locate(obstacles.xy)
         counts = np.bincount(idx, minlength=self.safety.num_sectors)

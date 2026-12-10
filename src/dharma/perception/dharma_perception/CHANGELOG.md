@@ -93,6 +93,22 @@ follow [SemVer](https://semver.org).
   x86 PC (Core Ultra 9 285K) the S10's cloud is read in 1.8 instead of 4.1 ms and a
   98,000-point cloud takes 18 instead of 22 ms in the pipeline (default parameters).
 
+- lidar_sector_node with the visibility model, the floor fit and the body boxes costs about what
+  it did without them (S10 Pro, RK3588: 85 % of its core and `safety_scan` at 5.6 to 6.2 Hz
+  since they came, 43 to 50 % and 10 Hz before). On an x86 PC the S10's cloud (91k points, S10
+  profile) takes 7.7 instead of 20.3 ms in the pipeline (4.4 before the visibility model); the
+  scans are the same bit for bit except through the floor fit. The grid takes the obstacle points
+  per cell (one radix sort and a reduction per cell, no `np.minimum.at` per point); the unseen
+  samples on the robot are left out once, what no live head sees is cached per set of live
+  heads, and only those within the grid's reach are looked up in it; the blind check counts its
+  quarters by the signs of x and y (no arctan2, no copy of the cloud); the front and safety scans
+  share one range and bearing per obstacle point; a cloud already in base_link is not
+  transformed; the band offsets above the fitted floor need no gathers.
+- The floor fit (`filter.floor_fit`, `depth.floor_fit`) fits every n-th of more than 8192
+  candidates, counted as all of them for its 100-point minimum: on the S10's clouds the plane
+  moves at most 2 mm within 1.5 m (floor noise 10 mm), and about 20 of 52,000 obstacle points a
+  cloud, at the band's bottom, come or go.
+
 ### Fixed
 
 - lidar_sector_node blocked every sector ("no roll/pitch of the base") for about half a second

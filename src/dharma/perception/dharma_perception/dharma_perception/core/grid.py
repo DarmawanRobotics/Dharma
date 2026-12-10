@@ -96,6 +96,14 @@ class VisibilityGrid:
         out[inside] = stamp - self.seen_at[idx[inside, 1], idx[inside, 0]] <= within
         return out
 
+    def reach(self, odom_base: Pose2D) -> float:
+        """Return the distance from the robot beyond which no point lies on the grid (m)."""
+        if self.origin is None:
+            return 0.0
+        edge = self.n * self.resolution
+        corners = self.origin + np.array([[0.0, 0.0], [edge, 0.0], [0.0, edge], [edge, edge]])
+        return float(np.hypot(*(corners - [odom_base.x, odom_base.y]).T).max())
+
     def _advance(self, odom_base: Pose2D, stamp: float):
         """Add the travel since the last cloud, and its time when the robot moved."""
         if self._pose is not None and self._stamp is not None:
@@ -119,17 +127,30 @@ class VisibilityGrid:
         lo = np.zeros(len(base)) if heights is None else z  # unknown heights: floor to top
         odom = odom_base.apply(base)
         idx = np.floor((odom - self.origin) / self.resolution).astype(np.int64)
-        inside = np.all((idx >= 0) & (idx < self.n), axis=1)
-        order = np.argsort(np.einsum('ij,ij->i', base, base)[inside], kind='stable')
-        rows, cols = idx[inside][order, 1], idx[inside][order, 0]
-        odom, lo, z = odom[inside][order], lo[inside][order], z[inside][order]
-        fresh = ~np.isfinite(self.obstacle_at[rows, cols])
-        self.low[rows[fresh], cols[fresh]] = math.inf
-        self.high[rows[fresh], cols[fresh]] = -math.inf
-        np.minimum.at(self.low, (rows, cols), lo)
-        np.maximum.at(self.high, (rows, cols), z)
-        _, first = np.unique(rows * self.n + cols, return_index=True)  # nearest point per cell
-        self.point[rows[first], cols[first]] = odom[first]
+        col, row = idx[:, 0], idx[:, 1]
+        inside = np.flatnonzero((col >= 0) & (col < self.n) & (row >= 0) & (row < self.n))
+        if len(inside) == 0:
+            return
+        # Per cell, not per point (tens of thousands of wall points): one sort by cell, radix
+        # for up to 65536 cells, then a reduction per run of equal cells.
+        key = row[inside] * self.n + col[inside]
+        key = key.astype(np.uint16 if self.n * self.n <= 1 << 16 else np.int64)
+        by_cell = np.argsort(key, kind='stable')  # stable: by index within a cell
+        order, cell = inside[by_cell], key[by_cell].astype(np.int64)
+        starts = np.flatnonzero(np.r_[True, cell[1:] != cell[:-1]])
+        rows, cols = np.divmod(cell[starts], self.n)
+        near = base[order]
+        d = near[:, 0] * near[:, 0] + near[:, 1] * near[:, 1]
+        nearest = np.minimum.reduceat(d, starts)
+        run = np.repeat(np.arange(len(starts)), np.diff(np.r_[starts, len(cell)]))
+        hits = np.flatnonzero(d == nearest[run])  # the nearest; a tie: the first point given
+        first = hits[np.r_[True, run[hits][1:] != run[hits][:-1]]]
+        low = np.minimum.reduceat(lo[order], starts)
+        high = np.maximum.reduceat(z[order], starts)
+        kept = np.isfinite(self.obstacle_at[rows, cols])  # else a fresh band
+        self.low[rows, cols] = np.where(kept, np.minimum(self.low[rows, cols], low), low)
+        self.high[rows, cols] = np.where(kept, np.maximum(self.high[rows, cols], high), high)
+        self.point[rows, cols] = odom[order[first]]
         self.obstacle_at[rows, cols] = stamp
         self.obstacle_odo[rows, cols] = self.travelled
         self.obstacle_age[rows, cols] = self.moving

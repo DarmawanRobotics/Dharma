@@ -10,7 +10,7 @@ from dharma_perception.core.grid import HEIGHT_TOL, VisibilityGrid
 from dharma_perception.core.sectors import SectorLayout
 from dharma_perception.core.stage import Filtered
 from dharma_perception.core.timeline import Timeline
-from dharma_perception.core.unseen import unseen_ranges
+from dharma_perception.core.unseen import UnseenRays
 from dharma_perception.core.visibility import Head, Mask, VisibilityTable
 from dharma_utils.robot import RobotProfile
 
@@ -34,6 +34,8 @@ class Seeing:
         self.parts = robot.body.parts()[:, :4] + f.body_margin * np.array([-1.0, 1.0, -1.0, 1.0])
         self.live: tuple[bool, ...] = ()
         self.warnings: list[str] = []
+        self.rays = UnseenRays(layout, self.on_robot, v.resolution)  # the robot never moves
+        self._tables = 0  # tables built: what the rays cached as seen holds for one table
 
     @property
     def ready(self) -> bool:
@@ -45,6 +47,7 @@ class Seeing:
         v = self.config.visibility
         heads = [Head.of_mount(m, v, mask) for m, mask in zip(mounts, masks)]  # same length
         self.table = VisibilityTable(heads, self.robot, self.layout.range_max + v.resolution)
+        self._tables += 1
         self.warnings = self.table.warnings
 
     def on_robot(self, xy: np.ndarray) -> np.ndarray:
@@ -79,9 +82,10 @@ class Seeing:
             return table.visible(xy, live)
 
         odom = cloud.odom_base
+        recent, reach = None, 0.0
         if odom is None:  # leveled by the IMU: no pose, nothing is remembered
             self.clear()
-            remembered, known_free = np.empty((0, 2)), visible
+            remembered = np.empty((0, 2))
         else:
             last = self.timeline.stamp
             gap = v.memory_sec > 0.0 and last is not None and cloud.stamp - last > v.memory_sec
@@ -92,11 +96,13 @@ class Seeing:
             remembered = self.grid.remembered(odom)
             remembered = remembered[~self.robot.footprint.contains(remembered)]  # driven over
 
-            def known_free(xy):
-                return visible(xy) | self.grid.recent(xy, odom, stamp, v.seen_free_sec)
+            def recent(xy):
+                return self.grid.recent(xy, odom, stamp, v.seen_free_sec)
 
+            reach = self.grid.reach(odom)
+
+        # known free: a live head sees it now (cached per live heads), or saw it recently
+        key = (self._tables, live)
         k = self.config.safety.k
-        unseen = unseen_ranges(
-            self.layout, known_free, self.on_robot, v.resolution, cloud.contact, k
-        )
+        unseen = self.rays.ranges(visible, key, recent, reach, cloud.contact, k)
         return remembered, unseen

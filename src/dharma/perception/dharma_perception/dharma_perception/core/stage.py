@@ -59,17 +59,20 @@ def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) ->
     )
     unusable = Filtered(Obstacles.empty(), frame.stamp, frame.odom_base, view)
     xyz = np.asarray(frame.xyz, dtype=float).reshape(-1, 3)
-    base = transform_points(frame.sensor_to_base, xyz)
+    mount = np.asarray(frame.sensor_to_base, dtype=float)
+    # a cloud in base_link already (the S10's merged cloud): no transform of 98k points
+    base = xyz if np.array_equal(mount, np.eye(4)) else transform_points(mount, xyz)
     on_robot = robot_mask(base, robot, config.filter)
     if frame.planar:
         return _filter_scan(config, robot, frame, base, on_robot, unusable)
     b = config.blind
-    blind = check_blind(xyz[~on_robot], b.min_points, b.regions, b.min_region_points)
+    off_robot = ~on_robot
+    blind = check_blind(xyz, b.min_points, b.regions, b.min_region_points, off_robot)
     if blind.blind:
         return replace(unusable, reason=f'LiDAR blind: {blind.reason}')
     if config.filter.level_source == 'tf' and frame.tilt is None:
         return replace(unusable, reason=NO_TILT)
-    off = base[~on_robot]  # on_robot: the self filter with the same footprint and bands
+    off = base[off_robot]  # on_robot: the self filter with the same footprint and bands
     xy, height, keep, floor = band_points(off, robot.base_height, config.filter, frame.tilt)
     obstacles = Obstacles(xy[keep], height[keep])
     if not config.visibility.enabled:

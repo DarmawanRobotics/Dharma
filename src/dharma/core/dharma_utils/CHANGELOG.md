@@ -96,6 +96,9 @@ versions follow [SemVer](https://semver.org).
   times the rest of dharma_perception's `perception/cloud_preview`; dharma_sim's cloud is
   cheaper too. Jazzy checks only with `ROS_PYTHON_CHECK_FIELDS=1`.
 
+- `Body.contains` tests part by part only the points inside the box around every part (98k
+  points of the S10's cloud: 0.2 instead of 0.7 ms on a PC); the result is the same.
+
 ### Fixed
 
 - `ros.compat.declare_parameter`: an empty float array default (such as `robot.body.boxes`)

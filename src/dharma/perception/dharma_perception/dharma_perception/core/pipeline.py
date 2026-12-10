@@ -17,6 +17,7 @@ from dharma_perception.core.sectors import (
     SectorLayout,
     kth_ranges,
     kth_ranges_located,
+    polar_of,
 )
 from dharma_perception.core.seeing import Seeing
 from dharma_perception.core.stage import Filtered, Frame, filter_cloud
@@ -82,8 +83,9 @@ class SectorPipeline:
         if d.enabled and d.required and (depth is None or depth.reason):
             return self.blocked(f'depth camera: {"no cloud" if depth is None else depth.reason}')
         obstacles = cloud.obstacles
-        front = kth_ranges(self.front, obstacles.xy, self.config.front.k)
-        safety, confirmed = self._safety(obstacles)
+        polar = polar_of(obstacles.xy)  # once for both layouts
+        front = kth_ranges(self.front, obstacles.xy, self.config.front.k, polar)
+        safety, confirmed = self._safety(obstacles, polar)
         camera = np.empty(0, dtype=np.float32)
         if depth is not None and not depth.reason:
             seen = depth.obstacles.xy
@@ -111,10 +113,10 @@ class SectorPipeline:
         """Return the obstacle points of one cloud, or why it blocks the scans."""
         return filter_cloud(self.config, self.robot, frame)
 
-    def _safety(self, obstacles: Obstacles) -> tuple[np.ndarray, Obstacles]:
+    def _safety(self, obstacles: Obstacles, polar=None) -> tuple[np.ndarray, Obstacles]:
         """Return the safety ranges and the obstacle points in sectors confirmed by k points."""
         k = self.config.safety.k
-        rows, idx, r = self.safety.locate(obstacles.xy)
+        rows, idx, r = self.safety.locate(obstacles.xy, polar)
         counts = np.bincount(idx, minlength=self.safety.num_sectors)
         keep = rows[counts[idx] >= k]
         confirmed = Obstacles(obstacles.xy[keep], obstacles.height[keep])

@@ -121,11 +121,11 @@ def band_points(
 
 def _on_fitted_floor(xy: np.ndarray, height: np.ndarray, config, floor: Floor | None):
     """Return heights above the floor near the robot, the band bottom per point, the floor."""
-    near = np.einsum('ij,ij->i', xy, xy) <= config.floor_fit_radius**2
+    x, y = xy[:, 0], xy[:, 1]
+    near = x * x + y * y <= config.floor_fit_radius**2
     if floor is None:
         floor = fit_floor(xy[near], height[near], FLOOR_MAX_TILT, config.floor_max_offset)
     if not floor.fitted:
         return height, config.height_min, floor
-    height = height.copy()
-    height[near] -= floor.height(xy[near])
+    height = height - np.where(near, floor.a * x + floor.b * y + floor.c, 0.0)  # no gathers
     return height, np.where(near, config.near_height_min, config.height_min), floor
