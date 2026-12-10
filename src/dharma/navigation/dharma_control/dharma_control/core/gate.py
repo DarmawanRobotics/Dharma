@@ -61,6 +61,10 @@ class Gate:
         """Store a safety scan (monotonic receive time); return its problem or ''."""
         return self.scan.update(scan, received)
 
+    def update_moving(self, scan: ScanData, received: float) -> str:
+        """Store a perception/safety_moving (monotonic receive time); return its problem or ''."""
+        return self.scan.update_moving(scan, received)
+
     def view(self, received_now: float, now: float) -> ScanView:
         """Return the current scan view (monotonic and node-clock times), unseen space too."""
         view = self.scan.view(received_now, now)

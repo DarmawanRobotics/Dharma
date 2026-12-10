@@ -228,3 +228,53 @@ class FieldConfig:
         doc='REMOTE: a turn in place goes at least this fast (at most max_wz), checked by the'
         ' field as that turn (0: off)',
     )
+    static_enabled: bool = param(
+        False,
+        live=False,
+        doc='perception/safety_moving splits the obstacles: a static one gets the static_* sizes'
+        ' and no person allowance (false, or no fresh safety_moving: every obstacle is moving)',
+    )
+    static_margin: float = param(
+        -1.0,
+        min=-1.0,
+        max=2.0,
+        unit='m',
+        live=True,
+        doc='gap kept to a static obstacle ahead, no person allowance; at most the gap of the'
+        ' mode (margin, remote_margin) (negative: that gap; changeable)',
+    )
+    static_lateral_margin: float = param(
+        -1.0,
+        min=-1.0,
+        max=1.0,
+        unit='m',
+        live=True,
+        doc='extra width of the swept path at a static obstacle; at most lateral_margin'
+        ' (negative: lateral_margin; changeable)',
+    )
+    static_min_gap: float = param(
+        -1.0,
+        min=-1.0,
+        max=1.0,
+        unit='m',
+        live=False,
+        doc='floor of static_margin and static_lateral_margin: smaller sizes are raised and'
+        ' warned (negative: min_gap)',
+    )
+    static_slow_distance: float = param(
+        0.5,
+        min=0.0,
+        max=5.0,
+        unit='m',
+        live=False,
+        doc='a static obstacle this close to the body caps the speed at static_slow_speed: a'
+        ' person standing still may move (0: no cap)',
+    )
+    static_slow_speed: float = param(
+        0.3,
+        min=0.0,
+        max=3.0,
+        unit='m/s',
+        live=False,
+        doc='fastest translation while a static obstacle is within static_slow_distance',
+    )

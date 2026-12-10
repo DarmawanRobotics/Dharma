@@ -7,6 +7,11 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- `check.margin_problems` checks control_mux_node's static sizes too while
+  `field.static_enabled` is on: `field.static_lateral_margin` against the side band and
+  `field.static_margin` against the band ahead, as `lateral_margin` and `margin` (a negative one
+  is the moving size, checked already). A static wall the field lets closer than the band is
+  filtered out as the robot itself.
 - `check.margin_problems` checks the lanes beside the body against lidar_sector_node's
   `filter.self_margin_side` when it is set (not negative), else `filter.self_margin`: a wide
   band ahead for a LiDAR guard no longer forces wide lanes.

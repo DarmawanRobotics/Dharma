@@ -22,6 +22,7 @@ from dharma_control.utils.known_free import KnownFree
 from dharma_control.utils.log import node_logger
 from dharma_control.utils.output import CommandPublisher
 from dharma_control.utils.sources import PERIOD_SEC, SourceWatch
+from dharma_control.utils.static_feed import StaticFeed
 from dharma_interfaces.msg import ControlStatus, HealthStatus, SectorScan
 from dharma_interfaces.srv import SetMode
 from dharma_utils.ros import COMMAND, EVENTS, SENSOR_LATEST, DharmaNode, run_or_exit
@@ -55,6 +56,7 @@ class ControlMuxNode(DharmaNode):
         self._wire()
         self._avoidance = RemoteAvoidance(self, self.log, field_cfg, self._gate, self._fail)
         self._known_free = KnownFree(self, self.log, self._gate, known_free, self._fail)
+        self._static = StaticFeed(self, self.log, self._gate, field_cfg.value, self._fail)
         self._view = FieldView(self, self._gate, self._arb, self._mux, self._current_field)
         self.add_shutdown_hook(self._stop_on_shutdown)
         self._publish_zero()
@@ -66,6 +68,7 @@ class ControlMuxNode(DharmaNode):
             robot=self._robot.name,
             cmd_vel_type=self._robot.driver.cmd_vel_type,
             field_in_remote=field_cfg.in_remote,
+            static_obstacles=field_cfg.static_enabled,
         )
 
     def _wire(self):
