@@ -7,6 +7,14 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- `robot.body.boxes` (`RobotProfile.body`, `robot.Body`): rigid parts beyond the footprint box
+  (a LiDAR guard, a bumper, actuators), six values per part, x and y in base_link, z above the
+  floor; empty by default. `Body.contains(xyz, base_height, margin)`, `Body.parts()`.
+  dharma_perception masks them in the self filter and treats them as occluders;
+  `RobotProfile.reach` is the footprint grown to hold every part, the collision box for the
+  protective field and the guard. `Footprint.grown(front, rear, side)` and
+  `Footprint.enclosing(body)`.
+
 - `io.SiteTag.name`: the operator's label, an optional `name` in `tags.json` (1-48 characters,
   no line break, no space at the ends); `label` is the name, else the frame. Read and written
   with the declarations; a bad name is a problem of the file.
@@ -84,6 +92,9 @@ versions follow [SemVer](https://semver.org).
   cheaper too. Jazzy checks only with `ROS_PYTHON_CHECK_FIELDS=1`.
 
 ### Fixed
+
+- `ros.compat.declare_parameter`: an empty float array default (such as `robot.body.boxes`)
+  is declared with its type and without dynamic typing, which rclpy refuses together.
 
 - `io.valid_name` took a name that ends in a newline (`'lobby\n'`) for valid: `NAME_RE` ended in
   `$`, which also matches before a final `\n`; it ends in `\Z` now, so a site, route or file
