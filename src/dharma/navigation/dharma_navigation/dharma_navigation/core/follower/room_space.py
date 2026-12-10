@@ -39,7 +39,7 @@ class RoomSpace:
         return speed
 
     def _rear_room(self, scan: ScanInput, unit, speed: float) -> float:
-        """Return how far (m) the body backs along unit into space known free, braking kept."""
+        """Return how far (m) the body goes along unit (any way) into known free space, braked."""
         ux, uy = unit
         fp, lim, safety = self.robot.footprint, self.robot.limits, self.config.safety
         if scan.blocked:

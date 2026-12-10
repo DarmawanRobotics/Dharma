@@ -1,4 +1,4 @@
-"""Backing away from what holds an EMERGENCY: straight or diagonally back, never turning."""
+"""Backing away from what holds an EMERGENCY: back, else sideways or diagonally forward."""
 
 # An EMERGENCY (something in the emergency cone ahead) holds every motion: a turn in place of a
 # body that creeps (robot.limits.turn_forward_*) walks it into what is there, a slide goes
@@ -6,34 +6,42 @@
 # retreat.after_sec (someone passing makes no motion; a gap in it of GRACE_SEC or less does not
 # start the wait over, a longer one or a pause does) backs the robot retreat.distance away,
 # translating only (wz exactly 0: a yaw creeps the body forward):
-# - straight back or up to retreat.max_angle_deg to either side of it (diagonally back, never
-#   sideways, never forward; straight back only without vy), away from the nearest seen obstacle
-#   ahead: off the centre line by more than DEAD_AHEAD_M (front-right) the diagonal
-#   max_angle_deg to the other side (rear-left) or, without room there, the direction with room
-#   closest to it; dead ahead (or nothing seen ahead) straight back or, without room there, the
-#   diagonal closest to it with more room; never one that moves toward it (retreat_plan.py);
+# - straight back or up to retreat.max_angle_deg to either side of it (diagonally back;
+#   straight back only without vy), away from the nearest seen obstacle ahead: off the centre
+#   line by more than DEAD_AHEAD_M (front-right) the diagonal max_angle_deg to the other side
+#   (rear-left) or, without room there, the direction with room closest to it; dead ahead (or
+#   nothing seen ahead) straight back or, without room there, the diagonal closest to it with
+#   more room; never one that moves toward it (retreat_plan.py);
+# - only when no way back has room (someone behind) and retreat.escape_max_deg is on (0: off;
+#   with vy only), an escape: beyond max_angle_deg up to escape_max_deg from straight back to
+#   either side, sideways (90 deg) and then diagonally forward, the least forward first, among
+#   equals the side away from the obstacle, then more room; never one with a part toward it
+#   (nothing seen ahead: none at 90 deg or beyond), with every check below as for a way back;
 # - only with the known-free rule on and fresh (known_free.enabled, safety_unseen), into space
 #   known free for the whole distance, as making room (room_space.py): the swept body and its
 #   parts keep safety.stop_margin plus the stopping distance to seen obstacles, stay out of
 #   directions without data and of unseen space, and the guard (its pass margins, a person
 #   walking in) lets it go at MIN_SPEED to the end; checked every tick: with the room gone it
 #   holds (zero) until the room is back or the timeout;
-# - it steers along its line (the pose, LOOK_M ahead on it), within max_angle_deg of straight
-#   back in the robot frame, so a body that creeps forward while it slides is held on it; the
-#   guard cuts the command along its own direction (no ramp per axis bends it sideways);
+# - it steers along its line (the pose, LOOK_M ahead on it), within max_angle_deg (an escape:
+#   its own angle) of straight back in the robot frame, so a body that creeps forward while it
+#   slides is held on it; the guard cuts the command along its own direction (no ramp per axis
+#   bends it sideways);
 # - progress is the signed distance along the line (forward coasting counts against it); it
-#   ends on retreat.distance, retreat.timeout_sec, a pose jump, the line or the motion so far
-#   more than ANGLE_TOL beyond max_angle_deg from straight back (a yaw, creep), an interruption
-#   (pause, a stale input) or retreat.enabled switched off (zero at once, everything forgotten),
-#   never because the obstacle is no longer seen; then the route, making room, detours and
-#   backtrack go on as before (a diagonal retreat leaves no trail: backtrack goes straight back);
+#   ends on retreat.distance, retreat.timeout_sec, a pose jump, OFF_LINE_M beside its line,
+#   FORWARD_M forward of where it started (an escape diagonally forward: of its line), the line
+#   or the motion so far more than ANGLE_TOL beyond max_angle_deg (an escape: its own angle)
+#   from straight back (a yaw, creep), an interruption (pause, a stale input) or
+#   retreat.enabled switched off (zero at once, everything forgotten), never because the
+#   obstacle is no longer seen; then the route, making room, detours and backtrack go on as
+#   before (a diagonal retreat or an escape leaves no trail: backtrack goes straight back);
 # - at most retreat.attempts until the route progress gets MOVED_M past where the first one
 #   started, kept over a new route or lap passing there (a replan); backtrack still backs up
 #   once stuck backtrack.after_sec (its own attempts);
 # - never while another back-up goes on: make_room.on_emergency (a turn's own creep, at once)
 #   goes first, and after any back-up the EMERGENCY must be seen after_sec again.
 # The control mux applies its protective field as to any motion: a translation is checked along
-# its own sweep, so what is ahead never stops it and what appears behind does.
+# its own sweep, so what is ahead never stops it and what appears behind or beside does.
 
 from __future__ import annotations
 
@@ -85,7 +93,8 @@ class RetreatSteps(RetreatPlan):
         if angle is None:
             r.note = r.why = f' | no retreat: {why}'
             return False
-        r.begin(pose, angle, cfg.distance, inputs.now, self.tracker.progress.s)
+        escape = abs(angle) > self._retreat_widest() + 1e-9  # sideways, diagonally forward
+        r.begin(pose, angle, cfg.distance, inputs.now, self.tracker.progress.s, escape)
         self.shaper.stop()
         return True
 
@@ -120,12 +129,12 @@ class RetreatSteps(RetreatPlan):
             r.reset()
             return Command(), SWITCHED_OFF
         note = self._retreat_over(inputs, pose)
-        side, attempt = _side(r.angle), f'(attempt {r.attempts}/{cfg.attempts})'
+        side, attempt = _side(r.angle, r.escape), f'(attempt {r.attempts}/{cfg.attempts})'
         if note:
             self._end_retreat(pose)
             return Command(), f'EMERGENCY: {note} {attempt}'
-        message = f'EMERGENCY: retreating {max(r.done, 0.0):.2f} / {r.distance:.2f} m {side}'
-        message = f'{message} {attempt}'
+        going = _going(r, f'{max(0.0, r.done):.2f} / {r.distance:.2f} m', ended=False)
+        message = f'EMERGENCY: {going} {attempt}'
         rule = self._rule_problem(inputs)
         if rule:
             self.shaper.stop()  # at once: a ramp per axis would bend the direction
@@ -149,19 +158,22 @@ class RetreatSteps(RetreatPlan):
         c, s = math.cos(r.heading), math.sin(r.heading)
         dx, dy = pose.x - r.start.x, pose.y - r.start.y
         r.done, off = dx * c + dy * s, abs(dy * c - dx * s)
-        widest = self._retreat_widest() + ANGLE_TOL
+        widest = self._retreat_bound() + ANGLE_TOL  # max_angle_deg, an escape its own angle
         line = _off_back(r.heading - pose.yaw)  # its line in the robot frame now
         moved = _off_back(math.atan2(dy, dx) - r.start.yaw)  # the motion so far, start frame
         forward = dx * math.cos(r.start.yaw) + dy * math.sin(r.start.yaw)
+        ahead = max(-math.cos(r.angle), 0.0)  # the forward part of its line (diagonally forward)
+        forward -= max(r.done, 0.0) * ahead  # forward of its line: of where it started if none
+        crept = f'it crept {forward:.2f} m forward{" of its line" if ahead > 0.0 else ""}'
         late = r.seconds > self.config.retreat.timeout_sec
         turned = f'the heading turned, its line is {_deg(line)} deg off straight back'
         checks = (  # the first that holds ends it
             (gap > GAP_SEC, f'retreat interrupted after {r.done:.2f} m'),
             (jump > POSE_JUMP_M, f'retreat: the pose jumped {jump:.2f} m'),
-            (r.done >= r.distance - DONE_M, f'retreated {r.done:.2f} m {_side(r.angle)}'),
+            (r.done >= r.distance - DONE_M, _going(r, f'{r.done:.2f} m', ended=True)),
             (off > OFF_LINE_M, f'retreat: moved {off:.2f} m off its line, stopped'),
             (abs(line) > widest, f'retreat: {turned}'),
-            (forward > FORWARD_M, f'retreat: it crept {forward:.2f} m forward, stopped'),
+            (forward > FORWARD_M, f'retreat: {crept}, stopped'),
             (
                 math.hypot(dx, dy) > SETTLE_M and abs(moved) > widest,
                 f'retreat: it moved {_deg(moved)} deg off straight back (creep), stopped',
@@ -184,7 +196,7 @@ class RetreatSteps(RetreatPlan):
             px, py = ex - along * ux, ey - along * uy  # the creep beside the line
             if math.hypot(px, py) > safety.measured_deadband:
                 steer = math.atan2(speed * uy - py, -(speed * ux - px))
-        bound = self._retreat_widest()
+        bound = self._retreat_bound()
         steer = min(max(steer, -bound), bound)
         return -math.cos(steer), math.sin(steer)
 
@@ -217,12 +229,26 @@ def _deg(angle: float) -> str:
     return f'{abs(math.degrees(angle)):.0f}'
 
 
-def _side(angle: float) -> str:
+def _side(angle: float, escape: bool = False) -> str:
     """Return the direction of a retreat for the status message."""
     degrees = math.degrees(angle)
     if abs(degrees) < 0.5:
         return 'straight back'
-    return f'rear-{"left" if degrees > 0.0 else "right"} {abs(degrees):.0f} deg'
+    turn = 'left' if degrees > 0.0 else 'right'
+    if not escape:
+        return f'rear-{turn} {abs(degrees):.0f} deg'
+    if abs(abs(degrees) - 90.0) < 0.5:
+        return f'sideways {turn}'
+    return f'diagonally {"back" if abs(degrees) < 90.0 else "forward"} {turn}'
+
+
+def _going(r, distance: str, ended: bool) -> str:
+    """Return the status of the retreat r gone distance: back, or an escape (sliding aside)."""
+    side = _side(r.angle, r.escape)
+    if not r.escape:
+        return f'{"retreated" if ended else "retreating"} {distance} {side}'
+    off = '' if side.startswith('sideways') else f', {_deg(r.angle)} deg off straight back'
+    return f'retreat: {"slid" if ended else "sliding"} {side} {distance}{off}'
 
 
 def _apart(a: Pose2D, b: Pose2D | None) -> float:

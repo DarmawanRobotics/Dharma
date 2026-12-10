@@ -152,7 +152,7 @@ class MakeRoomConfig:
 
 @dataclass(frozen=True)
 class RetreatConfig:
-    """Backing away from what holds an EMERGENCY: straight or diagonally back, never turning."""
+    """Backing away from what holds an EMERGENCY: back, else sideways or diagonally forward."""
 
     enabled: bool = param(
         False,
@@ -176,6 +176,14 @@ class RetreatConfig:
         unit='deg',
         doc='furthest from straight back, away from the obstacle (0: straight back only)',
     )
+    escape_max_deg: float = param(
+        0.0,
+        min=0.0,
+        max=150.0,
+        unit='deg',
+        doc='no way back: sideways (90) or diagonally forward up to this far from straight back,'
+        ' never toward the obstacle (0: off, else >= max_angle_deg)',
+    )
     attempts: int = param(
         2,
         min=1,
@@ -185,6 +193,12 @@ class RetreatConfig:
     timeout_sec: float = param(
         6.0, min=1.0, max=60.0, unit='s', doc='a retreat that takes longer ends (an attempt)'
     )
+
+    def validate(self) -> list[str]:
+        """Return cross-field problems."""
+        if 0.0 < self.escape_max_deg < self.max_angle_deg:
+            return ['escape_max_deg must be 0 (off) or at least max_angle_deg']
+        return []
 
 
 @dataclass(frozen=True)

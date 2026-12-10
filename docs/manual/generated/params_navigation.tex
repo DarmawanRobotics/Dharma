@@ -146,6 +146,7 @@ Parameter & Default & Unit & Range & Description \\
 \code{retreat.speed} & 0.15 & m/\allowbreak{}s & 0.05..0.3 & retreat speed (never above backtrack.speed nor known\_\allowbreak{}free.unseen\_\allowbreak{}speed) \\
 \code{retreat.distance} & 0.3 & m & 0.05..1 & how far one retreat goes \\
 \code{retreat.max_angle_deg} & 60 & deg & 0..75 & furthest from straight back, away from the obstacle (0: straight back only) \\
+\code{retreat.escape_max_deg} & 0 & deg & 0..150 & no way back: sideways (90) or diagonally forward up to this far from straight back, never toward the obstacle (0: off, else >= max\_\allowbreak{}angle\_\allowbreak{}deg) \\
 \code{retreat.attempts} & 2 &  & 1..10 & retreats at one place, then none (0.5 m on along the route: anew) \\
 \code{retreat.timeout_sec} & 6 & s & 1..60 & a retreat that takes longer ends (an attempt) \\
 \code{approach.radius} & 0.5 & m & 0.05..5 & this close (along the route) the approach starts \\

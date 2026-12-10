@@ -61,7 +61,8 @@ versions follow [SemVer](https://semver.org).
 - Retreating from an emergency (`retreat.*` on `path_follower_node`, off by default): an
   `EMERGENCY` seen for `retreat.after_sec` (1 s) backs the robot `retreat.distance` (0.3 m)
   away, translating only (no yaw), straight back or diagonally back up to
-  `retreat.max_angle_deg` (60) on the side away from the obstacle, never sideways or forward,
+  `retreat.max_angle_deg` (60) on the side away from the obstacle; with no way back and
+  `retreat.escape_max_deg` set (0: off) sideways, then diagonally forward, never toward it;
   only with the known-free rule on, into space known free for the whole distance, held on its
   line against creep; it ends on its distance, never because the obstacle vanished, at most
   `retreat.attempts` (2) per place (a replan keeps the count), after which backtrack still

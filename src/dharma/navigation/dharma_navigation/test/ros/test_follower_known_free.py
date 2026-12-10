@@ -141,6 +141,7 @@ def test_the_retreat_parameters_reach_the_follower_and_are_live(ros):
         Parameter('retreat.speed', value=0.12),
         Parameter('retreat.distance', value=0.25),
         Parameter('retreat.max_angle_deg', value=45),  # an integer for a float: accepted
+        Parameter('retreat.escape_max_deg', value=135.0),
         Parameter('retreat.attempts', value=3),
         Parameter('retreat.timeout_sec', value=5.0),
     )
@@ -150,6 +151,7 @@ def test_the_retreat_parameters_reach_the_follower_and_are_live(ros):
         assert retreat.enabled
         assert (retreat.after_sec, retreat.speed, retreat.distance) == (1.5, 0.12, 0.25)
         assert (retreat.max_angle_deg, retreat.attempts, retreat.timeout_sec) == (45.0, 3, 5.0)
+        assert retreat.escape_max_deg == 135.0
         assert follower.follower.config.retreat == retreat  # the core follower has them too
         # live: switched off while it runs (ros2 param set), the next tick has it
         live = [
@@ -162,6 +164,9 @@ def test_the_retreat_parameters_reach_the_follower_and_are_live(ros):
         sideways = Parameter('retreat.max_angle_deg', value=90.0)  # never purely sideways
         assert not follower.set_parameters([sideways])[0].successful
         assert follower.follower.config.retreat.max_angle_deg == 45.0
+        short = Parameter('retreat.escape_max_deg', value=30.0)  # 0 or >= max_angle_deg
+        assert not follower.set_parameters([short])[0].successful
+        assert follower.follower.config.retreat.escape_max_deg == 135.0
     finally:
         spinner.stop()
         follower.destroy_node()

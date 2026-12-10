@@ -1,4 +1,4 @@
-"""The retreat's state and its plan: which way back, how fast, and where its attempts count."""
+"""The retreat's state and its plan: which way (back, else aside), how fast, where it counts."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ MOVED_M = 0.5  # the route progress this far past where the attempts started: th
 NEAR_ROUTE_M = 1.0  # a new route or lap passes this close to where the attempts started: kept
 DEAD_AHEAD_M = 0.1  # an obstacle point this close to the centre line is dead ahead
 MIN_SPEED = 0.05  # m/s: a direction the guard lets go slower at its end is not taken
+SIDEWAYS = math.pi / 2.0  # rad from straight back: an escape grid always holds it when in range
 
 
 @dataclass
@@ -26,6 +27,7 @@ class Retreat:
     start: Pose2D | None = None  # where the retreat going on started
     heading: float = 0.0  # rad (map frame) of its direction
     angle: float = 0.0  # rad from straight back (+: to the left)
+    escape: bool = False  # beyond max_angle_deg (sideways, diagonally forward): no way back
     distance: float = 0.0
     done: float = 0.0
     seconds: float = 0.0
@@ -45,9 +47,10 @@ class Retreat:
         """True while retreating."""
         return self.start is not None
 
-    def begin(self, pose: Pose2D, angle: float, distance: float, now: float, place: float):
+    def begin(self, pose: Pose2D, angle: float, distance: float, now: float, place: float, escape):
         """Start retreating distance (m) at angle (rad from straight back) from pose."""
         self.start, self.last, self.angle, self.distance = pose, pose, angle, distance
+        self.escape = escape
         self.heading = pose.yaw + math.pi - angle
         self.done, self.seconds, self.ticked, self.why = 0.0, 0.0, now, ''
         self.attempts += 1
@@ -79,34 +82,62 @@ class RetreatPlan:
             speed = min(speed, cfg.known_free.unseen_speed)
         return speed
 
+    def _retreat_wildest(self) -> float:
+        """Return how far (rad) from straight back an escape may go (0: off, or without vy)."""
+        return math.radians(self.config.retreat.escape_max_deg) if self.robot.can_strafe else 0.0
+
+    def _retreat_bound(self) -> float:
+        """Return how far (rad) from straight back the retreat going on may steer."""
+        r = self.retreat  # an escape: its own angle, never more toward the front than planned
+        return abs(r.angle) if r.escape else self._retreat_widest()
+
     def _retreat_angle(self, scan: ScanInput) -> tuple[float | None, str]:
         """Return the direction (rad from straight back, +: left) to retreat in, or why none."""
         cfg = self.config.retreat
         widest = self._retreat_widest()
-        angles = np.linspace(-widest, widest, 2 * math.ceil(widest / STEP - 1e-9) + 1)
         near = self._obstacle_ahead(scan)
         bearing = math.atan2(near[1], near[0]) if near is not None else 0.0
         side = near is not None and abs(near[1]) > DEAD_AHEAD_M
-        prefer = -math.copysign(widest, near[1]) if side else 0.0  # the far diagonal: away
+        away = -math.copysign(1.0, near[1]) if side else 0.0  # its far side (+1: left), dead: 0
+        back = np.linspace(-widest, widest, 2 * math.ceil(widest / STEP - 1e-9) + 1)
+        beyond = _beyond(widest, self._retreat_wildest())
+        searches = (  # back as ever (the far diagonal away first), then aside: least forward first
+            (back, lambda angle, room: (round(abs(angle - away * widest), 6), -room)),
+            (
+                np.concatenate((beyond, -beyond)),
+                lambda angle, room: (round(abs(angle), 6), angle * away <= 0.0, -room),
+            ),
+        )
+        guarded = False
+        for angles, rank in searches:
+            angle, refused = self._retreat_best(scan, angles, bearing, rank)
+            if angle is not None:
+                return angle, ''
+            guarded = guarded or refused
+        way = 'back or aside' if beyond.size else 'back'
+        if guarded:
+            return None, f'no way {way} {cfg.distance:.2f} m the guard lets go (its margins)'
+        where = 'behind or aside' if beyond.size else 'behind'
+        return None, f'nothing known free {cfg.distance:.2f} m {where}'
+
+    def _retreat_best(self, scan: ScanInput, angles, bearing: float, rank):
+        """Return the angle the checks let go ranked lowest (or None), and if the guard refused."""
+        distance = self.config.retreat.distance
         speed, best, guarded = self._retreat_speed(), None, False
         for angle in angles:
             if math.cos(angle + bearing) <= 1e-9:
                 continue  # it would move toward the obstacle
             unit = (-math.cos(angle), math.sin(angle))
             room = self._rear_room(scan, unit, speed)
-            if room < cfg.distance - 1e-9:
+            if room < distance - 1e-9:
                 continue
-            if not self._guard_lets(scan, unit, cfg.distance):
+            if not self._guard_lets(scan, unit, distance):
                 guarded = True  # known free, but too close to something for its margins
                 continue
-            key = (round(abs(angle - prefer), 6), -room)
+            key = rank(angle, room)
             if best is None or key < best[0]:
                 best = (key, float(angle))
-        if best is not None:
-            return best[1], ''
-        if guarded:
-            return None, f'no way back {cfg.distance:.2f} m the guard lets go (its margins)'
-        return None, f'nothing known free {cfg.distance:.2f} m behind'
+        return (None if best is None else best[1]), guarded
 
     def _guard_lets(self, scan: ScanInput, unit, distance: float) -> bool:
         """Return True when the guard lets the body go at MIN_SPEED or faster all the way."""
@@ -136,3 +167,14 @@ class RetreatPlan:
             r.reset()  # the new route goes elsewhere
         else:
             r.place = s
+
+
+def _beyond(widest: float, wildest: float) -> np.ndarray:
+    """Return the angles (rad, left) beyond widest up to wildest, STEP apart at most."""
+    knots = [widest, *([SIDEWAYS] if widest < SIDEWAYS < wildest else []), wildest]
+    parts = [
+        np.linspace(a, b, math.ceil((b - a) / STEP - 1e-9) + 1)[1:]
+        for a, b in zip(knots, knots[1:])
+        if b > a + 1e-9
+    ]
+    return np.concatenate(parts) if parts else np.zeros(0)
