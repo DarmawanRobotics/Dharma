@@ -76,12 +76,15 @@ class SideCamera:
         return xy if time.monotonic() - received <= self.config.max_age else None
 
     def merged(self, result: ScanResult, layout: SectorLayout) -> ScanResult:
-        """Return result with the fresh points in its safety ranges (BLOCKED stays BLOCKED)."""
+        """Return result with the fresh points in its safety and moving ranges (BLOCKED stays)."""
         xy = self.points()
         if xy is None or not len(xy) or result.blocked_reason:
             return result
         safety = merge_points(result.safety, layout.angle_min, layout.increment, xy)
-        return replace(result, safety=safety)
+        moving = result.moving  # a camera point is never known static: it joins safety_moving too
+        if moving is not None:
+            moving = merge_points(moving, layout.angle_min, layout.increment, xy)
+        return replace(result, safety=safety, moving=moving)
 
     def status(self) -> tuple[str, str]:
         """Return (diagnostic level, message): WARN while stale, never ERROR."""

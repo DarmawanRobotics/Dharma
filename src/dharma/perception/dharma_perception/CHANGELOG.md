@@ -188,6 +188,10 @@ follow [SemVer](https://semver.org).
 
 ### Fixed
 
+- `side_camera.*`: camera points join `perception/safety_moving` too, not only `safety_scan`. A
+  point the moving scan lacked read as a static obstacle, so the protective field passed it at
+  the static gaps and without the person allowance.
+
 - lidar_sector_node blocked every sector ("no roll/pitch of the base") for about half a second
   whenever FAST-LIO's pose came a little late, even standing still (S10 Pro, every minute or
   two): the newest odom -> base was aged against the node's clock, which already holds how late

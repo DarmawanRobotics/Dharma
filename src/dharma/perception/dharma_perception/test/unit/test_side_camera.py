@@ -108,3 +108,25 @@ def test_points_near_the_body_are_obstacles_off_the_robot_and_far_ones_not():
     kept = beside().select(xy)
     assert kept.tolist() == [[0.0, 0.33], [0.0, -0.57], [0.0, 0.25]]
     assert beside(0.5).select(xy).tolist() == [[0.0, 0.33], [0.0, -0.57], [0.0, 0.25], [0.0, 0.6]]
+
+
+def test_camera_points_join_safety_moving_too():
+    # the mux reads an obstacle in safety_scan that safety_moving lacks as static (passed
+    # closely): a camera point must be in both, never static
+    import time
+    from types import SimpleNamespace
+
+    from dharma_perception.core.pipeline import ScanResult
+    from dharma_perception.utils.side_camera import SideCamera
+
+    camera = object.__new__(SideCamera)
+    camera.beside = beside()
+    camera.config = SimpleNamespace(max_age=0.6)
+    camera._got = (np.array([[0.0, 0.33]]), time.monotonic())
+    far = np.full(CIRCLE.num_sectors, 4.0, dtype=np.float32)
+    result = ScanResult(front=far.copy(), safety=far.copy(), obstacles=None, moving=far.copy())
+    merged = camera.merged(result, CIRCLE)
+    i = at(CIRCLE, 90.0)
+    assert merged.safety[i] == pytest.approx(0.33, abs=1e-3)
+    assert merged.moving[i] == merged.safety[i]
+    assert camera.merged(replace(result, moving=None), CIRCLE).moving is None  # moving.* off
