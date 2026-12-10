@@ -11,6 +11,8 @@ from std_msgs.msg import String
 from dharma_bridge.core.controller import controller_view
 from dharma_bridge.core.state import Snapshot
 from dharma_bridge.utils import convert
+from dharma_bridge.utils.body_height import BodyHeight
+from dharma_bridge.utils.side_camera import SideCameraStatus
 from dharma_interfaces.msg import (
     ControlStatus,
     HealthStatus,
@@ -26,7 +28,7 @@ STALE_CONTROL = 'control status stale'
 class Inputs:
     """Subscribe to the stack's status topics and keep their newest values."""
 
-    def __init__(self, node, drive, frames, charge_topic: str = ''):
+    def __init__(self, node, drive, frames, charge_topic: str = '', config=None):
         self._node, self._drive, self._frames = node, drive, frames
         self.control = self.nav = self.localization = self.health = None
         self.battery = self.trip = self.cmd = None
@@ -44,6 +46,12 @@ class Inputs:
         sub(String, 'navigation/controller', guard(self._on_controller), LATCHED)
         if charge_topic:
             sub(String, charge_topic, node.locked(self._on_charge), LATCHED)
+        height = config.telemetry.body_height_topic if config else ''
+        status = config.side_camera.status_topic if config else ''
+        self.body_height, self.side_camera = (
+            BodyHeight(node, height),
+            SideCameraStatus(node, status),
+        )
 
     def _on_control(self, msg: ControlStatus):
         self.control = convert.control_view(msg)
@@ -99,7 +107,8 @@ class Inputs:
 
     def snapshot(self, seq: int, source: str, **extra) -> Snapshot:
         """Return everything the next state reports."""
-        stale = self.control is not None and not self._drive.status_fresh(time.monotonic())
+        now = time.monotonic()
+        stale = self.control is not None and not self._drive.status_fresh(now)
         return Snapshot(
             seq=seq,
             source=source,
@@ -115,5 +124,7 @@ class Inputs:
             control_stale=stale,
             charge=self.charge,
             controller=self.controller,
+            body_height=self.body_height.view(now),
+            side_camera=self.side_camera.view(now),
             **extra,
         )

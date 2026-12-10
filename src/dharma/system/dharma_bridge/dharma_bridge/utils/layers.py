@@ -12,6 +12,7 @@ from std_msgs.msg import Empty, String
 from dharma_bridge.core.lidar import Cloud, CloudError, xyz_view
 from dharma_bridge.core.lidarmap import VoxelMap, cloud_points, map_payload, transformed
 from dharma_bridge.core.types import TypeId
+from dharma_bridge.utils.side_camera import SideCameraLayer
 from dharma_utils.ros import EVENTS, SENSOR_LATEST, compat
 
 FAST_LIO_CLOUD = '/cloud_registered'  # FAST-LIO's scan in its world frame, after its voxel filter
@@ -37,6 +38,8 @@ class Layers:
         self.map_topic = compat.resolve_topic_name(node, topic) if topic else ''
         field = config.field_view.topic
         self.field_topic = compat.resolve_topic_name(node, field) if field else ''
+        obstacles = config.side_camera.obstacles_topic
+        self.side_camera = SideCameraLayer(node, obstacles, robot.frames.base, send)
         self.voxels = VoxelMap(self._map.voxel_m, self._map.max_points, self._map.radius_m)
         self._subs = {}  # 'map' or 'field' -> subscription
         self._wants = (False, False)
@@ -51,14 +54,16 @@ class Layers:
 
     @property
     def offered(self) -> list:
-        """Return the layers this robot has: 'map' with a registered cloud, 'field'."""
-        return [name for name, on in (('map', self.map_topic), ('field', self.field_topic)) if on]
+        """Return the layers this robot has: map (a registered cloud), field, side_camera."""
+        own = [name for name, on in (('map', self.map_topic), ('field', self.field_topic)) if on]
+        return own + self.side_camera.offered
 
     def follow(self, wants):
         """Subscribe or unsubscribe for the wants of the live session (None: no session)."""
         self._wants = (wants is not None and wants.map, wants is not None and wants.field)
         self._switch('map', self.map_topic, PointCloud2, self._on_cloud, self._wants[0])
         self._switch('field', self.field_topic, String, self._on_field, self._wants[1])
+        self.side_camera.follow(wants is not None and wants.side_camera)
 
     def state(self) -> dict:
         """Return state.layers' map and field: their state word and what the app needs."""
@@ -66,6 +71,7 @@ class Layers:
         out = {'map': self._map_state(now), 'field': {'state': 'unavailable'}}
         if self.field_topic:
             out['field'] = {'state': self._word('field', self._wants[1], now)}
+        out.update(self.side_camera.state(now))  # only with its topic
         return out
 
     def _map_state(self, now: float) -> dict:
