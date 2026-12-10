@@ -146,11 +146,13 @@ def _arc_limit(cmd: Twist, limits: Limits, space: UnseenSpace, config) -> Twist:
     lo, hi = 0.0, 1.0
     for _ in range(SCALE_STEPS):
         mid = 0.5 * (lo + hi)
-        if brakes_into(fp, limits, cmd._replace(wz=cmd.wz * mid), points, config.turn_margin):
+        if brakes_into(
+            fp, limits, Twist(cmd.vx, cmd.vy, cmd.wz * mid), points, config.turn_margin
+        ):
             hi = mid
         else:
             lo = mid
-    out = cmd._replace(wz=cmd.wz * lo)
+    out = Twist(cmd.vx, cmd.vy, cmd.wz * lo)
     if lo == 0.0 and brakes_into(fp, limits, out, points, config.turn_margin):
         scale = min(1.0, config.unseen_speed / speed)  # straight on enters too: the cap
         return Twist(out.vx * scale, out.vy * scale, 0.0)
