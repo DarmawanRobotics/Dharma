@@ -7,12 +7,36 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- Known-free rule for robots with space no sensor sees (a LiDAR only at the front and the rear
+  leaves a slab beside the body that the safety scan reads as free). Off by default
+  (`known_free.enabled` on `control_mux_node` and `path_follower_node`): with it on, both read
+  `perception/safety_unseen` (`dharma_interfaces/SectorScan` in the layout of the safety scan,
+  no new message type: per sector where space stops being known free) and limit every command
+  with one function, `dharma_utils.safety.known_free_limit`: the unseen boundary is a phantom
+  person under the field's separation model, a translation whose braking sweep enters unseen
+  space is capped at `known_free.unseen_speed` (0.3 m/s, ISO 3691-4:2023 4.8.2.1 e) i)), turns
+  are slowed so the swept body enters it by at most `known_free.turn_margin` (0.04 m), a moving
+  turn so its braking arc keeps to that. Path shift never slides into space not known free, and
+  `holonomic.heading_follows_unseen` turns the robot toward where it goes instead. A missing or
+  stale `safety_unseen` (`known_free.max_age_sec` behind the safety scan) leaves the rule
+  inactive with a warning and WARN on `diagnostics` (never ERROR or a stop); an invalid one
+  counts as unseen everywhere. REMOTE keeps the rule with `field.unseen_in_remote` (default
+  true).
+- `robot.footprint.parts`: boxes beyond the footprint rectangle (a LiDAR guard bar, a bumper),
+  kept clear by every motion check like the body (swept path, turning room, braking arcs, the
+  known-free rule), so the protective field reaches the tip of a guard bar.
 - `robot.limits.turn_drift` and `robot.limits.turn_front_clearance` (0 by default): every turn
   check (motion guard, mux field, detour, rejoin) keeps the footprint grown by the drift a legged
   robot wanders while turning in place, and a gap ahead of the front edge.
 - `holonomic.heading_follows_motion` (0 by default): the heading turns that share toward the
   motion while path shift slides past an obstacle, instead of crabbing.
-
+- `field.min_gap` (0: off): the floor of `field.margin`, `lateral_margin`, the REMOTE stop gap and
+  `yaw_margin`; smaller sizes, from the app's `field_size` too, are raised and logged at WARN.
+- `safety.check_measured` (off by default): the follower's guard also checks the measured motion
+  (creep while sliding, coasting after a stop) and stops a command that pushes it on toward an
+  obstacle.
+- `path_shift.emergency_slide_speed` (0: any): the fastest slide while an emergency holds the
+  forward motion.
 - The tags in view, by name, and tag localization on request. dharma_bridge's state carries
   `tags_seen`, the names of the site's tags the camera sees now (their detection at most 1 s
   old), for the app to label them by name only, never by id. The command `tag_localization
@@ -214,6 +238,8 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- The follower never commands more than `speed.cruise` (and the robot's limits), whatever asks
+  for more.
 - `backtrack.after_sec` may be as short as 2 s (5 s before): backing up follows the driven trail,
   the space the robot just left, guarded by the motion guard and the mux field on the rear.
 

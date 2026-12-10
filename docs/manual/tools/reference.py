@@ -95,6 +95,7 @@ TABLES = {
     'control': [
         ('control_mux_node', 'dharma_control.core.config', 'MuxConfig', ''),
         ('control_mux_node', 'dharma_control.core.config', 'FieldConfig', 'field.'),
+        ('control_mux_node', 'dharma_utils.safety', 'KnownFreeConfig', 'known_free.'),
     ],
     'health': [
         ('health_monitor_node', 'dharma_health.core.config', 'HealthConfig', ''),

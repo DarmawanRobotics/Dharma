@@ -9,7 +9,7 @@ from dharma_navigation.core.config.loader import ProcessingConfig
 from dharma_navigation.core.config.shift import BacktrackConfig, DetourConfig, PathShiftConfig
 from dharma_navigation.core.controllers import CONTROLLERS
 from dharma_utils.config import nested, param
-from dharma_utils.safety import BlindConfig
+from dharma_utils.safety import BlindConfig, KnownFreeConfig
 
 
 @dataclass(frozen=True)
@@ -106,6 +106,9 @@ class SafetyConfig:
     )
     off_path_stop: float = param(
         1.5, min=0.1, max=20.0, unit='m', doc='further from the route: OFF_PATH, stopped'
+    )
+    check_measured: bool = param(
+        False, live=False, doc='also guard the measured motion (coasting, creep, drift)'
     )
 
     def validate(self) -> list[str]:
@@ -262,6 +265,7 @@ class FollowerConfig:
     speed: SpeedConfig = nested(SpeedConfig)
     safety: SafetyConfig = nested(SafetyConfig)
     blind: BlindConfig = nested(BlindConfig)
+    known_free: KnownFreeConfig = nested(KnownFreeConfig)
     path_shift: PathShiftConfig = nested(PathShiftConfig)
     detour: DetourConfig = nested(DetourConfig)
     backtrack: BacktrackConfig = nested(BacktrackConfig)

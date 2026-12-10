@@ -19,6 +19,7 @@ from dharma_navigation.core.path.route import Route
 from dharma_navigation.core.shift.path_shift import HOLD_SPEED, PathShift, ShiftOutput
 from dharma_utils.math import Pose2D
 from dharma_utils.robot import RobotProfile
+from dharma_utils.safety import separation_speed
 
 
 @dataclass(frozen=True)
@@ -192,7 +193,16 @@ class Tracker:
         """Return the controller's request: the scan points and those without data."""
         unseen = scan.unseen if scan.unseen is not None else np.zeros((0, 2))
         return TrackRequest(
-            self.route, s, pose, speed, dt, self.shift_offset, Bias(), scan.points, unseen
+            self.route,
+            s,
+            pose,
+            speed,
+            dt,
+            self.shift_offset,
+            Bias(),
+            scan.points,
+            unseen,
+            scan.unknown,
         )
 
     def _slide(self, pose, s: float, dt: float, shift: ShiftOutput, scan, along: float = 0.0):
@@ -213,7 +223,21 @@ class Tracker:
         along = min(along, max(0.0, self.along(pose, own)))
         yaw = self.route.segment_yaw[self.route.segment_at(s)] - pose.yaw
         c, n = math.cos(yaw), math.sin(yaw)
+        if (
+            slide
+            and scan.unknown is not None
+            and not self.slides_known(-n * slide, c * slide, scan)
+        ):
+            slide = 0.0  # never into space not known free: it waits, or turns to see it first
         return Command(along * c - slide * n, along * n + slide * c, own.wz)
+
+    def slides_known(self, vx: float, vy: float, scan: ScanInput) -> bool:
+        """Return True when a slide (robot frame) stops short of unseen space (phantom person)."""
+        speed = math.hypot(vx, vy)
+        known, lim = self.config.known_free, self.robot.limits
+        room = scan.unknown.room(vx / speed, vy / speed) - known.margin
+        human = self.config.safety.human_speed
+        return separation_speed(room, lim.max_decel, lim.reaction_time, human) >= speed
 
     def held_slide(self, pose: Pose2D, dt: float, scan: ScanInput) -> Command | None:
         """Return the slide toward the committed offset for a command the guard held (or None)."""

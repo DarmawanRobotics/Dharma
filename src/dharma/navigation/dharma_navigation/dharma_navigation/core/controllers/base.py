@@ -14,6 +14,7 @@ from dharma_navigation.core.path.route import Route
 from dharma_utils.math import Pose2D, clamp_abs
 from dharma_utils.plugins import Registry
 from dharma_utils.robot import RobotProfile
+from dharma_utils.safety import UnseenSpace
 
 
 @dataclass(frozen=True)
@@ -80,6 +81,8 @@ class TrackRequest:
     obstacles: np.ndarray = field(default_factory=lambda: np.zeros((0, 2)))  # robot frame
     unseen: np.ndarray = field(default_factory=lambda: np.zeros((0, 2)))
     """The points of obstacles that stand for directions without scan data (robot frame)."""
+    unknown: UnseenSpace | None = None
+    """Known-free rule: where space is not known free (None: rule off)."""
 
 
 class PathController(ABC):

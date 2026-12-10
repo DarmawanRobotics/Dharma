@@ -172,6 +172,39 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   Every change is logged as a warning (off at start too). While it is off, `diagnostics`
   carries `control_mux: remote obstacle avoidance` at WARN once a second (OK while on), and
   `control/status` reports `FIELD_OFF` in REMOTE while the scan is fresh.
+- <a id="known-free"></a>**Known-free rule** (`known_free.enabled`, default off: nothing
+  changes). A sector of the safety scan without a return reads free (`range_max`), also where
+  no sensor looks at all (the slab beside a robot with LiDARs only at the front and the rear).
+  With the rule on, the mux subscribes `perception/safety_unseen` (`dharma_interfaces/SectorScan`
+  in the layout of the safety scan; lidar_sector_node publishes it with `visibility.enabled`):
+  per sector, the distance from `base_link` at which space stops being known free (observed now
+  or seen free within perception's `visibility.seen_free_sec`), `>= range_max` where it is known
+  free throughout. After the field (its semantics and the app's sizes unchanged), every command
+  is limited by `dharma_utils.safety.known_free_limit`, the function the follower's guard uses:
+  the unseen boundary is a phantom person under the field's separation model
+  (`field.human_speed`, `known_free.margin`); a translation whose braking sweep still enters
+  unseen space is capped at `known_free.unseen_speed` (ISO 3691-4:2023 4.8.2.1 e) i): at most
+  0.3 m/s in a direction where detection cannot stop the robot before contact; 0 refuses it);
+  a turn is slowed so the swept body (its `robot.footprint.parts` too) enters unseen space by at
+  most `known_free.turn_margin` (a 10° turn of an 0.84 m body sweeps about 4 cm beside it), and
+  a moving turn so its braking arc keeps to that. Speed caps, never a refusal of all motion:
+  space unseen right from the body slows the robot, it does not hold it. REMOTE keeps the rule
+  with `field.in_remote` and `field.unseen_in_remote` (default true). An invalid
+  `safety_unseen` (a NaN or 0 range) counts as unseen everywhere, never as an obstacle. Missing
+  or older than the safety scan by more than `known_free.max_age_sec` (0.5 s), the rule is
+  inactive: a warning every 5 s and `control_mux: known-free rule` at WARN on `diagnostics`
+  (OK while active; never ERROR, never a stop by itself). The follower applies the same rule
+  (dharma_navigation `known_free.*`): set both alike. Acceptance tests for a profile (ISO
+  3691-4 5.2): test piece A, a black cylinder of 200 mm lying on the floor, and test piece B, a
+  black cylinder of 70 mm standing, left, centre and right of the path, in front of, behind and
+  beside the robot (every direction of travel); the robot stops before contact.
+- **Field sizes floor** (`field.min_gap`, default 0: off). Above 0, `field.margin`,
+  `field.lateral_margin`, the REMOTE stop gap (`field.remote_margin` plus the protective
+  distance at `field.min_speed`) and `field.yaw_margin` (as the arc at the body's farthest
+  point) are never smaller than it: a smaller size, from the robot files or the app
+  (`field_size`), is raised to the floor and logged at WARN; `settings` of the field view shows
+  the sizes in use. Set it to the LiDAR self-filter band plus 1-2 cm, so no gap of the field is
+  hidden in the band.
 - <a id="field-view"></a>**Field view.** `control/field_view` (`std_msgs/String`, one JSON
   object) shows the field to an operator: the mux builds it at 2 Hz only while someone
   subscribes (dharma_bridge for the app), from the newest gated command (or a standing robot
@@ -258,6 +291,12 @@ lists them too (`console.py`, entry point `dharma.console`).
 | `field.remote_degraded_speed`                                                        | 0.15 m/s                | REMOTE with a stale or blind scan                                                                                                                                                                             |
 | `field.remote_unseen_hold`                                                           | false                   | REMOTE never moves toward sectors without data (S9)                                                                                                                                                           |
 | `field.scan_timeout_sec`, `field.scan_max_age_sec`, `field.scan_clock_tolerance_sec` | 0.5, 0.5, 0.1 s         | scan freshness                                                                                                                                                                                                |
+| `field.min_gap`                                                                      | 0 m (off)               | floor of `margin`, the REMOTE stop gap, `lateral_margin` and `yaw_margin` (arc at the farthest body point); smaller sizes, from the app too, are raised with a warning                                        |
+| `field.unseen_in_remote`                                                             | true                    | with `known_free.enabled` and `field.in_remote`, REMOTE keeps the known-free rule too                                                                                                                         |
+| `known_free.enabled`                                                                 | false                   | limit every command to space observed now or seen free lately (`perception/safety_unseen`)                                                                                                                    |
+| `known_free.unseen_speed`                                                            | 0.3 m/s                 | fastest translation whose braking sweep enters unseen space (ISO 3691-4 4.8.2.1 e) i): at most 0.3)                                                                                                           |
+| `known_free.turn_margin`, `known_free.margin`                                        | 0.04 m, 0 m             | how far a turn may swing the body into unseen space; gap kept to it besides the phantom person allowance                                                                                                      |
+| `known_free.max_age_sec`                                                             | 0.5 s                   | `safety_unseen` older than the safety scan by more: the rule is inactive (WARN)                                                                                                                               |
 | `blind.turn_margin_m`                                                                | 0.10 m                  | AUTO with sectors without data: how far a turn may swing the body into them                                                                                                                                   |
 | `robot.*`                                                                            | product robot profile   | footprint, `limits` (max_vx, max_vy, max_wz, max_decel, max_yaw_accel, reaction_time), kinematics, `frames.base`, `driver.cmd_vel_type`                                                                       |
 

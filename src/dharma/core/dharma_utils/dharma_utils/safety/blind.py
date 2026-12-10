@@ -37,6 +37,14 @@ class BlindConfig:
     )
 
 
+def body_contains(footprint: Footprint, points: np.ndarray, margin: float = 0.0) -> np.ndarray:
+    """Return a mask of points inside the footprint or one of its parts, grown by margin."""
+    inside = footprint.contains(points, margin)
+    for centre, box in footprint.boxes():
+        inside |= box.contains(points - centre, margin)
+    return inside
+
+
 def body_edge(footprint: Footprint, angles: np.ndarray) -> np.ndarray:
     """Return the distance (m) from base_link to the footprint edge along every angle."""
     c, s = np.cos(angles), np.sin(angles)
@@ -86,9 +94,9 @@ def brakes_into(
         c, s = math.cos(yaw), math.sin(yaw)
         dx, dy = points[:, 0] - x, points[:, 1] - y
         local = np.column_stack((c * dx + s * dy, -s * dx + c * dy))
-        inside = footprint.contains(local)
+        inside = body_contains(footprint, local)
         leading = local @ heading > 1e-9
-        if np.any(inside & leading) or np.any(footprint.contains(local, -turn_margin)):
+        if np.any(inside & leading) or np.any(body_contains(footprint, local, -turn_margin)):
             return True
     # the unseen points start UNSEEN_GAP_M beyond the body: a command braking within it would
     # creep into them without end, so its translation is also checked straight over LEAD_M

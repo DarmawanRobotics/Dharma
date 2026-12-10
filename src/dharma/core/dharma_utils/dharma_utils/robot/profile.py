@@ -43,6 +43,12 @@ class Footprint:
     front: float = fixed(0.40, min=0.01, max=5.0, unit='m', doc='base_link to the front edge')
     rear: float = fixed(0.40, min=0.01, max=5.0, unit='m', doc='base_link to the rear edge')
     half_width: float = fixed(0.28, min=0.01, max=5.0, unit='m', doc='half of the body width')
+    parts: tuple[float, ...] = fixed(
+        (),
+        unit='m',
+        doc='boxes beyond the rectangle (sensor guards), x_min x_max y_min y_max each, base_link;'
+        ' every motion check keeps them clear too',
+    )
 
     @property
     def inscribed_radius(self) -> float:
@@ -53,6 +59,31 @@ class Footprint:
     def circumscribed_radius(self) -> float:
         """Smallest circle around base_link containing the footprint (swept when turning)."""
         return math.hypot(max(self.front, self.rear), self.half_width)
+
+    def boxes(self) -> list[tuple[np.ndarray, Footprint]]:
+        """Return every part as (centre, footprint centred on it) for the motion checks."""
+        v = self.parts
+        out = []
+        for x0, x1, y0, y1 in (v[i : i + 4] for i in range(0, len(v) - len(v) % 4, 4)):
+            hx, hy = 0.5 * (x1 - x0), 0.5 * (y1 - y0)
+            out.append((np.array([x0 + hx, y0 + hy]), Footprint(hx, hx, hy)))
+        return out
+
+    @property
+    def reach_radius(self) -> float:
+        """Smallest circle around base_link containing the footprint and its parts."""
+        radii = [
+            math.hypot(abs(c[0]) + b.front, abs(c[1]) + b.half_width) for c, b in self.boxes()
+        ]
+        return max([self.circumscribed_radius, *radii])
+
+    def validate(self) -> list[str]:
+        """Return problems of the parts: groups of four, each box with a positive size."""
+        v = self.parts
+        if len(v) % 4:
+            return [f'parts: {len(v)} values, four per box (x_min x_max y_min y_max)']
+        bad = [i // 4 for i in range(0, len(v), 4) if v[i] >= v[i + 1] or v[i + 2] >= v[i + 3]]
+        return [f'parts: box {i} needs x_min < x_max and y_min < y_max' for i in bad]
 
     def corners(self) -> np.ndarray:
         """Return the four corners (front-left first, counter-clockwise)."""

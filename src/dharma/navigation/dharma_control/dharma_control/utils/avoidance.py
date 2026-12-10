@@ -23,10 +23,19 @@ class RemoteAvoidance:
         node.every(PERIOD_SEC, self.report, steady=True, on_error=on_error)
         if not field_config.value.in_remote:
             self.log.warning('REMOTE obstacle avoidance is off', parameter='field.in_remote')
+        self._warn_raised()
         self.report()
+
+    def _warn_raised(self):
+        """Warn about sizes below field.min_gap: the field uses the floor instead."""
+        for name, (given, used) in self.gate.field.raised.items():
+            self.log.warning(
+                'field size below field.min_gap, raised', size=name, given=given, used=used
+            )
 
     def _changed(self, old, new):
         self.gate.field.config = new
+        self._warn_raised()
         sizes = {n: getattr(new, n) for n in SIZES if getattr(old, n) != getattr(new, n)}
         if sizes:
             was = {n: getattr(old, n) for n in sizes}

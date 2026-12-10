@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 import math
 
@@ -16,7 +16,10 @@ from dharma_control.core.scan import ScanState, ScanView
 from dharma_utils.robot import Footprint, RobotProfile
 from dharma_utils.safety import (
     TURN_MARGIN_M,
+    KnownFreeConfig,
+    known_free_limit,
     person_share,
+    protective_distance,
     rotation_room,
     separation_speed,
     stopping_yaw_rate,
@@ -50,10 +53,14 @@ class FieldResult:
 class ProtectiveField:
     """Speed and separation monitoring on the 360 deg safety scan."""
 
-    def __init__(self, robot: RobotProfile, config: FieldConfig, turn_margin=TURN_MARGIN_M):
+    def __init__(
+        self, robot: RobotProfile, config: FieldConfig, turn_margin=TURN_MARGIN_M, known_free=None
+    ):
         self.footprint = robot.footprint
         self.limits = robot.limits
         self.turn_margin = turn_margin  # m a turn may swing the body into unseen sectors (AUTO)
+        self.known_free = known_free or KnownFreeConfig()  # applies to views with unseen space
+        self.raised: dict = {}  # sizes below field.min_gap: name -> (set, used)
         self.config = config
 
     @property
@@ -63,6 +70,7 @@ class ProtectiveField:
 
     @config.setter
     def config(self, config: FieldConfig):
+        config = self._floored(config)
         straight = config.arc_extension == 'straight'
         self.arc = ArcCheck(self.footprint, self.limits, config.lateral_margin, straight=straight)
         self._config = config  # after the arc: a command never sees a width the arc lacks
@@ -75,6 +83,23 @@ class ProtectiveField:
 
     def limit(self, cmd: Command, view: ScanView, remote: bool) -> FieldResult:
         """Return the command limited for the scan view; remote selects REMOTE behaviour."""
+        result = self._limit(cmd, view, remote)
+        space = view.unseen
+        skip = result.state in (FieldState.OFF, FieldState.STALE)
+        if space is None or skip or (remote and not self.config.unseen_in_remote):
+            return result
+        human = self.config.human_speed
+        out = Command(
+            *known_free_limit(result.command, self.limits, space, self.known_free, human)
+        )
+        if out == result.command:
+            return result
+        out = self._stopped_below_minimum(out)
+        state = FieldState.BLIND if result.state is FieldState.BLIND else _state(cmd, out)
+        return FieldResult(out, state, result.clearance, speed_ratio(cmd, out))
+
+    def _limit(self, cmd: Command, view: ScanView, remote: bool) -> FieldResult:
+        """Return limit() without the known-free rule."""
         if view.state is not ScanState.OK:
             return self._degraded(cmd, view, remote)
         clearance = self.clearance(cmd, view.points)
@@ -112,13 +137,36 @@ class ProtectiveField:
             return out
         if steering and vx == cmd.vx and vy == cmd.vy:
             return Command(vx, vy, 0.0)  # the turn does not fit, the lane straight on is clear
-        out = out.scaled(scale)
+        return self._stopped_below_minimum(out.scaled(scale))
+
+    def _stopped_below_minimum(self, out: Command) -> Command:
+        """Return out with a translation below min_speed and a turn below min_yaw_rate at 0."""
         vx, vy, wz = out.vx, out.vy, out.wz
         if out.speed < self.config.min_speed:
             vx = vy = 0.0
         if abs(wz) < self.config.min_yaw_rate:
             wz = 0.0
         return Command(vx, vy, wz)
+
+    def _floored(self, config: FieldConfig) -> FieldConfig:
+        """Return config with every size raised to field.min_gap (raised: what changed)."""
+        gap, lim = config.min_gap, self.limits
+        self.raised = {}
+        if gap <= 0.0:
+            return config
+        creep = config.remote_creep_speed
+        stop = protective_distance(
+            config.min_speed, lim.max_decel, lim.reaction_time, config.human_speed, creep
+        )
+        floors = {
+            'margin': gap,
+            'remote_margin': max(0.0, gap - stop),  # the REMOTE stop gap is this plus stop
+            'lateral_margin': gap,
+            'yaw_margin': gap / self.footprint.reach_radius,
+        }
+        low = {n: f for n, f in floors.items() if getattr(config, n) < f - 1e-9}
+        self.raised = {n: (getattr(config, n), round(f, 3)) for n, f in low.items()}
+        return replace(config, **low)
 
     def _steering(self, cmd: Command) -> bool:
         """Return True for a steering command under steer_straight: it moves more than it turns."""

@@ -269,12 +269,37 @@ follower starts over on a new route from where the robot is.
   after the cone clears, while the robot may still slide sideways toward its offset (and turn),
   checked by the motion guard. A pole in the cone with room beside no longer holds it for good;
   the status message starts `EMERGENCY: ..., forward held`. Off: every command is zero.
+  `path_shift.emergency_slide_speed` (0: any) caps that slide; with the known-free rule a slide
+  into space not known free is held too.
 - **Facing the way round** (`holonomic.heading_follows_motion`, 0 by default): path shift slides
   the robot past an obstacle with its heading along the route (it crabs). Above 0 the heading
   turns that share of the way toward the motion (toward the carrot on the shifted route), as a
   person walks round something, and back once the offset holds; a motion more than 90° off the
-  route keeps the route heading. The turn is guarded like any other (`robot.limits.turn_drift`,
-  `robot.limits.turn_front_clearance`): without room to turn the robot slides as before.
+  route keeps the route heading. `holonomic.heading_follows_unseen` is the share while the way
+  to the carrot leaves known-free space (known-free rule): a robot with LiDARs only at the
+  front and the rear turns its sensors toward where it goes instead of crabbing into the slab
+  beside it it does not see. The turn is guarded like any other (`robot.limits.turn_drift`,
+  `robot.limits.turn_front_clearance`, the known-free turn margin): without room to turn the
+  robot slides as before, or waits.
+- <a id="known-free"></a>**Known-free rule** (`known_free.enabled`, default off: nothing
+  changes). The follower subscribes `perception/safety_unseen` (where space stops being known
+  free per sector of the safety scan, see dharma_control's
+  [known-free rule](../dharma_control/README.md#known-free)) and limits every guarded command
+  with the mux's function: speed toward unseen space capped (`known_free.unseen_speed`, ISO
+  3691-4 4.8.2.1 e) i)), turns slowed so the swept body enters unseen space by at most
+  `known_free.turn_margin`. Path shift never slides into space not known free: a slide whose
+  stop (with the person allowance) would reach it is held (the robot goes on along the route,
+  waits, or turns toward it first with `holonomic.heading_follows_unseen`). Missing or older
+  than the safety scan by more than `known_free.max_age_sec`, the rule is inactive: a warning
+  every 5 s and `path_follower: known-free rule` at WARN on `diagnostics` (never ERROR). Use
+  the same `known_free.*` values as the mux.
+- **Measured motion** (`safety.check_measured`, default off): the guard also checks the motion
+  the robot makes (odometry): a legged robot creeps forward while it slides, drifts while it
+  turns and coasts after a stop. While the measured translation cannot stop short of an
+  obstacle (or, with the known-free rule, of unseen space), a command that pushes along it is
+  cut to a standstill (its turn stays guarded); a command away from it passes.
+- **Cruise is the top speed.** No command of the follower is faster than `speed.cruise` (and
+  the robot's limits), whatever asks for more (a controller, a route).
 - **Reactive** (`avoidance_mode: reactive`): `navigation/avoidance` bends the command. A
   strafing controller (holonomic) drives exactly the heading the policy chose (`heading_offset`
   from the direction of travel, robot frame, at the controller's speed), so the pull back
@@ -697,6 +722,7 @@ nodes with the configurations they declare (entry point `dharma.console`).
 | `path_shift.max_lead`                                                        | 0.25               | m, committed offset ahead of the robot                                                                  |
 | `path_shift.patience_sec`, `path_shift.search_offset`                        | 3.0, 1.5           | s, m: held with no clear offset, search this far                                                        |
 | `path_shift.emergency_slide`                                                 | true               | an emergency holds only the forward motion (slide out)                                                  |
+| `path_shift.emergency_slide_speed`                                           | 0                  | m/s, fastest slide while an emergency holds (0: any)                                                    |
 | `path_shift.centre_room`                                                     | 0.25               | m beside the body: a tighter lane is driven in its middle                                               |
 | `path_shift.slide_gain`, `slide_min_speed`, `slide_tolerance`                | 1.5, 0.05, 0.02    | 1/s, m/s, m: slide speed per metre from the offset, slowest slide (deadband), no slide within           |
 | `detour.after_sec`, `detour.speed`                                           | 1.5, 0.25          | s stuck before a detour (0.5 at least), m/s on its run                                                  |
@@ -715,7 +741,10 @@ nodes with the configurations they declare (entry point `dharma.console`).
 | `battery_scale`                                                              | 1.0                | `battery` percentage times this is 0..1 (0..100: 0.01)                                                  |
 | `pose_wait_sec`                                                              | 2                  | s, `navigation/start` waits for the robot pose                                                          |
 | `blind.turn_margin_m`                                                        | 0.10               | m a turn may swing the body into a direction without data (per robot, same on `planner_node`)           |
-| `holonomic.heading_follows_motion`                                           | 0                  | share of the heading toward the motion while path shift slides (0: along the route)                     |
+| `safety.check_measured`                                                      | false              | also guard the measured motion (coasting, creep, drift)                                                 |
+| `known_free.enabled`, `known_free.unseen_speed`                              | false, 0.3         | known-free rule on `perception/safety_unseen`; m/s toward unseen space (ISO 3691-4: at most 0.3)        |
+| `known_free.turn_margin`, `known_free.margin`, `known_free.max_age_sec`      | 0.04, 0, 0.5       | m a turn may swing into unseen space, m kept to it, s older than the scan: inactive (as the mux)        |
+| `holonomic.heading_follows_motion`, `holonomic.heading_follows_unseen`       | 0, 0               | share of the heading toward the motion while path shift slides; the share toward unseen space           |
 
 | `planner_node`                                                                 | Default       |     |
 | ------------------------------------------------------------------------------ | ------------- | --- |

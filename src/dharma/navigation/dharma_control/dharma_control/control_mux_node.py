@@ -18,13 +18,14 @@ from dharma_control.core.gate import Gate
 from dharma_control.utils.avoidance import RemoteAvoidance
 from dharma_control.utils.convert import status_msg, to_command, to_scan
 from dharma_control.utils.field_view import FieldView
+from dharma_control.utils.known_free import KnownFree
 from dharma_control.utils.log import node_logger
 from dharma_control.utils.output import CommandPublisher
 from dharma_control.utils.sources import PERIOD_SEC, SourceWatch
 from dharma_interfaces.msg import ControlStatus, HealthStatus, SectorScan
 from dharma_interfaces.srv import SetMode
 from dharma_utils.ros import COMMAND, EVENTS, SENSOR_LATEST, DharmaNode, run_or_exit
-from dharma_utils.safety import BlindConfig
+from dharma_utils.safety import BlindConfig, KnownFreeConfig
 
 INTERNAL_ERROR = 'internal error'
 WATCHDOG_PERIOD_SEC = 0.02
@@ -42,17 +43,19 @@ class ControlMuxNode(DharmaNode):
         self._mux = self.declare_config(MuxConfig).value
         field_cfg = self.declare_config(FieldConfig, 'field.')
         blind = self.declare_config(BlindConfig, 'blind.').value
+        known_free = self.declare_config(KnownFreeConfig, 'known_free.').value
         self.add_on_set_parameters_callback(self._freeze_robot)
         self._arb = Arbiter(self._mux, time.monotonic())
-        self._gate = Gate(self._robot, self._mux, field_cfg.value, blind.turn_margin_m)
+        self._gate = Gate(self._robot, self._mux, field_cfg.value, blind.turn_margin_m, known_free)
         self._field, self._field_time = (FieldState.STALE, 0.0, 0.0), None  # time: mono or None
-        self._reported = None
-        self._health_fresh: bool | None = None
+        self._reported, self._health_fresh = None, None  # (state, field); health/status fresh
         self._cmd_pub = CommandPublisher(self, self._robot)
         self._sources = SourceWatch(self, self.log, self._arb, self._cmd_pub)
         self._status_pub = self.latched(ControlStatus, 'control/status')
         self._wire()
         self._avoidance = RemoteAvoidance(self, self.log, field_cfg, self._gate, self._fail)
+        if known_free.enabled:
+            self._known_free = KnownFree(self, self.log, self._gate, self._fail)
         self._view = FieldView(self, self._gate, self._arb, self._mux, self._current_field)
         self.add_shutdown_hook(self._stop_on_shutdown)
         self._publish_zero()
@@ -210,12 +213,8 @@ class ControlMuxNode(DharmaNode):
 
     def _set_field(self, state: FieldState, clearance: float, scale: float, mono: float):
         if state is not self._field[0]:
-            log = (
-                self.log.warning
-                if state in (FieldState.STOP, FieldState.STALE, FieldState.BLIND)
-                else self.log.info
-            )
-            log('protective field', state=state.value)
+            warn = state in (FieldState.STOP, FieldState.STALE, FieldState.BLIND)
+            (self.log.warning if warn else self.log.info)('protective field', state=state.value)
         self._field, self._field_time = (state, clearance, scale), mono
 
     def _current_field(self, mono: float) -> tuple:

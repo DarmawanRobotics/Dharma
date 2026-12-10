@@ -26,6 +26,7 @@ from dharma_navigation.utils import conversions as conv
 from dharma_navigation.utils.control_check import ControlFieldCheck
 from dharma_navigation.utils.hooks import FollowerHooks
 from dharma_navigation.utils.kinematics import Kinematics
+from dharma_navigation.utils.known_free import UnseenInput
 from dharma_navigation.utils.outputs import FollowerOutputs
 from dharma_navigation.utils.pose_source import PoseSource
 from dharma_navigation.utils.pose_wait import wait_for_pose
@@ -45,8 +46,7 @@ class PathFollowerNode(DharmaNode):
         self.kinematics = Kinematics(self)  # declares <controller>.* and <avoidance mode>.*
         self.follower = self.kinematics.follower()
         self.scan, self.avoidance = None, None
-        self.waypoints_stamp, self.last_tick = None, None
-        self.battery_warned = False
+        self.waypoints_stamp, self.last_tick, self.battery_warned = None, None, False
         self.state_group = MutuallyExclusiveCallbackGroup()
         self.hooks = FollowerHooks(self, self.config.hooks, ReentrantCallbackGroup(), self.lock)
         self.out = FollowerOutputs(self)
@@ -75,6 +75,7 @@ class PathFollowerNode(DharmaNode):
         sub(LocalizationStatus, 'localization/status', self.locked(self.on_localization), LATCHED)
         sub(BatteryState, 'battery', self.locked(self.on_battery), SENSOR)
         self.pose_source = PoseSource(self, group, self.lock)  # TF and odom, released when idle
+        self.unseen = UnseenInput(self, group, self.config.value.known_free, self.robot.value)
         srv = self.create_service
         srv(SetPath, 'navigation/set_path', held(self.on_set_path), callback_group=group)
         for name, handler in (('stop', self.on_stop), ('pause', self.on_pause),
@@ -111,13 +112,11 @@ class PathFollowerNode(DharmaNode):
         scan, avoidance, age = None, None, float('inf')
         if self.scan is not None:
             view, blocked, at = self.scan
-            scan = ScanInput.of(view, blocked, now - at)
+            scan = ScanInput.of(view, blocked, now - at, self.unseen.space())
         if self.avoidance is not None:
             avoidance, at = self.avoidance
             age = now - at
-        twist = self.pose_source.measured_twist(now)
-        if twist is None:
-            twist = self.follower.shaper.last
+        twist = self.pose_source.measured_twist(now) or self.follower.shaper.last
         dt = min(max(dt, 0.0), 0.5)
         pose = self.pose_input() if self.follower.active else None  # tick reads it in a run only
         inputs = Inputs(now, dt, pose, scan, avoidance, age, twist)
@@ -222,6 +221,7 @@ class PathFollowerNode(DharmaNode):
         robot, reach = self.robot, self.follower.guard.reach()
         view, blocked = conv.scan_view(msg, robot.footprint, reach, robot.frames.base)
         self.scan = (view, blocked, monotonic())
+        self.unseen.on_scan(msg)
 
     def on_avoidance(self, msg: AvoidanceCommand):
         """Keep the latest avoidance output."""

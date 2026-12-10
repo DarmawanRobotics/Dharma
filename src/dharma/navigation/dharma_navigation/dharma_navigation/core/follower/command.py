@@ -14,8 +14,9 @@ SETTLED = 1e-3  # m/s: a smoothed sideways speed this small, with a target of 0,
 class CommandShaper:
     """Shape a target command: finite, within the limits, filtered and slew limited."""
 
-    def __init__(self, robot: RobotProfile, smoothing: float):
+    def __init__(self, robot: RobotProfile, smoothing: float, cruise: float = math.inf):
         limits = robot.limits
+        self.cruise = cruise  # no speed above it, whatever asks for more (route, controller)
         self.max_vx, self.max_wz = limits.max_vx, limits.max_wz
         self.max_vy = limits.max_vy if robot.can_strafe else 0.0
         self.vx = SlewLimiter(limits.max_accel, limits.max_decel)
@@ -34,6 +35,8 @@ class CommandShaper:
             scale = self.max_vx / abs(vx)
         if abs(vy) > self.max_vy and abs(vy) > 0.0:
             scale = min(scale, self.max_vy / abs(vy))
+        if math.hypot(vx, vy) * scale > self.cruise:
+            scale = self.cruise / math.hypot(vx, vy)
         wz = clamp(target.wz, -self.max_wz, self.max_wz)
         return Command(vx * scale, vy * scale, wz)
 

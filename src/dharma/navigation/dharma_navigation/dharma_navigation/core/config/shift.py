@@ -42,6 +42,9 @@ class PathShiftConfig:
     emergency_slide: bool = param(
         True, doc='an emergency holds the forward motion only: the robot still slides out'
     )
+    emergency_slide_speed: float = param(
+        0.0, min=0.0, max=5.0, unit='m/s', doc='fastest slide while an emergency holds (0: any)'
+    )
     centre_room: float = param(
         0.25,
         min=0.0,

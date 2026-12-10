@@ -9,7 +9,7 @@ import math
 import numpy as np
 
 from dharma_control.core.config import FieldConfig
-from dharma_utils.safety import sector_points
+from dharma_utils.safety import UnseenSpace, sector_points
 
 NO_POINTS = np.empty((0, 2))
 NO_ANGLES = np.empty(0)
@@ -46,6 +46,7 @@ class ScanView:
     blocked_angles: np.ndarray = field(default_factory=lambda: NO_ANGLES)
     sector_width: float = 0.0
     sectors: int = 0  # in the scan (0: unknown)
+    unseen: UnseenSpace | None = None  # known-free rule: where space is not known free
 
 
 class ScanMonitor:
@@ -83,6 +84,11 @@ class ScanMonitor:
         self._stamp = scan.stamp_sec
         self._problem = ''
         return ''
+
+    @property
+    def stamp(self) -> float:
+        """Header stamp (s) of the newest valid scan (0 before one)."""
+        return self._stamp
 
     def view(self, received_now: float, now: float) -> ScanView:
         """Return the scan state at monotonic received_now and node-clock now."""

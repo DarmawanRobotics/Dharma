@@ -41,9 +41,14 @@ class HolonomicConfig:
     # crabs); 1 faces the way it moves (toward the carrot on the shifted route), as a person
     # walking round something does; between, part of the way. Back on the route the two agree.
     # The turn is guarded like any other (robot.limits.turn_drift, turn_front_clearance): with
-    # no room to turn the robot slides as before.
+    # no room to turn the robot slides as before. heading_follows_unseen is the share while the
+    # way to the carrot leaves known-free space (known_free.enabled): the robot turns its
+    # sensors toward where it goes instead of crabbing into space it does not see.
     heading_follows_motion: float = param(
         0.0, min=0.0, max=1.0, doc='share of the heading toward the motion (0: along the route)'
+    )
+    heading_follows_unseen: float = param(
+        0.0, min=0.0, max=1.0, doc='the share while the motion heads into unseen space'
     )
 
 
@@ -76,8 +81,10 @@ class HolonomicController(PathController):
         heading = request.route.chord_heading(request.s, request.s + cfg.heading_lookahead)
         if self.max_lateral <= 0.0 and distance > 1e-3:
             heading = math.atan2(dy, dx)
-        elif cfg.heading_follows_motion > 0.0 and distance > MOTION_MIN_M:
-            heading = toward_motion(heading, math.atan2(dy, dx), cfg.heading_follows_motion)
+        elif distance > MOTION_MIN_M:
+            share = self.facing_share(request, math.atan2(dy, dx), distance)
+            if share > 0.0:
+                heading = toward_motion(heading, math.atan2(dy, dx), share)
         error = wrap_angle(heading - pose.yaw)
         wz = self.clamp_wz(cfg.kp_yaw * error)
         vx = vy = 0.0
@@ -92,6 +99,15 @@ class HolonomicController(PathController):
             'nearest': tuple(request.route.shifted_point(request.s, request.offset)),
         }
         return Command(vx, vy, wz)
+
+    def facing_share(self, request: TrackRequest, motion: float, distance: float) -> float:
+        """Return the share of the heading toward the motion: more toward unseen space."""
+        cfg, space = self.config, request.unknown
+        if cfg.heading_follows_unseen <= cfg.heading_follows_motion or space is None:
+            return cfg.heading_follows_motion
+        a = motion - request.pose.yaw
+        unseen = space.room(math.cos(a), math.sin(a)) < distance
+        return cfg.heading_follows_unseen if unseen else cfg.heading_follows_motion
 
     @property
     def max_lateral(self) -> float:

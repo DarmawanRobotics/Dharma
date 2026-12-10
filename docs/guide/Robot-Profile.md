@@ -72,6 +72,18 @@ detours, rejoining): `robot.limits.turn_drift`, how far the body wanders while t
 legged robot steps; measure it as the largest odometry displacement of turns in place), on every side;
 and `robot.limits.turn_front_clearance`, the gap kept ahead of the front edge all through a turn (the
 larger of the two there). A point closer than that leaves no turn at all: the robot slides or waits.
+It forces crabbing in aisles narrower than the turning circle plus twice the drift: with the
+known-free rule (dharma_control `known_free.*`) the robot then turns toward the space it is to
+enter instead of sliding into space it does not see (`holonomic.heading_follows_unseen`). Measure
+the drift (S10: median 0.11 m, p90 0.22 m over turns in place); it applies to seen obstacles, the
+known-free rule's own `known_free.turn_margin` to unseen space.
+
+`robot.footprint.parts` (empty by default) adds boxes beyond the rectangle that the robot carries
+(a LiDAR guard bar in front of the body, a bumper): four values per box, `x_min x_max y_min y_max`
+in `base_link`. Every motion check keeps them clear like the body (the swept path of the motion
+guard and the protective field, the turning room, the braking arcs, the known-free rule), so the
+field reaches the tip of a guard bar instead of the edge of the rectangle. Perception's self
+filter is configured on its own (its boxes also hide the parts from the LiDAR).
 
 ## What is derived from it
 

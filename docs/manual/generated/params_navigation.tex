@@ -81,7 +81,13 @@ Parameter & Default & Unit & Range & Description \\
 \code{safety.stall_yaw_deg} & 10 & deg & 0..180 & turned less than this: standing still \\
 \code{safety.off_path_slow} & 0.6 & m & 0.05..10 & further from the route: slow to the floor speed \\
 \code{safety.off_path_stop} & 1.5 & m & 0.1..20 & further from the route: OFF\_\allowbreak{}PATH, stopped \\
+\code{safety.check_measured}$^\dagger$ & false &  &  & also guard the measured motion (coasting, creep, drift) \\
 \code{blind.turn_margin_m}$^\dagger$ & 0.1 & m & 0..0.5 & swept corners may enter sectors without data this far; driving into them never \\
+\code{known_free.enabled}$^\dagger$ & false &  &  & limit every command to space observed now or seen free lately (safety\_\allowbreak{}unseen) \\
+\code{known_free.unseen_speed}$^\dagger$ & 0.3 & m/\allowbreak{}s & 0..1 & fastest translation whose braking sweep enters unseen space (ISO 3691-4: <= 0.3) \\
+\code{known_free.turn_margin}$^\dagger$ & 0.04 & m & 0..0.3 & a turn may swing the body this far into unseen space (10 deg: about 4 cm) \\
+\code{known_free.margin}$^\dagger$ & 0 & m & 0..1 & gap kept to unseen space besides the phantom person allowance \\
+\code{known_free.max_age_sec}$^\dagger$ & 0.5 & s & 0.05..5 & safety\_\allowbreak{}unseen older than the safety scan by more: rule inactive, with a warning \\
 \code{path_shift.max_offset} & 0.8 & m & 0..5 & furthest from the route \\
 \code{path_shift.step} & 0.1 & m & 0.02..1 & candidate offset spacing \\
 \code{path_shift.look_ahead} & 2 & m & 0.1..20 & route ahead of the front edge that must be free \\
@@ -95,6 +101,7 @@ Parameter & Default & Unit & Range & Description \\
 \code{path_shift.patience_sec} & 3 & s & 0..600 & held this long with no clear offset: search \\
 \code{path_shift.search_offset} & 1.5 & m & 0..5 & furthest while searching (<= max\_\allowbreak{}offset: off) \\
 \code{path_shift.emergency_slide} & true &  &  & an emergency holds the forward motion only: the robot still slides out \\
+\code{path_shift.emergency_slide_speed} & 0 & m/\allowbreak{}s & 0..5 & fastest slide while an emergency holds (0: any) \\
 \code{path_shift.centre_room} & 0.25 & m & 0..2 & a lane with less room beside the body is driven in its middle (<= clearance: off) \\
 \code{path_shift.slide_gain} & 1.5 & 1/\allowbreak{}s & 0.1..10 & slide speed per metre from the offset \\
 \code{path_shift.slide_min_speed} & 0.05 & m/\allowbreak{}s & 0..1 & slowest slide (beats the robot deadband) \\

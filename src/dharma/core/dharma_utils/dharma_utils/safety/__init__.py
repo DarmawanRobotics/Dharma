@@ -5,8 +5,15 @@ from dharma_utils.safety.blind import (
     UNSEEN_STEP_M,
     BlindConfig,
     arc_poses,
+    body_contains,
     brakes_into,
     unseen_points,
+)
+from dharma_utils.safety.known_free import (
+    KnownFreeConfig,
+    UnseenFeed,
+    UnseenSpace,
+    known_free_limit,
 )
 from dharma_utils.safety.scan import BLOCKED_RANGE, SectorPoints, sector_points
 from dharma_utils.safety.separation import person_share, protective_distance, separation_speed
@@ -28,12 +35,17 @@ __all__ = [
     'TURN_MARGIN_M',
     'UNSEEN_STEP_M',
     'BlindConfig',
+    'KnownFreeConfig',
     'SectorPoints',
+    'UnseenFeed',
+    'UnseenSpace',
     'arc_poses',
+    'body_contains',
     'box_distance',
     'brakes_into',
     'entry_distances',
     'grown',
+    'known_free_limit',
     'person_share',
     'protective_distance',
     'rotation_room',

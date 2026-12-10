@@ -13,7 +13,10 @@ from dharma_navigation.core.follower.state import ScanInput
 from dharma_utils.robot import RobotProfile
 from dharma_utils.safety import (
     TURN_MARGIN_M,
+    KnownFreeConfig,
+    UnseenSpace,
     brakes_into,
+    known_free_limit,
     rotation_room,
     separation_speed,
     stopping_distance,
@@ -36,11 +39,14 @@ class Guarded:
 class MotionGuard:
     """Limit commands by the safety scan."""
 
-    def __init__(self, robot: RobotProfile, config: SafetyConfig, turn_margin=TURN_MARGIN_M):
+    def __init__(
+        self, robot: RobotProfile, config: SafetyConfig, turn_margin=TURN_MARGIN_M, known_free=None
+    ):
         self.robot = robot
         self.config = config
         self.turn_margin = turn_margin  # m a turn may swing the body into unseen directions
         self.lateral_margin = config.lateral_margin
+        self.known_free = known_free or KnownFreeConfig()  # applies to scans with unseen space
 
     def allowed_speed(self, clearance: float, margin: float | None = None) -> float:
         """Return the highest speed (m/s) for a free distance (m) kept margin (stop_margin)."""
@@ -92,9 +98,41 @@ class MotionGuard:
             return Guarded(Command(), 0.0, stalled)
         return guarded
 
-    def scan_limit(self, command: Command, scan: ScanInput) -> Guarded:
-        """Return the command limited by the scan; directions without data only on its arc."""
-        return self.limit(command, scan.seen_points, scan.blocked, scan.unseen)
+    def scan_limit(self, command: Command, scan: ScanInput, measured=None) -> Guarded:
+        """Return the command limited by the scan, its unseen space and the measured motion."""
+        guarded = self.limit(command, scan.seen_points, scan.blocked, scan.unseen)
+        if scan.unknown is not None:
+            guarded = self.known(guarded, command, scan.unknown)
+        if measured is not None and self.config.check_measured:
+            guarded = self._measured(guarded, command, measured, scan)
+        return guarded
+
+    def known(self, guarded: Guarded, command: Command, space: UnseenSpace) -> Guarded:
+        """Return guarded limited by the known-free rule (dharma_utils.safety, as the mux)."""
+        limits, human = self.robot.limits, self.config.human_speed
+        out = Command(*known_free_limit(guarded.command, limits, space, self.known_free, human))
+        if out == guarded.command:
+            return guarded
+        stalled = command.speed > STALL_SPEED and out.speed < STALL_SPEED
+        return Guarded(out, guarded.clearance, guarded.stalled or stalled)
+
+    def _measured(self, guarded: Guarded, command: Command, measured, scan) -> Guarded:
+        """Stop the translation while the measured one (coasting, creep) has no room."""
+        speed = math.hypot(measured.vx, measured.vy)
+        if speed <= STALL_SPEED:
+            return guarded
+        moving = Command(measured.vx, measured.vy, 0.0)
+        held = self.limit(moving, scan.seen_points, scan.blocked)
+        if scan.unknown is not None:
+            held = self.known(held, moving, scan.unknown)
+        if held.command.speed >= speed - 1e-6:
+            return guarded
+        out = guarded.command
+        # only what pushes along the measured motion goes; a command away from it stays
+        if out.vx * measured.vx + out.vy * measured.vy <= 0.0:
+            return guarded
+        clearance = min(guarded.clearance, held.clearance)
+        return Guarded(Command(0.0, 0.0, out.wz), clearance, command.speed > STALL_SPEED)
 
     def _limit(self, command: Command, points: np.ndarray) -> Guarded:
         fp, limits = self.robot.footprint, self.robot.limits

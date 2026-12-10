@@ -12,7 +12,7 @@ from dharma_control.core.field import FieldResult, FieldState, ProtectiveField
 from dharma_control.core.ramp import ReleaseRamp
 from dharma_control.core.scan import ScanData, ScanMonitor, ScanView
 from dharma_utils.robot import RobotProfile
-from dharma_utils.safety import TURN_MARGIN_M
+from dharma_utils.safety import TURN_MARGIN_M, KnownFreeConfig, UnseenFeed
 
 
 @dataclass(frozen=True)
@@ -31,15 +31,22 @@ class Gate:
     """Envelope (clamp first), then the health scale, the protective field, the release ramp."""
 
     def __init__(
-        self, robot: RobotProfile, mux: MuxConfig, field: FieldConfig, turn_margin=TURN_MARGIN_M
+        self,
+        robot: RobotProfile,
+        mux: MuxConfig,
+        field: FieldConfig,
+        turn_margin=TURN_MARGIN_M,
+        known_free: KnownFreeConfig | None = None,
     ):
+        known_free = known_free or KnownFreeConfig()
         self.envelope = Envelope(robot)
         self.health = HealthLimit(
             mux.use_health_limit, mux.health_timeout_sec, mux.health_stale_scale
         )
         self.health_in_remote = mux.health_in_remote  # false: REMOTE is never health-scaled
         self.scan = ScanMonitor(robot.frames.base, field)
-        self.field = ProtectiveField(robot, field, turn_margin)
+        self.field = ProtectiveField(robot, field, turn_margin, known_free)
+        self.unseen = UnseenFeed(robot.footprint, robot.frames.base, known_free)
         self.ramp = ReleaseRamp(robot.limits, field.release_ramp)
         self.last = None  # (the command the field saw, REMOTE, monotonic time): the field view
 
@@ -54,8 +61,10 @@ class Gate:
         return self.scan.update(scan, received)
 
     def view(self, received_now: float, now: float) -> ScanView:
-        """Return the current scan view (monotonic and node-clock times)."""
-        return self.scan.view(received_now, now)
+        """Return the current scan view (monotonic and node-clock times), unseen space too."""
+        view = self.scan.view(received_now, now)
+        space = self.unseen.space(self.scan.stamp)
+        return view if space is None else replace(view, unseen=space)
 
     def apply(self, cmd: Command, remote: bool, received_now: float, now: float) -> GateResult:
         """Return the command that may reach the robot (monotonic and node-clock times)."""

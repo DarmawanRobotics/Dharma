@@ -197,3 +197,17 @@ class FieldConfig:
     scan_clock_tolerance_sec: float = param(
         0.1, min=0.0, max=1.0, unit='s', live=False, doc='accepted negative stamp age (clocks)'
     )
+    min_gap: float = param(
+        0.0,
+        min=0.0,
+        max=1.0,
+        unit='m',
+        live=False,
+        doc='floor of margin, the REMOTE stop gap, lateral_margin and yaw_margin (arc at the'
+        ' farthest body point): smaller sizes, from the app too, are raised, warned (0: off)',
+    )
+    unseen_in_remote: bool = param(
+        True,
+        live=False,
+        doc='with known_free.enabled and in_remote, REMOTE keeps the known-free rule too',
+    )

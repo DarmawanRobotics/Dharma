@@ -11,6 +11,7 @@ from dharma_navigation.core.avoidance.base import AvoidanceOut
 from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.core.scan import SectorView
 from dharma_utils.math import Pose2D
+from dharma_utils.safety import UnseenSpace
 
 
 class FollowerState(Enum):
@@ -90,13 +91,14 @@ class ScanInput:
     age: float
     centres: np.ndarray | None = None
     unseen: np.ndarray | None = None  # points where the scan has no data (in points too)
+    unknown: UnseenSpace | None = None  # known-free rule: where space is not known free
 
     @staticmethod
-    def of(view: SectorView, blocked: bool, age: float) -> ScanInput:
+    def of(view: SectorView, blocked: bool, age: float, unknown=None) -> ScanInput:
         """Build from a sector view: every direction without data counts as an obstacle."""
         unseen = view.unseen
         points, centres = np.vstack((view.points, unseen)), np.vstack((view.centres, unseen))
-        return ScanInput(points, blocked, age, centres, unseen)
+        return ScanInput(points, blocked, age, centres, unseen, unknown)
 
     @property
     def guard_points(self) -> np.ndarray:

@@ -95,8 +95,12 @@ class Phases:
     def _hold_forward(self, command: Command, inputs: Inputs):
         """Stop the forward motion at once, keep the sideways slide and the turn, guarded again."""
         self.shaper.hold_forward()
-        scan = inputs.scan
-        return self.guard.scan_limit(Command(0.0, command.vy, command.wz), scan)
+        scan, vy, cap = inputs.scan, command.vy, self.config.path_shift.emergency_slide_speed
+        if cap > 0.0:
+            vy = max(-cap, min(cap, vy))
+        if vy and scan.unknown is not None and not self.tracker.slides_known(0.0, vy, scan):
+            vy = 0.0  # the slide would enter space not known free
+        return self.guard.scan_limit(Command(0.0, vy, command.wz), scan, inputs.twist)
 
     def _route_end(self):
         route = self.tracker.route

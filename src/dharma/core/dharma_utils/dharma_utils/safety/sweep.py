@@ -43,27 +43,37 @@ def rotation_room(
     drift: float = 0.0,
     front: float = 0.0,
 ) -> float:
-    """Return the angle (rad) the footprint turns toward sign(direction) before a point."""
+    """Return the angle (rad) the footprint and its parts turn toward sign(direction) freely."""
     # drift (m): a legged body wanders this far while it turns in place, so the turn is checked
-    # for the footprint grown by drift on every side; front (m): the gap kept ahead of the front
-    # edge all through the turn (the larger of it and drift there)
+    # for the footprint (and its parts) grown by drift on every side; front (m): the gap kept
+    # ahead of the front edge all through the turn (the larger of it and drift there)
     p = np.asarray(points, dtype=float).reshape(-1, 2)
     if p.size == 0:
         return math.inf
-    ahead = max(drift, front)
-    if ahead > 0.0:
-        footprint = grown(footprint, ahead, drift, drift)
-    r = np.hypot(p[:, 0], p[:, 1])
-    ring = p[(r > footprint.inscribed_radius) & (r <= footprint.circumscribed_radius)]
-    if np.any(footprint.contains(p)):
+    sign = 1.0 if direction >= 0.0 else -1.0
+    body = grown(footprint, max(drift, front), drift, drift)
+    zero = np.zeros(2)
+    room = _turn_room(p, zero, body, body.inscribed_radius, body.circumscribed_radius, sign)
+    for centre, part in footprint.boxes():
+        box = grown(part, drift, drift, drift)
+        half = np.array([box.front, box.half_width])
+        inner = float(np.hypot(*np.clip(zero, centre - half, centre + half)))
+        outer = float(np.hypot(*(np.abs(centre) + half)))
+        room = min(room, _turn_room(p, centre, box, inner, outer, sign))
+    return room
+
+
+def _turn_room(p, centre: np.ndarray, box: Footprint, inner: float, outer: float, sign: float):
+    """Return the free turning angle (rad) of a box at centre for points in the ring it sweeps."""
+    if np.any(box.contains(p - centre)):
         return 0.0
+    r = np.hypot(p[:, 0], p[:, 1])
+    ring = p[(r >= inner) & (r <= outer + 1e-9)]
     if ring.size == 0:
         return math.inf
-    sign = 1.0 if direction >= 0.0 else -1.0
     for step in np.radians(np.arange(1.0, 181.0, 1.0)):
         c, s = math.cos(-sign * step), math.sin(-sign * step)
-        rotated = ring @ np.array([[c, s], [-s, c]])
-        if np.any(footprint.contains(rotated)):
+        if np.any(box.contains(ring @ np.array([[c, s], [-s, c]]) - centre)):
             return float(step - math.radians(1.0))
     return math.pi
 
@@ -159,10 +169,18 @@ def swept_clearance(
     lateral_margin: float = 0.0,
     allowance: float = ALLOWANCE_M,
 ) -> float:
-    """Return the free distance (m) of the footprint along the unit direction (ux, uy)."""
+    """Return the free distance (m) of the footprint and its parts along the unit (ux, uy)."""
     p = np.asarray(points, dtype=float).reshape(-1, 2)
     if p.size == 0:
         return math.inf
+    free = _swept(footprint, ux, uy, p, lateral_margin, allowance)
+    for centre, box in footprint.boxes():
+        free = min(free, _swept(box, ux, uy, p - centre, lateral_margin, allowance))
+    return free
+
+
+def _swept(footprint: Footprint, ux, uy, p: np.ndarray, lateral_margin, allowance) -> float:
+    """Return swept_clearance() of the rectangle alone."""
     start = box_distance(footprint, p)
     if np.any(start <= 0.0):
         return 0.0
