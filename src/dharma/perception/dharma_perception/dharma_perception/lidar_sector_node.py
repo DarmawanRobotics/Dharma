@@ -26,6 +26,7 @@ from dharma_perception.utils.floor_height import FloorHeight
 from dharma_perception.utils.heads import HeadMounts
 from dharma_perception.utils.leveling import TiltSource
 from dharma_perception.utils.markers import scan_markers
+from dharma_perception.utils.side_camera import SideCamera
 from dharma_utils.config import ConfigError
 from dharma_utils.ros import COMMAND, SENSOR, SENSOR_LATEST, DharmaNode, run
 from dharma_utils.ros.pointcloud import CloudError, read_xyz, xyz_cloud
@@ -71,6 +72,7 @@ class LidarSectorNode(DharmaNode):
         self._depth_last = None  # (newest DepthCloud, monotonic time its cloud arrived)
         self._floor_logged = -FLOOR_LOG_SEC
         self.floor_height = FloorHeight(self, self.config.filter, self.robot.base_height)
+        self.side_camera = SideCamera(self, self.config, self.robot)  # side_camera.enabled
         if self.depth is not None:
             self.tf.static(self.base, self.config.depth.frame)
             self.create_subscription(
@@ -241,6 +243,7 @@ class LidarSectorNode(DharmaNode):
             self.floor_height.now(),
         )  # fmt: skip
         result = self.pipeline.process(frame, depth)
+        result = self.side_camera.merged(result, self.pipeline.safety)  # the band beside the body
         if depth is not None and depth.reason and not result.blocked_reason:
             self.log.warning(
                 'depth camera not merged: scans from the LiDAR alone',

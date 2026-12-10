@@ -13,6 +13,7 @@ scan for the protective field, and the camera throttled for the fiducial detecto
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 [Nodes](#nodes) · [Pipeline](#pipeline) · [Leveling](#leveling) · [Depth camera](#depth-camera) · [Visibility](#visibility) · [Static and moving](#static-and-moving-obstacles) · [Limits](#limits) · [Parameters](#parameters) · [Launch](#launch) · [Build](#build)
+[Nodes](#nodes) · [Pipeline](#pipeline) · [Leveling](#leveling) · [Depth camera](#depth-camera) · [Visibility](#visibility) · [Blind band and side cameras](#blind-band-and-side-cameras) · [Limits](#limits) · [Parameters](#parameters) · [Launch](#launch) · [Build](#build)
 
 </div>
 
@@ -23,6 +24,7 @@ scan for the protective field, and the camera throttled for the fiducial detecto
 | Node                                        | Subscribes                                                                                                                                                 | Publishes                                                                                                                                                                                                                                |
 | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `lidar_sector_node`                         | `input.livox_topic` (Livox CustomMsg, raw bytes) or `input.pointcloud_topic` (PointCloud2, or LaserScan with `laserscan`); TF sensor -> base, odom -> base | `perception/sector_scan` (front, avoidance), `perception/safety_scan` (360°, protective field), `perception/obstacles` (markers), `perception/cloud_preview` (the input thinned), `perception/safety_unseen` ([Visibility](#visibility)), `perception/safety_moving` ([Static and moving](#static-and-moving-obstacles)) |
+| `lidar_sector_node`                         | `input.livox_topic` (Livox CustomMsg, raw bytes) or `input.pointcloud_topic` (PointCloud2, or LaserScan with `laserscan`); TF sensor -> base, odom -> base; `side_camera.topic` with `side_camera.enabled` ([Blind band and side cameras](#blind-band-and-side-cameras)) | `perception/sector_scan` (front, avoidance), `perception/safety_scan` (360°, protective field), `perception/obstacles` (markers), `perception/cloud_preview` (the input thinned), `perception/safety_unseen` ([Visibility](#visibility)), `diagnostics` (the side camera, with `side_camera.enabled`) |
 | `apriltag_throttle` (`image_throttle_node`) | `in/image`, `in/camera_info`                                                                                                                               | `out/image` at `rate_hz`, every `out/camera_info`                                                                                                                                                                                        |
 | `apriltag` (`apriltag_ros`)                 | the throttled camera (`fiducials_detector:=apriltag`)                                                                                                      | tag TF frames for dharma_localization                                                                                                                                                                                                    |
 | `aruco_detector_node`                       | the throttled camera (default `fiducials_detector:=aruco`), `site/tags`                                                                                    | the markers declared on `site/tags` as TF frames under the camera frame, same tag convention as apriltag_ros (docking, localization)                                                                                                     |
@@ -455,6 +457,72 @@ LiDAR point within the grid's reach; the sectors are binned again only where a s
 was. On an S10-sized cloud (98k points, 30k in range) 0.8 ms of the cloud's 9 ms on an Intel
 Core Ultra 9 285K (`test_moving_pipeline.py` prints it); expect about three times that on the
 RK3588 (one A76 core).
+## Blind band and side cameras
+
+Some robots never see the floor right beside their body. The two hemisphere LiDARs of an S10
+Pro face ahead and behind from x = ±0.224 m: the strip |x| < 0.22 m lies outside both fields at
+every distance, and the masks close the low diagonals. Standing, `safety_unseen` starts right
+at the self-filter band all round (0.30 m at ±90°, 0.35-0.40 m at the diagonals, 0.55-0.60 m
+ahead and behind), and the known-free rule (dharma_control) refuses every turn in place, in
+REMOTE and AUTO, anywhere: the swept corners enter that band at once.
+
+**`visibility.body_band`** (m; 0, the default: off) skips that band. Unseen space within this
+distance of the body reads known free: the body is the outline `safety_unseen` already leaves
+out (`robot.footprint` grown by the self-filter bands, the `robot.body` parts grown by
+`filter.body_margin`), the distance is Euclidean (rounded corners). Unseen space beyond it is
+reported as before, from the band's edge where it reaches it (exactly, not at the next sample):
+the strip beside an S10 from 0.28 m + `body_band` on, the space behind a wall or around a
+corner where it was. A ray's unseen space never starts nearer than without the band. Band
+returns (`band_contact`) still read possibly in contact, and obstacles seen or remembered there
+stay in `safety_scan`. The band is static: it is worked out once, with the rays.
+
+Measured on the S10 (the bag of 2026-12-10 replayed through the visibility code, both heads
+live, the robot's masks), the share of each ring around the banded body no head sees:
+
+| Distance from the body (m) | Ahead (≤ 30°) | Behind (≥ 150°) | Beside (60-120°) | Diagonals |
+| -------------------------- | ------------- | --------------- | ---------------- | --------- |
+| 0.00-0.04                  | 100 %         | 100 %           | 100 %            | 100 %     |
+| 0.06-0.08                  | 52 %          | 54 %            | 100 %            | 100 %     |
+| 0.10-0.12                  | 21 %          | 42 %            | 100 %            | 95 %      |
+| 0.12-0.14                  | 1 %           | 10 %            | 100 %            | 95 %      |
+
+Ahead and behind the heads see the floor again 0.04-0.14 m off the body (0.04 at 0° and 180°,
+up to 0.14 at ±20-30° and ±150-160°); beside the body and at the diagonals never, at any
+distance. `body_band: 0.12` is the smallest value that removes the band ahead and behind (left:
+the edges of the diagonal wedges at +31-35° and ±146-150°, a mask gap at +164-168°), and with
+the S10's turn limits of today (creep 0.10/0.12 m/s at 0.3 rad/s or faster, 7-8 cm on after the
+turn, `turn_drift` 0.12 m) the replayed turns in place pass the known-free rule from 0.09 m on
+(0.08: all refused); faster turns are capped at `known_free.turn_drift_rate`, never refused. A
+body that turns faster sweeps further before it stops: with a creep circle of 0.20 m at 0.6
+rad/s the turns pass from 0.16 m, with 0.08 m at 1.0 rad/s (a 47° stop) from 0.25 m.
+Beyond the band the strip beside the S10 stays unseen.
+
+**Side cameras** (`side_camera.*`; off, the default: shadow mode, nothing is read). The rule
+for the band: skip it unless a camera sees something there, then keep off that side. With
+`side_camera.enabled`, lidar_sector_node subscribes `side_camera.topic` (`PointCloud2`, x y z in
+the base frame or a frame fixed to it with TF; the S10's node also sends `near`, unused here)
+and keeps of the newest cloud the points within `side_camera.max_distance` of the body (the same
+outline as above). Points on the robot itself (`robot.footprint`, the `robot.body` parts) are the
+robot and dropped, as by the self filter; points in the self-filter band count (possibly
+touching). While the cloud is younger than `side_camera.max_age` (since it arrived) every
+`safety_scan` takes them as obstacles: per sector the nearer of the LiDAR's range and the
+points', with the scan's sectors and ranges (from base_link). A BLOCKED sector stays BLOCKED
+and a LiDAR obstacle is never cleared. Older or missing data adds nothing, and the node reports
+a WARN on `diagnostics` (`lidar_sector: side camera`, stale) and in its log; a malformed cloud
+or a frame without TF is dropped the same way. `sector_scan` (avoidance), the grid memory and
+`safety_unseen` do not take them. The merge is the pure function
+`core.side_camera.merge_points(ranges, angle_min, angle_increment, xy)`, for any scan in the
+safety layout (a scan of moving obstacles too: camera points count as moving).
+
+Keep `side_camera.max_distance` at least `visibility.body_band`, and wider where the corners of
+a fast turn sweep further out. S10: `visibility.body_band: 0.12` with `side_camera.enabled`,
+`max_age: 0.6` (the node sends 2-3 clouds per second: one may be late) and `max_distance: 0.3`.
+
+**What stays blind.** Inside the band, whatever the side cameras do not see (outside their
+fields of view, too low or too thin for their detector, while they are stale) reads free: the
+band is skipped by decision, not observed. Beyond `side_camera.max_distance` the
+cameras' points are not used, and beyond `body_band` the strip and the diagonals stay unseen
+(the known-free rule keeps the robot out of them as before).
 
 ## Limits
 
@@ -530,6 +598,9 @@ parameters found in the files.
 | `moving.enabled`                                                          | `false`                                       | `perception/safety_moving`: the safety scan without its static obstacles ([Static and moving](#static-and-moving-obstacles)); needs `visibility.enabled` |
 | `moving.static_after_sec` / `settle_sec`                                  | `1.5` / `3.0`                                 | in place this long: static; when it appeared where free space was seen: `settle_sec` (s)                             |
 | `moving.appear_window_sec` / `tolerance`                                  | `2.0` / `0.10`                                | free space seen this recently before an obstacle: it appeared (s); points this close are the same obstacle (m)      |
+| `visibility.body_band`                                                    | `0.0`                                         | unseen space this close to the body reads known free (m; 0: off; S10 0.12) ([Blind band and side cameras](#blind-band-and-side-cameras)) |
+| `side_camera.enabled` / `topic`                                           | `false` / `/side_camera/obstacles`            | merge the side cameras' obstacles (`PointCloud2`) near the body into `perception/safety_scan`                        |
+| `side_camera.max_age` / `max_distance`                                    | `0.6` / `0.3`                                 | received longer ago: nothing added, diagnostics WARN (s); points this close to the body count (m)                    |
 | `preview.max_points`                                                      | `4000`                                        | points of `perception/cloud_preview`, spread evenly (0: the header alone)                                            |
 | `publish_markers`                                                         | `true`                                        | `perception/obstacles`                                                                                               |
 

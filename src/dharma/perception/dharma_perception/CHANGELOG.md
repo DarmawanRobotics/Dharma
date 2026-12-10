@@ -22,6 +22,26 @@ follow [SemVer](https://semver.org).
   Consumers read a missing or stale `safety_moving` as everything moving (`safety_scan`).
   About 0.8 ms per 98k-point cloud on a desktop core (owner 2026-12-10: pass what stands
   still, even through a tight gap; be careful around what moves).
+- `visibility.body_band` (m, default 0: off): unseen space within that distance of the body
+  (the footprint grown by the self-filter bands, the `robot.body` parts grown by
+  `filter.body_margin`) is not reported in `perception/safety_unseen`: it reads known free.
+  Unseen space beyond it is reported as before, from the band's edge (exact, not the next
+  sample) and never nearer than without the band; band returns and remembered obstacles are
+  untouched. No LiDAR head of an S10 sees the floor beside its body (the strip |x| < 0.22 m is
+  outside both heads' fields, the masks close the low diagonals), so `safety_unseen` started at
+  the self-filter band all round and the known-free rule refused every turn in place, in REMOTE
+  and AUTO (bag of 2026-12-10). Measured there: ahead and behind the floor is seen again
+  0.04-0.14 m off the body, beside it and at the diagonals never; S10 `body_band: 0.12` (its
+  replayed turns in place pass the known-free rule from 0.09 m).
+- `side_camera.*` (`enabled` false by default, `topic` `/side_camera/obstacles`, `max_age` 0.6 s,
+  `max_distance` 0.3 m): lidar_sector_node subscribes the side cameras' obstacle cloud
+  (`PointCloud2`, base frame or a frame fixed to it) only when enabled, and merges the points of
+  the newest cloud within `max_distance` of the body (off the robot itself) into
+  `perception/safety_scan` while it is younger than `max_age`: per sector the nearer range,
+  BLOCKED sectors and LiDAR obstacles kept. Older or missing data adds nothing, with a WARN on
+  `diagnostics` (`lidar_sector: side camera`). The rule for the band: skip it unless a camera
+  sees something there. The merge is the pure `core.side_camera.merge_points()`. New
+  dependency: `diagnostic_msgs`.
 - `visibility.still_forget_sec` (default 0: off): an unseen obstacle is forgotten that long
   after it was last seen even while the robot stands still. `memory_sec` counts moving time
   only, so a stray or departed obstacle in the unseen slab beside or behind the body held a

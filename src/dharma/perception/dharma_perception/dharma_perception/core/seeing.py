@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from dharma_perception.core.band import near_body
 from dharma_perception.core.config import PerceptionConfig
 from dharma_perception.core.filtering import Obstacles
 from dharma_perception.core.grid import HEIGHT_TOL, VisibilityGrid
@@ -39,7 +40,8 @@ class Seeing:
         self.parts = robot.body.parts()[:, :4] + f.body_margin * np.array([-1.0, 1.0, -1.0, 1.0])
         self.live: tuple[bool, ...] = ()
         self.warnings: list[str] = []
-        self.rays = UnseenRays(layout, self.on_robot, v.resolution)  # the robot never moves
+        band = near_body(self.body, self.parts, v.body_band) if v.body_band > 0.0 else None
+        self.rays = UnseenRays(layout, self.on_robot, v.resolution, band)  # the robot never moves
         self._tables = 0  # tables built: what the rays cached as seen holds for one table
         self.kept_static = np.zeros(0, dtype=bool)  # per remembered point of the last step
         self._odom = None  # odom -> base of the cloud the grid holds; None: no grid now

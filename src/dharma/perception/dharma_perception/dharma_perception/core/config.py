@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from dharma_perception.core.config_depth import DepthConfig, PreviewConfig
 from dharma_perception.core.config_moving import MovingConfig
+from dharma_perception.core.config_side_camera import SideCameraConfig
 from dharma_perception.core.config_visibility import VisibilityConfig
 from dharma_utils.config import nested, param
 from dharma_utils.robot import Footprint
@@ -21,6 +22,7 @@ __all__ = [
     'PreviewConfig',
     'SafetyConfig',
     'SectorConfig',
+    'SideCameraConfig',
     'ThrottleConfig',
     'VisibilityConfig',
 ]
@@ -264,13 +266,14 @@ class PerceptionConfig:
     depth: DepthConfig = nested(DepthConfig)
     visibility: VisibilityConfig = nested(VisibilityConfig)
     moving: MovingConfig = nested(MovingConfig)
+    side_camera: SideCameraConfig = nested(SideCameraConfig)
     preview: PreviewConfig = nested(PreviewConfig)
     publish_markers: bool = param(True, live=False, doc='perception/obstacles for RViz')
 
     def validate(self) -> list[str]:
         """Return cross-field problems of every section (build() only calls the top level)."""
         problems = []
-        for name in ('front', 'safety', 'filter', 'visibility', 'moving'):
+        for name in ('front', 'safety', 'filter', 'visibility', 'moving', 'side_camera'):
             problems += [f'{name}.{p}' for p in getattr(self, name).validate()]
         if self.input.type == 'laserscan':  # one point per ray: k 2 loses a leg one ray hits
             problems += [
@@ -282,6 +285,8 @@ class PerceptionConfig:
             problems.append('visibility.enabled needs safety.enabled (perception/safety_unseen)')
         if self.moving.enabled and not self.visibility.enabled:  # static: in place on its grid
             problems.append('moving.enabled needs visibility.enabled (the odom grid)')
+        if self.side_camera.enabled and not self.safety.enabled:
+            problems.append('side_camera.enabled needs safety.enabled (perception/safety_scan)')
         return problems
 
 
