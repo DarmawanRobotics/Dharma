@@ -7,6 +7,9 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- The field's turn check sweeps about the shifted centre of a body that creeps forward while it
+  turns in place (`robot.limits.turn_forward_left` / `turn_forward_right`, `turn_settle_time`; 0
+  by default: unchanged), as the follower's guard does.
 - The protective field's sizes (`field.margin`, `field.remote_margin`, `field.lateral_margin`,
   `field.yaw_margin`) change while running, logged at WARN; the field view carries them as
   `settings`. The app's `field_size` keeps them in the robot's tuning file.

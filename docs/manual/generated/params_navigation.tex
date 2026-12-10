@@ -131,6 +131,12 @@ Parameter & Default & Unit & Range & Description \\
 \code{backtrack.look_ahead} & 0.3 & m & 0.05..2 & point followed behind the robot on the way back \\
 \code{backtrack.slow_distance} & 0.3 & m & 0..5 & slower over this last part of the way back \\
 \code{backtrack.rear_hold_sec} & 3 & s & 0.1..60 & held this long by the guard (rear): back-up ends \\
+\code{make_room.enabled} & false &  &  & back up first when a needed turn in place has no room \\
+\code{make_room.max_distance} & 0.5 & m & 0.05..2 & longest back-up before one turn \\
+\code{make_room.speed} & 0.15 & m/\allowbreak{}s & 0.05..0.3 & backing-up speed (never above backtrack.speed nor known\_\allowbreak{}free.unseen\_\allowbreak{}speed) \\
+\code{make_room.margin} & 0.05 & m & 0..0.5 & backed up beyond the shortest the turn model needs (the yaw ramps up from rest) \\
+\code{make_room.attempts} & 2 &  & 1..10 & back-ups at one place, then it waits (backtrack takes over) \\
+\code{make_room.timeout_sec} & 8 & s & 1..60 & a back-up that takes longer ends (an attempt) \\
 \code{approach.radius} & 0.5 & m & 0.05..5 & this close (along the route) the approach starts \\
 \code{approach.skip_margin} & 0.5 & m & 0.05..10 & progress this far past a stop: skipped \\
 \code{approach.timeout_sec} & 20 & s & 1..600 & give up converging (paused time not counted) \\

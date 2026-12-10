@@ -33,6 +33,18 @@ versions follow [SemVer](https://semver.org).
 - `robot.limits.turn_drift` and `robot.limits.turn_front_clearance` (0 by default): every turn
   check (motion guard, mux field, detour, rejoin) keeps the footprint grown by the drift a legged
   robot wanders while turning in place, and a gap ahead of the front edge.
+- Non-pivot turns: `robot.limits.turn_forward_left` / `turn_forward_right` (m/s) and
+  `robot.limits.turn_settle_time` (s), 0 by default (nothing changes). A body that walks forward
+  while it turns in place (the S10: 0.075 m/s median, right turns more) turns about a centre
+  `v / max(|wz|, 0.3)` to the turn side and creeps on `v * settle` after the turn; every turn
+  check (guard, mux field, detour, rejoin, the known-free rule) sweeps about that centre.
+- Making room before a turn (`make_room.*` on `path_follower_node`, off by default): when the
+  guard refuses a turn in place the follower needs (onto the approach yaw, the route heading,
+  at a corner, onto a detour) or an emergency holds the turn it was making, the robot backs up
+  straight, heading kept, by the shortest distance after which the modelled sweep has room
+  (`dharma_utils.safety.backup_for_turn`), only into space known free behind, then turns. It
+  ends on the signed distance backed, never because the obstacle ahead vanished; bounded by
+  `make_room.max_distance`, `attempts` and `timeout_sec`, then backtrack takes over.
 - `holonomic.heading_follows_motion` (0 by default): the heading turns that share toward the
   motion while path shift slides past an obstacle, instead of crabbing.
 - `field.min_gap` (0: off): the floor of `field.margin`, `lateral_margin` and the REMOTE stop gap;

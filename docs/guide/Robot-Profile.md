@@ -88,6 +88,17 @@ known-free rule's own `known_free.turn_margin` to unseen space. With `known_free
 above 0 (mux and follower alike) a turn whose drift would carry the body into unseen space goes at
 that rate at most; at 0 the body may wander up to the drift into unseen space while turning.
 
+A legged robot may also walk forward while it turns in place: `robot.limits.turn_forward_left` and
+`robot.limits.turn_forward_right` (m/s, per turn direction, 0 by default) and
+`robot.limits.turn_settle_time` (s, how long the creep goes on after the yaw stops). The body then
+turns about a centre `v / max(|wz|, 0.3 rad/s)` to the turn side (a slower turn creeps further
+per radian) and every turn check (guard, mux field, detour, rejoin, the known-free rule) sweeps
+the body about it, grown ahead by `v * turn_settle_time`. Measure both sides as the steady forward
+speed of pure turns from standstill (body frame, LiDAR odometry: leg odometry under-reads it) and
+take a high percentile; the S10 creeps 0.075 m/s median (p90 0.16), right turns about 1.6 times
+more per radian than left ones, for about 0.7 s after the yaw. The follower's `make_room.*`
+(dharma_navigation) then backs up before a turn the body has no room for.
+
 Legged robots coast after a zero command (S10: 0.3-0.4 m) and the mux reads no odometry: set
 `robot.limits.max_decel` and `robot.limits.reaction_time` so that the stopping distance covers the
 measured coast at the speeds driven, and turn on the follower's `safety.check_measured`. With the

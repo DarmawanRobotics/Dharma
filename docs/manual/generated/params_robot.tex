@@ -24,6 +24,9 @@ Parameter & Default & Unit & Range & Description \\
 \code{robot.limits.reaction_time}$^\dagger$ & 0.25 & s & 0..2 & command to braking delay (sensing + transport) \\
 \code{robot.limits.turn_drift}$^\dagger$ & 0 & m & 0..0.5 & how far the body may wander while turning in place (legs): turns keep this clear \\
 \code{robot.limits.turn_front_clearance}$^\dagger$ & 0 & m & 0..0.5 & gap kept ahead of the front edge by every turn (the larger of it and turn\_\allowbreak{}drift) \\
+\code{robot.limits.turn_forward_left}$^\dagger$ & 0 & m/\allowbreak{}s & 0..0.5 & forward creep while turning left in place \\
+\code{robot.limits.turn_forward_right}$^\dagger$ & 0 & m/\allowbreak{}s & 0..0.5 & forward creep while turning right in place \\
+\code{robot.limits.turn_settle_time}$^\dagger$ & 0 & s & 0..3 & the forward creep goes on this long after a turn \\
 \code{robot.frames.map}$^\dagger$ & \code{map} &  &  & global, fixed frame \\
 \code{robot.frames.odom}$^\dagger$ & \code{odom} &  &  & continuous odometry frame \\
 \code{robot.frames.base}$^\dagger$ & \code{base_link} &  &  & robot body frame \\

@@ -7,6 +7,15 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- `robot.limits.turn_forward_left`, `turn_forward_right` (m/s) and `turn_settle_time` (s), 0 by
+  default, and `Limits.turn_forward(direction)`: the forward creep of a body turning in place.
+  `rotation_room(..., offset, ahead)` turns the body and its parts about a centre `offset` to the
+  turn side and grows them `ahead`; `turn_creep(limits, direction, rate)` gives both
+  (`v / max(|rate|, MIN_TURN_RATE)` and `v * turn_settle_time`), `turn_room(...)` applies the
+  profile (drift, front gap, creep). Without creep the turn room is exactly what it was. The
+  known-free turn check sweeps the shifted centre too.
+  `backup_for_turn(...)`: the shortest straight back-up after which a turn has room (obstacles
+  with the yaw margin, unseen space, the free distance behind), inf when none.
 - `robot.body.boxes` (`RobotProfile.body`, `robot.Body`): rigid parts beyond the footprint box
   (a LiDAR guard, a bumper, actuators), six values per part, x and y in base_link, z above the
   floor; empty by default. `Body.contains(xyz, base_height, margin)`, `Body.parts()`.

@@ -10,6 +10,22 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
 
 ### Added
 
+- Making room before a turn in place (`make_room.*`, off by default): when the guard refuses a
+  turn the follower needs (the approach and joining yaw, turning onto the route after a stop
+  point, a corner, a detour heading), or the emergency cone holds the turn the robot was making,
+  it backs up straight with its heading kept by the shortest distance after which the modelled
+  sweep has room (plus `make_room.margin`), along the driven trail when it ends at the robot, at
+  `make_room.speed` (never above `backtrack.speed` nor `known_free.unseen_speed`). Only into
+  space known free behind: no obstacle within the braking sweep and `safety.stop_margin`, no
+  direction without data, no unseen space (known-free rule); otherwise it does not start (BLOCKED
+  shows `no room to turn ...`) and waits while it backs. It ends on the signed distance backed
+  (forward coasting counts nothing), or `make_room.timeout_sec`, never because the obstacle ahead
+  is no longer seen; `make_room.attempts` per place, then backtrack takes over. The trail is
+  rewound, path shift goes on from where the robot is. Status
+  `making room to turn -90 deg: backing up 0.12 / 0.28 m (attempt 1/2)`, then
+  `made room: backed up 0.28 m, turning`.
+- The guard, detours and rejoining check turns of a body that creeps forward while turning
+  (`robot.limits.turn_forward_*`) about the shifted centre; the guard at the rate it allows.
 - Hooks for path controllers of other packages (e.g. a NeuPAN wrapper): `avoids` (it passes
   obstacles itself: no path shift, no reactive bending, `navigation/avoidance` not needed; the
   guard, supervisor and the mux's field unchanged), `unavailable()` (not offered and refused as

@@ -192,7 +192,9 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   above 0, a turn whose body grown by that drift would sweep into unseen space goes at most at
   that rate (a slow drift, not a stop; at 0 the drift is not checked against unseen space and
   the body can wander up to `turn_drift` into it, at about `turn_drift_rate` times the body
-  radius). Speed caps, never a refusal of all motion:
+  radius). A body that walks forward while it turns in place (`robot.limits.turn_forward_left`
+  / `turn_forward_right`, `turn_settle_time`) is swept about its shifted turn centre, here as in
+  the field's own turn check (`dharma_utils.safety.turn_room`). Speed caps, never a refusal of all motion:
   space unseen right from the body slows the robot, it does not hold it. REMOTE keeps the rule
   with `field.in_remote` and `field.unseen_in_remote` (default true). An invalid
   `safety_unseen` (a NaN or 0 range) counts as unseen everywhere, never as an obstacle. Missing

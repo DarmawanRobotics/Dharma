@@ -253,6 +253,30 @@ follower starts over on a new route from where the robot is.
   (driven in REMOTE) ends it. After `backtrack.max_attempts` (3) at one place it stays `BLOCKED` and waits
   (`stuck: backed up 3 times, waiting for a clear way`); getting past that place counts the
   attempts anew.
+- <a id="make-room"></a>**Making room before a turn** (`make_room.*`, off by default). A legged
+  body may walk forward while it turns in place (`robot.limits.turn_forward_left` /
+  `turn_forward_right`, `turn_settle_time`): it turns about a centre beside it and every turn
+  check sweeps about that centre, so close to something ahead the guard refuses the turn. When
+  it refuses a turn in place the follower needs (onto the approach or joining yaw, onto the
+  route after a stop point, at a corner, onto a detour heading), or the emergency cone holds the
+  turn the robot was making, the robot backs up straight, keeping its heading, by the shortest
+  distance after which the modelled turn has room (`dharma_utils.safety.backup_for_turn`), plus
+  `make_room.margin` (0.05 m: the yaw ramps up from rest while the body already creeps), along
+  the driven trail when it ends at the robot. It backs at `make_room.speed` (0.15 m/s, never
+  above `backtrack.speed` nor `known_free.unseen_speed`), forward command zeroed, and only into
+  space known free: no obstacle within the braking sweep plus `safety.stop_margin` behind, no
+  direction without data, no unseen space with the known-free rule. With none it does not start
+  (`no room to turn -90 deg within 0.50 m back (0.10 m known free behind)` once `BLOCKED`), and
+  while it backs it waits whenever the space behind stops being known free. It ends when the
+  signed distance backed (odometry, forward coasting counts nothing) reaches the plan, or after
+  `make_room.timeout_sec` (8 s), never because the obstacle ahead is no longer seen (it may be in
+  the self-filter band); then the turn is checked again. At most `make_room.attempts` (2) at one
+  place, then the robot waits and backtrack takes over after `backtrack.after_sec`; a back-up
+  that reached its distance gives the turn its own `after_sec`. The trail is rewound, not
+  cleared; path shift goes on from where the robot is. Status (the phase stays):
+  `making room to turn -90 deg: backing up 0.12 / 0.28 m (attempt 1/2)`, then
+  `made room: backed up 0.28 m, turning (attempt 1/2)`. `make_room.max_distance` (0.5 m) bounds
+  one back-up: a turn that needs more is left to backtrack.
 - **Lanes** (path shift): bounded ahead on both sides (a narrow corridor, between a person and
   a wall), with less than `path_shift.centre_room` (0.25 m) beside the body, the robot drives
   in the middle of the lane, to the centimetre (the 10 cm offset steps and the switch margin
@@ -741,6 +765,8 @@ nodes with the configurations they declare (entry point `dharma.console`).
 | `backtrack.speed`, `backtrack.max_attempts`                                  | 0.15, 3            | m/s backing up, attempts at one place (then BLOCKED)                                                    |
 | `backtrack.kp_yaw`, `backtrack.max_yaw_rate`                                 | 1.5, 0.5           | 1/s, rad/s keeping the driven heading                                                                   |
 | `backtrack.look_ahead`, `backtrack.slow_distance`, `backtrack.rear_hold_sec` | 0.3, 0.3, 3.0      | m followed behind, m slower at the end, s rear held: the back-up ends                                   |
+| `make_room.enabled`, `make_room.max_distance`, `make_room.margin`            | false, 0.5, 0.05   | [back up before a turn](#make-room) the body has no room for; m at most; m beyond the shortest          |
+| `make_room.speed`, `make_room.attempts`, `make_room.timeout_sec`             | 0.15, 2, 8         | m/s (<= `backtrack.speed`, `known_free.unseen_speed`), back-ups at one place, s for one                 |
 | `control_node`                                                               | `control_mux_node` | mux whose field the guard is checked against ("": off)                                                  |
 | `approach.radius`, `approach.position_tolerance`                             | 0.5, 0.05          | m                                                                                                       |
 | `join.max_distance`                                                          | 3.0                | m (0: never join)                                                                                       |
