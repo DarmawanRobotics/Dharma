@@ -50,6 +50,13 @@ versions follow [SemVer](https://semver.org).
   on the signed distance backed, never because the obstacle ahead vanished; bounded by
   `make_room.max_distance`, `attempts` and `timeout_sec`, then backtrack takes over. An
   `EMERGENCY` still holds every motion unless `make_room.on_emergency` (off).
+- Backing up a little before a turn in place with something near
+  (`make_room.pre_turn_distance`, `pre_turn_near`, `pre_turn_min_deg` on `path_follower_node`,
+  off by default): the legs swing beyond the modelled body, so a turn of 30 deg or more with
+  something within `pre_turn_near` of the body backs up that distance first even when the turn
+  fits, once per place, only into space known free; in open space it turns at once. Every
+  `make_room.*` is live: `ros2 param set /path_follower_node make_room.enabled false` (or the
+  robot's `~/.dharma/tuning.yaml`) switches it off, a back-up going on stops at once.
 - `holonomic.heading_follows_motion` (0 by default): the heading turns that share toward the
   motion while path shift slides past an obstacle, instead of crabbing.
 - `field.min_gap` (0: off): the floor of `field.margin`, `lateral_margin` and the REMOTE stop gap;

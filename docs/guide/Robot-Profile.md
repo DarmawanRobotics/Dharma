@@ -103,7 +103,9 @@ LiDAR odometry: leg odometry under-reads it), at 0.3 to 1.0 rad/s, and take the 
 that cover the turns measured: a larger one refuses turns in aisles for nothing. The S10 creeps
 0.075 m/s forward median (p90 0.16), right turns about 1.6 times more per radian than left ones,
 drifting about 0.05 m/s to the left while turning right, for about 0.7 s after the yaw. The
-follower's `make_room.*` (dharma_navigation) then backs up before a turn the body has no room for.
+follower's `make_room.*` (dharma_navigation) then backs up before a turn the body has no room for,
+and with `make_room.pre_turn_distance` a little before any turn with something near (the legs swing
+beyond the body); `make_room.enabled` switches both, live.
 
 Legged robots coast after a zero command (S10: 0.3-0.4 m) and the mux reads no odometry: set
 `robot.limits.max_decel` and `robot.limits.reaction_time` so that the stopping distance covers the

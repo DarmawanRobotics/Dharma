@@ -14,40 +14,33 @@
 # - at most make_room.attempts until the robot gets MOVED_M from where the last back-up ended
 #   on its own (or a backtrack ends); then it waits and backtrack takes over;
 # - an EMERGENCY hold starts it only with make_room.on_emergency, within EMERGENCY_SEC of a
-#   turn in place the guard let go (the creep of that turn, not someone walking in).
+#   turn in place the guard let go (the creep of that turn, not someone walking in);
+# - make_room.enabled is live: switched off during a back-up, the back-up stops at once.
+# A turn the guard lets go may back up a little first too (make_room.pre_turn_*, pre_turn.py).
 
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
 import math
 
-import numpy as np
-
 from dharma_navigation.core.controllers.base import Command
 from dharma_navigation.core.follower.backtrack import JUMP_M, SPACING_M, WayBack
-from dharma_navigation.core.follower.state import FollowerState, Inputs, ScanInput
+from dharma_navigation.core.follower.pre_turn import PreTurnSteps
+from dharma_navigation.core.follower.room_space import DONE_M, RoomSpace, way_direction
+from dharma_navigation.core.follower.state import FollowerState, Inputs
 from dharma_utils.math import Pose2D
-from dharma_utils.safety import (
-    MIN_TURN_RATE,
-    backup_for_turn,
-    body_contains,
-    creep_reach,
-    creeps,
-    stopping_distance,
-    swept_clearance,
-)
+from dharma_utils.safety import MIN_TURN_RATE, backup_for_turn, creeps
 
 S = FollowerState
 REFUSED_RATE = 0.05  # rad/s: the guard lets a turn go no faster than this: refused (pivots)
 STILL_SPEED = 0.05  # m/s: a target this slow that turns is a turn in place
 MIN_TURN = math.radians(5.0)  # a smaller turn needs no room
-DONE_M = 0.01  # the back-up ends this close to its distance
-TRAIL_NEAR_M = 0.15  # the trail is the way back when it ends this close to the robot
 PLAN_PERIOD_SEC = 1.0  # a back-up not started is planned again this much later (CPU)
 MOVED_M = 0.5  # driven this far on its own since the last back-up: the attempts count anew
 POSE_JUMP_M = 0.2  # the pose moved this far in one tick: relocalized, the back-up ends
 EMERGENCY_SEC = 0.5  # an emergency this soon after a turn in place may make room for it
 INACTIVE = 'the known-free rule is inactive (no fresh safety_unseen)'
+SWITCHED_OFF = 'making room: switched off (make_room.enabled false), stopped'
 
 
 @dataclass
@@ -66,17 +59,20 @@ class MakeRoom:
     wanted: float | None = None  # rad, the turn in place asked last
     wanted_at: float = -math.inf  # s, when
     next_plan: float = -math.inf  # no plan before this time (s)
+    pre: bool = False  # this back-up is the one before a turn with something near
+    pre_at: Pose2D | None = None  # where it backed up (or would not) before a turn: once here
+    turning: bool = False  # the guard let the wanted turn in place go: it has started
 
     @property
     def active(self) -> bool:
         """True while backing up to make room."""
         return self.way is not None
 
-    def begin(self, way: WayBack, turn: float, on_trail: bool):
-        """Start backing up along way to make room for turn."""
+    def begin(self, way: WayBack, turn: float, on_trail: bool, attempt: bool = True):
+        """Start backing up along way to make room for turn (not an attempt: before a turn)."""
         self.way, self.distance, self.turn, self.on_trail = way, way.length, turn, on_trail
-        self.done, self.seconds, self.wanted = 0.0, 0.0, None
-        self.attempts += 1
+        self.done, self.seconds, self.wanted, self.pre = 0.0, 0.0, None, not attempt
+        self.attempts += int(attempt)
 
     def end(self, pose: Pose2D):
         """Stop backing up at pose (the attempts stay); the turn is checked again at once."""
@@ -88,15 +84,19 @@ class MakeRoom:
         anchor = self.anchor
         if not self.active and anchor is not None and _apart(pose, anchor) > MOVED_M:
             self.attempts, self.anchor = 0, None  # it got somewhere since the last back-up
+        if not self.active and self.pre_at is not None and _apart(pose, self.pre_at) > MOVED_M:
+            self.pre_at = None
         return 0.0 if last is None else _apart(pose, last)
 
     def reset(self):
         """Forget everything (a new start, route or lap, a backtrack ended)."""
         self.way, self.attempts, self.anchor, self.last, self.wanted = None, 0, None, None, None
         self.wanted_at, self.next_plan = -math.inf, -math.inf
+        self.pre = self.turning = False
+        self.pre_at = None
 
 
-class MakeRoomSteps:
+class MakeRoomSteps(PreTurnSteps, RoomSpace):
     """Follower steps of making room (a mixin of Follower, like Phases)."""
 
     def _watch_turn(self, target: Command, guarded, inputs: Inputs, pose: Pose2D) -> bool:
@@ -106,12 +106,15 @@ class MakeRoomSteps:
         pure = target.speed <= STILL_SPEED and abs(target.wz) > 1e-6 and turn is not None
         room.wanted = turn if pure else None
         if not pure:
+            room.turning = False
             return False
         room.wanted_at = inputs.now
         creeping = creeps(self.robot.limits, target.wz)
         floor = min(abs(target.wz), MIN_TURN_RATE if creeping else REFUSED_RATE)
-        if abs(guarded.command.wz) >= floor - 1e-9:
-            return False
+        if abs(guarded.command.wz) >= floor - 1e-9:  # it may turn: first back up a little?
+            started = self._pre_turn(inputs, pose, turn)
+            room.turning = not started
+            return started
         unseen = inputs.scan.unseen  # backing up does not open a direction without data
         if unseen is not None and len(unseen) and self.guard.sweeps(target, unseen):
             self.block_note = 'no room to turn: it swings into a direction without data'
@@ -138,13 +141,15 @@ class MakeRoomSteps:
             return False
         room.next_plan = inputs.now + PLAN_PERIOD_SEC  # until it starts: planned once a second
         way, on_trail = self._way_back(pose, cfg.max_distance)
-        unit = _direction(pose, way)  # the back-up is planned straight along its chord
+        unit = way_direction(pose, way)  # the back-up is planned straight along its chord
         rear = self._rear_room(scan, unit, self._room_speed())
         unseen = self._unseen_turn(scan, turn, cfg.max_distance)
         margin = math.radians(self.config.safety.yaw_margin_deg)
         fp, lim, points = self.robot.footprint, self.robot.limits, scan.seen_points
         b = backup_for_turn(fp, points, turn, lim, margin, cfg.max_distance, rear, unseen, unit)
-        if b <= 0.0:
+        first = self._pre_turn_distance(scan, turn)  # something near: at least this far
+        first = first if 0.0 < first <= rear else 0.0
+        if b <= 0.0 and first <= 0.0:
             return False  # the model lets it turn: something else holds it
         if math.isinf(b):
             self.block_note = (
@@ -152,14 +157,23 @@ class MakeRoomSteps:
                 f' back ({max(rear, 0.0):.2f} m known free behind)'
             )
             return False
-        b = max(b, min(b + cfg.margin, rear, cfg.max_distance))  # model and ramp-up error
-        trail = self.backtrack.trail
-        way = trail.way_back(pose, b) if on_trail else WayBack.straight(pose, b)
+        if b > 0.0:
+            b = max(b, min(b + cfg.margin, rear, cfg.max_distance))  # model and ramp-up error
+        self._begin_room(pose, max(b, first), turn, on_trail)
+        if first > 0.0:
+            room.pre_at = pose  # one back-up, not two
+        return True
+
+    def _begin_room(self, pose: Pose2D, distance: float, turn, on_trail: bool, attempt=True):
+        """Start backing up distance (m) for turn (rad), along the trail when on_trail."""
+        trail, room = self.backtrack.trail, self.make_room
+        way = trail.way_back(pose, distance) if on_trail else WayBack.straight(pose, distance)
         if self.phase is S.APPROACHING:
             self.approach.latched = self.approach.position_reached  # back onto it after
-        room.begin(way, turn, on_trail)
+        room.begin(way, turn, on_trail, attempt)
+        if not attempt:
+            room.pre_at = pose
         self.shaper.stop()  # no forward ramp left: the back-up starts from zero
-        return True
 
     def _may_plan(self, inputs: Inputs) -> bool:
         """Return True when a back-up for the wanted turn may be planned now."""
@@ -179,10 +193,15 @@ class MakeRoomSteps:
     def _making_room(self, inputs: Inputs, pose: Pose2D):
         """Back up until the distance is reached (or the timeout); then turn again."""
         room, cfg = self.make_room, self.config.make_room
+        if not cfg.enabled:  # switched off (a live parameter): stop at once, start over
+            self._end_make_room(pose)
+            room.reset()
+            self.shaper.stop()
+            return Command(), SWITCHED_OFF
         room.seconds += inputs.dt
         jump = room.track(pose)
         room.done, off = room.way.project(pose, room.done)
-        attempt = f'attempt {room.attempts}/{cfg.attempts}'
+        attempt = 'before the turn' if room.pre else f'attempt {room.attempts}/{cfg.attempts}'
         note = ''
         if jump > POSE_JUMP_M:
             note = f'making room: the pose jumped {jump:.2f} m'
@@ -213,11 +232,11 @@ class MakeRoomSteps:
 
     def _room_message(self) -> str:
         """Return the status message of the back-up going on."""
-        room = self.make_room
+        room, cfg = self.make_room, self.config.make_room
+        tail = self._pre_turn_note() if room.pre else f'(attempt {room.attempts}/{cfg.attempts})'
         return (
             f'making room to turn {math.degrees(room.turn):+.0f} deg: backing up'
-            f' {room.done:.2f} / {room.distance:.2f} m'
-            f' (attempt {room.attempts}/{self.config.make_room.attempts})'
+            f' {room.done:.2f} / {room.distance:.2f} m {tail}'
         )
 
     def _end_make_room(self, pose: Pose2D):
@@ -236,59 +255,7 @@ class MakeRoomSteps:
             shift.offset = shift.target = lateral
             shift.searching = abs(lateral) > self.config.path_shift.max_offset + 1e-9
 
-    def _way_back(self, pose: Pose2D, distance: float) -> tuple[WayBack, bool]:
-        """Return the way back (the trail when it ends at the robot, else straight back)."""
-        trail = self.backtrack.trail
-        if self.robot.can_strafe and self.phase is S.FOLLOWING and trail.poses:
-            last = trail.poses[-1]
-            if math.hypot(last.x - pose.x, last.y - pose.y) <= TRAIL_NEAR_M:
-                way = trail.way_back(pose, distance)
-                if way.length >= distance - DONE_M:
-                    return way, True
-        return WayBack.straight(pose, distance), False
-
-    def _room_speed(self) -> float:
-        """Return the backing-up speed: make_room.speed, backtrack.speed, unseen_speed."""
-        cfg = self.config
-        speed = min(cfg.make_room.speed, cfg.backtrack.speed)
-        if cfg.known_free.enabled:
-            speed = min(speed, cfg.known_free.unseen_speed)
-        return speed
-
-    def _rear_room(self, scan: ScanInput, unit, speed: float) -> float:
-        """Return how far (m) the body backs along unit into space known free, braking kept."""
-        ux, uy = unit
-        fp, lim, safety = self.robot.footprint, self.robot.limits, self.config.safety
-        if scan.blocked:
-            return -math.inf
-        stop = stopping_distance(speed, lim.max_decel, lim.reaction_time)
-        room = swept_clearance(fp, ux, uy, scan.seen_points) - safety.stop_margin - stop
-        if scan.unseen is not None and len(scan.unseen):  # directions without data
-            room = min(room, swept_clearance(fp, ux, uy, scan.unseen) - stop)
-        space = scan.unknown
-        if space is not None and not space.empty:
-            room = min(room, space.room(ux, uy) - self.config.known_free.margin - stop)
-        return room
-
-    def _unseen_turn(self, scan: ScanInput, turn, back: float) -> np.ndarray | None:
-        """Return the unseen points a turn after backing up back (m) must not reach."""
-        space = scan.unknown
-        if space is None or space.empty:
-            return None
-        fp, margin = space.footprint, self.config.known_free.turn_margin
-        reach = space.points(fp.reach_radius + creep_reach(self.robot.limits, turn) + back)
-        reach = reach[~body_contains(fp, reach, margin)]  # every point along the rays
-        return np.vstack((space.beyond(margin), reach))
-
 
 def _apart(a: Pose2D, b: Pose2D) -> float:
     """Return the distance (m) between two poses."""
     return math.hypot(a.x - b.x, a.y - b.y)
-
-
-def _direction(pose: Pose2D, way: WayBack) -> tuple[float, float]:
-    """Return the unit direction (robot frame) from the robot to the end of way."""
-    x, y, _ = way.at(way.length)
-    local = pose.inverse().apply(np.array([[x, y]]))[0]
-    norm = math.hypot(local[0], local[1])
-    return (float(local[0] / norm), float(local[1] / norm)) if norm > 1e-6 else (-1.0, 0.0)

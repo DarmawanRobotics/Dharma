@@ -293,6 +293,40 @@ follower starts over on a new route from where the robot is.
   `making room to turn -90 deg: backing up 0.12 / 0.28 m (attempt 1/2)`, then
   `made room: backed up 0.28 m, turning (attempt 1/2)`. `make_room.max_distance` (0.5 m) bounds
   one back-up: a turn that needs more is left to backtrack.
+- <a id="pre-turn"></a>**Backing up a little before a turn** (`make_room.pre_turn_distance`, 0:
+  off). Legs swing beyond the modelled body while a legged robot turns: close to something it
+  may touch it although the turn model lets the turn go. With `pre_turn_distance` > 0, a wanted
+  turn in place of at least `make_room.pre_turn_min_deg` (30 deg; heading corrections never
+  back up) with an obstacle point, or unseen space with the known-free rule on, within
+  `make_room.pre_turn_near` (0.2 m) of the body or its parts, beside or ahead of it (not behind),
+  first backs up `pre_turn_distance` (at most `max_distance`), even when the turn fits, then
+  turns. Nothing that near (open space): it turns at once. It is a back-up like the one above
+  (same way back, speed, checks of the space behind, signed progress, timeout, pose jump,
+  waiting, trail and approach handling) but not one of the `attempts`: once per place (until
+  the robot gets 0.5 m from where it backed up, or found no room behind), never once the turn
+  has started, and only with the whole distance known free behind; otherwise it turns at once
+  (and makes room as above if the guard refuses the turn). A back-up for a refused turn goes at
+  least `pre_turn_distance` (one back-up, not two). An `EMERGENCY` holds every motion as
+  before. Status
+  `making room to turn -90 deg: backing up 0.04 / 0.10 m first (legs: something within 0.30 m)`,
+  then `made room: backed up 0.10 m, turning (before the turn)`. Needs `make_room.enabled`.
+- <a id="make-room-switch"></a>**Switching making room** on and off: every `make_room.*` is a live
+  parameter, read on the next control tick, so a robot that needs it sets it in its profile
+  (`stack.yaml`, `/**/path_follower_node`) and an operator switches it off while Dharma runs
+  with `ros2 param set /path_follower_node make_room.enabled false` (with the robot's
+  namespace when it has one). Switched off during a back-up, the robot stops at once (zero
+  command, no ramp), the back-up and its attempts are forgotten and the status says
+  `making room: switched off (make_room.enabled false), stopped`; the turn is then guarded as
+  without making room. To keep the choice across restarts on one robot, put it in the robot's
+  tuning file (`~/.dharma/tuning.yaml`, read by dharma_bringup at every start after the
+  profile; [tuning file](../../system/dharma_bringup/README.md#tuning-file)):
+
+  ```yaml
+  /**/path_follower_node:
+    ros__parameters:
+      make_room.enabled: false
+  ```
+
 - **Lanes** (path shift): bounded ahead on both sides (a narrow corridor, between a person and
   a wall), with less than `path_shift.centre_room` (0.25 m) beside the body, the robot drives
   in the middle of the lane, to the centimetre (the 10 cm offset steps and the switch margin
@@ -785,6 +819,7 @@ nodes with the configurations they declare (entry point `dharma.console`).
 | `make_room.enabled`, `make_room.max_distance`, `make_room.margin`            | false, 0.5, 0.05   | [back up before a turn](#make-room) the body has no room for; m at most; m beyond the shortest          |
 | `make_room.speed`, `make_room.attempts`, `make_room.timeout_sec`             | 0.15, 2, 8         | m/s (<= `backtrack.speed`, `known_free.unseen_speed`), back-ups at one place, s for one                 |
 | `make_room.on_emergency`                                                     | false              | an `EMERGENCY` within 0.5 s of a turn in place backs up for it (off: it holds every motion)             |
+| `make_room.pre_turn_distance`, `pre_turn_near`, `pre_turn_min_deg`           | 0, 0.2, 30         | m [backed up first](#pre-turn) (0: off) with something within m of the body, before turns from deg      |
 | `control_node`                                                               | `control_mux_node` | mux whose field the guard is checked against ("": off)                                                  |
 | `approach.radius`, `approach.position_tolerance`                             | 0.5, 0.05          | m                                                                                                       |
 | `join.max_distance`                                                          | 3.0                | m (0: never join)                                                                                       |

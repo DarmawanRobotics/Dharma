@@ -99,7 +99,7 @@ class DetourConfig:
 
 @dataclass(frozen=True)
 class MakeRoomConfig:
-    """Backing up straight first when a needed turn in place has no room (forward creep)."""
+    """Backing up straight first when a needed turn in place has no room, or has things near."""
 
     enabled: bool = param(False, doc='back up first when a needed turn in place has no room')
     max_distance: float = param(
@@ -128,6 +128,25 @@ class MakeRoomConfig:
     on_emergency: bool = param(
         False,
         doc='an EMERGENCY within 0.5 s of a turn in place backs up for it (off: holds all motion)',
+    )
+    pre_turn_distance: float = param(
+        0.0,
+        min=0.0,
+        max=0.5,
+        unit='m',
+        doc='back up this far before a turn in place with something within pre_turn_near, even'
+        ' when the turn fits (the legs swing beyond the body; 0: off)',
+    )
+    pre_turn_near: float = param(
+        0.2,
+        min=0.0,
+        max=1.0,
+        unit='m',
+        doc='an obstacle (or unseen space, known_free on) this close beside or ahead of the body'
+        ' makes the turn back up pre_turn_distance first',
+    )
+    pre_turn_min_deg: float = param(
+        30.0, min=5.0, max=180.0, unit='deg', doc='a smaller turn in place never backs up first'
     )
 
 

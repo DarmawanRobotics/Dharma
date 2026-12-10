@@ -101,13 +101,33 @@ def test_the_make_room_parameters_reach_the_follower(ros):
         Parameter('make_room.speed', value=0.2),
         Parameter('make_room.max_distance', value=0.6),
         Parameter('make_room.attempts', value=3),
+        Parameter('make_room.pre_turn_distance', value=0.1),
+        Parameter('make_room.pre_turn_near', value=0.3),
+        Parameter('make_room.pre_turn_min_deg', value=45),  # an integer for a float: accepted
     )
     follower, world, _cmds, spinner, _diagnostics = started('known_free_world_c', *params)
     try:
         room = follower.config.make_room
         assert room.enabled and room.on_emergency
         assert (room.speed, room.max_distance, room.attempts) == (0.2, 0.6, 3)
+        assert (room.pre_turn_distance, room.pre_turn_near, room.pre_turn_min_deg) == (
+            0.1,
+            0.3,
+            45.0,
+        )
         assert follower.follower.config.make_room == room  # the core follower has them too
+        # live: switched off and on again while it runs (ros2 param set), the next tick has it
+        live = [
+            Parameter('make_room.enabled', value=False),
+            Parameter('make_room.pre_turn_distance', value=0.0),
+        ]
+        assert all(r.successful for r in follower.set_parameters(live))
+        assert not follower.follower.config.make_room.enabled
+        assert follower.follower.config.make_room.pre_turn_distance == 0.0
+        assert follower.set_parameters([Parameter('make_room.enabled', value=True)])[0].successful
+        assert follower.follower.config.make_room.enabled
+        too_far = Parameter('make_room.pre_turn_distance', value=0.9)  # beyond its range
+        assert not follower.set_parameters([too_far])[0].successful
     finally:
         spinner.stop()
         follower.destroy_node()

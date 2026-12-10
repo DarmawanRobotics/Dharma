@@ -30,6 +30,18 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
   when it comes within 0.5 s of a turn in place. Status
   `making room to turn -90 deg: backing up 0.12 / 0.28 m (attempt 1/2)`, then
   `made room: backed up 0.28 m, turning`.
+- Backing up a little before a turn in place with something near
+  (`make_room.pre_turn_distance`, 0 by default: off; `pre_turn_near` 0.2 m,
+  `pre_turn_min_deg` 30): legs swing beyond the modelled body, so a turn of at least
+  `pre_turn_min_deg` with an obstacle (or unseen space, known-free rule on) within
+  `pre_turn_near` beside or ahead of the body backs up `pre_turn_distance` first even when the
+  turn fits; in open space it turns at once. Same back-up as making room (space known free
+  behind for the whole distance, else it turns at once), not one of the `attempts`: once per
+  place, never once the turn has started; a back-up for a refused turn goes at least that far.
+  Status `making room to turn -90 deg: backing up 0.04 / 0.10 m first (legs: ...)`.
+- `make_room.enabled` switched off while a back-up goes on (a live parameter, e.g.
+  `ros2 param set`) stops it at once: zero command, the back-up and its attempts forgotten,
+  status `making room: switched off (make_room.enabled false), stopped`.
 - The guard, detours and rejoining check turns of a body that creeps while turning
   (`robot.limits.turn_forward_*`, `turn_lateral_*`) over its sampled turn centres: the guard
   with `turn_rate` (no slower than 0.3 rad/s, a cut checked at its own rate, as the mux),
