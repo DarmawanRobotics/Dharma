@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Callable
+from typing import Callable, Union
 
 import numpy as np
 
 from dharma_perception.core.sectors import SectorLayout, kth_ranges
 from dharma_utils.robot import Footprint
+
+OnRobot = Union[Footprint, Callable[[np.ndarray], np.ndarray]]
 
 RAYS_PER_SECTOR = 3  # bearings sampled across each sector: its edges are as near as its centre
 
@@ -15,7 +17,7 @@ RAYS_PER_SECTOR = 3  # bearings sampled across each sector: its edges are as nea
 def unseen_ranges(
     layout: SectorLayout,
     known_free: Callable[[np.ndarray], np.ndarray],
-    body: Footprint,
+    body: OnRobot,
     step: float,
     contact: np.ndarray | None = None,
     k: int = 1,
@@ -29,7 +31,7 @@ def unseen_ranges(
     radii = np.arange(step, layout.range_max + 1e-9, step)
     ux, uy = np.cos(bearings).ravel(), np.sin(bearings).ravel()
     xy = np.stack((ux[:, None] * radii, uy[:, None] * radii), axis=-1).reshape(-1, 2)
-    off_body = ~body.contains(xy)
+    off_body = ~np.asarray((body.contains if isinstance(body, Footprint) else body)(xy), bool)
     hidden = np.zeros(len(xy), dtype=bool)
     hidden[off_body] = ~np.asarray(known_free(xy[off_body]), dtype=bool)
     hidden = hidden.reshape(len(ux), len(radii))

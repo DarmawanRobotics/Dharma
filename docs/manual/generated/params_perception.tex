@@ -26,6 +26,7 @@ Parameter & Default & Unit & Range & Description \\
 \code{filter.self_margin}$^\dagger$ & 0.05 & m & 0..1 & footprint grown by this is the robot \\
 \code{filter.self_margin_side}$^\dagger$ & -1 & m & -1..1 & band beside the body (<0: self\_\allowbreak{}margin) \\
 \code{filter.self_margin_rear}$^\dagger$ & -1 & m & -1..1 & band behind the body (<0: self\_\allowbreak{}margin) \\
+\code{filter.body_margin}$^\dagger$ & 0.02 & m & 0..0.3 & robot.body parts grown by this \\
 \code{filter.level_source}$^\dagger$ & \code{tf} &  & tf, none & tf: roll/pitch of base in odom, else IMU (unknown -> BLOCKED); none: assumed level \\
 \code{filter.tilt_max_age}$^\dagger$ & 0.2 & s & 0.01..5 & odom->base or IMU this near the cloud \\
 \code{filter.imu_fallback}$^\dagger$ & true &  &  & tf: without odom->base, the robot's IMU levels (memories off) \\
@@ -75,13 +76,13 @@ Parameter & Default & Unit & Range & Description \\
 \code{visibility.range_min}$^\dagger$ & 0.1 & m & 0..10 & closer to the beam origin: not seen \\
 \code{visibility.optical_offset}$^\dagger$ & [0, 0, 0] & m &  & beam origin in the head frame, x y z (RoboSense Airy: 0 0 0.044) \\
 \code{visibility.masks}$^\dagger$ & [] &  &  & mask per head or none (.npz: absolute, \textasciitilde{}, \$VAR or '<package>/<path>') \\
-\code{visibility.heights}$^\dagger$ & [0.15, 0.4] & m &  & a cell is observed when a live head sees every one of these heights above the floor \\
+\code{visibility.heights}$^\dagger$ & [0.15, 0.4] & m &  & known free: a live head sees every one of these heights above the floor \\
 \code{visibility.resolution}$^\dagger$ & 0.05 & m & 0.01..0.5 & cell size of the table and the grid \\
 \code{visibility.grid_size}$^\dagger$ & 3 & m & 0.5..20 & edge of the odom grid around the robot \\
 \code{visibility.seen_free_sec}$^\dagger$ & 1 & s & 0..10 & space observed this recently: known free \\
-\code{visibility.memory_sec}$^\dagger$ & 10 & s & 0..120 & an unseen obstacle is kept this long \\
+\code{visibility.memory_sec}$^\dagger$ & 10 & s & 0..120 & an unseen obstacle is kept this long while the robot moves (0: no time limit) \\
 \code{visibility.memory_distance}$^\dagger$ & 5 & m & 0..100 & an unseen obstacle is forgotten after this travel (0: by time only) \\
-\code{visibility.min_head_points}$^\dagger$ & 100 &  & 0..1e+06 & fewer points in its field of view: the head is dead and sees nothing \\
+\code{visibility.min_head_points}$^\dagger$ & 100 &  & 0..1e+06 & fewer points in the part of its view no other head shares: dead, sees nothing \\
 \code{visibility.band_contact}$^\dagger$ & true &  &  & returns in the self-filter band: unseen at their range (possibly in contact) \\
 \code{preview.max_points}$^\dagger$ & 4000 &  & 0..100000 & points per cloud, spread evenly (0: header only) \\
 \code{publish_markers}$^\dagger$ & true &  &  & perception/obstacles for RViz \\

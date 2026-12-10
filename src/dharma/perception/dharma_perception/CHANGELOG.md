@@ -13,7 +13,8 @@ follow [SemVer](https://semver.org).
   `optical_offset`), optionally a measured transmission mask per head (`visibility.masks`), and
   the parts of `robot.body.boxes` occlude. A static table says which live heads see every
   height of `visibility.heights` in each cell; a head with fewer than
-  `visibility.min_head_points` points in its view is dead and sees nothing. New topic
+  `visibility.min_head_points` points in the part of its view no other head shares is dead and
+  sees nothing (overlapping fields are warned about at table build). New topic
   `perception/safety_unseen` (`SectorScan`, same header, layout and QoS as `safety_scan`, same
   callback): per sector the distance where space stops being known free, i.e. no live head
   sees it now and none did within `visibility.seen_free_sec` (1 s). `range_max`: nothing
@@ -24,19 +25,26 @@ follow [SemVer](https://semver.org).
   standing and stays known free while driving past it.
 - Visibility-aware obstacle memory (with `visibility.enabled`, instead of `memory.*`): an odom
   grid (`visibility.grid_size`, `resolution`) records when each cell was last observed; an
-  obstacle cell is kept while no head sees it, cleared when a head sees the cell again, and
-  decays after `visibility.memory_sec` or `visibility.memory_distance` of travel. Kept cells join
-  `safety_scan` and `sector_scan`. It needs no odom pose, so the IMU still levels the clouds.
+  obstacle cell keeps its height band and its point nearest the robot while no head sees it, is
+  cleared when a live head sees a height inside that band, and decays after
+  `visibility.memory_sec` of time while moving (0: no time limit) or `visibility.memory_distance`
+  of travel. Kept points join `safety_scan` and `sector_scan`. A BLOCKED cloud keeps the grid;
+  no odom pose, an odom jump, an older stamp or a gap longer than `memory_sec` clear it. It needs
+  no odom pose, so the IMU still levels the clouds; it needs the known-free rule of the motion
+  side (the robot check reports one without the other).
 - `visibility_mask` (`ros2 run dharma_perception visibility_mask`): a head's measured
   transmission mask (elevation x azimuth, `.npz`) from clouds recorded while the robot stands
-  in open space (rosbag2 or `.npz`): a bin is open when it returns off the robot in enough
-  clouds. Procedure in the README (Visibility).
+  in open space (rosbag2 or `.npz`): a bin (2° by 2°) is open when it returns off the robot in
+  `--min-fraction` (0.2) of the clouds; closed patches smaller than `--min-region` (6 bins) are
+  sampling noise and opened. Procedure in the README (Visibility).
 - `filter.self_margin_side`, `filter.self_margin_rear` (negative, the default: `self_margin`):
   a self-filter band per edge, so a wide band ahead no longer hides the sides. Points inside a
-  part of `robot.body.boxes` are the robot too (a LiDAR guard masked without a wide band).
+  part of `robot.body.boxes`, grown by `filter.body_margin` (0.02 m), are the robot too (a
+  LiDAR guard masked without a wide band).
 - `filter.floor_fit` (false), `floor_fit_radius` (1.5 m), `floor_max_offset` (0.05 m),
   `near_height_min` (0.10 m): heights above a floor plane fitted near the robot, with a lower
-  band bottom there (feet near the robot); the nominal floor when no fit is clear.
+  band bottom there (feet near the robot); the nominal floor when no fit is clear, with a
+  throttled warning naming why. The band returns of the visibility model use the same fit.
 
 - `perception/cloud_preview`: lidar_sector_node republishes every cloud it reads, thinned to
   `preview.max_points` (4000) points spread evenly over the scan, float32 x, y, z in the sensor

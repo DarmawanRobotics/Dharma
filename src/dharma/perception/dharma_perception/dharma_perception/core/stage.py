@@ -14,10 +14,11 @@ from dharma_perception.core.filtering import (
     NO_TILT,
     Obstacles,
     band_mask,
+    band_points,
     in_band,
-    obstacle_points,
     robot_mask,
 )
+from dharma_perception.core.floor import Floor
 from dharma_perception.core.memory import NearField
 from dharma_utils.math import Pose2D, transform_points
 from dharma_utils.robot import RobotProfile
@@ -48,6 +49,7 @@ class Filtered:
     coverage: Coverage | None = None  # the azimuths a 2D scan sees; None: all around
     contact: np.ndarray | None = None  # (N, 2) band returns in the height band (level frame)
     off_body: np.ndarray | None = None  # (N, 3) base_link points off the robot (head liveness)
+    floor: Floor | None = None  # the floor fitted near the robot (None: filter.floor_fit off)
 
 
 def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) -> Filtered:
@@ -67,23 +69,23 @@ def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) ->
         return replace(unusable, reason=f'LiDAR blind: {blind.reason}')
     if config.filter.level_source == 'tf' and frame.tilt is None:
         return replace(unusable, reason=NO_TILT)
-    # on_robot is robot_mask of the same footprint and bands: obstacle_points need not run it
-    off = base[~on_robot]
-    obstacles = obstacle_points(
-        off, robot.footprint, robot.base_height, config.filter, frame.tilt, masked=True
-    )
+    off = base[~on_robot]  # on_robot: the self filter with the same footprint and bands
+    xy, height, keep, floor = band_points(off, robot.base_height, config.filter, frame.tilt)
+    obstacles = Obstacles(xy[keep], height[keep])
     if not config.visibility.enabled:
-        return Filtered(obstacles, frame.stamp, frame.odom_base, view)
-    contact = _contact(config, robot, frame, base[on_robot])
-    return Filtered(obstacles, frame.stamp, frame.odom_base, view, contact=contact, off_body=off)
+        return Filtered(obstacles, frame.stamp, frame.odom_base, view, floor=floor)
+    contact = _contact(config, robot, frame, base[on_robot], floor)
+    return Filtered(
+        obstacles, frame.stamp, frame.odom_base, view, contact=contact, off_body=off, floor=floor
+    )
 
 
-def _contact(config: PerceptionConfig, robot: RobotProfile, frame: Frame, on: np.ndarray):
+def _contact(config: PerceptionConfig, robot: RobotProfile, frame: Frame, on, floor):
     """Return the level xy of the band returns in the height band (possibly in contact)."""
     if not config.visibility.band_contact:
         return np.empty((0, 2))
-    band = on[band_mask(on, robot)]
-    xy, _, keep = in_band(band, robot.base_height, config.filter, frame.tilt)
+    band = on[band_mask(on, robot, config.filter.body_margin)]
+    xy, _, keep, _ = band_points(band, robot.base_height, config.filter, frame.tilt, floor)
     return xy[keep]
 
 

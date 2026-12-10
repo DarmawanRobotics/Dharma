@@ -135,8 +135,10 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    confidence). Points at `filter.noise_level` (default: low) in the enabled fields are dropped.
 3. **Self filter.** Points inside `robot.footprint` grown by `filter.self_margin` ahead,
    `filter.self_margin_side` beside and `filter.self_margin_rear` behind (negative: the value
-   of `self_margin`), and points inside a part of `robot.body.boxes` (a LiDAR guard, a bumper:
-   masked without a wide band that would also hide real obstacles next to the body).
+   of `self_margin`), and points inside a part of `robot.body.boxes` grown by
+   `filter.body_margin` (a LiDAR guard, a bumper: masked without a wide band that would also hide
+   real obstacles next to the body). Box heights are above the standing floor; the margin
+   covers a real floor a few cm lower than the nominal one.
 4. **Level.** Points in base_link are rotated by roll and pitch of the base (odom -> base at the
    cloud stamp, else the robot's IMU: [Leveling](#leveling)), so the band is relative to the
    floor even while the gait pitches the body.
@@ -147,7 +149,10 @@ and Jazzy; Foxy's launch cannot respawn, a crashed node stays down).
    `filter.floor_fit_radius` (1.5 m) and measures heights there from it, with the band's bottom
    at `filter.near_height_min`: indoors the fitted floor scatters by about 1 cm, so a band from
    5 cm shows feet near the robot. A fit with fewer than 100 floor points, on a line, tilted
-   more than 5° or further than `filter.floor_max_offset` from the nominal floor is not used.
+   more than 5° or further than `filter.floor_max_offset` from the nominal floor is not used;
+   the node then warns (throttled) with the reason, and the band bottom is `filter.height_min`
+   on the nominal floor. The fit is made once per cloud and also measures the band returns of
+   [Visibility](#visibility).
    Steps 3 to 5 run per cloud (`core/stage.py`); a blind cloud or missing leveling blocks.
 6. **Sectors.** Each sector's range is the `k`-th nearest point (`front.k`, `safety.k`, default
    2): a single dust return does not stop the robot; a sector with fewer than k points is free.
@@ -275,27 +280,39 @@ head's housing and is ignored).
 (`visibility.resolution`, out to `safety.range_max`) records which heads see every height of
 `visibility.heights` (0.15 and 0.4 m above the floor) of each cell. Heights are taken above the
 nominal floor and the base is taken as level. A head is **live** when at least
-`visibility.min_head_points` of the cloud's points off the robot lie in its field of view
-(counted on up to 4096 points spread evenly): a dead or covered head sees nothing, so its side
-reads unseen instead of free (`blind.min_region_points` still blocks the whole scan when a
-quarter of the view is empty).
+`visibility.min_head_points` of the cloud's points off the robot lie in the part of its field
+of view no other head shares (counted on up to 4096 points spread evenly): a dead or covered
+head sees nothing, so its side reads unseen instead of free (`blind.min_region_points` still
+blocks the whole scan when a quarter of the view is empty). Liveness is told from the merged
+cloud, which carries no head id: points in a shared part of two fields prove neither head
+alive. When more than 5 % of a head's field is shared the node warns at table build; a head
+with less than 5 % of its field its own (two 360° heads) is counted on its whole field, so it
+reads live while the other head is. A merger that republishes a stale copy of one head's cloud
+also keeps it live. Such robots need per-head topics, which this model does not read yet.
 
 **Grid memory.** An odom grid of `visibility.grid_size` (3 m) around the robot records when
-each cell was last observed by a live head. Obstacle cells are kept while no head sees them,
-are cleared as soon as a head sees the cell again, and decay after `visibility.memory_sec` or
-`visibility.memory_distance` of travel. The kept cells join `safety_scan` and `sector_scan` as
-obstacles (k = 1). Without the odom pose (a cloud leveled by the IMU) the grid is cleared and
-known free is what the heads see now; the grid does not need the pose, so the IMU still levels
-(`memory.enabled` keeps the IMU out only when visibility is off). An odom jump or an older
-stamp clears it.
+each cell was last observed (every height seen by a live head: known free). Each obstacle cell
+keeps the band of heights its points had (from the floor when its lowest point is near the
+band bottom) and its point nearest the robot, which is what joins `safety_scan` and
+`sector_scan` (k = 1) while no head sees the cell. It is cleared when a live head sees the cell
+at a height inside that band: a person who walks away from a cell seen only at 0.4 m is gone
+at once, a 15 cm box seen over at 0.4 m is kept. It decays after `visibility.memory_sec` of
+time while the robot moves (standing still beside a wall keeps it; 0: no time limit) or
+`visibility.memory_distance` of travel (0: no travel limit). A BLOCKED cloud (blind, a TF
+hiccup) keeps the grid; it is cleared on a loss of continuity only: no odom pose (a cloud
+leveled by the IMU, where known free is then what the heads see now), an odom jump, an older
+stamp, or no usable cloud for longer than `memory_sec`. The grid does not need the pose, so the
+IMU still levels (`memory.enabled` keeps the IMU out only when visibility is off).
 
 **`perception/safety_unseen`** (`dharma_interfaces/SectorScan`, published only with
 `visibility.enabled`, in the same callback as `safety_scan` with the same header, layout and
 QoS). `ranges[i]` is the distance from base_link along sector i at which space stops being
 known free: the nearest sample (3 bearings per sector, every `visibility.resolution` m) off
 the robot that no live head sees now and that was not observed within
-`visibility.seen_free_sec` (1 s). The samples start outside `robot.footprint` grown to every
-part of `robot.body` and by the self-filter bands. `ranges[i] >= range_max`: no unseen space
+`visibility.seen_free_sec` (1 s). A sample is on the robot inside `robot.footprint` grown by the
+self-filter bands or inside a part of `robot.body` grown by `filter.body_margin` (the same
+outline the self filter uses, not the enclosing reach box): the free space beside a guard bar
+reads unseen from there when the guard shadows it. `ranges[i] >= range_max`: no unseen space
 within `range_max`. With `visibility.band_contact`, `safety.k` returns inside the self-filter
 band (off the footprint and off every part, within the height band) set their sector to their
 range: possibly in contact, never free. The topic carries BLOCKED (0) only when the input is
@@ -303,6 +320,18 @@ invalid (the scans are BLOCKED, or a head's TF is still missing): consumers read
 unseen, not as an obstacle. Remembered obstacles are in `safety_scan`; unseen space is only
 here. Moving at 0.7 m/s past the slab beside an S10, the slab was seen ahead less than a
 second earlier and stays known free; standing still, it turns unseen after `seen_free_sec`.
+
+**Needs the known-free rule.** With visibility on, the grid replaces the near-field memory and
+the IMU levels clouds without a pose, so only the known-free rule of the motion side
+(`known_free.enabled` on `control_mux_node` and `path_follower_node`, dharma_control) keeps the
+robot out of the space no head sees. The robot check (`check_robot`, the launch) reports a
+stack file that enables one without the other.
+
+**Occlusion** is by the field of view, the mask and `robot.body` only: an obstacle does not
+shadow what lies behind it. The shadow is cast from the head's beam origin, not from
+base_link, so a near obstacle at an oblique bearing hides space in other sectors than its own
+(at (0.6, 0.3) m an S10's front head loses the bearings around 37°, the obstacle sits at 27°):
+a second object there reads known free while the first one hides it.
 
 **Measuring a mask** (`ros2 run dharma_perception visibility_mask`). Stand the robot still
 indoors, walls within about 10 m all around, nobody within 3 m, and record 10-30 s of the
@@ -317,20 +346,25 @@ ros2 run dharma_perception visibility_mask --bag BAG --topic /LIDAR/POINTS \
   --boxes 0.44 0.53 -0.07 0.07 0.30 0.40 --out masks/
 ```
 
-with the heads' base*link poses (x y z roll pitch yaw, as in the URDF), the visibility values
+with the heads' `base_link` poses (x y z roll pitch yaw, as in the URDF), the visibility values
 and the robot's footprint and body parts. Each head's points (the nearest head that has them in
-view) are binned by elevation and azimuth in its frame (`--steps`, 1° by 2°); a bin is open when
-it returns off the robot (outside the footprint grown by `--margin` and the boxes) in at least
-`--min-fraction` of the clouds. An upward bin (above `--sky-deg`) without any return met
-nothing to return from and stays open. One `<head>.npz` per head (`open`, the bin edges in
-degrees, the head and the number of clouds) and one line of numbers per head are written:
-the share of open bins and of downward bins closed. A cloud bag in another frame than base_link
-takes `--cloud-pose`; `--npz` reads clouds saved as arrays `x*<i>`, `y*<i>`, `z*<i>`. Name the
-files in `visibility.masks`(absolute,`~`, `$VAR`, or `<package>/<path>`in a package's share),
-one per head in the order of`visibility.heads`, or none (the field of view alone). On the S10 Pro 48 % of
-the downward bins of each Airy never return (the guard bar and the hip actuators), so with the
-mask the space right ahead within about 0.6 m and between the legs reads unseen while standing.
-Record the mask again after any change to the body, the guards or the LiDAR mounts.
+view) are binned by elevation and azimuth in its frame (`--steps`, 2° by 2°: at least twice the
+ring spacing, an Airy's rings are about 0.94° apart); a bin is open when it returns off the
+robot (outside the footprint grown by `--margin` and the boxes) in at least `--min-fraction`
+(0.2) of the clouds. An upward bin (above `--sky-deg`) without any return met nothing to return
+from and stays open. A body part blocks a connected patch of directions: closed bins in a patch
+of fewer than `--min-region` (6, 8-connected, azimuth wrapping) are sampling noise (dark or
+grazing floor returns) and are opened. One `<head>.npz` per head (`open`, the bin edges in
+degrees, the head and the number of clouds) and one line of numbers per head are written: the
+share of open bins, of downward bins closed, and the lone bins opened (`speckle_opened`). A
+cloud bag in another frame than `base_link` takes `--cloud-pose`; `--npz` reads clouds saved as
+arrays `x_<i>`, `y_<i>`, `z_<i>`. Name the files in `visibility.masks` (absolute, from `~`, with
+environment variables, or `<package>/<path>` in a package's share), one per head in the order
+of `visibility.heads`, or none (the field of view alone). On the S10 Pro the guard bar and the hip actuators block a
+large share of the downward bins of each Airy (the geometry analysis measured 41 % ahead and
+35 % behind of the beams that would meet the floor within 2.5 m), so with the mask the space
+right ahead and between the legs reads unseen while standing. Record the mask again after any
+change to the body, the guards or the LiDAR mounts.
 
 ## Limits
 
@@ -377,6 +411,7 @@ parameters found in the files.
 | `filter.height_min` / `height_max`                                        | `0.10` / `1.60`                               | band above the floor (m)                                                                                             |
 | `filter.self_margin`                                                      | `0.05`                                        | footprint margin of the self filter ahead (m); also beside and behind unless set there                               |
 | `filter.self_margin_side` / `self_margin_rear`                            | `-1.0` / `-1.0`                               | band beside / behind the body (m); negative: `self_margin`                                                           |
+| `filter.body_margin`                                                      | `0.02`                                        | `robot.body.boxes` parts grown by this in the self filter and the unseen samples (m)                                 |
 | `filter.floor_fit` / `floor_fit_radius` / `floor_max_offset`              | `false` / `1.5` / `0.05`                      | heights above a floor plane fitted within the radius (m); a fit further off the nominal floor is not used            |
 | `filter.near_height_min`                                                  | `0.10`                                        | band bottom within `floor_fit_radius` on a fitted floor (m)                                                          |
 | `filter.ground_segmentation`                                              | `false`                                       | per-cell floor height                                                                                                |
@@ -397,8 +432,8 @@ parameters found in the files.
 | `visibility.range_min` / `optical_offset`                                 | `0.1` / `[0, 0, 0]`                           | not seen closer to the beam origin (m); the beam origin in the head frame (m)                                        |
 | `visibility.heights` / `resolution`                                       | `[0.15, 0.4]` / `0.05`                        | heights above the floor a head must see in a cell; cell size (m)                                                     |
 | `visibility.grid_size` / `seen_free_sec`                                  | `3.0` / `1.0`                                 | edge of the odom grid (m); observed this recently: known free (s)                                                    |
-| `visibility.memory_sec` / `memory_distance`                               | `10.0` / `5.0`                                | an unseen obstacle is kept this long (s) or this far of travel (m; 0: by time only)                                  |
-| `visibility.min_head_points` / `band_contact`                             | `100` / `true`                                | fewer points in its view: the head is dead; band returns read unseen at their range                                  |
+| `visibility.memory_sec` / `memory_distance`                               | `10.0` / `5.0`                                | an unseen obstacle is kept this long while moving (s; 0: no time limit) or this far of travel (m; 0: no limit)       |
+| `visibility.min_head_points` / `band_contact`                             | `100` / `true`                                | fewer points in the part of its view no other head shares: dead; band returns read unseen at their range             |
 | `preview.max_points`                                                      | `4000`                                        | points of `perception/cloud_preview`, spread evenly (0: the header alone)                                            |
 | `publish_markers`                                                         | `true`                                        | `perception/obstacles`                                                                                               |
 

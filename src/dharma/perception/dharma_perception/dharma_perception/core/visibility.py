@@ -11,6 +11,9 @@ from dharma_perception.core.config_visibility import VisibilityConfig
 from dharma_utils.robot import RobotProfile
 
 COUNT_POINTS = 4096  # head liveness is counted on at most this many points, evenly spread
+OVERLAP_SAMPLES = 2000  # directions the overlap of the heads' fields is measured on
+MAX_OVERLAP = 0.05  # more of a head's view shared with another: warned at table build
+MIN_OWN_FIELD = 0.05  # less of its view its own: liveness counted on its whole view
 
 
 @dataclass(frozen=True)
@@ -138,34 +141,71 @@ class VisibilityTable:
                 sees = head.in_view(points) & ~occluded(head.origin, points, boxes)
                 self.seen[h, k] = sees.reshape(n, n)
         self._live: tuple | None = None
-        self._visible = np.zeros((n, n), dtype=bool)
+        self._cells = np.zeros((len(c.heights), n, n), dtype=bool)
+        self.own, self.warnings = _own_fields(heads, extent)
+
+    def seen_cells(self, live: tuple[bool, ...]) -> np.ndarray:
+        """Return per height the (heights, n, n) cells some live head sees."""
+        if live != self._live:
+            alive = np.asarray(live, dtype=bool)
+            self._cells = self.seen[alive].any(axis=0) if alive.any() else (
+                np.zeros(self.seen.shape[1:], dtype=bool)
+            )  # fmt: skip
+            self._live = live
+        return self._cells
 
     def visible_cells(self, live: tuple[bool, ...]) -> np.ndarray:
         """Return the (n, n) cells every height of which some live head sees."""
-        if live != self._live:
-            alive = np.asarray(live, dtype=bool)
-            self._visible = self.seen[alive].any(axis=0).all(axis=0) if alive.any() else (
-                np.zeros(self.seen.shape[2:], dtype=bool)
-            )  # fmt: skip
-            self._live = live
-        return self._visible
+        return self.seen_cells(live).all(axis=0)
+
+    def sees(self, xy: np.ndarray, live: tuple[bool, ...]) -> np.ndarray:
+        """Return (N, heights): True where a live head sees base xy at that height (off: False)."""
+        xy = np.asarray(xy, dtype=float).reshape(-1, 2)
+        cells = self.seen_cells(live)
+        idx = np.floor(xy / self.resolution).astype(np.int64) + self.half
+        inside = np.all((idx >= 0) & (idx < cells.shape[1]), axis=1)
+        out = np.zeros((len(xy), len(cells)), dtype=bool)
+        out[inside] = cells[:, idx[inside, 1], idx[inside, 0]].T
+        return out
 
     def visible(self, xy: np.ndarray, live: tuple[bool, ...]) -> np.ndarray:
         """Return True for (N, 2) base_link points in a visible cell (outside the table: False)."""
-        xy = np.asarray(xy, dtype=float).reshape(-1, 2)
-        cells = self.visible_cells(live)
-        idx = np.floor(xy / self.resolution).astype(np.int64) + self.half
-        inside = np.all((idx >= 0) & (idx < cells.shape[0]), axis=1)
-        out = np.zeros(len(xy), dtype=bool)
-        out[inside] = cells[idx[inside, 1], idx[inside, 0]]
-        return out
+        return self.sees(xy, live).all(axis=1)
 
     def live(self, base: np.ndarray, min_points: int) -> tuple[bool, ...]:
-        """Return per head True when enough of the (N, 3) points lie in its field of view."""
+        """Return per head True when enough of the (N, 3) points lie in its own field of view."""
         base = np.asarray(base, dtype=float).reshape(-1, 3)
         stride = max(1, len(base) // COUNT_POINTS)
         sample = base[::stride]
-        return tuple(
-            int(head.in_view(sample, use_mask=False).sum()) * stride >= min_points
-            for head in self.heads
+        views = np.array([h.in_view(sample, use_mask=False) for h in self.heads]).reshape(
+            len(self.heads), -1
         )
+        alone = views & (views.sum(axis=0) == 1)  # only this head can have made the point
+        counts = np.where(np.asarray(self.own)[:, None], alone, views).sum(axis=1) * stride
+        return tuple(bool(c >= min_points) for c in counts)
+
+
+def _own_fields(heads: list[Head], radius: float) -> tuple[tuple[bool, ...], list[str]]:
+    """Return per head whether it has a field no other head shares, and overlap warnings."""
+    k = np.arange(OVERLAP_SAMPLES) + 0.5  # an even spread of directions (Fibonacci sphere)
+    z = 1.0 - 2.0 * k / OVERLAP_SAMPLES
+    a = math.pi * (1.0 + math.sqrt(5.0)) * k
+    rho = np.sqrt(1.0 - z * z)
+    sphere = radius * np.column_stack((rho * np.cos(a), rho * np.sin(a), z))
+    views = np.array([h.in_view(sphere, use_mask=False) for h in heads]).reshape(len(heads), -1)
+    own, warnings = [], []
+    for i, view in enumerate(views):
+        shared = view & (views.sum(axis=0) > 1)
+        total = max(1, int(view.sum()))
+        alone = (int(view.sum()) - int(shared.sum())) / total
+        own.append(alone >= MIN_OWN_FIELD)
+        if shared.sum() > MAX_OVERLAP * total:
+            how = (
+                'liveness is counted on the part only it sees'
+                if own[-1]
+                else 'it has no field of its own: it reads live while another head is'
+            )
+            warnings.append(
+                f'head {i}: {100.0 * shared.sum() / total:.0f} % of its view is shared; {how}'
+            )
+    return tuple(own), warnings

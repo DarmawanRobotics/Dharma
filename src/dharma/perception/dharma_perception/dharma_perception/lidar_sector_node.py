@@ -242,6 +242,11 @@ class LidarSectorNode(DharmaNode):
                 reason=depth.reason,
                 throttle=5.0,
             )
+        if result.floor is not None and not result.floor.fitted:
+            self.log.warning(
+                'LiDAR floor fit not used: band bottom filter.height_min on the nominal floor',
+                reason=result.floor.note, throttle=10.0,
+            )  # fmt: skip
         if result.blocked_reason:
             self.log.warning('scans BLOCKED', reason=result.blocked_reason, throttle=2.0)
         else:

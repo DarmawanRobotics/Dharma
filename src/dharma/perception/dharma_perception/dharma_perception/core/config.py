@@ -107,6 +107,9 @@ class FilterConfig:
     self_margin_rear: float = param(
         -1.0, min=-1.0, max=1.0, unit='m', live=False, doc='band behind the body (<0: self_margin)'
     )
+    body_margin: float = param(
+        0.02, min=0.0, max=0.3, unit='m', live=False, doc='robot.body parts grown by this'
+    )
     level_source: str = param(
         'tf',
         choices=LEVEL_SOURCES,

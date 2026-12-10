@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 
 import numpy as np
@@ -78,4 +79,38 @@ def test_directions_outside_a_mask_pass():
         False,
         True,
         True,
+    ]
+
+
+def test_overlapping_heads_count_liveness_on_the_part_only_each_sees():
+    wide = replace(HEADS, elevation_min_deg=-30.0)  # each head sees 30 deg behind its plane
+    heads = [Head.of_mount(m, wide) for m in (FRONT, REAR)]
+    t = VisibilityTable(heads, ROBOT, 3.0)
+    assert t.own == (True, True) and len(t.warnings) == 2 and 'shared' in t.warnings[0]
+    beside = np.tile([[0.0, 2.0, 0.0]], (300, 1))  # both heads see it: nobody's evidence
+    ahead = np.tile([[2.0, 0.0, 0.0]], (300, 1))
+    assert t.live(beside, 100) == (False, False)
+    assert t.live(np.vstack((beside, ahead)), 100) == (True, False)
+
+
+def test_heads_without_a_field_of_their_own_are_warned_about():
+    full = replace(HEADS, elevation_min_deg=-90.0)
+    heads = [Head.of_mount(m, full) for m in (FRONT, REAR)]
+    t = VisibilityTable(heads, ROBOT, 3.0)
+    assert t.own == (False, False) and all('no field of its own' in w for w in t.warnings)
+    assert t.live(np.tile([[2.0, 0.0, 0.0]], (300, 1)), 100) == (True, True)
+    assert table().warnings == []  # the S10's hemispheres do not overlap
+
+
+def test_a_mask_starting_anywhere_wraps_around():
+    shut = np.ones((1, 18), dtype=bool)
+    shut[0, 0] = False  # 170..190 deg
+    mask = Mask(shut, 0.0, 1.0, math.radians(170.0), math.radians(20.0))
+    az = np.radians([175.0, -175.0, -165.0, 165.0])
+    assert mask.passes(np.full(4, 0.5), az).tolist() == [False, False, True, True]
+    part = Mask(np.zeros((1, 4), dtype=bool), 0.0, 1.0, math.radians(-40.0), math.radians(20.0))
+    assert part.passes(np.full(3, 0.5), np.radians([-30.0, 30.0, 90.0])).tolist() == [
+        False,
+        False,
+        True,  # outside the measured azimuths: passes
     ]

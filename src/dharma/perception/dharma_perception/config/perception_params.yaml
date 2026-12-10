@@ -44,6 +44,7 @@
       self_margin: 0.05 # m around robot.footprint (and robot.body.boxes parts) is the robot
       self_margin_side: -1.0 # m beside the body; negative: self_margin
       self_margin_rear: -1.0 # m behind the body; negative: self_margin
+      body_margin: 0.02 # m, robot.body.boxes parts grown by this (a floor lower than nominal)
       floor_fit: false # true: heights above a floor plane fitted within floor_fit_radius
       near_height_min: 0.10 # m, the band bottom there (feet near the robot from about 0.05)
       ground_segmentation: false

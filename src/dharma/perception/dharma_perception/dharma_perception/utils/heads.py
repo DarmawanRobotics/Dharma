@@ -69,3 +69,5 @@ class HeadMounts:
             return
         self.seeing.set_heads(mounts, self.masks)
         self.node.log.info('visibility table built', heads=list(self.heads))
+        for warning in self.seeing.warnings:  # overlapping fields: liveness is weaker
+            self.node.log.warning('visibility heads overlap', detail=warning)

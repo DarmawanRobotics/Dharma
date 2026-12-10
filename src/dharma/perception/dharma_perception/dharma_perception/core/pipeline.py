@@ -10,6 +10,7 @@ import numpy as np
 from dharma_perception.core.config import PerceptionConfig
 from dharma_perception.core.depth import DepthCloud
 from dharma_perception.core.filtering import Obstacles
+from dharma_perception.core.floor import Floor
 from dharma_perception.core.memory import ObstacleMemory
 from dharma_perception.core.sectors import (
     BLOCKED,
@@ -36,6 +37,7 @@ class ScanResult:
     blocked_reason: str = ''
     depth: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=np.float32))
     unseen: np.ndarray | None = None  # perception/safety_unseen ranges; None: visibility off
+    floor: Floor | None = None  # the LiDAR floor fit (None: filter.floor_fit off or BLOCKED)
 
 
 class SectorPipeline:
@@ -57,10 +59,11 @@ class SectorPipeline:
         self.seeing = Seeing(config, robot, self.safety) if config.visibility.enabled else None
 
     def blocked(self, reason: str) -> ScanResult:
-        """Both scans with every sector BLOCKED (blind, no TF, no data)."""
+        """Both scans with every sector BLOCKED (blind, no TF, no data); the grid is kept."""
+        # One bad cloud (a TF hiccup) must not forget an obstacle beside the body: the grid is
+        # cleared only on a loss of continuity (Seeing.step: no pose, a jump, a long gap).
         unseen = None
         if self.seeing is not None:
-            self.seeing.clear()
             unseen = self.safety.blocked()  # the input is invalid: consumers read all unseen
         return ScanResult(
             self.front.blocked(),
@@ -100,7 +103,9 @@ class SectorPipeline:
             safety = np.minimum(safety, cloud.coverage.reach(self.safety).astype(np.float32))
             front[cloud.coverage.unseen(self.front)] = BLOCKED
             safety[cloud.coverage.unseen(self.safety)] = BLOCKED
-        return ScanResult(front, safety, obstacles, remembered, depth=camera, unseen=unseen)
+        return ScanResult(
+            front, safety, obstacles, remembered, depth=camera, unseen=unseen, floor=cloud.floor
+        )
 
     def filter(self, frame: Frame) -> Filtered:
         """Return the obstacle points of one cloud, or why it blocks the scans."""

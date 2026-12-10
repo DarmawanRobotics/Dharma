@@ -39,24 +39,58 @@ def test_an_obstacle_is_kept_while_unseen_and_cleared_when_seen_again():
     assert len(grid.remembered(Pose2D())) == 0  # seen now: in the live scan, not remembered
     grid.update(Pose2D(), 0.1, nothing, np.empty((0, 2)))
     kept = grid.remembered(Pose2D())
-    assert len(kept) == 1 and np.allclose(kept[0], [0.825, 0.025])
+    assert len(kept) == 1 and np.allclose(kept[0], [0.81, 0.01])
     grid.update(Pose2D(), 0.2, ahead, np.empty((0, 2)))  # seen again, empty: gone
     grid.update(Pose2D(), 0.3, nothing, np.empty((0, 2)))
     assert len(grid.remembered(Pose2D())) == 0
 
 
-def test_unseen_obstacles_decay_by_time_and_distance():
+def test_unseen_obstacles_age_only_while_moving_and_decay_by_distance():
     grid = VisibilityGrid(3.0, 0.05, 2.0, 0.5)
     grid.update(Pose2D(), 0.0, nothing, np.array([[0.8, 0.0]]))
-    grid.update(Pose2D(), 1.0, nothing, np.empty((0, 2)))
-    assert len(grid.remembered(Pose2D())) == 1
-    grid.update(Pose2D(), 2.5, nothing, np.empty((0, 2)))
-    assert len(grid.remembered(Pose2D())) == 0  # older than memory_sec
-    grid.update(Pose2D(), 3.0, nothing, np.array([[0.8, 0.0]]))
-    grid.update(Pose2D(0.3, 0.0, 0.0), 3.1, nothing, np.empty((0, 2)))
+    grid.update(Pose2D(), 30.0, nothing, np.empty((0, 2)))
+    assert len(grid.remembered(Pose2D())) == 1  # standing still: kept past memory_sec
+    for i in range(1, 26):  # 0.04 m/s for 2.5 s of moving time
+        grid.update(Pose2D(0.004 * i, 0.0, 0.0), 30.0 + 0.1 * i, nothing, np.empty((0, 2)))
+    assert len(grid.remembered(Pose2D(0.1, 0.0, 0.0))) == 0  # moved for longer than memory_sec
+    grid.update(Pose2D(), 33.0, nothing, np.array([[0.8, 0.0]]))
+    grid.update(Pose2D(0.3, 0.0, 0.0), 33.1, nothing, np.empty((0, 2)))
     assert len(grid.remembered(Pose2D(0.3, 0.0, 0.0))) == 1
-    grid.update(Pose2D(0.6, 0.0, 0.0), 3.2, nothing, np.empty((0, 2)))
+    grid.update(Pose2D(0.6, 0.0, 0.0), 33.2, nothing, np.empty((0, 2)))
     assert len(grid.remembered(Pose2D(0.6, 0.0, 0.0))) == 0  # travelled beyond memory_distance
+
+
+def test_memory_sec_zero_means_no_time_limit():
+    grid = VisibilityGrid(3.0, 0.05, 0.0, 0.0)
+    grid.update(Pose2D(), 0.0, nothing, np.array([[0.8, 0.0]]))
+    for i in range(1, 50):
+        grid.update(Pose2D(0.01 * i, 0.0, 0.0), 0.1 * i, nothing, np.empty((0, 2)))
+    assert len(grid.remembered(Pose2D(0.49, 0.0, 0.0))) == 1
+
+
+def test_a_partly_seen_cell_clears_an_obstacle_whose_band_is_seen():
+    grid = VisibilityGrid(3.0, 0.05, 10.0, 0.0, heights=(0.1, 0.25), standing=0.17)
+
+    def upper(xy):  # the head sees 0.25 m above the floor, never 0.1 m
+        return np.column_stack((np.zeros(len(xy), bool), np.ones(len(xy), bool)))
+
+    person = np.array([[0.7, 0.0], [0.7, 0.0]])
+    grid.update(Pose2D(), 0.0, nothing, person, np.array([0.12, 1.6]))
+    assert len(grid.remembered(Pose2D())) == 1
+    grid.update(Pose2D(), 0.1, upper, np.empty((0, 2)))  # 0.25 m seen, nobody there: gone
+    assert len(grid.remembered(Pose2D())) == 0
+    assert grid.recent(np.array([[0.7, 0.0]]), Pose2D(), 0.1, 1.0).tolist() == [False]
+    box = np.array([[0.7, 0.0]])  # 0.15 m tall on the floor: 0.25 m sees over it
+    grid.update(Pose2D(), 0.2, nothing, box, np.array([0.15]))
+    grid.update(Pose2D(), 0.3, upper, np.empty((0, 2)))
+    assert len(grid.remembered(Pose2D())) == 1
+
+
+def test_remembered_obstacles_are_their_nearest_point():
+    grid = VisibilityGrid(3.0, 0.05, 10.0, 0.0)
+    grid.update(Pose2D(), 0.0, nothing, np.array([[0.81, 0.04], [0.802, 0.001]]))
+    kept = grid.remembered(Pose2D())
+    assert len(kept) == 1 and np.allclose(kept[0], [0.802, 0.001])
 
 
 def test_the_grid_follows_the_robot_and_keeps_its_cells():
@@ -67,7 +101,7 @@ def test_the_grid_follows_the_robot_and_keeps_its_cells():
     grid.update(far, 0.1, nothing, np.empty((0, 2)))
     assert not np.allclose(grid.origin, origin)
     kept = grid.remembered(far)
-    assert len(kept) == 1 and np.allclose(kept[0], [0.05, 0.05])
+    assert len(kept) == 1 and np.allclose(kept[0], [0.05, 0.0])
     grid.clear()
     assert len(grid.remembered(far)) == 0 and grid.origin is None
 

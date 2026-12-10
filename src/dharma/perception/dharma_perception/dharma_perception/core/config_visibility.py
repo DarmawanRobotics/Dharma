@@ -49,7 +49,7 @@ class VisibilityConfig:
         (0.15, 0.4),
         live=False,
         unit='m',
-        doc='a cell is observed when a live head sees every one of these heights above the floor',
+        doc='known free: a live head sees every one of these heights above the floor',
     )
     resolution: float = param(
         0.05, min=0.01, max=0.5, unit='m', live=False, doc='cell size of the table and the grid'
@@ -66,7 +66,12 @@ class VisibilityConfig:
         doc='space observed this recently: known free',
     )
     memory_sec: float = param(
-        10.0, min=0.0, max=120.0, unit='s', live=False, doc='an unseen obstacle is kept this long'
+        10.0,
+        min=0.0,
+        max=120.0,
+        unit='s',
+        live=False,
+        doc='an unseen obstacle is kept this long while the robot moves (0: no time limit)',
     )
     memory_distance: float = param(
         5.0,
@@ -81,7 +86,7 @@ class VisibilityConfig:
         min=0,
         max=1000000,
         live=False,
-        doc='fewer points in its field of view: the head is dead and sees nothing',
+        doc='fewer points in the part of its view no other head shares: dead, sees nothing',
     )
     band_contact: bool = param(
         True,

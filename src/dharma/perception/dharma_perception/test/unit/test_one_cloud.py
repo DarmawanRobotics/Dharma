@@ -117,10 +117,11 @@ def test_a_dense_cloud_gives_the_scans_of_the_two_pass_pipeline(monkeypatch, k):
     pipeline = SectorPipeline(config, ROBOT)
     now = [pipeline.process(f) for f in clouds]
 
-    def two_masks(*args, masked=False):
-        return filtering.obstacle_points(*args)  # the footprint test a second time, as before
+    def two_masks(points, base_height, config, tilt, floor=None):
+        points = points[~filtering.self_mask(points, config.body(ROBOT.footprint), 0.0)]
+        return filtering.band_points(points, base_height, config, tilt, floor)  # as before
 
-    monkeypatch.setattr(stage, 'obstacle_points', two_masks)
+    monkeypatch.setattr(stage, 'band_points', two_masks)
     before = TwoPassPipeline(config, ROBOT)
     then = [before.process(f) for f in clouds]
     for new, old in zip(now, then):
