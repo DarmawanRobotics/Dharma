@@ -7,13 +7,13 @@ import math
 
 import numpy as np
 
-from dharma_perception.core.cluster import dense
 from dharma_perception.core.config import PerceptionConfig
 from dharma_perception.core.depth import DepthCloud
 from dharma_perception.core.filtering import Obstacles
 from dharma_perception.core.floor import Floor
 from dharma_perception.core.memory import ObstacleMemory
 from dharma_perception.core.moving import moving_ranges
+from dharma_perception.core.noise import dense
 from dharma_perception.core.sectors import (
     BLOCKED,
     SectorLayout,
@@ -88,7 +88,7 @@ class SectorPipeline:
         if d.enabled and d.required and (depth is None or depth.reason):
             return self.blocked(f'depth camera: {"no cloud" if depth is None else depth.reason}')
         obstacles = cloud.obstacles
-        c = self.config.cluster  # a few points alone: noise, kept by the grid if not dropped here
+        c = self.config.noise  # a few points alone: noise, kept by the grid if not dropped here
         keep = dense(obstacles.xy, c.cell, c.min_points, c.reach)
         if not keep.all():
             obstacles = Obstacles(obstacles.xy[keep], obstacles.height[keep])

@@ -1,4 +1,4 @@
-"""Small clusters: obstacle points with too few neighbours are LiDAR noise (cluster.*)."""
+"""LiDAR noise (noise.*): points with too few neighbours, and fixed ghosts of a sensor."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ from dharma_utils.config import param
 
 
 @dataclass(frozen=True)
-class ClusterConfig:
-    """Drop obstacle points with fewer than min_points in their cell and the 8 around it."""
+class NoiseConfig:
+    """Points that are noise: too few neighbours, or in a box only a sensor ghost returns from."""
 
     min_points: int = param(
         1,
@@ -27,9 +27,30 @@ class ClusterConfig:
         2.0, min=0.1, max=10.0, unit='m', live=False, doc='farther points are all kept'
     )
 
+    ghosts: tuple[float, ...] = param(
+        (),
+        live=False,
+        unit='m',
+        doc='base_link boxes x_min x_max y_min y_max z_min z_max where a sensor returns a ghost',
+    )
+
     def validate(self) -> list[str]:
         """Return cross-field problems."""
+        g = self.ghosts
+        if len(g) % 6:
+            return ['ghosts takes 6 numbers per box: x_min x_max y_min y_max z_min z_max']
+        if any(g[i] >= g[i + 1] for i in range(0, len(g), 2)):
+            return ['ghosts: every min must be below its max']
         return []
+
+
+def in_ghosts(base: np.ndarray, ghosts: tuple[float, ...]) -> np.ndarray:
+    """Return True for the (N, 3) base_link points inside one of the ghost boxes."""
+    base = np.asarray(base, dtype=float).reshape(-1, 3)
+    out = np.zeros(len(base), dtype=bool)
+    for box in np.asarray(ghosts, dtype=float).reshape(-1, 3, 2):
+        out |= ((base >= box[:, 0]) & (base <= box[:, 1])).all(axis=1)
+    return out
 
 
 def dense(xy: np.ndarray, cell: float, min_points: int, reach: float = 2.0) -> np.ndarray:

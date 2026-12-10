@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from dharma_perception.core.cluster import ClusterConfig
 from dharma_perception.core.config_depth import DepthConfig, PreviewConfig
 from dharma_perception.core.config_moving import MovingConfig
 from dharma_perception.core.config_side_camera import SideCameraConfig
 from dharma_perception.core.config_visibility import VisibilityConfig
+from dharma_perception.core.noise import NoiseConfig
 from dharma_utils.config import nested, param
 from dharma_utils.robot import Footprint
 
@@ -265,7 +265,7 @@ class PerceptionConfig:
     depth: DepthConfig = nested(DepthConfig)
     visibility: VisibilityConfig = nested(VisibilityConfig)
     moving: MovingConfig = nested(MovingConfig)
-    cluster: ClusterConfig = nested(ClusterConfig)
+    noise: NoiseConfig = nested(NoiseConfig)
     side_camera: SideCameraConfig = nested(SideCameraConfig)
     preview: PreviewConfig = nested(PreviewConfig)
     publish_markers: bool = param(True, live=False, doc='perception/obstacles for RViz')
@@ -273,7 +273,7 @@ class PerceptionConfig:
     def validate(self) -> list[str]:
         """Return cross-field problems of every section (build() only calls the top level)."""
         problems = []
-        for name in ('front', 'safety', 'filter', 'visibility', 'moving', 'side_camera'):
+        for name in ('front', 'safety', 'filter', 'visibility', 'moving', 'side_camera', 'noise'):
             problems += [f'{name}.{p}' for p in getattr(self, name).validate()]
         if self.input.type == 'laserscan':  # one point per ray: k 2 loses a leg one ray hits
             problems += [

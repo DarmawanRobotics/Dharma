@@ -20,6 +20,7 @@ from dharma_perception.core.filtering import (
 )
 from dharma_perception.core.floor import Floor
 from dharma_perception.core.memory import NearField
+from dharma_perception.core.noise import in_ghosts
 from dharma_utils.math import Pose2D, transform_points
 from dharma_utils.robot import RobotProfile
 
@@ -68,6 +69,8 @@ def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) ->
     # a cloud in base_link already (the S10's merged cloud): no transform of 98k points
     base = xyz if np.array_equal(mount, np.eye(4)) else transform_points(mount, xyz)
     on_robot = robot_mask(base, robot, config.filter)
+    if config.noise.ghosts:  # a sensor's fixed ghost: no obstacle, like the body
+        on_robot |= in_ghosts(base, config.noise.ghosts)
     if frame.planar:
         return _filter_scan(config, robot, frame, base, on_robot, unusable)
     b = config.blind

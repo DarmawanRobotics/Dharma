@@ -1,16 +1,16 @@
-"""cluster.*: obstacle points with too few neighbours are noise."""
+"""noise.*: points with too few neighbours, and fixed sensor ghosts."""
 
 from __future__ import annotations
 
 import numpy as np
 
-from dharma_perception.core.cluster import dense
 from dharma_perception.core.config import PerceptionConfig
+from dharma_perception.core.noise import dense, in_ghosts
 from dharma_utils.math import default_rng
 
 
 def test_off_by_default_keeps_every_point():
-    assert PerceptionConfig().cluster.min_points == 1
+    assert PerceptionConfig().noise.min_points == 1
     xy = np.array([[0.6, 0.0], [3.0, 1.0]])
     assert dense(xy, 0.1, 1).all()
     assert dense(np.empty((0, 2)), 0.1, 5).shape == (0,)
@@ -43,3 +43,20 @@ def test_far_apart_points_are_not_neighbours():
 def test_points_beyond_reach_are_kept():
     lone = np.array([[2.5, 0.0], [0.0, -3.0], [1.9, 0.0]])
     assert dense(lone, 0.1, 5, reach=2.0).tolist() == [True, True, False]
+
+
+def test_ghost_boxes_take_the_points_inside_them():
+    assert PerceptionConfig().noise.ghosts == ()
+    box = (0.55, 0.65, -0.07, 0.03, 0.03, 0.12)  # the S10's front LiDAR ghost
+    pts = np.array([[0.6, -0.02, 0.07], [0.6, -0.02, 0.2], [0.7, 0.0, 0.07], [0.6, 0.1, 0.07]])
+    assert in_ghosts(pts, box).tolist() == [True, False, False, False]
+    assert not in_ghosts(pts, ()).any()
+
+
+def test_ghost_boxes_are_checked():
+    from dataclasses import replace
+
+    noise = PerceptionConfig().noise
+    assert replace(noise, ghosts=(0.0, 1.0, 0.0, 1.0, 0.0)).validate()
+    assert replace(noise, ghosts=(1.0, 0.0, 0.0, 1.0, 0.0, 1.0)).validate()
+    assert not replace(noise, ghosts=(0.0, 1.0, 0.0, 1.0, 0.0, 1.0)).validate()
