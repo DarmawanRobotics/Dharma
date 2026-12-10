@@ -6,7 +6,13 @@ from dataclasses import dataclass
 
 from dharma_navigation.core.avoidance_modes import AVOIDANCE_MODES
 from dharma_navigation.core.config.loader import ProcessingConfig
-from dharma_navigation.core.config.run import HookConfig, InspectionConfig, RegulatorConfig
+from dharma_navigation.core.config.run import (
+    HookConfig,
+    InspectionConfig,
+    JoinConfig,
+    RegulatorConfig,
+    TurnConfig,
+)
 from dharma_navigation.core.config.shift import (
     BacktrackConfig,
     DetourConfig,
@@ -200,41 +206,6 @@ class ApproachConfig:
     )
     position_tolerance: float = param(0.05, min=0.005, max=1.0, unit='m', doc='arrived within')
     yaw_tolerance_deg: float = param(3.0, min=0.1, max=45.0, unit='deg', doc='aligned within')
-
-
-@dataclass(frozen=True)
-class TurnConfig:
-    """Turns in place fast enough to stay in place (a body that walks on while it turns)."""
-
-    pivot_min_rate: float = param(
-        0.0,
-        min=0.0,
-        max=5.0,
-        unit='rad/s',
-        doc='a turn in place goes at least this fast (at most robot max_wz) until it brakes'
-        ' onto the heading (0: off, as the phases ask)',
-    )
-    coast: float = param(
-        0.12,
-        min=0.0,
-        max=0.5,
-        unit='rad',
-        doc='the robot turns on this far after the turn is cut: the raised turn has braked'
-        ' to 0 this far before the heading',
-    )
-
-
-@dataclass(frozen=True)
-class JoinConfig:
-    """Walking onto the route when navigation starts beside it."""
-
-    max_distance: float = param(
-        3.0, min=0.0, max=50.0, unit='m', doc='a robot this far walks onto the route (0: off)'
-    )
-    timeout_sec: float = param(
-        60.0, min=1.0, max=600.0, unit='s', doc='give up and follow from where it is'
-    )
-    on_route: float = param(0.15, min=0.01, max=2.0, unit='m', doc='joined within this')
 
 
 @dataclass(frozen=True)

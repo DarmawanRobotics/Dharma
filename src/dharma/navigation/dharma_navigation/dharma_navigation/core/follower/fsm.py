@@ -158,9 +158,9 @@ class Follower(
 
     def tick(self, inputs: Inputs) -> Decision:
         """Run one control tick."""
-        self.debug, self.inspect, self.forward_held, self.turn_wanted = {}, None, False, None
+        self.debug, self.inspect, self.forward_held = {}, None, False
+        self.turn_wanted = self.heading_error = None
         inputs = inputs.static_rule(self.config.safety.static_enabled)
-        self.heading_error = None
         if not self.active:
             command = self.shaper.stop() if self.zero_pending else None
             self.zero_pending = False
@@ -172,9 +172,8 @@ class Follower(
         problem = check.problem or self.supervisor.scan(inputs)
         if problem is None:
             self._watch_stuck(inputs, check.pose)
-        # avoidance holds neither a standing (dwelling) nor a backing-up robot
-        ups = (self.reverse, self.backtrack, self.make_room, self.retreat)
-        backing = any(up.active for up in ups)
+        ups = (self.reverse, self.backtrack, self.make_room, self.retreat)  # backing up
+        backing = any(up.active for up in ups)  # avoidance holds neither it nor a dwelling robot
         if problem is None and self.phase is not S.DWELLING and not backing:
             required = self.tracker.needs_avoidance
             problem = self.supervisor.avoidance(inputs, required)
