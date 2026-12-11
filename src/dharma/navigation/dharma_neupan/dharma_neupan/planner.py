@@ -42,8 +42,30 @@ def model_dir() -> str:
 
 
 def checkpoint_path(name: str) -> str:
-    """Return the DUNE model path: name, or the packaged S10 model when empty."""
+    """Return the DUNE model path: name (a bare file name: a packaged model), else the S10's."""
+    name = os.path.expanduser(name)
+    if name and os.sep not in name:
+        return os.path.join(model_dir(), name)
     return name or os.path.join(model_dir(), DEFAULT_MODEL)
+
+
+def model_body(path: str) -> dict:
+    """Return the body a DUNE model was trained for (its .json beside it), {} without one."""
+    meta = os.path.splitext(path)[0] + '.json'
+    if not os.path.isfile(meta):
+        return {}
+    with open(meta, encoding='utf-8') as f:
+        return json.load(f)
+
+
+def model_vertices(path: str, lim):
+    """Return the (2, N) body polygon of a model: its own vertices (a hull), else the footprint."""
+    vertices = model_body(path).get('vertices')
+    if vertices is None:
+        return body_vertices(lim.front, lim.rear, lim.half_width)
+    import numpy as np
+
+    return np.asarray(vertices, dtype=float).T
 
 
 def build_planner(cfg: NeuPANConfig, lim):
@@ -58,7 +80,7 @@ def build_planner(cfg: NeuPANConfig, lim):
     if not os.path.isfile(path):
         raise FileNotFoundError(f'no DUNE model {path}: train one (dharma_neupan README)')
     check_body(path, lim)
-    vertices = body_vertices(lim.front, lim.rear, lim.half_width)
+    vertices = model_vertices(path, lim)  # the polygon DUNE was trained for
     robot = {
         'kinematics': 'omni',
         'vertices': vertices.T.tolist(),
@@ -94,11 +116,9 @@ def build_planner(cfg: NeuPANConfig, lim):
 
 def check_body(path: str, lim):
     """Refuse a DUNE model trained for another body than robot.footprint (its .json beside)."""
-    meta = os.path.splitext(path)[0] + '.json'
-    if not os.path.isfile(meta):
+    body = model_body(path)
+    if not body:
         return  # a model without its body: the operator vouches for it
-    with open(meta, encoding='utf-8') as f:
-        body = json.load(f)
     want = (lim.front, lim.rear, lim.half_width)
     have = (body['front'], body['rear'], body['half_width'])
     if any(abs(a - b) > BODY_TOLERANCE_M for a, b in zip(want, have)):
