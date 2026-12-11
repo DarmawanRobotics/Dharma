@@ -5,6 +5,12 @@ follow [SemVer](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- Mode bridge reads `leveling.imu_topic` only while it levels: the subscription is released
+  once the bridge is up and made again by an odometry restart. Kept for good, the 200 Hz IMU
+  of an S10 woke the node's four threads 200 times a second for samples it dropped.
+
 ### Added
 
 - `localization/record_tag` (`dharma_interfaces/RecordTag`: frame, timeout_sec -> success,
