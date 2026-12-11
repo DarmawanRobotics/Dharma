@@ -272,7 +272,7 @@ def test_an_input_released_after_the_wait_is_skipped(ros, monkeypatch, topic):
         handler()  # what a worker thread does with the message the wait found
         assert handler.done() and handler.exception() is None
         spinners.append(Spinner(executor))
-        follower.pose_source.want()  # odom again, in the state group with the tick
+        follower.pose_source.want()  # odom again, in the input group beside the tick
         assert wait_for(lambda: follower.pose_source.twist is not None, 5.0)
         assert wait_for(lambda: follower.pose_input() is not None, 5.0)
     finally:

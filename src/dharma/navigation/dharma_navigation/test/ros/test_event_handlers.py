@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from rclpy.parameter import Parameter
 from ros_rig import measured_robot
 from test_path_follower_node import start_rig
 
@@ -28,6 +29,13 @@ INPUTS = {
     DockingNode: ('/control/status', '/battery', '/site/tags'),
     ObstacleAvoidanceNode: ('/perception/sector_scan', '/control/nav_cmd_vel'),
 }
+SENSORS = (
+    '/perception/safety_scan',
+    '/perception/safety_moving',
+    '/perception/safety_unseen',
+    '/navigation/avoidance',
+    '/odom',
+)
 
 
 def topic_of(subscription) -> str:
@@ -44,7 +52,7 @@ def test_inputs_have_no_qos_event_handlers(ros, node_type):
         node.destroy_node()
 
 
-@pytest.mark.parametrize('node_type', [PathFollowerNode, DockingNode], ids=lambda t: t.__name__)
+@pytest.mark.parametrize('node_type', [DockingNode], ids=lambda t: t.__name__)
 def test_inputs_stay_in_the_state_group(ros, node_type):
     node = node_type(parameter_overrides=measured_robot())
     try:
@@ -52,6 +60,26 @@ def test_inputs_stay_in_the_state_group(ros, node_type):
         state = {s.callback_group for s in node.subscriptions}
         assert len(state) == 1
         assert state != {node.default_callback_group}
+    finally:
+        node.destroy_node()
+
+
+def test_the_follower_tick_and_sensor_inputs_have_groups_of_their_own(ros):
+    # A due timer goes before every subscription of its group: in one group with the inputs,
+    # ticks that overran their period kept the safety scan waiting until it was stale.
+    rules = [
+        Parameter('safety.static_enabled', value=True),
+        Parameter('known_free.enabled', value=True),
+    ]
+    node = PathFollowerNode(parameter_overrides=measured_robot() + rules)
+    try:
+        group = {topic_of(s): s.callback_group for s in node.subscriptions}
+        assert set(INPUTS[PathFollowerNode]) | set(SENSORS) <= set(group)
+        sensors = {group[t] for t in SENSORS}
+        state = {group[t] for t in INPUTS[PathFollowerNode] if t not in SENSORS}
+        ticks = {t.callback_group for t in node.timers} - {node.default_callback_group}
+        assert len(sensors) == len(state) == len(ticks) == 1
+        assert len(sensors | state | ticks | {node.default_callback_group}) == 4
     finally:
         node.destroy_node()
 

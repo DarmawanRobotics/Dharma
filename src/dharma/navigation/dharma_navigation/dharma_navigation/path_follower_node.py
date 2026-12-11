@@ -41,6 +41,12 @@ class PathFollowerNode(DharmaNode):
         self.waypoints_stamp, self.last_tick = None, None
         self.battery_warned = False
         self.state_group = MutuallyExclusiveCallbackGroup()
+        # The tick and the sensor inputs have groups of their own. The executor serves a due timer
+        # before any subscription of its group: with the tick in the state group, ticks that
+        # overrun their period (a loaded core) ran back to back while the inputs and requests
+        # waited, the safety scan until it was stale (SCAN_STALE, a zero, about every 0.5 s).
+        self.tick_group = MutuallyExclusiveCallbackGroup()
+        self.input_group = MutuallyExclusiveCallbackGroup()
         self.hooks = FollowerHooks(self, self.config.hooks, ReentrantCallbackGroup(), self.lock)
         self.out = FollowerOutputs(self)
         config = self.config.value  # the margins are read-only
@@ -54,19 +60,23 @@ class PathFollowerNode(DharmaNode):
             cfg.on_change(lambda old, new, name=name: self.locked(self.on_mode_config)(name, new))
         self.add_shutdown_hook(self.on_shutdown)
         period = 1.0 / self.config.control_rate
-        self.every(period, self.locked(self.on_tick), group=self.state_group, on_error=self.fail)
+        self.every(period, self.locked(self.on_tick), group=self.tick_group, on_error=self.fail)
 
     def subscriptions_and_services(self):
-        """Wire every input and service into the state group (DharmaNode: no QoS events)."""
+        """Wire the inputs and services into their groups (DharmaNode: no QoS events)."""
         group = self.state_group
         sub = partial(self.create_subscription, callback_group=group)
         held = partial(self.locked, request=True)  # a request: navigation/status goes out at once
+        # the state group: each takes the state lock, so it waits for a running tick
         sub(WaypointPath, 'navigation/waypoints', held(self.on_waypoints), LATCHED)
         sub(ControlStatus, 'control/status', self.locked(self.on_control), LATCHED)
         sub(LocalizationStatus, 'localization/status', self.locked(self.on_localization), LATCHED)
         sub(BatteryState, 'battery', self.locked(self.on_battery), SENSOR)
-        self.pose_source = PoseSource(self, group, self.lock)  # TF and odom, released when idle
-        self.inputs = SafetyInputs(self, group, self.config.value, self.robot.value)
+        # the sensor inputs take their own lock, not the state lock: they run beside the tick
+        # (created first, the safety scan goes before odom when both wait)
+        sensors = self.input_group
+        self.inputs = SafetyInputs(self, sensors, self.config.value, self.robot.value)
+        self.pose_source = PoseSource(self, sensors, self.lock)  # TF and odom, released when idle
         srv = self.create_service
         srv(SetPath, 'navigation/set_path', held(self.on_set_path), callback_group=group)
         for name, handler in (('stop', self.on_stop), ('pause', self.on_pause),
@@ -267,8 +277,8 @@ class PathFollowerNode(DharmaNode):
 
 
 def main(args=None):
-    """Run the node (a second thread serves the hook clients)."""
-    run_or_exit(PathFollowerNode, threads=2, args=args)
+    """Run the node: the tick, the inputs and TF, and a request waiting for the tick's lock."""
+    run_or_exit(PathFollowerNode, threads=3, args=args)
 
 
 if __name__ == '__main__':
