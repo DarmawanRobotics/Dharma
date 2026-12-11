@@ -670,8 +670,13 @@ future), `SCAN_STALE`, `SCAN_BLIND` (no sector has data, or the scan is not in `
 in place backs up for it, see [making room](#make-room); with `retreat.enabled` one seen for
 `retreat.after_sec` backs away from it, see [retreating](#retreat)). Stop, shutdown and a failing control tick publish zero.
 
-All state-changing callbacks and the control loop share one mutually exclusive callback group
-and a lock; service calls to hooks are asynchronous. The inputs of the follower, the docking node
+All state-changing callbacks and the control loop share a lock (the callbacks one mutually
+exclusive callback group, the loop another); service calls to hooks are asynchronous. The safety
+scan, `perception/safety_moving`, `perception/safety_unseen`, `navigation/avoidance` and `odom`
+have a third group and a small lock of their own, so they run beside the control loop: the
+executor serves a due timer before every subscription of its group, and a loop that overruns
+its period on a loaded core would keep them waiting. The follower spins three threads. The
+inputs of the follower, the docking node
 and the avoidance node have no QoS event handlers (the default of `DharmaNode`): on Jazzy
 they make the multi-threaded executor busy-wake and delay TF, timers and services. The follower
 and the planner read `perception/safety_scan`, and the avoidance node `perception/sector_scan`,

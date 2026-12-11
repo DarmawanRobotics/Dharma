@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import dataclass
 from functools import partial
+import threading
 
 from dharma_interfaces.msg import AvoidanceCommand, SectorScan
 from dharma_navigation.core.follower.state import ScanInput
@@ -32,6 +33,11 @@ class Received:
     data: SectorScanData
     still: StaticView | None = None
     mismatched: bool = False
+
+
+def scan_age(now: float, at: float) -> float:
+    """Return the age at now of an input received at; 0 for one taken in since (another thread)."""
+    return max(now - at, 0.0)
 
 
 def scan_key(msg: SectorScan) -> tuple:
@@ -95,11 +101,13 @@ class SafetyInputs:
 
     def __init__(self, node, group, config, robot):
         self.node, self.robot = node, robot
+        # group: not the tick's, so the inputs run beside it; what both touch is under this lock
+        self.lock = threading.Lock()
         self.scan, self.avoidance = None, None  # (value(s), monotonic time received)
         sub = partial(node.create_subscription, callback_group=group)
         sub(SectorScan, 'perception/safety_scan', self.on_scan, SENSOR_LATEST)
         sub(AvoidanceCommand, 'navigation/avoidance', self.on_avoidance, COMMAND)
-        self.unseen = UnseenInput(node, group, config.known_free, robot)
+        self.unseen = UnseenInput(node, group, config.known_free, robot, self.lock)
         # the static rule (safety.static_enabled): which obstacles are known static. Without a
         # matching moving scan every obstacle is moving, as without the rule
         self.pairs = StaticPairs() if config.safety.static_enabled else None
@@ -111,34 +119,42 @@ class SafetyInputs:
         robot, reach = self.robot, self.node.follower.guard.reach()
         view, blocked = conv.scan_view(msg, robot.footprint, reach, robot.frames.base)
         at = monotonic()
-        self.scan = (view, blocked, at)
-        self.unseen.on_scan(msg)
-        if self.pairs is not None:
-            self.pairs.on_scan(Received(view, blocked, at, scan_key(msg), conv.scan_data(msg)))
+        data = conv.scan_data(msg) if self.pairs is not None else None
+        with self.lock:
+            self.scan = (view, blocked, at)
+            self.unseen.on_scan(msg)
+            if self.pairs is not None:
+                self.pairs.on_scan(Received(view, blocked, at, scan_key(msg), data))
 
     def on_moving(self, msg: SectorScan):
         """Keep a perception/safety_moving scan (the nearest obstacle not known static)."""
-        self.pairs.on_moving(scan_key(msg), conv.scan_data(msg))
+        data = conv.scan_data(msg)
+        with self.lock:
+            self.pairs.on_moving(scan_key(msg), data)
 
     def on_avoidance(self, msg: AvoidanceCommand):
         """Keep the latest avoidance output."""
-        self.avoidance = (conv.avoidance_out(msg), monotonic())
+        avoidance = (conv.avoidance_out(msg), monotonic())
+        with self.lock:
+            self.avoidance = avoidance
 
     def read(self, now: float) -> tuple:
         """Return (ScanInput or None, avoidance output or None, its age in s) at monotonic now."""
         scan, avoidance, age = None, None, float('inf')
-        if self.pairs is not None:
-            scan = self.read_split(now)
-        elif self.scan is not None:
-            view, blocked, at = self.scan
-            scan = ScanInput.of(view, blocked, now - at, self.unseen.space())
-        if self.avoidance is not None:
-            avoidance, at = self.avoidance
-            age = now - at
+        with self.lock:
+            if self.pairs is not None:
+                scan = self.read_split(now)
+            elif self.scan is not None:
+                view, blocked, at = self.scan
+                scan = ScanInput.of(view, blocked, scan_age(now, at), self.unseen.space())
+            if self.avoidance is not None:
+                avoidance, at = self.avoidance
+                age = scan_age(now, at)
         return scan, avoidance, age
 
     def read_split(self, now: float) -> ScanInput | None:
         """Return the scan with its split by perception/safety_moving (none: all moving)."""
+        # the caller holds the lock (read)
         received = self.pairs.read(now)
         if received is None:
             return None
@@ -150,5 +166,5 @@ class SafetyInputs:
             )
         unknown = self.unseen.space()
         return ScanInput.of(
-            received.view, received.blocked, now - received.at, unknown, received.still
+            received.view, received.blocked, scan_age(now, received.at), unknown, received.still
         )

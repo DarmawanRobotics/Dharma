@@ -220,6 +220,20 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
   the planner (an estimated 4 % of an A55 core in the bridge), and both marker streams were
   built for nobody.
 
+### Fixed
+
+- path_follower_node no longer stops for `SCAN_STALE` about every 0.5 s while it follows on a
+  loaded core. Its control tick shared one mutually exclusive callback group with every input,
+  and rclpy's multi-threaded executor serves a due timer before any subscription of the group:
+  ticks that overran their period ran back to back, the safety scan was taken only once it was
+  0.5 s old and the tick held with a zero (S10, core shared with the mux: about 100 stops a
+  minute at `control_rate` 20 and at 10). The tick now has a group of its own and keeps the
+  state lock; the safety scan, `perception/safety_moving`, `perception/safety_unseen`,
+  `navigation/avoidance` and `odom` have a third group and a lock of their own (a scan taken in
+  after the tick began counts as age 0); the node spins three threads, so a route, status or
+  service request that waits for a running tick holds no thread the inputs and TF need. Margins
+  and timeouts are unchanged.
+
 ## [0.4.0] - 2026-12-08
 
 ### Added
