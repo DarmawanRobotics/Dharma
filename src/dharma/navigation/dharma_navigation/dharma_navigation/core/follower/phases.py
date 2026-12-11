@@ -135,12 +135,16 @@ class Phases:
         """Stop the forward motion at once; keep a slide, the turn, an avoider's backing; guard."""
         self.shaper.hold_forward()
         scan, vy, cap = inputs.scan, command.vy, self.config.path_shift.emergency_slide_speed
-        vx = 0.0 if self.tracker.shifting else min(command.vx, 0.0)
-        if cap > 0.0 and self.tracker.shifting:
+        if not self.tracker.shifting:  # an avoider backs off or swerves: the guard checks it and
+            # the mux caps a move toward unseen space at known_free.unseen_speed; refused whole
+            # (the space right behind the body is unseen), it stood while someone walked into it
+            vx = min(command.vx, 0.0)
+            return self.guard.scan_limit(Command(vx, vy, command.wz), scan, inputs.twist)
+        if cap > 0.0:
             vy = max(-cap, min(cap, vy))
-        if (vx or vy) and scan.unknown is not None and not self.tracker.slides_known(vx, vy, scan):
-            vx = vy = 0.0  # the move would enter space not known free
-        return self.guard.scan_limit(Command(vx, vy, command.wz), scan, inputs.twist)
+        if vy and scan.unknown is not None and not self.tracker.slides_known(0.0, vy, scan):
+            vy = 0.0  # the slide would enter space not known free
+        return self.guard.scan_limit(Command(0.0, vy, command.wz), scan, inputs.twist)
 
     def _route_end(self):
         route = self.tracker.route
