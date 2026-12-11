@@ -85,3 +85,16 @@ def test_the_plan_at_a_time_and_the_cap_along_the_route():
     assert limit_route(0.62, 0.66, 0.0, 0.8, 0.4) == pytest.approx((0.62, 0.4))
     assert limit_route(0.66, -0.62, math.pi / 2, 0.8, 0.4) == pytest.approx((0.4, -0.62))
     assert limit_route(1.0, 1.0, 0.0, 0.5, 0.4) == pytest.approx((0.5, 0.4))
+
+
+def test_yield_backs_straight_away_from_the_nearest_point():
+    """Within NeuPAN's collision_threshold the robot backs away from whoever is at the body."""
+    import math
+
+    from dharma_neupan.controller import YIELD_SPEED, yield_velocity
+
+    vx, vy = yield_velocity((0.6, 0.0), 0.0, 0.25)  # someone ahead: straight back
+    assert vx == pytest.approx(-YIELD_SPEED) and vy == pytest.approx(0.0)
+    vx, vy = yield_velocity((0.6, 0.0), math.pi / 2, 0.25)  # facing +y: back along -y
+    assert vx == pytest.approx(0.0, abs=1e-9) and vy == pytest.approx(-YIELD_SPEED)
+    assert yield_velocity((0.6, 0.0), 0.0, 0.0) == (0.0, 0.0)  # reversing off: hold

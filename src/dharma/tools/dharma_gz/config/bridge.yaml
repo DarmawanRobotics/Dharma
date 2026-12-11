@@ -1,0 +1,23 @@
+# ros_gz_bridge: what the simulated S10 gives ROS and takes from it (the LiDAR clouds go
+# straight from Gazebo transport to cloud_merge_node: through the bridge 4-5 Hz of 10)
+- ros_topic_name: /clock
+  gz_topic_name: /clock
+  ros_type_name: rosgraph_msgs/msg/Clock
+  gz_type_name: gz.msgs.Clock
+  direction: GZ_TO_ROS
+- ros_topic_name: /s10/imu
+  gz_topic_name: /s10/imu
+  ros_type_name: sensor_msgs/msg/Imu
+  gz_type_name: gz.msgs.IMU
+  direction: GZ_TO_ROS
+  publisher_queue: 50
+- ros_topic_name: /gz/s10/odometry
+  gz_topic_name: /model/s10/odometry
+  ros_type_name: nav_msgs/msg/Odometry
+  gz_type_name: gz.msgs.Odometry
+  direction: GZ_TO_ROS
+- ros_topic_name: /gz/s10/cmd_vel
+  gz_topic_name: /model/s10/cmd_vel
+  ros_type_name: geometry_msgs/msg/Twist
+  gz_type_name: gz.msgs.Twist
+  direction: ROS_TO_GZ

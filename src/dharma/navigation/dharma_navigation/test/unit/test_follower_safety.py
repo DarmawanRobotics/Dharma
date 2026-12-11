@@ -124,6 +124,8 @@ def test_blind_scan_blocks_after_the_timeout():
     rig.run(1.5)
     assert rig.state is S.BLOCKED and all(is_zero(c) for c in rig.commands[-25:])
     rig.blind = False
+    rig.run(0.5)  # a blind scan holds emergency_release_sec (1.0) after it clears
+    assert rig.state is S.BLOCKED and all(is_zero(c) for c in rig.commands[-10:])
     rig.run(1.0)
     assert rig.state is S.FOLLOWING
 

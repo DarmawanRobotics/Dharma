@@ -81,6 +81,9 @@ class SafetyConfig:
     emergency_release_sec: float = param(
         1.0, min=0.0, max=30.0, unit='s', doc='an emergency stop holds this long after it clears'
     )
+    avoider_emergency: bool = param(
+        False, doc='under a controller that avoids itself an emergency holds forward motion only'
+    )
     lateral_margin: float = param(
         0.10,
         min=0.0,

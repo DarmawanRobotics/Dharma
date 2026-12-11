@@ -71,12 +71,14 @@ class Supervisor:
         cfg = config.safety
         self.stall = StallWatch(cfg.stall_distance, cfg.stall_yaw_deg)
         self.emergency_clear_sec = None
+        self.blind_clear_sec = None  # s the scan has been seen again after a blind one
         self.battery_low = False
         self.battery_critical = False
 
     def reset(self):
-        """Forget the stall time (new start, new route)."""
+        """Forget the stall time and a blind scan's hold (new start, new route)."""
         self.stall.reset()
+        self.blind_clear_sec = None
 
     def configure(self, config: FollowerConfig):
         """Apply new parameters (the standing time is kept)."""
@@ -106,7 +108,18 @@ class Supervisor:
         scan = inputs.scan
         if scan is None or not 0.0 <= scan.age <= self.config.safety.scan_timeout_sec:
             return Problem.SCAN_STALE
-        return Problem.SCAN_BLIND if scan.blocked else None
+        # someone right at the nose covers a head (blind); the scan clears as they start to move
+        # off, still in front of it: like an emergency, the hold lasts emergency_release_sec more
+        # (the S10 in Gazebo drove on at once and hit a person walking away from its nose)
+        if scan.blocked:
+            self.blind_clear_sec = 0.0
+            return Problem.SCAN_BLIND
+        if self.blind_clear_sec is not None:
+            self.blind_clear_sec += inputs.dt
+            if self.blind_clear_sec < self.config.safety.emergency_release_sec:
+                return Problem.SCAN_BLIND
+            self.blind_clear_sec = None
+        return None
 
     def avoidance(self, inputs: Inputs, required: bool) -> Problem | None:
         """Return an avoidance problem: emergency always, staleness when required."""
