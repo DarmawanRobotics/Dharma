@@ -44,8 +44,24 @@ class BridgeInput:
         self.static = StaticTransforms(node)
         self.imu_rotations: dict[str, np.ndarray] = {}  # header frame -> into imu_frame axes
         self.no_tf = ''  # header frame of the last IMU sample ignored for lack of TF
-        if leveling:
-            node.create_subscription(Imu, lv.imu_topic, self.on_imu, SENSOR, callback_group=group)
+        # The IMU is read only while leveling: a 200 Hz subscription kept after the bridge is up
+        # woke the node's four threads 200 times a second for samples it dropped (S10).
+        self.group, self.imu_topic = group, lv.imu_topic if leveling else ''
+        self.imu = None
+        self._read_imu()
+
+    def _read_imu(self):
+        """Subscribe to the leveling IMU (no topic, or already subscribed: nothing)."""
+        if self.imu_topic and self.imu is None:
+            self.imu = self.node.create_subscription(
+                Imu, self.imu_topic, self.on_imu, SENSOR, callback_group=self.group
+            )
+
+    def _release_imu(self):
+        """Stop reading the IMU once leveled (restart subscribes again)."""
+        imu, self.imu = self.imu, None
+        if imu is not None:
+            self.node.destroy_subscription(imu)
 
     @property
     def ready(self) -> bool:
@@ -92,6 +108,7 @@ class BridgeInput:
         if reason and self.leveler.enabled:
             node.log.warning('odom not gravity-aligned', reason=reason)
         self.bridge, self.relevel = make_bridge(base_imu, level), False
+        self._release_imu()
         self.static.send([(self.bridge.odom_init, node.odom, cfg.lio_odom_frame),
                           (self.bridge.body_base, cfg.lio_body_frame, node.base)])  # fmt: skip
         node.log.event(
@@ -103,6 +120,7 @@ class BridgeInput:
         """Level again for the new start; the old bridge stays up meanwhile."""
         self.leveler.restart()
         self.relevel = True
+        self._read_imu()
 
     def on_imu(self, msg: Imu):
         """Collect IMU samples in imu_frame axes for leveling (only until the bridge is up)."""

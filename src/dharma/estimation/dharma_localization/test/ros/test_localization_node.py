@@ -192,6 +192,25 @@ def test_assume_start_origin_only_at_the_first_start(tmp_path):
         harness.close()
 
 
+def test_imu_is_read_only_while_leveling(tmp_path):
+    """Once the bridge is up the IMU subscription goes; an odometry restart brings it back."""
+    harness = Harness('imu_release', {'sites_dir': str(tmp_path), 'leveling.window_sec': 0.3})
+    try:
+        topic = harness.topic('livox/imu')
+
+        def readers() -> int:
+            return harness.node.count_subscribers(topic)
+
+        assert harness.bridge_up()
+        assert wait_for(lambda: readers() == 0, 3.0)  # leveled: no 200 Hz samples dropped
+        harness.node.on_restart(None)
+        assert wait_for(lambda: readers() == 1, 3.0)  # levels again from fresh samples
+        assert wait_for(lambda: not harness.node.odometry.relevel, 5.0)
+        assert wait_for(lambda: readers() == 0, 3.0)
+    finally:
+        harness.close()
+
+
 def test_imu_mounted_on_its_side_levels_through_its_tf(tmp_path):
     """A4: IMU samples are turned by the TF of their header frame into the LIO body axes."""
     # not a half turn: its inverse differs, so a rotation applied the wrong way round fails
