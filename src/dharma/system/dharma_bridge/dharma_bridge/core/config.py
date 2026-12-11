@@ -8,6 +8,7 @@ import re
 from dharma_bridge.core.docking import DockingConfig
 from dharma_bridge.core.layer_config import FieldViewConfig, LidarConfig, LidarMapConfig
 from dharma_bridge.core.load import THERMAL_ZONES
+from dharma_bridge.core.side_camera import SideCameraConfig
 from dharma_utils.config import nested, param
 from dharma_utils.io import SITES_DIR  # the stack's default, where dharma_mapping saves sites
 
@@ -105,6 +106,9 @@ class TelemetryConfig:
         THERMAL_ZONES,
         live=False,
         doc='thermal zone types health.temp is read from (fnmatch, any case); others left out',
+    )
+    body_height_topic: str = param(
+        '', live=False, doc='std_msgs/Float32 body height [m] for the state; empty: none'
     )
 
     def validate(self) -> list[str]:
@@ -266,3 +270,4 @@ class BridgeConfig:
     lidar_map: LidarMapConfig = nested(LidarMapConfig)
     field_view: FieldViewConfig = nested(FieldViewConfig)
     docking: DockingConfig = nested(DockingConfig)
+    side_camera: SideCameraConfig = nested(SideCameraConfig)

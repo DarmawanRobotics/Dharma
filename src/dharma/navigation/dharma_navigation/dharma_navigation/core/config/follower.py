@@ -6,10 +6,23 @@ from dataclasses import dataclass
 
 from dharma_navigation.core.avoidance_modes import AVOIDANCE_MODES
 from dharma_navigation.core.config.loader import ProcessingConfig
-from dharma_navigation.core.config.shift import BacktrackConfig, DetourConfig, PathShiftConfig
+from dharma_navigation.core.config.run import (
+    HookConfig,
+    InspectionConfig,
+    JoinConfig,
+    RegulatorConfig,
+    TurnConfig,
+)
+from dharma_navigation.core.config.shift import (
+    BacktrackConfig,
+    DetourConfig,
+    MakeRoomConfig,
+    PathShiftConfig,
+    RetreatConfig,
+)
 from dharma_navigation.core.controllers import CONTROLLERS
 from dharma_utils.config import nested, param
-from dharma_utils.safety import BlindConfig
+from dharma_utils.safety import BlindConfig, KnownFreeConfig
 
 
 @dataclass(frozen=True)
@@ -107,6 +120,33 @@ class SafetyConfig:
     off_path_stop: float = param(
         1.5, min=0.1, max=20.0, unit='m', doc='further from the route: OFF_PATH, stopped'
     )
+    check_measured: bool = param(
+        False, live=False, doc='also guard the measured motion (coasting, creep, drift)'
+    )
+    measured_deadband: float = param(
+        0.05,
+        min=0.0,
+        max=1.0,
+        unit='m/s',
+        live=False,
+        doc='check_measured: measured motion beyond the command by more is guarded (sway: less)',
+    )
+    # the static rule: obstacles perception/safety_moving shows static (missing or stale: none)
+    static_enabled: bool = param(
+        False, live=False, doc='obstacles known static: static_* margins, no person allowance'
+    )
+    static_lateral_margin: float = param(
+        0.06, min=0.0, max=1.0, unit='m', live=False, doc='lateral_margin to static obstacles'
+    )
+    static_pass_margin: float = param(
+        0.07, min=0.0, max=5.0, unit='m', live=False, doc='pass_margin to static obstacles'
+    )
+    static_slow_distance: float = param(
+        0.5, min=0.0, max=5.0, unit='m', live=False, doc='a static obstacle this near: slow'
+    )
+    static_slow_speed: float = param(
+        0.3, min=0.05, max=5.0, unit='m/s', live=False, doc='speed cap near a static obstacle'
+    )
 
     def validate(self) -> list[str]:
         """Return cross-field problems."""
@@ -115,6 +155,10 @@ class SafetyConfig:
             problems.append('tf_compensate_sec must not exceed tf_timeout_sec')
         if self.off_path_slow > self.off_path_stop:
             problems.append('off_path_slow must not exceed off_path_stop')
+        if self.static_enabled and self.static_lateral_margin > self.lateral_margin:
+            problems.append('static_lateral_margin must not exceed lateral_margin')
+        if self.static_enabled and self.static_pass_margin > self.pass_margin:
+            problems.append('static_pass_margin must not exceed pass_margin')
         return problems
 
     def check_control(
@@ -165,62 +209,6 @@ class ApproachConfig:
 
 
 @dataclass(frozen=True)
-class JoinConfig:
-    """Walking onto the route when navigation starts beside it."""
-
-    max_distance: float = param(
-        3.0, min=0.0, max=50.0, unit='m', doc='a robot this far walks onto the route (0: off)'
-    )
-    timeout_sec: float = param(
-        60.0, min=1.0, max=600.0, unit='s', doc='give up and follow from where it is'
-    )
-    on_route: float = param(0.15, min=0.01, max=2.0, unit='m', doc='joined within this')
-
-
-@dataclass(frozen=True)
-class HookConfig:
-    """std_srvs/Trigger services called by the follower (read-only)."""
-
-    start: tuple[str, ...] = param(
-        (), live=False, doc='called on start; the robot waits for every success'
-    )
-    stop: tuple[str, ...] = param((), live=False, doc='called on stop (not waited for)')
-    inspection: tuple[str, ...] = param((), live=False, doc='called at every stop point')
-    timeout_sec: float = param(
-        5.0, min=0.1, max=120.0, unit='s', live=False, doc='start and stop hook timeout'
-    )
-    inspection_timeout_sec: float = param(
-        20.0, min=0.1, max=600.0, unit='s', doc='a stop waits this long for inspections'
-    )
-
-
-@dataclass(frozen=True)
-class InspectionConfig:
-    """Backing up after the inspection at a stop point, before the route goes on."""
-
-    reverse_distance_m: float = param(
-        0.0, min=0.0, max=5.0, unit='m', doc='back up this far after the dwell (0: off)'
-    )
-    reverse_speed: float = param(
-        0.1, min=0.01, max=1.0, unit='m/s', doc='backing-up speed (360 deg guard, rear sectors)'
-    )
-
-
-@dataclass(frozen=True)
-class RegulatorConfig:
-    """Slowing down on sharp turns (steering controllers)."""
-
-    enabled: bool = param(False, doc='scale the speed down when turning hard')
-    reference_yaw_rate: float = param(
-        0.3, min=0.0, max=5.0, unit='rad/s', doc='turning slower than this needs no slow-down'
-    )
-    kp: float = param(0.5, min=0.0, max=10.0, unit='s/rad', doc='scale per rad/s above it')
-    ki: float = param(0.0, min=0.0, max=10.0, unit='1/rad', doc='scale per integrated rad')
-    integral_limit: float = param(1.0, min=0.0, max=10.0, unit='rad', doc='anti-windup clamp')
-    min_scale: float = param(0.3, min=0.0, max=1.0, doc='never slower than this fraction')
-
-
-@dataclass(frozen=True)
 class FollowerConfig:
     """path_follower_node parameters."""
 
@@ -262,10 +250,14 @@ class FollowerConfig:
     speed: SpeedConfig = nested(SpeedConfig)
     safety: SafetyConfig = nested(SafetyConfig)
     blind: BlindConfig = nested(BlindConfig)
+    known_free: KnownFreeConfig = nested(KnownFreeConfig)
     path_shift: PathShiftConfig = nested(PathShiftConfig)
     detour: DetourConfig = nested(DetourConfig)
     backtrack: BacktrackConfig = nested(BacktrackConfig)
+    make_room: MakeRoomConfig = nested(MakeRoomConfig)
+    retreat: RetreatConfig = nested(RetreatConfig)
     approach: ApproachConfig = nested(ApproachConfig)
+    turn: TurnConfig = nested(TurnConfig)
     join: JoinConfig = nested(JoinConfig)
     hooks: HookConfig = nested(HookConfig)
     inspection: InspectionConfig = nested(InspectionConfig)

@@ -76,6 +76,18 @@ class Trail:
             self.length -= step
             distance -= step
 
+    def drop_ahead(self, pose: Pose2D, distance: float):
+        """Drop the newest poses ahead of pose (along its heading) within distance (m)."""
+        c, s = math.cos(pose.yaw), math.sin(pose.yaw)  # a straight back-up left them there
+        while self.poses:
+            last = self.poses[-1]
+            dx, dy = last.x - pose.x, last.y - pose.y
+            if dx * c + dy * s <= 0.0 or math.hypot(dx, dy) > distance:
+                return
+            self.poses.pop()
+            if self.poses:
+                self.length -= _distance(self.poses[-1], last)
+
     def _oldest(self) -> tuple[Pose2D, Pose2D]:
         return self.poses[0], self.poses[1]
 
@@ -212,13 +224,15 @@ class BacktrackSteps:
             if not bt.active:
                 bt.watch.reset()
             return
-        bt.trail.add(pose)
+        backing = self.make_room.active or self.retreat.active
+        if not backing:  # the trail keeps the way it came, not the back-up
+            bt.trail.add(pose)
         s = self.tracker.progress.s
         if bt.stuck_at is not None and s > bt.stuck_at + cfg.min_progress:
             bt.attempts, bt.stuck_at = 0, None  # got past where it was stuck
         stuck = bt.watch.update(s, inputs.dt, cfg.min_progress)
-        if not cfg.enabled or stuck < cfg.after_sec:
-            return
+        if not cfg.enabled or stuck < cfg.after_sec or backing:
+            return  # making room (a retreat) counts as stuck: backtrack takes over once it ends
         if bt.attempts >= cfg.max_attempts:
             self.block_note = f'stuck: backed up {bt.attempts} times, waiting for a clear way'
             return
@@ -260,6 +274,7 @@ class BacktrackSteps:
         """Follow again from where the backing up ended, at the robot's offset from the route."""
         bt, tracker = self.backtrack, self.tracker
         bt.end()
+        self.make_room.reset()  # somewhere else now: the attempts count anew
         s = tracker.progress.back(pose, self.config.backtrack.distance + BACK_MARGIN_M)
         lateral = tracker.lateral(pose)
         tracker.restart(s)

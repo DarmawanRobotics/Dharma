@@ -86,6 +86,20 @@ def test_float_parameters_accept_integers(ros):
     node.destroy_node()
 
 
+@dataclass(frozen=True)
+class Boxes:
+    boxes: tuple[float, ...] = param(())
+
+
+def test_an_empty_float_array_is_declared_and_read(ros):
+    node = DharmaNode('empty_floats', parameter_overrides=[Parameter('boxes', value=[0.5, 1.5])])
+    assert node.declare_config(Boxes).value.boxes == (0.5, 1.5)
+    node.destroy_node()
+    node = DharmaNode('no_floats')
+    assert node.declare_config(Boxes).value.boxes == ()
+    node.destroy_node()
+
+
 def test_timers_on_steady_and_ros_clocks(ros):
     node = DharmaNode('steady_timers')
     ticks = {'steady': 0, 'ros': 0, 'raw': 0}

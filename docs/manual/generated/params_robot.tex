@@ -14,6 +14,7 @@ Parameter & Default & Unit & Range & Description \\
 \code{robot.footprint.front}$^\dagger$ & 0.4 & m & 0.01..5 & base\_\allowbreak{}link to the front edge \\
 \code{robot.footprint.rear}$^\dagger$ & 0.4 & m & 0.01..5 & base\_\allowbreak{}link to the rear edge \\
 \code{robot.footprint.half_width}$^\dagger$ & 0.28 & m & 0.01..5 & half of the body width \\
+\code{robot.body.boxes}$^\dagger$ & [] & m &  & six values per part: x\_\allowbreak{}min x\_\allowbreak{}max y\_\allowbreak{}min y\_\allowbreak{}max (base\_\allowbreak{}link) z\_\allowbreak{}min z\_\allowbreak{}max (above floor) \\
 \code{robot.limits.max_vx}$^\dagger$ & 0.8 & m/\allowbreak{}s & 0..10 & forward / backward speed \\
 \code{robot.limits.max_vy}$^\dagger$ & 0.4 & m/\allowbreak{}s & 0..10 & sideways speed (omni only) \\
 \code{robot.limits.max_wz}$^\dagger$ & 1 & rad/\allowbreak{}s & 0..10 & yaw rate \\
@@ -21,6 +22,15 @@ Parameter & Default & Unit & Range & Description \\
 \code{robot.limits.max_decel}$^\dagger$ & 0.6 & m/\allowbreak{}s$^{2}$ & 0.05..20 & braking deceleration \\
 \code{robot.limits.max_yaw_accel}$^\dagger$ & 1.5 & rad/\allowbreak{}s$^{2}$ & 0.05..50 & yaw braking \\
 \code{robot.limits.reaction_time}$^\dagger$ & 0.25 & s & 0..2 & command to braking delay (sensing + transport) \\
+\code{robot.limits.turn_drift}$^\dagger$ & 0 & m & 0..0.5 & how far the body wanders turning in place (legs) \\
+\code{robot.limits.turn_front_clearance}$^\dagger$ & 0 & m & 0..0.5 & gap kept ahead of the front edge by every turn \\
+\code{robot.limits.turn_forward_left}$^\dagger$ & 0 & m/\allowbreak{}s & 0..0.5 & forward creep while turning left in place \\
+\code{robot.limits.turn_forward_right}$^\dagger$ & 0 & m/\allowbreak{}s & 0..0.5 & forward creep while turning right in place \\
+\code{robot.limits.turn_lateral_left}$^\dagger$ & 0 & m/\allowbreak{}s & -0.3..0.3 & sideways creep (+: left) turning left in place \\
+\code{robot.limits.turn_lateral_right}$^\dagger$ & 0 & m/\allowbreak{}s & -0.3..0.3 & sideways creep (+: left) turning right in place \\
+\code{robot.limits.turn_settle_time}$^\dagger$ & 0 & s & 0..3 & the forward creep goes on this long after a turn \\
+\code{robot.limits.turn_creep_fast_rate}$^\dagger$ & 0 & rad/\allowbreak{}s & 0..10 & yaw rate of the least forward creep (0: off) \\
+\code{robot.limits.turn_creep_fast_scale}$^\dagger$ & 1 &  & 0..1 & share of turn\_\allowbreak{}forward\_\allowbreak{}* left at turn\_\allowbreak{}creep\_\allowbreak{}fast\_\allowbreak{}rate and up \\
 \code{robot.frames.map}$^\dagger$ & \code{map} &  &  & global, fixed frame \\
 \code{robot.frames.odom}$^\dagger$ & \code{odom} &  &  & continuous odometry frame \\
 \code{robot.frames.base}$^\dagger$ & \code{base_link} &  &  & robot body frame \\

@@ -40,5 +40,29 @@ Parameter & Default & Unit & Range & Description \\
 \code{field.scan_timeout_sec}$^\dagger$ & 0.5 & s & 0.05..5 & scan receive age (monotonic) limit \\
 \code{field.scan_max_age_sec}$^\dagger$ & 0.5 & s & 0.05..5 & scan header stamp age limit \\
 \code{field.scan_clock_tolerance_sec}$^\dagger$ & 0.1 & s & 0..1 & accepted negative stamp age (clocks) \\
+\code{field.min_gap}$^\dagger$ & 0 & m & 0..1 & floor of margin, the REMOTE stop gap and lateral\_\allowbreak{}margin: smaller sizes, from the app too, are raised and warned (0: off) \\
+\code{field.min_yaw_gap}$^\dagger$ & 0 & rad & 0..1 & floor of yaw\_\allowbreak{}margin: a smaller one, from the app too, is raised and warned (0: off) \\
+\code{field.unseen_in_remote}$^\dagger$ & true &  &  & with known\_\allowbreak{}free.enabled and in\_\allowbreak{}remote, REMOTE keeps the known-free rule too \\
+\code{field.pivot_min_rate}$^\dagger$ & 0 & rad/\allowbreak{}s & 0..10 & REMOTE: a turn in place goes at least this fast (at most max\_\allowbreak{}wz), checked by the field as that turn (0: off) \\
+\code{field.pivot_hold.enabled} & false &  &  & a turn in place (REMOTE and AUTO) translates back to where it began, from the odom -> base TF (false: as sent) \\
+\code{field.pivot_hold.gain} & 1 & 1/\allowbreak{}s & 0..5 & correction speed per metre the body moved from where the turn began (stable while gain times the loop delay, pose age plus the robot response, stays below 0.6) \\
+\code{field.pivot_hold.max_speed} & 0.15 & m/\allowbreak{}s & 0..0.5 & fastest translation of the correction, the feedforward included (above the creep) \\
+\code{field.pivot_hold.feedforward} & 0.5 &  & 0..1 & share of the robot model creep (turn\_\allowbreak{}forward\_\allowbreak{}*, turn\_\allowbreak{}lateral\_\allowbreak{}*) commanded against it from the start of the turn (0: feedback only) \\
+\code{field.pivot_hold.max_age_sec} & 0.3 & s & 0.02..2 & an older odom pose (or one stamped this far ahead): no correction, a plain turn \\
+\code{field.pivot_hold.max_offset} & 0.3 & m & 0.01..2 & the body further from where the turn began: no hold until the turn ends (warned) \\
+\code{field.static_enabled}$^\dagger$ & false &  &  & perception/safety\_\allowbreak{}moving splits the obstacles: a static one gets the static\_\allowbreak{}* sizes and no person allowance (false, or no fresh safety\_\allowbreak{}moving: every obstacle is moving) \\
+\code{field.static_margin} & -1 & m & -1..2 & gap kept to a static obstacle ahead, no person allowance; at most the gap of the mode (margin, remote\_\allowbreak{}margin) (negative: that gap; changeable) \\
+\code{field.static_lateral_margin} & -1 & m & -1..1 & extra width of the swept path at a static obstacle; at most lateral\_\allowbreak{}margin (negative: lateral\_\allowbreak{}margin; changeable) \\
+\code{field.static_min_gap}$^\dagger$ & -1 & m & -1..1 & floor of static\_\allowbreak{}margin and static\_\allowbreak{}lateral\_\allowbreak{}margin: smaller sizes are raised and warned (negative: min\_\allowbreak{}gap) \\
+\code{field.static_slow_distance}$^\dagger$ & 0.5 & m & 0..5 & a static obstacle this close to the body caps the speed at static\_\allowbreak{}slow\_\allowbreak{}speed: a person standing still may move (0: no cap) \\
+\code{field.static_slow_speed}$^\dagger$ & 0.3 & m/\allowbreak{}s & 0..3 & fastest translation while a static obstacle is within static\_\allowbreak{}slow\_\allowbreak{}distance \\
+\multicolumn{5}{@{}l}{\textbf{control\_\allowbreak{}mux\_\allowbreak{}node}} \\
+\code{known_free.enabled}$^\dagger$ & false &  &  & limit every command to space observed now or seen free lately (safety\_\allowbreak{}unseen) \\
+\code{known_free.unseen_speed}$^\dagger$ & 0.3 & m/\allowbreak{}s & 0..1 & fastest translation whose braking sweep enters unseen space (ISO 3691-4: <= 0.3) \\
+\code{known_free.turn_margin}$^\dagger$ & 0.04 & m & 0..0.3 & a turn may swing the body this far into unseen space (10 deg: about 4 cm) \\
+\code{known_free.margin}$^\dagger$ & 0 & m & 0..1 & gap kept to unseen space besides the phantom person allowance \\
+\code{known_free.turn_drift_rate}$^\dagger$ & 0 & rad/\allowbreak{}s & 0..3 & fastest turn while unseen space lies within robot.limits.turn\_\allowbreak{}drift (0: off) \\
+\code{known_free.turn_unseen_cap}$^\dagger$ & false &  &  & a turn whose sweep enters unseen space goes at unseen\_\allowbreak{}speed at its fastest point (turn\_\allowbreak{}drift\_\allowbreak{}rate at most), not refused \\
+\code{known_free.max_age_sec}$^\dagger$ & 0.5 & s & 0.05..5 & safety\_\allowbreak{}unseen older than the safety scan by more: rule inactive, with a warning \\
 \end{longtable}
 \end{small}

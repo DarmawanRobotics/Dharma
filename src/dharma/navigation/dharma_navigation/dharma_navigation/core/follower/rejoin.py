@@ -10,7 +10,7 @@ import numpy as np
 from dharma_navigation.core.follower.guard import MotionGuard
 from dharma_navigation.core.path.route import Route
 from dharma_utils.math import Pose2D, angle_diff
-from dharma_utils.safety import rotation_room
+from dharma_utils.safety import turn_fits
 
 TURN_YAW = math.radians(20.0)  # further off the point's heading: turn in place first (omni)
 
@@ -95,5 +95,6 @@ class JoinPlanner:
     def _turn_room(self, points: np.ndarray, turn: float) -> bool:
         if abs(turn) < 1e-6:
             return True
-        room = rotation_room(self.footprint, points, turn) - self.yaw_margin
-        return room >= abs(turn)
+        # at the slowest rate (the approach slows the end of the turn): the widest creep
+        limits = self.guard.robot.limits
+        return turn_fits(self.footprint, points, turn, limits, self.yaw_margin)

@@ -22,8 +22,11 @@ from dharma_perception.inputs import (
     InputError,
 )
 from dharma_perception.utils.conversions import sector_scan
+from dharma_perception.utils.floor_height import FloorHeight
+from dharma_perception.utils.heads import HeadMounts
 from dharma_perception.utils.leveling import TiltSource
 from dharma_perception.utils.markers import scan_markers
+from dharma_perception.utils.side_camera import SideCamera
 from dharma_utils.config import ConfigError
 from dharma_utils.ros import COMMAND, SENSOR, SENSOR_LATEST, DharmaNode, run
 from dharma_utils.ros.pointcloud import CloudError, read_xyz, xyz_cloud
@@ -48,12 +51,13 @@ class LidarSectorNode(DharmaNode):
         self._last_ok = time.monotonic()
         if self.config.input.frame:
             self.tf.static(self.base, self.config.input.frame)  # start listening now
-        self._front_pub = self.create_publisher(SectorScan, 'perception/sector_scan', COMMAND)
-        self._safety_pub = (
-            self.create_publisher(SectorScan, 'perception/safety_scan', COMMAND)
-            if self.config.safety.enabled
-            else None
-        )
+        self._front_pub = self._scan_pub('perception/sector_scan')
+        self._safety_pub = self._scan_pub('perception/safety_scan', self.config.safety.enabled)
+        self._moving_pub = self._scan_pub('perception/safety_moving', self.config.moving.enabled)
+        self._unseen_pub, self.heads = None, None
+        if self.pipeline.seeing is not None:
+            self.heads = HeadMounts(self, self.pipeline.seeing, self.config.visibility)
+            self._unseen_pub = self._scan_pub('perception/safety_unseen')
         self._markers_pub = (
             self.create_publisher(MarkerArray, 'perception/obstacles', 1)
             if self.config.publish_markers
@@ -66,6 +70,8 @@ class LidarSectorNode(DharmaNode):
         self.depth = DepthFilter(self.config, self.robot) if self.config.depth.enabled else None
         self._depth_last = None  # (newest DepthCloud, monotonic time its cloud arrived)
         self._floor_logged = -FLOOR_LOG_SEC
+        self.floor_height = FloorHeight(self, self.config.filter, self.robot.base_height)
+        self.side_camera = SideCamera(self, self.config, self.robot)  # side_camera.enabled
         if self.depth is not None:
             self.tf.static(self.base, self.config.depth.frame)
             self.create_subscription(
@@ -81,6 +87,7 @@ class LidarSectorNode(DharmaNode):
             base=self.base,
             depth=self.config.depth.topic if self.depth is not None else 'off',
             level=self.leveling.describe(),
+            visibility=','.join(self.config.visibility.heads) if self._unseen_pub else 'off',
         )
 
     def destroy_node(self):
@@ -89,6 +96,10 @@ class LidarSectorNode(DharmaNode):
         if leveling is not None:
             leveling.close()
         return super().destroy_node()
+
+    def _scan_pub(self, topic: str, enabled: bool = True):
+        """Return a SectorScan publisher on topic, or None when not enabled."""
+        return self.create_publisher(SectorScan, topic, COMMAND) if enabled else None
 
     def _adapter(self, name: str) -> InputAdapter:
         """Return the input adapter registered under name; raise ConfigError when none is."""
@@ -174,7 +185,7 @@ class LidarSectorNode(DharmaNode):
             self.depth.reset()
             return DepthCloud.unusable(f'no TF {self.base} <- {frame_id}')
         tilt = None
-        if self.config.filter.level_source == 'tf':
+        if self.config.filter.leveled:
             tilt = self.leveling.at(to_sec(msg.header.stamp)).tilt
         cloud = self.depth.process(xyz, mount, tilt, received)  # confirmed in arrival time
         self._log_floor(cloud)
@@ -222,16 +233,27 @@ class LidarSectorNode(DharmaNode):
             )  # fmt: skip
             self._publish(stamp, self.pipeline.blocked(f'no TF {self.base} <- {frame_id}'))
             return
-        level = self.leveling.at(stamp)  # odom -> base TF; without it the IMU (no odom pose)
+        if self.heads is not None:
+            self.heads.update()
+        level = self.leveling.at(stamp)  # roll/pitch: filter.level_source first, then the other
         depth = self._depth_now()
-        frame = Frame(cloud.xyz, mount, stamp, level.tilt, level.pose, cloud.rays, cloud.planar)
+        frame = Frame(
+            cloud.xyz, mount, stamp, level.tilt, level.pose, cloud.rays, cloud.planar,
+            self.floor_height.now(),
+        )  # fmt: skip
         result = self.pipeline.process(frame, depth)
+        result = self.side_camera.merged(result, self.pipeline.safety)  # the band beside the body
         if depth is not None and depth.reason and not result.blocked_reason:
             self.log.warning(
                 'depth camera not merged: scans from the LiDAR alone',
                 reason=depth.reason,
                 throttle=5.0,
             )
+        if result.floor is not None and not result.floor.fitted:
+            self.log.warning(
+                'LiDAR floor fit not used: band bottom filter.height_min on the nominal floor',
+                reason=result.floor.note, throttle=10.0,
+            )  # fmt: skip
         if result.blocked_reason:
             self.log.warning('scans BLOCKED', reason=result.blocked_reason, throttle=2.0)
         else:
@@ -251,6 +273,12 @@ class LidarSectorNode(DharmaNode):
         self._front_pub.publish(sector_scan(header, self.pipeline.front, result.front))
         if self._safety_pub is not None:
             self._safety_pub.publish(sector_scan(header, self.pipeline.safety, result.safety))
+        if self._moving_pub is not None:  # right after it; no ranges of its own: all moving
+            moving = result.safety if result.moving is None else result.moving
+            self._moving_pub.publish(sector_scan(header, self.pipeline.safety, moving))
+        if self._unseen_pub is not None:
+            unseen = result.unseen if result.unseen is not None else self.pipeline.safety.blocked()
+            self._unseen_pub.publish(sector_scan(header, self.pipeline.safety, unseen))
         if self._markers_pub is not None:
             marker_header = Header(frame_id=self.base)  # stamp 0: RViz uses the latest TF
             self._markers_pub.publish(

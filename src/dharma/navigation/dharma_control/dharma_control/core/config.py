@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import re
 
-from dharma_utils.config import param
+from dharma_control.core.hold import HoldConfig
+from dharma_utils.config import nested, param
 
 MODES = ('auto', 'remote')
 ARC_EXTENSIONS = ('arc', 'straight')  # where the gap beyond a curved command's stop runs
@@ -196,4 +197,87 @@ class FieldConfig:
     )
     scan_clock_tolerance_sec: float = param(
         0.1, min=0.0, max=1.0, unit='s', live=False, doc='accepted negative stamp age (clocks)'
+    )
+    min_gap: float = param(
+        0.0,
+        min=0.0,
+        max=1.0,
+        unit='m',
+        live=False,
+        doc='floor of margin, the REMOTE stop gap and lateral_margin: smaller sizes, from the'
+        ' app too, are raised and warned (0: off)',
+    )
+    min_yaw_gap: float = param(
+        0.0,
+        min=0.0,
+        max=1.0,
+        unit='rad',
+        live=False,
+        doc='floor of yaw_margin: a smaller one, from the app too, is raised and warned (0: off)',
+    )
+    unseen_in_remote: bool = param(
+        True,
+        live=False,
+        doc='with known_free.enabled and in_remote, REMOTE keeps the known-free rule too',
+    )
+    pivot_min_rate: float = param(
+        0.0,
+        min=0.0,
+        max=10.0,
+        unit='rad/s',
+        live=False,
+        doc='REMOTE: a turn in place goes at least this fast (at most max_wz), checked by the'
+        ' field as that turn (0: off)',
+    )
+    # REMOTE and AUTO: a turn in place translates back to where it began (core/hold.py)
+    pivot_hold: HoldConfig = nested(HoldConfig)
+    static_enabled: bool = param(
+        False,
+        live=False,
+        doc='perception/safety_moving splits the obstacles: a static one gets the static_* sizes'
+        ' and no person allowance (false, or no fresh safety_moving: every obstacle is moving)',
+    )
+    static_margin: float = param(
+        -1.0,
+        min=-1.0,
+        max=2.0,
+        unit='m',
+        live=True,
+        doc='gap kept to a static obstacle ahead, no person allowance; at most the gap of the'
+        ' mode (margin, remote_margin) (negative: that gap; changeable)',
+    )
+    static_lateral_margin: float = param(
+        -1.0,
+        min=-1.0,
+        max=1.0,
+        unit='m',
+        live=True,
+        doc='extra width of the swept path at a static obstacle; at most lateral_margin'
+        ' (negative: lateral_margin; changeable)',
+    )
+    static_min_gap: float = param(
+        -1.0,
+        min=-1.0,
+        max=1.0,
+        unit='m',
+        live=False,
+        doc='floor of static_margin and static_lateral_margin: smaller sizes are raised and'
+        ' warned (negative: min_gap)',
+    )
+    static_slow_distance: float = param(
+        0.5,
+        min=0.0,
+        max=5.0,
+        unit='m',
+        live=False,
+        doc='a static obstacle this close to the body caps the speed at static_slow_speed: a'
+        ' person standing still may move (0: no cap)',
+    )
+    static_slow_speed: float = param(
+        0.3,
+        min=0.0,
+        max=3.0,
+        unit='m/s',
+        live=False,
+        doc='fastest translation while a static obstacle is within static_slow_distance',
     )

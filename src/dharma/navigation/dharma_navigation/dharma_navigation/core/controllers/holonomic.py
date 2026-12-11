@@ -37,6 +37,32 @@ class HolonomicConfig:
     min_alignment_scale: float = param(
         0.25, min=0.0, max=1.0, doc='translation factor while the heading is far off'
     )
+    # 0 keeps the heading along the route while path shift slides past an obstacle (the robot
+    # crabs); 1 faces the way it moves (toward the carrot on the shifted route), as a person
+    # walking round something does; between, part of the way. Back on the route the two agree.
+    # The turn is guarded like any other (robot.limits.turn_drift, turn_front_clearance): with
+    # no room to turn the robot slides as before. heading_follows_unseen is the share while the
+    # way to the carrot leaves known-free space (known_free.enabled): the robot turns its
+    # sensors toward where it goes instead of crabbing into space it does not see.
+    heading_follows_motion: float = param(
+        0.0, min=0.0, max=1.0, doc='share of the heading toward the motion (0: along the route)'
+    )
+    heading_follows_unseen: float = param(
+        0.0, min=0.0, max=1.0, doc='the share while the motion heads into unseen space'
+    )
+
+
+MOTION_MIN_M = 0.1  # a carrot this close gives no motion direction to face
+
+
+def toward_motion(route_heading: float, motion_heading: float, share: float) -> float:
+    """Return the heading turned share of the way from the route's toward the motion's."""
+    # a motion more than 90 deg off the route (backing toward the route) keeps the route heading:
+    # the robot does not turn its back to where the route goes
+    error = wrap_angle(motion_heading - route_heading)
+    if abs(error) >= math.pi / 2.0:
+        return route_heading
+    return wrap_angle(route_heading + share * error)
 
 
 @CONTROLLERS.register('holonomic')
@@ -55,7 +81,11 @@ class HolonomicController(PathController):
         heading = request.route.chord_heading(request.s, request.s + cfg.heading_lookahead)
         if self.max_lateral <= 0.0 and distance > 1e-3:
             heading = math.atan2(dy, dx)
-        error = wrap_angle(heading - pose.yaw)
+        elif distance > MOTION_MIN_M:
+            share = self.facing_share(request, math.atan2(dy, dx), distance)
+            if share > 0.0:
+                heading = toward_motion(heading, math.atan2(dy, dx), share)
+        error = self.heading_error = wrap_angle(heading - pose.yaw)
         wz = self.clamp_wz(cfg.kp_yaw * error)
         vx = vy = 0.0
         if distance > 1e-3 and request.speed > 0.0:
@@ -69,6 +99,15 @@ class HolonomicController(PathController):
             'nearest': tuple(request.route.shifted_point(request.s, request.offset)),
         }
         return Command(vx, vy, wz)
+
+    def facing_share(self, request: TrackRequest, motion: float, distance: float) -> float:
+        """Return the share of the heading toward the motion: more toward unseen space."""
+        cfg, space = self.config, request.unknown
+        if cfg.heading_follows_unseen <= cfg.heading_follows_motion or space is None:
+            return cfg.heading_follows_motion
+        a = motion - request.pose.yaw
+        unseen = space.room(math.cos(a), math.sin(a)) < distance
+        return cfg.heading_follows_unseen if unseen else cfg.heading_follows_motion
 
     @property
     def max_lateral(self) -> float:

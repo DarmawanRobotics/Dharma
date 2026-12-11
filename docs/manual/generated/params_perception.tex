@@ -24,6 +24,9 @@ Parameter & Default & Unit & Range & Description \\
 \code{safety.range_max}$^\dagger$ & 4 & m & 0.1..100 & free beyond \\
 \code{safety.k}$^\dagger$ & 2 &  & 1..100 & a sector needs k points; its range is the k-th nearest \\
 \code{filter.self_margin}$^\dagger$ & 0.05 & m & 0..1 & footprint grown by this is the robot \\
+\code{filter.self_margin_side}$^\dagger$ & -1 & m & -1..1 & band beside the body (<0: self\_\allowbreak{}margin) \\
+\code{filter.self_margin_rear}$^\dagger$ & -1 & m & -1..1 & band behind the body (<0: self\_\allowbreak{}margin) \\
+\code{filter.body_margin}$^\dagger$ & 0.02 & m & 0..0.3 & robot.body parts grown by this \\
 \code{filter.level_source}$^\dagger$ & \code{tf} &  & tf, none & tf: roll/pitch of base in odom, else IMU (unknown -> BLOCKED); none: assumed level \\
 \code{filter.tilt_max_age}$^\dagger$ & 0.2 & s & 0.01..5 & odom->base or IMU this near the cloud \\
 \code{filter.imu_fallback}$^\dagger$ & true &  &  & tf: without odom->base, the robot's IMU levels (memories off) \\
@@ -32,6 +35,10 @@ Parameter & Default & Unit & Range & Description \\
 \code{filter.ground_segmentation}$^\dagger$ & false &  &  & estimate the floor height per cell (ramps, uneven floors) \\
 \code{filter.ground_cell}$^\dagger$ & 0.3 & m & 0.05..5 & ground segmentation cell size \\
 \code{filter.ground_max_step}$^\dagger$ & 0.05 & m & 0..0.5 & largest local floor offset accepted \\
+\code{filter.floor_fit}$^\dagger$ & false &  &  & heights above a floor plane fitted within floor\_\allowbreak{}fit\_\allowbreak{}radius \\
+\code{filter.floor_fit_radius}$^\dagger$ & 1.5 & m & 0.3..10 & floor fit and near\_\allowbreak{}height\_\allowbreak{}min radius \\
+\code{filter.floor_max_offset}$^\dagger$ & 0.05 & m & 0..0.5 & a fit further off the nominal: unused \\
+\code{filter.near_height_min}$^\dagger$ & 0.1 & m & -1..3 & band bottom on the fitted floor (near) \\
 \code{filter.drop_adhesion_noise}$^\dagger$ & true &  &  & Livox tag bits 0-1 (glue points) \\
 \code{filter.drop_particle_noise}$^\dagger$ & true &  &  & Livox tag bits 2-3 (rain, dust) \\
 \code{filter.drop_other_noise}$^\dagger$ & false &  &  & Livox tag bits 4-5 (other) \\
@@ -60,6 +67,25 @@ Parameter & Default & Unit & Range & Description \\
 \code{depth.floor_fit}$^\dagger$ & true &  &  & heights above the floor the camera sees (mount, body pitch) \\
 \code{depth.floor_max_tilt_deg}$^\dagger$ & 5 & deg & 0..30 & a fitted floor tilted more than this from the nominal one is not used \\
 \code{depth.floor_max_offset}$^\dagger$ & 0.05 & m & 0..1 & a fitted floor further than this from the nominal one under the robot is not used \\
+\code{visibility.enabled}$^\dagger$ & false &  &  & publish perception/safety\_\allowbreak{}unseen; the grid memory replaces memory.* (needs heads) \\
+\code{visibility.heads}$^\dagger$ & [] &  &  & TF frames of the sensor heads behind the input topic, one per head \\
+\code{visibility.elevation_min_deg}$^\dagger$ & -90 & deg & -90..90 & lowest beam in the head frame \\
+\code{visibility.elevation_max_deg}$^\dagger$ & 90 & deg & -90..90 & highest beam in the head frame \\
+\code{visibility.azimuth_min_deg}$^\dagger$ & -180 & deg & -180..180 & azimuth span start (head x: 0) \\
+\code{visibility.azimuth_max_deg}$^\dagger$ & 180 & deg & -180..180 & azimuth span end \\
+\code{visibility.range_min}$^\dagger$ & 0.1 & m & 0..10 & closer to the beam origin: not seen \\
+\code{visibility.optical_offset}$^\dagger$ & [0, 0, 0] & m &  & beam origin in the head frame, x y z (RoboSense Airy: 0 0 0.044) \\
+\code{visibility.masks}$^\dagger$ & [] &  &  & mask per head or none (.npz: absolute, \textasciitilde{}, \$VAR or '<package>/<path>') \\
+\code{visibility.heights}$^\dagger$ & [0.15, 0.4] & m &  & known free: a live head sees every one of these heights above the floor \\
+\code{visibility.resolution}$^\dagger$ & 0.05 & m & 0.01..0.5 & cell size of the table and the grid \\
+\code{visibility.grid_size}$^\dagger$ & 3 & m & 0.5..20 & edge of the odom grid around the robot \\
+\code{visibility.seen_free_sec}$^\dagger$ & 1 & s & 0..10 & space observed this recently: known free \\
+\code{visibility.memory_sec}$^\dagger$ & 10 & s & 0..120 & an unseen obstacle is kept this long while the robot moves (0: no time limit) \\
+\code{visibility.memory_distance}$^\dagger$ & 5 & m & 0..100 & an unseen obstacle is forgotten after this travel (0: by time only) \\
+\code{visibility.hold_sec}$^\dagger$ & 0 & s & 0..10 & an obstacle stays this long after it was last seen, seen free or not (0: no hold) \\
+\code{visibility.clear_sec}$^\dagger$ & 0 & s & 0..10 & an obstacle clears once its cell is seen free this long without a break (0: at once) \\
+\code{visibility.min_head_points}$^\dagger$ & 100 &  & 0..1e+06 & fewer points in the part of its view no other head shares: dead, sees nothing \\
+\code{visibility.band_contact}$^\dagger$ & true &  &  & returns in the self-filter band: unseen at their range (possibly in contact) \\
 \code{preview.max_points}$^\dagger$ & 4000 &  & 0..100000 & points per cloud, spread evenly (0: header only) \\
 \code{publish_markers}$^\dagger$ & true &  &  & perception/obstacles for RViz \\
 \multicolumn{5}{@{}l}{\textbf{aruco\_\allowbreak{}detector\_\allowbreak{}node}} \\

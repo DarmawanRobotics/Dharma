@@ -81,6 +81,9 @@ the lidar scan while the session wants them ([Streams](#streams)).
 | `odometry/restarted`                                        | `std_msgs/Empty`                           | clears the lidar map (input)                          |
 | TF                                                          | `odom` -> the cloud, `map` -> `odom`       | the lidar map: built in odom, sent in map (input)     |
 | `field_view.topic`, default `control/field_view`            | `std_msgs/String`, JSON                    | control_mux_node's field view, while wanted (input)   |
+| `telemetry.body_height_topic`, default none                 | `std_msgs/Float32`                         | `body_height` in the state (input)                    |
+| `side_camera.status_topic`, default none                    | `std_msgs/String`, JSON                    | `side_camera` in the state (input)                    |
+| `side_camera.obstacles_topic`, default none                 | `sensor_msgs/PointCloud2`                  | the `side_camera` layer, while wanted (input)         |
 | `ffmpeg`, a child process                                   | RTSP of `video.host` -> JPEG               | camera frames, while the session wants them           |
 | `/proc/stat`, `/proc/meminfo`, thermal zones, GPU devfreq   | read every `telemetry.load_period_sec`     | the computer's load in `health`, in a session (input) |
 
@@ -90,7 +93,8 @@ docking_node reports, [Docking](#docking)). Added for a later app: `remote_sourc
 `estop_reasons`, `docking_source`, `control`, `charge`, `loc_msg` (localization's message,
 [Sites](#sites)), `dock_patrol` (once a dock patrol ran, [Dock patrol](#dock-patrol)), `layers`
 ([Streams](#streams)), `tags` (the active site's tags, on a change and once a second,
-[Tags](#tags)), `tags_seen` (the names of the tags in view, [Tags](#tags)).
+[Tags](#tags)), `tags_seen` (the names of the tags in view, [Tags](#tags)), `body_height` and
+`side_camera` (with their topics set, [Streams](#streams)).
 
 - `control` is `ok`, `stale` (older than `drive.status_timeout_sec`; the other fields keep the
   last values) or `unknown` (no `control/status` yet). While it is `unknown`, `mode` is `auto`,
@@ -154,7 +158,8 @@ docking_node reports, [Docking](#docking)). Added for a later app: `remote_sourc
   with `unknown command`, and a command whose code raises fails with `internal error` (the
   error goes to the log). Every command except `estop` (and `robot_command` `emergency_stop`) is
   refused while `control/status` is missing or stale. Offered today: `estop`, `estop_release`,
-  `set_mode`, `remote_avoidance`, `field_size`, `tag_localization`, `nav_start`, `nav_stop`, `nav_pause`, `nav_resume`,
+  `set_mode`, `remote_avoidance`, `field_size`, `tag_localization`, `features` while one of its
+  features is available, `nav_start`, `nav_stop`, `nav_pause`, `nav_resume`,
   `nav_speed`, `set_controller`, `record_start`, `record_stop`, `mark_stop`, `list_routes`, `route_info`,
   `load_route`, `get_route`, `delete_route`, `rename_route`, `localize`, `record_tags`,
   `record_tag`, `edit_tag`, `delete_tag`, `trip_reset` while the trip meter publishes
@@ -269,14 +274,33 @@ streams of its own, each only while the live session wants it:
   `stop_zone`, `limited_zone`, `points`, `blind`, `sector` and `settings` (the sizes in use,
   [Protective field size](#protective-field-size)), in `robot.frames.base` and
   metres ([dharma_control](../../navigation/dharma_control/README.md#field-view)).
+- **Side camera** (`M_SC_NA_1`, type 8, its own stream, segments as the field view): the obstacles the side-camera node
+  sees beside the body (shadow mode: it never slows or stops the robot), from
+  `side_camera.obstacles_topic` (`sensor_msgs/PointCloud2` in `robot.frames.base`, fields x, y,
+  z, near; subscribed while the session wants `side_camera`). At most 2 a second the bridge sends
+  `{"layer": "side_camera", "points": [[x, y], ...], "near": [bool, ...]}`: at most 200 points
+  spread evenly, in metres rounded to 0.01; `near` marks an obstacle somewhere between the body
+  and its point. An empty cloud goes as an empty frame. A cloud in another frame is not sent.
 - `layers` in the welcome lists what a stream selection may want besides the cameras: `lidar`
-  (with `lidar.topic`), `map` (with a registered cloud) and `field` (with `field_view.topic`).
+  (with `lidar.topic`), `map` (with a registered cloud), `field` (with `field_view.topic`) and
+  `side_camera` (with `side_camera.obstacles_topic`; without it the state's `layers` has no
+  `side_camera` either).
   The state's `layers` says what each one does now, `lidar`, `map` and `field` each an object
   with `state` (the map also `points`, `voxel` and, while waiting, `reason`): `off` (not
   wanted), `ok` (sent lately), `waiting` (wanted, nothing to send yet; for the map with a
   `reason`: no cloud yet, a missing TF, not localized) or `unavailable` (this robot has no
   such layer; the map says why). The app's brief:
   [docs/briefs/lidar-map-field.md](../../../../docs/briefs/lidar-map-field.md).
+- **Body height and side camera in the state.** Like `tags`, not in every state: a state without
+  them leaves the app's value as it was. `body_height` (m, rounded to 0.001) is the newest
+  `std_msgs/Float32` of `telemetry.body_height_topic` (the S10's `/s10/height`), once a second
+  and at once when it moved by more than 0.01 m. `side_camera` is the side-camera node's status
+  (`side_camera.status_topic`, its JSON at 1 Hz) as `{"state", "fps": [left, right],
+  "obstacles", "mode": "shadow"}`, once a second and at once when `state` changes. `state` is
+  the node's: `ok`, `degraded` (a camera below 1 fps or reconnecting), `down` (no frames),
+  `off` (switched off) or `learning` (no floor learned yet); `obstacles` the obstacle sectors of
+  all cameras. A status without a known `state` is ignored; none for 3 s (also none since the
+  start) is `down`, with fps 0 and no obstacles. Without its topic neither field is sent.
 - **Controller plan** (`M_NP_NA_1`, type 7): the poses the path controller plans to drive next
   (its horizon, e.g. 10-20 for NeuPAN), as float32 little-endian x, y pairs in metres in
   `robot.frames.map`, like `pose`; at most 200 pairs. The follower publishes
@@ -286,9 +310,9 @@ streams of its own, each only while the live session wants it:
   (the run ended or the controller holds without a plan), and always goes at once. Like every
   stream it is segmented and usable only whole; its segments are best effort (TOS `0x00`).
 - A new session wants nothing until its session open's `streams` ask; a stream selection
-  (`C_SS_NA_1`) changes what the session wants: `camera`, `lidar`, `video`, `map` and `field`
-  are booleans. Values of the wrong type are ignored, an unknown `camera_name` is the first
-  camera and `camera_fps` is clamped to 0.5..`video.jpeg_max_fps`.
+  (`C_SS_NA_1`) changes what the session wants: `camera`, `lidar`, `video`, `map`, `field` and
+  `side_camera` are booleans. Values of the wrong type are ignored, an unknown `camera_name` is
+  the first camera and `camera_fps` is clamped to 0.5..`video.jpeg_max_fps`.
 
 The welcome lists the cameras by id (`cameras`, in `video.cameras` order). With `video.host`
 set, `video` gives the app MediaMTX's WebRTC (WHEP) address: `host`, `port`
@@ -400,6 +424,58 @@ always offered: every stack runs the mux.
   (`margin`, `remote_margin` 0..2, `lateral_margin`, `yaw_margin` 0..1), `reset` with sizes; the
   mux's own refusal (its range) comes back as its reason and nothing is saved.
 - The field view's `settings` ([Streams](#streams)) shows the sizes in use.
+
+## Features
+
+`features` switches and tunes the robot's optional safety behaviours from the app, and keeps
+them like `field_size`: `make_room` and `retreat` (live parameters `make_room.*`, `retreat.*` of
+`commands.follower_node`) and `side_camera` (the live `enabled` of the node `side_camera`, in any
+namespace; shadow mode only). The welcome lists `features` only while one of them is available:
+the follower has the parameters (looked up every 5 s), or the node `side_camera` runs or
+`/side_camera/status` has a publisher. The app's brief: `docs/briefs/s10-features.md` of
+DharmaController.
+
+- `{"name": "features", "args": {}}` reads them. The bridge reads each feature
+  (`GetParameters`; a feature whose node or parameters are missing is `"available": false`) and
+  ends with every feature:
+
+  ```text
+  {"id": 7, "msg": "features",
+   "data": {"make_room": {"available": true, "enabled": true, "pre_turn_distance": 0.1,
+                          "max_distance": 0.7},
+            "retreat": {"available": true, "enabled": true, "distance": 0.3,
+                        "max_angle_deg": 60.0, "after_sec": 2.0},
+            "side_camera": {"available": true, "enabled": true, "mode": "shadow"}}}
+  ```
+
+- A change names only the keys that change, e.g.
+  `{"make_room": {"pre_turn_distance": 0.15}, "side_camera": {"enabled": false}}`. The bridge
+  reads every feature, sets the follower's keys in one `SetParametersAtomically` and the side
+  camera's with `SetParameters`, writes each changed feature's keys in use into
+  `commands.tuning_file` (`/**/<follower>` nested as `make_room: {...}`, `retreat: {...}`;
+  `/**/side_camera` `enabled`; the file's other entries kept) and ends with every feature and
+  `saved`, `features set and saved`. Not saved: the values apply until Dharma restarts, the
+  answer is ok with `saved` `false` and `features set, not saved: <reason>`. A change is logged
+  at WARN.
+- `{"reset": true}` (alone) removes the saved values of all three from the tuning file and
+  answers with the values in use and `saved`:
+  `saved features removed: the robot profile's apply after Dharma restarts`.
+- Keys and ranges (narrower than the follower's own): `enabled` true or false for each,
+  `make_room.pre_turn_distance` 0..0.3 m, `make_room.max_distance` 0.2..1 m, `retreat.distance`
+  0.1..0.5 m, `retreat.max_angle_deg` 0..75 deg, `retreat.after_sec` 0.5..5 s (how long the
+  robot stands still in an emergency before it backs away); `side_camera.mode` is `shadow` only.
+- Refused before any call: an unknown feature or key, a value of the wrong type or out of range
+  (`make_room.max_distance must be 0.2..1 m`), `"mode": "brake"`
+  (`side camera braking is not validated`), `reset` with anything else, and a `make_room` or
+  `retreat` change while a route runs, its make-room and retreat back-ups included (navigation
+  `JOINING`, `FOLLOWING`, `APPROACHING`, `DWELLING`, `PAUSED` or `BLOCKED`):
+  `not while the robot drives: stop first`. A `side_camera` switch is taken while driving: in
+  shadow mode it never moves the robot. After the read: a change of a feature that is not
+  available (`retreat is not available on this robot`). A node's own refusal comes back as its
+  reason; a set that worked on the other node stays set and kept (read again).
+- The side camera runs outside the stack (its own systemd unit), so dharma_bringup does not hand
+  it the tuning file: its saved `enabled` holds after a restart only when that unit passes
+  `~/.dharma/tuning.yaml` as a parameter file.
 
 ## REMOTE obstacle avoidance
 
@@ -1076,6 +1152,7 @@ profile (limits, kinematics, frames, `driver.namespace`).
 | `telemetry.route_max_points`      | `600`                                                                      | route points sent; stop points always kept                        |
 | `telemetry.load_period_sec`       | `1.0`                                                                      | computer's load in `health` read this often [s]; 0: off, >= 0.5   |
 | `telemetry.load_thermal_zones`    | `cpu*`, `gpu*`, `tj*`, `x86_pkg_temp`, `soc*`, `*core*`, `center*`, `npu*` | thermal zone types `temp` is read from (fnmatch, any case)        |
+| `telemetry.body_height_topic`     | `''`                                                                       | `std_msgs/Float32` body height [m] for the state; empty: none     |
 | `commands.sites_dir`              | `~/dharma/map`                                                             | one directory per site (routes)                                   |
 | `commands.loaded_route_file`      | `~/.dharma/last_route`                                                     | the path loader's `remember_file`, which names the loaded route   |
 | `commands.follower_node`          | `path_follower_node`                                                       | node whose `speed.cruise` `nav_speed` sets                        |
@@ -1110,6 +1187,8 @@ profile (limits, kinematics, frames, `driver.namespace`).
 | `lidar_map.integrate_hz`          | `1.0`                                                                      | clouds added to the map at most [Hz]                              |
 | `lidar_map.period_sec`            | `2.0`                                                                      | the whole map is sent this often while it changes [s]             |
 | `field_view.topic`                | `control/field_view`                                                       | JSON field view of control_mux_node; empty: no field layer        |
+| `side_camera.status_topic`        | `''`                                                                       | side-camera node's JSON status; empty: no state `side_camera`     |
+| `side_camera.obstacles_topic`     | `''`                                                                       | its obstacles (PointCloud2); empty: no `side_camera` layer        |
 | `docking.status_timeout_sec`      | `3.0`                                                                      | the state's `docking` is left out when older [s]                  |
 | `docking.pose_max_age_sec`        | `1.0`                                                                      | `mark_dock` refuses an older map pose [s]                         |
 | `docking.patrol_settle_sec`       | `6.0`                                                                      | `dock_patrol`: off the dock this long before the route [s]        |

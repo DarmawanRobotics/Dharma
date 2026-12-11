@@ -1,4 +1,4 @@
-"""Configuration of getting past obstacles: path shift, detours and backing up when stuck."""
+"""Configuration of getting past obstacles: path shift, detours, backing up, room, retreat."""
 
 from __future__ import annotations
 
@@ -42,6 +42,9 @@ class PathShiftConfig:
     emergency_slide: bool = param(
         True, doc='an emergency holds the forward motion only: the robot still slides out'
     )
+    emergency_slide_speed: float = param(
+        0.0, min=0.0, max=5.0, unit='m/s', doc='fastest slide while an emergency holds (0: any)'
+    )
     centre_room: float = param(
         0.25,
         min=0.0,
@@ -57,6 +60,22 @@ class PathShiftConfig:
     )
     slide_tolerance: float = param(
         0.02, min=0.0, max=0.5, unit='m', doc='this close to the offset needs no slide'
+    )
+    static_clearance: float = param(
+        0.06,
+        min=0.0,
+        max=2.0,
+        unit='m',
+        doc='clearance beside the body to static obstacles (safety.static_enabled;'
+        ' >= safety.static_lateral_margin)',
+    )
+    static_max_offset: float = param(
+        0.0,
+        min=0.0,
+        max=5.0,
+        unit='m',
+        doc='furthest from the route at once when only static obstacles block the lane'
+        ' (safety.static_enabled; <= max_offset: off)',
     )
 
 
@@ -95,12 +114,116 @@ class DetourConfig:
 
 
 @dataclass(frozen=True)
+class MakeRoomConfig:
+    """Backing up straight first when a needed turn in place has no room, or has things near."""
+
+    enabled: bool = param(False, doc='back up first when a needed turn in place has no room')
+    max_distance: float = param(
+        0.5, min=0.05, max=2.0, unit='m', doc='longest back-up before one turn'
+    )
+    speed: float = param(
+        0.15,
+        min=0.05,
+        max=0.3,
+        unit='m/s',
+        doc='backing-up speed (never above backtrack.speed nor known_free.unseen_speed)',
+    )
+    margin: float = param(
+        0.05,
+        min=0.0,
+        max=0.5,
+        unit='m',
+        doc='backed up beyond the shortest the turn model needs (the yaw ramps up from rest)',
+    )
+    attempts: int = param(
+        2, min=1, max=10, doc='back-ups at one place, then it waits (backtrack takes over)'
+    )
+    timeout_sec: float = param(
+        8.0, min=1.0, max=60.0, unit='s', doc='a back-up that takes longer ends (an attempt)'
+    )
+    on_emergency: bool = param(
+        False,
+        doc='an EMERGENCY within 0.5 s of a turn in place backs up for it (off: holds all motion)',
+    )
+    pre_turn_distance: float = param(
+        0.0,
+        min=0.0,
+        max=0.5,
+        unit='m',
+        doc='back up this far before a turn in place with something within pre_turn_near when'
+        ' that gives the turn more room, even if it fits (the legs swing beyond the body; 0: off)',
+    )
+    pre_turn_near: float = param(
+        0.2,
+        min=0.0,
+        max=1.0,
+        unit='m',
+        doc='a seen obstacle this close beside or ahead of the body makes the turn back up'
+        ' first; the turn model with the body grown by up to this checks that it helps',
+    )
+    pre_turn_min_deg: float = param(
+        30.0, min=5.0, max=180.0, unit='deg', doc='a smaller turn in place never backs up first'
+    )
+
+
+@dataclass(frozen=True)
+class RetreatConfig:
+    """Backing away from what holds an EMERGENCY: back, else sideways or diagonally forward."""
+
+    enabled: bool = param(
+        False,
+        doc='an EMERGENCY held after_sec backs away from it, only with known_free (off: it holds)',
+    )
+    after_sec: float = param(
+        1.0, min=0.2, max=30.0, unit='s', doc='seen in the emergency cone this long first'
+    )
+    speed: float = param(
+        0.15,
+        min=0.05,
+        max=0.3,
+        unit='m/s',
+        doc='retreat speed (never above backtrack.speed nor known_free.unseen_speed)',
+    )
+    distance: float = param(0.3, min=0.05, max=1.0, unit='m', doc='how far one retreat goes')
+    max_angle_deg: float = param(
+        60.0,
+        min=0.0,
+        max=75.0,
+        unit='deg',
+        doc='furthest from straight back, away from the obstacle (0: straight back only)',
+    )
+    escape_max_deg: float = param(
+        0.0,
+        min=0.0,
+        max=150.0,
+        unit='deg',
+        doc='no way back: sideways (90) or diagonally forward up to this far from straight back,'
+        ' never toward the obstacle (0: off, else >= max_angle_deg)',
+    )
+    attempts: int = param(
+        2,
+        min=1,
+        max=10,
+        doc='retreats at one place, then none (0.5 m on along the route: anew)',
+    )
+    timeout_sec: float = param(
+        6.0, min=1.0, max=60.0, unit='s', doc='a retreat that takes longer ends (an attempt)'
+    )
+
+    def validate(self) -> list[str]:
+        """Return cross-field problems."""
+        if 0.0 < self.escape_max_deg < self.max_angle_deg:
+            return ['escape_max_deg must be 0 (off) or at least max_angle_deg']
+        return []
+
+
+@dataclass(frozen=True)
 class BacktrackConfig:
     """Backing up along the driven path when the robot gets no further along the route."""
 
     enabled: bool = param(True, doc='back up along the driven path when stuck, then try again')
     after_sec: float = param(
-        30.0, min=5.0, max=600.0, unit='s', doc='no progress along the route this long: back up'
+        30.0, min=2.0, max=600.0, unit='s', doc='no progress along the route this long: back up'
     )
     min_progress: float = param(
         0.3, min=0.05, max=5.0, unit='m', doc='less progress than this counts as no progress'

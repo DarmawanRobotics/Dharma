@@ -45,6 +45,30 @@ def test_rotation_room_sees_the_swept_ring():
     assert math.isinf(rotation_room(FOOT, np.empty((0, 2)), -1.0))
 
 
+def test_turn_drift_keeps_a_point_just_beyond_the_turning_circle():
+    # S10-like body: half-diagonal 0.479 m. A point 0.50 m ahead is outside the turning circle,
+    # so a pure rotation never reaches it, but a body that steps 0.08 m while turning does.
+    s10 = Footprint(front=0.42, rear=0.42, half_width=0.23)
+    ahead = np.array([[0.50, 0.0]])
+    assert math.isinf(rotation_room(s10, ahead, 1.0))
+    assert rotation_room(s10, ahead, 1.0, drift=0.08) == 0.0  # within the drift: no turn
+    beside = np.array([[0.0, 0.40]])  # outside the drift band, inside the grown turning circle
+    assert rotation_room(s10, beside, 1.0, drift=0.08) < rotation_room(s10, beside, 1.0)
+    assert rotation_room(s10, ahead, -1.0, drift=0.0) == rotation_room(s10, ahead, -1.0)
+
+
+def test_turn_front_clearance_keeps_a_gap_ahead_through_the_turn():
+    s10 = Footprint(front=0.42, rear=0.42, half_width=0.23)
+    near = np.array([[0.50, 0.0]])  # 8 cm ahead of the front edge
+    assert math.isinf(rotation_room(s10, near, 1.0))
+    assert rotation_room(s10, near, 1.0, front=0.10) == 0.0  # closer than 10 cm: no turn
+    farther = np.array([[0.55, 0.05]])  # 13 cm ahead: a turn, shorter than without the gap
+    assert 0.0 < rotation_room(s10, farther, 1.0, front=0.10) < math.inf
+    beside = np.array([[0.0, 0.30]])  # 7 cm beside: the front gap alone does not hold the turn
+    assert rotation_room(s10, beside, 1.0, front=0.10) > 0.0
+    assert rotation_room(s10, near, 1.0, drift=0.10) == rotation_room(s10, near, 1.0, 0.10, 0.05)
+
+
 def test_sector_points_blocked_and_free():
     from dharma_utils.safety import sector_points
 

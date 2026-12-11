@@ -5,10 +5,11 @@ from __future__ import annotations
 import math
 
 from dharma_navigation.core.controllers.base import Command
+from dharma_navigation.core.follower.pivot import pivot_rate
 from dharma_navigation.core.follower.state import FollowerState, Inputs, StopEvent
 from dharma_navigation.core.follower.state import StopEventKind as Ev
 from dharma_navigation.core.follower.stops import StopCheck
-from dharma_utils.math import Pose2D
+from dharma_utils.math import Pose2D, angle_diff
 
 S = FollowerState
 JOIN_YAW = math.radians(20.0)
@@ -52,8 +53,11 @@ class Phases:
         out = tracker.step(
             pose, scan, inputs.avoidance, inputs.now, inputs.dt, slow, hold, forward, last, corner
         )
+        self.heading_error = out.heading_error  # a turn in place of its own is raised toward it
         self.debug.update(out.debug, offset=tracker.offset)
-        search = ' searching' if tracker.shifting and tracker.shift.searching else ''
+        shift = tracker.shift if tracker.shifting else None
+        search = ' searching' if shift is not None and shift.searching else ''
+        search += ' past static' if shift is not None and shift.wide else ''
         offset = f'offset {tracker.offset:+.2f} m{search} | ' if tracker.shifting else ''
         message = (
             f'lap {self.lap} | {self.controller_name} | {offset}speed {out.speed:.2f} m/s'
@@ -81,10 +85,37 @@ class Phases:
     def _corner_step(self, inputs: Inputs, pose: Pose2D, s: float, out) -> Command:
         if not self._turns_at_corners(inputs):
             return out.command
-        route, reach = self.tracker.route, self._corner_reach()
+        corner, route, reach = self.tracker.corner, self.tracker.route, self._corner_reach()
         # no faster than the tracker allowed: reactive avoidance scales only out.command
         speed = min(out.speed, out.command.speed)
-        return self.tracker.corner.step(route, s, pose, out.command, speed, reach)
+        command = corner.step(route, s, pose, out.command, speed, reach)
+        if corner.after is not None:  # turning in place onto the next leg
+            self.turn_wanted = angle_diff(corner.after, pose.yaw)
+        return command
+
+    def _guard(self, target: Command, inputs: Inputs, pose: Pose2D):
+        """Guard the target; a held command still slides toward its offset, or goes on parallel."""
+        scan = inputs.scan
+        guarded = self.guard.scan_limit(target, scan, inputs.twist)
+        busy = self.detour.active or self.make_room.active or self.retreat.active
+        if not guarded.stalled or self.phase is not S.FOLLOWING or busy:
+            return guarded
+        tracker = self.tracker
+        for held in (
+            tracker.held_slide(pose, inputs.dt, scan),
+            tracker.held_parallel(pose, target),
+        ):
+            if held is not None:
+                moving = self.guard.scan_limit(held, scan, inputs.twist)
+                if not moving.stalled:
+                    return moving
+        return guarded
+
+    def _pivot(self, target: Command) -> Command:
+        """Return target, a turn in place raised to turn.pivot_min_rate (pivot.py)."""
+        # toward the turn a phase makes in place, else the controller's own heading error
+        error = self.turn_wanted if self.turn_wanted is not None else self.heading_error
+        return pivot_rate(target, error, self.config.turn, self.robot.limits)
 
     def _slides_on_emergency(self) -> bool:
         """Return True when an emergency holds only the forward motion (path shift slides)."""
@@ -95,8 +126,12 @@ class Phases:
     def _hold_forward(self, command: Command, inputs: Inputs):
         """Stop the forward motion at once, keep the sideways slide and the turn, guarded again."""
         self.shaper.hold_forward()
-        scan = inputs.scan
-        return self.guard.scan_limit(Command(0.0, command.vy, command.wz), scan)
+        scan, vy, cap = inputs.scan, command.vy, self.config.path_shift.emergency_slide_speed
+        if cap > 0.0:
+            vy = max(-cap, min(cap, vy))
+        if vy and scan.unknown is not None and not self.tracker.slides_known(0.0, vy, scan):
+            vy = 0.0  # the slide would enter space not known free
+        return self.guard.scan_limit(Command(0.0, vy, command.wz), scan, inputs.twist)
 
     def _route_end(self):
         route = self.tracker.route
@@ -135,7 +170,9 @@ class Phases:
         # in position: turning while it translates can swing the side that leads the
         # translation into them (a blind rear, a goal facing across the last leg), and the
         # guard refuses that, while the turn in place stays within blind.turn_margin_m
-        return self.approach.step(pose, target, turn_last=blind_scan(inputs.scan))
+        step = self.approach.step(pose, target, turn_last=blind_scan(inputs.scan))
+        self.turn_wanted = step.turn or None
+        return step
 
     def _joining(self, inputs: Inputs, pose: Pose2D):
         if self.backtrack.active:

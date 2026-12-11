@@ -132,6 +132,25 @@ def test_invalid_parameters_are_rejected(ros):
         world.node.destroy_node()
 
 
+def test_the_turn_parameters_reach_the_follower_and_are_live(ros):
+    """turn.pivot_min_rate and turn.coast: given at start, live, out of range refused."""
+    params = (Parameter('turn.pivot_min_rate', value=0.6), Parameter('turn.coast', value=0.1))
+    follower, world, _, _, spinner = start_rig('follower_world_turn', params=params)
+    try:
+        turn = follower.config.turn
+        assert (turn.pivot_min_rate, turn.coast) == (0.6, 0.1)
+        assert follower.follower.config.turn == turn  # the core follower has them too
+        off = Parameter('turn.pivot_min_rate', value=0.0)
+        assert follower.set_parameters([off])[0].successful
+        assert follower.follower.config.turn.pivot_min_rate == 0.0
+        assert not follower.set_parameters([Parameter('turn.coast', value=-0.1)])[0].successful
+        assert follower.follower.config.turn.coast == 0.1
+    finally:
+        spinner.stop()
+        follower.destroy_node()
+        world.node.destroy_node()
+
+
 def test_start_waits_for_the_robot_pose(ros):
     """start right after LOCALIZED: the pose reaches the follower late; the loop keeps running."""
     follower, world, cmds, status, spinner = start_rig('follower_world_c', hidden=True)
@@ -253,7 +272,7 @@ def test_an_input_released_after_the_wait_is_skipped(ros, monkeypatch, topic):
         handler()  # what a worker thread does with the message the wait found
         assert handler.done() and handler.exception() is None
         spinners.append(Spinner(executor))
-        follower.pose_source.want()  # odom again, in the state group with the tick
+        follower.pose_source.want()  # odom again, in the input group beside the tick
         assert wait_for(lambda: follower.pose_source.twist is not None, 5.0)
         assert wait_for(lambda: follower.pose_input() is not None, 5.0)
     finally:

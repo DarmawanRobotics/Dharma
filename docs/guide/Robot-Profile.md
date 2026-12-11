@@ -66,6 +66,71 @@ placeholder outline as robot body, and the mux gates on that scan. The planner, 
 and the avoidance take the placeholder too. Start these nodes through the bringup, or give them a
 measured robot file. The other fields (`name`, `kinematics`, `frames`, the driver, the sensors
 and the odometry source) are not required: a missing one takes its default.
+`robot.body.boxes` (optional, empty) lists rigid parts beyond the footprint box, such as a LiDAR
+guard or a bumper: six floats per part, `x_min x_max y_min y_max` in base_link and
+`z_min z_max` above the floor. It is the one description of these parts. lidar_sector_node masks
+them as the robot and lets them occlude its visibility model. Every motion check keeps their
+floor plane (`x_min x_max y_min y_max`) clear like the body: the swept path of the motion guard
+and the protective field, the turning room, the braking arcs, the known-free rule. So the field
+reaches the tip of a guard bar instead of the edge of the rectangle. `RobotProfile.reach` (the
+footprint grown to hold every part) is the collision box that reaches it too.
+
+Two optional limits (0 by default) widen what every turn keeps clear (the motion guard, the mux field,
+detours, rejoining): `robot.limits.turn_drift`, how far the body wanders while turning in place (a
+legged robot steps; measure it as the largest odometry displacement of turns in place), on every side;
+and `robot.limits.turn_front_clearance`, the gap kept ahead of the front edge all through a turn (the
+larger of the two there). A point closer than that leaves no turn at all: the robot slides or waits.
+It forces crabbing in aisles narrower than the turning circle plus twice the drift: with the
+known-free rule (dharma_control `known_free.*`) the robot then turns toward the space it is to
+enter instead of sliding into space it does not see (`holonomic.heading_follows_unseen`). Measure
+the drift (S10: median 0.11 m, p90 0.22 m over turns in place); it applies to seen obstacles, the
+known-free rule's own `known_free.turn_margin` to unseen space. With `known_free.turn_drift_rate`
+above 0 (mux and follower alike) a turn whose drift would carry the body into unseen space goes at
+that rate at most; at 0 the body may wander up to the drift into unseen space while turning.
+
+A legged robot may also walk on while it turns in place: `robot.limits.turn_forward_left` and
+`robot.limits.turn_forward_right` (m/s forward, per turn direction, 0 by default),
+`robot.limits.turn_lateral_left` and `robot.limits.turn_lateral_right` (m/s sideways, + to the left)
+and `robot.limits.turn_settle_time` (s, how long the forward creep goes on after the yaw stops). The
+body then turns about the centre `(-vy, vx) / max(|wz|, 0.3 rad/s)` (a slower turn creeps further
+per radian). The real creep is anything from none to that, and a turn that creeps less sweeps other
+space (its rear and outer corners), so every turn check (guard, mux field, detour, rejoin, the
+known-free rule) takes the least room over centres sampled from `base_link` to the full one, the
+body grown ahead by `vx * turn_settle_time`. Such a body turns no slower than 0.3 rad/s, the slowest
+rate measured: a turn without room at that rate is refused, and a cut turn is checked again at the
+rate it is cut to. Measure both sides as the steady creep of pure turns from standstill (body frame,
+LiDAR odometry: leg odometry under-reads it), at 0.3 to 1.0 rad/s, and take the smallest values
+that cover the turns measured: a larger one refuses turns in aisles for nothing. The S10 creeps
+0.075 m/s forward median (p90 0.16), right turns about 1.6 times more per radian than left ones,
+drifting about 0.05 m/s to the left while turning right, for about 0.7 s after the yaw. The
+follower's `make_room.*` (dharma_navigation) then backs up before a turn the body has no room for,
+and with `make_room.pre_turn_distance` a little before any turn with something near (the legs swing
+beyond the body); `make_room.enabled` switches both, live. Such a robot holds every motion on an
+`EMERGENCY` (a turn would creep into it); `retreat.*` backs it away instead, translating only
+(with the known-free rule on).
+
+The creep may fall with the turn rate (a fast pivot shuffles less):
+`robot.limits.turn_creep_fast_rate` (rad/s, 0 by default: off, every number as above) and
+`robot.limits.turn_creep_fast_scale` (the forward creep at that rate and faster, a fraction of
+`turn_forward_*`: linear from 1 at 0.3 rad/s, held above the fast rate; the sideways creep stays).
+With it on a turn is checked at its own rate about its own, smaller circle, and the slow rates it
+passes through are swept as they happen instead of with the room at 0.3 rad/s: the ramp-up and
+the braking (`w / max_yaw_accel` each way) creep at up to the full `turn_forward_*` /
+`turn_lateral_*` (the ramp-up from `base_link` or moved first, for a creep that lags the yaw; the
+braking ahead and aside), then the settling creep goes on at the turn's own forward creep. A slow
+turn needs at least the room it needed, a fast one a little more than its own circle: on the S10
+(`max_yaw_accel` 1.6, fast rate 1.0, scale 0.6) a pivot at 1.0 rad/s needs a clear ring of 0.72 m
+left / 0.76 m right for the creep alone (0.86 / 0.90 m with the drift and the front gap), against
+0.71 / 0.75 m (0.85 / 0.89 m) at every rate before, and 0.74 / 0.78 m at 0.3 rad/s. Set
+`max_yaw_accel` to the measured yaw braking: the ramp-up and braking creep grows with
+`w / max_yaw_accel`. Planned turns (detour, rejoin, `make_room`) are checked at 0.3 rad/s.
+
+Legged robots coast after a zero command (S10: 0.3-0.4 m) and the mux reads no odometry: set
+`robot.limits.max_decel` and `robot.limits.reaction_time` so that the stopping distance covers the
+measured coast at the speeds driven, and turn on the follower's `safety.check_measured`. With the
+known-free rule on, add `perception/safety_unseen:5:0.5` to the health monitor's `sensors.topics`,
+so a missing or old `safety_unseen` is a WARN on `health/status` (the app), not only on
+`diagnostics`.
 
 ## What is derived from it
 

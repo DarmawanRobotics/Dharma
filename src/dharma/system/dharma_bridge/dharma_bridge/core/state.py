@@ -132,6 +132,8 @@ class Snapshot:
     patrol: PatrolView | None = None  # the last dock patrol; None: none since the bridge started
     layers: dict | None = None  # the session's layers: lidar, map, field with their states
     controller: ControllerView | None = None  # navigation/controller; None: not heard
+    body_height: float | None = None  # m; None: left out (no topic, or not due)
+    side_camera: dict | None = None  # the side-camera status; None: left out
 
 
 def known(value) -> bool:
@@ -239,7 +241,7 @@ def state_json(snap: Snapshot) -> dict:
 
 
 def _dock_and_layers(snap: Snapshot) -> dict:
-    """Return the docking, dock patrol and layer fields of the state that are known."""
+    """Return the docking, dock patrol, layer, body height and side camera fields known."""
     out = {}
     if snap.docking is not None:
         out['docking'] = docking_fields(snap.docking)
@@ -247,6 +249,10 @@ def _dock_and_layers(snap: Snapshot) -> dict:
         out['dock_patrol'] = patrol_fields(snap.patrol)
     if snap.layers is not None:
         out['layers'] = snap.layers
+    if snap.body_height is not None:
+        out['body_height'] = snap.body_height
+    if snap.side_camera is not None:
+        out['side_camera'] = snap.side_camera
     return out
 
 

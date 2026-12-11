@@ -14,6 +14,8 @@ Parameter & Default & Unit & Range & Description \\
 \code{holonomic.max_lateral_speed} & 0.25 & m/\allowbreak{}s & 0..5 & sideways speed cap (0: never strafe) \\
 \code{holonomic.max_reverse_speed} & 0.15 & m/\allowbreak{}s & 0..5 & backward speed cap when the route is behind \\
 \code{holonomic.min_alignment_scale} & 0.25 &  & 0..1 & translation factor while the heading is far off \\
+\code{holonomic.heading_follows_motion} & 0 &  & 0..1 & share of the heading toward the motion (0: along the route) \\
+\code{holonomic.heading_follows_unseen} & 0 &  & 0..1 & the share while the motion heads into unseen space \\
 \multicolumn{5}{@{}l}{\textbf{path\_\allowbreak{}follower\_\allowbreak{}node: pure\_\allowbreak{}pursuit}} \\
 \code{pure_pursuit.lookahead} & 1 & m & 0.1..5 & carrot ahead along the route \\
 \multicolumn{5}{@{}l}{\textbf{path\_\allowbreak{}follower\_\allowbreak{}node: pid}} \\

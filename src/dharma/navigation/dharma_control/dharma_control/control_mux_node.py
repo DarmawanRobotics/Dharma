@@ -6,7 +6,6 @@ import functools
 import time
 
 from geometry_msgs.msg import Twist
-from rcl_interfaces.msg import SetParametersResult
 from std_msgs.msg import Bool, String
 from std_srvs.srv import Trigger
 
@@ -16,17 +15,20 @@ from dharma_control.core.config import FieldConfig, MuxConfig
 from dharma_control.core.field import FieldState
 from dharma_control.core.gate import Gate
 from dharma_control.utils.avoidance import RemoteAvoidance
+from dharma_control.utils.callbacks import INTERNAL_ERROR, freeze_robot, guarded, guarded_service
 from dharma_control.utils.convert import status_msg, to_command, to_scan
 from dharma_control.utils.field_view import FieldView
+from dharma_control.utils.hold_pose import HoldPose
+from dharma_control.utils.known_free import KnownFree
 from dharma_control.utils.log import node_logger
 from dharma_control.utils.output import CommandPublisher
 from dharma_control.utils.sources import PERIOD_SEC, SourceWatch
+from dharma_control.utils.static_feed import StaticFeed
 from dharma_interfaces.msg import ControlStatus, HealthStatus, SectorScan
 from dharma_interfaces.srv import SetMode
 from dharma_utils.ros import COMMAND, EVENTS, SENSOR_LATEST, DharmaNode, run_or_exit
-from dharma_utils.safety import BlindConfig
+from dharma_utils.safety import BlindConfig, KnownFreeConfig
 
-INTERNAL_ERROR = 'internal error'
 WATCHDOG_PERIOD_SEC = 0.02
 SHUTDOWN_ZEROS = 3
 SHUTDOWN_GAP_SEC = 0.01  # each zero leaves (Foxy's DDS publishes asynchronously, depth 1)
@@ -42,17 +44,21 @@ class ControlMuxNode(DharmaNode):
         self._mux = self.declare_config(MuxConfig).value
         field_cfg = self.declare_config(FieldConfig, 'field.')
         blind = self.declare_config(BlindConfig, 'blind.').value
-        self.add_on_set_parameters_callback(self._freeze_robot)
+        known_free = self.declare_config(KnownFreeConfig, 'known_free.').value
+        self.add_on_set_parameters_callback(freeze_robot)
         self._arb = Arbiter(self._mux, time.monotonic())
-        self._gate = Gate(self._robot, self._mux, field_cfg.value, blind.turn_margin_m)
+        self._gate = Gate(self._robot, self._mux, field_cfg.value, blind.turn_margin_m, known_free)
         self._field, self._field_time = (FieldState.STALE, 0.0, 0.0), None  # time: mono or None
-        self._reported = None
+        self._reported = None  # (state, field) last published
         self._health_fresh: bool | None = None
         self._cmd_pub = CommandPublisher(self, self._robot)
         self._sources = SourceWatch(self, self.log, self._arb, self._cmd_pub)
         self._status_pub = self.latched(ControlStatus, 'control/status')
         self._wire()
         self._avoidance = RemoteAvoidance(self, self.log, field_cfg, self._gate, self._fail)
+        self._hold = HoldPose(self, self.log, self._gate, field_cfg, self._robot.frames)
+        self._known_free = KnownFree(self, self.log, self._gate, known_free, self._fail)
+        self._static = StaticFeed(self, self.log, self._gate, field_cfg.value, self._fail)
         self._view = FieldView(self, self._gate, self._arb, self._mux, self._current_field)
         self.add_shutdown_hook(self._stop_on_shutdown)
         self._publish_zero()
@@ -64,6 +70,8 @@ class ControlMuxNode(DharmaNode):
             robot=self._robot.name,
             cmd_vel_type=self._robot.driver.cmd_vel_type,
             field_in_remote=field_cfg.in_remote,
+            static_obstacles=field_cfg.static_enabled,
+            pivot_hold=field_cfg.pivot_hold.enabled,
         )
 
     def _wire(self):
@@ -109,7 +117,8 @@ class ControlMuxNode(DharmaNode):
         if out is None:
             return
         remote = self._arb.mode is Mode.REMOTE
-        result = self._gate.apply(out, remote, mono, self.now_sec())
+        result = self._gate.apply(out, remote, mono, self.now_sec(), self._hold.pose())
+        self._hold.report()
         if not result.finite:
             self.log.error('non-finite command dropped', source=source, throttle=1.0)
         elif result.clipped:
@@ -245,7 +254,7 @@ class ControlMuxNode(DharmaNode):
 
     def _publish_zero(self):
         self._cmd_pub.publish(ZERO)
-        self._gate.ramp.stopped(time.monotonic())  # field.release_ramp: a cut, like the field's
+        self._gate.stopped(time.monotonic())  # a cut (field.release_ramp), a pivot hold ends
 
     def _fail(self, error: Exception):
         """Fail safe: any callback error engages the e-stop and stops the robot."""
@@ -257,31 +266,10 @@ class ControlMuxNode(DharmaNode):
             self._publish_zero()
 
     def _guarded(self, callback):
-        def guarded(*args):
-            try:
-                callback(*args)
-            except Exception as error:
-                self._fail(error)
-
-        return guarded
+        return guarded(callback, self._fail)
 
     def _service(self, callback):
-        def guarded(request, response):
-            try:
-                return callback(request, response)
-            except Exception as error:
-                self._fail(error)
-                response.success, response.message = False, f'{INTERNAL_ERROR}: {error}'
-                return response
-
-        return guarded
-
-    def _freeze_robot(self, params) -> SetParametersResult:
-        """Robot geometry and limits are safety parameters: read-only after start."""
-        frozen = [p.name for p in params if p.name.startswith('robot.')]
-        if frozen:
-            return SetParametersResult(successful=False, reason=f'read-only: {frozen}')
-        return SetParametersResult(successful=True)
+        return guarded_service(callback, self._fail)
 
     def _stop_on_shutdown(self):
         for i in range(SHUTDOWN_ZEROS):

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+
 from nav_msgs.msg import Odometry
 
 from dharma_navigation.core.controllers import Command
@@ -22,6 +24,9 @@ class PoseSource:
         self.node, self.group, self.lock = node, group, lock
         self.odom = None
         self.twist: tuple[Command, float] | None = None
+        # odom runs in the input group, beside the tick that releases it: a twist taken in while
+        # it is released must not outlive the release
+        self.twist_lock = threading.Lock()
         self.wanted: float | None = None  # when a pose was last wanted; None: released
         self.want()
 
@@ -44,7 +49,10 @@ class PoseSource:
     def on_odom(self, msg: Odometry):
         """Keep the measured body twist (used to predict a slightly old pose)."""
         t = msg.twist.twist
-        self.twist = (Command(t.linear.x, t.linear.y, t.angular.z), monotonic())
+        twist = (Command(t.linear.x, t.linear.y, t.angular.z), monotonic())
+        with self.twist_lock:
+            if self.odom is not None:  # not released meanwhile (release_if_idle)
+                self.twist = twist
 
     def measured_twist(self, now: float) -> Command | None:
         """Return the odom twist when it is younger than TWIST_MAX_AGE, else None."""
@@ -57,10 +65,11 @@ class PoseSource:
         with self.lock:
             if busy or self.wanted is None or now - self.wanted <= TF_IDLE_SEC:
                 return False
-            self.wanted, self.twist = None, None
+            with self.twist_lock:
+                self.wanted, self.twist = None, None
+                odom, self.odom = self.odom, None
             self.node.release_tf()
-            if self.odom is not None:
-                self.node.destroy_subscription(self.odom)
-                self.odom = None
+            if odom is not None:
+                self.node.destroy_subscription(odom)
         self.node.log.info('idle: TF listener and odom released', idle_sec=TF_IDLE_SEC)
         return True

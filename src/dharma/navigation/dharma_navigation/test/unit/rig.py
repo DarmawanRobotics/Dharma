@@ -13,7 +13,7 @@ from dharma_navigation.core.config.follower import FollowerConfig
 from dharma_navigation.core.controllers import CONTROLLERS, ControllerLimits
 from dharma_navigation.core.follower.fsm import Follower
 from dharma_navigation.core.follower.state import FollowerState, Inputs, PoseInput, ScanInput
-from dharma_navigation.core.scan import SectorScanData
+from dharma_navigation.core.scan import SectorScanData, StaticView
 from dharma_utils.math import Pose2D
 from dharma_utils.robot import Footprint, Limits, RobotProfile
 
@@ -46,6 +46,8 @@ class Rig:
             float(route.xy[0, 0]), float(route.xy[0, 1]), float(route.yaw[0])
         )
         self.obstacles = np.zeros((0, 2))
+        self.static = np.zeros((0, 2))  # map-frame obstacles perception knows static
+        self.moving_scan = True  # perception/safety_moving comes with the scan (the split)
         self.blind = False
         self.scan_age = 0.0
         self.pose_age = 0.0
@@ -60,24 +62,35 @@ class Rig:
         self.unseen = None  # (from, to) deg: those sectors of the sector scan have no data
         self.emergency_zone = None  # (distance, cone_deg): avoidance's emergency from obstacles
 
+    def local(self, points: np.ndarray) -> np.ndarray:
+        return self.pose.inverse().apply(points) if len(points) else np.zeros((0, 2))
+
     def scan(self) -> ScanInput:
-        local = (
-            self.pose.inverse().apply(self.obstacles) if len(self.obstacles) else np.zeros((0, 2))
-        )
+        moving, static = self.local(self.obstacles), self.local(self.static)
+        local = np.vstack((moving, static))
+        split = self.moving_scan and len(static) > 0  # without static ones: all moving anyway
         if not self.sectors:
-            return ScanInput(local, self.blind, self.scan_age)
+            still = StaticView.of_points(static, moving) if split else None
+            return ScanInput(local, self.blind, self.scan_age, still=still)
         data = sector_scan(local, self.sectors)
         if self.unseen is not None:
             data = darken(data, *self.unseen)
         view = data.view(self.robot.footprint, self.follower.guard.reach())
-        return ScanInput.of(view, self.blind or not view.seen, self.scan_age)
+        still = None
+        if split:  # perception/safety_moving: the nearest obstacle per sector not known static
+            others = sector_scan(moving, self.sectors)
+            if self.unseen is not None:
+                others = darken(others, *self.unseen)
+            still = data.static_view(others)
+        return ScanInput.of(view, self.blind or not view.seen, self.scan_age, still=still)
 
     def frontal(self) -> bool:
         """Return True when an obstacle is in emergency_zone (obstacle_avoidance_node's cone)."""
-        if self.emergency_zone is None or not len(self.obstacles):
+        world = np.vstack((self.obstacles, self.static))
+        if self.emergency_zone is None or not len(world):
             return False
         distance, cone_deg = self.emergency_zone
-        local = self.pose.inverse().apply(self.obstacles)
+        local = self.pose.inverse().apply(world)
         near = np.hypot(local[:, 0], local[:, 1]) < distance
         ahead = np.abs(np.arctan2(local[:, 1], local[:, 0])) < math.radians(cone_deg) / 2.0
         return bool(np.any(near & ahead))

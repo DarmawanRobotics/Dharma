@@ -1,4 +1,4 @@
-"""The roll/pitch of each cloud on the node: odom -> base TF, else the robot's IMU (ROS side)."""
+"""The roll/pitch of each cloud on the node: odom -> base TF and the robot's IMU (ROS side)."""
 
 from __future__ import annotations
 
@@ -70,31 +70,37 @@ class ImuListener:
 
 
 class TiltSource:
-    """odom -> base near the cloud stamp; else the profile's IMU at the cloud stamp."""
+    """odom -> base near the cloud stamp and the profile's IMU at it, filter.level_source first."""
 
     def __init__(self, node, config: PerceptionConfig):
         self.node = node
         self.config = config
         self.topic, self.frame, self.why_off = self._imu(node, config)
-        self.leveler = Leveler(config.filter.tilt_max_age, imu=bool(self.topic))
         self.pose_for = needs_pose(config)  # the memory that places each cloud with its pose
+        f = config.filter
+        self.leveler = Leveler(
+            f.tilt_max_age, imu=bool(self.topic), first=f.level_source, needs_pose=self.pose_for
+        )
         self.logged = SourceLog(SOURCE_LOG_SEC)
         self.tf_error = ''  # why odom -> base did not level the last cloud
         self.listener = ImuListener(node, self.topic, self.on_imu) if self.topic else None
 
     @staticmethod
     def _imu(node, config: PerceptionConfig) -> tuple[str, str, str]:
-        """Return the IMU topic and frame that level without TF, or ('', '', why not)."""
+        """Return the IMU topic and frame that level the clouds, or ('', '', why not)."""
         f = config.filter
-        if f.level_source != 'tf':
+        if not f.leveled:
             return '', '', f'filter.level_source {f.level_source}'
-        if not f.imu_fallback:
+        first = f.level_source == 'imu'  # the IMU levels every cloud, odom -> base without it
+        if not first and not f.imu_fallback:
             return '', '', 'filter.imu_fallback false'
         name = described_imu(node.declare_robot().value)
         if not name:
+            if first:
+                node.log.error('filter.level_source imu without an IMU: odom -> base TF levels')
             return '', '', 'no IMU in robot.sensors.imus'
         memory = needs_pose(config)
-        if memory:
+        if memory and not first:  # imu: the IMU levels, odom -> base gives the pose (Leveler)
             return '', '', f'{memory}: the memory needs the odom pose'
         try:
             imu = node.declare_sensors().imu(name)
@@ -110,9 +116,11 @@ class TiltSource:
 
     def describe(self) -> str:
         """Return the leveling sources, for the start log."""
-        if self.config.filter.level_source != 'tf':
+        if not self.config.filter.leveled:
             return 'none (base assumed level without TF)'
-        return f'TF, IMU {self.topic}' if self.topic else f'TF only ({self.why_off})'
+        if not self.topic:
+            return f'TF only ({self.why_off})'
+        return f'IMU {self.topic}, TF' if self.leveler.imu_first else f'TF, IMU {self.topic}'
 
     def on_imu(self, msg: Imu):
         """Keep one IMU orientation with its header stamp (the cloud's clock, as FAST-LIO's)."""
@@ -129,8 +137,8 @@ class TiltSource:
 
     def at(self, stamp: float) -> Level:
         """Return the leveling of a cloud stamped stamp (s)."""
-        odom_base = self._odom_base(stamp)
-        mount = None if odom_base is not None else self._mount()
+        odom_base = self._odom_base(stamp)  # level_source imu: the pose (and the fallback)
+        mount = self._mount() if odom_base is None or self.leveler.imu_first else None
         level = self.leveler.level(odom_base, stamp, mount)
         self._log(level)
         return level
@@ -170,16 +178,20 @@ class TiltSource:
         return self.node.tf.static(self.node.robot.frames.base, frame) if frame else None
 
     def _log(self, level: Level):
-        """Log the leveling source when it changes (only with an IMU to fall back on)."""
+        """Log the leveling source when it changes (only with an IMU: else TF is the only one)."""
         if not self.topic or not self.logged.changed(level.source, time.monotonic()):
             return
-        log, error = self.node.log, self.tf_error
-        if level.source == 'imu':
-            roll, pitch = roll_pitch_deg(level.tilt)
+        log, error, first = self.node.log, self.tf_error, self.leveler.imu_first
+        roll, pitch = roll_pitch_deg(level.tilt) if level.source else (None, None)
+        if level.source == 'imu' and first:
+            log.info('leveling with the IMU', imu=self.topic, roll_deg=roll, pitch_deg=pitch)
+        elif level.source == 'imu':
             log.warning('odom -> base TF unusable: leveling with the IMU', imu=self.topic,
                         tf=error, roll_deg=roll, pitch_deg=pitch)  # fmt: skip
+        elif level.source == 'tf' and first:
+            log.warning('IMU unusable: leveling with odom -> base TF', imu=self.topic,
+                        reason=level.reason, roll_deg=roll, pitch_deg=pitch)  # fmt: skip
         elif level.source == 'tf':
-            roll, pitch = roll_pitch_deg(level.tilt)
             log.info('leveling with odom -> base TF', roll_deg=roll, pitch_deg=pitch)
         else:
             log.warning('no roll/pitch: odom -> base TF and the IMU unusable',

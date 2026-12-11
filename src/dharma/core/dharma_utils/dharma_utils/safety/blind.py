@@ -37,6 +37,14 @@ class BlindConfig:
     )
 
 
+def body_contains(footprint: Footprint, points: np.ndarray, margin: float = 0.0) -> np.ndarray:
+    """Return a mask of points inside the footprint or one of its parts, grown by margin."""
+    inside = footprint.contains(points, margin)
+    for centre, box in footprint.boxes():
+        inside |= box.contains(points - centre, margin)
+    return inside
+
+
 def body_edge(footprint: Footprint, angles: np.ndarray) -> np.ndarray:
     """Return the distance (m) from base_link to the footprint edge along every angle."""
     c, s = np.cos(angles), np.sin(angles)
@@ -82,16 +90,23 @@ def brakes_into(
     horizon = limits.reaction_time + 0.5 * max(v / limits.max_decel, w / limits.max_yaw_accel)
     poses = arc_poses(cmd, np.linspace(horizon / ARC_STEPS, horizon, ARC_STEPS))
     heading = np.array([cmd.vx, cmd.vy]) if v > EPS else np.zeros(2)
-    for x, y, yaw in poses:
-        c, s = math.cos(yaw), math.sin(yaw)
-        dx, dy = points[:, 0] - x, points[:, 1] - y
-        local = np.column_stack((c * dx + s * dy, -s * dx + c * dy))
-        inside = footprint.contains(local)
-        leading = local @ heading > 1e-9
-        if np.any(inside & leading) or np.any(footprint.contains(local, -turn_margin)):
-            return True
+    points = np.asarray(points, dtype=float).reshape(-1, 2)
+    dx, dy = points[None, :, 0] - poses[:, 0, None], points[None, :, 1] - poses[:, 1, None]
+    near = dx * dx + dy * dy <= footprint.reach_radius**2 + 1e-9  # (poses, points)
+    if not near.any():
+        return 0.0 < v * horizon < LEAD_M and _creeps_in(footprint, cmd, v, points)
+    keep = near.any(axis=0)
+    dx, dy = dx[:, keep], dy[:, keep]
+    c, s = np.cos(poses[:, 2])[:, None], np.sin(poses[:, 2])[:, None]
+    local = np.stack((c * dx + s * dy, -s * dx + c * dy), axis=-1).reshape(-1, 2)  # all poses
+    touched = local[body_contains(footprint, local)]  # the shrunk body's points are among them
+    if np.any(touched @ heading > 1e-9) or np.any(body_contains(footprint, touched, -turn_margin)):
+        return True
     # the unseen points start UNSEEN_GAP_M beyond the body: a command braking within it would
     # creep into them without end, so its translation is also checked straight over LEAD_M
-    if 0.0 < v * horizon < LEAD_M:
-        return swept_clearance(footprint, cmd.vx / v, cmd.vy / v, points) <= LEAD_M
-    return False
+    return 0.0 < v * horizon < LEAD_M and _creeps_in(footprint, cmd, v, points)
+
+
+def _creeps_in(footprint: Footprint, cmd, v: float, points: np.ndarray) -> bool:
+    """Return True when the translation of cmd reaches a point within LEAD_M straight on."""
+    return swept_clearance(footprint, cmd.vx / v, cmd.vy / v, points) <= LEAD_M

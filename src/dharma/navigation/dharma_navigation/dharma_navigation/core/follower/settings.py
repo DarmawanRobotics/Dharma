@@ -30,6 +30,7 @@ class Settings:
         """Apply new parameters, keeping the route and the progress."""
         config = self.config = for_robot(config, self.robot)
         self.supervisor.configure(config)
+        self.shaper.cruise = config.speed.cruise  # a live parameter: the hard cap follows it
         self.approach = FinalApproach(config.approach, self.robot.can_strafe)
         if self.tracker is not None:
             self._retrack()

@@ -10,6 +10,128 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
 
 ### Added
 
+- The static rule (`safety.static_enabled`, off by default: nothing changes): the follower
+  reads `perception/safety_moving` (a `SectorScan` with every safety scan, same header and
+  sectors, the nearest obstacle per sector not known static). A sector nearer in the safety scan
+  than in the moving scan has a static obstacle there (and the moving one behind it, kept);
+  every other obstacle is moving and keeps every rule as before. Static obstacles get
+  `safety.static_lateral_margin` (0.06 m) and `safety.static_pass_margin` (0.07 m), at most the
+  moving ones, and no person allowance in the guard (the braking model alone,
+  `safety.stop_margin` kept; the measured-motion check too), and a static obstacle within
+  `safety.static_slow_distance` (0.5 m) of the body caps the translation at
+  `safety.static_slow_speed` (0.3 m/s): it may be someone standing still. Turns keep today's
+  room to every obstacle. Path shift keeps `path_shift.static_clearance` (0.06 m) to them, in its
+  offsets and in lanes, so a corridor between static walls is driven in its middle once that
+  clearance fits (the room beside the body compared with `centre_room` is the room to the
+  walls). A moving scan that is missing, late (the last pair is used for 0.1 s) or does not
+  match makes every obstacle moving, with a warning every 10 s. On the S10 profile (unit-test
+  rig, 1 deg sectors) a static corridor of 0.61 m is driven at 0.3 m/s with its middle up to
+  4-5 cm off the route (0.60 m only with the route in its middle), 0.66 m without the rule.
+- Far sideways past static obstacles (`path_shift.static_max_offset`, 0 by default: off; needs
+  the static rule): when no offset up to `max_offset` (or `search_offset` while searching) is
+  clear but one would be without the static obstacles, path shift takes the offsets up to
+  `static_max_offset` at once, without the patience wait (status `offset ... past static`),
+  keeps its side while the obstacle is beside the body, and returns to the route once past it,
+  further along. Detours may then run as far from the route; one that ends beyond
+  `search_offset` keeps those offsets open. People across the lane still make the robot wait.
+
+- `known_free.turn_unseen_cap` (false), as the mux: a turn into unseen space is capped at
+  `known_free.unseen_speed` at its fastest point, not refused. The follower's room check keeps
+  the turn margin from the body parts too, and `robot.limits.turn_creep_fast_rate` reaches the
+  guard's turn rate (dharma_utils).
+- Making room before a turn in place (`make_room.*`, off by default): when the guard refuses a
+  turn the follower needs (the approach and joining yaw, turning onto the route after a stop
+  point, a corner, a detour heading: a detour run whose turn has no room yet is planned for
+  it), it backs up straight with its heading kept by the shortest distance after which the
+  modelled turn fits (plus `make_room.margin`), along the driven trail when it ends at the
+  robot, at `make_room.speed` (never above `backtrack.speed` nor `known_free.unseen_speed`).
+  Only into space known free behind: no obstacle within the braking sweep and
+  `safety.stop_margin`, no direction without data, no unseen space (known-free rule), and not
+  at all while that rule is on without a fresh `safety_unseen`; otherwise it does not start
+  (BLOCKED shows `no room to turn ...`) and waits while it backs. A turn refused because it
+  swings into a direction without data is not made room for. It ends on the signed distance
+  backed (forward coasting counts nothing), `make_room.timeout_sec` or a pose jump, never
+  because the obstacle ahead is no longer seen; `make_room.attempts` until the robot gets 0.5 m
+  from where the last one ended (or a backtrack ends), then backtrack takes over. The trail is
+  rewound (a straight back-up drops the poses it left ahead), path shift and a detour run go on
+  from where the robot is, an approach keeps its position reached until the turn ends. An
+  `EMERGENCY` holds every motion as before; `make_room.on_emergency` (off) backs up instead
+  when it comes within 0.5 s of a turn in place. Status
+  `making room to turn -90 deg: backing up 0.12 / 0.28 m (attempt 1/2)`, then
+  `made room: backed up 0.28 m, turning`.
+- Backing up a little before a turn in place with something near
+  (`make_room.pre_turn_distance`, 0 by default: off; `pre_turn_near` 0.2 m,
+  `pre_turn_min_deg` 30): legs swing beyond the modelled body, so a turn of at least
+  `pre_turn_min_deg` that the guard lets go, with a seen obstacle within `pre_turn_near` beside
+  or ahead of the body, backs up `pre_turn_distance` first when that gives the turn more room
+  (the turn model with the body grown by up to `pre_turn_near` keeps more clearance after it, or
+  fits only after it); in open space, beside something a straight back-up brings no further
+  from, or with only unseen space near it turns at once. Same back-up as making room (space
+  known free behind for the whole distance, else it turns at once), not one of the `attempts`:
+  once per place (none right after any back-up), never once the turn has started, never while
+  an `EMERGENCY` holds the forward motion; at a goal reached it stays within twice
+  `approach.position_tolerance`; a back-up for a refused turn goes at least that far. Status
+  `making room to turn -90 deg: backing up 0.04 / 0.10 m first (legs: ...)`;
+  `pre_turn_distance` 0 stops one going on.
+- `make_room.enabled` switched off while a back-up goes on (a live parameter, e.g.
+  `ros2 param set`) stops it at once: zero command, the back-up and its attempts forgotten,
+  status `making room: switched off (make_room.enabled false), stopped`.
+- Retreating from an emergency (`retreat.*`, off by default): an `EMERGENCY` seen for
+  `retreat.after_sec` (1 s; the release hold does not count, a gap of 0.3 s or less in the flag
+  does not start the wait over, a longer one or a pause does) backs the robot `retreat.distance`
+  (0.3 m) away from it at `retreat.speed` (0.15 m/s, never above `backtrack.speed` nor
+  `known_free.unseen_speed`), translating only (`wz` exactly 0: a turn of a creeping body walks
+  it forward): straight back or up to `retreat.max_angle_deg` (60 deg, at most 75) to the side
+  away from the nearest seen obstacle ahead (front-right: rear-left; dead ahead: straight back or
+  the freer diagonal), never toward it (sideways or forward only as an escape, below); straight
+  back only without `vy`. Only with the known-free rule on and fresh (off or inactive: no
+  retreat) and only into space known free for the whole distance (seen obstacles with
+  `safety.stop_margin` and the stopping distance, directions without data, unseen space, the
+  guard's pass margins); checked every tick (it holds while the room is gone). It keeps to its
+  line against creep (the pose, and the measured motion beside it), within `max_angle_deg` of
+  straight back; guard cuts scale both axes together. Ends on the signed distance,
+  `retreat.timeout_sec`, a pose jump, 0.1 m off its line, 0.02 m forward, its line or its motion
+  more than 10 deg beyond `max_angle_deg`, an interruption or being switched off (live: zero at
+  once), never because the obstacle vanished; a diagonal one starts the backtrack trail over
+  (backtrack then backs straight back). `retreat.attempts` (2) until the route progress gets
+  0.5 m past where they started, kept over a new route passing there (a replan); then no more
+  retreats there, backtrack still acts. Never with another back-up; `make_room.on_emergency` goes
+  first. Status `EMERGENCY: retreating 0.12 / 0.30 m rear-left 60 deg (attempt 1/2)`.
+- Escaping an emergency sideways or diagonally forward (`retreat.escape_max_deg`, 0: off by
+  default; asked for the S10 in a mall): when no way back within `retreat.max_angle_deg` has room
+  (someone right behind), a retreat slides beyond it, up to `escape_max_deg` (0 or at least
+  `max_angle_deg`, at most 150; with `vy` only) from straight back to either side: sideways
+  before diagonally forward (the least forward first), among equals on the side away from the
+  obstacle, then the one with more room. Every check of a retreat holds for it: never a
+  direction with any part toward the nearest seen obstacle ahead, space known free for the
+  whole distance, the guard's margins, the mux field along its sweep; translating only (`wz`
+  exactly 0). It steers within its own angle of straight back and ends 10 deg beyond it (a yaw,
+  creep); diagonally forward, 0.02 m forward of its line (not of where it started) ends it. With
+  room back nothing changes. Status
+  `EMERGENCY: retreat: sliding sideways left 0.12 / 0.30 m (attempt 1/2)`,
+  `... retreat: slid diagonally forward right 0.30 m, 105 deg off straight back ...`; with it on,
+  `no retreat: nothing known free 0.30 m behind or aside`.
+- The guard, detours and rejoining check turns of a body that creeps while turning
+  (`robot.limits.turn_forward_*`, `turn_lateral_*`) over its sampled turn centres: the guard
+  with `turn_rate` (no slower than 0.3 rad/s, a cut checked at its own rate, as the mux),
+  detours and joins at 0.3 rad/s with the room to stop from it (`turn_fits`).
+- Turns in place fast enough to stay in place (`turn.pivot_min_rate`, rad/s, 0: off by
+  default; `turn.coast`, 0.12 rad): a legged body walks on while it turns in place at about the
+  same speed whatever the yaw rate (the Lynx S10 0.05-0.1 m/s: a circle of about 0.4 m radius
+  at 0.3 rad/s, 0.2 m at 0.56, 0.08 m at 1.0), in AUTO as in REMOTE. A turn in place the
+  follower commands (`|vx|`, `|vy|` up to 0.02 m/s: onto the approach or joining yaw, onto the
+  route after a stop point, at a corner, onto a detour heading, the holonomic or NeuPAN
+  controller's own turn while the follower holds it) goes at least at `pivot_min_rate`, at most
+  `robot.limits.max_wz` (above `approach.max_yaw_rate` and `detour.max_yaw_rate` too), until a
+  stopping profile takes over: at most `sqrt(2 max_yaw_accel (|error| - coast))`, so it has
+  braked to 0 `coast` before the heading and the robot coasts the rest. Only ever raised: where
+  the profile is below the phase's own rate (the last degrees) that rate goes on and stops within
+  the phase's tolerance. Not raised: a turn while driving, within 3 deg of its heading or away
+  from it, a controller that reports no heading error. Raised before the guard, the known-free
+  rule and the mux field, which may slow or stop it as any turn; recomputed every tick, so a cut
+  turn goes on at the cut rate and a refused one is refused as before. Controllers report the
+  heading error their turn heads for in `PathController.heading_error` (None: unknown; holonomic
+  sets it), the tracker passes it on in `TrackOut.heading_error`.
 - Hooks for path controllers of other packages (e.g. a NeuPAN wrapper): `avoids` (it passes
   obstacles itself: no path shift, no reactive bending, `navigation/avoidance` not needed; the
   guard, supervisor and the mux's field unchanged), `unavailable()` (not offered and refused as
@@ -45,6 +167,12 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
 
 ### Changed
 
+- Path shift: with no clear offset, the middle of a lane bounded ahead on both sides is one of
+  the lines it compares (the one with the most room ahead wins, as before). 1 deg sector points
+  3 m ahead lie up to 5 cm inside a wall, so a tight corridor whose middle is a few cm off the
+  route looked too narrow from afar, centring never started and the robot stopped before it
+  (S10 rig: 0.62 m static, 0.66 m without the static rule, middle 2-3 cm off the route). Now it
+  drives toward the middle, slowly while the walls ahead look near, and centres once in.
 - Path shift: while an obstacle ahead limits the forward speed below the route's, the robot
   slides toward its committed offset at the slide speed (up to `path_shift.offset_rate`) and goes
   on along the route at the limited speed, at most the controller's own along its line
@@ -91,6 +219,20 @@ dharma_control, so entries before 0.4.0 cover dharma_control too.
   subscribes. On the S10 the idle status sent 19 needless messages a second to the bridge and
   the planner (an estimated 4 % of an A55 core in the bridge), and both marker streams were
   built for nobody.
+
+### Fixed
+
+- path_follower_node no longer stops for `SCAN_STALE` about every 0.5 s while it follows on a
+  loaded core. Its control tick shared one mutually exclusive callback group with every input,
+  and rclpy's multi-threaded executor serves a due timer before any subscription of the group:
+  ticks that overran their period ran back to back, the safety scan was taken only once it was
+  0.5 s old and the tick held with a zero (S10, core shared with the mux: about 100 stops a
+  minute at `control_rate` 20 and at 10). The tick now has a group of its own and keeps the
+  state lock; the safety scan, `perception/safety_moving`, `perception/safety_unseen`,
+  `navigation/avoidance` and `odom` have a third group and a lock of their own (a scan taken in
+  after the tick began counts as age 0); the node spins three threads, so a route, status or
+  service request that waits for a running tick holds no thread the inputs and TF need. Margins
+  and timeouts are unchanged.
 
 ## [0.4.0] - 2026-12-08
 

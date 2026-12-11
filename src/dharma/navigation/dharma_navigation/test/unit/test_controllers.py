@@ -85,6 +85,20 @@ def test_holonomic_follows_the_offset_line_and_respects_the_robot():
     assert max(abs(c.vy) for c in slow) <= 0.1 + 1e-9
 
 
+def test_holonomic_faces_the_motion_while_it_slides_when_asked():
+    from dharma_navigation.core.controllers.holonomic import toward_motion
+
+    assert toward_motion(0.0, 0.4, 0.5) == pytest.approx(0.2)
+    assert toward_motion(0.0, 2.0, 1.0) == 0.0  # more than 90 deg off: the route heading
+    route = route_of(straight_route(0.0, 20.0))
+    crab, _ = run(make('holonomic'), route, Pose2D(0.0, 0.0, 0.0), 8.0, offset=0.5)
+    assert max(abs(p.yaw) for p in crab) < 0.02  # default: along the route
+    turned = make('holonomic', HolonomicConfig(heading_follows_motion=0.6))
+    poses, _ = run(turned, route, Pose2D(0.0, 0.0, 0.0), 12.0, offset=0.5)
+    assert max(p.yaw for p in poses) > 0.1  # it faced left while sliding left
+    assert abs(poses[-1].y - 0.5) < 0.03 and abs(poses[-1].yaw) < 0.03  # straight once over
+
+
 def test_holonomic_without_strafing_completes_the_loop():
     route = route_of(noisy_route(LOOP), spacing=0.1)
     diff = ControllerLimits(max_vx=0.8, max_vy=0.0, max_wz=1.0)

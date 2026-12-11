@@ -13,6 +13,7 @@ import os
 
 from dharma_bringup import bringup, stack, testing, wiring
 from dharma_bringup.bringup import BringupError
+from dharma_bringup.pairing import visibility_problems
 from dharma_bringup.product import product_defaults
 from dharma_utils.config import dotted
 from dharma_utils.robot import MEASURED
@@ -23,11 +24,19 @@ RETIRED_TAG_KEYS = ('tag.frame', 'tag.frames', 'ids')  # a site's tags.json name
 # (a sim of the narrow-aisle profile drove into one): every lane reaches this far beyond it.
 SELF_FILTER_GAP = 0.01
 SELF_MARGIN = ('lidar_sector_node', 'filter.self_margin')
+SELF_MARGIN_SIDE = ('lidar_sector_node', 'filter.self_margin_side')  # negative: self_margin
 LANES = (
     ('control_mux_node', 'field.lateral_margin'),
     ('path_follower_node', 'safety.lateral_margin'),
 )
 SHIFT, GUARD = ('path_follower_node', 'path_shift.clearance'), LANES[1]
+FIELD_MARGIN, PASS_MARGIN = (
+    ('control_mux_node', 'field.margin'),
+    ('path_follower_node', 'safety.pass_margin'),
+)
+STATIC = ('control_mux_node', 'field.static_enabled')  # on: static obstacles passed by these
+STATIC_LANE = ('control_mux_node', 'field.static_lateral_margin')  # (negative: the moving size)
+STATIC_MARGIN = ('control_mux_node', 'field.static_margin')
 
 
 def console_entries() -> list[dict]:
@@ -85,22 +94,45 @@ def restated(path: str, below=(), allowed=(), entries=None) -> list[str]:
     return found + [f'{e} is allowed to restate the default but no longer does' for e in stale]
 
 
-def margin_problems(files: list[str], entries=None) -> list[str]:
+def margin_problems(files: list[str], entries=None, robot: str = '') -> list[str]:
     """Return the lane margins of the files (merged, on the defaults) that do not hold."""
+    # files: the stack file and, at launch, the tuning file the app wrote (it may shrink them);
+    # robot: the robot file, for the gap a turn keeps ahead (robot.limits.turn_front_clearance)
     defaults = package_defaults([f for f in files if f], entries)
 
     def value(node: str, name: str):
         entry = defaults.get(node, {}).get(name)
         return None if entry is None else entry.default
 
-    band, problems = value(*SELF_MARGIN), []
-    for node, name in LANES:
-        lane = value(node, name)
-        if band is not None and lane is not None and lane < band + SELF_FILTER_GAP - 1e-9:
+    # the lanes are beside the body: the band there is the side one (negative: self_margin)
+    band, source, problems = value(*SELF_MARGIN), SELF_MARGIN, []
+    side = value(*SELF_MARGIN_SIDE)
+    if side is not None and side >= 0.0:
+        band, source = side, SELF_MARGIN_SIDE
+    static = value(*STATIC) is True  # the static sizes too (negative: the moving ones, skipped)
+    lanes = [(*n, value(*n)) for n in LANES + (STATIC_LANE,) * static]
+    gaps = [(*n, value(*n)) for n in (FIELD_MARGIN,) + (STATIC_MARGIN,) * static]
+    for node, name, lane in lanes:
+        if band is not None and lane is not None and 0.0 <= lane < band + SELF_FILTER_GAP - 1e-9:
             problems.append(
                 f'{node} {name} {lane:g} m must be {SELF_FILTER_GAP:g} m beyond'
-                f' {SELF_MARGIN[0]} {SELF_MARGIN[1]} {band:g} m: a wall in the band is not seen'
+                f' {source[0]} {source[1]} {band:g} m: a wall in the band is not seen'
             )
+    if robot:
+        front = turn_front_clearance(robot)
+        gaps += [('robot', 'limits.turn_front_clearance', front)] if front else []
+    for node, name, gap in gaps:
+        if band is not None and gap is not None and 0.0 <= gap < band + SELF_FILTER_GAP - 1e-9:
+            problems.append(
+                f'{node} {name} {gap:g} m must be {SELF_FILTER_GAP:g} m beyond {SELF_MARGIN[1]}'
+                f' {band:g} m: an obstacle in the band ahead is not seen'
+            )
+    field, passing = value(*FIELD_MARGIN), value(*PASS_MARGIN)
+    if field is not None and passing is not None and passing < field - 1e-9:
+        problems.append(
+            f'{PASS_MARGIN[0]} {PASS_MARGIN[1]} {passing:g} m is below {FIELD_MARGIN[1]}'
+            f' {field:g} m: the mux stops passes the guard plans'
+        )
     shift, guard = value(*SHIFT), value(*GUARD)
     if shift is not None and guard is not None and shift < guard - 1e-9:
         problems.append(
@@ -108,6 +140,13 @@ def margin_problems(files: list[str], entries=None) -> list[str]:
             ' plans passes the guard refuses'
         )
     return problems
+
+
+def turn_front_clearance(robot: str) -> float:
+    """Return robot.limits.turn_front_clearance of a robot file (0: not set)."""
+    section = bringup.load_params(robot).get(bringup.WILDCARD, {}).get('ros__parameters', {})
+    value = dotted(section).get('robot.limits.turn_front_clearance', 0.0)
+    return float(value) if isinstance(value, (int, float)) else 0.0
 
 
 def retired_tag_keys(path: str) -> list[str]:
@@ -249,8 +288,9 @@ def _check(folder: str, strict: bool, allowed) -> list[str]:
         problems += [f'{name}: {key} is renamed' for key in old_docking_names(path)]
     if entries:
         problems += [
-            f'{STACK}: {p}' for p in margin_problems([folder_file(folder, STACK)], entries)
+            f'{STACK}: {p}' for p in margin_problems([folder_file(folder, STACK)], entries, robot)
         ]
+    problems += [f'{STACK}: {p}' for p in visibility_problems([folder_file(folder, STACK)])]
     merged = bringup.merge_files(sim or [folder_file(folder, STACK)])
     problems += [
         f'no node is called "{n}" (typo?)'

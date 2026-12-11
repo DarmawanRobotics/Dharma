@@ -89,6 +89,12 @@ class ParamBinder:
             dynamic_typing=entry.kind is float or entry.item is float,
         )
         array_type = None
+        if entry.kind is tuple and entry.item is float:
+            # integers too (YAML 0 for 0.0): dynamically typed, so declared without a type; an
+            # empty default is declared unset (rclpy cannot tell the type of an empty list)
+            default = list(entry.default) or None
+            value = compat.declare_parameter(self.node, entry.name, default, descriptor)
+            return entry.default if value is None else value
         if entry.kind is tuple:
             array_type = _ARRAY_TYPES[entry.item]
             descriptor.type = array_type.value

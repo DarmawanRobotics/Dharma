@@ -9,7 +9,7 @@ from dharma_bridge.core.asdu import Asdu
 from dharma_bridge.core.elements import encode_json, split_segments
 from dharma_bridge.core.types import Cause
 
-FLAGS = ('camera', 'lidar', 'video', 'map', 'field')
+FLAGS = ('camera', 'lidar', 'video', 'map', 'field', 'side_camera')
 # the lowest camera_fps, as the lowest video.jpeg_max_fps: a JPEG every 2 s, well inside the 10 s
 # after which a silent ffmpeg counts as failed
 MIN_FPS = 0.5
@@ -65,6 +65,7 @@ class Wants:
     camera_name: str = ''
     map: bool = False  # the lidar map (M_LM_NA_1)
     field: bool = False  # the protective field view (M_FV_NA_1)
+    side_camera: bool = False  # the side-camera obstacles (M_SC_NA_1)
 
 
 def selection(body, cameras, max_fps: float, before: Wants | None = None) -> Wants:

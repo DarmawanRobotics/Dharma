@@ -7,6 +7,108 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- `field.pivot_hold.*` on `control_mux_node` (off by default): a turn in place, REMOTE and AUTO,
+  translates back to where it began from the odom -> base TF (a gain on the displacement plus
+  the robot model's creep reversed, capped at `max_speed`), so a legged robot that creeps while
+  it turns stays in place instead of walking a circle. No correction on a stale or missing pose;
+  the protective field checks the held command like any other and the plain turn goes out where
+  the field would turn the held one slower. Changeable while running.
+- `field.pivot_min_rate` on `control_mux_node` (0: off): an operator's slow turn in place
+  (REMOTE) goes at least at this rate, so a legged robot that creeps while turning stays in
+  place instead of walking a circle; the protective field and the known-free rule check the
+  faster turn and may still slow or stop it. AUTO is untouched.
+- Known-free rule for robots with space no sensor sees (a LiDAR only at the front and the rear
+  leaves a slab beside the body that the safety scan reads as free). Off by default
+  (`known_free.enabled` on `control_mux_node` and `path_follower_node`): with it on, both read
+  `perception/safety_unseen` (`dharma_interfaces/SectorScan` in the layout of the safety scan,
+  no new message type: per sector where space stops being known free) and limit every command
+  with one function, `dharma_utils.safety.known_free_limit`: the unseen boundary is a phantom
+  person under the field's separation model, a translation whose braking sweep enters unseen
+  space is capped at `known_free.unseen_speed` (0.3 m/s, ISO 3691-4:2023 4.8.2.1 e) i)), turns
+  are slowed so the swept body enters it by at most `known_free.turn_margin` (0.04 m), a moving
+  turn so its braking arc keeps to that; with `known_free.turn_drift_rate` (0: off) a turn whose
+  `robot.limits.turn_drift` would carry the body into unseen space goes at most at that rate.
+  Path shift never slides into space not known free (its held slides and the controller's own
+  strafe toward the offset alike), and `holonomic.heading_follows_unseen` turns the robot toward
+  where it goes instead. A missing or stale `safety_unseen` (`known_free.max_age_sec` behind the
+  safety scan) leaves the rule inactive with a warning and WARN on `diagnostics` (never ERROR or
+  a stop); an invalid one counts as unseen everywhere, a WARN too. For `health/status` a profile
+  adds `perception/safety_unseen` to the health monitor's `sensors.topics`. REMOTE keeps the
+  rule with `field.unseen_in_remote` (default true).
+- The parts of `robot.body.boxes` beyond the footprint rectangle (a LiDAR guard bar, a bumper)
+  are kept clear by every motion check like the body (swept path, turning room, braking arcs and
+  curved commands of the field, the known-free rule), so the protective field reaches the tip of
+  a guard bar. `robot.body.boxes` is their one description: the motion checks read their floor
+  plane, perception the whole box.
+- `robot.limits.turn_drift` and `robot.limits.turn_front_clearance` (0 by default): every turn
+  check (motion guard, mux field, detour, rejoin) keeps the footprint grown by the drift a legged
+  robot wanders while turning in place, and a gap ahead of the front edge.
+- Non-pivot turns: `robot.limits.turn_forward_left` / `turn_forward_right`,
+  `turn_lateral_left` / `turn_lateral_right` (m/s) and `turn_settle_time` (s), 0 by default
+  (nothing changes). A body that walks on while it turns in place (the S10: 0.075 m/s forward
+  median, right turns more, drifting left) turns about a centre `(-vy, vx) / max(|wz|, 0.3)`
+  and creeps on `vx * settle` after the turn. The real creep is anything up to that, so every
+  turn check (guard, mux field, detour, rejoin, the known-free rule) takes the least room over
+  centres sampled from `base_link` to the full one; such a body turns no slower than 0.3 rad/s
+  (refused instead), and a cut turn is checked again at the rate it is cut to, the same in the
+  follower and the mux.
+- Rate-aware turn creep: `robot.limits.turn_creep_fast_rate` (0: off, nothing changes) and
+  `turn_creep_fast_scale`. The forward creep falls with the turn rate, so a fast turn is checked
+  about its own, smaller circle; the slow rates of its ramp-up and braking are swept
+  (`w / max_yaw_accel` each way) instead of the room at 0.3 rad/s, in the guard, the mux field
+  and the known-free rule alike. Planned turns stay at 0.3 rad/s.
+- `known_free.turn_unseen_cap` (off by default): a turn whose sweep enters unseen space is capped
+  at the rate whose fastest swept point moves at `known_free.unseen_speed`
+  (`known_free.turn_drift_rate` at most), as a translation is, not refused (the S10's standing
+  unseen band beside the body refused every REMOTE pivot).
+- `turn.pivot_min_rate` on `path_follower_node` (0: off): in AUTO a turn in place (onto the
+  goal, stop or joining yaw, at a corner, onto a detour, the controller's own turn while held)
+  goes at least at this rate, so a legged robot that creeps while turning stays in place instead
+  of walking a circle, until a stopping profile (`robot.limits.max_yaw_accel`, `turn.coast`)
+  brakes it onto the heading without overshoot; the guard, the known-free rule and the mux field
+  check the faster turn and may still slow or stop it. Turns while driving are untouched.
+- Making room before a turn (`make_room.*` on `path_follower_node`, off by default): when the
+  guard refuses a turn in place the follower needs (onto the approach yaw, the route heading,
+  at a corner, onto a detour), the robot backs up straight, heading kept, by the shortest
+  distance after which the modelled turn fits (`dharma_utils.safety.backup_for_turn`), only
+  into space known free behind (not at all while `safety_unseen` is stale), then turns. It ends
+  on the signed distance backed, never because the obstacle ahead vanished; bounded by
+  `make_room.max_distance`, `attempts` and `timeout_sec`, then backtrack takes over. An
+  `EMERGENCY` still holds every motion unless `make_room.on_emergency` (off).
+- Backing up a little before a turn in place with something near
+  (`make_room.pre_turn_distance`, `pre_turn_near`, `pre_turn_min_deg` on `path_follower_node`,
+  off by default): the legs swing beyond the modelled body, so a turn of 30 deg or more with a
+  seen obstacle within `pre_turn_near` of the body backs up that distance first, even when the
+  turn fits, when that gives the turn more room; once per place, only into space known free; in
+  open space, or with something beside that backing up does not clear, it turns at once. Every
+  `make_room.*` is live: `ros2 param set /path_follower_node make_room.enabled false` (or the
+  robot's `~/.dharma/tuning.yaml`) switches it off, a back-up going on stops at once.
+- Retreating from an emergency (`retreat.*` on `path_follower_node`, off by default): an
+  `EMERGENCY` seen for `retreat.after_sec` (1 s) backs the robot `retreat.distance` (0.3 m)
+  away, translating only (no yaw), straight back or diagonally back up to
+  `retreat.max_angle_deg` (60) on the side away from the obstacle; with no way back and
+  `retreat.escape_max_deg` set (0: off) sideways, then diagonally forward, never toward it;
+  only with the known-free rule on, into space known free for the whole distance, held on its
+  line against creep; it ends on its distance, never because the obstacle vanished, at most
+  `retreat.attempts` (2) per place (a replan keeps the count), after which backtrack still
+  backs up as before. Live:
+  `ros2 param set /path_follower_node retreat.enabled false` stops one going on at once. The
+  control mux is unchanged: its field checks a retreat along its own sweep.
+- `holonomic.heading_follows_motion` (0 by default): the heading turns that share toward the
+  motion while path shift slides past an obstacle, instead of crabbing.
+- `field.min_gap` (0: off): the floor of `field.margin`, `lateral_margin` and the REMOTE stop gap;
+  `field.min_yaw_gap` (rad, 0: off) the floor of `yaw_margin`. Smaller sizes, from the app's
+  `field_size` too, are raised and logged at WARN, and the field view's `settings` lists them
+  under `raised` (given and used).
+- `safety.check_measured` (off by default): the follower's guard also checks the measured motion
+  the command does not ask for (creep while sliding, coasting after a stop) beyond
+  `safety.measured_deadband` (0.05 m/s, so a legged body's sway is ignored) and stops the
+  translation while that excess has no room.
+- `path_shift.emergency_slide_speed` (0: any): the fastest slide while an emergency holds the
+  forward motion.
+- Bringup margin checks: `safety.pass_margin` below `field.margin`, `field.margin` and
+  `robot.limits.turn_front_clearance` inside the LiDAR self-filter band; at launch they also run
+  with the robot's tuning file (`~/.dharma/tuning.yaml`), so a size the app shrank is warned.
 - The tags in view, by name, and tag localization on request. dharma_bridge's state carries
   `tags_seen`, the names of the site's tags the camera sees now (their detection at most 1 s
   old), for the app to label them by name only, never by id. The command `tag_localization
@@ -208,6 +310,10 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- The follower never commands more than `speed.cruise` (and the robot's limits), whatever asks
+  for more; a live change of `speed.cruise` moves the cap too.
+- `backtrack.after_sec` may be as short as 2 s (5 s before): backing up follows the driven trail,
+  the space the robot just left, guarded by the motion guard and the mux field on the rear.
 - dharma_bridge: the busy rule's refusal during a tag recording reads
   `tags are being recorded: wait for the recording` (also for the new `record_tag`).
 - Path shift slides out of the way at the slide speed: while an obstacle ahead limits the
@@ -289,6 +395,9 @@ versions follow [SemVer](https://semver.org).
 
 ### Fixed
 
+- The known-free turn check kept its turn margin from the footprint box only: unseen space a
+  few cm beside a LiDAR guard capped a pivot at about 3 degrees. The margin is kept from the
+  `robot.body.boxes` parts too (mux and follower alike).
 - dharma_health: a tag out of view held health DEGRADED (speed 0.5 under `tf:*`). Its ended
   TF edge must drop out (an optional edge may end), but the stamp estimate (the sample's clock
   minus an age read a few ms later, the buffer's stamp rounded to 1 ms) seemed to move between

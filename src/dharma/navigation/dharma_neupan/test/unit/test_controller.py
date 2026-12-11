@@ -189,6 +189,9 @@ def test_it_solves_at_most_every_solve_period_and_not_while_held(planner):
     assert len(planner.points) == 2
     command = tick(controller, dt=0.05, speed=0.0)  # held by the follower
     assert (command.vx, command.vy) == (0.0, 0.0) and len(planner.points) == 2
+    held = tick(controller, yaw=-0.3, dt=0.05, speed=0.0)  # a turn in place onto the route
+    assert controller.heading_error == pytest.approx(0.3)  # the follower raises it toward it
+    assert held.wz == pytest.approx(NeuPANConfig().kp_yaw * 0.3)
     controller.reset()
     assert planner.resets == 1 and controller.planned is None
 

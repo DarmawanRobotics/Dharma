@@ -84,3 +84,19 @@ def test_a_display_node_runs_on_placeholders(ros):
             node.declare_robot(measured=True)
     finally:
         node.destroy_node()
+
+
+def test_body_boxes_take_floats_and_integers_and_reach_the_footprint(ros):
+    for boxes in ([0.44, 0.53, -0.07, 0.07, 0.30, 0.40], [0, 1, -1, 1, 0, 1]):
+        node = node_with('parts_probe', {**MEASURED_VALUES, 'body.boxes': boxes})
+        try:
+            robot = node.declare_robot(measured=True)
+            assert robot.footprint.parts == pytest.approx(tuple(float(v) for v in boxes[:4]))
+            assert len(robot.footprint.boxes()) == 1
+        finally:
+            node.destroy_node()
+    node = node_with('no_parts_probe', MEASURED_VALUES)
+    try:
+        assert node.declare_robot(measured=True).footprint.parts == ()
+    finally:
+        node.destroy_node()

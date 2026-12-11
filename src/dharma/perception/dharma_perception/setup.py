@@ -28,6 +28,7 @@ setup(
             'lidar_sector_node = dharma_perception.lidar_sector_node:main',
             'image_throttle_node = dharma_perception.image_throttle_node:main',
             'aruco_detector_node = dharma_perception.aruco_detector_node:main',
+            'visibility_mask = dharma_perception.visibility_mask:main',
         ],
         'dharma.console': ['dharma_perception = dharma_perception.console:nodes'],
         'dharma_perception.inputs': [

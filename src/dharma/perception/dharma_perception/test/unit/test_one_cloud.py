@@ -88,13 +88,13 @@ def test_there_is_no_merge_of_several_clouds():
 class TwoPassPipeline(SectorPipeline):
     """The pipeline before the single locate and self mask: the reference of the dense test."""
 
-    def _safety(self, obstacles: Obstacles):
+    def _safety(self, obstacles: Obstacles, polar=None):
         k = self.config.safety.k
-        rows, idx, _ = self.safety.locate(obstacles.xy)
+        rows, idx, r = self.safety.locate(obstacles.xy)
         counts = np.bincount(idx, minlength=self.safety.num_sectors)
         keep = rows[counts[idx] >= k]
         confirmed = Obstacles(obstacles.xy[keep], obstacles.height[keep])
-        return kth_ranges(self.safety, obstacles.xy, k), confirmed
+        return kth_ranges(self.safety, obstacles.xy, k), confirmed, (rows, idx, r)
 
 
 def dense_cloud(seed: int, n: int = 98000) -> np.ndarray:
@@ -117,10 +117,11 @@ def test_a_dense_cloud_gives_the_scans_of_the_two_pass_pipeline(monkeypatch, k):
     pipeline = SectorPipeline(config, ROBOT)
     now = [pipeline.process(f) for f in clouds]
 
-    def two_masks(*args, masked=False):
-        return filtering.obstacle_points(*args)  # the footprint test a second time, as before
+    def two_masks(points, base_height, config, tilt, floor=None):
+        points = points[~filtering.self_mask(points, config.body(ROBOT.footprint), 0.0)]
+        return filtering.band_points(points, base_height, config, tilt, floor)  # as before
 
-    monkeypatch.setattr(stage, 'obstacle_points', two_masks)
+    monkeypatch.setattr(stage, 'band_points', two_masks)
     before = TwoPassPipeline(config, ROBOT)
     then = [before.process(f) for f in clouds]
     for new, old in zip(now, then):
@@ -129,3 +130,19 @@ def test_a_dense_cloud_gives_the_scans_of_the_two_pass_pipeline(monkeypatch, k):
             assert np.array_equal(getattr(new, name), getattr(old, name)), name
         assert np.array_equal(new.obstacles.xy, old.obstacles.xy)
         assert np.array_equal(new.obstacles.height, old.obstacles.height)
+
+
+def test_the_reported_floor_height_moves_the_band():
+    """A robot standing taller (reported height) has its floor further down than base_height."""
+    from dataclasses import replace
+
+    config = PerceptionConfig()
+    robot = RobotProfile(base_height=0.29)  # the box: 0.06 m over this floor, under the band
+    cloud = np.vstack((walls(), low_box(1.0)))
+    nominal = stage.filter_cloud(config, robot, frame(cloud))
+    taller = stage.filter_cloud(config, robot, replace(frame(cloud), floor_height=0.35))
+    near = lambda f: int((np.hypot(*f.obstacles.xy.T) < 1.5).sum())  # noqa: E731
+    assert near(nominal) == 0
+    assert near(taller) == 3  # 0.12 m over the real floor: in the band
+    assert taller.view.sensor_height == pytest.approx(0.35 + 0.18)
+    assert nominal.view.sensor_height == pytest.approx(0.29 + 0.18)

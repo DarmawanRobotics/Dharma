@@ -14,7 +14,7 @@ from dharma_navigation.core.follower.guard import MotionGuard
 from dharma_navigation.core.follower.state import Inputs
 from dharma_navigation.core.shift.corridor import Corridor
 from dharma_utils.math import Pose2D, angle_diff, clamp_abs
-from dharma_utils.safety import protective_distance, rotation_room
+from dharma_utils.safety import protective_distance, stopping_distance, turn_fits
 
 TIE_M = 0.05  # runs this close in progress: the smaller turn wins
 NO_TURN = math.radians(2.0)  # a smaller turn needs no rotation room
@@ -33,6 +33,7 @@ class DetourPlan:
     progress: float
     turn: float  # rad, from the robot's yaw when planned
     angle: float  # rad, from the route direction
+    room_first: bool = False  # the turn has no room yet: make room backs up first
 
 
 @dataclass
@@ -107,22 +108,30 @@ class DetourPlanner:
         pose: Pose2D,
         points: np.ndarray,
         limit: float,
+        room_first: bool = False,
+        static: np.ndarray | None = None,
     ) -> DetourPlan | None:
-        """Return the best run from pose, or None."""
+        """Return the best run from pose, or None (room_first: also runs make room turns for)."""
+        # static: obstacle points known static (robot frame), kept with the guard's static
+        # margins and no person allowance; points: the others
         points = np.asarray(points, dtype=float).reshape(-1, 2)
+        static = np.zeros((0, 2)) if static is None else np.asarray(static, float).reshape(-1, 2)
         limits, safety = self.guard.robot.limits, self.guard.config
         stop = protective_distance(
             config.speed, limits.max_decel, limits.reaction_time, safety.human_speed
         )
-        best = None
+        stop_static = stopping_distance(config.speed, limits.max_decel, limits.reaction_time)
+        best = later = None  # later: the best run whose turn needs room made first
         step = config.angle_step_deg
         angles = np.arange(-config.max_angle_deg, config.max_angle_deg + 1e-9, step)
         for angle in np.radians(angles):
             run = (route_yaw, s, lateral, pose, points, limit, float(angle), stop)
-            plan = self._run(config, corridor, *run)
-            if plan is not None and _better(plan, best):
+            plan = self._run(config, corridor, *run, static, stop_static)
+            if plan is not None and not plan.room_first and _better(plan, best):
                 best = plan
-        return best
+            elif plan is not None and room_first and plan.room_first and _better(plan, later):
+                later = plan
+        return later if best is None else best
 
     def _run(
         self,
@@ -136,16 +145,22 @@ class DetourPlanner:
         limit: float,
         angle: float,
         stop: float,
+        static: np.ndarray,
+        stop_static: float,
     ) -> DetourPlan | None:
         """Return the run at angle off the route direction, or None when it does not qualify."""
         safety = self.guard.config
         heading = route_yaw + angle
         turn = angle_diff(heading, pose.yaw)
-        if not self._can_turn(points, turn):
-            return None
+        room_first = not self._can_turn(np.vstack((points, static)), turn)
         c, s_ = math.cos(turn), math.sin(turn)
-        body, band = self.guard.free(1.0, 0.0, points @ np.array([[c, -s_], [s_, c]]))
+        rotation = np.array([[c, -s_], [s_, c]])
+        body, band = self.guard.free(1.0, 0.0, points @ rotation)
         free = min(body - safety.stop_margin, band - safety.pass_margin) - stop
+        if len(static):
+            body, band = self.guard.static_free(1.0, 0.0, static @ rotation)
+            free_static = min(body - safety.stop_margin, band - safety.static_pass_margin)
+            free = min(free, free_static - stop_static)
         length = min(free, config.length, self._side_room(angle, lateral, limit))
         if length <= DONE_M:
             return None
@@ -158,12 +173,14 @@ class DetourPlanner:
         progress = float(s_end[0]) - s
         if progress < config.min_progress:
             return None
-        return DetourPlan(heading, length, progress, turn, angle)
+        return DetourPlan(heading, length, progress, turn, angle, room_first)
 
     def _can_turn(self, points: np.ndarray, turn: float) -> bool:
         if abs(turn) < NO_TURN or not len(points):
             return True
-        return rotation_room(self.footprint, points, turn) - self.yaw_margin >= abs(turn)
+        # at the slowest rate (kp * error slows the end of the turn): the widest creep
+        limits = self.guard.robot.limits
+        return turn_fits(self.footprint, points, turn, limits, self.yaw_margin)
 
     @staticmethod
     def _side_room(angle: float, lateral: float, limit: float) -> float:
@@ -187,9 +204,9 @@ class DetourSteps:
             if not detour.stuck(inputs.now, pose, cfg):
                 return None
             detour.trail.clear()  # planned again only after_sec later
-            shift = self.config.path_shift
             planner = DetourPlanner(self.guard, math.radians(self.config.safety.yaw_margin_deg))
             route = tracker.route
+            moving, static = self.guard.split(inputs.scan)
             plan = planner.plan(
                 cfg,
                 tracker.shift.corridor,
@@ -197,8 +214,10 @@ class DetourSteps:
                 s,
                 lateral,
                 pose,
-                inputs.scan.guard_points,
-                max(shift.max_offset, shift.search_offset),
+                moving.guard_points,
+                self._detour_limit(static),
+                self.config.make_room.enabled,
+                static,
             )
             if plan is None:
                 return None
@@ -219,23 +238,38 @@ class DetourSteps:
         done = travelled >= plan.length - DONE_M or detour.seconds > timeout
         if done or detour.held > cfg.held_sec or self._way_open(inputs, pose, s, lateral):
             detour.end()
-            shift.searching = abs(lateral) > self.config.path_shift.max_offset + 1e-9
+            shift.beyond(lateral)  # path shift goes on from there, its offsets reach it
             return None
         error = angle_diff(plan.heading, pose.yaw)
         wz = clamp_abs(cfg.kp_yaw * error, cfg.max_yaw_rate)
         angle = f'{math.degrees(plan.angle):+.0f} deg'
         if detour.turning and abs(error) > TURN_DONE:
+            self.turn_wanted = error
             return Command(0.0, 0.0, wz), f'detour: turning to {angle} off the route, toward a gap'
         detour.turning = False
         message = f'detour: {plan.length - travelled:.1f} m on at {angle} off the route'
         return Command(cfg.speed, 0.0, wz), message
 
+    def _detour_limit(self, static: np.ndarray | None) -> float:
+        """Return how far from the route (m) a run may end: path shift's furthest offset."""
+        # with obstacles known static in view, as far as path_shift.static_max_offset
+        shift = self.config.path_shift
+        limit = max(shift.max_offset, shift.search_offset)
+        if static is not None and len(static):
+            limit = max(limit, shift.static_max_offset)
+        return limit
+
     def _way_open(self, inputs: Inputs, pose: Pose2D, s: float, lateral: float) -> bool:
         """Return True when nothing is ahead along the route on the robot's line any more."""
-        scan, corridor = inputs.scan, self.tracker.shift.corridor
-        points = pose.apply(scan.points) if len(scan.points) else np.zeros((0, 2))
-        s_pts, d_pts = corridor.coordinates(s, points)
-        free = corridor.free_distances(s_pts, d_pts, s, [lateral], passing=True)
+        scan, shift = inputs.scan, self.tracker.shift
+        moving = scan.moving.points
+        points = pose.apply(moving) if len(moving) else np.zeros((0, 2))
+        still = scan.static_points
+        static = pose.apply(still) if len(still) else None
+        s_pts, d_pts, clr, _ = shift.obstacles(s, points, static)
+        free = shift.corridor.free_distances(
+            s_pts, d_pts, s, [lateral], passing=True, clearance=clr
+        )
         return not scan.blocked and bool(np.isinf(free[0]))
 
 

@@ -13,11 +13,14 @@ from dharma_perception.core.coverage import Coverage, Rays
 from dharma_perception.core.filtering import (
     NO_TILT,
     Obstacles,
+    band_mask,
+    band_points,
     in_band,
-    obstacle_points,
-    self_mask,
+    robot_mask,
 )
+from dharma_perception.core.floor import Floor
 from dharma_perception.core.memory import NearField
+from dharma_perception.core.noise import in_ghosts
 from dharma_utils.math import Pose2D, transform_points
 from dharma_utils.robot import RobotProfile
 
@@ -33,6 +36,11 @@ class Frame:
     odom_base: Pose2D | None = None
     rays: Rays | None = None  # of a 2D scan: the sectors they miss are BLOCKED; None: all around
     planar: bool = False  # True: a 2D scanner, every point in the sensor's z = 0 plane
+    floor_height: float | None = None  # base_link above the floor now (m); None: base_height
+
+    def floor(self, robot: RobotProfile) -> float:
+        """Return base_link's height above the floor: the reported one, else the profile's."""
+        return robot.base_height if self.floor_height is None else self.floor_height
 
 
 @dataclass(frozen=True)
@@ -45,31 +53,51 @@ class Filtered:
     view: NearField
     reason: str = ''  # why this cloud blocks the scans; empty: usable
     coverage: Coverage | None = None  # the azimuths a 2D scan sees; None: all around
+    contact: np.ndarray | None = None  # (N, 2) band returns in the height band (level frame)
+    off_body: np.ndarray | None = None  # (N, 3) base_link points off the robot (head liveness)
+    floor: Floor | None = None  # the floor fitted near the robot (None: filter.floor_fit off)
 
 
 def filter_cloud(config: PerceptionConfig, robot: RobotProfile, frame: Frame) -> Filtered:
     """Return the obstacle points of one cloud, or the reason it blocks the scans."""
     view = NearField.of_mount(
-        frame.sensor_to_base, robot.base_height, math.radians(config.memory.lower_fov_deg)
+        frame.sensor_to_base, frame.floor(robot), math.radians(config.memory.lower_fov_deg)
     )
     unusable = Filtered(Obstacles.empty(), frame.stamp, frame.odom_base, view)
     xyz = np.asarray(frame.xyz, dtype=float).reshape(-1, 3)
-    base = transform_points(frame.sensor_to_base, xyz)
-    on_robot = self_mask(base, robot.footprint, config.filter.self_margin)
+    mount = np.asarray(frame.sensor_to_base, dtype=float)
+    # a cloud in base_link already (the S10's merged cloud): no transform of 98k points
+    base = xyz if np.array_equal(mount, np.eye(4)) else transform_points(mount, xyz)
+    on_robot = robot_mask(base, robot, config.filter)
+    if config.noise.ghosts:  # a sensor's fixed ghost: no obstacle, like the body
+        on_robot |= in_ghosts(base, config.noise.ghosts)
     if frame.planar:
         return _filter_scan(config, robot, frame, base, on_robot, unusable)
     b = config.blind
-    blind = check_blind(xyz[~on_robot], b.min_points, b.regions, b.min_region_points)
+    off_robot = ~on_robot
+    blind = check_blind(xyz, b.min_points, b.regions, b.min_region_points, off_robot)
     if blind.blind:
         return replace(unusable, reason=f'LiDAR blind: {blind.reason}')
-    if config.filter.level_source == 'tf' and frame.tilt is None:
+    if config.filter.leveled and frame.tilt is None:
         return replace(unusable, reason=NO_TILT)
-    # on_robot is self_mask of the same footprint and margin: obstacle_points need not run it
-    off = base[~on_robot]
-    obstacles = obstacle_points(
-        off, robot.footprint, robot.base_height, config.filter, frame.tilt, masked=True
+    off = base[off_robot]  # on_robot: the self filter with the same footprint and bands
+    xy, height, keep, floor = band_points(off, frame.floor(robot), config.filter, frame.tilt)
+    obstacles = Obstacles(xy[keep], height[keep])
+    if not config.visibility.enabled:
+        return Filtered(obstacles, frame.stamp, frame.odom_base, view, floor=floor)
+    contact = _contact(config, robot, frame, base[on_robot], floor)
+    return Filtered(
+        obstacles, frame.stamp, frame.odom_base, view, contact=contact, off_body=off, floor=floor
     )
-    return Filtered(obstacles, frame.stamp, frame.odom_base, view)
+
+
+def _contact(config: PerceptionConfig, robot: RobotProfile, frame: Frame, on, floor):
+    """Return the level xy of the band returns in the height band (possibly in contact)."""
+    if not config.visibility.band_contact:
+        return np.empty((0, 2))
+    band = on[band_mask(on, robot, config.filter.body_margin)]
+    xy, _, keep, _ = band_points(band, frame.floor(robot), config.filter, frame.tilt, floor)
+    return xy[keep]
 
 
 def _filter_scan(
@@ -86,15 +114,15 @@ def _filter_scan(
         return replace(unusable, reason='LiDAR blind: a scan without rays')
     if not rays.reach > 0.0:  # NaN, 0 or negative: the scanner reports no range it can measure
         return replace(unusable, reason=f'LiDAR blind: range_max {rays.reach} is not positive')
-    if config.filter.level_source == 'tf' and frame.tilt is None:
+    if config.filter.leveled and frame.tilt is None:
         return replace(unusable, reason=NO_TILT)
     tilt = np.eye(3) if frame.tilt is None else np.asarray(frame.tilt, dtype=float)
-    height = float((tilt @ frame.sensor_to_base[:3, 3])[2]) + robot.base_height
+    height = float((tilt @ frame.sensor_to_base[:3, 3])[2]) + frame.floor(robot)
     outside = _plane_outside(config, height)
     if outside:
         return replace(unusable, reason=f'LiDAR blind: {outside}')
     off = ~on_robot
-    xy, heights, keep = in_band(base[off], robot.base_height, config.filter, frame.tilt)
+    xy, heights, keep = in_band(base[off], frame.floor(robot), config.filter, frame.tilt)
     lost = np.zeros(len(rays.angles), dtype=bool)
     hits = np.flatnonzero(rays.hit)
     lost[hits[on_robot]] = True  # a return on the body: the space behind it is not seen
@@ -107,7 +135,7 @@ def _filter_scan(
         reason = f'{evidence} rays with a range in the height band (min {least})'
         return replace(unusable, reason=f'LiDAR blind: {reason}')
     obstacles = Obstacles(xy[keep], heights[keep])
-    coverage = Coverage(rays, frame.sensor_to_base, robot.footprint, config.filter.self_margin)
+    coverage = Coverage(rays, frame.sensor_to_base, config.filter.body(robot.footprint), 0.0)
     return Filtered(obstacles, frame.stamp, frame.odom_base, unusable.view, '', coverage)
 
 

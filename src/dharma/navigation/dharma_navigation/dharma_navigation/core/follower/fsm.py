@@ -12,8 +12,11 @@ from dharma_navigation.core.follower.backtrack import Backtrack, BacktrackSteps
 from dharma_navigation.core.follower.command import CommandShaper
 from dharma_navigation.core.follower.detour import Detour, DetourSteps
 from dharma_navigation.core.follower.guard import MotionGuard
+from dharma_navigation.core.follower.make_room import MakeRoom, MakeRoomSteps
 from dharma_navigation.core.follower.pause import PauseReasons
 from dharma_navigation.core.follower.phases import Phases
+from dharma_navigation.core.follower.retreat import RetreatSteps
+from dharma_navigation.core.follower.retreat_plan import Retreat
 from dharma_navigation.core.follower.reverse import Reverse, ReverseSteps
 from dharma_navigation.core.follower.settings import Settings
 from dharma_navigation.core.follower.state import (
@@ -36,7 +39,9 @@ from dharma_utils.robot import RobotProfile
 S = FollowerState
 
 
-class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, Settings):
+class Follower(
+    Phases, ReverseSteps, DetourSteps, BacktrackSteps, MakeRoomSteps, RetreatSteps, Settings
+):
     """Follow a route: join it, follow it, stop at its stop points, reach its end."""
 
     def __init__(
@@ -52,18 +57,21 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, Settings):
         self.mode_configs = dict(mode_configs or {})  # mode name -> its Config (default: none)
         self.pauses = PauseReasons()
         self.supervisor = Supervisor(config)
-        self.shaper = CommandShaper(robot, config.speed.smoothing)
-        self.guard = MotionGuard(robot, config.safety, config.blind.turn_margin_m)
+        self.shaper = CommandShaper(robot, config.speed.smoothing, config.speed.cruise)
+        self.guard = MotionGuard(
+            robot, config.safety, config.blind.turn_margin_m, config.known_free
+        )
         self.approach = FinalApproach(config.approach, robot.can_strafe)
         self.inspection = Inspection()
         self.tracker: Tracker | None = None
         self.stops: StopPoints | None = None
         self.state = self.phase = S.INACTIVE
         self.target, self.goal, self.timer, self.lap = 0, False, 0.0, 0
-        self.zero_pending = False
         self.forward_held = False  # this tick: an emergency holds the forward motion only
         self.reverse, self.detour, self.block_note = Reverse(), Detour(), ''
-        self.backtrack = Backtrack()
+        self.backtrack, self.make_room, self.turn_wanted = Backtrack(), MakeRoom(), None
+        self.heading_error, self.zero_pending = None, False  # the tracker's heading error
+        self.retreat = Retreat()  # backing away from an EMERGENCY (retreat.*)
         self.message = 'no route: call navigation/set_path or navigation/load_path'
         self.events, self.debug, self.inspect = [], {}, None
 
@@ -108,6 +116,8 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, Settings):
         self.inspection.cancel()
         self.reverse.end()
         self.backtrack.reset()
+        self.make_room.reset()
+        self.retreat.reset()
         self._finish(S.INACTIVE, message)
         self.zero_pending = False
         return self.shaper.stop()
@@ -149,6 +159,8 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, Settings):
     def tick(self, inputs: Inputs) -> Decision:
         """Run one control tick."""
         self.debug, self.inspect, self.forward_held = {}, None, False
+        self.turn_wanted = self.heading_error = None
+        inputs = inputs.static_rule(self.config.safety.static_enabled)
         if not self.active:
             command = self.shaper.stop() if self.zero_pending else None
             self.zero_pending = False
@@ -160,16 +172,20 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, Settings):
         problem = check.problem or self.supervisor.scan(inputs)
         if problem is None:
             self._watch_stuck(inputs, check.pose)
-        # avoidance holds neither a standing (dwelling) nor a backing-up robot
-        backing = self.reverse.active or self.backtrack.active
+        ups = (self.reverse, self.backtrack, self.make_room, self.retreat)  # backing up
+        backing = any(up.active for up in ups)  # avoidance holds neither it nor a dwelling robot
         if problem is None and self.phase is not S.DWELLING and not backing:
             required = self.tracker.needs_avoidance
             problem = self.supervisor.avoidance(inputs, required)
             if problem is Problem.EMERGENCY and self._slides_on_emergency():
                 problem, self.forward_held = None, True
+            elif problem is Problem.EMERGENCY and self._room_on_emergency(inputs, check.pose):
+                problem = None  # backing up to make room for the turn it was making
+        if self._retreat_on_emergency(problem, inputs, check.pose):
+            problem = None  # backing away from what holds it (retreat.*, after make room)
         if problem is not None:
             counts = problem in (Problem.EMERGENCY, Problem.SCAN_BLIND)
-            message = f'{problem.name}: {problem.value}'
+            message = f'{problem.name}: {problem.value}{self.retreat.note}'
             return self._hold(None, message, counts, inputs.dt, check.pose)
         return self._move(inputs, check.pose)
 
@@ -180,18 +196,27 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, Settings):
             S.JOINING: self._joining,
             S.DWELLING: self._dwelling,
         }[self.phase]
+        making_room = self.make_room.active or self.retreat.active  # neither turns nor smooths
+        if making_room:
+            step = self._retreating if self.retreat.active else self._making_room
         target, message = step(inputs, pose)
         if not self.active:
             self.zero_pending = False
             return self._decision(self.shaper.stop(), self.phase, message, pose)
-        guarded = self._guard(target or Command(), inputs, pose)
+        target = self._pivot(target or Command())
+        guarded = self._guard(target, inputs, pose)
         if self.forward_held:
             guarded = self._hold_forward(guarded.command, inputs)
             message = (
                 f'{Problem.EMERGENCY.name}: {Problem.EMERGENCY.value}, forward held | {message}'
             )
-        smooth = self.phase is S.FOLLOWING
-        command = self.shaper.shape(guarded.command, inputs.dt, smooth)
+        if not making_room and self._watch_turn(target, guarded, inputs, pose):
+            return self._decision(self.shaper.stop(), self.phase, self._room_message(), pose)
+        smooth = self.phase is S.FOLLOWING and not making_room
+        if self.retreat.active:  # cut along its own direction: no ramp per axis bends it
+            command = self._retreat_shape(target, guarded.command)
+        else:
+            command = self.shaper.shape(guarded.command, inputs.dt, smooth)
         if guarded.stalled:
             message = f'{message} | waiting for an obstacle {guarded.clearance:.2f} m ahead'
         counts = self.phase is not S.DWELLING
@@ -202,23 +227,6 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, Settings):
             self.block_note = ''
         self.debug['pose'] = pose
         return self._decision(command, S.BLOCKED if blocked else self.phase, message, pose)
-
-    def _guard(self, target: Command, inputs: Inputs, pose: Pose2D):
-        """Guard the target; a held command still slides toward its offset, or goes on parallel."""
-        scan = inputs.scan
-        guarded = self.guard.scan_limit(target, scan)
-        if not guarded.stalled or self.phase is not S.FOLLOWING or self.detour.active:
-            return guarded
-        tracker = self.tracker
-        for held in (
-            tracker.held_slide(pose, inputs.dt, scan),
-            tracker.held_parallel(pose, target),
-        ):
-            if held is not None:
-                moving = self.guard.scan_limit(held, scan)
-                if not moving.stalled:
-                    return moving
-        return guarded
 
     def _hold(self, state, message: str, counts: bool, dt: float = 0.0, pose=None) -> Decision:
         """Publish zero this tick; held by a problem the standing time counts (BLOCKED)."""
@@ -268,7 +276,9 @@ class Follower(Phases, ReverseSteps, DetourSteps, BacktrackSteps, Settings):
         self.reverse.end()
         self.detour.end()
         self.backtrack.reset()
+        self.make_room.reset()
         self.tracker.restart(s)
+        self._retreat_anew()  # its attempts stay where they were made (a replan)
         self.stops.reset(s)
         self.inspection.cancel()
         self.supervisor.reset()

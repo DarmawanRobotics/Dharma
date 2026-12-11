@@ -30,3 +30,10 @@ def tuning_file(sim: bool) -> tuple:
         for name, value in params.flat(section['ros__parameters']).items()
     ]
     return path, found
+
+
+def margins(tuning: str, files: list, robot_params: str, sim: bool) -> list[str]:
+    """Return the margins that do not hold with the tuning file the app wrote (none: [])."""
+    from dharma_bringup import check  # the console entries load only with a tuning file
+
+    return check.margin_problems(files, robot=robot_params) if tuning and not sim else []

@@ -201,6 +201,8 @@ def declare_parameter(node, name: str, default, descriptor: ParameterDescriptor,
     """Declare a parameter and return its value; an empty array default needs array_type."""
     if default is None or (array_type is not None and len(default) == 0):
         default = array_type if (TYPED_PARAMETERS and array_type is not None) else None
+        if default is not None:  # rclpy refuses a given type with dynamic typing (empty floats)
+            descriptor.dynamic_typing = False
     elif isinstance(default, tuple):
         default = list(default)
     param = node.declare_parameter(name, default, descriptor)

@@ -10,6 +10,7 @@ Choices = Union[tuple, Callable[[], Iterable], None]
 
 SPEC_KEY = 'dharma_spec'
 NESTED_KEY = 'dharma_nested'
+DERIVED_KEY = 'dharma_derived'
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,13 @@ def param(
 def nested(cls: type):
     """Declare a nested configuration section (parameters prefixed with the field name)."""
     return field(default_factory=cls, metadata={NESTED_KEY: True})
+
+
+def derived(default: Any):
+    """Declare a field no parameter sets: code fills it from other fields (no entry, no docs)."""
+    if isinstance(default, list):
+        default = tuple(default)
+    return field(default=default, metadata={DERIVED_KEY: True})
 
 
 def _choice(value: Any) -> str:

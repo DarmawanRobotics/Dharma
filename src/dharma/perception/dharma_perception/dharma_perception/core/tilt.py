@@ -1,4 +1,4 @@
-"""Roll and pitch of the base for leveling: odom -> base TF first, else the robot's IMU (pure)."""
+"""Roll and pitch of the base for leveling: odom -> base TF and the robot's IMU (pure)."""
 
 from __future__ import annotations
 
@@ -34,8 +34,8 @@ class Level:
 
     tilt: np.ndarray | None
     pose: Pose2D | None = None
-    source: str = ''  # 'tf' or 'imu'; empty: no roll/pitch (BLOCKED with level_source tf)
-    reason: str = ''  # why the IMU gave none
+    source: str = ''  # 'tf' or 'imu'; empty: no roll/pitch (BLOCKED unless level_source none)
+    reason: str = ''  # why the IMU did not level (or nothing did)
 
 
 @dataclass(frozen=True)
@@ -153,9 +153,9 @@ def described_imu(robot: RobotProfile) -> str:
 
 def needs_pose(config: PerceptionConfig) -> str:
     """Return the obstacle memory that needs the odom pose of every cloud ('': none)."""
-    # A cloud leveled by the IMU has no odom pose: the memories would be cleared, and the near
+    # A cloud without odom -> base has no odom pose: the memories would be cleared, and the near
     # field below the lowest beam they cover would look free. Such a robot stays BLOCKED.
-    if config.memory.enabled:
+    if config.memory.enabled and not config.visibility.enabled:  # the grid works without a pose
         return 'memory.enabled'
     if config.depth.enabled and config.depth.memory_sec > 0.0:
         return 'depth.memory_sec'
@@ -163,11 +163,20 @@ def needs_pose(config: PerceptionConfig) -> str:
 
 
 class Leveler:
-    """Roll/pitch of each cloud: odom -> base when TF has it, else the IMU at the cloud's stamp."""
+    """Roll/pitch of each cloud: odom -> base or the IMU at the cloud's stamp, in either order."""
 
-    def __init__(self, max_age: float, imu: bool = True, size: int = IMU_HISTORY):
+    def __init__(
+        self,
+        max_age: float,
+        imu: bool = True,
+        size: int = IMU_HISTORY,
+        first: str = 'tf',
+        needs_pose: str = '',
+    ):
         self.max_age = max_age
         self.imu = imu  # False: TF only
+        self.imu_first = imu and first == 'imu'  # level_source imu: TF levels only without it
+        self.needs_pose = needs_pose  # the memory that needs each cloud's odom pose ('': none)
         self._samples: deque[ImuSample] = deque(maxlen=size)
         self._gravity = Gravity()
         self._lock = threading.Lock()  # add() runs on the IMU's own thread
@@ -191,10 +200,17 @@ class Leveler:
 
     def level(self, odom_base, stamp: float, r_base_imu=None) -> Level:
         """Return the leveling of a cloud from odom -> base (None: no TF) or the IMU mount."""
-        if odom_base is not None:
-            return Level(tilt_rotation(odom_base), Pose2D.from_matrix(odom_base), 'tf')
+        pose = None if odom_base is None else Pose2D.from_matrix(odom_base)
+        if odom_base is not None and not self.imu_first:
+            return Level(tilt_rotation(odom_base), pose, 'tf')
+        if pose is None and self.needs_pose:  # a cloud without it would clear the memory
+            return Level(None, None, '', f'{self.needs_pose}: the memory needs the odom pose')
         tilt, reason = self._imu(stamp, r_base_imu)
-        return Level(tilt, None, 'imu' if tilt is not None else '', reason)
+        if tilt is not None:  # the IMU's roll/pitch; x, y and yaw stay odom -> base's
+            return Level(tilt, pose, 'imu')
+        if odom_base is not None:  # level_source imu, no usable IMU sample: odom -> base levels
+            return Level(tilt_rotation(odom_base), pose, 'tf', reason)
+        return Level(None, None, '', reason)
 
     def _imu(self, stamp: float, r_base_imu) -> tuple[np.ndarray | None, str]:
         """Return the base roll/pitch of the IMU sample at stamp, or (None, why)."""

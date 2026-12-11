@@ -8,7 +8,7 @@ import typing
 from typing import Any
 
 from dharma_utils.config.hints import type_hints
-from dharma_utils.config.spec import NESTED_KEY, SPEC_KEY, Spec
+from dharma_utils.config.spec import DERIVED_KEY, NESTED_KEY, SPEC_KEY, Spec
 
 SCALARS = (bool, int, float, str)
 
@@ -48,6 +48,8 @@ def entries(cls: type, prefix: str = '') -> list[Entry]:
     hints = type_hints(cls)
     out = []
     for f in fields(cls):
+        if f.metadata.get(DERIVED_KEY):
+            continue  # set by the code from other fields, not a parameter
         name = f'{prefix}{f.name}'
         if f.metadata.get(NESTED_KEY) or is_dataclass(hints[f.name]):
             for e in entries(hints[f.name], f'{name}.'):
@@ -139,6 +141,8 @@ def _assemble(cls: type, flat: dict[tuple, Any], path: tuple = ()):
     hints = type_hints(cls)
     kwargs = {}
     for f in fields(cls):
+        if f.metadata.get(DERIVED_KEY):
+            continue  # its default; __post_init__ of an enclosing section may set it
         here = (*path, f.name)
         if f.metadata.get(NESTED_KEY) or is_dataclass(hints[f.name]):
             kwargs[f.name] = _assemble(hints[f.name], flat, here)

@@ -62,7 +62,7 @@ class ArcCheck:
         extension = min(margin / v, yaw_margin / w)
         u_stop = t_r + 0.5 * t_b
         u_end = u_stop + extension
-        p = self._nearby(points, (v + w * self.footprint.circumscribed_radius) * u_end)
+        p = self._nearby(points, (v + w * self.footprint.reach_radius) * u_end)
         if p.size == 0:
             return 1.0
         u_clear = self._clear_until(cmd, p, u_stop, u_end)
@@ -84,16 +84,7 @@ class ArcCheck:
         """Return scale, lowered by bisection until the scaled command itself fits."""
         # straight on, the gap of the slower command starts at an earlier heading than the one
         # checked above, so the closed form can leave that gap touching: check the result
-        if self.fits(cmd.scaled(scale), points, margin, yaw_margin):
-            return scale
-        low, high = 0.0, scale
-        for _ in range(SETTLE_STEPS):
-            middle = 0.5 * (low + high)
-            if self.fits(cmd.scaled(middle), points, margin, yaw_margin):
-                low = middle
-            else:
-                high = middle
-        return low
+        return settled(lambda c: self.fits(c, points, margin, yaw_margin), cmd, scale)
 
     def poses(self, cmd: Command, us: np.ndarray, u_stop: float) -> np.ndarray:
         """Return (K, 3) checked poses: the arc, beyond u_stop straight on when straight."""
@@ -110,7 +101,7 @@ class ArcCheck:
 
     def _clear_until(self, cmd: Command, points: np.ndarray, u_stop: float, u_end: float) -> float:
         """Return the arc parameter of the last clear pose before the first contact."""
-        reach = (cmd.speed + abs(cmd.wz) * self.footprint.circumscribed_radius) * u_end
+        reach = (cmd.speed + abs(cmd.wz) * self.footprint.reach_radius) * u_end
         count = int(min(self.max_poses, max(4, math.ceil(reach / self.step_m))))
         us = np.linspace(u_end / count, u_end, count)
         poses = self.poses(cmd, us, u_stop)
@@ -121,24 +112,53 @@ class ArcCheck:
         return float(us[first - 1]) if first > 0 else 0.0
 
     def _hits(self, points: np.ndarray, poses: np.ndarray) -> np.ndarray:
-        """Return a (K,) mask of the poses at which an obstacle is touched."""
-        fp, wide = self.footprint, self.footprint.half_width + self.lateral_margin
-        origin = np.zeros((1, 3))
-        beside = box_distances(fp, wide, points, origin)[0] <= 0.0
-        hits = np.zeros(len(poses), dtype=bool)
-        far = points[~beside]
-        if far.size:
-            hits |= np.any(box_distances(fp, wide, far, poses) <= 0.0, axis=1)
-        near = points[beside]
-        if near.size:
-            start = box_distances(fp, fp.half_width, near, origin)[0]
-            allowed = np.minimum(start, self.allowance_m) - 1e-3
-            hits |= np.any(box_distances(fp, fp.half_width, near, poses) < allowed, axis=1)
+        """Return a (K,) mask of the poses at which the body or one of its parts touches."""
+        fp = self.footprint
+        hits = _box_hits(fp, self.lateral_margin, self.allowance_m, points, poses)
+        c, s = np.cos(poses[:, 2]), np.sin(poses[:, 2])
+        for centre, box in fp.boxes():  # a part (sensor guard): its own box at every pose
+            at = poses.copy()
+            at[:, 0] += c * centre[0] - s * centre[1]
+            at[:, 1] += s * centre[0] + c * centre[1]
+            start = np.array([[centre[0], centre[1], 0.0]])
+            hits |= _box_hits(box, self.lateral_margin, self.allowance_m, points, at, start)
         return hits
 
     def _nearby(self, points: np.ndarray, reach: float) -> np.ndarray:
         p = np.asarray(points, dtype=float).reshape(-1, 2)
         if p.size == 0:
             return p
-        radius = self.footprint.circumscribed_radius + self.lateral_margin + reach
+        radius = self.footprint.reach_radius + self.lateral_margin + reach
         return p[np.hypot(p[:, 0], p[:, 1]) <= radius]
+
+
+def settled(fits, cmd: Command, scale: float) -> float:
+    """Return scale, lowered by bisection until fits(cmd scaled by it) (1/64 of it; 0: none)."""
+    if fits(cmd.scaled(scale)):
+        return scale
+    low, high = 0.0, scale
+    for _ in range(SETTLE_STEPS):
+        middle = 0.5 * (low + high)
+        if fits(cmd.scaled(middle)):
+            low = middle
+        else:
+            high = middle
+    return low
+
+
+def _box_hits(box: Footprint, lateral_margin, allowance, points, poses, start=None) -> np.ndarray:
+    """Return a (K,) mask of the poses at which one box (at start now) touches a point."""
+    # a point already inside the lateral band at the start may come allowance closer, no closer
+    wide = box.half_width + lateral_margin
+    start = np.zeros((1, 3)) if start is None else start
+    beside = box_distances(box, wide, points, start)[0] <= 0.0
+    hits = np.zeros(len(poses), dtype=bool)
+    far = points[~beside]
+    if far.size:
+        hits |= np.any(box_distances(box, wide, far, poses) <= 0.0, axis=1)
+    near = points[beside]
+    if near.size:
+        first = box_distances(box, box.half_width, near, start)[0]
+        allowed = np.minimum(first, allowance) - 1e-3
+        hits |= np.any(box_distances(box, box.half_width, near, poses) < allowed, axis=1)
+    return hits

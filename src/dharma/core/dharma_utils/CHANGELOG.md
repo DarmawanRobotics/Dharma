@@ -7,6 +7,56 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- `robot.limits.turn_forward_left`, `turn_forward_right`, `turn_lateral_left`,
+  `turn_lateral_right` (m/s) and `turn_settle_time` (s), 0 by default, and
+  `Limits.turn_creep(direction)`: the creep of a body turning in place. The shorter docs of
+  `turn_drift` and `turn_front_clearance` say the same. `rotation_room(..., centres, ahead)`
+  turns the body and its parts about each centre and keeps the least room, grown `ahead`. New
+  `dharma_utils.safety.turn`: `turn_creep(limits, direction, rate)` gives centres sampled from
+  `base_link` to the full one, the creep over `max(|rate|, MIN_TURN_RATE)` (a turn that creeps
+  less sweeps other space: one centre let a simulated turn 0.23 m into a leg), and the creep
+  after the turn (`turn_settle_time`); `turn_room(...)` applies the profile (drift, front gap,
+  creep); `turn_rate(...)` is the turn-rate cut of the guard and the mux: a creeping body needs
+  room at `MIN_TURN_RATE` (else 0) and a cut is checked again at its own rate until it holds;
+  `turn_fits(...)` plans a turn at `MIN_TURN_RATE` with the room to stop from it;
+  `backup_for_turn(...)` is the shortest straight back-up after which a turn fits (obstacles
+  with the yaw margin, unseen space, the free distance behind), inf when none. Without creep the
+  turn room is exactly what it was. The known-free turn check sweeps the centres too, at the
+  rate it caps to (`turn_drift_rate` included, never below `MIN_TURN_RATE` for a creeping body).
+- `robot.limits.turn_creep_fast_rate` (rad/s, 0: off) and `turn_creep_fast_scale` (1): a
+  rate-aware creep for a body that creeps while it turns in place. The forward creep falls
+  linearly from `turn_forward_*` at `MIN_TURN_RATE` to `turn_creep_fast_scale` of it at the fast
+  rate and is held above, so a turn turns about its own, smaller circle (`creep_scale`,
+  `rate_aware`). In place of the room at `MIN_TURN_RATE` every creeping turn needed, the slow
+  rates it passes through are swept: the ramp-up and the braking (`w / max_yaw_accel` each way)
+  creep at up to the full creep, the ramp-up from `base_link` or moved first (`turn_creep` rows
+  of `sweep.CREEP_COLUMNS`: centre, start, aside, which `rotation_room` reads), the braking ahead
+  (`vx w / max_yaw_accel`) and aside (`vy w / 2 max_yaw_accel`), and the settling creep goes on
+  at the turn's own forward creep. `turn_rate` and the known-free turn check a turn at its own
+  rate and a cut at the rate it is cut to (`own_rate`, `fastest_rate`); `creep_reach` covers
+  every rate; planned turns (`turn_fits`, `backup_for_turn`, `turn_reserve`) stay at
+  `MIN_TURN_RATE`. A simulated ramped turn creeping up to the model (none to all of it during
+  the ramp-up) enters what it allows by 6 mm at most. Off, every number is what it was. On the
+  S10 (1.0 rad/s, scale 0.6, `max_yaw_accel` 1.6) a pivot at 1.0 rad/s needs a clear ring of
+  0.72 m left / 0.76 m right (creep alone), 0.71 / 0.75 m before; at 0.3 rad/s 0.74 / 0.78 m.
+- `known_free.turn_unseen_cap` (`KnownFreeConfig`, false): a turn whose sweep enters unseen
+  space is capped, not refused, at the rate whose fastest swept point (`reach_radius` times the
+  rate plus the creep at that rate) moves at `unseen_speed` (`safety.unseen_turn_rate`), the
+  translation's ISO 3691-4 cap for turns; `turn_drift_rate` at most and never above the turn
+  asked for. S10, 0.3 m/s: 0.38 rad/s left, 0.32 right.
+- `robot.body.boxes` (`RobotProfile.body`, `robot.Body`): rigid parts beyond the footprint box
+  (a LiDAR guard, a bumper, actuators), six values per part, x and y in base_link, z above the
+  floor; empty by default. `Body.contains(xyz, base_height, margin)`, `Body.parts()`.
+  dharma_perception masks them in the self filter and treats them as occluders;
+  `RobotProfile.reach` is the footprint grown to hold every part, the collision box for the
+  protective field and the guard. `Footprint.grown(front, rear, side)` and
+  `Footprint.enclosing(body)`. The motion checks keep every part clear too: `RobotProfile` hands
+  its footprint the parts in xy (`Footprint.parts`, four values per part, not a parameter;
+  `Body.xy()`), which `Footprint.boxes()`, `Footprint.reach_radius` and the `safety` sweeps,
+  turns and known-free rule read.
+- `config.derived(default)`: a configuration field no parameter sets (no entry, no docs); the
+  code fills it from other fields.
+
 - `io.SiteTag.name`: the operator's label, an optional `name` in `tags.json` (1-48 characters,
   no line break, no space at the ends); `label` is the name, else the frame. Read and written
   with the declarations; a bad name is a problem of the file.
@@ -57,6 +107,8 @@ versions follow [SemVer](https://semver.org).
 
 ### Changed
 
+- `robot.Limits` lives in `robot/limits.py` (with `fixed`), `robot/profile.py` had outgrown
+  300 lines; `dharma_utils.robot` and `robot.profile` still export both.
 - `TfPublisher.send` (`tf_out.send`) returns the `TransformStamped` it broadcast.
 - `DharmaNode.create_publisher` gives a publisher no QoS event handlers unless `event_callbacks`
   is given (`compat.no_publisher_event_handlers()`, new): rclpy added two to every publisher on
@@ -83,7 +135,18 @@ versions follow [SemVer](https://semver.org).
   times the rest of dharma_perception's `perception/cloud_preview`; dharma_sim's cloud is
   cheaper too. Jazzy checks only with `ROS_PYTHON_CHECK_FIELDS=1`.
 
+- `Body.contains` tests part by part only the points inside the box around every part (98k
+  points of the S10's cloud: 0.2 instead of 0.7 ms on a PC); the result is the same.
+
 ### Fixed
+
+- The known-free turn check kept `known_free.turn_margin` from the footprint box only
+  (`UnseenSpace.beyond`): unseen space 3 cm beside a part (an S10 LiDAR guard) counted, and a
+  pivot was capped at about 3 degrees for any margin below 0.12 m. `safety.beyond_body` moves
+  each ray's nearest point on until it is the margin beyond the parts too (the follower's room
+  check uses it as well); without parts nothing changes.
+- `ros.compat.declare_parameter`: an empty float array default (such as `robot.body.boxes`)
+  is declared with its type and without dynamic typing, which rclpy refuses together.
 
 - `io.valid_name` took a name that ends in a newline (`'lobby\n'`) for valid: `NAME_RE` ended in
   `$`, which also matches before a final `\n`; it ends in `\Z` now, so a site, route or file

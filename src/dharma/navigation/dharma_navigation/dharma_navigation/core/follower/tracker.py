@@ -19,6 +19,7 @@ from dharma_navigation.core.path.route import Route
 from dharma_navigation.core.shift.path_shift import HOLD_SPEED, PathShift, ShiftOutput
 from dharma_utils.math import Pose2D
 from dharma_utils.robot import RobotProfile
+from dharma_utils.safety import separation_speed
 
 
 @dataclass(frozen=True)
@@ -29,6 +30,7 @@ class TrackOut:
     speed: float
     shift: ShiftOutput | None = None
     debug: dict = field(default_factory=dict)
+    heading_error: float | None = None  # rad the controller's turn heads for (None: unknown)
 
 
 class SpeedRegulator:
@@ -84,7 +86,7 @@ class Tracker:
         self.controller = controller
         self.progress = RouteProgress(route)
         self.profile = speed_profile(route, profile_limits(config, robot))
-        self.shift = PathShift(route, robot, config.path_shift)
+        self.shift = PathShift(route, robot, config.path_shift, config.safety.static_enabled)
         self.regulator = SpeedRegulator(config.regulator)
         self.corner = CornerTurn(config.approach)  # used with directions without data only
         self.mode = AVOIDANCE_MODES.create(config.avoidance_mode, robot, mode_config)
@@ -166,13 +168,17 @@ class Tracker:
         shift = None
         if self.shifting:
             # at a corner held on the route (seen_only) the unseen points beside the body would
-            # narrow the lane for nothing; elsewhere they keep it from offsets the guard refuses
-            seen = scan.seen_obstacles if seen_only else scan.points
+            # narrow the lane for nothing; elsewhere they keep it from offsets the guard refuses.
+            # Obstacles known static (safety.static_enabled) keep path_shift.static_clearance
+            moving = scan.moving
+            seen = moving.seen_obstacles if seen_only else moving.points
             points = pose.apply(seen) if len(seen) else np.zeros((0, 2))
+            still = scan.static_points
+            static = pose.apply(still) if len(still) else None
             lateral = self.lateral(pose)
             held = last is not None and self.along(pose, last) < HOLD_SPEED
             shift = self.shift.update(
-                s, lateral, points, scan.blocked, now, dt, hold_route, forward, held, speed
+                s, lateral, points, scan.blocked, now, dt, hold_route, forward, held, speed, static
             )
             speed = min(speed, shift.speed_limit)
         if shift is not None and shift.slide:  # on along the route at the limited speed
@@ -182,24 +188,39 @@ class Tracker:
             command = self.controller.update(request)
         else:
             command = self.mode.command(self.controller, request, avoidance)
+            command = self.keep_known(pose, command, scan)
         if self.config.regulator.enabled and not self.controller.strafes:
             command = command.scaled(self.regulator.scale(command.wz, dt))
         if not math.isfinite(speed):
             speed = 0.0
-        return TrackOut(command, speed, shift, dict(self.controller.debug))
+        return TrackOut(command, speed, shift, dict(self.controller.debug), self.heading_error)
+
+    @property
+    def heading_error(self) -> float | None:
+        """The heading error (rad) the controller's last command turns toward (None: unknown)."""
+        return getattr(self.controller, 'heading_error', None)
 
     def request(self, s: float, pose: Pose2D, speed: float, dt: float, scan: ScanInput):
         """Return the controller's request: the scan points and those without data."""
         unseen = scan.unseen if scan.unseen is not None else np.zeros((0, 2))
         return TrackRequest(
-            self.route, s, pose, speed, dt, self.shift_offset, Bias(), scan.points, unseen
+            self.route,
+            s,
+            pose,
+            speed,
+            dt,
+            self.shift_offset,
+            Bias(),
+            scan.points,
+            unseen,
+            scan.unknown,
         )
 
     def _slide(self, pose, s: float, dt: float, shift: ShiftOutput, scan, along: float = 0.0):
         """Forward held or limited by path shift: slide toward the offset, keep the heading."""
         command = self.slide_command(pose, shift.slide, dt, scan, along)
         speed = math.hypot(command.vx, command.vy)
-        return TrackOut(command, speed, shift, dict(self.controller.debug))
+        return TrackOut(command, speed, shift, dict(self.controller.debug), self.heading_error)
 
     def slide_command(
         self, pose: Pose2D, slide: float, dt: float, scan: ScanInput, along: float = 0.0
@@ -213,7 +234,46 @@ class Tracker:
         along = min(along, max(0.0, self.along(pose, own)))
         yaw = self.route.segment_yaw[self.route.segment_at(s)] - pose.yaw
         c, n = math.cos(yaw), math.sin(yaw)
-        return Command(along * c - slide * n, along * n + slide * c, own.wz)
+        command = Command(along * c - slide * n, along * n + slide * c, own.wz)
+        if (
+            slide
+            and scan.unknown is not None
+            and not self._known(command, -n * slide, c * slide, scan)
+        ):
+            # never into space not known free: it waits, or turns to see it first
+            return Command(along * c, along * n, own.wz)
+        return command
+
+    def keep_known(self, pose: Pose2D, command: Command, scan: ScanInput) -> Command:
+        """Return command without its motion across the route into space not known free."""
+        # path shift's offset is driven to by the controller itself too (strafing toward it):
+        # off the route (or toward an offset) that sideways motion is gated like a slide
+        if not self.shifting or scan.unknown is None:
+            return command
+        lateral = self.lateral(pose)
+        offset = self.shift_offset
+        if offset == 0.0 and abs(lateral) <= self.config.path_shift.slide_tolerance:
+            return command  # on the route: tracking corrections only
+        yaw = self.route.segment_yaw[self.route.segment_at(self.progress.s)] - pose.yaw
+        c, n = math.cos(yaw), math.sin(yaw)
+        along = command.vx * c + command.vy * n
+        across = -command.vx * n + command.vy * c
+        if abs(across) <= 1e-3 or self._known(command, -n * across, c * across, scan):
+            return command
+        return Command(along * c, along * n, command.wz)
+
+    def _known(self, command: Command, vx: float, vy: float, scan: ScanInput) -> bool:
+        """Return True when the sideways part (vx, vy) and the whole command keep to known free."""
+        whole = command.speed <= 1e-6 or self.slides_known(command.vx, command.vy, scan)
+        return whole and self.slides_known(vx, vy, scan)
+
+    def slides_known(self, vx: float, vy: float, scan: ScanInput) -> bool:
+        """Return True when a slide (robot frame) stops short of unseen space (phantom person)."""
+        speed = math.hypot(vx, vy)
+        known, lim = self.config.known_free, self.robot.limits
+        room = scan.unknown.room(vx / speed, vy / speed) - known.margin
+        human = self.config.safety.human_speed
+        return separation_speed(room, lim.max_decel, lim.reaction_time, human) >= speed
 
     def held_slide(self, pose: Pose2D, dt: float, scan: ScanInput) -> Command | None:
         """Return the slide toward the committed offset for a command the guard held (or None)."""

@@ -11,7 +11,7 @@ from dharma_utils.config.schema import (
     entries,
     values_of,
 )
-from dharma_utils.config.spec import Spec, nested, param
+from dharma_utils.config.spec import Spec, derived, nested, param
 
 __all__ = [
     'ConfigError',
@@ -20,6 +20,7 @@ __all__ = [
     'build',
     'check',
     'coerce',
+    'derived',
     'dotted',
     'entries',
     'nested',

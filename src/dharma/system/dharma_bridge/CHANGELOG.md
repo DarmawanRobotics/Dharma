@@ -7,6 +7,29 @@ follow [SemVer](https://semver.org).
 
 ### Added
 
+- `features`: `retreat.after_sec` (0.5..5 s), how long the robot stands still in an emergency
+  before it backs away, set from the app and kept in the tuning file.
+
+- `features`: the app reads, sets or resets `make_room` (`enabled`, `pre_turn_distance`
+  0..0.3 m, `max_distance` 0.2..1 m) and `retreat` (`enabled`, `distance` 0.1..0.5 m,
+  `max_angle_deg` 0..75) of the path follower and the side camera's `enabled` (shadow mode
+  only; `"mode": "brake"` is refused), live, kept in `commands.tuning_file` like `field_size`.
+  Every answer carries every feature, `"available": false` for one whose node or parameters
+  are missing, and `saved` after a change or reset. `make_room` and `retreat` changes are
+  refused while a route runs (`not while the robot drives: stop first`). The welcome lists
+  `features` only while one of them is available (README, Features; the app's brief
+  `docs/briefs/s10-features.md`).
+- State `body_height` (m, 0.001) from `telemetry.body_height_topic` (`std_msgs/Float32`, the
+  S10's `/s10/height`) and `side_camera` `{state, fps: [left, right], obstacles, mode: "shadow"}`
+  from `side_camera.status_topic` (the side-camera node's JSON status; none for 3 s: `down`).
+  Like `tags`, not in every state: once a second, and at once when the height moves by more than
+  0.01 m or the side camera's `state` changes. Both topics empty by default: no field.
+- Layer `side_camera` from `side_camera.obstacles_topic` (PointCloud2 x, y, z, near in the base
+  frame): listed in the welcome's `layers` only with the topic, wanted by the stream selection's
+  `side_camera`, sent on its own stream `M_SC_NA_1` (type 8) as `{"layer": "side_camera", "points": [[x, y], ...],
+  "near": [...]}`, at most 200 points spread evenly, rounded to 0.01, at most 2 Hz; the state's
+  `layers.side_camera` says `off`, `ok` or `waiting` (README, Streams; the app's brief
+  `docs/briefs/s10-features.md`).
 - `record_tag {name, id, size, role?, replace?, family?}`,
   `edit_tag {name, to?, id?, size?, role?, family?}` and `delete_tag {name}`: the operator's
   tags of the active site, by name (README, Tags; the app's brief `docs/briefs/tag-record.md`).

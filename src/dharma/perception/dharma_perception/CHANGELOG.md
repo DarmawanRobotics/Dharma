@@ -7,6 +7,98 @@ follow [SemVer](https://semver.org).
 
 ### Added
 
+- Static and moving obstacles (`moving.*`, off by default: nothing published, nothing else
+  changes). New topic `perception/safety_moving` (`SectorScan`), one with every `safety_scan`
+  (published right after it, in the same callback), with its header (stamp, frame),
+  `angle_min`, `angle_increment`, `range_max` and number of ranges: per sector what
+  `safety_scan` reads without the obstacles known to be static (`safety.k`-th nearest of the
+  LiDAR points not static, remembered grid obstacles not static, the depth camera's); BLOCKED
+  or NaN sectors copied unchanged, so never nearer than `safety_scan`. On the visibility grid
+  (needs `visibility.enabled`) an obstacle is static once in place within `moving.tolerance`
+  (0.10 m) for `moving.static_after_sec` (1.5 s), or `moving.settle_sec` (3 s) when it
+  appeared where free space was seen within `moving.appear_window_sec` (2 s); a first point
+  where free space was just seen starts its surroundings over; nothing settles out of view;
+  beyond the grid, without an odom pose and after the grid is cleared everything is moving.
+  Consumers read a missing or stale `safety_moving` as everything moving (`safety_scan`).
+  About 0.8 ms per 98k-point cloud on a desktop core (owner 2026-12-10: pass what stands
+  still, even through a tight gap; be careful around what moves).
+- `visibility.body_band` (m, default 0: off): unseen space within that distance of the body
+  (the footprint grown by the self-filter bands, the `robot.body` parts grown by
+  `filter.body_margin`) is not reported in `perception/safety_unseen`: it reads known free.
+  Unseen space beyond it is reported as before, from the band's edge (exact, not the next
+  sample) and never nearer than without the band; band returns and remembered obstacles are
+  untouched. No LiDAR head of an S10 sees the floor beside its body (the strip |x| < 0.22 m is
+  outside both heads' fields, the masks close the low diagonals), so `safety_unseen` started at
+  the self-filter band all round and the known-free rule refused every turn in place, in REMOTE
+  and AUTO (bag of 2026-12-10). Measured there: ahead and behind the floor is seen again
+  0.04-0.14 m off the body, beside it and at the diagonals never; S10 `body_band: 0.12` (its
+  replayed turns in place pass the known-free rule from 0.09 m).
+- `side_camera.*` (`enabled` false by default, `topic` `/side_camera/obstacles`, `max_age` 0.6 s,
+  `max_distance` 0.3 m): lidar_sector_node subscribes the side cameras' obstacle cloud
+  (`PointCloud2`, base frame or a frame fixed to it) only when enabled, and merges the points of
+  the newest cloud within `max_distance` of the body (off the robot itself) into
+  `perception/safety_scan` while it is younger than `max_age`: per sector the nearer range,
+  BLOCKED sectors and LiDAR obstacles kept. Older or missing data adds nothing, with a WARN on
+  `diagnostics` (`lidar_sector: side camera`). The rule for the band: skip it unless a camera
+  sees something there. The merge is the pure `core.side_camera.merge_points()`. New
+  dependency: `diagnostic_msgs`.
+- `visibility.still_forget_sec` (default 0: off): an unseen obstacle is forgotten that long
+  after it was last seen even while the robot stands still. `memory_sec` counts moving time
+  only, so a stray or departed obstacle in the unseen slab beside or behind the body held a
+  turn in place for ever: the refused turn never moved the robot to age it (S10, 2026-12-10).
+
+- `filter.level_source: imu`: lidar_sector_node levels every cloud with the robot's IMU (the
+  sample at the cloud stamp, its orientation, the same checks as the IMU fallback) and takes
+  only the pose (x, y, yaw) from odom -> base; without a usable IMU sample within
+  `filter.tilt_max_age` odom -> base levels it (logged on change), without both BLOCKED. A
+  memory that needs the odom pose keeps the IMU here and BLOCKS a cloud without odom -> base.
+  `tf` stays the default and unchanged. On the S10 Pro FAST-LIO's attitude came up 4.2 degrees
+  off after a reboot under load (2026-12-10; the IMU within 0.02 degrees of gravity): the floor
+  0.54 m ahead rose into the near band and the robot stood in EMERGENCY.
+- `filter.floor_height_topic` (off by default): the floor of lidar_sector_node follows a reported
+  height of base_link above the floor (`std_msgs/Float32`, e.g. the S10 driver's `height`), for a
+  robot that stands at more than one height. Without a fresh height in `floor_height_min`-
+  `floor_height_max`: `robot.base_height` again, warned. The `robot.body` boxes stay at
+  `base_height`.
+- Visibility model of lidar_sector_node (`visibility.*`, off by default: no change for a robot
+  that does not enable it). The sensor heads behind the input topic (`visibility.heads`, TF
+  frames) share a field of view (elevation, azimuth, `range_min`, the beam origin
+  `optical_offset`), optionally a measured transmission mask per head (`visibility.masks`), and
+  the parts of `robot.body.boxes` occlude. A static table says which live heads see every
+  height of `visibility.heights` in each cell; a head with fewer than
+  `visibility.min_head_points` points in the part of its view no other head shares is dead and
+  sees nothing (overlapping fields are warned about at table build). New topic
+  `perception/safety_unseen` (`SectorScan`, same header, layout and QoS as `safety_scan`, same
+  callback): per sector the distance where space stops being known free, i.e. no live head
+  sees it now and none did within `visibility.seen_free_sec` (1 s). `range_max`: nothing
+  unseen; BLOCKED only when the input is invalid (blocked scans, a head TF missing), to be read
+  as all unseen. Returns in the self-filter band (`safety.k` of them in a sector) read unseen at
+  their range: possibly in contact (`visibility.band_contact`). The S10 Pro's slab beside the
+  body (|x| < 0.267 m), until now free in `safety_scan`, reads unseen from the body edge while
+  standing and stays known free while driving past it.
+- Visibility-aware obstacle memory (with `visibility.enabled`, instead of `memory.*`): an odom
+  grid (`visibility.grid_size`, `resolution`) records when each cell was last observed; an
+  obstacle cell keeps its height band and its point nearest the robot while no head sees it, is
+  cleared when a live head sees a height inside that band, and decays after
+  `visibility.memory_sec` of time while moving (0: no time limit) or `visibility.memory_distance`
+  of travel. Kept points join `safety_scan` and `sector_scan`. A BLOCKED cloud keeps the grid;
+  no odom pose, an odom jump, an older stamp or a gap longer than `memory_sec` clear it. It needs
+  no odom pose, so the IMU still levels the clouds; it needs the known-free rule of the motion
+  side (the robot check reports one without the other).
+- `visibility_mask` (`ros2 run dharma_perception visibility_mask`): a head's measured
+  transmission mask (elevation x azimuth, `.npz`) from clouds recorded while the robot stands
+  in open space (rosbag2 or `.npz`): a bin (2° by 2°) is open when it returns off the robot in
+  `--min-fraction` (0.2) of the clouds; closed patches smaller than `--min-region` (6 bins) are
+  sampling noise and opened. Procedure in the README (Visibility).
+- `filter.self_margin_side`, `filter.self_margin_rear` (negative, the default: `self_margin`):
+  a self-filter band per edge, so a wide band ahead no longer hides the sides. Points inside a
+  part of `robot.body.boxes`, grown by `filter.body_margin` (0.02 m), are the robot too (a
+  LiDAR guard masked without a wide band).
+- `filter.floor_fit` (false), `floor_fit_radius` (1.5 m), `floor_max_offset` (0.05 m),
+  `near_height_min` (0.10 m): heights above a floor plane fitted near the robot, with a lower
+  band bottom there (feet near the robot); the nominal floor when no fit is clear, with a
+  throttled warning naming why. The band returns of the visibility model use the same fit.
+
 - `perception/cloud_preview`: lidar_sector_node republishes every cloud it reads, thinned to
   `preview.max_points` (4000) points spread evenly over the scan, float32 x, y, z in the sensor
   frame with the cloud's frame and stamp (through float seconds: within a microsecond, the same
@@ -32,7 +124,18 @@ follow [SemVer](https://semver.org).
   real attitude: roll and pitch within 0.15 degrees of the accelerometer's gravity) the scans
   stay usable while FAST-LIO restarts or falls 0.5 s behind.
 
+- `visibility.hold_sec` and `visibility.clear_sec` (0 by default: cleared on the first free
+  observation, as before): an obstacle of the grid memory stays `hold_sec` after it was last
+  seen even where a head sees its cell free (a dark object, a missed ring, a skipped cloud), and
+  clears only once its cell is seen free for `clear_sec` without a break (seen occupied or
+  unseen starts over). A person who walks away clears within about the longer of the two.
+  Unseen cells keep `memory_sec` and `memory_distance`.
+
 ### Changed
+
+- `core/config.py` split: `DepthConfig` and `PreviewConfig` in `core/config_depth.py`,
+  `VisibilityConfig` in `core/config_visibility.py` (still importable from `core/config.py`);
+  `Floor` and `fit_floor` in `core/floor.py` (still importable from `core/depth.py`).
 
 - lidar_sector_node keeps up on a slow computer (S10 Pro, RK3588): it takes TF on a thread of its
   own (every scan was BLOCKED, "no roll/pitch of the base", once /tf fell behind the clouds), the
@@ -50,7 +153,49 @@ follow [SemVer](https://semver.org).
   x86 PC (Core Ultra 9 285K) the S10's cloud is read in 1.8 instead of 4.1 ms and a
   98,000-point cloud takes 18 instead of 22 ms in the pipeline (default parameters).
 
+- lidar_sector_node with the visibility model, the floor fit and the body boxes costs about what
+  it did without them (S10 Pro, RK3588: 85 % of its core and `safety_scan` at 5.6 to 6.2 Hz
+  since they came, 43 to 50 % and 10 Hz before). On an x86 PC the S10's cloud (91k points, S10
+  profile) takes 7.7 instead of 20.3 ms in the pipeline (4.4 before the visibility model); the
+  scans are the same bit for bit except through the floor fit. The grid takes the obstacle points
+  per cell (one radix sort and a reduction per cell, no `np.minimum.at` per point); the unseen
+  samples on the robot are left out once, what no live head sees is cached per set of live
+  heads, and only those within the grid's reach are looked up in it; the blind check counts its
+  quarters by the signs of x and y (no arctan2, no copy of the cloud); the front and safety scans
+  share one range and bearing per obstacle point; a cloud already in base_link is not
+  transformed; the band offsets above the fitted floor need no gathers.
+- The floor fit (`filter.floor_fit`, `depth.floor_fit`) fits every n-th of more than 8192
+  candidates, counted as all of them for its 100-point minimum: on the S10's clouds the plane
+  moves at most 2 mm within 1.5 m (floor noise 10 mm), and about 20 of 52,000 obstacle points a
+  cloud, at the band's bottom, come or go.
+
+- `visibility_mask` opens ring gaps (`--close-gaps-deg`, 2°: ISO 3691-4 test piece B, 70 mm,
+  at 2 m; 0: off): closed runs between open bins no longer than that along the elevation (a
+  dead or missing channel, a closed line across the azimuths) and, where a bin spans a quarter
+  of it or less, along the azimuth (near the head's axis). The lone-bin step did not catch
+  lines. On the S10's clouds: 14 and 30 bins of 2° (front, rear), the rear head's axis among
+  them, which read unseen 0.6 to 0.9 m behind the robot (170° to 180°); with 1° bins the dead
+  Airy channels (73°, 77°, 81°, 85°) read unseen 0.7 to 0.8 m at 0°, ±10° and 180°, now 3 to 4 m.
+  The shadows of the guards, the U bars and the hip actuators stay closed.
+
+- The grid memory forgot an obstacle the robot came up to as soon as its cell entered the
+  self-filter band (5 to 6 cm on the S10): the table counted a band
+  cell as observed while the filter drops what is there, so the obstacle left `safety_scan`
+  (trial 2026-12-10 02:04:58: a person in the front band, only `band_contact` capped the speed
+  at 0.3 m/s). A cell on the robot or in its band is no observation now and takes no obstacle:
+  the obstacle stays until its cell is seen off the band (or `memory_sec`, `memory_distance`),
+  and returns in the band (a guard leak, the legs) still never become obstacles.
+
 ### Fixed
+
+- `visibility.body_band` skips unseen space beside the body only, never ahead of the nose or
+  behind the tail: someone standing right at the nose is inside the front head's minimum range
+  and hides the space behind them, and the band read that space known free (an S10 walked into
+  a person standing at its nose).
+
+- `side_camera.*`: camera points join `perception/safety_moving` too, not only `safety_scan`. A
+  point the moving scan lacked read as a static obstacle, so the protective field passed it at
+  the static gaps and without the person allowance.
 
 - lidar_sector_node blocked every sector ("no roll/pitch of the base") for about half a second
   whenever FAST-LIO's pose came a little late, even standing still (S10 Pro, every minute or

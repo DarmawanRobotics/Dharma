@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 
 import numpy as np
@@ -14,6 +15,8 @@ from dharma_utils.robot import Footprint
 
 ALLOWANCE_M = 0.02  # a point already inside the lateral margin may come this close, no closer
 EPS = 1e-12
+TURN_STEPS = np.split(np.radians(np.arange(1.0, 181.0, 1.0)), 12)  # 15 deg each
+CREEP_COLUMNS = 5  # a rotation_room() centre of rate-aware creep: centre, start, aside
 
 
 def translation_clearance(
@@ -35,24 +38,90 @@ def translation_clearance(
     return float(candidates.min()) if candidates.size else math.inf
 
 
-def rotation_room(footprint: Footprint, points: np.ndarray, direction: float) -> float:
-    """Return the angle (rad) the footprint turns toward sign(direction) before a point."""
+def rotation_room(
+    footprint: Footprint,
+    points: np.ndarray,
+    direction: float,
+    drift: float = 0.0,
+    front: float = 0.0,
+    centres: np.ndarray | None = None,
+    ahead: float = 0.0,
+) -> float:
+    """Return the angle (rad) the footprint and its parts turn toward sign(direction) freely."""
+    # drift (m): a legged body wanders this far while it turns in place, so the turn is checked
+    # for the footprint (and its parts) grown by drift on every side; front (m): the gap kept
+    # ahead of the front edge all through the turn (the larger of it and drift there); centres
+    # ((k, 2) m, base_link): the body may turn about any of them (a creeping body, turn.py), the
+    # least room counts; ahead (m): it creeps on this far after the turn (grown ahead). Rows of
+    # CREEP_COLUMNS (rate-aware creep, turn.py) add to a centre where the body moves first,
+    # without turning (x, y; the centre with it: the yaw ramp-up), and how far it may go aside
+    # (m, + left; grown on that side: its sideways creep while the yaw brakes)
     p = np.asarray(points, dtype=float).reshape(-1, 2)
     if p.size == 0:
         return math.inf
-    r = np.hypot(p[:, 0], p[:, 1])
-    ring = p[(r > footprint.inscribed_radius) & (r <= footprint.circumscribed_radius)]
-    if np.any(footprint.contains(p)):
+    sign = 1.0 if direction >= 0.0 else -1.0
+    body = grown(footprint, max(drift, front) + ahead, drift, drift)
+    parts = [(c, grown(part, drift + ahead, drift, drift)) for c, part in footprint.boxes()]
+    if centres is not None:  # about every centre: base_link and the parts as seen from there
+        rows = np.asarray(centres, dtype=float)
+        wide = rows.ndim == 2 and rows.shape[1] == CREEP_COLUMNS
+        rows = rows if wide else rows.reshape(-1, 2)
+        room = math.inf
+        for row in rows:
+            pivot, q = row[:2], p - row[:2]
+            boxes = [(np.zeros(2), body), *parts]
+            if wide:  # moved first by row[2:4], grown aside by row[4] (+ left) on that side
+                q, half = q - row[2:4], 0.5 * row[4]
+                side = np.array([0.0, half])
+                boxes = [(c + side, grown(b, 0.0, 0.0, abs(half))) for c, b in boxes]
+            for c, box in boxes:
+                at = c - pivot
+                room = min(room, _turn_room(q, at, box, *_radii(at, box), sign, room))
+        return room
+    zero = np.zeros(2)
+    room = _turn_room(p, zero, body, body.inscribed_radius, body.circumscribed_radius, sign)
+    for centre, box in parts:
+        room = min(room, _turn_room(p, centre, box, *_radii(centre, box), sign))
+    return room
+
+
+def _radii(centre: np.ndarray, box: Footprint) -> tuple[float, float]:
+    """Return the nearest and farthest distance (m) of a box at centre from the origin."""
+    lo = centre - np.array([box.rear, box.half_width])
+    hi = centre + np.array([box.front, box.half_width])
+    inner = float(np.hypot(*np.clip(np.zeros(2), lo, hi)))
+    return inner, float(np.hypot(*np.maximum(np.abs(lo), np.abs(hi))))
+
+
+def _turn_room(p, centre: np.ndarray, box: Footprint, inner, outer, sign, limit=math.inf):
+    """Return the free turning angle (rad) of a box at centre for points in the ring it sweeps."""
+    # limit (rad): a room beyond it is not looked for (any value >= limit may come back)
+    if np.any(box.contains(p - centre)):
         return 0.0
+    r = np.hypot(p[:, 0], p[:, 1])
+    ring = p[(r >= inner) & (r <= outer + 1e-9)]
     if ring.size == 0:
         return math.inf
-    sign = 1.0 if direction >= 0.0 else -1.0
-    for step in np.radians(np.arange(1.0, 181.0, 1.0)):
-        c, s = math.cos(-sign * step), math.sin(-sign * step)
-        rotated = ring @ np.array([[c, s], [-s, c]])
-        if np.any(footprint.contains(rotated)):
-            return float(step - math.radians(1.0))
+    for steps in TURN_STEPS:  # 1 deg steps, a chunk of them at a time
+        if steps[0] - math.radians(1.0) >= limit:
+            return limit
+        c, s = np.cos(-sign * steps)[:, None], np.sin(-sign * steps)[:, None]
+        x, y = ring[None, :, 0], ring[None, :, 1]
+        turned = np.stack((x * c - y * s, x * s + y * c), axis=-1).reshape(-1, 2)
+        hits = box.contains(turned - centre).reshape(len(steps), -1).any(axis=1)
+        if hits.any():
+            return float(steps[int(np.argmax(hits))] - math.radians(1.0))
     return math.pi
+
+
+def grown(footprint: Footprint, front: float, rear: float, side: float) -> Footprint:
+    """Return the footprint grown by front, rear and side (m) on those edges."""
+    return replace(
+        footprint,
+        front=footprint.front + front,
+        rear=footprint.rear + rear,
+        half_width=footprint.half_width + side,
+    )
 
 
 def _extent(footprint: Footprint, ux: float, uy: float) -> tuple[float, float]:
@@ -136,10 +205,18 @@ def swept_clearance(
     lateral_margin: float = 0.0,
     allowance: float = ALLOWANCE_M,
 ) -> float:
-    """Return the free distance (m) of the footprint along the unit direction (ux, uy)."""
+    """Return the free distance (m) of the footprint and its parts along the unit (ux, uy)."""
     p = np.asarray(points, dtype=float).reshape(-1, 2)
     if p.size == 0:
         return math.inf
+    free = _swept(footprint, ux, uy, p, lateral_margin, allowance)
+    for centre, box in footprint.boxes():
+        free = min(free, _swept(box, ux, uy, p - centre, lateral_margin, allowance))
+    return free
+
+
+def _swept(footprint: Footprint, ux, uy, p: np.ndarray, lateral_margin, allowance) -> float:
+    """Return swept_clearance() of the rectangle alone."""
     start = box_distance(footprint, p)
     if np.any(start <= 0.0):
         return 0.0

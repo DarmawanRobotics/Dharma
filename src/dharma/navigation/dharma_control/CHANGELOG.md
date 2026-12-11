@@ -7,6 +7,62 @@ versions follow [SemVer](https://semver.org).
 
 ### Added
 
+- Position hold while turning in place (`field.pivot_hold.*`, off by default: nothing changes,
+  no TF is read). A legged body creeps while it turns in place (the Lynx S10: 0.05-0.10 m/s
+  forward, right turns drifting left), so a pivot walks a circle. With
+  `field.pivot_hold.enabled`, a turn in place in REMOTE and AUTO (`|vx|`, `|vy|` up to 0.02 m/s,
+  `|wz|` above 0.05 rad/s, after `pivot_min_rate`) translates back to where it began: the anchor
+  is the base position in the odom frame (TF `robot.frames.odom` <- `robot.frames.base`) of the
+  first pose stamped at or after the turn's first command; each command then carries
+  `gain` (1.0 1/s) times the displacement back, rotated into the base frame at the heading the
+  body has now, less `feedforward` (0.5) times the robot model's creep at its rate
+  (`robot.limits.turn_forward_*`, `turn_lateral_*`), capped at `max_speed` (0.15 m/s), the yaw
+  rate as sent. No correction while the pose is missing or older than `max_age_sec` (0.3 s);
+  beyond `max_offset` (0.3 m) the hold gives up until the turn ends (warned). Any other command,
+  a mode change and every zero of the mux (watchdog, e-stop, mode switch) end the turn. The
+  health scale, the protective field and the known-free rule check the held command like any
+  other; where the field cuts it, the plain turn goes out unless the held one still translates
+  and turns no slower, so the hold never slows or stops a turn the field allows. All changeable
+  while running; the TF listener runs only while the hold is on. Unit tests (the law on a
+  simulated S10 that creeps as measured, with late poses and a late robot: within 4 cm over 90
+  and 360 deg at 0.6 and 1.0 rad/s, 10-32 cm without; stale poses, the reset rules, the field
+  fallback, off unchanged) and node tests (parameters, TF in, REMOTE and AUTO). README, Position
+  hold while turning in place.
+- `field.pivot_min_rate` (rad/s, 0: off): in REMOTE a turn in place (`|vx|` and `|vy|` up to
+  0.02 m/s, `|wz|` above 0.05 rad/s) slower than it goes at it, at most `max_wz`, the sign kept.
+  A legged robot that walks on while it turns walks a circle at a slow turn (the Lynx S10: about
+  0.4 m radius at 0.3 rad/s, under 0.1 m at 1.0 rad/s), which the field refused in any real
+  space, and an operator's app sends slow turns only. The rate is raised after the envelope and
+  before the health scale, the protective field and the known-free rule, which check the faster
+  turn and may still slow or stop it. Never raised: AUTO, a command that translates, a turn up to
+  0.05 rad/s, a zero (re-arming, the e-stop) and the release ramp's output.
+- Static and moving obstacles (`field.static_enabled`, off by default: no change). With
+  `perception/safety_moving` (the safety scan without the obstacles perception knows to be
+  static, sent with every scan) a static obstacle gets no person allowance (`field.human_speed`)
+  and its own sizes, `field.static_margin` ahead and `field.static_lateral_margin` beside the
+  swept path (default -1: the moving sizes; at most them; changeable while running), floored by
+  `field.static_min_gap` (default -1: `field.min_gap`), in the translation and along the arc of a
+  curved command. Moving obstacles keep every rule; a turn in place keeps its room for both.
+  While a static obstacle is within `field.static_slow_distance` (0.5 m) of the body or a part,
+  the translation is capped at `field.static_slow_speed` (0.3 m/s): a person standing still may
+  move. A `safety_moving` that is missing, of another scan (stamp, frame, sectors, blocked
+  sectors), nearer than its scan or received past `field.scan_timeout_sec`: every obstacle is
+  moving, as before; `control_mux: static obstacles` on `diagnostics` (WARN while unused).
+  `control/field_view` adds `static`, booleans parallel to `points`, only with the feature on and
+  a fresh `safety_moving`; static points get their level from the static sizes. Lynx S10 Pro
+  limits, 0.06 m static sizes (its 0.05 m self-filter bands plus 1 cm): the robot may go on until
+  0.07 m before a static wall ahead of its guard in AUTO (0.35 m for a moving one), 0.06 m in
+  REMOTE (0.115 m), and a 0.3 m/s, 0.15 rad/s curve along static walls fits a 0.72 m aisle (0.80
+  m). README, Static and moving obstacles.
+- The field's turn check sweeps the sampled turn centres of a body that creeps while it turns
+  in place (`robot.limits.turn_forward_*`, `turn_lateral_*`, `turn_settle_time`; 0 by default:
+  unchanged) with `dharma_utils.safety.turn_rate`, as the follower's guard does: a turn the
+  guard lets go passes the field at that rate.
+- `known_free.turn_unseen_cap` (false): a turn whose sweep enters unseen space goes at the rate
+  whose fastest swept point moves at `known_free.unseen_speed` (`known_free.turn_drift_rate` at
+  most), not refused. With `robot.limits.turn_creep_fast_rate` the field's and the known-free
+  rule's turn checks take each rate's own creep (dharma_utils). The known-free turn margin is
+  kept from the body parts too (a fix in dharma_utils).
 - The protective field's sizes (`field.margin`, `field.remote_margin`, `field.lateral_margin`,
   `field.yaw_margin`) change while running, logged at WARN; the field view carries them as
   `settings`. The app's `field_size` keeps them in the robot's tuning file.
@@ -54,6 +110,13 @@ versions follow [SemVer](https://semver.org).
   (REMOTE at full speed through a blind scan).
 - control_mux_node reads `perception/safety_scan` with `SENSOR_LATEST` (a queue of one, was
   five): after a busy moment the field is checked against the newest scan, not an older one.
+
+### Fixed
+
+- `field.steer_straight`: a steering command whose translation the field stopped went on as an
+  unchecked turn in place (a 0.3 m/s, 0.15 rad/s command in a 0.54 m aisle of the Lynx S10 Pro
+  turned at 0.15 rad/s where a turn in place is refused). Its turn is now checked as a turn in
+  place; a steering command that still moves is checked along its arc only, as before.
 
 ## [0.4.0] - 2026-12-08
 

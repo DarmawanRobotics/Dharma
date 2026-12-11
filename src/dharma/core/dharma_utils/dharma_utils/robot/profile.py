@@ -8,7 +8,9 @@ import re
 
 import numpy as np
 
-from dharma_utils.config import entries, nested, param
+from dharma_utils.config import derived, entries, nested
+from dharma_utils.robot.body import Body
+from dharma_utils.robot.limits import Limits, fixed
 
 KINEMATICS = ('omni', 'diff')
 ODOMETRY_MODES = ('bridge', 'tf', 'topic')
@@ -31,11 +33,6 @@ MEASURED = (
 """Fields a node that moves the robot needs measured: their defaults are placeholders."""
 
 
-def fixed(default, **spec):
-    """Declare a profile field: read at start, read-only afterwards (one model in every node)."""
-    return param(default, live=False, **spec)
-
-
 @dataclass(frozen=True)
 class Footprint:
     """Rectangular footprint around base_link (x forward, y left)."""
@@ -43,6 +40,9 @@ class Footprint:
     front: float = fixed(0.40, min=0.01, max=5.0, unit='m', doc='base_link to the front edge')
     rear: float = fixed(0.40, min=0.01, max=5.0, unit='m', doc='base_link to the rear edge')
     half_width: float = fixed(0.28, min=0.01, max=5.0, unit='m', doc='half of the body width')
+    # the parts of robot.body in xy (x_min x_max y_min y_max each, base_link), set by
+    # RobotProfile: every motion check keeps them clear too
+    parts: tuple[float, ...] = derived(())
 
     @property
     def inscribed_radius(self) -> float:
@@ -53,6 +53,23 @@ class Footprint:
     def circumscribed_radius(self) -> float:
         """Smallest circle around base_link containing the footprint (swept when turning)."""
         return math.hypot(max(self.front, self.rear), self.half_width)
+
+    def boxes(self) -> list[tuple[np.ndarray, Footprint]]:
+        """Return every part as (centre, footprint centred on it) for the motion checks."""
+        v = self.parts
+        out = []
+        for x0, x1, y0, y1 in (v[i : i + 4] for i in range(0, len(v) - len(v) % 4, 4)):
+            hx, hy = 0.5 * (x1 - x0), 0.5 * (y1 - y0)
+            out.append((np.array([x0 + hx, y0 + hy]), Footprint(hx, hx, hy)))
+        return out
+
+    @property
+    def reach_radius(self) -> float:
+        """Smallest circle around base_link containing the footprint and its parts."""
+        radii = [
+            math.hypot(abs(c[0]) + b.front, abs(c[1]) + b.half_width) for c, b in self.boxes()
+        ]
+        return max([self.circumscribed_radius, *radii])
 
     def corners(self) -> np.ndarray:
         """Return the four corners (front-left first, counter-clockwise)."""
@@ -68,20 +85,24 @@ class Footprint:
             & (np.abs(p[:, 1]) <= self.half_width + margin)
         )
 
+    def grown(self, front: float, rear: float, side: float) -> Footprint:
+        """Return the footprint grown by front, rear and side (m) on those edges."""
+        return replace(
+            self,
+            front=self.front + front,
+            rear=self.rear + rear,
+            half_width=self.half_width + side,
+        )
 
-@dataclass(frozen=True)
-class Limits:
-    """Motion limits and the braking model shared by every safety check."""
-
-    max_vx: float = fixed(0.8, min=0.0, max=10.0, unit='m/s', doc='forward / backward speed')
-    max_vy: float = fixed(0.4, min=0.0, max=10.0, unit='m/s', doc='sideways speed (omni only)')
-    max_wz: float = fixed(1.0, min=0.0, max=10.0, unit='rad/s', doc='yaw rate')
-    max_accel: float = fixed(0.5, min=0.01, max=20.0, unit='m/s^2', doc='linear acceleration')
-    max_decel: float = fixed(0.6, min=0.05, max=20.0, unit='m/s^2', doc='braking deceleration')
-    max_yaw_accel: float = fixed(1.5, min=0.05, max=50.0, unit='rad/s^2', doc='yaw braking')
-    reaction_time: float = fixed(
-        0.25, min=0.0, max=2.0, unit='s', doc='command to braking delay (sensing + transport)'
-    )
+    def enclosing(self, body: Body) -> Footprint:
+        """Return the smallest footprint box holding this one and every part of body (xy)."""
+        parts = body.parts()
+        if not len(parts):
+            return self
+        front = max(self.front, float(parts[:, 1].max()))
+        rear = max(self.rear, float(-parts[:, 0].min()))
+        side = max(self.half_width, float(np.abs(parts[:, 2:4]).max()))
+        return replace(self, front=front, rear=rear, half_width=side)
 
 
 @dataclass(frozen=True)
@@ -172,11 +193,18 @@ class RobotProfile:
         0.35, min=0.01, max=3.0, unit='m', doc='base_link above the floor when standing'
     )
     footprint: Footprint = nested(Footprint)
+    body: Body = nested(Body)
     limits: Limits = nested(Limits)
     frames: Frames = nested(Frames)
     sensors: SensorNames = nested(SensorNames)
     odometry: OdometrySource = nested(OdometrySource)
     driver: Driver = nested(Driver)
+
+    def __post_init__(self):
+        # robot.body is the one description of the parts: the motion checks read them in xy
+        parts = self.body.xy()
+        if self.footprint.parts != parts:
+            object.__setattr__(self, 'footprint', replace(self.footprint, parts=parts))
 
     @property
     def given(self) -> frozenset[str] | None:
@@ -195,13 +223,18 @@ class RobotProfile:
         return tuple(e.name for e in entries(RobotProfile) if e.name not in given)
 
     @property
+    def reach(self) -> Footprint:
+        """Return the collision box: the footprint grown to hold every part of robot.body."""
+        return self.footprint.enclosing(self.body)
+
+    @property
     def can_strafe(self) -> bool:
         """True when the robot moves sideways."""
         return self.kinematics == 'omni'
 
     def validate(self) -> list[str]:
         """Return cross-field problems."""
-        problems = []
+        problems = [f'body.{p}' for p in self.body.validate()]
         if not self.can_strafe and self.limits.max_vy > 0.0:
             problems.append('limits.max_vy must be 0 for diff kinematics')
         if len({self.frames.map, self.frames.odom, self.frames.base}) < 3:

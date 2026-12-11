@@ -48,10 +48,10 @@ it too.
 ```
 control/nav_cmd_vel ─────────┐
 control/dock_cmd_vel ────────┤
-control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health scale ─► field ─► cmd_vel
-                  (mode, watchdog, e-stop latch, re-arm)                   (translation, rotation,
-                                                                            combined arc, stale/blind,
-                                                                            release ramp)
+control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► pivot rate ─► pivot hold ─► health scale ─► field ─► cmd_vel
+                  (mode, watchdog, e-stop latch, re-arm)       (REMOTE)      (odom TF)                    (translation, rotation,
+                                                                                                         combined arc, stale/blind,
+                                                                                                         release ramp)
 ```
 
 - **Arbitration.** AUTO forwards `control/nav_cmd_vel` (the follower) or
@@ -91,6 +91,71 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   No health status yet, or none for `health_timeout_sec` (the health monitor died), scales by
   `health_stale_scale` (0: stop) and never above the last requested scale; the mux logs a
   warning and `control/status` reports the limit in `speed_scale`, also while standing still.
+- **Turn in place (REMOTE).** A legged robot walks on while it turns in place, at about the
+  same speed whatever the yaw rate, so a slow turn walks a circle (the Lynx S10 creeps
+  0.05-0.1 m/s: a radius of about 0.4 m at 0.3 rad/s, 0.07-0.10 m at 1.0 rad/s) that the field
+  refuses in any real space; the robot turns in place only when it turns fast. With
+  `field.pivot_min_rate` above 0 (default 0: off), a REMOTE turn in place (`|vx|` and `|vy|` up
+  to 0.02 m/s, `|wz|` above 0.05 rad/s) slower than it goes at `pivot_min_rate` (at most
+  `max_wz`, the sign kept; the small translation as sent). The rate is raised after the envelope
+  and before the health scale, the protective field and the known-free rule, so they limit the
+  turn the robot makes and the field view draws it: what they allow goes out, and they may still
+  slow or stop it (an obstacle the body swings into, `known_free.turn_drift_rate`,
+  `field.remote_degraded_speed` on a stale or blind scan, `health_in_remote`). Never raised: a
+  command that translates, a turn up to 0.05 rad/s (stick noise, a stick let go), a zero (a
+  source re-arming or held by the e-stop gets one from the arbitration, which counts the
+  operator's own neutral commands), AUTO (navigation, docking) and the output of
+  `field.release_ramp`, which grows the raised turn from the robot's yaw rate at
+  `max_yaw_accel`. Below `pivot_min_rate` a turn in place has one speed: every turn above the
+  deadband goes at it. `control/status` reports the field state of the raised turn (LIMITED when
+  the field slowed it, also to a rate still above the operator's) and `speed_scale` against the
+  operator's command (1 while the output turns at least as fast).
+- <a id="pivot-hold"></a>**Position hold while turning in place** (`field.pivot_hold.enabled`,
+  default false: nothing changes and the mux reads no TF). A faster turn walks a smaller circle,
+  but the body still creeps (the Lynx S10: 0.09-0.10 m/s forward at 0.3 rad/s, 0.086 at 0.56,
+  0.05-0.07 at 1.0; right turns also drift 0.03-0.06 m/s left). With the hold on, every turn in
+  place, REMOTE and AUTO alike (the rule above, on the command after the pivot rate), translates
+  back to where it began, from odometry:
+  - the anchor is the base position in `robot.frames.odom` of the first pose (TF
+    `robot.frames.odom` <- `robot.frames.base`, the newest) stamped at or after the turn's first
+    command: a pose comes 0.1-0.3 s late, an older one shows the body before the turn;
+  - each command of the turn: `(vx, vy) = gain * (anchor - base)`, rotated into the base frame at
+    the heading the body has now (the pose's yaw plus `wz` over its age), less `feedforward`
+    times the robot model's creep at that rate (`robot.limits.turn_forward_*`, `turn_lateral_*`,
+    rate-aware with `turn_creep_fast_*`; grown in from the turn's start at `max_yaw_accel`), so
+    the hold does not wait for an error; until the anchor is known the feedforward alone. Capped
+    at `max_speed`; `wz` as sent, the turn's own translation (up to 0.02 m/s) replaced;
+  - no correction (the plain turn) while the pose is missing, older than `max_age_sec` or
+    stamped that far in the future; further than `max_offset` from the anchor (odometry off, a
+    coast after driving) it gives up until the turn ends, with a warning;
+  - the turn ends, and the next one anchors anew, with any other command (a translation, a zero,
+    a turn within 0.05 rad/s), a mode change and every zero the mux publishes itself (watchdog,
+    e-stop, mode switch). A zero stays a zero: the creep after the yaw stops
+    (`turn_settle_time`) is not held.
+
+  The held command goes through the health scale (the correction scaled too), the protective
+  field and the known-free rule like any other: it translates, so the field checks its swept
+  lane with the person allowance and its arc. Where the field cuts it, the plain turn is checked
+  too, and the held command goes out only while it still translates and turns no slower than
+  the plain one; else the plain turn does: the hold never slows or stops a turn the field
+  allows. Something behind within the stop gap plus the person allowance of the correction
+  (about 0.5 m behind an S10 at 0.08 m/s in REMOTE) cuts or refuses it, and the robot turns as
+  without the hold. While `field.release_ramp` grows the output back after a cut, the plain
+  turn grows first. `control/status` reports the field state of what goes out and
+  `speed_scale` against the operator's turn.
+
+  The pose comes late and the robot answers late, so the loop stays damped while `gain` times
+  the whole delay (pose age, up to `max_age_sec`, plus the robot's command delay and response)
+  stays below about 0.6: 1.0 per second up to 0.6 s; a higher gain rings after a push. A
+  simulated S10 (the creep as measured, poses at 10 Hz 0.2 s late, the robot 0.1 s behind its
+  commands) stays within 4 cm over 90 and 360 deg at 0.6 and 1.0 rad/s with the defaults, 3.5 cm
+  with `feedforward` 0.7, and walks 10-32 cm off without the hold. The profile's creep is an
+  upper bound for the safety checks, so the full model (`feedforward` 1) overcorrects.
+  `max_speed` must stay above the creep it cancels (0.11 m/s on a slow S10 right turn). Every
+  `field.pivot_hold.*` changes while running; switched on, the mux starts a TF listener (`/tf`
+  in Python, about 1 ms of a core per message), switched off it releases it. The pose is
+  odom <- base of the robot profile's frames, as every node reads it: on the S10 FAST-LIO
+  (dharma_odometry), which measures the creep; the driver's leg odometry under-reads it.
 - **Protective field.** AUTO always, REMOTE when `field.in_remote` (default true, with
   `field.remote_margin`). One braking model from `dharma_utils.safety`, `d = v t_r + v²/2a`,
   plus the separation term of ISO/TS 15066 speed and separation monitoring: a person walking
@@ -172,6 +237,120 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   Every change is logged as a warning (off at start too). While it is off, `diagnostics`
   carries `control_mux: remote obstacle avoidance` at WARN once a second (OK while on), and
   `control/status` reports `FIELD_OFF` in REMOTE while the scan is fresh.
+- <a id="known-free"></a>**Known-free rule** (`known_free.enabled`, default off: nothing
+  changes). A sector of the safety scan without a return reads free (`range_max`), also where
+  no sensor looks at all (the slab beside a robot with LiDARs only at the front and the rear).
+  With the rule on, the mux subscribes `perception/safety_unseen` (`dharma_interfaces/SectorScan`
+  in the layout of the safety scan; lidar_sector_node publishes it with `visibility.enabled`):
+  per sector, the distance from `base_link` at which space stops being known free (observed now
+  or seen free within perception's `visibility.seen_free_sec`), `>= range_max` where it is known
+  free throughout. After the field (its semantics and the app's sizes unchanged), every command
+  is limited by `dharma_utils.safety.known_free_limit`, the function the follower's guard uses:
+  the unseen boundary is a phantom person under the field's separation model
+  (`field.human_speed`, `known_free.margin`); a translation whose braking sweep still enters
+  unseen space is capped at `known_free.unseen_speed` (ISO 3691-4:2023 4.8.2.1 e) i): at most
+  0.3 m/s in a direction where detection cannot stop the robot before contact; 0 refuses it);
+  a turn is slowed so the swept body (its `robot.body.boxes` parts too) enters unseen space by at
+  most `known_free.turn_margin` (a 10° turn of an 0.84 m body sweeps about 4 cm beside it), and
+  a moving turn so its braking arc keeps to that. A legged body also wanders while it turns in
+  place (`robot.limits.turn_drift`, 0.11-0.22 m on the S10): with `known_free.turn_drift_rate`
+  above 0, a turn whose body grown by that drift would sweep into unseen space goes at most at
+  that rate (a slow drift, not a stop; at 0 the drift is not checked against unseen space and
+  the body can wander up to `turn_drift` into it, at about `turn_drift_rate` times the body
+  radius). A body that walks on while it turns in place (`robot.limits.turn_forward_left`
+  / `turn_forward_right`, `turn_lateral_left` / `turn_lateral_right`, `turn_settle_time`) is
+  swept about its sampled turn centres, here as in the field's own turn check
+  (`dharma_utils.safety.turn_rate`): no slower than 0.3 rad/s, the drift rate included, and a
+  cut turn checked again at its own rate (with `robot.limits.turn_creep_fast_rate` each rate
+  about its own circle, its ramp-up and braking swept). The turn margin is kept from the
+  `robot.body.boxes` parts too, not from the footprint box alone. With
+  `known_free.turn_unseen_cap` (off by default) a turn whose sweep enters unseen space is capped
+  as a translation is, not refused: at the rate whose fastest swept point (the body's reach
+  radius plus its creep) moves at `known_free.unseen_speed`, `known_free.turn_drift_rate` at
+  most (S10, 0.3 m/s: about 0.38 rad/s left, 0.32 right; the creep takes the rest), never above
+  the turn asked for; seen obstacles stay with the field. Speed caps, never a refusal of all
+  motion: space unseen right from the body slows the robot, it does not hold it. REMOTE keeps
+  the rule with `field.in_remote` and `field.unseen_in_remote` (default true). An invalid
+  `safety_unseen` (a NaN or 0 range) counts as unseen everywhere, never as an obstacle. Missing
+  or older than the safety scan by more than `known_free.max_age_sec` (0.5 s), the rule is
+  inactive: a warning every 5 s and `control_mux: known-free rule` at WARN on `diagnostics`
+  (OK while active; never ERROR, never a stop by itself); an invalid `safety_unseen` is a WARN
+  there too. `health/status` (what the app shows) does not read `diagnostics`: a profile with
+  the rule on also adds `perception/safety_unseen:5:0.5` to dharma_health's `sensors.topics`,
+  a WARN while it is missing or old that never lowers the speed (no `degradation.rules` entry
+  for it). The follower applies the same rule
+  (dharma_navigation `known_free.*`): set both alike. Acceptance tests for a profile (ISO
+  3691-4 5.2): test piece A, a black cylinder of 200 mm lying on the floor, and test piece B, a
+  black cylinder of 70 mm standing, left, centre and right of the path, in front of, behind and
+  beside the robot (every direction of travel); the robot stops before contact.
+  Not modelled by the mux: the motion the robot makes beyond the command (it reads no
+  odometry but for [`field.pivot_hold`](#pivot-hold)). A legged robot coasts 0.3-0.4 m after a
+  zero command and creeps or drifts while it slides or turns; set `robot.limits.max_decel` and
+  `robot.limits.reaction_time` so that `stopping_distance(v)` covers the measured coast at the
+  speeds driven (every separation and known-free calculation of the mux and the follower uses
+  them), and use the follower's `safety.check_measured`. The cost of the rule is about 0.2 ms
+  for a translation and 0.5-1.2 ms for a turn or an arc on an x86 core (S10 footprint with its
+  guard bars, slab unseen); sectors narrower than 2° are merged into about 180 rays.
+- **Field sizes floor** (`field.min_gap`, default 0: off). Above 0, `field.margin`,
+  `field.lateral_margin` and the REMOTE stop gap (`field.remote_margin` plus the protective
+  distance at `field.min_speed`) are never smaller than it; `field.min_yaw_gap` (rad, default
+  0: off) floors `field.yaw_margin` the same way. A smaller size, from the robot files or the
+  app (`field_size`), is raised to the floor and logged at WARN; `settings` of the field view
+  shows the sizes in use and, while one is raised, `raised` (`{name: [given, used]}`). Set it to the LiDAR self-filter band plus 1-2 cm, so no gap of the field is
+  hidden in the band.
+- <a id="static-obstacles"></a>**Static and moving obstacles** (`field.static_enabled`, default
+  false: off, every obstacle is moving as before). Perception publishes
+  `perception/safety_moving` with every safety scan: the same header and sectors, each range the
+  nearest obstacle that is not known to be static (BLOCKED copied), so never nearer than the
+  scan. A sector whose scan range is nearer has a static obstacle there, and, nearer than
+  `range_max`, a moving one at the moving range behind it. The mux uses it only with the very
+  scan it belongs to: the same stamp, frame and sectors, received within
+  `field.scan_timeout_sec`, no sector nearer than the scan, the same blocked sectors. Missing,
+  late, of another scan or broken, every obstacle counts as moving, exactly as with the feature
+  off (a broken one is logged; `control_mux: static obstacles` on `diagnostics` is WARN while no
+  scan was split within a second, OK while they are). Between a scan and its `safety_moving`
+  (both sent at once) a command may meet the scan alone: then the field is today's for it.
+  - **Moving obstacles keep every rule**: the person allowance of `field.human_speed`, `margin`
+    / `remote_margin`, `lateral_margin`, `min_gap`, the stop zone, the known-free rule, the
+    turn room, and the follower's guard and emergency cone (dharma_navigation) as before.
+  - **Static obstacles are passed closer**: no person allowance (the separation is the robot's
+    own stop: `reaction_time` and `max_decel`), `field.static_margin` instead of the mode's gap
+    ahead and `field.static_lateral_margin` instead of `lateral_margin` beside the swept path,
+    in the translation and along the arc of a curved command (with `arc_extension: straight` a
+    cut curve fits both kinds). Each is at most the moving size and negative (the default)
+    means the moving size. `field.static_min_gap` floors both (negative: `field.min_gap`); a
+    smaller size is raised and logged like `min_gap`'s. A turn in place keeps its room for
+    static obstacles too: `robot.limits.turn_drift`, `turn_front_clearance` and `yaw_margin`
+    are the body's own motion and the self-filter band, not a person.
+  - **Speed cap near static obstacles**: a "static" obstacle can be a person standing still
+    (a child) who suddenly moves. While the nearest static point is within
+    `field.static_slow_distance` (0.5 m) of the body or one of its `robot.body.boxes` parts, the
+    translation is capped at `field.static_slow_speed` (0.3 m/s; the whole command is scaled,
+    the curve kept; a turn in place is not capped). The cap ends as soon as no static point is
+    that close. At 0.3 m/s the robot stops within `0.3 * reaction_time + 0.09 / (2 max_decel)`
+    (0.24 m on the Lynx S10 Pro) of a standing person who starts to walk, before the person
+    allowance of a moving obstacle applies to them.
+  - **Keep the static sizes beyond the LiDAR self-filter band** (`lidar_sector_node`
+    `filter.self_margin`, `self_margin_side`) by 1 cm, as `margin` and `lateral_margin`: an
+    obstacle inside the band is filtered out as the robot itself, so a static wall the field
+    lets come closer than the band disappears from the scan (dharma_bringup's profile check
+    reports such a static size while `field.static_enabled` is on). On the Lynx S10 Pro
+    (bands 0.05 m) that is 0.06 m for both. The gain is mostly the person allowance: the field
+    lets the robot on until 0.07 m before a static wall ahead of its guard (0.35 m for a moving
+    one) in AUTO, 0.06 m in REMOTE (0.115 m), and a 0.3 m/s, 0.15 rad/s curve along static walls
+    fits a 0.72 m aisle (0.80 m); beside the body it is 1 cm (0.585 m instead of 0.605 m
+    straight on). A narrower band (perception) lets the static sizes go narrower with it.
+  - **What else stops or slows the robot next to a static obstacle**: the speed cap above; the
+    turn room; the known-free rule (`known_free.unseen_speed` where space is not known free,
+    e.g. the slab beside the S10 no head sees); `field.min_speed`; in AUTO the follower's
+    guard (`path_follower_node` `safety.*`, which knows no static obstacles yet), its path
+    shift, and `obstacle_avoidance_node`'s emergency cone on `perception/sector_scan`: anything
+    within `shared.emergency_distance` of the leading edge inside `shared.emergency_cone_deg`
+    raises EMERGENCY (held, then the retreat backs off), static or not. A point beside the body
+    never lies in that cone while `sin(cone / 2) * (edge + emergency_distance)` stays within the
+    half width (0.229 m against 0.23 m on the S10 with 40° and 0.25 m: a static wall in a tight
+    gap beside the body does not raise EMERGENCY; a cone of 42° or more would let its 1° sectors
+    see such a wall).
 - <a id="field-view"></a>**Field view.** `control/field_view` (`std_msgs/String`, one JSON
   object) shows the field to an operator: the mux builds it at 2 Hz only while someone
   subscribes (dharma_bridge for the app), from the newest gated command (or a standing robot
@@ -187,14 +366,20 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
   distances, or, standing, the footprint grown by them all around with rounded corners.
   `points` are the safety scan's obstacle points `[x, y, level]`: level 2 inside the stop
   zone, 1 inside the limited zone, 0 elsewhere; while turning, the points in the ring the body
-  sweeps are at least 1. `blind` lists the centres (rad) of the sectors without data and
+  sweeps are at least 1. With `field.static_enabled` and a fresh `perception/safety_moving`
+  used for the view, `static` is a list of booleans parallel to `points` (same length and
+  order; true: a static obstacle, its level against the static sizes without the person
+  allowance, so a static point beside the lane can be level 0 inside `stop_zone`); without
+  them the key is left out. `points` then also holds the moving obstacles behind static ones
+  (further out in the same sector). `blind` lists the centres (rad) of the sectors without data and
   `sector` their width. `state` is the field word of `control/status` (`off`, `clear`,
   `limited`, `stop`, `stale`, `blind`); while it is `off` or `stale` the zones are empty and
   every point is level 0. Turns and curved commands are checked by the field as a whole (the
   arc, the turning room), so a point outside both zones can still slow a curve: the state
   says what the field did, the levels where the obstacles are.
   `settings` holds the sizes the field uses now: `margin`, `remote_margin`, `lateral_margin`,
-  `yaw_margin` (m, rad) and `in_remote`.
+  `yaw_margin` (m, rad) and `in_remote`, and `raised` while a floor raised one of them. Curved
+  commands are checked for the body and every part of `robot.body.boxes` (sensor guards).
 - **Sizes while running.** `field.margin`, `field.remote_margin`, `field.lateral_margin` and
   `field.yaw_margin` can be changed while the mux runs (`ros2 param set`, or the app through
   dharma_bridge's `field_size`); the next command uses them, each change is logged at WARN with
@@ -223,9 +408,11 @@ control/remote/<source>/cmd_vel ─► arbitration ─► envelope ─► health
 | `diagnostics`                                   | `diagnostic_msgs/DiagnosticArray`          | out, 1 Hz: `control_mux: cmd_vel publishers`, ERROR with the count when another node publishes on `cmd_vel`       |
 | `control/remote/<source>/cmd_vel`               | `geometry_msgs/Twist`                      | in: one per `remote_sources` entry (REMOTE)                                                                       |
 | `perception/safety_scan`                        | `dharma_interfaces/SectorScan`             | in: 360° scan in the base frame; best effort, queue of one (`SENSOR_LATEST`): the newest scan counts              |
+| `perception/safety_moving`                      | `dharma_interfaces/SectorScan`             | in, with `field.static_enabled`: the safety scan without known static obstacles ([Static](#static-obstacles))     |
 | `control/estop_request`                         | `std_msgs/String`                          | in: engage with a reason                                                                                          |
 | `control/hw_estop`                              | `std_msgs/Bool`                            | in: hardware e-stop state, true = pressed                                                                         |
 | `health/status`                                 | `dharma_interfaces/HealthStatus`           | in, with `use_health_limit`                                                                                       |
+| `/tf`, `/tf_static`                             | `tf2_msgs/TFMessage`                       | in, with `field.pivot_hold.enabled`: odom <- base for the [pivot hold](#pivot-hold)                               |
 | `control/set_mode`                              | `dharma_interfaces/SetMode`                | `auto`, or `remote` with a source (empty: the first)                                                              |
 | `control/estop/engage`, `control/estop/release` | `std_srvs/Trigger`                         | engage; release (refused while the hardware e-stop is pressed)                                                    |
 
@@ -258,6 +445,24 @@ lists them too (`console.py`, entry point `dharma.console`).
 | `field.remote_degraded_speed`                                                        | 0.15 m/s                | REMOTE with a stale or blind scan                                                                                                                                                                             |
 | `field.remote_unseen_hold`                                                           | false                   | REMOTE never moves toward sectors without data (S9)                                                                                                                                                           |
 | `field.scan_timeout_sec`, `field.scan_max_age_sec`, `field.scan_clock_tolerance_sec` | 0.5, 0.5, 0.1 s         | scan freshness                                                                                                                                                                                                |
+| `field.min_gap`                                                                      | 0 m (off)               | floor of `margin`, the REMOTE stop gap and `lateral_margin`; smaller sizes, from the app too, are raised with a warning                                                                                       |
+| `field.min_yaw_gap`                                                                  | 0 rad (off)             | floor of `yaw_margin`; a smaller one, from the app too, is raised with a warning                                                                                                                              |
+| `field.unseen_in_remote`                                                             | true                    | with `known_free.enabled` and `field.in_remote`, REMOTE keeps the known-free rule too                                                                                                                         |
+| `field.pivot_min_rate`                                                               | 0 rad/s (off)           | REMOTE: a turn in place slower than this goes at it (at most `max_wz`), before the health scale, the field and the known-free rule check it                                                                   |
+| `field.pivot_hold.enabled`                                                           | false                   | REMOTE and AUTO: a turn in place translates back to where it began, from TF odom <- base ([Pivot hold](#pivot-hold)); changeable while running                                                                |
+| `field.pivot_hold.gain`, `field.pivot_hold.max_speed`                                | 1.0 1/s, 0.15 m/s       | correction speed per metre the body moved from where the turn began; its cap, the feedforward included                                                                                                        |
+| `field.pivot_hold.feedforward`                                                       | 0.5                     | share of the robot model's creep (`turn_forward_*`, `turn_lateral_*`) commanded against it from the turn's start (0: feedback alone)                                                                          |
+| `field.pivot_hold.max_age_sec`, `field.pivot_hold.max_offset`                        | 0.3 s, 0.3 m            | an older odom pose: the plain turn; further from where the turn began: no hold until it ends (warned)                                                                                                         |
+| `field.static_enabled`                                                               | false                   | `perception/safety_moving` splits the obstacles: static ones get the static sizes and no person allowance ([Static and moving obstacles](#static-obstacles))                                                  |
+| `field.static_margin`, `field.static_lateral_margin`                                 | -1, -1 m (moving sizes) | gap kept to a static obstacle ahead and extra width of the swept path at one; at most the moving sizes, negative: them; changeable while running                                                            |
+| `field.static_min_gap`                                                               | -1 m (`min_gap`)        | floor of the static sizes; smaller ones are raised with a warning                                                                                                                                             |
+| `field.static_slow_distance`, `field.static_slow_speed`                              | 0.5 m, 0.3 m/s          | while a static obstacle is within the distance of the body, the translation is capped at the speed (a person standing still may move; 0 m: no cap)                                                           |
+| `known_free.enabled`                                                                 | false                   | limit every command to space observed now or seen free lately (`perception/safety_unseen`)                                                                                                                    |
+| `known_free.unseen_speed`                                                            | 0.3 m/s                 | fastest translation whose braking sweep enters unseen space (ISO 3691-4 4.8.2.1 e) i): at most 0.3)                                                                                                           |
+| `known_free.turn_margin`, `known_free.margin`                                        | 0.04 m, 0 m             | how far a turn may swing the body into unseen space; gap kept to it besides the phantom person allowance                                                                                                      |
+| `known_free.max_age_sec`                                                             | 0.5 s                   | `safety_unseen` older than the safety scan by more: the rule is inactive (WARN)                                                                                                                               |
+| `known_free.turn_drift_rate`                                                         | 0 rad/s (off)           | fastest turn while unseen space lies within `robot.limits.turn_drift` of the body                                                                                                                             |
+| `known_free.turn_unseen_cap`                                                         | false                   | a turn whose sweep enters unseen space goes at `unseen_speed` at its fastest point (`turn_drift_rate` at most), not refused                                                                                   |
 | `blind.turn_margin_m`                                                                | 0.10 m                  | AUTO with sectors without data: how far a turn may swing the body into them                                                                                                                                   |
 | `robot.*`                                                                            | product robot profile   | footprint, `limits` (max_vx, max_vy, max_wz, max_decel, max_yaw_accel, reaction_time), kinematics, `frames.base`, `driver.cmd_vel_type`                                                                       |
 
