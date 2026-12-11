@@ -143,3 +143,22 @@ def test_a_scan_of_infinite_ranges_is_open_space_not_a_blind_scan():
     assert view.seen and len(view.unseen) == 0 and len(view.points) == 0
     scan = ScanInput.of(view, not view.seen, 0.0)
     assert GUARD.scan_limit(Command(-0.2, 0.1, 0.5), scan).command == Command(-0.2, 0.1, 0.5)
+
+
+def test_a_blind_scan_holds_a_release_time_after_it_clears():
+    """Someone at the nose covers a head; as the scan clears the robot waits before driving."""
+    release = 1.0
+    config = FollowerConfig(require_localization=False,
+                            safety=SafetyConfig(emergency_release_sec=release))  # fmt: skip
+    rig = Rig(route_of(straight_route(0.0, 8.0)), config)
+    assert rig.follower.start(rig.pose)[0]
+    rig.blind = True
+    rig.run(0.5)
+    assert all(is_zero(c) for c in rig.commands)
+    rig.blind = False
+    rig.commands.clear()
+    rig.run(release - 0.2)  # still within the release time
+    assert all(is_zero(c) for c in rig.commands)
+    assert 'SCAN_BLIND' in rig.decisions[-1].report.message
+    rig.run(1.0)  # then it drives on
+    assert any(c.vx > 0.05 for c in rig.commands)
