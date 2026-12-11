@@ -14,7 +14,14 @@ from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import PointCloud2, PointField
 
-from dharma_gz.core.cloud import VENDOR_FIELDS, VENDOR_STEP, mount, pack_vendor, read_points, to_base
+from dharma_gz.core.cloud import (
+    VENDOR_FIELDS,
+    VENDOR_STEP,
+    mount,
+    pack_vendor,
+    read_points,
+    to_base,
+)
 
 PENDING = 3  # clouds kept per head while the other head's of the same update is due
 GZ_TO_ROS_TYPE = 1  # gz PointCloudPacked datatypes are sensor_msgs/PointField's minus one
@@ -43,30 +50,42 @@ class CloudMergeNode(Node):
         # 2.5 MB cloud waited on every slow reader and the cloud came at 4-5 Hz of 10
         sensor = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
         self.pub = self.create_publisher(PointCloud2, p('output', '/LIDAR/POINTS').value, sensor)
+        # Gazebo's threads only hand the raw clouds over; one ROS timer merges and publishes
+        # (merging and publishing on two transport threads at once crashed the node: SIGSEGV)
+        self.inbox: list[tuple[str, bytes, list, int, int, int]] = []
+        self.create_timer(0.01, self.drain)
         self.gz = GzNode()
         for name in self.heads:
             topic = p(f'{name}_topic', f'/s10/{name}_lidar/points').value
             self.gz.subscribe(PointCloudPacked, topic, lambda m, n=name: self.on_cloud(n, m))
 
     def on_cloud(self, name: str, msg: PointCloudPacked):
-        """Keep one head's cloud (a Gazebo transport thread); publish once both are in."""
+        """Queue one head's cloud (a Gazebo transport thread): copies, nothing else."""
         fields = [(f.name, f.offset, f.datatype + GZ_TO_ROS_TYPE) for f in msg.field]
-        xyz, intensity, ring = read_points(msg.data, fields, msg.point_step)
-        sec, nsec = msg.header.stamp.sec, msg.header.stamp.nsec
-        key = sec * 1_000_000_000 + nsec
-        part = (to_base(xyz, self.heads[name]), intensity, ring)
+        item = (name, bytes(msg.data), fields, msg.point_step, msg.header.stamp.sec,
+                msg.header.stamp.nsec)  # fmt: skip
         with self.lock:
-            self.pending[name][key] = part
+            self.inbox.append(item)
+            del self.inbox[: -2 * PENDING * len(self.heads)]  # a stalled drain keeps the newest
+
+    def drain(self):
+        """Merge the queued clouds (the ROS thread); publish an update once both heads are in."""
+        with self.lock:
+            items, self.inbox = self.inbox, []
+        for name, data, fields, step, sec, nsec in items:
+            xyz, intensity, ring = read_points(data, fields, step)
+            key = sec * 1_000_000_000 + nsec
+            self.pending[name][key] = (to_base(xyz, self.heads[name]), intensity, ring)
             if not all(key in clouds for clouds in self.pending.values()):
                 for clouds in self.pending.values():  # keep the last few updates of each head
                     for old in sorted(clouds)[:-PENDING]:
                         del clouds[old]
-                return
+                continue
             parts = [clouds.pop(key) for clouds in self.pending.values()]
             for clouds in self.pending.values():  # older updates will never pair now
                 for old in [k for k in clouds if k < key]:
                     del clouds[old]
-        self.pub.publish(self.merged(parts, key * 1e-9, (sec, nsec)))
+            self.pub.publish(self.merged(parts, key * 1e-9, (sec, nsec)))
 
     def merged(self, parts, stamp: float, sec_nsec) -> PointCloud2:
         """Return one dense cloud of every head's points, stamped at the update."""
@@ -77,7 +96,9 @@ class CloudMergeNode(Node):
         out.header.stamp.sec, out.header.stamp.nanosec = sec_nsec
         out.header.frame_id = self.frame
         out.height, out.width = 1, len(xyz)
-        out.fields = [PointField(name=n, offset=o, datatype=d, count=1) for n, o, d in VENDOR_FIELDS]
+        out.fields = [
+            PointField(name=n, offset=o, datatype=d, count=1) for n, o, d in VENDOR_FIELDS
+        ]
         out.is_bigendian, out.point_step, out.row_step = False, VENDOR_STEP, VENDOR_STEP * len(xyz)
         out.is_dense = True
         data = array('B')

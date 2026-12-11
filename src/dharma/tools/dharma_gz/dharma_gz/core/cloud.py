@@ -13,26 +13,36 @@ _NUMPY = {1: np.int8, 2: np.uint8, 3: np.int16, 4: np.uint16, 5: np.int32, 6: np
 
 # What the vendor's rslidar publishes on /LIDAR/POINTS (read on the robot, 2026-12-11): 26 bytes,
 # the time of every point absolute (s, float64), dense (no NaN)
-VENDOR_FIELDS = (('x', 0, FLOAT32), ('y', 4, FLOAT32), ('z', 8, FLOAT32),
-                 ('intensity', 12, FLOAT32), ('ring', 16, UINT16), ('timestamp', 18, FLOAT64))  # fmt: skip
+VENDOR_FIELDS = (
+    ('x', 0, FLOAT32),
+    ('y', 4, FLOAT32),
+    ('z', 8, FLOAT32),
+    ('intensity', 12, FLOAT32),
+    ('ring', 16, UINT16),
+    ('timestamp', 18, FLOAT64),
+)
 VENDOR_STEP = 26
-VENDOR_DTYPE = np.dtype({
-    'names': [f[0] for f in VENDOR_FIELDS],
-    'formats': [_NUMPY[f[2]] for f in VENDOR_FIELDS],
-    'offsets': [f[1] for f in VENDOR_FIELDS],
-    'itemsize': VENDOR_STEP,
-})
+VENDOR_DTYPE = np.dtype(
+    {
+        'names': [f[0] for f in VENDOR_FIELDS],
+        'formats': [_NUMPY[f[2]] for f in VENDOR_FIELDS],
+        'offsets': [f[1] for f in VENDOR_FIELDS],
+        'itemsize': VENDOR_STEP,
+    }
+)
 
 
 def field_dtype(fields, point_step: int) -> np.dtype:
     """Return a numpy dtype for PointField-like (name, offset, datatype) triples."""
     known = [(n, o, d) for n, o, d in fields if d in _NUMPY]
-    return np.dtype({
-        'names': [n for n, _, _ in known],
-        'formats': [_NUMPY[d] for _, _, d in known],
-        'offsets': [o for _, o, _ in known],
-        'itemsize': point_step,
-    })
+    return np.dtype(
+        {
+            'names': [n for n, _, _ in known],
+            'formats': [_NUMPY[d] for _, _, d in known],
+            'offsets': [o for _, o, _ in known],
+            'itemsize': point_step,
+        }
+    )
 
 
 def read_points(data: bytes, fields, point_step: int):

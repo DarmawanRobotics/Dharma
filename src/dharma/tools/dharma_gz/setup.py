@@ -1,5 +1,7 @@
 """dharma_gz: the S10 in Gazebo Sim with the stack of the robot."""
 
+from __future__ import annotations
+
 from glob import glob
 
 from setuptools import find_packages, setup

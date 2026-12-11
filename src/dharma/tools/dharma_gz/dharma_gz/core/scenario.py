@@ -16,7 +16,7 @@ RADIUS = {'person': 0.19, 'child': 0.14, 'foot': 0.08}
 
 def kind(name: str) -> str:
     """Return the kind of a people model (person, child, foot)."""
-    return name.split('_')[0]
+    return name.split('_', maxsplit=1)[0]
 
 
 def hull_distance(robot: tuple[float, float, float], point: tuple[float, float]) -> float:
@@ -85,27 +85,42 @@ class Walker:
 SCENARIOS = {
     'empty': [],
     # someone steps in front of the robot and stands at its nose 15 s, then leaves
-    'nose': [Walker('person_0', [(-8.6, 1.6, 0.0), (-8.6, 0.0, 15.0), (-8.6, 3.2, 0.0)], 1.2,
-                    trigger_x=-11.0)],
+    'nose': [
+        Walker(
+            'person_0',
+            [(-8.6, 1.6, 0.0), (-8.6, 0.0, 15.0), (-8.6, 3.2, 0.0)],
+            1.2,
+            trigger_x=-11.0,
+        )
+    ],
     # a child stands on the route, a person beside it; both stay
     'standing': [Walker('child_0', [(-6.0, 0.05, 0.0)]), Walker('person_0', [(-5.4, 0.7, 0.0)])],
     # someone walks the route toward the robot, another a little beside it
-    'oncoming': [Walker('person_0', [(4.0, 0.0, 0.0), (-17.0, 0.0, 0.0)], 1.0, trigger_x=-14.0),
-                 Walker('person_1', [(8.0, 0.7, 0.0), (-17.0, 0.7, 0.0)], 0.8, 3.0, -14.0)],
+    'oncoming': [
+        Walker('person_0', [(4.0, 0.0, 0.0), (-17.0, 0.0, 0.0)], 1.0, trigger_x=-14.0),
+        Walker('person_1', [(8.0, 0.7, 0.0), (-17.0, 0.7, 0.0)], 0.8, 3.0, -14.0),
+    ],
     # people cross the aisle just ahead of the robot
-    'crossing': [Walker('person_0', [(-7.0, -3.5, 0.0), (-7.0, 3.5, 0.0)], 1.2, trigger_x=-10.5),
-                 Walker('person_1', [(-1.0, 3.5, 0.0), (-1.0, -3.5, 0.0)], 1.0, trigger_x=-4.0)],
+    'crossing': [
+        Walker('person_0', [(-7.0, -3.5, 0.0), (-7.0, 3.5, 0.0)], 1.2, trigger_x=-10.5),
+        Walker('person_1', [(-1.0, 3.5, 0.0), (-1.0, -3.5, 0.0)], 1.0, trigger_x=-4.0),
+    ],
     # two people stand in the 1.0 m gap between the planters 20 s, then walk on
-    'blocked': [Walker('person_0', [(5.0, 0.0, 20.0), (9.0, 0.0, 0.0)], 1.0, trigger_x=1.5),
-                Walker('person_1', [(5.6, 0.2, 20.0), (9.0, 0.6, 0.0)], 1.0, trigger_x=1.5)],
+    'blocked': [
+        Walker('person_0', [(5.0, 0.0, 20.0), (9.0, 0.0, 0.0)], 1.0, trigger_x=1.5),
+        Walker('person_1', [(5.6, 0.2, 20.0), (9.0, 0.6, 0.0)], 1.0, trigger_x=1.5),
+    ],
     # someone follows the robot closely from behind, and a foot near the route
-    'follow': [Walker('person_0', [(-15.5, 0.0, 0.0), (8.0, 0.0, 0.0)], 0.45, 0.0, -14.0),
-               Walker('foot_0', [(-3.0, 0.35, 0.0)])],
+    'follow': [
+        Walker('person_0', [(-15.5, 0.0, 0.0), (8.0, 0.0, 0.0)], 0.45, 0.0, -14.0),
+        Walker('foot_0', [(-3.0, 0.35, 0.0)]),
+    ],
     # five people walking about the aisle at once
-    'mixed': [Walker('person_0', [(-12, -3, 0.5), (0, 2.5, 1.0), (10, -2, 0.5)], 1.1, loop=True),
-              Walker('person_1', [(12, 3, 1.0), (-4, -2.5, 0.0), (-14, 2, 2.0)], 0.9, 2.0,
-                     loop=True),
-              Walker('person_2', [(-2, 3.5, 0.0), (-2, -3.5, 0.0)], 1.3, 1.0, loop=True),
-              Walker('person_3', [(6, -3.5, 1.0), (6, 3.5, 1.0)], 0.7, 3.0, loop=True),
-              Walker('child_0', [(-10, 1.0, 2.0), (-7, -1.0, 2.0)], 0.9, loop=True)],
+    'mixed': [
+        Walker('person_0', [(-12, -3, 0.5), (0, 2.5, 1.0), (10, -2, 0.5)], 1.1, loop=True),
+        Walker('person_1', [(12, 3, 1.0), (-4, -2.5, 0.0), (-14, 2, 2.0)], 0.9, 2.0, loop=True),
+        Walker('person_2', [(-2, 3.5, 0.0), (-2, -3.5, 0.0)], 1.3, 1.0, loop=True),
+        Walker('person_3', [(6, -3.5, 1.0), (6, 3.5, 1.0)], 0.7, 3.0, loop=True),
+        Walker('child_0', [(-10, 1.0, 2.0), (-7, -1.0, 2.0)], 0.9, loop=True),
+    ],
 }

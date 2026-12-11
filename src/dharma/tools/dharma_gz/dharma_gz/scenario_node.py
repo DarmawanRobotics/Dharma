@@ -44,7 +44,7 @@ class ScenarioNode(Node):
         self.pub = self.create_publisher(String, '/sim/judge', 10)
         self.create_timer(0.05, self.tick)
         self.create_timer(1.0, self.publish)
-        self.place({name: PARKED for name in PEOPLE})
+        self.place(dict.fromkeys(PEOPLE, PARKED))
 
     def on_poses(self, msg: Pose_V):
         """Keep the robot's ground-truth pose (Gazebo transport thread)."""
@@ -74,7 +74,9 @@ class ScenarioNode(Node):
         with self.lock:
             robot = self.robot
         for w in self.walkers:  # a walker's clock starts when the robot passes its trigger
-            if w.name not in self.clocks and (w.trigger_x is None or (robot and robot[0] >= w.trigger_x)):
+            if w.name not in self.clocks and (
+                w.trigger_x is None or (robot and robot[0] >= w.trigger_x)
+            ):
                 self.clocks[w.name] = now
         t = now - self.start
         poses = {w.name: w.pose(now - self.clocks[w.name]) if w.name in self.clocks else PARKED
@@ -111,7 +113,9 @@ class ScenarioNode(Node):
     def publish(self):
         """Publish the judge's tally (and write it to the report file)."""
         out = dict(self.stats)
-        out['min_clearance'] = None if math.isinf(out['min_clearance']) else round(out['min_clearance'], 3)
+        out['min_clearance'] = (
+            None if math.isinf(out['min_clearance']) else round(out['min_clearance'], 3)
+        )
         out['travelled_m'] = round(out['travelled_m'], 2)
         text = json.dumps(out)
         self.pub.publish(String(data=text))

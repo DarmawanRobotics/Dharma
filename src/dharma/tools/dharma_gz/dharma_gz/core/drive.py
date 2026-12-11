@@ -36,8 +36,8 @@ def _approach(current: float, target: float, up: float, down: float, dt: float) 
 class Drive:
     """Commands in, the body velocity out: delayed, clamped and rate-limited."""
 
-    def __init__(self, limits: DriveLimits = DriveLimits()):
-        self.limits = limits
+    def __init__(self, limits: DriveLimits | None = None):
+        self.limits = limits or DriveLimits()
         self.queue: deque = deque()  # (time it takes effect, (vx, vy, wz))
         self.target = (0.0, 0.0, 0.0)
         self.velocity = (0.0, 0.0, 0.0)

@@ -1,12 +1,21 @@
 """dharma_gz core: the vendor cloud layout, the drive response, the judge's hull and the site."""
 
+from __future__ import annotations
+
 import math
 
 import numpy as np
 import pytest
 import yaml
 
-from dharma_gz.core.cloud import VENDOR_DTYPE, VENDOR_STEP, mount, pack_vendor, read_points, to_base
+from dharma_gz.core.cloud import (
+    VENDOR_DTYPE,
+    VENDOR_STEP,
+    mount,
+    pack_vendor,
+    read_points,
+    to_base,
+)
 from dharma_gz.core.drive import Drive, DriveLimits
 from dharma_gz.core.scenario import PARKED, SCENARIOS, Walker, hull_distance
 from dharma_gz.core.site import SPAWN, overlay, routes, write_overlay, write_site
@@ -15,15 +24,24 @@ from dharma_gz.core.site import SPAWN, overlay, routes, write_overlay, write_sit
 def test_vendor_layout_is_the_robots():
     # read on the robot: x 0, y 4, z 8, intensity 12 (float32), ring 16 (uint16), timestamp 18
     assert VENDOR_STEP == 26 and VENDOR_DTYPE.itemsize == 26
-    assert [VENDOR_DTYPE.fields[n][1] for n in ('x', 'y', 'z', 'intensity', 'ring', 'timestamp')] == [
-        0, 4, 8, 12, 16, 18]
+    assert [
+        VENDOR_DTYPE.fields[n][1] for n in ('x', 'y', 'z', 'intensity', 'ring', 'timestamp')
+    ] == [0, 4, 8, 12, 16, 18]
 
 
 def test_read_drops_non_finite_and_pack_round_trips():
     fields = [('x', 0, 7), ('y', 4, 7), ('z', 8, 7), ('intensity', 16, 7), ('ring', 24, 4)]
-    raw = np.zeros(3, dtype=np.dtype({'names': ['x', 'y', 'z', 'intensity', 'ring'],
-                                      'formats': ['<f4'] * 4 + ['<u2'],
-                                      'offsets': [0, 4, 8, 16, 24], 'itemsize': 32}))
+    raw = np.zeros(
+        3,
+        dtype=np.dtype(
+            {
+                'names': ['x', 'y', 'z', 'intensity', 'ring'],
+                'formats': ['<f4'] * 4 + ['<u2'],
+                'offsets': [0, 4, 8, 16, 24],
+                'itemsize': 32,
+            }
+        ),
+    )
     raw['x'] = [1.0, np.inf, 2.0]
     raw['ring'] = [5, 6, 7]
     xyz, intensity, ring = read_points(raw.tobytes(), fields, 32)
@@ -75,13 +93,19 @@ def test_site_routes_start_at_the_map_origin(tmp_path):
     aisle = routes()['aisle']
     assert aisle[0][:2] == pytest.approx((-15.0 - SPAWN[0], 0.0))
     root = write_site(str(tmp_path), 'mall')
-    assert sorted(p.name for p in (tmp_path / 'mall' / 'routes').iterdir()) == ['aisle.csv', 'loop.csv']
+    assert sorted(p.name for p in (tmp_path / 'mall' / 'routes').iterdir()) == [
+        'aisle.csv',
+        'loop.csv',
+    ]
     assert root.endswith('mall')
 
 
 def test_overlay_puts_extra_on_top(tmp_path):
-    path = write_overlay(str(tmp_path / 'o.yaml'), '/s10', {'path_follower_node': {'controller': 'neupan'}})
-    data = yaml.safe_load(open(path))
+    path = write_overlay(
+        str(tmp_path / 'o.yaml'), '/s10', {'path_follower_node': {'controller': 'neupan'}}
+    )
+    with open(path) as f:
+        data = yaml.safe_load(f)
     follower = data['/**/path_follower_node']['ros__parameters']
     assert follower['controller'] == 'neupan' and follower['control_rate'] == 10.0
     masks = overlay('/s10')['/**/lidar_sector_node']['ros__parameters']['visibility.masks']

@@ -40,6 +40,7 @@ from dharma_neupan.planner import build_planner, checkpoint_path, missing_librar
 from dharma_utils.math import wrap_angle
 
 LANE_POINTS = 2000  # at most this many points (nearest) decide the lane
+YIELD_SPEED = 0.15  # m/s backing straight away from someone at the body (yield)
 
 
 @CONTROLLERS.register('neupan')
@@ -172,6 +173,9 @@ class NeuPANController(PathController):
             vx, vy = float(action[0, 0]), float(action[1, 0])
             plan = [np.asarray(p).reshape(-1)[:2] for p in info.get('opt_state_list', [])]
             ok = math.isfinite(vx) and math.isfinite(vy) and not info.get('stop', False)
+            if info.get('stop', False) and len(near):  # within collision_threshold: yield
+                vx, vy = yield_velocity(near[0], pose.yaw, cfg.max_reverse_speed)
+                plan, ok = [], cfg.max_reverse_speed > 0.0
         except Exception:  # a failed solve holds the robot; the status says so
             vx = vy = 0.0
             plan, ok = [], False
@@ -189,6 +193,21 @@ class NeuPANController(PathController):
             'lane': round(float(self.lane), 3),  # m, +left: its initial path beside the route
         }
         return vx, vy
+
+
+def yield_velocity(nearest, yaw: float, max_reverse: float) -> tuple[float, float]:
+    """Return the map-frame velocity straight away from the nearest robot-frame point."""
+    # NeuPAN stops within collision_threshold of a point: someone who stepped up to the body.
+    # Backing off at YIELD_SPEED (at most max_reverse_speed; 0: hold) makes room for them; the
+    # guard and the mux field check the move like any other
+    x, y = float(nearest[0]), float(nearest[1])
+    norm = math.hypot(x, y)
+    speed = min(YIELD_SPEED, max_reverse)
+    if norm < 1e-6 or speed <= 0.0:
+        return 0.0, 0.0
+    bx, by = -x / norm * speed, -y / norm * speed  # robot frame, away from the point
+    c, s = math.cos(yaw), math.sin(yaw)
+    return c * bx - s * by, s * bx + c * by
 
 
 def route_samples(request: TrackRequest, cfg: NeuPANConfig):

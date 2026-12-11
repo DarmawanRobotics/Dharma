@@ -18,7 +18,7 @@ def _line(x0: float, y0: float, x1: float, y1: float, yaw_deg: float) -> list:
 
 def routes() -> dict:
     """Return the trial routes of the mall world, map frame (the robot starts at its origin)."""
-    sx, sy = SPAWN
+    sx, _ = SPAWN
     aisle = _line(-15.0 - sx, 0.0, 15.0 - sx, 0.0, 0.0)  # through the 1.0 m gap at x 5
     out = _line(-15.0 - sx, -3.0, 15.0 - sx, -3.0, 0.0)  # past bench_1 and pillar p2
     back = _line(15.0 - sx, 3.0, -15.0 - sx, 3.0, 180.0)  # past bench_2 and pillars p1, p3
@@ -53,8 +53,12 @@ def overlay(config_dir: str, extra: dict | None = None) -> dict:
         # the robot's own tuning.yaml (2026-12-11), which a run on the robot reads on top
         'control_mux_node': {'field.margin': 0.2, 'field.remote_margin': 0.2},
         'path_follower_node': {'control_rate': 10.0, 'speed.smoothing': 0.75},
-        'fastlio_mapping_node': {'point_filter_num': 4, 'max_iteration': 3, 'mp_threads': 3,
-                                 'publish.scan_bodyframe_pub_en': False},  # fmt: skip
+        'fastlio_mapping_node': {
+            'point_filter_num': 4,
+            'max_iteration': 3,
+            'mp_threads': 3,
+            'publish.scan_bodyframe_pub_en': False,
+        },
         'path_loader_node': {'republish_sec': 0.0},
     }
     for node, values in (extra or {}).items():

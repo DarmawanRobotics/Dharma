@@ -48,7 +48,10 @@ class Phases:
         detour = self._detour_step(inputs, pose, s, lateral, hold)
         if detour is not None:
             return detour
-        forward, last = not self.forward_held, self.shaper.last  # emergency: slide only
+        # an emergency: path shift slides only; a controller that avoids itself plans on at the
+        # route's speed (given none, NeuPAN held still) and _hold_forward cuts its forward part
+        avoider = tracker.controller.avoids and not tracker.shifting
+        forward, last = not self.forward_held or avoider, self.shaper.last
         scan = inputs.scan  # near a corner path shift takes only the seen sectors for obstacles
         out = tracker.step(
             pose, scan, inputs.avoidance, inputs.now, inputs.dt, slow, hold, forward, last, corner
@@ -118,20 +121,26 @@ class Phases:
         return pivot_rate(target, error, self.config.turn, self.robot.limits)
 
     def _slides_on_emergency(self) -> bool:
-        """Return True when an emergency holds only the forward motion (path shift slides)."""
+        """Return True when an emergency holds only the forward motion (a slide, an avoider)."""
         tracker = self.tracker
-        following = self.phase is S.FOLLOWING and tracker is not None and tracker.shifting
-        return following and self.config.path_shift.emergency_slide
+        if self.phase is not S.FOLLOWING or tracker is None:
+            return False
+        if tracker.shifting:  # path shift slides out
+            return self.config.path_shift.emergency_slide
+        # a controller that passes obstacles itself (NeuPAN) backs off or swerves on: holding it
+        # still froze the robot until the retreat, which walked it back into the same person
+        return tracker.controller.avoids and self.config.safety.avoider_emergency
 
     def _hold_forward(self, command: Command, inputs: Inputs):
-        """Stop the forward motion at once, keep the sideways slide and the turn, guarded again."""
+        """Stop the forward motion at once; keep a slide, the turn, an avoider's backing; guard."""
         self.shaper.hold_forward()
         scan, vy, cap = inputs.scan, command.vy, self.config.path_shift.emergency_slide_speed
-        if cap > 0.0:
+        vx = 0.0 if self.tracker.shifting else min(command.vx, 0.0)
+        if cap > 0.0 and self.tracker.shifting:
             vy = max(-cap, min(cap, vy))
-        if vy and scan.unknown is not None and not self.tracker.slides_known(0.0, vy, scan):
-            vy = 0.0  # the slide would enter space not known free
-        return self.guard.scan_limit(Command(0.0, vy, command.wz), scan, inputs.twist)
+        if (vx or vy) and scan.unknown is not None and not self.tracker.slides_known(vx, vy, scan):
+            vx = vy = 0.0  # the move would enter space not known free
+        return self.guard.scan_limit(Command(vx, vy, command.wz), scan, inputs.twist)
 
     def _route_end(self):
         route = self.tracker.route
